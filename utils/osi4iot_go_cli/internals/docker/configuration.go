@@ -77,7 +77,7 @@ fi
 			switch strings.TrimSpace(node.NodeRole) {
 			case "Manager":
 				script = managerScript
-			case "Platform worker":
+			case "Platform worker", "Pipelines worker":
 				script = platformWorkerScript
 			default:
 				skipped = append(skipped, fmt.Sprintf("%s (%s, role %q)", node.NodeHostName, node.NodeIP, node.NodeRole))
@@ -225,6 +225,7 @@ func addNodesLabels(pd *types.PlatformData) error {
 			}
 		}
 		delete(spec.Labels, "platform_worker")
+		delete(spec.Labels, "pipelines_worker")
 
 		// GPU, on any role: a manager-only cluster can have GPUs too.
 		delete(spec.Labels, GPULabel)
@@ -247,6 +248,11 @@ func addNodesLabels(pd *types.PlatformData) error {
 				priorityIndex++
 			}
 			spec.Labels["KEEPALIVED_PRIORITY"] = priority
+
+		case "Pipelines worker":
+			// pipelines runs here, and nothing else of the platform (the
+			// other services ask for platform_worker)
+			spec.Labels["pipelines_worker"] = "true"
 
 		case "Platform worker":
 			spec.Labels["platform_worker"] = "true"
