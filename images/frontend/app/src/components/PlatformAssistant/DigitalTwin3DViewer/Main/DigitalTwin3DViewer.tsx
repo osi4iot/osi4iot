@@ -11,7 +11,8 @@ import { StringCodec } from "../../../../tools/natsCodec";
 
 // Types and constants
 import { IPipelineEdge, IPipelineNode, Viewer3DProps, ViewerOptions } from "../Types/types";
-import { MOUSE_BUTTONS, LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
+import { LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
+import { sendCameraCommand } from "../Utils/cameraControl";
 
 // Components
 import { Stage } from "../Utils/Stage";
@@ -224,6 +225,7 @@ import { ASSET_STATE_SOURCE, dataChartSources, dataChartTopics } from "../Worksp
 import { useWithAssetState, withAssetStateOf } from "../Workspace/dataChart/assetStateSource";
 import { OtherFrameNotice } from "../Workspace/OtherFrameNotice";
 import { SlideCanvas } from "../Workspace/canvas/SlideCanvas";
+import { orbitMouseButtons } from "../Workspace/canvas/presenterMode";
 import { useSlideCanvases } from "../Workspace/canvas/useSlideCanvases";
 import { sceneTopics } from "../Workspace/canvas/canvasScene";
 import { loadSlideCanvas } from "../Workspace/canvas/canvasApi";
@@ -1579,6 +1581,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const slideCanvases = useSlideCanvases(twinRef, layoutAuth, currentSlide.canvas ? currentSlide.id : null);
     // drawing on the canvas (the panels let it be drawn under them), while the layout is edited
     const [canvasEditing, setCanvasEditing] = useState(false);
+    // presenter mode of the slides' canvases (presenterMode.ts): off by default, not saved; whether the right button
+    // pans the 3D model in it (or zooms)
+    const [presenterMode, setPresenterMode] = useState(false);
+    const [presenterPan, setPresenterPan] = useState(false);
     useEffect(() => {
         if (!editingLayout || !currentSlide.canvas) setCanvasEditing(false);
     }, [editingLayout, currentSlide.canvas]);
@@ -2093,8 +2099,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 changeCurrentSlide(setSlideCanvas(currentSlide, null));
             }}
             onLeave={stepSlideBy}
+            presenterMode={presenterMode}
+            onPresenterMode={setPresenterMode}
+            presenterPan={presenterPan}
+            onPresenterPan={setPresenterPan}
         />
     ) : null;
+    // presenter mode applies to the canvas being presented (not while the layout is edited)
+    const presenting = presenterMode && !!slideCanvas && !editingLayout;
     const startLayoutEdit = useCallback(() => {
         setMaximizedPanel(null);
         setDraftLayout(shownLayout);
@@ -2324,7 +2336,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;
     const modelView = viewerHasModel ? (
                     <>
-                    <div key={modelKey} style={{ position: "absolute", inset: 0 }} data-testid="viewer-model-canvas">
+                    <div
+                        key={modelKey}
+                        style={{ position: "absolute", inset: 0 }}
+                        data-testid="viewer-model-canvas"
+                        // presenter mode: a double click goes back to the model's first view
+                        onDoubleClick={presenting ? () => sendCameraCommand({ view: "reset" }) : undefined}
+                    >
                     <Canvas
                         ref={canvasRef}
                         dpr={window.devicePixelRatio}
@@ -2505,7 +2523,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             }
                             onFovRequest={(fov) => setOpts((prev) => ({ ...prev, cameraFov: fov }))}
                         />
-                        <OrbitControls ref={controlsRef} mouseButtons={MOUSE_BUTTONS} />
+                        <OrbitControls ref={controlsRef} mouseButtons={orbitMouseButtons(presenting, presenterPan)} />
                         <CameraMemory dtUid={dtUid} slideId={digitalTwinGltfData.slideId} controlsRef={controlsRef} />
                     </Canvas>
                     </div>

@@ -116,6 +116,29 @@ describe("Canvas of a slide", () => {
         expect(p.onRemove).toHaveBeenCalled();
     });
 
+    it("keeps the frame from presenting to drawing and back (Edit canvas, Done)", async () => {
+        const p = props();
+        const { rerender } = render(<SlideCanvas {...p} />);
+        expect(await screen.findByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("1 / 3");
+        fireEvent.click(screen.getByRole("button", { name: "Next step" }));
+        fireEvent.click(screen.getByRole("button", { name: "Next step" }));
+        // the layout edited: still presented, at its frame
+        rerender(<SlideCanvas {...p} layoutEditing />);
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("3 / 3");
+        // Edit canvas: the frame presented is drawn
+        rerender(<SlideCanvas {...p} layoutEditing canvasEditing />);
+        expect(await screen.findByTestId("board")).toHaveTextContent("editing from 2");
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("3 / 3");
+        // Done: the frame in view while drawing (f2) is presented
+        rerender(<SlideCanvas {...p} layoutEditing />);
+        expect(await screen.findByTestId("board")).toHaveTextContent("presenting from 1");
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("2 / 3");
+        // another slide: its first frame
+        rerender(<SlideCanvas {...p} slideId="s2" layoutEditing />);
+        expect(await screen.findByTestId("board")).toHaveTextContent("presenting from 0");
+        shown.length = 0;
+    });
+
     it("says when its scene is being read", () => {
         render(<SlideCanvas {...props({ scene: undefined })} />);
         expect(screen.getByText("Loading the canvas…")).toBeInTheDocument();
@@ -169,6 +192,61 @@ describe("Canvas of a slide", () => {
         fireEvent.change(screen.getByLabelText("Formula"), { target: { value: "a-b" } });
         fireEvent.click(screen.getByRole("button", { name: "Apply" }));
         expect(formulas[1]).toEqual(["update", "img1", { tex: "a-b", color: "#e03131", size: 40 }]);
+    });
+
+    it("has a presenter mode for a clicker: its keys for the laser, the full screen and the right button", async () => {
+        const onPresenterMode = vi.fn();
+        const onPresenterPan = vi.fn();
+        const onFullscreen = vi.fn();
+        const p = props({ onPresenterMode, onPresenterPan, onFullscreen });
+        const { rerender } = render(<SlideCanvas {...p} />);
+        // off: B, F5 and Tab are not the canvas's
+        act(() => {
+            fireEvent.keyDown(window, { key: "b" });
+            fireEvent.keyDown(window, { key: "F5" });
+        });
+        expect(screen.queryByTestId("laser-pointer")).toBeNull();
+        expect(onFullscreen).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Presenter mode" }));
+        expect(onPresenterMode).toHaveBeenCalledWith(true);
+        rerender(<SlideCanvas {...p} presenterMode />);
+        expect(screen.getByRole("button", { name: "Presenter mode: turn it off" })).toHaveAttribute("aria-pressed", "true");
+        // the black screen key: the laser (K still does)
+        act(() => {
+            fireEvent.keyDown(window, { key: "b" });
+        });
+        expect(screen.getByTestId("laser-pointer")).toBeInTheDocument();
+        act(() => {
+            fireEvent.keyDown(window, { key: "k" });
+        });
+        expect(screen.queryByTestId("laser-pointer")).toBeNull();
+        // F5: the full screen, not a reload
+        const f5 = new KeyboardEvent("keydown", { key: "F5", bubbles: true, cancelable: true });
+        act(() => {
+            window.dispatchEvent(f5);
+        });
+        expect(f5.defaultPrevented).toBe(true);
+        expect(onFullscreen).toHaveBeenCalledTimes(1);
+        // Tab: the right button pans
+        act(() => {
+            fireEvent.keyDown(window, { key: "Tab" });
+        });
+        expect(onPresenterPan).toHaveBeenCalledWith(true);
+        expect(screen.getByRole("status")).toHaveTextContent("Right button: pan");
+        // a key not known: named
+        act(() => {
+            fireEvent.keyDown(window, { key: "F11" });
+        });
+        expect(screen.getByRole("status")).toHaveTextContent("Key: F11");
+        // the steps still go with PageDown
+        act(() => {
+            fireEvent.keyDown(window, { key: "PageDown" });
+        });
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("2 / 3");
+        // not while the layout is edited
+        rerender(<SlideCanvas {...p} presenterMode layoutEditing />);
+        expect(screen.queryByRole("button", { name: /Presenter mode/ })).toBeNull();
+        shown.length = 0;
     });
 
     it("keeps PageUp / PageDown from Excalidraw while presenting (it would scroll the drawing away)", async () => {

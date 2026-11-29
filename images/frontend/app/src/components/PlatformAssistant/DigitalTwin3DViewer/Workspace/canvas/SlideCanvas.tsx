@@ -6,9 +6,11 @@
 // The steps: its frames. ◀ ▶ (and the arrows, PageUp / PageDown of the keyboard or of a presenter's clicker) go through
 // them; past the last one (or before the first) they go to the next slide (the previous one), as a presentation does.
 // Coming back from the next slide it shows its last frame.
+//
+// Presenter mode (its button by the laser's; presenterMode.ts): the mouse and keys of a presenter's clicker.
 import { FC, ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { Check, Frame, Pointer, ChevronLeft, ChevronRight, Maximize, Minimize, Paintbrush, Plus, Sigma, Trash2 } from "lucide-react";
+import { Check, Frame, Pointer, ChevronLeft, ChevronRight, Maximize, Minimize, Paintbrush, Plus, Presentation, Sigma, Trash2 } from "lucide-react";
 import { LiveValueStore } from "../liveValues";
 import { CANVAS_STYLES, CanvasStyle, SlideCanvas as SlideCanvasSettings, WorkspacePage } from "../workspaceLayout";
 import { CanvasBoardControl, SelectedFormula } from "./CanvasBoard";
@@ -16,6 +18,7 @@ import { CanvasFormula } from "./canvasFormula";
 import { FormulaDialog } from "./FormulaDialog";
 import { CANVAS_STYLE_LABELS, CanvasScene, nextCanvasStep } from "./canvasScene";
 import { LaserPointer } from "./LaserPointer";
+import { keyName, presenterKeyAction } from "./presenterMode";
 
 const CanvasBoard = lazy(() => import("./CanvasBoard"));
 
@@ -82,6 +85,24 @@ const Controls = styled.div`
     }
 `;
 
+// a short notice of presenter mode (the right button's mode, a key not known), over the steps
+const Notice = styled.div`
+    position: absolute;
+    z-index: 6;
+    right: 12px;
+    bottom: 58px;
+    padding: 6px 12px;
+    background: rgba(24, 27, 31, 0.92);
+    border: 1px solid #2c3137;
+    border-radius: 8px;
+    color: #e6e8eb;
+    font-size: 13px;
+    pointer-events: none;
+`;
+
+// how long a notice is shown (ms)
+const NOTICE_MS = 2000;
+
 const Message = styled.p`
     position: absolute;
     inset: 0;
@@ -132,6 +153,12 @@ export interface SlideCanvasProps {
     onShownFrame?: (frame: string | null) => void;
     // editing: the frame each panel is in (canvasPanels panelFrames)
     onPanelFrames?: (frames: Record<string, string>) => void;
+    // presenter mode (presenterMode.ts; its button is shown with onPresenterMode), and whether the right button
+    // pans (or zooms) the 3D model in it
+    presenterMode?: boolean;
+    onPresenterMode?: (on: boolean) => void;
+    presenterPan?: boolean;
+    onPresenterPan?: (pans: boolean) => void;
 }
 
 export const SlideCanvas: FC<SlideCanvasProps> = ({
@@ -158,6 +185,10 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     onInsertPanel,
     onShownFrame,
     onPanelFrames,
+    presenterMode = false,
+    onPresenterMode,
+    presenterPan = false,
+    onPresenterPan,
 }) => {
     const control = useRef<CanvasBoardControl | null>(null);
     // the formula selected in the drawing (Edit formula), and the formula dialog (a new one, or one to edit)
@@ -174,6 +205,30 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     const presentingRef = useRef(false);
     const laserRef = useRef(toggleLaser);
     laserRef.current = toggleLaser;
+    // the notice of presenter mode
+    const [notice, setNotice] = useState<string | null>(null);
+    const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const notify = (text: string) => {
+        setNotice(text);
+        clearTimeout(noticeTimer.current);
+        noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
+    };
+    useEffect(() => () => clearTimeout(noticeTimer.current), []);
+    const togglePresenter = () => {
+        const on = !presenterMode;
+        onPresenterMode?.(on);
+        notify(on ? `Presenter mode: left button rotates, right button ${presenterPan ? "pans" : "zooms"} (Tab switches)` : "Presenter mode off");
+    };
+    const presenterRef = useRef({ on: presenterMode, fullscreen: onFullscreen, togglePan: () => {}, notify });
+    presenterRef.current = {
+        on: presenterMode && !!onPresenterMode,
+        fullscreen: onFullscreen,
+        togglePan: () => {
+            onPresenterPan?.(!presenterPan);
+            notify(presenterPan ? "Right button: zoom" : "Right button: pan");
+        },
+        notify,
+    };
     useEffect(() => setRemoveArmed(false), [slideId, layoutEditing]);
     const editing = layoutEditing && canvasEditing;
     useEffect(() => {
@@ -183,14 +238,24 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
         }
     }, [editing]);
     const presenting = !editing && frames > 0;
-    // a new slide, scene or mode: the first step (or the last one: the board takes its last frame)
+    const shownStep = Math.min(step, Math.max(0, frames - 1));
+    // The step a new board starts at. A new slide or scene: the first one (or the last one: the board takes its last
+    // frame). A new mode keeps the frame: Edit canvas draws the frame presented; Done presents the frame in view
+    // while drawing.
     const start = startAtEnd ? Number.MAX_SAFE_INTEGER : 0;
+    const boardKey = `${slideId}|${sceneKey}|${startAtEnd}`;
+    const boardFrom = useRef({ key: boardKey, editing, step: start });
+    if (boardFrom.current.key !== boardKey) boardFrom.current = { key: boardKey, editing, step: start };
+    else if (boardFrom.current.editing !== editing) {
+        const inView = editing ? -1 : frameIds.indexOf(control.current?.frameInView() ?? "");
+        boardFrom.current = { key: boardKey, editing, step: inView >= 0 ? inView : shownStep };
+    }
+    const boardStart = boardFrom.current.step;
     useEffect(() => {
-        setStep(startAtEnd ? Number.MAX_SAFE_INTEGER : 0);
+        setStep(boardFrom.current.step);
         // a new board: without the laser
         setLaser(false);
     }, [slideId, sceneKey, editing, startAtEnd]);
-    const shownStep = Math.min(step, Math.max(0, frames - 1));
     const shownFrame = frames > 0 ? frameIds[shownStep] : null;
     const shownFrameRef = useRef(onShownFrame);
     shownFrameRef.current = onShownFrame;
@@ -216,11 +281,32 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     useEffect(() => {
         if (editing || !active || layoutEditing) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+            if (e.defaultPrevented || isTyping(e.target)) return;
+            const presenter = presenterRef.current;
+            if (e.altKey || e.ctrlKey || e.metaKey) {
+                // presenter mode: named (what a key of a clicker sends), left to the browser
+                if (presenter.on && presenterKeyAction(e.key) === "unknown") presenter.notify(`Key: ${keyName(e)}`);
+                return;
+            }
             if (e.key === "k" || e.key === "K") {
                 e.preventDefault();
                 laserRef.current();
                 return;
+            }
+            if (presenter.on) {
+                const action = presenterKeyAction(e.key);
+                if (action === "unknown") {
+                    presenter.notify(`Key: ${keyName(e)}`);
+                    return;
+                }
+                if (action) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (action === "laser") laserRef.current();
+                    else if (action === "fullscreen") presenter.fullscreen?.();
+                    else presenter.togglePan();
+                    return;
+                }
             }
             const delta = e.key === "ArrowRight" || e.key === "PageDown" ? 1 : e.key === "ArrowLeft" || e.key === "PageUp" ? -1 : 0;
             if (!delta || !presentingRef.current) return;
@@ -247,7 +333,7 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
                             style={canvas.style}
                             editing={editing}
                             store={store}
-                            startAt={start}
+                            startAt={boardStart}
                             onChange={onSceneChange}
                             onFrames={setFrameIds}
                             onPanelFrames={onPanelFrames}
@@ -264,6 +350,11 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
                 )}
                 {laser && !editing && <LaserPointer />}
             </Board>
+            {notice && !editing && (
+                <Notice role="status" aria-live="polite">
+                    {notice}
+                </Notice>
+            )}
             {formulaDialog && (
                 <FormulaDialog
                     formula={formulaDialog.formula}
@@ -301,6 +392,21 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
                             onClick={toggleLaser}
                         >
                             <Pointer aria-hidden="true" />
+                        </button>
+                    )}
+                    {!editing && !layoutEditing && onPresenterMode && (
+                        <button
+                            type="button"
+                            aria-pressed={presenterMode}
+                            aria-label={presenterMode ? "Presenter mode: turn it off" : "Presenter mode"}
+                            title={
+                                presenterMode
+                                    ? "Presenter mode: turn it off"
+                                    : "Presenter mode, for a clicker with an air mouse: the left button rotates the 3D model, the right one zooms (Tab: pans), a double click goes back to its first view; B or . the laser, F5 the full screen"
+                            }
+                            onClick={togglePresenter}
+                        >
+                            <Presentation aria-hidden="true" />
                         </button>
                     )}
                     {onFullscreen && !layoutEditing && !editing && (
