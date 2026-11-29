@@ -20,11 +20,11 @@ const Title = styled.h2`
 `;
 
 interface ConnectionLedProps {
-    readonly isMqttConnected: boolean;
+    readonly $connected: boolean;
 }
 
 const ConnectionLed = styled.span<ConnectionLedProps>`
-	background-color: ${(props) => (props.isMqttConnected ? "#62f700" : "#f80000")};
+	background-color: ${(props) => (props.$connected ? "#62f700" : "#f80000")};
 	width: 17px;
 	height: 17px;
 	margin: -2px 10px;
@@ -349,7 +349,7 @@ const MobileSensorSelectForm: FC<MobileSensorSelectFormProps> = (
     return (
         <>
             <Title>
-                Mobile sensors <ConnectionLed isMqttConnected={isNatsConnected} />
+                Mobile sensors <ConnectionLed $connected={isNatsConnected} />
             </Title>
             <FormContainer>
                 <Formik initialValues={initialMobileSensorData as InitialMobileSensorData} onSubmit={handleMobileSensorSelection} >

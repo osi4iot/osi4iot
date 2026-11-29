@@ -25,9 +25,6 @@ import {
 	getStateOfAllDigitalTwins,
 	getStateOfDigitalTwinsByGroupsIdArray,
 	updateDigitalTwinById,
-	getAllDigitalTwinSimulators,
-	getDigitalTwinSimulatorsByGroupsIdArray,
-	addMqttTopicsToDigitalTwinSimulators,
 	getDigitalTwinMqttTopicsInfoFromByDTIdsArray,
 	generateDigitalTwinMqttTopics,
 	verifyAndCorrectDigitalTwinReferences,
@@ -53,7 +50,6 @@ import HttpException from "../../exceptions/HttpException";
 import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, expensiveResourcesOfDigitalTwin, topicsOfDigitalTwin } from "../../utils/permissions/deletePolicy";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
-import IDigitalTwinSimulator from "./digitalTwinSimulator.interface";
 import s3Client from "../../config/s3Config";
 import process_env from "../../config/api_config";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -170,7 +166,6 @@ class DigitalTwinController implements IController {
 		this.router
 			.get(`${this.path}s/user_managed/`, userAuth, this.getDigitalTwinsManagedByUser)
 			.get(`${this.path}s_state/user_managed/`, userAuth, this.getStateOfDigitalTwinsManagedByUser)
-			.get(`${this.path}_simulators/user_managed/`, userAuth, this.getDigitalTwinSimulatorsManagedByUser)
 			.get(`${this.path}s_in_org/:orgId/`, organizationAdminAuth, organizationExists, this.getDigitalTwinsInOrg)
 			.get(`${this.path}s_in_group/:groupId`, groupExists, groupViewerAuth, this.getDigitalTwinsInGroup)
 			.get(
@@ -494,38 +489,6 @@ class DigitalTwinController implements IController {
 				}
 			}
 			res.status(200).send(digitalTwinsState);
-		} catch (error) {
-			next(error);
-		}
-	};
-
-	private getDigitalTwinSimulatorsManagedByUser = async (
-		req: IRequestWithUser,
-		res: Response,
-		next: NextFunction
-	): Promise<void> => {
-		try {
-			let digitalTwinSimulators: IDigitalTwinSimulator[] = [];
-			if (req.user.isGrafanaAdmin) {
-				digitalTwinSimulators = await getAllDigitalTwinSimulators();
-			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					digitalTwinSimulators = await getDigitalTwinSimulatorsByGroupsIdArray(groupsIdArray);
-				}
-			}
-			const digitalTwinSimulatorsExtended = await addMqttTopicsToDigitalTwinSimulators(digitalTwinSimulators);
-			res.status(200).send(digitalTwinSimulatorsExtended);
 		} catch (error) {
 			next(error);
 		}

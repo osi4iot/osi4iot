@@ -12,12 +12,10 @@ import { reloadTable } from "../../../../state";
 import YAML from "yaml";
 import * as THREE from "three";
 import { nanoid } from "nanoid";
-import Paho, { MQTTError } from "paho-mqtt";
 
 import {
     ViewerState,
     ViewerOptions,
-    MqttOptions,
     ChatMessage,
     Viewer3DProps,
     IPipelineNode,
@@ -138,21 +136,6 @@ export const useViewerOptions = (
     return [opts, setOpts] as const;
 };
 
-export const useMqttOptions = () => {
-    const userName = useLoggedUserLogin();
-    const { accessToken } = useAuthState();
-
-    const mqttOptions: MqttOptions = {
-        keepalive: 0,
-        clientId: `Client_${nanoid(16).replace(/-/g, "x").replace(/_/g, "X")}`,
-        port: 9001,
-        username: `jwt_${userName}`,
-        accessToken,
-    };
-
-    return mqttOptions;
-};
-
 export const useRefs = () => {
     const canvasContainerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef(null);
@@ -173,118 +156,6 @@ export const useRefs = () => {
         femMinValueRef,
         selectedObjCollectionNameRef,
     };
-};
-
-export const useMqttConnection = () => {
-    const clientValid = useRef(false);
-    const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const reconnectAttemptsRef = useRef(0);
-    const [connectionStatus, setStatus] = useState("Offline");
-    const [mqttClient, setMqttClient] = useState<Paho.Client | null>(null);
-    const options = useMqttOptions();
-
-    // Reconnection configuration
-    const MAX_RECONNECT_ATTEMPTS = 10;
-    const INITIAL_RECONNECT_DELAY = 1000; // 1 second
-    const MAX_RECONNECT_DELAY = 30000; // 30 seconds
-
-    const calculateReconnectDelay = (attempt: number) => {
-        //Exponential backoff with maximum limit
-        const delay = Math.min(INITIAL_RECONNECT_DELAY * Math.pow(2, attempt), MAX_RECONNECT_DELAY);
-        return delay;
-    };
-
-    const connect = useCallback(() => {
-        if (clientValid.current) return;
-
-        clientValid.current = true;
-        setStatus("Connecting");
-
-        const port = 9001;
-        const clientId = "clientId_" + Math.floor(Math.random() * 1000);
-        const client = new Paho.Client(DOMAIN_NAME, port, clientId);
-
-        const onConnect = () => {
-            setStatus("Connected");
-            setMqttClient(client);
-            reconnectAttemptsRef.current = 0; // Reset attempts on successful connection
-        };
-
-        const onConnectionLost = (error: MQTTError) => {
-            if (error.errorCode !== 0) {
-                console.log(`Connection lost: ${error.errorMessage}`);
-                setStatus("Offline");
-                setMqttClient(null);
-                clientValid.current = false;
-
-                // Try to reconnect
-                if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
-                    const delay = calculateReconnectDelay(reconnectAttemptsRef.current);
-                    setStatus(`Reconnecting in ${Math.round(delay / 1000)}s...`);
-
-                    reconnectTimeoutRef.current = setTimeout(() => {
-                        reconnectAttemptsRef.current++;
-                        connect();
-                    }, delay);
-                } else {
-                    setStatus("Connection failed - Max attempts reached");
-                }
-            }
-        };
-
-        const onFailure = (error: MQTTError) => {
-            console.log(`Connection error: ${error.errorMessage}`);
-            setStatus("Connection failed");
-            clientValid.current = false;
-
-            // Try to reconnect
-            if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
-                const delay = calculateReconnectDelay(reconnectAttemptsRef.current);
-                setStatus(`Reconnecting in ${Math.round(delay / 1000)}s...`);
-
-                reconnectTimeoutRef.current = setTimeout(() => {
-                    reconnectAttemptsRef.current++;
-                    connect();
-                }, delay);
-            } else {
-                setStatus("Connection failed - Max attempts reached");
-            }
-        };
-
-        client.connect({
-            useSSL: true,
-            timeout: 3,
-            onSuccess: onConnect,
-            onFailure: onFailure,
-            userName: options.username,
-            password: options.accessToken,
-        });
-
-        client.onConnectionLost = onConnectionLost;
-    }, [options.username, options.accessToken]);
-
-    useEffect(() => {
-        connect();
-
-        return () => {
-            // Clear reconnection timeout
-            if (reconnectTimeoutRef.current) {
-                clearTimeout(reconnectTimeoutRef.current);
-            }
-
-            // Disconnect mqtt client
-            if (mqttClient && mqttClient.isConnected()) {
-                mqttClient.disconnect();
-            }
-
-            setMqttClient(null);
-            clientValid.current = false;
-            reconnectAttemptsRef.current = 0;
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [connect]);
-
-    return { connectionStatus, mqttClient };
 };
 
 export const useNatsOptions = () => {
@@ -320,7 +191,7 @@ const calculateReconnectDelay = (attempt: number): number => {
 export const useNatsConnection = () => {
     const [connectionStatus, setStatus] = useState("Offline");
     const [natsClient, setNatsClient] = useState<NatsConnection | null>(null);
-    const options = useNatsOptions(); // replaces useMqttOptions — same shape: { username, accessToken }
+    const options = useNatsOptions();
 
     const isConnectingRef = useRef(false);
     const reconnectAttemptsRef = useRef(0);

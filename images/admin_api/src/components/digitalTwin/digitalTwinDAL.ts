@@ -16,7 +16,6 @@ import IMqttTopicInfo from "../topic/mqttTopicInfo.interface";
 import getDomainUrl from "../../utils/helpers/getDomainUrl";
 import IDashboardInfo from "../dashboard/dashboardInfo.interfase";
 import { IDigitalTwinData, IMqttTopicData, IMqttTopicDataShort } from "./digitalTwinGltfData.interface";
-import IDigitalTwinSimulator from "./digitalTwinSimulator.interface";
 import IDigitalTwinTopic from "./digitalTwinTopic.interface";
 import { createDashboard, createSystemMonitoringDashboard, deleteDashboard } from "../group/dashboardDAL";
 import IMqttDigitalTwinTopicInfo from "./mqttDigitalTwinTopicInfo.interface";
@@ -416,70 +415,6 @@ export const deleteTopicsOfDT = async (digitalTwinId: number): Promise<void> => 
 						WHERE grafanadb.topic.id = grafanadb.digital_twin_topic.topic_id AND
 						grafanadb.digital_twin_topic.digital_twin_id = $1;`;
 	await pool.query(queryString, [digitalTwinId]);
-};
-
-export const getAllDigitalTwinSimulators = async (): Promise<IDigitalTwinSimulator[]> => {
-	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.org.acronym AS "orgAcronym",
-		grafanadb.group.acronym AS "groupAcronym",
-		grafanadb.group.id AS "groupId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description AS "assetDescription",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid", 
-		grafanadb.digital_twin.description AS "digitalTwinDescription", 
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin_topic.topic_id AS "sensorSimulationTopicId"
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-		INNER JOIN grafanadb.asset ON grafanadb.digital_twin.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.digital_twin_topic ON
-			grafanadb.digital_twin_topic.digital_twin_id = grafanadb.digital_twin.id
-		WHERE  (grafanadb.digital_twin.type = $1 OR grafanadb.digital_twin.type = $2) AND
-		grafanadb.digital_twin.digital_twin_simulation_format != '{}'::jsonb AND
-		grafanadb.digital_twin_topic.topic_ref = $3
-		ORDER BY grafanadb.group.org_id ASC,
-			grafanadb.digital_twin.group_id ASC,
-			grafanadb.digital_twin.asset_id ASC,
-			grafanadb.digital_twin.id ASC;`,
-		["Gltf 3D model", "Glb 3D model", "sim2dtm"]
-	);
-	return response.rows as IDigitalTwinSimulator[];
-};
-
-export const getDigitalTwinSimulatorsByGroupsIdArray = async (
-	groupsIdArray: number[]
-): Promise<IDigitalTwinSimulator[]> => {
-	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.org.acronym AS "orgAcronym",
-		grafanadb.group.acronym AS "groupAcronym",
-		grafanadb.group.id AS "groupId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description AS "assetDescription",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid", 
-		grafanadb.digital_twin.description AS "digitalTwinDescription", 
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin_topic.topic_id AS "sensorSimulationTopicId"
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-		INNER JOIN grafanadb.asset ON grafanadb.digital_twin.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.digital_twin_topic ON
-			grafanadb.digital_twin_topic.digital_twin_id = grafanadb.digital_twin.id
-		WHERE grafanadb.digital_twin.group_id = ANY($1::bigint[]) AND
-		(grafanadb.digital_twin.type = $2 OR grafanadb.digital_twin.type = $3) AND
-		grafanadb.digital_twin.digital_twin_simulation_format != '{}'::jsonb AND
-		grafanadb.digital_twin_topic.topic_ref = $4
-		ORDER BY grafanadb.group.org_id ASC,
-			grafanadb.group.id ASC,
-			grafanadb.digital_twin.id ASC;`,
-		[groupsIdArray, "Gltf 3D model", "Glb 3D model", "sim2dtm"]
-	);
-	return response.rows as IDigitalTwinSimulator[];
 };
 
 export const getStateOfAllDigitalTwins = async (): Promise<IDigitalTwinState[]> => {
@@ -1268,27 +1203,6 @@ export const getMqttTopicsData = async (group: IGroup, digitalTwin: IDigitalTwin
 		};
 	});
 	return mqttTopicsData;
-};
-
-export const addMqttTopicsToDigitalTwinSimulators = async (
-	digitalTwinSimulators: IDigitalTwinSimulator[]
-): Promise<IDigitalTwinSimulator[]> => {
-	const topicsId = digitalTwinSimulators.map((digitalTwinSimulator) => digitalTwinSimulator.sensorSimulationTopicId);
-	const markedTopicsId = await markInexistentTopics(topicsId);
-	const topicsInfo = await getMqttTopicsInfoFromIdArray(markedTopicsId);
-	const digitalTwinSimulatorsExtended: IDigitalTwinSimulator[] = [];
-	topicsInfo.forEach((topicInfo) => {
-		const digitalTwinSimulatorIndex = digitalTwinSimulators.findIndex(
-			(elem) => elem.sensorSimulationTopicId === topicInfo.topicId
-		);
-		if (digitalTwinSimulatorIndex !== -1) {
-			const dtsExtended = digitalTwinSimulators[digitalTwinSimulatorIndex];
-			dtsExtended.mqttTopic = generateMqttTopic(topicInfo);
-			digitalTwinSimulatorsExtended.push(dtsExtended);
-		}
-	});
-
-	return digitalTwinSimulatorsExtended;
 };
 
 export const addDashboardUrls = async (digitalTwins: IDigitalTwin[]): Promise<IDigitalTwin[]> => {

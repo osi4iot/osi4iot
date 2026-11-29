@@ -449,14 +449,9 @@ const HomePage: FC<{}> = () => {
                             </SecondaryLink>
                         )}
                         {showMobileOptions && (
-                            <>
-                                <SecondaryLink end to="/digital_twin_simulator_mobile">
-                                    Digital twin simulator
-                                </SecondaryLink>
-                                <SecondaryLink end to="/mobile_sensors">
-                                    Mobile sensors <small>Android</small>
-                                </SecondaryLink>
-                            </>
+                            <SecondaryLink end to="/mobile_sensors">
+                                Mobile sensors <small>Android</small>
+                            </SecondaryLink>
                         )}
                     </Actions>
                 </Intro>

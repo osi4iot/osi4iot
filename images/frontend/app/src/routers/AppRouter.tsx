@@ -15,7 +15,6 @@ import PlatformAssistantPageGroup from "../pages/PlaformAssitantPageGroup";
 import PlatformAssistantPageOrg from "../pages/PlatformAssistantPageOrg";
 import PlatformAssistantPageUser from "../pages/PlatformAssistantPageUser";
 import { PrivateRouteWithUserRole } from "./PrivateRouteWithUserRole";
-import DigitalTwinSimulatorMobilePage from "../pages/DigitalTwinSimulatorMobilePage";
 import ApprovalsPage from "../pages/ApprovalsPage";
 import AlarmsPage from "../pages/AlarmsPage";
 
@@ -42,10 +41,6 @@ const AppRouter: FC<{}> = () => {
                     <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
                     <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
                     <Route path="/mobile_sensors" element={<PrivateRoute><MobileSensorsPage /></PrivateRoute>} />
-                    <Route
-                        path="/digital_twin_simulator_mobile"
-                        element={<PrivateRoute><DigitalTwinSimulatorMobilePage /></PrivateRoute>}
-                    />
 
                     <Route
                         path="/approvals"

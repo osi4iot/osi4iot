@@ -180,14 +180,6 @@ export interface ViewerOptions {
     logElapsedTime: boolean;
 }
 
-export interface MqttOptions {
-    keepalive: number;
-    clientId: string;
-    port: number;
-    username: string;
-    accessToken: string;
-}
-
 export interface INatsClientOptions {
   clientId: string;
   port: number;

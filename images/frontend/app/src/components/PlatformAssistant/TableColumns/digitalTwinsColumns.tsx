@@ -63,22 +63,6 @@ export interface IDigitalTwin {
     knowledgeDocuments?: string[];
 }
 
-export interface IDigitalTwinSimulator {
-    id: number;
-    orgAcronym: string;
-    groupAcronym: string;
-    groupId: string;
-    assetUid: string;
-    assetDescription: string;
-    digitalTwinUid: string;
-    digitalTwinDescription: string;
-    description: string;
-    digitalTwinSimulationFormat: Record<string, DigitalTwinSimulationParameter>;
-    sensorSimulationTopicId: number;
-    mqttTopic: string;
-}
-
-
 interface IDigitalTwinColumn extends IDigitalTwin {
     removeLocalStorage: string;
     edit: string;

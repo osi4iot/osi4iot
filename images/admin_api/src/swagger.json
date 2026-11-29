@@ -3910,36 +3910,6 @@
 				}
 			}
 		},
-		"/digital_twins_simulators/user_managed": {
-			"get": {
-				"tags": [
-					"Digital twin"
-				],
-				"summary": "Get all digital twin simulators managed by the logged user",
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/definitions/DigitalTwinSimulators"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "No auth token or invalid token",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/definitions/Credentials_rejected"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/digital_twin_mqtt_topics_in_group/{groupId}": {
 			"parameters": [
 				{
@@ -6730,37 +6700,6 @@
 			"type": "array",
 			"items": {
 				"$ref": "#/definitions/DigitalTwinStateOutput"
-			}
-		},
-		"DigitalTwinSimulatorOutput": {
-			"properties": {
-				"id": {
-					"type": "number"
-				},
-				"orgId": {
-					"type": "number"
-				},
-				"groupId": {
-					"type": "number"
-				},
-				"digitalTwinUid": {
-					"type": "string"
-				},
-				"description": {
-					"type": "string"
-				},
-				"digitalTwinSimulationFormat": {
-					"type": "string"
-				},
-				"sensorSimulationTopicId": {
-					"type": "number"
-				}
-			}
-		},
-		"DigitalTwinSimulators": {
-			"type": "array",
-			"items": {
-				"$ref": "#/definitions/DigitalTwinSimulatorOutput"
 			}
 		},
 		"DigitalTwinMqttTopicOutput": {
