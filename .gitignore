@@ -92,4 +92,6 @@ utils/osi4iot_go_cli/.osi4iot_keys
 utils/osi4iot_go_cli/certs
 utils/osi4iot_go_cli/geojson
 utils/osi4iot_go_cli/osi4iot_state.json
+CLAUDE.md
+CONTEXT_OSI4IOT.md
 !README.md
