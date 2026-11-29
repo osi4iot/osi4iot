@@ -136,6 +136,9 @@ type stubTool struct{ interfaces.Tool }
 
 func (stubTool) Description() string { return "critical value" }
 
+// Execute asks for the parameters (does the tool take a time zone?)
+func (stubTool) Parameters() map[string]interfaces.ParameterSpec { return nil }
+
 func TestAnswerWithToolAndHistory(t *testing.T) {
 	llm := &fakeLLM{t: t, toolArgs: `{"params":[1],"result_names":["Sx_top"]}`}
 	srv := &fakeServer{}
