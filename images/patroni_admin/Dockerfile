@@ -185,10 +185,16 @@ RUN --mount=type=bind,from=sources,source=/out/pg_textsearch,target=/tmp/pg_text
 # The PGDG package postgresql-18-pgvector may lag behind releases.
 # v0.8.6+ required for PostgreSQL 18 (vacuum_delay_point signature change).
 # pgvector does NOT need shared_preload_libraries — use CREATE EXTENSION vector;
+# OPTFLAGS="": portable. Its Makefile compiles with -march=native by default,
+# i.e. for the CPU of the machine that builds the image: on a machine whose CPU
+# lacks those instructions (a VM with a generic CPU type, without AVX) loading
+# it kills the backend with "Illegal instruction" — CREATE EXTENSION vector in
+# post_init.sh, so the cluster never bootstraps. pgvector picks its AVX
+# routines at run time when the CPU has them, so little is lost.
 RUN --mount=type=bind,from=sources,source=/out/pgvector,target=/tmp/pgvector,rw \
     cd /tmp/pgvector \
-    && make PG_CONFIG=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config \
-    && make install PG_CONFIG=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config
+    && make OPTFLAGS="" PG_CONFIG=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config \
+    && make OPTFLAGS="" install PG_CONFIG=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config
 
 # ── Patroni ───────────────────────────────────────────────────────────────────
 RUN python3 -m venv /opt/patroni \
