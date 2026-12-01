@@ -110,6 +110,30 @@ func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return plainValue(vm, r)
 }
 
+// Check tells in what a model is not the structure that was asked for: fem.Check(model,
+// {size, bars, load}) returns [{path, message}], empty when it is.
+func (f *Fem) Check(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	expected, err := fem.ReadExpected(argument(call, vm, 1))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	wrong := m.Check(expected, nil)
+	if len(wrong) == 0 && expected.Load != nil {
+		r, err := fem.Solve(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget})
+		if err != nil {
+			throwFem(vm, err)
+		}
+		wrong = m.Check(expected, r)
+	}
+	return plainValue(vm, wrong)
+}
+
 // ToViewer analyses a model and writes its files for the 3D viewer: fem.ToViewer(model,
 // options) returns {glb (base64), results, layout, result}.
 func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
@@ -205,6 +229,11 @@ func (f *Fem) generate(name string, call goja.FunctionCall, vm *goja.Runtime) go
 // Beam generates a line of elements: fem.Beam({L, n, elemType, direction, origin}).
 func (f *Fem) Beam(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return f.generate("beam", call, vm)
+}
+
+// Frame generates a building frame: fem.Frame({x, y, z, origin}).
+func (f *Fem) Frame(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("frame", call, vm)
 }
 
 // Truss generates a truss or a frame: fem.Truss({nodes, bars, elemType}).

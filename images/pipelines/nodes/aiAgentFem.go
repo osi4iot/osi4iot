@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -37,7 +38,8 @@ const (
 	femToolTimeout    = 60 * time.Second
 	femToolMemoryMB   = 1024
 	femMaxModelBytes  = 1 << 20
-	femMaxModels      = 8
+	femMaxModels      = 8 // of each user
+	femMaxAllModels   = 200
 	femMaxListed      = 30
 	femMaxResultBytes = 24 << 10
 	femMaxChartLines  = 6000
@@ -47,23 +49,49 @@ const (
 type femTools struct {
 	draw func(common.XYChart) (string, error)
 
+	user   func() string // who asked the prompt being answered
+	asText bool          // the models are given as text: the LLM does not take free objects
+
 	mu     sync.Mutex
-	models map[string]map[string]any
+	models map[string]femKept
 	order  []string
+	last   map[string]string // the last model solved of each user
+}
+
+// femKept is a model of a user: nobody else can use it.
+type femKept struct {
+	user  string
+	model map[string]any
+	about string
+}
+
+const femLast = "last" // as model_id: the last model solved
+
+func (f *femTools) currentUser() string {
+	if f.user == nil {
+		return ""
+	}
+	return f.user()
 }
 
 func newFemTools(draw func(common.XYChart) (string, error)) *femTools {
-	return &femTools{draw: draw, models: map[string]map[string]any{}}
+	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}}
 }
 
 func (f *femTools) tools() []interfaces.Tool {
-	model := interfaces.ParameterSpec{Type: "string", Description: "The model, as JSON text."}
-	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: the model_id that an earlier call returned."}
+	object, kind := "object", ""
+	if f.asText {
+		object, kind = "string", ", as JSON text"
+	}
+	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
+	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: the model_id that an earlier call returned, or \"last\" for the last model solved, also in an earlier question."}
 	return []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
-			"changes":       {Type: "string", Description: "With model_id: JSON merge patch with only what changes (null removes a key; arrays are replaced whole)."},
-			"expected_size": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Overall size [x, y, z] of the structure that the USER described, worked out from the request and not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]. A model of another size is an error. Give it always with model."},
+			"changes":       {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
+			"expected_size": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] of the structure that the USER described, worked out from the request and not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
+			"expected_bars": {Type: "integer", Description: "Required with model if it has several bars. How many bars (columns, beams, braces…) the USER described, worked out from the request: 4 columns and 4 beams: 8. A column counts once for each storey and a beam once for each bay."},
+			"expected_load": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads along the axes [fx, fy, fz], in N, worked out from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
 			"nodes":         {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
 			"elements":      {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane stress or strain, heat conduction; " +
@@ -71,7 +99,7 @@ func (f *femTools) tools() []interfaces.Tool {
 			"If you do not know the format of the models, load the skill fem-modelling first. Errors name the wrong field: correct it and call again. " +
 			"Use consistent units (SI). For results already computed for the digital twin use fem_results instead."},
 		&femTool{name: "chart", run: f.chart, params: map[string]interfaces.ParameterSpec{
-			"model_id": {Type: "string", Description: "The model_id that fem_solver__solve returned.", Required: true},
+			"model_id": {Type: "string", Description: "The model_id that fem_solver__solve returned, or \"last\".", Required: true},
 			"kind": {Type: "string", Required: true, Enum: []interface{}{"deformed", "mode", "diagram", "history", "frequency_response"},
 				Description: "deformed shape; vibration mode; diagram of an internal force along the bars; history of a transient; frequency response of a harmonic."},
 			"field":    {Type: "string", Description: "diagram: N, Vy, Vz, T, My, Mz (default), ux, uy, uz."},
@@ -101,7 +129,7 @@ func (t *femTool) Execute(ctx context.Context, text string) (string, error) {
 	args := map[string]any{}
 	if strings.TrimSpace(text) != "" {
 		if err := json.Unmarshal([]byte(text), &args); err != nil {
-			return "", fmt.Errorf("invalid arguments for %s: %w", t.Name(), err)
+			return "", fmt.Errorf("invalid arguments for %s: %v", t.Name(), explainJSON(text, err))
 		}
 	}
 	for k := range args {
@@ -143,9 +171,57 @@ func femJSON(args map[string]any, key string) (any, error) {
 		if key == "nodes" || key == "elements" {
 			return text, nil // the name of a set, without quotes
 		}
-		return nil, fmt.Errorf("%s is not valid JSON: %v", key, err)
+		return nil, fmt.Errorf("%s is not valid JSON: %v", key, explainJSON(text, err))
 	}
 	return v, nil
+}
+
+// explainJSON tells what is wrong in a JSON text, so that who wrote it can correct it:
+// where it ends and what is not closed, or what is around the mistake. It is not
+// completed here: what is missing could be more than a brace.
+func explainJSON(text string, err error) error {
+	text = strings.TrimSpace(text)
+	tail := func(s string, n int) string {
+		if r := []rune(s); len(r) > n {
+			return "…" + string(r[len(r)-n:])
+		}
+		return s
+	}
+	var open []byte
+	quoted, escaped := false, false
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case escaped:
+			escaped = false
+		case quoted && c == '\\':
+			escaped = true
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '{':
+			open = append(open, '}')
+		case c == '[':
+			open = append(open, ']')
+		case (c == '}' || c == ']') && len(open) > 0 && open[len(open)-1] == c:
+			open = open[:len(open)-1]
+		}
+	}
+	var syntax *json.SyntaxError
+	if !errors.As(err, &syntax) {
+		return err
+	}
+	if syntax.Offset >= int64(len(text)) && (len(open) > 0 || quoted) {
+		slices.Reverse(open)
+		what := "to close, in this order: " + string(open)
+		if quoted {
+			what = "the text in quotes is not closed; then, " + what
+		}
+		return fmt.Errorf("it is incomplete. It ends in «%s»; %s. Do not send the same text again: write it whole, and shorter (mesh.frame, mesh.beam, sets)", tail(text, 60), what)
+	}
+	at := min(int(syntax.Offset), len(text))
+	rest := []rune(strings.ToValidUTF8(text[at:], ""))
+	return fmt.Errorf("%v, after «%s» and before «%s»", err, tail(strings.ToValidUTF8(text[:at], ""), 60), string(rest[:min(len(rest), 30)]))
 }
 
 // mergePatch applies a JSON merge patch (RFC 7386), without changing its arguments.
@@ -182,6 +258,24 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		return nil, "", err
 	}
 	raw, _ := v.(map[string]any)
+	// some models send the parameters they do not use, empty
+	if patch, ok := changes.(map[string]any); ok && len(patch) == 0 {
+		changes = nil
+	}
+	if raw != nil && len(raw) == 0 {
+		if id == "" {
+			return nil, "", errors.New("the model is empty: write it whole (problem, mesh, materials, sections, supports, loads), or give model_id")
+		}
+		v, raw = nil, nil
+	}
+	if id == femLast && raw == nil {
+		f.mu.Lock()
+		id = f.last[f.currentUser()]
+		f.mu.Unlock()
+		if id == "" {
+			return nil, "", errors.New("there is no last model: send the whole model")
+		}
+	}
 	switch {
 	case v != nil && raw == nil:
 		return nil, "", errors.New("model must be a JSON object")
@@ -193,10 +287,7 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		return nil, "", errors.New("changes goes with model_id")
 	}
 	if raw == nil {
-		f.mu.Lock()
-		raw = f.models[id]
-		f.mu.Unlock()
-		if raw == nil {
+		if raw = f.modelOf(id); raw == nil {
 			return nil, "", fmt.Errorf("there is no model %q any more: send the whole model", id)
 		}
 		if changes != nil {
@@ -226,15 +317,156 @@ func (f *femTools) keep(model map[string]any) (string, error) {
 		return "", err
 	}
 	id := "model_" + hex.EncodeToString(b)
+	user := f.currentUser()
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.models[id] = model
+	f.models[id] = femKept{user: user, model: model}
 	f.order = append(f.order, id)
-	if len(f.order) > femMaxModels {
-		delete(f.models, f.order[0])
-		f.order = f.order[1:]
+	own := 0
+	for _, x := range f.order {
+		if f.models[x].user == user {
+			own++
+		}
+	}
+	if own > femMaxModels {
+		f.drop(f.order[slices.IndexFunc(f.order, func(x string) bool { return f.models[x].user == user })])
+	}
+	if len(f.order) > femMaxAllModels {
+		f.drop(f.order[0])
 	}
 	return id, nil
+}
+
+// drop forgets a model. Called with mu held.
+func (f *femTools) drop(id string) {
+	if user := f.models[id].user; f.last[user] == id {
+		delete(f.last, user)
+	}
+	delete(f.models, id)
+	f.order = slices.DeleteFunc(f.order, func(x string) bool { return x == id })
+}
+
+// modelOf is a model of who asks; nil if it is not there.
+func (f *femTools) modelOf(id string) map[string]any {
+	user := f.currentUser()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if x, ok := f.models[id]; ok && x.user == user {
+		return x.model
+	}
+	return nil
+}
+
+// solved notes the last model that a user has solved, and what it is.
+func (f *femTools) solved(id string, m *fem.Model) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	x, ok := f.models[id]
+	if !ok {
+		return
+	}
+	s := m.Structure()
+	about := []string{m.Analysis}
+	for t, n := range s.Elements {
+		about = append(about, fmt.Sprintf("%d %s", n, t))
+	}
+	sort.Strings(about[1:])
+	x.about = fmt.Sprintf("%s, size %v", strings.Join(about, ", "), s.Size)
+	f.models[id] = x
+	f.last[x.user] = id
+}
+
+// context tells the agent, with a question, the last model of who asks: the conversation
+// only keeps the texts, not what the tools returned.
+func (f *femTools) context(user string) string {
+	if f == nil || user == anonymousChatUser {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := f.last[user]
+	if id == "" {
+		return ""
+	}
+	return fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To go on with it give that model_id, do not write it again. "+
+		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.]\n\n", id, f.models[id].about)
+}
+
+// expandModels puts the models in the place of their model_id, in the arguments for a
+// flow (AI Tool node): it is the agent who keeps them.
+func (f *femTools) expandModels(args map[string]any) error {
+	if f == nil {
+		return nil
+	}
+	for k, v := range args {
+		id, _ := v.(string)
+		if !femModelID.MatchString(strings.TrimSpace(id)) {
+			continue
+		}
+		model := f.modelOf(strings.TrimSpace(id))
+		if model == nil {
+			return fmt.Errorf("%s: there is no model %q any more: send the whole model", k, id)
+		}
+		data, err := json.Marshal(model)
+		if err != nil {
+			return err
+		}
+		args[k] = string(data)
+	}
+	return nil
+}
+
+var femModelID = regexp.MustCompile(`^model_[0-9a-f]{8}$`)
+
+// femExpected reads what the user described, and checks that the model is of it. The
+// agent must say it: a model that is not the one asked for solves as well as any other.
+func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
+	given := map[string]any{}
+	for key, name := range map[string]string{"expected_size": "size", "expected_bars": "bars", "expected_load": "load"} {
+		v, err := femJSON(args, key)
+		if err != nil {
+			return fem.Expected{}, err
+		}
+		if list, isList := v.([]any); v != nil && !(isList && len(list) == 0) {
+			given[name] = v
+		}
+	}
+	x, err := fem.ReadExpected(given)
+	if err != nil {
+		return x, err
+	}
+	if whole(args["model"]) {
+		if x.Size == nil {
+			return x, errors.New("expected_size is required with model: the overall size of what the user described")
+		}
+		if x.Bars == nil && m.Bars() > 1 {
+			return x, errors.New("expected_bars is required with a model of several bars: how many the user described")
+		}
+	}
+	return x, femWrong(m.Check(x, nil))
+}
+
+// whole tells whether a model comes in a call; some models send an empty one.
+func whole(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x) != "" && strings.TrimSpace(x) != "{}"
+	case map[string]any:
+		return len(x) > 0
+	}
+	return v != nil
+}
+
+func femWrong(list []fem.FieldError) error {
+	if len(list) == 0 {
+		return nil
+	}
+	var text []string
+	for _, x := range list {
+		text = append(text, "- "+x.Message)
+	}
+	return errors.New("the model was not accepted. Compare it with the request and correct what is wrong, the model or the expected_ values:\n" +
+		strings.Join(text, "\n") + "\nFor frames of columns and beams use mesh.frame, with its sets (base, columns, beams…).")
 }
 
 // forget drops a model that a call has just kept: one refused cannot be used later.
@@ -244,8 +476,7 @@ func (f *femTools) forget(args map[string]any, id string) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.models, id)
-	f.order = slices.DeleteFunc(f.order, func(x string) bool { return x == id })
+	f.drop(id)
 }
 
 func femOptions() fem.Options {
@@ -319,30 +550,20 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 			return nil, fmt.Errorf("%s selects %d: ask for %d at most", key, len(*to), femMaxListed)
 		}
 	}
-	if v, err := femJSON(args, "expected_size"); err != nil {
+	expected, err := femExpected(m, args)
+	if err != nil {
+		f.forget(args, id)
 		return nil, err
-	} else if v != nil {
-		list, ok := v.([]any)
-		size := make([]float64, len(list))
-		for i, x := range list {
-			n, isNumber := x.(float64)
-			ok = ok && isNumber
-			size[i] = n
-		}
-		if !ok {
-			return nil, errors.New("expected_size must be an array of numbers: [x, y, z]")
-		}
-		if len(size) > 0 {
-			if err := m.CheckSize(size); err != nil {
-				f.forget(args, id)
-				return nil, err
-			}
-		}
 	}
 	r, err := fem.Solve(ctx, m, femOptions())
 	if err != nil {
 		return nil, err
 	}
+	if err := femWrong(m.Check(expected, r)); err != nil {
+		f.forget(args, id)
+		return nil, err
+	}
+	f.solved(id, m)
 	out := map[string]any{"model_id": id, "nodes": len(m.Nodes), "elements": m.Elements(), "free_dofs": r.FreeDOFs, "summary": r.Summary}
 	if len(r.Warnings) > 0 {
 		out["warnings"] = r.Warnings
@@ -453,7 +674,7 @@ func (f *femTools) chart(ctx context.Context, args map[string]any) (any, error) 
 	case "deformed", "mode":
 		err = femShapeChart(ctx, m, kind, args, &c, info)
 	case "diagram":
-		err = femDiagramChart(ctx, m, args, &c)
+		err = femDiagramChart(ctx, m, args, &c, info)
 	case "history", "frequency_response":
 		err = femSeriesChart(ctx, m, kind, &c)
 	default:
@@ -534,7 +755,7 @@ func femShapeChart(ctx context.Context, m *fem.Model, kind string, args map[stri
 	return nil
 }
 
-func femDiagramChart(ctx context.Context, m *fem.Model, args map[string]any, c *common.XYChart) error {
+func femDiagramChart(ctx context.Context, m *fem.Model, args map[string]any, c *common.XYChart, info map[string]any) error {
 	field, _ := args["field"].(string)
 	if field == "" {
 		field = "Mz"
@@ -587,7 +808,26 @@ func femDiagramChart(ctx context.Context, m *fem.Model, args map[string]any, c *
 		return fmt.Errorf("those elements have no %s", field)
 	}
 	if len(lines) > 6 {
-		return fmt.Errorf("there are %d separate bars: choose 6 at most with elements", len(lines))
+		// those with the largest forces, in their order
+		peak := func(x common.XYSeries) (v float64) {
+			for _, p := range x.Lines[0] {
+				v = max(v, math.Abs(p[1]))
+			}
+			return v
+		}
+		order := make([]int, len(lines))
+		for i := range order {
+			order[i] = i
+		}
+		sort.SliceStable(order, func(i, j int) bool { return peak(lines[order[i]]) > peak(lines[order[j]])*(1+1e-9) })
+		order = order[:6]
+		sort.Ints(order)
+		info["drawn"] = fmt.Sprintf("only 6 of the %d separate bars, those with the largest values: tell the user. For others, give elements", len(lines))
+		var chosen []common.XYSeries
+		for _, i := range order {
+			chosen = append(chosen, lines[i])
+		}
+		lines = chosen
 	}
 	c.XLabel, c.YLabel, c.Series = "x", field, lines
 	if len(lines) == 1 {

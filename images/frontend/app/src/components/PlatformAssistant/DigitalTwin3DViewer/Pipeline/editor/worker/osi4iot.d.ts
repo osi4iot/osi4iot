@@ -1817,6 +1817,12 @@ interface Fem {
     /** Mesh of a straight line of n elements (FRAME2D by default), with the sets "start" and "end" */
     Beam(options: FemBeamOptions): FemMesh;
 
+    /** Mesh of a building frame, with the node sets base, top, level1… and the element sets columns, beams, beamsX, beamsY, columns1, beams1… */
+    Frame(options: FemFrameOptions): FemMesh;
+
+    /** In what a model is not the structure expected: empty when it is */
+    Check(model: FemModel, expected: FemExpected): FemFieldError[];
+
     /** Mesh of a truss, or a frame, from its nodes and bars */
     Truss(options: FemTrussOptions): FemMesh;
 
@@ -1853,7 +1859,7 @@ interface FemModel {
     elemType?: string;
     /** "planeStress" (default) or "planeStrain" */
     planeType?: string;
-    /** Instead of elemType, nodes and elements: {beam: {…}}, {rect: {…}} or {truss: {…}}, with the options of fem.Beam, fem.Rect or fem.Truss */
+    /** Instead of elemType, nodes and elements: {beam: {…}}, {frame: {…}}, {rect: {…}} or {truss: {…}}, with the options of fem.Beam, fem.Frame, fem.Rect or fem.Truss */
     mesh?: FemMeshGenerator;
     /** Coordinates: [x, y] or [x, y, z] (not with mesh) */
     nodes?: number[][];
@@ -1893,6 +1899,7 @@ interface FemMeshGenerator {
     beam?: FemBeamOptions;
     rect?: FemRectOptions;
     truss?: FemTrussOptions;
+    frame?: FemFrameOptions;
 }
 
 interface FemResult {
@@ -1934,6 +1941,26 @@ interface FemBeamOptions {
     elemType?: string;
     direction?: number[];
     origin?: number[];
+}
+
+interface FemFrameOptions {
+    /** Spans of the bays along x: [5, 5] */
+    x: number | number[];
+    /** Spans of the bays along y; without it the frame is plane */
+    y?: number | number[];
+    /** Heights of the storeys (vertical: z, or y in a plane frame) */
+    z: number | number[];
+    elemType?: string;
+    origin?: number[];
+}
+
+interface FemExpected {
+    /** Overall size along the axes */
+    size?: number[];
+    /** How many bars: columns, beams… */
+    bars?: number;
+    /** Total of the loads along the axes, in a static analysis */
+    load?: number[];
 }
 
 interface FemTrussOptions {

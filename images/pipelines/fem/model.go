@@ -309,6 +309,9 @@ func parseProblem(o *object, part string) *Model {
 	o.done()
 	if len(e.list) == 0 {
 		m.cut(e)
+		if len(e.list) == 0 && !m.coupled {
+			m.warnStructure()
+		}
 	}
 	return m
 }

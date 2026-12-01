@@ -11,7 +11,7 @@ import (
 
 const maxGenerated = 500_000
 
-// Generate runs a generator by its name: beam, truss or rect.
+// Generate runs a generator by its name: beam, frame, truss or rect.
 func Generate(name string, args any) (map[string]any, error) {
 	e := &errorList{}
 	o := newObject(name, args, e)
@@ -20,6 +20,8 @@ func Generate(name string, args any) (map[string]any, error) {
 		switch name {
 		case "beam":
 			out = beamMesh(o)
+		case "frame":
+			out = frameMesh(o)
 		case "truss":
 			out = trussMesh(o)
 		case "rect":
@@ -46,7 +48,7 @@ func expandMesh(model map[string]any) (map[string]any, error) {
 	e := &errorList{}
 	m, ok := v.(map[string]any)
 	if !ok || len(m) != 1 {
-		e.add("mesh", `must be {"beam": {…}}, {"rect": {…}} or {"truss": {…}}`)
+		e.add("mesh", `must be {"beam": {…}}, {"frame": {…}}, {"rect": {…}} or {"truss": {…}}`)
 		return nil, e.err()
 	}
 	out := map[string]any{}
@@ -69,9 +71,9 @@ func expandMesh(model map[string]any) (map[string]any, error) {
 		case "mesh":
 		case "nodes", "elements", "elemType":
 			e.add(k, "comes from mesh: give one or the other")
-		case "sets":
+		case "sets", "elementSets":
 			own, isObject := x.(map[string]any)
-			sets, _ := out["sets"].(map[string]any)
+			sets, _ := out[k].(map[string]any)
 			if !isObject || sets == nil {
 				if x != nil {
 					out[k] = x
@@ -169,6 +171,100 @@ func beamMesh(o *object) map[string]any {
 	}
 	return map[string]any{"elemType": t.name, "nodes": nodes, "elements": elems,
 		"sets": map[string]any{"start": 0.0, "end": float64(n)}}
+}
+
+// frameMesh is a building frame: {x, y, z, origin}, where x and y are the spans of the
+// bays and z the heights of the storeys; without y it is a plane frame (vertical y).
+// The columns and the beams of each storey are one element each, and there are no
+// beams at the base. Nobody writes an index: the sets name what there is.
+func frameMesh(o *object) map[string]any {
+	spans := func(key string) []float64 {
+		v := o.get(key)
+		if n, ok := toNumber(v); ok {
+			v = []any{n}
+		}
+		list, ok := toVector(v)
+		if !ok || len(list) == 0 || len(list) > 200 {
+			o.fail(key, "must be a list of lengths, one for each %s", map[string]string{"x": "bay", "y": "bay", "z": "storey"}[key])
+			return nil
+		}
+		at := []float64{0}
+		for _, l := range list {
+			if l <= 0 {
+				o.fail(key, "the lengths must be positive")
+				return nil
+			}
+			at = append(at, at[len(at)-1]+l)
+		}
+		return at
+	}
+	xs, zs := spans("x"), spans("z")
+	ys, dim, name := []float64{0}, 2, "FRAME2D"
+	if o.has("y") {
+		ys, dim, name = spans("y"), 3, "FRAME3D"
+	} else {
+		o.used["y"] = true
+	}
+	if t := generatedType(o, name, kindFrame); t != nil && t.name != name {
+		o.fail("elemType", "with these spans it is %s", name)
+	}
+	var origin vec3
+	copy(origin[:], o.vector("origin", dim))
+	if xs == nil || ys == nil || zs == nil {
+		return nil
+	}
+	perLevel := len(xs) * len(ys)
+	if perLevel*len(zs) > maxGenerated/6 {
+		o.fail("x", "there are too many nodes (the limit is %d)", maxGenerated/6)
+		return nil
+	}
+	at := func(i, j, k int) int { return k*perLevel + j*len(xs) + i }
+	nodes, elems := []any{}, []any{}
+	sets, elemSets := map[string]any{}, map[string]any{}
+	for k, z := range zs {
+		for _, y := range ys {
+			for _, x := range xs {
+				p := vec3{x, y, z}
+				if dim == 2 {
+					p = vec3{x, z}
+				}
+				nodes = append(nodes, coords(origin.add(p), dim))
+			}
+		}
+		level := map[string]any{"from": float64(at(0, 0, k)), "to": float64(at(len(xs)-1, len(ys)-1, k))}
+		if k == 0 {
+			sets["base"] = level
+		} else {
+			sets[fmt.Sprintf("level%d", k)] = level
+			sets["top"] = level
+		}
+	}
+	add := func(a, b int, names ...string) {
+		for _, n := range names {
+			list, _ := elemSets[n].([]any)
+			elemSets[n] = append(list, float64(len(elems)))
+		}
+		elems = append(elems, indices(a, b))
+	}
+	for k := 1; k < len(zs); k++ {
+		for j := range ys {
+			for i := range xs {
+				add(at(i, j, k-1), at(i, j, k), "columns", fmt.Sprintf("columns%d", k))
+			}
+		}
+		beams := fmt.Sprintf("beams%d", k)
+		for j := range ys {
+			for i := 1; i < len(xs); i++ {
+				add(at(i-1, j, k), at(i, j, k), "beams", beams, "beamsX")
+			}
+		}
+		for i := range xs {
+			for j := 1; j < len(ys); j++ {
+				add(at(i, j-1, k), at(i, j, k), "beams", beams, "beamsY")
+			}
+		}
+	}
+	return map[string]any{"elemType": name, "nodes": nodes, "elements": elems, "sets": sets, "elementSets": elemSets}
 }
 
 // trussMesh is a truss (or a frame) from its joints and bars: {nodes, bars, elemType}.

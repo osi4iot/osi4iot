@@ -53,7 +53,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `version` | int | no (1) | Format version. |
 | `problem` | string | yes | `structural`, `thermal`, `electrical`, `thermomechanical`. |
 | `elemType` | string | yes | Element type of the mesh. `properties` may give another one to some elements, of the same family (§4.5). |
-| `mesh` | `{beam \| rect \| truss: {…}}` | no | Instead of `elemType`, `nodes` and `elements`: the mesh of a generator, with its options (§9), as `{"beam": {"L": 4, "n": 2}}`. Its sets can be used in the model; those of `sets` are added to them. |
+| `mesh` | `{beam \| frame \| rect \| truss: {…}}` | no | Instead of `elemType`, `nodes` and `elements`: the mesh of a generator, with its options (§9), as `{"beam": {"L": 4, "n": 2}}`. Its sets can be used in the model; those of `sets` are added to them. |
 | `planeType` | string | 2D continuum, structural | `planeStress` (default) or `planeStrain`. |
 | `nodes` | `[[x, y]]` or `[[x, y, z]]` | yes | Coordinates. All nodes have the same dimension: 3 for `TRUSS3D`/`FRAME3D`/`SHELL3D`, 2 for the others (a 2D element with `z` is an error). |
 | `elements` | `[[n0, n1, …]]` | yes | Connectivities, node indices from 0, in the order of §4. |
@@ -463,7 +463,7 @@ What an LLM receives first; the tools of the agent return only this unless the f
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.
 
-And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`), to compare it with what was asked for.
+And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
 
 ## 8. Errors and limits
 
@@ -497,6 +497,8 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Solve(model)` | the result (§7) |
 | `fem.Validate(model)` | `[{path, message}]`, empty when the model is right |
 | `fem.Beam({L, n, elemType?, direction?, origin?})` | mesh of a straight line (`FRAME2D` by default); sets `start`, `end` |
+| `fem.Frame({x, y?, z, origin?})` | mesh of a building frame: `x`, `y` are the spans of its bays and `z` the heights of its storeys (lists, or a number). `FRAME3D` with z vertical; without `y`, `FRAME2D` with y vertical. One element per column and beam, none at the base. Node sets `base`, `top`, `level1`…; element sets `columns`, `beams`, `beamsX`, `beamsY`, `columns1`, `beams1`… (by storey) |
+| `fem.Check(model, {size?, bars?, load?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars and total load (static), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
 | `fem.Truss({nodes, bars, elemType?})` | mesh from joints and bars (trusses or frames) |
 | `fem.Rect({lx, ly, nx, ny, elemType?, origin?})` | mesh of a rectangle (`QU04` by default, also `SHELL3D`); sets `left`, `right`, `bottom`, `top`, `bl`, `br`, `tl`, `tr` |
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |
@@ -508,7 +510,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.FromSopy(json)` | the compact model (§10) |
 
-A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. A model may also have the options of the generator in `mesh` (§2), which suits models that are kept or sent as JSON: scripts and agents write them in the same way. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
+A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets` and, in `fem.Frame`, `elementSets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. A model may also have the options of the generator in `mesh` (§2), which suits models that are kept or sent as JSON: scripts and agents write them in the same way. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
 
 In Go: `fem.Parse`, `fem.Solve`, `fem.Generate`, and `SDOF` with its methods.
 

@@ -386,6 +386,13 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		agent.femTools = newFemTools(func(c common.XYChart) (string, error) {
 			return fm.DrawAgentChart(p.GetDigitalTwinId(), c)
 		})
+		agent.femTools.user = func() string {
+			user, _ := agent.currentPromptUser()
+			return user
+		}
+		// Gemini does not take objects whose fields are not declared
+		provider, _ := splitAgentModel(agentConfig.Model)
+		agent.femTools.asText = provider == "google" || provider == "gemini"
 	}
 	return agent, nil
 }
@@ -796,7 +803,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					}
 					n.setPendingAttachments(userName, attachments)
 					prompt := llmagent.Prompt{UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
-						Context: llmagent.ViewerContext(viewer)}
+						Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName)}
 					if err := processor(prompt, sender, log); err != nil {
 						n.HandleError(err)
 					}

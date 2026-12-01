@@ -661,7 +661,7 @@ two charts per answer at most.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.1"
+version: "1.3"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -677,21 +677,31 @@ results that were already computed for the digital twin, use fem_results.
    matters (section, material, supports); say what you assume.
    Model the WHOLE structure described: every column, beam, storey and bay,
    never one representative bar. If it is in space (columns at the corners of
-   a square, frames in two directions, slabs on columns), it is a 3D model:
-   FRAME3D with nodes [x, y, z], z vertical. List its members first and write
-   all the nodes and elements. The examples below show the format: do not use
-   their geometry, loads or supports.
-2. Call fem_solver__solve, with expected_size: the overall size of what the
-   user described. An error names the wrong field: correct it.
+   a square, frames in two directions, slabs on columns), it is a 3D model,
+   z vertical. For columns and beams ALWAYS use mesh.frame, with its sets:
+   never write their nodes, elements or indices by hand. Only what it cannot
+   make (braces, inclined or missing bars) is written by hand: list its
+   members first. The examples below show the format: do not use their
+   geometry, loads or supports.
+2. Call fem_solver__solve, with what the user described, worked out from the
+   request and never from your model: expected_size (overall size),
+   expected_bars (how many columns, beams, braces…) and, with static loads,
+   expected_load (their total). An error names what is wrong: correct the
+   model; change an expected value only if you had worked it out wrongly.
 3. Compare summary.structure (types, size, bars by direction and length,
-   supported nodes) and summary.applied with the request: the number of
-   columns and beams, the total load. If something differs, the model is
-   wrong: correct it and solve again, do not answer with it.
+   supported nodes, loadedBars: which bars have the load, and at what height)
+   and summary.applied with the request: the number of columns and beams, the
+   total load. If something differs, the model is wrong: correct it and solve
+   again, do not answer with it.
    Check too: the sum of the reactions against the loads
    (summary.equilibriumError), the order of magnitude against a formula by
    hand, and the warnings.
 4. For variants (other section, load or analysis) send model_id and changes,
-   not the whole model.
+   not the whole model. model_id "last" is the last model solved, also in an
+   earlier question: do not write a model again to go on with it.
+   To see another result of the model that is already in the 3D viewer
+   ("show Mz"), solve nothing: change the viewer (uiOpts femSimulationResult,
+   e.g. Bending_Moment_Z), if you have the skill viewer-ui-options.
 5. Draw what helps, with fem_solver__chart. Give the results with their units
    and say that they are linear elastic. Safety factors and codes are the
    user's decision: do not certify a structure.
@@ -712,9 +722,12 @@ Nodes and elements are numbered from 0. A beam:
 \`\`\`
 
 - **mesh** generates nodes, elements and sets: \`beam\` (one straight beam,
-  and nothing else) {L, n, elemType,
-  direction} (sets start, end); \`rect\` {lx, ly, nx, ny, elemType} (sets left,
-  right, bottom, top, bl, br, tl, tr); \`truss\` {nodes, bars, elemType}. Or
+  and nothing else) {L, n, elemType, direction} (sets start, end); \`rect\` {lx, ly, nx, ny, elemType} (sets left,
+  right, bottom, top, bl, br, tl, tr); \`frame\`, columns and beams, {x, y, z}:
+  the spans of the bays along x and y and the heights of the storeys, as lists
+  (without y, a plane frame: FRAME2D, y vertical). There are no beams at the
+  base. Its sets: nodes base, top, level1, level2…; elements columns, beams,
+  beamsX, beamsY, and by storey columns1, beams1…; \`truss\` {nodes, bars, elemType}. Or
   write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
 - **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
   SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
@@ -754,22 +767,24 @@ A portal frame with a brace:
 \`\`\`
 
 A frame in space: 4 columns of 3 m at the corners of a 6 m x 5 m rectangle,
-joined at the top by 4 beams with 10 kN/m downwards:
+fixed at the base and joined at the top by 4 beams with 10 kN/m downwards:
 
 \`\`\`json
 {
-  "problem": "structural", "elemType": "FRAME3D",
-  "nodes": [[0, 0, 0], [6, 0, 0], [6, 5, 0], [0, 5, 0], [0, 0, 3], [6, 0, 3], [6, 5, 3], [0, 5, 3]],
-  "elements": [[0, 4], [1, 5], [2, 6], [3, 7], [4, 5], [5, 6], [6, 7], [7, 4]],
+  "problem": "structural",
+  "mesh": { "frame": { "x": [6], "y": [5], "z": [3] } },
   "materials": { "concrete": { "E": 30e9, "nu": 0.2 } },
   "sections": { "s": { "shape": { "rect": [0.3, 0.3] } } },
-  "supports": [{ "nodes": { "z": 0 }, "fix": "fixed" }],
-  "loads": [{ "elements": [4, 5, 6, 7], "qz": -10000 }]
+  "supports": [{ "nodes": "base", "fix": "fixed" }],
+  "loads": [{ "elements": "beams", "qz": -10000 }]
 }
 \`\`\`
 
-Its expected_size is [6, 5, 3]; summary.structure.bars, 4 along z of 3, 2
-along x of 6 and 2 along y of 5; summary.applied.fz, -220000. In space
+It is called with expected_size [6, 5, 3], expected_bars 8 and expected_load
+[0, 0, -220000] (10 kN/m on 2·6 + 2·5 = 22 m). Two bays and two storeys:
+"x": [6, 6], "z": [3, 3]. Columns and beams of different sections: properties
+[{"elements": "columns", "section": "c"}, {"elements": "beams", "section":
+"b"}]. A load on one floor: "elements": "beams2", or "nodes": "level2". In space
 gravity is [0, 0, -9.81], and the moments of a beam are Mz (vertical plane)
 and My. Bars given with A, Iz need Iy and J too; shape has them all.
 

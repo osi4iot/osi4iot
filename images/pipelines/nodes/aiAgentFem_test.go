@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"pipelines/common"
+	"pipelines/fem"
 	"pipelines/llmagent"
 )
 
@@ -29,6 +30,22 @@ func femTest(t *testing.T) (*femTools, *femDrawn, func(tool string, args map[str
 		for _, x := range f.tools() {
 			if x.Name() != "fem_solver__"+tool {
 				continue
+			}
+			// what the agent must say, which most tests are not about
+			_, said := args["expected_size"]
+			model, ok := args["model"].(string)
+			if args["model"] != nil && !ok {
+				data, err := json.Marshal(args["model"])
+				model, ok = string(data), err == nil
+			}
+			if ok && tool == "solve" && !said {
+				if m, err := fem.ParseJSON([]byte(model)); err == nil {
+					full := map[string]any{"expected_size": m.Structure().Size, "expected_bars": m.Bars()}
+					for k, v := range args {
+						full[k] = v
+					}
+					args = full
+				}
 			}
 			data, _ := json.Marshal(args)
 			text, err := x.Execute(context.Background(), string(data))
@@ -135,7 +152,7 @@ func TestFemToolErrors(t *testing.T) {
 		"none":      {map[string]any{}, "required"},
 		"both":      {map[string]any{"model": femBeamModel, "model_id": "x"}, "not both"},
 		"unknown":   {map[string]any{"model_id": "model_00"}, "send the whole model"},
-		"changes":   {map[string]any{"model": femBeamModel, "changes": "{}"}, "model_id"},
+		"changes":   {map[string]any{"model": femBeamModel, "changes": `{"loads":null}`}, "model_id"},
 		"parameter": {map[string]any{"modell": "x"}, "modell"},
 		"nodes":     {map[string]any{"model": femBeamModel, "nodes": "left"}, "left"},
 		"node 9":    {map[string]any{"model": femBeamModel, "nodes": "9"}, "does not exist"},
@@ -348,32 +365,166 @@ func TestFemSkillExamples(t *testing.T) {
 }
 
 // A model that is not the structure described is refused, and cannot be used later.
-func TestFemToolExpectedSize(t *testing.T) {
+func TestFemToolExpected(t *testing.T) {
 	f, _, call := femTest(t)
-	for _, size := range []any{[]float64{4, 4, 4}, "[4, 4, 4]"} {
-		if _, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": size}); err == nil || !strings.Contains(err.Error(), "not the structure") {
-			t.Errorf("%v", err)
+	const rest = `"problem":"structural","materials":{"m":{"E":210e9,"nu":0.3}},"sections":{"s":{"shape":{"rect":[0.25,0.25]}}}`
+	const byHand = `"elemType":"FRAME3D","nodes":[[0,0,0],[3,0,0],[3,3,0],[0,3,0],[0,0,3],[3,0,3],[3,3,3],[0,3,3]],"supports":[{"nodes":{"z":0},"fix":"fixed"}]`
+	// what an agent once made of "4 columns and 4 beams at 3 m": beams at the base too, and the load on them
+	wrong := `{` + rest + `,` + byHand + `,"elements":[[0,1],[1,2],[2,3],[3,0],[0,4],[1,5],[2,6],[3,7],[4,5],[5,6],[6,7],[7,4]],"loads":[{"elements":[0,1,2,3],"qz":-50000}]}`
+	frame := func(load string) string {
+		return `{` + rest + `,"mesh":{"frame":{"x":[3],"y":[3],"z":[3]}},"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"beams","qz":` + load + `}]}`
+	}
+	size, load := []float64{3, 3, 3}, []float64{0, 0, -600000}
+	for name, c := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"12 bars, 8 expected":  {map[string]any{"model": wrong, "expected_size": size, "expected_bars": 8}, "12 bars, not 8"},
+		"12 bars, 12 expected": {map[string]any{"model": wrong, "expected_size": size, "expected_bars": 12, "expected_load": load}, "join fixed nodes only"},
+		"a beam":               {map[string]any{"model": femBeamModel, "expected_size": "[4, 4, 4]"}, "its size is"},
+		"no size":              {map[string]any{"model": frame("-5"), "expected_size": nil}, "expected_size is required"},
+		"no bars":              {map[string]any{"model": frame("-5"), "expected_size": size}, "expected_bars is required"},
+		"a size that is not":   {map[string]any{"model": frame("-5"), "expected_size": "big", "expected_bars": 8}, "not valid JSON"},
+		"another load":         {map[string]any{"model": frame("-50"), "expected_size": size, "expected_bars": 8, "expected_load": load}, "total of the loads"},
+	} {
+		if _, err := call("solve", c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 	if len(f.models) != 0 || len(f.order) != 0 {
-		t.Error("the model refused was kept")
+		t.Error("a model refused was kept")
 	}
-	if _, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": "big"}); err == nil {
-		t.Error("a size that is not one was accepted")
-	}
-	r, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": []float64{4, 0}})
+	r, err := call("solve", map[string]any{"model": frame("-50000"), "expected_size": size, "expected_bars": 8, "expected_load": load, "elements": "beams"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := dig(r, "summary", "structure", "elements", "FRAME2D"); n != 2.0 {
+	extremes := dig(r, "element_values", "4", "extremes", "Mz")
+	if a, b := dig(extremes, "max").(float64), dig(extremes, "min").(float64); math.Abs(a-31272) > 5 || math.Abs(b+24978) > 5 {
+		t.Errorf("%v", extremes)
+	}
+	if n := dig(r, "summary", "max", "N", "value").(float64); math.Abs(n+150000) > 1 {
 		t.Errorf("%v", n)
 	}
 	// a refused variant leaves the model it came from
 	id := r["model_id"]
-	if _, err := call("solve", map[string]any{"model_id": id, "expected_size": []float64{5}}); err == nil {
+	if _, err := call("solve", map[string]any{"model_id": id, "expected_bars": 12}); err == nil {
 		t.Error("accepted")
 	}
 	if _, err := call("solve", map[string]any{"model_id": id}); err != nil {
 		t.Error(err)
+	}
+}
+
+const femFrameModel = `{"problem":"structural","mesh":{"frame":{"x":[3],"y":[3],"z":[3]}},"materials":{"m":{"E":210e9,"nu":0.3}},
+"sections":{"s":{"shape":{"rect":[0.25,0.25]}}},"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"beams","qz":-50000}]}`
+
+// What is wrong in a JSON text is told, also where it ends and what it lacks.
+func TestExplainJSON(t *testing.T) {
+	_, _, call := femTest(t)
+	cut := strings.TrimSuffix(femFrameModel, "]}")
+	for text, want := range map[string]string{
+		cut:                      "it is incomplete. It ends in «",
+		femFrameModel[:40]:       "to close, in this order: ",
+		`{"a":[{"b":"c`:          "the text in quotes is not closed; then, to close, in this order: }]}",
+		`{"a":[1,{"b":"}]\\"}`:   "in this order: ]}",
+		`{"problem":structural}`: "after «{\"problem\":s» and before «tructural}»",
+		femFrameModel + `}`:      "after «",
+		`{"a": "ñ", "b": ñññ}`:   "after «",
+	} {
+		_, err := call("solve", map[string]any{"model": text})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+	if _, err := call("solve", map[string]any{"model": cut}); !strings.Contains(err.Error(), "in this order: ]}") {
+		t.Error(err)
+	}
+}
+
+// Each user has their models: the last one can be used in another question.
+func TestFemToolLastModel(t *testing.T) {
+	f, d, call := femTest(t)
+	user := "ana"
+	f.user = func() string { return user }
+	if _, err := call("solve", map[string]any{"model_id": "last"}); err == nil || f.context(user) != "" {
+		t.Error("there was no model")
+	}
+	var object any
+	_ = json.Unmarshal([]byte(femFrameModel), &object)
+	r, err := call("solve", map[string]any{"model": object, "changes": map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r["model_id"].(string)
+	if note := f.context(user); !strings.Contains(note, id) || !strings.Contains(note, "8 FRAME3D") || f.context("eva") != "" || f.context(anonymousChatUser) != "" {
+		t.Error(note)
+	}
+	for _, args := range []map[string]any{{"model_id": "last"}, {"model_id": id, "model": map[string]any{}}, {"model_id": "last", "model": "", "changes": ""}} {
+		if r, err := call("solve", args); err != nil || r["model_id"] != id {
+			t.Errorf("%v: %v %v", args, r, err)
+		}
+	}
+	// a diagram of more bars than fit
+	r, err = call("chart", map[string]any{"model_id": "last", "kind": "diagram", "field": "Mz"})
+	if err != nil || !strings.Contains(fmt.Sprint(r["drawn"]), "6 of the 8") || len(d.charts[0].Series) != 6 {
+		t.Errorf("%v %v", r, err)
+	}
+	for _, name := range []string{"bar 4", "bar 5", "bar 6", "bar 7"} { // the beams
+		found := false
+		for _, x := range d.charts[0].Series {
+			found = found || x.Name == name
+		}
+		if !found {
+			t.Errorf("%s is not drawn", name)
+		}
+	}
+	// for the flows
+	args := map[string]any{"modelo": id, "otro": "model_x", "n": 3}
+	if err := f.expandModels(args); err != nil || args["otro"] != "model_x" {
+		t.Error(args, err)
+	}
+	if m, err := fem.ParseJSON([]byte(args["modelo"].(string))); err != nil || m.Elements() != 8 {
+		t.Error(err)
+	}
+	user = "eva"
+	for _, x := range []string{id, "last"} {
+		if _, err := call("solve", map[string]any{"model_id": x}); err == nil {
+			t.Errorf("%s: the model of another user", x)
+		}
+	}
+	if err := f.expandModels(map[string]any{"modelo": id}); err == nil {
+		t.Error("the model of another user, in a flow")
+	}
+	if err := (*femTools)(nil).expandModels(args); err != nil {
+		t.Error(err)
+	}
+	// the models of a user do not push out those of the others
+	for i := 0; i < femMaxModels+3; i++ {
+		if _, err := call("solve", map[string]any{"model": femBeamModel}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.models) != femMaxModels+1 || len(f.order) != femMaxModels+1 {
+		t.Error(len(f.models), len(f.order))
+	}
+	user = "ana"
+	if _, err := call("solve", map[string]any{"model_id": "last"}); err != nil {
+		t.Error(err)
+	}
+	for _, args := range []map[string]any{{"model": map[string]any{}}, {"model": "{}"}} {
+		if _, err := call("solve", args); err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+func TestFemToolModelType(t *testing.T) {
+	for asText, want := range map[bool]string{false: "object", true: "string"} {
+		f := newFemTools(nil)
+		f.asText = asText
+		p := f.tools()[0].Parameters()
+		if p["model"].Type != want || p["changes"].Type != want {
+			t.Error(p["model"], p["changes"])
+		}
 	}
 }
