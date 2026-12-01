@@ -35,6 +35,13 @@ type system struct {
 	dofOf   []int // degree of freedom of each equation
 	k       *skyline[float64]
 	profile int
+	mass    []*piece
+	// elementMass are the masses of the elements, one per stiffness piece.
+	elementMass []*piece
+	start       func([][]float64) // changes the start vectors of the modes, in the tests
+	denseMax    int               // up to these equations the modes come from a dense solution
+	nElem       int               // the first pieces are those of the elements
+	extra       []float64         // inertia and damping forces, for the reactions
 }
 
 // Solve analyses a validated model.
@@ -47,10 +54,23 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 	if err := s.number(opt); err != nil {
 		return nil, err
 	}
-	if err := s.static(ctx); err != nil {
+	var r *Result
+	var err error
+	switch m.Analysis {
+	case "static":
+		if err = s.static(ctx); err == nil {
+			r = s.result()
+		}
+	case "modal":
+		r, err = s.modalAnalysis(ctx)
+	case "harmonic":
+		r, err = s.harmonic(ctx)
+	case "transient":
+		r, err = s.transient(ctx)
+	}
+	if err != nil {
 		return nil, err
 	}
-	r := s.result()
 	if !finite(reflect.ValueOf(r)) {
 		return nil, &SolveError{"the results overflow: check the magnitudes of the model"}
 	}
@@ -70,7 +90,7 @@ func finite(v reflect.Value) bool {
 		return v.IsNil() || finite(v.Elem())
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
-			if !finite(v.Field(i)) {
+			if v.Type().Field(i).IsExported() && !finite(v.Field(i)) {
 				return false
 			}
 		}
@@ -101,13 +121,31 @@ func finite(v reflect.Value) bool {
 // resultValues estimates them before anything is allocated.
 func (m *Model) resultValues() int {
 	v := 16 * len(m.Nodes)
-	for k, el := range m.elems {
+	if m.Analysis != "static" {
+		v += 6 * len(m.Nodes) * m.dyn.modes
+		kept := len(m.dyn.frequencies)
+		if m.Analysis == "transient" {
+			kept = m.dyn.steps/m.dyn.every + 1
+			v += kept * m.dyn.modes
+		}
+		series := 1
+		for _, h := range m.dyn.history {
+			series += len(h.nodes) + len(h.elems)
+		}
+		v += kept * 2 * series
+		if len(m.dyn.times) == 0 {
+			return v
+		}
+		v += 16 * len(m.Nodes) * len(m.dyn.times)
+	}
+	snapshots := max(1, len(m.dyn.times))
+	for _, el := range m.elems {
 		switch el.typ.kind {
 		case kindSolid:
-			v += 8 * len(el.typ.stiffnessPoints())
+			v += 8 * len(el.typ.stiffnessPoints()) * snapshots
 		case kindFrame:
 			if m.structural() {
-				v += 11 * (m.Stations + el.divisions + 2*len(el.loads.point) + 2*len(el.loads.dist) + len(m.massPoint[k]))
+				v += 11 * (m.Stations + 2*len(el.cuts)) * snapshots
 			}
 		}
 	}
@@ -124,7 +162,7 @@ func SolveJSON(ctx context.Context, data []byte, opt Options) (*Result, error) {
 }
 
 func newSystem(m *Model) *system {
-	s := &system{m: m, per: 1, nodes: len(m.Nodes), frames: map[int]*frameBar{}, byElem: map[int]*piece{}}
+	s := &system{denseMax: 200, m: m, per: 1, nodes: len(m.Nodes), frames: map[int]*frameBar{}, byElem: map[int]*piece{}}
 	if m.structural() {
 		s.per = 6
 	}
@@ -151,6 +189,7 @@ func newSystem(m *Model) *system {
 		s.byElem[k] = p
 		s.pieces = append(s.pieces, p)
 	}
+	s.nElem = len(s.pieces)
 	for _, x := range m.edges {
 		s.pieces = append(s.pieces, m.edgePiece(x))
 	}
@@ -238,8 +277,12 @@ func (s *system) number(opt Options) error {
 	if limit <= 0 {
 		limit = 512
 	}
-	// The matrix, and its copy for the refinement.
-	if mb := float64(s.profile) * 16 / (1 << 20); mb > float64(limit) {
+	// The matrices kept at once, and the modes.
+	values := 2 * s.profile
+	if m.Analysis != "static" {
+		values = 4*s.profile + 4*len(first)*(m.dyn.modes+8)
+	}
+	if mb := float64(values) * 8 / (1 << 20); mb > float64(limit) {
 		return &SolveError{fmt.Sprintf("the model needs about %.0f MB (%d equations, profile %d) and the limit is %d MB", mb, len(first), s.profile, limit)}
 	}
 	s.k = newSkyline[float64](first)
@@ -372,12 +415,23 @@ type Result struct {
 	Solver    string                        `json:"solver"`
 	Profile   int                           `json:"profile"`
 	TimeMs    float64                       `json:"timeMs"`
-	Nodes     map[string][]float64          `json:"nodes"`
-	Reactions map[string]map[string]float64 `json:"reactions"`
+	Nodes     map[string][]float64          `json:"nodes,omitempty"`
+	Reactions map[string]map[string]float64 `json:"reactions,omitempty"`
 	Elements  *ElementResults               `json:"elements,omitempty"`
 	Gauss     map[string][][]float64        `json:"gauss,omitempty"`
 	Summary   *Summary                      `json:"summary"`
-	Warnings  []string                      `json:"warnings"`
+
+	Modes          []Mode             `json:"modes,omitempty"`
+	TotalMass      map[string]float64 `json:"totalMass,omitempty"`
+	RigidBodyModes int                `json:"rigidBodyModes,omitempty"`
+	Frequencies    []float64          `json:"frequencies,omitempty"`
+	Time           []float64          `json:"time,omitempty"`
+	History        []*Series          `json:"history,omitempty"`
+	ModalCoords    [][]float64        `json:"modalCoordinates,omitempty"`
+	Snapshots      []Snapshot         `json:"snapshots,omitempty"`
+	Rayleigh       *Rayleigh          `json:"rayleigh,omitempty"`
+
+	Warnings []string `json:"warnings"`
 }
 
 // ElementResults of bars, trusses and frames. The lists of elements without
@@ -411,10 +465,13 @@ type Peak struct {
 
 // Summary is the short result, for an LLM.
 type Summary struct {
-	Max         map[string]Peak    `json:"max"`
-	Applied     map[string]float64 `json:"applied"`
-	Reactions   map[string]float64 `json:"reactions"`
+	Max         map[string]Peak    `json:"max,omitempty"`
+	Applied     map[string]float64 `json:"applied,omitempty"`
+	Reactions   map[string]float64 `json:"reactions,omitempty"`
 	Equilibrium float64            `json:"equilibriumError"`
+
+	Modes []ModeSummary `json:"modes,omitempty"`
+	Peaks []SeriesPeak  `json:"peaks,omitempty"`
 }
 
 func (s *system) result() *Result {
@@ -451,6 +508,10 @@ func (s *system) nodalResults(r *Result) {
 	// The internal forces also count for the scale of the equilibrium error: a
 	// self-equilibrated state has no external ones.
 	var worst, scale float64
+	for d, f := range s.extra {
+		react[d] += f
+		scale = math.Max(scale, math.Abs(f))
+	}
 	for _, p := range s.pieces {
 		res := p.residual(s.u)
 		for i, d := range p.dofs {
@@ -491,15 +552,19 @@ func (s *system) nodalResults(r *Result) {
 				sumR += react[s.per*i+d]
 			}
 		}
+		sumI := 0.0
 		for i := d; i < len(forces); i += s.per {
 			sumF += forces[i]
+			if s.extra != nil {
+				sumI += s.extra[i]
+			}
 		}
 		if len(at) > 0 {
 			r.Reactions[names[d]] = at
 		}
 		if d < 3 {
 			r.Summary.Applied[names[d]], r.Summary.Reactions[names[d]] = sumF, sumR
-			worst = math.Max(worst, math.Abs(sumF+sumR))
+			worst = math.Max(worst, math.Abs(sumF+sumR-sumI))
 			for _, x := range at {
 				scale = math.Max(scale, math.Abs(x))
 			}

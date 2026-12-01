@@ -21,12 +21,12 @@ func dofIndex(name string) int {
 	return -1
 }
 
-// onlyTransient rejects the keys of the analyses that vary in time.
+// onlyTransient rejects the keys of the loads that vary in time.
 func onlyTransient(c *object) {
 	for _, k := range []string{"function", "phase"} {
 		if c.has(k) {
 			c.used[k] = true
-			c.fail(k, "does not apply to a static analysis")
+			c.fail(k, "does not apply here (for a moving support, use analysis.base)")
 		}
 	}
 }
@@ -202,13 +202,14 @@ func (m *Model) component(k int) bool { return m.Dim == 3 || k == 0 || k == 1 ||
 func (m *Model) readLoads(o *object, s *selector) {
 	has := m.nodeDOFs()
 	o.objects("loads", func(c *object) {
-		onlyTransient(c)
+		m.useCase(m.caseOf(c))
 		if m.structural() {
 			m.readStructuralLoad(c, s, has)
 		} else {
 			m.readFieldLoad(c, s)
 		}
 	})
+	m.useCase(0)
 }
 
 func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {

@@ -2,7 +2,6 @@ package fem
 
 import (
 	"math"
-	"sort"
 )
 
 // piece is the contribution of an element (or part of one, or a load) to the
@@ -139,6 +138,7 @@ type subElement struct {
 	k      [12][12]float64
 	f      [12]float64
 	q0, q1 [6]float64
+	dT     [3]float64
 	fields *barFields
 }
 
@@ -149,33 +149,12 @@ type frameBar struct {
 	point map[int][6]float64 // loads at the end of sub-element i
 }
 
-// frame divides a bar: at its divisions, and where its loads or masses start,
-// end or act. hidden gives the number of a new internal node.
+// frame divides a bar at its cuts. hidden gives the number of a new internal node.
 func (m *Model) frame(k int, hidden func() int) *frameBar {
 	el := m.elems[k]
 	b := &frameBar{el: el, point: map[int][6]float64{}}
-	at := []float64{}
-	for i := 0; i <= el.divisions; i++ {
-		at = append(at, float64(i)/float64(el.divisions))
-	}
-	for _, p := range el.loads.point {
-		at = append(at, p.at)
-	}
-	for _, p := range m.massPoint[k] {
-		at = append(at, p.at)
-	}
-	for _, d := range el.loads.dist {
-		at = append(at, d.a, d.b)
-	}
-	sort.Float64s(at)
 	const tol = 1e-9
-	cuts := at[:1]
-	for _, x := range at[1:] {
-		if x-cuts[len(cuts)-1] > tol {
-			cuts = append(cuts, x)
-		}
-	}
-	cuts[len(cuts)-1] = 1
+	cuts := el.cuts
 	g := el.bar
 	start := el.nodes[0]
 	body := g.toLocal(el.loads.body.scale(el.sec.A))
@@ -295,7 +274,8 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 	if el.typ.dim == 3 {
 		cross(2, 4, -1)
 	}
-	n, my, mz := thermalActions(el)
+	s.dT = el.loads.dT
+	n, my, mz := thermalActions(el, s.dT)
 	s.f[0] -= n
 	s.f[6] += n
 	s.f[5] -= mz
@@ -343,8 +323,8 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 
 // thermalActions are the axial force and the moments of a bar that is free to
 // expand, as if they were loads: N0 = EAα·ΔT, M0 = EI·κ0.
-func thermalActions(el *element) (n, my, mz float64) {
-	if d := el.loads.dT; d != [3]float64{} {
+func thermalActions(el *element, d [3]float64) (n, my, mz float64) {
+	if d != [3]float64{} {
 		ea := el.mat.E * el.mat.Alpha
 		n = ea * el.sec.A * d[0]
 		if d[1] != 0 { // a hotter +y fibre curves the bar down: v'' < 0
@@ -455,7 +435,7 @@ func (s *subElement) recover(el *element, u []float64) {
 	tq := load(3).integral(end[3]).scale(-1)
 	mz := vy.integral(-end[5]).add(load(5).integral(0).scale(-1))
 	my := vz.integral(end[4]).add(load(4).integral(0)).scale(-1)
-	n0, my0, mz0 := thermalActions(el)
+	n0, my0, mz0 := thermalActions(el, s.dT)
 	e := el.mat.E
 	ux := n.add(poly{n0}).scale(1 / (e * el.sec.A)).integral(local[0])
 	uy := mz.add(poly{mz0}).scale(1 / (e * el.sec.Iz)).integral(local[5]).integral(local[1])

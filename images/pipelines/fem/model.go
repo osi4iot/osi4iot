@@ -72,6 +72,7 @@ type element struct {
 	divisions int
 	bar       *barGeometry // bars, trusses and frames
 	loads     elementLoads
+	cuts      []float64 // frames: ends of the sub-elements, as fractions
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -153,6 +154,9 @@ type Model struct {
 	massLine  []float64 // extra mass per unit length of each element
 	massPoint [][]pointMass
 	warnings  []string
+	dyn       dynamics
+	cases     []loadCase // the loads, grouped by time function and phase
+	current   int
 }
 
 type pointMass struct{ at, m float64 }
@@ -237,14 +241,13 @@ func Parse(v any) (*Model, error) {
 	}
 	m.readSupports(o, s)
 	m.readMasses(o, s)
+	m.readFunctions(o)
 	m.readLoads(o, s)
-	for _, k := range []string{"functions", "initial"} {
-		if o.has(k) {
-			o.used[k] = true
-			o.fail(k, "only used by the transient analyses, which are not available yet")
-		}
-	}
+	m.readDynamicsOfModel(o, s)
 	o.done()
+	if len(e.list) == 0 {
+		m.cut(e)
+	}
 	return m, e.err()
 }
 
@@ -362,17 +365,13 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 		a := newObject("analysis", o.get("analysis"), o.e)
 		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical")
 		divisions = a.integer("frameDivisions", 4, 1, 1000)
-		if m.Analysis != "static" {
-			a.fail("type", "%s is not available yet", m.Analysis)
-		} else {
-			a.oneOf("mass", "consistent", "consistent", "lumped")
-			a.done()
-		}
+		m.dyn.lumped = a.oneOf("mass", "consistent", "consistent", "lumped") == "lumped"
+		m.readDynamics(a)
 	}
 	if o.has("output") {
 		out := newObject("output", o.get("output"), o.e)
 		m.Stations = out.integer("stations", 10, 10, 1000)
-		out.done()
+		m.dyn.output = out // read when the selections can be resolved
 	}
 	return divisions
 }

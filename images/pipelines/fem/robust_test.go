@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -89,6 +90,28 @@ func TestRandomDamage(t *testing.T) {
 	bases := []string{fmt.Sprintf(everything3D, 2), plate(2),
 		`{"problem":"thermal","elemType":"QU04","nodes":[[0,0],[1,0],[1,1],[0,1]],"elements":[[0,1,2,3]],"materials":{"m":{"k":5}},
 		"temperatures":[{"nodes":{"x":0},"T":2}],"loads":[{"boundary":{"x":1},"h":2,"Tinf":3},{"elements":0,"qv":2}]}`}
+	for _, an := range []string{`{"type":"modal","modes":4}`,
+		`{"type":"harmonic","frequencies":{"from":1,"to":5,"steps":3},"method":"direct","damping":{"ratio":0.02},"base":{"direction":"z","acceleration":2}}`,
+		`{"type":"harmonic","frequencies":[1,2],"method":"modal","modes":3,"damping":{"ratios":[0.1,0.1,0.1]}}`,
+		`{"type":"transient","dt":0.01,"steps":12,"method":"direct","damping":{"rayleigh":{"f1":1,"xi1":0.1,"f2":9,"xi2":0.1}},"base":{"direction":"x","function":"g"},"initial":"static"}`,
+		`{"type":"transient","dt":0.01,"steps":12,"method":"modal","modes":3,"newmark":{"gamma":0.5,"beta":0.25},"modalIntegration":"newmark"}`} {
+		text := strings.Replace(fmt.Sprintf(everything3D, 2), `{"type":"static","frameDivisions":2}`, an, 1)
+		out := `"output":{"stations":12,"absoluteAcceleration":true,"history":[{"nodes":1,"fields":["ux","vy","az"]},{"elements":1,"at":0.5,"fields":["Mz","uz"]}]`
+		if strings.Contains(an, "transient") {
+			out += `,"every":2,"fields":[0,0.1]},"functions":{"g":{"type":"table","dt":0.02,"v":[0,1,0]},"h":{"type":"table","t":[0,0.1],"v":[0,1],"after":0},
+			"s":{"type":"harmonic","frequency":3},"r":{"type":"ramp","t0":0,"t1":1}`
+			text = strings.Replace(text, `"fx":4`, `"fx":4,"function":"h"`, 1)
+		}
+		if strings.Contains(an, "modal\",\"modes\":4") {
+			out = `"output":{"stations":12`
+		}
+		bases = append(bases, strings.Replace(text, `"output":{"stations":12`, out, 1))
+	}
+	for i, b := range bases {
+		if _, err := SolveJSON(context.Background(), []byte(b), Options{}); err != nil {
+			t.Fatalf("base %d: %v", i, err)
+		}
+	}
 	junk := []any{nil, "x", "", -1.0, 1e9, 1e308, 0.0, 0.5, true, []any{}, map[string]any{}, []any{nil}, []any{"a", 1.0}, "all", "BAR02", "BAR03", "TR06", "SHELL3D", "thermal", "electrical"}
 	var damage func(v any, p float64) any
 	damage = func(v any, p float64) any {

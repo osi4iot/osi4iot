@@ -1,6 +1,6 @@
 # `fem` model and result format (F0)
 
-Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1 is implemented (static analyses: structural, thermal and electrical, every element except `SHELL3D`). Dynamics, thermal transients, shells, `go.fem`, the generators, the sopy_fem import and the viewer export are not; their keys give an error.
+Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1 and F2 are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element except `SHELL3D`). Thermal transients, `thermomechanical`, shells, `go.fem`, the generators, the sopy_fem import and the viewer export are not; their keys give an error.
 
 - [1. Principles](#1-principles)
 - [2. The model](#2-the-model)
@@ -218,7 +218,7 @@ A DOF the element does not have (`rz` on a truss) is an error, except in `fixed`
 "voltages": [{ "nodes": 0, "V": 0 }]
 ```
 
-In transient analyses a support, temperature or load may take `"function": "name"` (§6.6): its value is multiplied by f(t).
+In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
 
 ### 5.2 Structural loads
 
@@ -270,7 +270,7 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 
 | Key | Default | Meaning |
 |---|---|---|
-| `mass` | `consistent` | `consistent` or `lumped` (row sum; for frames, translational only plus a small rotational inertia, documented in the help). |
+| `mass` | `consistent` | `consistent` or `lumped` (the diagonal of the consistent one, scaled to keep the mass of each direction: Hinton, Rock and Zienkiewicz; for frames, m·L/2 and a rotational m·L³/78 per end). |
 | `damping` | none | §6.5. |
 | `modes` | — | Number of modes (modal, and modal superposition). |
 | `frameDivisions` | 4 | Sub-elements per frame bar, unless its `properties` say otherwise (§4.1). |
@@ -287,7 +287,7 @@ Structural, thermal or electrical, with all the loads of §5. Results in §7.2.
 
 Solves K·φ = ω²·M·φ for the lowest `modes`, with the supports fixed (prescribed values are taken as 0). Modes are mass-normalised (φᵀMφ = 1). Gives frequencies, periods, participation factors and effective modal mass (absolute and as a fraction of the total) in each global direction.
 
-**Rigid body modes are valid** (a free or partly supported structure): K is singular, so the iteration works on K + σ·M with σ > 0 and subtracts σ from the eigenvalues. Modes with ω² below a tolerance relative to the model's stiffness are given with `f: 0`, `period: null` and `"rigid": true`, orthonormal in M and counted in `rigidBodyModes`; `modes` counts elastic modes, the rigid ones are added. The summary lists them, and warns that they may come from a forgotten support or a mechanism. M must be positive definite on the DOFs kept; massless DOFs are condensed.
+**Rigid body modes are valid** (a free or partly supported structure): K is singular, so the iteration works on K + σ·M with σ > 0 and subtracts σ from the eigenvalues. Modes with ω² below a tolerance relative to the model's stiffness are given with `f: 0`, `period: null` and `"rigid": true`, orthonormal in M and counted in `rigidBodyModes`; `modes` counts elastic modes, the rigid ones are added. The summary lists them, and warns that they may come from a forgotten support or a mechanism. DOFs without mass are allowed (they have infinite frequency). A mode is rigid when its energy is only round-off. Up to 200 equations, or when a third of the modes is asked for, the solution is dense.
 
 A static analysis of such a structure is still an error naming the free motions. A transient is valid (K_eff includes M); modal superposition integrates rigid modes as q̈ = p(t). A harmonic analysis is valid for f > 0.
 
@@ -356,7 +356,7 @@ A static analysis of such a structure is still an error naming the free motions.
 }
 ```
 
-`table` is linear between points and keeps its last value after the end (`"after": 0` for zero). `harmonic` is sin(2πft + φ).
+`table` is linear between points, is 0 before the first and keeps its last value after the end (`"after": 0` for zero). `harmonic` is sin(2πft + φ).
 
 ### 6.7 `thermalTransient` and `thermomechanical`
 
@@ -447,7 +447,9 @@ The full field of every step does not fit in the result of a long run, so transi
 
 - `history`: the selections whose values are kept at each kept step (accelerations `ax`…, velocities `vx`…).
 - `fields`: whether full static-like fields (§7.2) are given at `"last"`, `"none"` (default for transient), or a list of times.
-- Without `history`, a transient keeps the nodal DOF of the node with the largest response and warns.
+- Node fields: `ux`…`rz`, `vx`…, `ax`… (relative to the base; with `absoluteAcceleration`, `ax`… are absolute). Element fields: those of §7.2 for frames, at `at` (fraction of the bar, default 0; at a point load, the side before it); `N` for trusses and bars; the mean of the Gauss points of `sxx`, `syy`, `sxy`, `szz` (plane strain) and `vonMises` (not in harmonic) for 2D continuum.
+- The result has `history`, with a series per selection and field: `values` `[step][k]`, `max`, `tMax`, `min`, `tMin`, or `amplitude` and `phase`. Full fields are in `snapshots` (`time`, `nodes`, `reactions`, `elements`, `gauss`), at the step nearest to each time. Reactions include inertia and damping.
+- Without `history`, it keeps the translation that moves most under the loads applied statically, and warns.
 
 ### 7.7 `summary`
 
