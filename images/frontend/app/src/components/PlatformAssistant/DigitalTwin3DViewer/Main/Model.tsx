@@ -48,6 +48,8 @@ export interface IResultRenderInfo {
     legendCamera: THREE.PerspectiveCamera;
     legendScene: THREE.Scene;
     legendRenderer: THREE.WebGLRenderer;
+    // frees its legend (it is made again if it is shown)
+    dispose?: () => void;
 }
 
 export interface IFemSimulationObject {

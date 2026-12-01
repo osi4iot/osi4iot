@@ -52,7 +52,13 @@ export const createLiveValueStore = (): LiveValueStore => {
                 listeners.get(topicRef)?.delete(listener);
             };
         },
-        publish: (topicRef, payload, receivedAt = Date.now()) => {
+        publish: (topicRef, received, receivedAt = Date.now()) => {
+            // a FEM model (Objects/femUpdate.ts) is for the 3D model: it is large, and no panel shows it
+            let payload = received;
+            if (isPlainObject(received) && "femModelUpdate" in received) {
+                const { femModelUpdate: _, ...rest } = received;
+                payload = rest;
+            }
             // a message of a slide: kept apart, for the panels of that slide (scopedToSlide)
             const slide = slideOf(payload);
             const key = slide ? slideKey(topicRef, slide) : topicRef;

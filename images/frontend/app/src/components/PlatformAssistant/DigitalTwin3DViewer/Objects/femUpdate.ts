@@ -1,0 +1,69 @@
+// A whole FEM model in a message (femModelUpdate of dtm2sim; pipelines fem.ViewerUpdate): its geometry, its results and
+// its colour scales, which take the place of those of the model shown while the slide is open. The file is not changed.
+import type { FemMeshResult, FemResultData } from "./femDisplay";
+
+const bytesOf = (text: string): ArrayBuffer => {
+    const binary = atob(text);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+    return out.buffer;
+};
+const floats = (text: string) => new Float32Array(bytesOf(text));
+const integers = (text: string) => new Uint32Array(bytesOf(text));
+
+// the update of a message (its text); null when it has none
+export const femModelUpdateOf = (message: string): any | null => {
+    // most messages have none: they are not parsed twice
+    if (!message.includes('"femModelUpdate"')) return null;
+    try {
+        return JSON.parse(message)?.femModelUpdate ?? null;
+    } catch {
+        return null;
+    }
+};
+
+// The results of the model with those of the update; null when it is of another model (other meshes) or is not valid
+export const applyFemModelUpdate = (base: FemResultData | null | undefined, update: any): FemResultData | null => {
+    try {
+        if (!base?.meshResults || update?.version !== 1 || update.meshes.length !== base.meshResults.length) return null;
+        const modes: number = update.coefs.length;
+        const meshResults: FemMeshResult[] = update.meshes.map((mesh: any, m: number) => {
+            if (mesh.name !== base.meshResults[m].name) throw new Error("another model");
+            const points = floats(mesh.points);
+            const index = integers(mesh.index);
+            const count = points.length / 3;
+            const positions = new Float32Array(3 * index.length);
+            for (let i = 0; i < index.length; i++) {
+                if (!(index[i] >= 1 && index[i] <= count)) throw new Error("wrong index");
+                for (let a = 0; a < 3; a++) positions[3 * i + a] = points[3 * (index[i] - 1) + a];
+            }
+            const resultFields: FemMeshResult["resultFields"] = {};
+            update.fields.forEach(({ resultName }: { resultName: string }, f: number) => {
+                const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? floats(text) : null));
+                if (lists.length !== modes) throw new Error("wrong modes");
+                const size = lists.find((list) => list)?.length ?? count;
+                // per point or per vertex: a mesh has more vertices than points
+                if ((size !== count && size !== index.length) || lists.some((list) => list && list.length !== size)) throw new Error("wrong values");
+                resultFields[resultName] = {
+                    numberOfModes: modes,
+                    defaultModalValues: update.coefs,
+                    resultLocation: size === count ? "OnNodes" : "OnGaussPoints",
+                    modalValues: Object.fromEntries(lists.map((list, k) => [`${resultName}__${k + 1}`, { array: list ?? new Float32Array(size) }])),
+                };
+            });
+            const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, positions };
+            if (mesh.rings) {
+                out.rings = integers(mesh.rings);
+                if (out.rings.length !== count) throw new Error("wrong rings");
+            }
+            if (mesh.diagram) {
+                out.diagram = { field: mesh.diagram.field, offsets: mesh.diagram.offsets ? floats(mesh.diagram.offsets) : new Float32Array(3 * count) };
+                if (out.diagram.offsets.length !== 3 * count) throw new Error("wrong offsets");
+            }
+            return out;
+        });
+        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields }, meshResults };
+    } catch {
+        return null;
+    }
+};

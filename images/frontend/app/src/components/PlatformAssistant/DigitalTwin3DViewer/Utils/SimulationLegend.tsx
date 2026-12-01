@@ -45,14 +45,17 @@ const SimulationLegend: FC<SimulationLegendProps> = ({
             currentRef.appendChild(legendRenderer.domElement);
         }
 
+        let frame = 0;
         const animate = function () {
-            requestAnimationFrame(animate);
+            frame = requestAnimationFrame(animate);
             legendRenderer.render(legendScene, legendCamera);
         };
 
         animate();
 
         return () => {
+            cancelAnimationFrame(frame);
+            resultRenderInfo.dispose?.();
             currentRef.removeChild(legendRenderer.domElement);
         }
 

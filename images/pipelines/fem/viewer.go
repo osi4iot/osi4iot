@@ -59,6 +59,18 @@ type ViewerMesh struct {
 	Name               string                      `json:"name"`
 	ElemConnectivities viewerIndices               `json:"elemConnectivities"`
 	ResultFields       map[string]ViewerMeshValues `json:"resultFields"`
+	// Bars: the section (from 0) of each point. The viewer shrinks the sections
+	// when it shows a diagram.
+	Rings []int `json:"rings,omitempty"`
+	// Strips: what the viewer draws only when its field is the one shown.
+	Diagram *ViewerDiagram `json:"diagram,omitempty"`
+}
+
+// ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
+// the glTF) times the value of the field.
+type ViewerDiagram struct {
+	Field   string    `json:"field"`
+	Offsets []float64 `json:"offsets"`
 }
 
 type viewerIndices struct {
@@ -94,7 +106,7 @@ type viewerOptions struct {
 	hasTime     bool
 	normalize   string
 	ranges      map[string][]float64
-	diagrams    []string
+	diagrams    []string // all of them by default
 	scale       float64
 	scales      map[string]float64
 	compression bool
@@ -136,6 +148,9 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 	p.scale = 0.2
 	if o.has("diagramScale") {
 		p.scale = positive(o, "diagramScale")
+	}
+	if !o.has("diagrams") {
+		p.diagrams = append(p.diagrams, diagramForces...)
 	}
 	for _, d := range o.array("diagrams") {
 		name, _ := d.(string)
@@ -192,6 +207,9 @@ type viewerMesh struct {
 	onPoints map[string][][]float64
 	onVertex map[string][][]float64
 	modes    int
+	rings    []int  // of each point, in the bars
+	force    string // of a strip
+	offsets  []vec3 // of each point of a strip, per unit of force
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -233,9 +251,28 @@ func (v *viewerMesh) displace(mode int, d vec3) {
 
 // ExportViewer analyses a model and writes its results for the viewer.
 func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
+	var out *ViewerExport
+	err := buildViewer(ctx, m, opt, options, func(x *viewerExporter, r *Result) error {
+		res, err := x.write()
+		if err != nil {
+			return err
+		}
+		glb, err := x.glb()
+		if err != nil {
+			return err
+		}
+		out = &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res, Result: r,
+			Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}}
+		return nil
+	})
+	return out, err
+}
+
+// buildViewer analyses a model and builds its meshes, for what done writes.
+func buildViewer(ctx context.Context, m *Model, opt Options, options any, done func(*viewerExporter, *Result) error) error {
 	p, err := readViewerOptions(options)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal" {
 		// The full fields at the time asked for.
@@ -244,36 +281,31 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 			t = p.time
 		}
 		if t < 0 || t > m.dyn.dt*float64(m.dyn.steps)*(1+1e-9) {
-			return nil, &ValidationError{[]FieldError{{"options.time", "is outside the analysis"}}}
+			return &ValidationError{[]FieldError{{"options.time", "is outside the analysis"}}}
 		}
 		saved, fields := m.dyn.times, m.dyn.fields
 		m.dyn.times, m.dyn.fields = []float64{t}, "times"
 		defer func() { m.dyn.times, m.dyn.fields = saved, fields }()
 	} else if p.hasTime {
-		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
+		return &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
 	}
 	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
-		return nil, &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
+		return &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
 	}
 	s, r, err := run(ctx, m, opt)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer s.release()
 	x := &viewerExporter{m: m, s: s, p: p}
 	x.setStates(r)
 	if err := x.checkSize(); err != nil {
-		return nil, err
+		return err
 	}
 	x.setCoefficients(r)
 	x.build()
 	m.loadCase(0)
-	out, err := x.write()
-	if err != nil {
-		return nil, err
-	}
-	out.Result = r
-	return out, nil
+	return done(x, r)
 }
 
 type viewerExporter struct {
@@ -733,6 +765,7 @@ func (x *viewerExporter) motion(st *viewerState, k, i int, y, z float64) vec3 {
 
 // bars draws a prism along each bar, with a ring of points at each station.
 func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
+	section := -1
 	for k, el := range x.m.elems {
 		if el.typ.kind != kind {
 			continue
@@ -742,9 +775,11 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 		n := len(ring)
 		base := len(v.points)
 		for i, a := range at {
+			section++
 			for _, c := range ring {
 				p := el.bar.a.add(el.bar.toGlobal(vec3{a, c[0], c[1]}))
 				v.point(x.place(p))
+				v.rings = append(v.rings, section)
 				for s := range x.states {
 					st := &x.states[s]
 					var d vec3
@@ -813,9 +848,9 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 	}
 }
 
-// diagram draws an internal force as a strip from the axis of each bar. The
-// response itself is drawn in its place; with several modes the strip starts flat
-// and its width is a displacement, so that it follows the coefficients.
+// diagram makes the strip of an internal force along the axis of each bar. It is
+// written flat, so it is not seen: the viewer gives it its width, which follows
+// the coefficients, when its field is the one shown.
 func (x *viewerExporter) diagram(name string) {
 	if x.s.per != 6 {
 		return
@@ -845,6 +880,7 @@ func (x *viewerExporter) diagram(name string) {
 		scale = x.p.scale * longest / top
 	}
 	v := x.mesh("_" + name)
+	v.force = name
 	for k, el := range x.m.elems {
 		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
 			continue
@@ -863,22 +899,11 @@ func (x *viewerExporter) diagram(name string) {
 		base := len(v.points)
 		for i, a := range at {
 			p := el.bar.a.add(el.bar.axes[0].scale(a))
-			value := func(s int) float64 {
-				f := forceValues(x.states[s].r, name, k)
-				return f[min(i, len(f)-1)]
-			}
 			for edge := 0; edge < 2; edge++ {
-				q := p
-				if x.plain && edge == 1 {
-					q = p.add(side.scale(scale * value(0)))
-				}
-				v.point(x.place(q))
+				v.point(x.place(p))
+				v.offsets = append(v.offsets, x.place(side.scale(scale*float64(edge))))
 				for s := range x.states {
-					var d vec3
-					if !x.plain && edge == 1 {
-						d = side.scale(scale * value(s))
-					}
-					v.displace(s, x.place(d))
+					v.displace(s, x.place(x.motion(&x.states[s], k, i, 0, 0)))
 				}
 			}
 		}
@@ -932,14 +957,30 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
 }
 
-func (x *viewerExporter) write() (*ViewerExport, error) {
+// drawn tells whether a field is written: the internal forces only with a strip.
+func (x *viewerExporter) drawn(field string) bool {
+	for force, name := range forceFields {
+		if name != field {
+			continue
+		}
+		for _, v := range x.meshes {
+			if v.force == force {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func (x *viewerExporter) write() (*ViewerResults, error) {
 	var used []ViewerField
 	for _, f := range fieldOrder {
 		found := f.ResultName == "Deform_Y"
 		for _, v := range x.meshes {
 			found = found || v.onPoints[f.ResultName] != nil || v.onVertex[f.ResultName] != nil
 		}
-		if found {
+		if found && x.drawn(f.ResultName) {
 			used = append(used, f)
 		}
 	}
@@ -973,7 +1014,13 @@ func (x *viewerExporter) write() (*ViewerExport, error) {
 		for _, p := range v.vertices {
 			out.ElemConnectivities.Array = append(out.ElemConnectivities.Array, p+1)
 		}
-		strip := strings.HasPrefix(strings.TrimPrefix(v.name, x.p.name), "_") && v.isDiagram(x.p)
+		out.Rings = v.rings
+		if v.force != "" {
+			out.Diagram = &ViewerDiagram{Field: forceFields[v.force]}
+			for _, d := range v.offsets {
+				out.Diagram.Offsets = append(out.Diagram.Offsets, d[0], d[2], -d[1])
+			}
+		}
 		for i, f := range used {
 			location, list, sign := "OnNodes", v.onPoints[f.ResultName], 1.0
 			if f.ResultName == "Deform_Y" {
@@ -994,9 +1041,8 @@ func (x *viewerExporter) write() (*ViewerExport, error) {
 				vals.ModalValues[fmt.Sprintf("%s__%d", f.ResultName, s+1)] = viewerArray{1, a}
 			}
 			out.ResultFields[f.ResultName] = vals
-			// The offsets of the strips are not displacements: they do not count
-			// for the colour scales.
-			if list == nil || strip && (strings.HasPrefix(f.ResultName, "Disp_") || f.ResultName == "Deform_Y") {
+			// The strips only show their own field.
+			if list == nil || v.force != "" && forceFields[v.force] != f.ResultName {
 				continue
 			}
 			for _, q := range x.combos {
@@ -1033,21 +1079,7 @@ func (x *viewerExporter) write() (*ViewerExport, error) {
 		}
 		res.Metadata.ResultFields = append(res.Metadata.ResultFields, f)
 	}
-	glb, err := x.glb()
-	if err != nil {
-		return nil, err
-	}
-	return &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res,
-		Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(used), ModeScales: x.scales}}, nil
-}
-
-func (v *viewerMesh) isDiagram(p *viewerOptions) bool {
-	for _, d := range p.diagrams {
-		if v.name == p.name+"_"+d {
-			return true
-		}
-	}
-	return false
+	return res, nil
 }
 
 // glb writes the meshes in a binary glTF. Its axes have y up: (x, z, −y).

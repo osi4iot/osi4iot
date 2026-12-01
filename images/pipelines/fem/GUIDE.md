@@ -343,7 +343,24 @@ const message = { femResultsModalValues: fem.ViewerCoordinates(x.result.modalCoo
 checkTrue(message.femResultsModalValues.length === 2);
 ```
 
-The diagrams of a model with several modes are only seen with the deformed shape shown.
+A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them.
+
+To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names):
+
+```js
+const { fem } = Go().All();
+
+const update = fem.ViewerUpdate({
+    ...fem.Beam({ L: 4, n: 1 }),
+    problem: "structural",
+    materials: { m: { E: 210e9 } },
+    sections: { s: { shape: { rect: [0.1, 0.2] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ elements: 0, at: 0.3, fy: -10000 }],
+});
+const payload = { femModelUpdate: update }; // to dtm2sim
+checkTrue(payload.femModelUpdate.meshes.length === 4);
+```
 
 The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that are open get a button to show the new model. A slide is saved at most once a minute, and nothing is done if it already has that model:
 

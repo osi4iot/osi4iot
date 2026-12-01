@@ -16,6 +16,7 @@ import calFemResultwithSABCode from "../../../../webWorkers/calFemResultwithSABC
 import femResultCalcWorkersManager from "../../../../webWorkers/femResultCalcWorkersManager";
 import { ElemTooltip } from "../Utils/ElemTooltip";
 import { NodeTooltip } from "../Utils/NodeTooltip";
+import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
 
 
 interface FemSimulationObjectProps {
@@ -89,8 +90,12 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     const meshRef = useRef<THREE.LineSegments>(null);
     const geometryRef = useRef<THREE.Mesh>(null);
     const defOpacity = defaultOpacity(femSimulationObject.node);
+    // what is drawn of this mesh with the result chosen (a strip is only seen with its own; the bars, without colours)
+    const role = femRole(femResultData, meshIndex, femSimulationResult);
+    const notDrawn = hideObject || role === "hidden";
+    const drawnInPage = isDrawnInPage(femResultData?.meshResults?.[meshIndex]);
     const material =
-        femSimulationResult === "None result"
+        role !== "coloured" && role !== "diagram"
             ? Object.assign(femSimulationObject.originalMaterial)
             : Object.assign(femSimulationObject.femResultMaterial);
 
@@ -169,7 +174,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
 
     useEffect(() => {
         const nodalIndex = new Map<number, number>();
-        for (let i = 0; i < femSimulationObject.node.geometry.attributes.position.count; i++) {
+        for (let i = 0; i < meshResult.elemConnectivities.array.length; i++) {
             const node = meshResult.elemConnectivities.array[i];
             if (nodalIndex.has(node)) continue;
             nodalIndex.set(node, i);
@@ -178,7 +183,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     }, [femSimulationObject.node.geometry.attributes.position.count, meshResult.elemConnectivities.array]);
 
     useEffect(() => {
-        if (meshResult && femResultNames.length !== 0) {
+        if (meshResult && !drawnInPage && femResultNames.length !== 0) {
             try {
                 createSharedArrayBuffersForFemResults(
                     femResultNames,
@@ -197,9 +202,10 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 toast.error("Error setting SharedArrayBuffer for FEM results. Check results bounds.");
             }
         }
-    }, [femResultNames, femSimulationGeneralInfo, femSimulationObject, femSimulationObjectState, meshResult]);
+    }, [femResultNames, femSimulationGeneralInfo, femSimulationObject, femSimulationObjectState, meshResult, drawnInPage]);
 
     useEffect(() => {
+        if (drawnInPage) return;
         const workers: Worker[] = [];
         const maxNumWebWorkers = window.navigator.hardwareConcurrency || 1;
         for (let iworker = 0; iworker < maxNumWebWorkers; ++iworker) {
@@ -212,7 +218,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 workers[iworker].terminate();
             }
         };
-    }, []);
+    }, [drawnInPage]);
 
     useEffect(() => {
         if (
@@ -260,7 +266,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     }, [mixer, femSimulationObjectState]);
 
     useFrame(({ clock }) => {
-        if (hideObject) {
+        if (notDrawn) {
             if (objectRef.current) objectRef.current.visible = false;
         } else {
             if (blinking) {
@@ -298,6 +304,55 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     });
 
     useEffect(() => {
+        if (drawnInPage) {
+            if (onlyFemObjects && meshResult) setFemResultLoaded(true);
+            const geometry = femSimulationObject.node.geometry;
+            const { positions, values } = drawFemMesh(
+                femResultData,
+                meshIndex,
+                femSimulationObject.originalGeometry,
+                femSimulationObjectState,
+                femSimulationResult,
+                showFemSimulationDeformation ? Math.pow(10.0, femSimulationDefScale) : 0,
+            );
+            const count = positions.length / 3;
+            const lut = femSimulationGeneralInfo[femSimulationResult]?.resultLut;
+            const colors = new Float32Array(positions.length).fill(1);
+            if (values && lut) {
+                for (let i = 0; i < count; i++) {
+                    const color = lut.getColor(values[i]);
+                    if (color) colors.set([color.r, color.g, color.b], 3 * i);
+                }
+            }
+            const [minValue, maxValue] = values ? rangeOf(values) : [NaN, NaN];
+            const setAt = (value: number) => (prev: number[]) => {
+                if (Object.is(prev[meshIndex], value)) return prev;
+                const next = [...prev];
+                next[meshIndex] = value;
+                return next;
+            };
+            setFemMinValues(setAt(minValue));
+            setFemMaxValues(setAt(maxValue));
+            // another number of vertices: every attribute changes with it
+            if (geometry.attributes.position.count !== count) {
+                geometry.dispose();
+                for (const name of Object.keys(geometry.attributes)) geometry.deleteAttribute(name);
+            }
+            geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+            geometry.computeVertexNormals();
+            geometry.computeBoundingBox();
+            geometry.computeBoundingSphere();
+            if (meshRef.current) {
+                meshRef.current.visible = showFemMesh && !notDrawn;
+                if (meshRef.current.visible) {
+                    meshRef.current.geometry.dispose();
+                    meshRef.current.geometry = new THREE.WireframeGeometry(geometry);
+                }
+            }
+            onWorkersCompleted();
+            return;
+        }
         if (window.Worker && enableWebWorkes) {
             const times: number[] = [];
             times[0] = performance.now();
@@ -305,6 +360,10 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 setFemResultLoaded(true);
             }
             if ((femSimulationResult === "None result" || meshResult === null) && !showFemSimulationDeformation) {
+                // it shows no values
+                const without = (prev: number[]) => (Number.isFinite(prev[meshIndex]) ? Object.assign([...prev], { [meshIndex]: NaN }) : prev);
+                setFemMinValues(without);
+                setFemMaxValues(without);
                 const currentPositions = new Float32Array(femSimulationObject.originalGeometry);
                 femSimulationObject.node.geometry.setAttribute(
                     "position",
@@ -519,6 +578,9 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         numWebWorkers,
         logElapsedTime,
         onWorkersCompleted,
+        drawnInPage,
+        notDrawn,
+        femSimulationGeneralInfo,
     ]);
 
     return (
@@ -565,6 +627,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
 const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationObjectProps) => {
     return (
         prevProps.femSimulationObjectState !== undefined &&
+        nextProps.femSimulationObjectState !== undefined &&
+        prevProps.femSimulationGeneralInfo === nextProps.femSimulationGeneralInfo &&
         prevProps.femSimulationObjectState.highlight === nextProps.femSimulationObjectState.highlight &&
         prevProps.femSimulationObjectState.clipValue === nextProps.femSimulationObjectState.clipValue &&
         prevProps.femSimulationObjectState.resultFieldModalValues ===
@@ -639,6 +703,16 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     return (
         <>
             {femSimulationObjects.map((obj, index) => {
+                // (a new model: its options come a moment after its objects)
+                const own = femSimulationObjectsVisibilityState[obj.collectionName];
+                // the strips of the diagrams follow the options of the bars
+                const owner = femSimulationObjects[ownerIndex(femResultData, index)]?.collectionName;
+                const options = femSimulationObjectsVisibilityState[owner] ?? own;
+                if (!options) return null;
+                const all = availableResult(femResultData, femSimulationResult);
+                const chosen = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
+                // what is not a bar does not show the diagrams
+                const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
                 return (
                     <FemSimulationObject
                         key={obj.node.uuid}
@@ -652,26 +726,22 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         femSimulationStateString={JSON.stringify(femSimulationObjectsState[index])}
                         blinking={
                             highlightAllFemSimulationObjects ||
-                            femSimulationObjectsVisibilityState[obj.collectionName].highlight
+                            options.highlight
                         }
                         opacity={
                             femSimulationObjectsOpacity *
-                            femSimulationObjectsVisibilityState[obj.collectionName].opacity
+                            options.opacity
                         }
                         hideObject={
-                            hideAllFemSimulationObjects || femSimulationObjectsVisibilityState[obj.collectionName].hide
+                            hideAllFemSimulationObjects || options.hide
                         }
                         showFemMesh={
-                            showFemAllMeshes || femSimulationObjectsVisibilityState[obj.collectionName].showMesh
+                            showFemAllMeshes || options.showMesh
                         }
-                        femSimulationResult={
-                            femSimulationResult === "None result"
-                                ? femSimulationObjectsVisibilityState[obj.collectionName].femSimulationResult
-                                : femSimulationResult
-                        }
+                        femSimulationResult={result}
                         showFemSimulationDeformation={
                             showFemSimulationDeformation ||
-                            femSimulationObjectsVisibilityState[obj.collectionName].showDeformation
+                            options.showDeformation
                         }
                         femSimulationDefScale={femSimulationDefScale}
                         setFemMinValues={setFemMinValues}

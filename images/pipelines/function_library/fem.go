@@ -126,6 +126,23 @@ func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return plainValue(vm, x)
 }
 
+// ViewerUpdate analyses a model and returns the message that shows it in the 3D viewer, in
+// the place of the model saved in the slide: fem.ViewerUpdate(model, options), with the
+// options of ToViewer. It goes in the payload of dtm2sim, as femModelUpdate.
+func (f *Fem) ViewerUpdate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	u, err := fem.UpdateViewer(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 1))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, u)
+}
+
 // ViewerCoordinates turns the modal coordinates of an instant into the
 // femResultsModalValues of a message: fem.ViewerCoordinates(q, layout), with the
 // layout that ToViewer returns (it is small: it can be kept in kvStore).

@@ -1287,9 +1287,19 @@ export const readFemSimulationInfo = (
 	femResultData: any,
 	setFemSimulationGeneralInfo: (femSimulationGeneralInfo: Record<string, IResultRenderInfo>) => void,
 ) => {
+	setFemSimulationGeneralInfo(createFemSimulationInfo(legendRenderer, femResultData));
+}
+
+// The colours and the legend of each result. A legend is made when it is first shown: a model that is updated by
+// messages (femUpdate.ts) has new ones each time.
+export const createFemSimulationInfo = (legendRenderer: THREE.WebGLRenderer, femResultData: any): Record<string, IResultRenderInfo> => {
 	const colorMap = 'rainbow';
 	const numberOfColors = 256; //512;
-	let legendLayout = 'vertical';
+	const legendLayout: string = 'vertical';
+	legendRenderer.autoClear = false;
+	legendRenderer.setPixelRatio(window.devicePixelRatio);
+	// (it would clear the legend on each update)
+	if (legendRenderer.domElement.style.width !== "180px") legendRenderer.setSize(180, 360);
 
 	const femSimulationGeneralInfo: Record<string, IResultRenderInfo> = {};
 	let resultFields = [];
@@ -1300,16 +1310,15 @@ export const readFemSimulationInfo = (
 	for (let ires = 0; ires < resultFields.length; ires++) {
 		const legendCamera = new THREE.PerspectiveCamera(20, 0.5, 1, 10000);
 		legendCamera.position.set(11, 9.5, 40);
-		const legendScene = new THREE.Scene();
-		legendScene.background = new THREE.Color("#141619");
-
 		const resultLut = new Lut(colorMap, numberOfColors);
 		let maxValue = resultFields[ires].maxValue;
 		if (resultFields[ires].maxValue === resultFields[ires].minValue) maxValue += 1.0e-5;
 		resultLut.setMax(maxValue);
 		resultLut.setMin(resultFields[ires].minValue);
 
-		if (legendLayout) {
+		const createLegendScene = () => {
+			const legendScene = new THREE.Scene();
+			legendScene.background = new THREE.Color("#141619");
 			let legend: THREE.Mesh;
 
 			if (legendLayout === 'horizontal') {
@@ -1329,18 +1338,30 @@ export const readFemSimulationInfo = (
 					legendScene.add(labels['lines'][ilabel]);
 				}
 			}
-		}
+			return legendScene;
+		};
 
-		legendRenderer.autoClear = false;
-		legendRenderer.setPixelRatio(window.devicePixelRatio);
-		legendRenderer.setSize(180, 360);
-		legendRenderer.render(legendScene, legendCamera);
-
-		const resultRenderInfo = { resultLut, legendCamera, legendScene, legendRenderer };
+		let made: THREE.Scene | null = null;
+		const resultRenderInfo = {
+			resultLut,
+			legendCamera,
+			get legendScene() {
+				return (made ??= createLegendScene());
+			},
+			legendRenderer,
+			dispose: () => {
+				made?.traverse((obj: any) => {
+					obj.geometry?.dispose();
+					obj.material?.map?.dispose();
+					obj.material?.dispose();
+				});
+				made = null;
+			},
+		};
 		femSimulationGeneralInfo[resultFields[ires].resultName] = resultRenderInfo;
 	}
 
-	setFemSimulationGeneralInfo(femSimulationGeneralInfo);
+	return femSimulationGeneralInfo;
 }
 
 

@@ -29,6 +29,8 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
+import { availableResult, diagramNames } from "../Objects/femDisplay";
+import { applyFemModelUpdate } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
@@ -91,6 +93,7 @@ import { layoutHasSlides, openingViewer } from "./openingViewer";
 import {
     AssetState,
     FemSimulationObjectState,
+    createFemSimulationInfo,
     generateInitialFemSimObjectsState,
     GenericObjectState,
     SensorState,
@@ -338,6 +341,9 @@ interface SceneProps {
     // the format of the simulator of the slide shown, when it has its own (null: the digital twin's)
     onSlideSimulatorFormat?: (format: Record<string, SimulatorParameter> | null) => void;
 }
+
+// the time between two drawings of a FEM model that arrives in messages
+const FEM_UPDATE_MS = 100;
 
 const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     digitalTwinSelected,
@@ -588,14 +594,41 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined,
     );
 
+    // The FEM model that the pipeline sends (femModelUpdate), in the place of that of the files: the last one of each
+    // scope, for when its model is shown again. At most one each FEM_UPDATE_MS is drawn, the last
+    const femUpdates = useRef(new Map<string, any>());
+    const femUpdateTimer = useRef<number | undefined>(undefined);
+    const [femUpdate, setFemUpdate] = useState<any>(null);
+    const femScope = digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined;
+    const femBase = femResults.femResultData;
+    const femScopeRef = useRef(femScope);
+    femScopeRef.current = femScope;
+    const onFemModelUpdate = useCallback((update: any) => {
+        const scope = femScopeRef.current;
+        if (!scope) return;
+        femUpdates.current.set(scope, update);
+        if (femUpdateTimer.current !== undefined) return;
+        femUpdateTimer.current = window.setTimeout(() => {
+            femUpdateTimer.current = undefined;
+            setFemUpdate(femUpdates.current.get(femScopeRef.current ?? "") ?? null);
+        }, FEM_UPDATE_MS);
+    }, []);
+    useEffect(() => () => window.clearTimeout(femUpdateTimer.current), []);
+    // another model: the last update of its scope
+    useEffect(() => setFemUpdate((femScope && femUpdates.current.get(femScope)) || null), [femScope, femBase]);
+    const liveFem = useMemo(() => {
+        const data = femUpdate && legendRenderer ? applyFemModelUpdate(femBase, femUpdate) : null;
+        return data && legendRenderer ? { data, info: createFemSimulationInfo(legendRenderer, data) } : null;
+    }, [femUpdate, femBase, legendRenderer]);
+
     // Update state with FEM results when they change
     useEffect(() => {
         setState((prev) => ({
             ...prev,
             femResultDates: femResults.femResultDates,
             femResultFileNames: femResults.femResultFileNames,
-            femResultData: femResults.femResultData,
-            femSimulationGeneralInfo: femResults.femSimulationGeneralInfo,
+            femResultData: liveFem?.data ?? femResults.femResultData,
+            femSimulationGeneralInfo: liveFem?.info ?? femResults.femSimulationGeneralInfo,
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
@@ -603,6 +636,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femResults.femResultFileNames,
         femResults.femResultData,
         femResults.femSimulationGeneralInfo,
+        liveFem,
     ]);
 
     useEffect(() => {
@@ -743,15 +777,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
 
     // Update initial FEM sim objects state when data changes
     useEffect(() => {
-        if (digitalTwinSelected && state.femResultData && state.femSimulationObjects.length !== 0) {
+        // (from the files: an update by messages does not begin the state again)
+        if (digitalTwinSelected && femBase && state.femSimulationObjects.length !== 0) {
             const initialFemSimObjectsState = generateInitialFemSimObjectsState(
                 state.femSimulationObjects,
                 digitalTwinGltfData,
-                state.femResultData,
+                femBase,
             );
             setState((prev) => ({ ...prev, initialFemSimObjectsState }));
         }
-    }, [state.femResultData, state.femSimulationObjects, digitalTwinSelected, digitalTwinGltfData, setState]);
+    }, [femBase, state.femSimulationObjects, digitalTwinSelected, digitalTwinGltfData, setState]);
 
     // The values of the simulator of each scope (a slide, a frame of its canvas) left, and the last message it sent:
     // coming back to it, its simulator has them again (and sends nothing new)
@@ -780,11 +815,23 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
     }, [state.initialDigitalTwinSimulatorState, digitalTwinGltfData.digitalTwinSimulationFormat, setOpts]);
 
+    // the result and the legend chosen, if this model has them
+    const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
+    const femLegendShown = availableResult(state.femResultData, opts.legendToShow);
+    // the strips of the diagrams are not objects for the user
+    const femObjectsListed = useMemo(() => {
+        const strips = diagramNames(state.femResultData);
+        return {
+            objects: state.femSimulationObjects.filter((obj) => !strips.has(obj.collectionName)),
+            names: state.femSimObjectCollectionNames.filter((name) => !strips.has(name)),
+        };
+    }, [state.femResultData, state.femSimulationObjects, state.femSimObjectCollectionNames]);
+
     // Update min/max values display
     useEffect(() => {
         if (
             state.femResultData &&
-            opts.femSimulationResult !== "None result" &&
+            femResultShown !== "None result" &&
             state.femMinValues.length !== 0 &&
             femMinValueRef.current
         ) {
@@ -793,7 +840,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 state.femSimulationObjects.forEach((obj, index) => {
                     const collectionName = obj.collectionName;
                     if (!opts.femSimulationObjectsVisibilityState[collectionName]?.hide) {
-                        femMinValuesFiltered.push(state.femMinValues[index]);
+                        // (not the meshes that do not show it: the bars next to their diagrams)
+                        if (Number.isFinite(state.femMinValues[index])) femMinValuesFiltered.push(state.femMinValues[index]);
                     }
                 });
             }
@@ -802,7 +850,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 const sortedFemMinValues = femMinValuesFiltered.slice().sort((a, b) => a - b);
                 const resultFields = state.femResultData.metadata.resultFields;
                 const resultFieldFiltered = resultFields.filter(
-                    (result: { resultName: string }) => result.resultName === opts.femSimulationResult,
+                    (result: { resultName: string }) => result.resultName === femResultShown,
                 )[0];
                 let units = "";
                 if (resultFieldFiltered !== undefined) {
@@ -816,7 +864,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
     }, [
         opts.femResultDate,
-        opts.femSimulationResult,
+        femResultShown,
         opts.hideAllFemSimulationObjects,
         opts.femSimulationObjectsVisibilityState,
         state.femMinValues,
@@ -828,7 +876,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     useEffect(() => {
         if (
             state.femResultData &&
-            opts.femSimulationResult !== "None result" &&
+            femResultShown !== "None result" &&
             state.femMaxValues.length !== 0 &&
             femMaxValueRef.current
         ) {
@@ -837,7 +885,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 state.femSimulationObjects.forEach((obj, index) => {
                     const collectionName = obj.collectionName;
                     if (!opts.femSimulationObjectsVisibilityState[collectionName]?.hide) {
-                        femMaxValuesFiltered.push(state.femMaxValues[index]);
+                        // (not the meshes that do not show it: the bars next to their diagrams)
+                        if (Number.isFinite(state.femMaxValues[index])) femMaxValuesFiltered.push(state.femMaxValues[index]);
                     }
                 });
             }
@@ -846,7 +895,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 const sortedFemMaxValues = femMaxValuesFiltered.slice().sort((a, b) => b - a);
                 const resultFields = state.femResultData.metadata.resultFields;
                 const resultFieldFiltered = resultFields.filter(
-                    (result: { resultName: string }) => result.resultName === opts.femSimulationResult,
+                    (result: { resultName: string }) => result.resultName === femResultShown,
                 )[0];
                 if (resultFieldFiltered) {
                     const units = resultFieldFiltered.units;
@@ -859,7 +908,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
     }, [
         opts.femResultDate,
-        opts.femSimulationResult,
+        femResultShown,
         opts.hideAllFemSimulationObjects,
         opts.femSimulationObjectsVisibilityState,
         state.femMaxValues,
@@ -1042,7 +1091,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         assetCollectionNames: state.assetCollectionNames,
         animatedObjectNames: Object.keys(opts.animatedObjectsVisibilityState ?? {}),
         genericObjectCollectionNames: state.genericObjectCollectionNames,
-        femSimObjectCollectionNames: state.femSimObjectCollectionNames,
+        femSimObjectCollectionNames: femObjectsListed.names,
         femResultNames: state.femResultNames,
         simulationFormat: digitalTwinGltfData.digitalTwinSimulationFormat,
         simulatorState: opts.digitalTwinSimulatorState,
@@ -1238,6 +1287,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         modelSlideRef,
         replayModelRef,
         onNewSlideModel,
+        onFemModelUpdate,
     );
 
     const [pipelineNodes, setPipelineNodes] = useState([] as IPipelineNode[]);
@@ -1893,8 +1943,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 assetCollectionNames={state.assetCollectionNames}
                 genericObjects={state.genericObjects}
                 genericObjectCollectionNames={state.genericObjectCollectionNames}
-                femSimulationObjects={state.femSimulationObjects}
-                femSimObjectCollectionNames={state.femSimObjectCollectionNames}
+                femSimulationObjects={femObjectsListed.objects}
+                femSimObjectCollectionNames={femObjectsListed.names}
                 femResultDates={state.femResultDates}
                 femResultNames={state.femResultNames}
                 digitalTwinSimulationFormat={digitalTwinGltfData.digitalTwinSimulationFormat}
@@ -2508,7 +2558,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 selectedObjTypeRef={selectedObjTypeRef}
                                 selectedObjNameRef={selectedObjNameRef}
                                 selectedObjCollectionNameRef={selectedObjCollectionNameRef}
-                                femSimulationResult={opts.femSimulationResult}
+                                femSimulationResult={femResultShown}
                                 femSimulationDefScale={opts.femSimulationDefScale}
                                 digitalTwinSimulatorState={opts.digitalTwinSimulatorState}
                                 digitalTwinSimulatorSendData={state.digitalTwinSimulatorSendData}
@@ -2595,16 +2645,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     {state.activeViewer === "3D" &&
                         state.femSimulationObjects.length !== 0 &&
                         state.femSimulationGeneralInfo &&
-                        ((state.femResultData && opts.femSimulationResult !== "None result") ||
-                            opts.legendToShow !== "None result") &&
+                        (femResultShown !== "None result" || femLegendShown !== "None result") &&
                         !opts.hideFemSimulationLegend && (
                             <>
                                 <SimulationLegend
                                     resultRenderInfo={
                                         state.femSimulationGeneralInfo[
-                                            opts.femSimulationResult === "None result"
-                                                ? opts.legendToShow
-                                                : opts.femSimulationResult
+                                            femResultShown === "None result" ? femLegendShown : femResultShown
                                         ]
                                     }
                                     canvasContainerRef={canvasContainerRef}
@@ -3092,8 +3139,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         assetCollectionNames={state.assetCollectionNames}
                         genericObjects={state.genericObjects}
                         genericObjectCollectionNames={state.genericObjectCollectionNames}
-                        femSimulationObjects={state.femSimulationObjects}
-                        femSimObjectCollectionNames={state.femSimObjectCollectionNames}
+                        femSimulationObjects={femObjectsListed.objects}
+                        femSimObjectCollectionNames={femObjectsListed.names}
                         femResultDates={state.femResultDates}
                         femResultNames={state.femResultNames}
                         digitalTwinSimulationFormat={digitalTwinGltfData.digitalTwinSimulationFormat}

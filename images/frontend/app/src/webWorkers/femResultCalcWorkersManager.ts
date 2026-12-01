@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { toast } from "react-toastify";
 import { IFemSimulationObject } from "../components/PlatformAssistant/DigitalTwin3DViewer/Main/Model";
+import { modalValuesOf } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femDisplay";
 import { FemSimulationObjectState } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
 const femResultCalcWorkersManager = (
@@ -60,16 +61,16 @@ const femResultCalcWorkersManager = (
 
     if (resultType === 1 || resultType === 3) {
         const resultFieldModalValuesAB = new Float32Array(resultFieldModalValuesBuffer as SharedArrayBuffer);
-        resultFieldModalValuesAB.set(femSimulationObjectState.resultFieldModalValues[femSimulationResult]);
+        resultFieldModalValuesAB.set(modalValuesOf(femSimulationObjectState, meshResult, femSimulationResult));
     }
 
     if (resultType === 2 || resultType === 3) {
         const dispXModalValuesAB = new Float32Array(dispXModalValuesBuffer as SharedArrayBuffer);
-        dispXModalValuesAB.set(femSimulationObjectState.resultFieldModalValues[deformationFields[0]]);
+        dispXModalValuesAB.set(modalValuesOf(femSimulationObjectState, meshResult, deformationFields[0]));
         const dispYModalValuesAB = new Float32Array(dispYModalValuesBuffer as SharedArrayBuffer);
-        dispYModalValuesAB.set(femSimulationObjectState.resultFieldModalValues[deformationFields[1]]);
+        dispYModalValuesAB.set(modalValuesOf(femSimulationObjectState, meshResult, deformationFields[1]));
         const dispZModalValuesAB = new Float32Array(dispZModalValuesBuffer as SharedArrayBuffer);
-        dispZModalValuesAB.set(femSimulationObjectState.resultFieldModalValues[deformationFields[2]]);
+        dispZModalValuesAB.set(modalValuesOf(femSimulationObjectState, meshResult, deformationFields[2]));
     }
 
     let numWorkerCompleted = 0;

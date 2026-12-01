@@ -502,6 +502,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
 | `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
 | `fem.SaveToSlide(export, {slide})` | `{saved, reason, version}` (§11): only in the Function nodes |
+| `fem.ViewerUpdate(model, options)` | the `femModelUpdate` of a message (§11) |
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.FromSopy(json)` | the compact model (§10) |
 
@@ -554,6 +555,7 @@ Differences from sopy_fem:
 **What the viewer does.** It draws results on the top-level objects of the glTF whose `userData.type` is `femObject`: meshes of triangles without shared vertices. In the results file, each mesh (in the same order) has `elemConnectivities.array`, the point of each vertex, from 1, and for each field `modalValues["<field>__<k>"].array`, with values per point (`OnNodes`) or per vertex (`OnGaussPoints`). It shows Σₖ cₖ·fieldₖ, where cₖ are the `defaultModalValues`, or what a message brings in `femResultsModalValues[mesh][field][mode]`, with the fields in the order of `metadata.resultFields`. It also takes some things for granted, which the export fulfils:
 
 - every mesh has every field, with the same number of modes (those that do not apply are zero);
+- besides, a mesh may have `rings` (bars: the section of each point) or `diagram` (strips: `{field, offsets}`, below), and then the page draws it, and not the workers;
 - a mesh has at least 256 vertices (the viewer copies its table of colours to a buffer of the size of the mesh): triangles without area are added;
 - `maxValue` is greater than `minValue` also in single precision.
 
@@ -580,6 +582,7 @@ Differences from sopy_fem:
 - `modal`, and `harmonic` or `transient` by modal superposition: the vibration modes. A direct harmonic analysis is not exported.
 - **Normalisation.** The analysis gives mass-normalised modes φₖ and coordinates qₖ. The file has φₖ / sₖ and the viewer must receive sₖ·qₖ. The same sₖ divides every field of mode k in every mesh. `normalize: "mass"` (default): sₖ = 1. `"max"`: sₖ is the largest translation of the mode in the axes and nodes, so that the coordinates are lengths. `layout.modeScales` and `metadata.modeScales` have them, and **`fem.ViewerCoordinates(q, layout)`** returns `femResultsModalValues`, scaled and repeated for each mesh and field: scripts do not apply sₖ by hand. The viewer's deformation scale (10^s) applies after the combination, and is not in them.
 - **Before the first message** it shows, in `modal` and `harmonic`, the first elastic mode with a maximum of 10 % of the size of the model; in a transient, the step that moves most.
+- Coordinates whose number of modes is not that of the model are ignored.
 - **Ranges** of colour: those of the combined field, over the response (at most 200 of the kept steps); in `modal`, symmetric. A live twin should set them with `range`.
 - With modal superposition the forces are those of the modal displacements: loads applied inside the spans add a part that the combination does not show. Prescribed displacements are not shown either.
 
@@ -591,15 +594,23 @@ Differences from sopy_fem:
 "momentSide": "tension"
 ```
 
-- `diagrams`: any of `N`, `Vy`, `Vz`, `T`, `My`, `Mz`; those that the model does not have are left out. Each one is a `femObject` named `<name>_<force>`, after the others, so it can be hidden or shown on its own.
+- `diagrams`: any of `N`, `Vy`, `Vz`, `T`, `My`, `Mz`; those that the model does not have are left out. By default, all of them; `[]`, none. Each one is a `femObject` named `<name>_<force>`, after the others.
 - **Plane.** `FRAME2D`: the plane of the structure. `FRAME3D`: the local plane in which the force acts (x–y for `Vy` and `Mz`, x–z for `Vz` and `My`); `N` and `T` in x–y.
 - **Side.** Moments are drawn on the side of the fibre in tension (`momentSide: "compression"` for the other convention); shears and axial forces with positive values towards +y (or +z) local.
 - **Scale.** `diagramScale` is the length of the largest value of each diagram as a fraction of the longest bar (default 0.2); `diagramScales: {"Mz": 1e-4}` gives it in length per unit of force instead, to compare diagrams of different runs.
-- **One mode:** the strip is drawn in its place, on the undeformed bar. It is always seen, and the deformation does not move it.
-- **Several modes:** the strip begins flat, without width, and its width is its displacement, so that it follows the coordinates that arrive. It is **only seen with the deformation shown**, and the deformation scale multiplies it.
-- It is coloured with the fields of the bars, with their jumps. Its width does not count for the ranges of `Disp_*`.
+- **When it is seen.** The strip is written flat, so it is not seen, and the viewer does not list it. When its force is the result chosen, the viewer moves each of its points by `diagram.offsets` × the value of the force, with the colours of the force; the bars become lines, without colours (it shrinks each section, `rings`, towards its centre). With any other result the strip is hidden.
+- It follows the coordinates that arrive and, if the deformation is shown, the axis of the bars; the deformation scale does not change its width. It follows the visibility, the opacity and the result of the bars.
+- An internal force without a strip is not a field of the export: it cannot be chosen.
 
 Writing results on a glTF made elsewhere (a Blender model with its own mesh) is not supported: its vertices would have to be those of the calculation. The export gives the contents of the files: a user loads them in a slide, or the pipeline saves them.
+
+**In real time.** `fem.ViewerUpdate(model, options)` analyses the model and returns a message that shows it, with the options of `ToViewer`. It goes in `dtm2sim`, as `femModelUpdate` (not in `dtm2pdb`, which is stored).
+
+- It has everything: geometry, results, diagrams and colour ranges (those of this calculation, unless `range` sets them; `diagramScales` does the same with the size of the diagrams). The mesh may be another, with other nodes.
+- The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it.
+- It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
+- At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
+- Format: `{version: 1, fields, deformationFields, modeScales, coefs, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets}}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
 
 **Saving in a slide.** `fem.SaveToSlide(export, {slide: "slide-1"})` replaces the 3D model and the FEM results of a slide of the node's own digital twin with what `fem.ToViewer` returned. In a canvas the slide is `"<slide>:<frame>"`.
 

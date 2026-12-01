@@ -1,4 +1,5 @@
 import { IFemSimulationObject, IResultRenderInfo } from "../components/PlatformAssistant/DigitalTwin3DViewer/Main/Model";
+import { modalValuesOf } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femDisplay";
 import { FemSimulationObjectState } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
 const giveResultsLutParams = (
@@ -72,7 +73,7 @@ const createSharedArrayBuffersForFemResults = (
 
         const femResultModalValueSAB = new SharedArrayBuffer(numberOfModes * 4);
         const femResultModalValueAB = new Float32Array(femResultModalValueSAB);
-        femResultModalValueAB.set(femSimulationObjectState.resultFieldModalValues[resultName]);
+        femResultModalValueAB.set(modalValuesOf(femSimulationObjectState, meshResult, resultName));
         femResultModalValueSABMap.set(resultName, femResultModalValueSAB);
 
         const femResultNodalValueSAB = new SharedArrayBuffer(size * 4);

@@ -1,0 +1,131 @@
+package fem
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"fmt"
+	"math"
+)
+
+// maxUpdateBytes leaves room for the rest of the message: NATS takes 1 MB.
+const maxUpdateBytes = 700_000
+
+// ViewerUpdate is a whole model in a message (femModelUpdate of dtm2sim): the
+// viewer replaces with it the geometry, the results and the colour scales of the
+// model that it shows, whose meshes must have the same names. Its arrays are
+// little endian, in base64.
+type ViewerUpdate struct {
+	Version           int                `json:"version"`
+	Fields            []ViewerField      `json:"fields"`
+	DeformationFields []string           `json:"deformationFields"`
+	ModeScales        []float64          `json:"modeScales"`
+	Coefs             []float64          `json:"coefs"`
+	Meshes            []ViewerUpdateMesh `json:"meshes"`
+}
+
+type ViewerUpdateMesh struct {
+	Name   string `json:"name"`
+	Points string `json:"points"` // float32: x, y, z of each point, in the axes of the glTF
+	Index  string `json:"index"`  // uint32: the point of each vertex, from 1
+	// Of each field (as in Fields) and mode: float32 at the points, or at the
+	// vertices. Empty: zeros, or what the viewer does not draw in that mesh.
+	Values  [][]string           `json:"values"`
+	Rings   string               `json:"rings,omitempty"` // uint32
+	Diagram *ViewerUpdateDiagram `json:"diagram,omitempty"`
+}
+
+type ViewerUpdateDiagram struct {
+	Field   string `json:"field"`
+	Offsets string `json:"offsets"` // float32
+}
+
+func packFloats(list []float64) string {
+	zero := true
+	out := make([]byte, 0, 4*len(list))
+	for _, v := range list {
+		zero = zero && v == 0
+		out = binary.LittleEndian.AppendUint32(out, math.Float32bits(float32(v)))
+	}
+	if zero {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(out)
+}
+
+func packInts(list []int) string {
+	out := make([]byte, 0, 4*len(list))
+	for _, v := range list {
+		out = binary.LittleEndian.AppendUint32(out, uint32(v))
+	}
+	return base64.StdEncoding.EncodeToString(out)
+}
+
+// UpdateViewer analyses a model and writes the message that shows it in the
+// viewer, with the options of ExportViewer.
+func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerUpdate, error) {
+	var out *ViewerUpdate
+	err := buildViewer(ctx, m, opt, options, func(x *viewerExporter, _ *Result) error {
+		res, err := x.write()
+		if err != nil {
+			return err
+		}
+		out = &ViewerUpdate{Version: 1, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
+			ModeScales: x.scales, Coefs: x.coefs}
+		size := 0
+		for i, mesh := range res.MeshResults {
+			var points []float64
+			for _, p := range x.meshes[i].points {
+				points = append(points, p[0], p[2], -p[1])
+			}
+			u := ViewerUpdateMesh{Name: mesh.Name, Points: packFloats(points), Index: packInts(mesh.ElemConnectivities.Array)}
+			if mesh.Rings != nil {
+				u.Rings = packInts(mesh.Rings)
+			}
+			if mesh.Diagram != nil {
+				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets)}
+				size += len(u.Diagram.Offsets)
+			}
+			size += len(u.Points) + len(u.Index) + len(u.Rings)
+			for _, f := range res.Metadata.ResultFields {
+				vals := mesh.ResultFields[f.ResultName]
+				list := make([]string, vals.NumberOfModes)
+				for k := range list {
+					if x.draws(x.meshes[i], f.ResultName) {
+						list[k] = packFloats(vals.ModalValues[fmt.Sprintf("%s__%d", f.ResultName, k+1)].Array)
+						size += len(list[k])
+					}
+				}
+				u.Values = append(u.Values, list)
+			}
+			out.Meshes = append(out.Meshes, u)
+		}
+		if size > maxUpdateBytes {
+			return &SolveError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams or fewer modes, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// draws tells whether the viewer uses a field in a mesh: the forces of the bars
+// are only seen in the strips, and each strip only has its own.
+func (x *viewerExporter) draws(v *viewerMesh, field string) bool {
+	for _, d := range []string{"Disp_X", "Disp_Z", "Deform_Y"} {
+		if field == d {
+			return true // they move the mesh
+		}
+	}
+	if v.force != "" {
+		return field == forceFields[v.force]
+	}
+	for _, name := range forceFields {
+		if field == name {
+			return false
+		}
+	}
+	return true
+}

@@ -1,3 +1,4 @@
+import { femModelUpdateOf } from "../Objects/femUpdate";
 import { useEffect, useRef } from "react";
 import { objectFieldValue } from "../ViewerTools/objectFields";
 import { sanitizeTranslation } from "../ChatAssitant/chatLanguages";
@@ -57,6 +58,8 @@ const useNatsSubscription = (
     replayRef?: { current: ((scope: string) => void) | null },
     // the pipeline saved a new 3D model in a slide (dtm2sim)
     onNewSlideModel?: (model: NewSlideModel) => void,
+    // the pipeline sends the FEM model as it is now (dtm2sim, femModelUpdate)
+    onFemModelUpdate?: (update: any) => void,
 ) => {
     let femResultNames: string[] = [];
     if (femSimulationObjects.length && femResultData && Object.keys(femResultData).length !== 0) {
@@ -109,6 +112,7 @@ const useNatsSubscription = (
         handlePipelineLeaderReplicaIndexChange,
         handleSetChatMessages,
         onNewSlideModel,
+        onFemModelUpdate,
     });
     live.current = {
         natsSubjectsData,
@@ -131,11 +135,14 @@ const useNatsSubscription = (
         handlePipelineLeaderReplicaIndexChange,
         handleSetChatMessages,
         onNewSlideModel,
+        onFemModelUpdate,
     };
     // a message applied to the model and the rest of the page (as everything is now: live, stateRef)
     const apply = (receivedMessage: IMessage) => {
         const s = stateRef.current;
         const l = live.current;
+        const update = receivedMessage.isDtm2sim && typeof receivedMessage.message === "string" ? femModelUpdateOf(receivedMessage.message) : null;
+        if (update) l.onFemModelUpdate?.(update);
         updateObjectsState(
             receivedMessage,
             l.natsSubjectsData,
@@ -222,6 +229,7 @@ const useNatsSubscription = (
                         live.current.onNewSlideModel?.(newModel);
                         continue;
                     }
+                    receivedMessage.isDtm2sim = live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject));
                     if (typeof receivedMessage.message === "string" && isOtherSlide(receivedMessage.message, modelSlideRef?.current)) {
                         // kept for its model, until it is shown again (what moves a model: not the chat, nor the logs)
                         const ref = live.current.natsSubjectsData.find((d) => d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))?.topicRef;
@@ -702,8 +710,9 @@ const updateObjectsState = (
                             for (let imesh = 0; imesh < femSimulationObjectsState.length; imesh++) {
                                 for (let ires = 0; ires < femResultNames.length; ires++) {
                                     const resultName = femResultNames[ires];
-                                    let femResultsModalValue = natsMessage.femResultsModalValues[imesh][ires];
-                                    if (femResultsModalValue === undefined) femResultsModalValue = 0;
+                                    const femResultsModalValue = natsMessage.femResultsModalValues[imesh]?.[ires];
+                                    // a message of another model: it does not say anything of this field
+                                    if (!Array.isArray(femResultsModalValue)) continue;
                                     femSimulationObjectsNewState[imesh].resultFieldModalValues[resultName] =
                                         femResultsModalValue;
                                     isfemSimulationObjectsStateChanged = true;

@@ -184,6 +184,20 @@ func (f *fakeViewer) deformed(mesh, vertex int, coefs []float64) (was, is vec3) 
 	return vec3{p[0], -p[2], p[1]}, vec3{q[0], -q[2], q[1]}
 }
 
+// drawn is the position of a vertex of a strip when its field is shown, with the
+// displacement of the bar taken away.
+func (f *fakeViewer) drawn(mesh, vertex int, coefs []float64) vec3 {
+	m := f.Results.MeshResults[mesh]
+	i := m.ElemConnectivities.Array[vertex] - 1
+	x := f.field(mesh, vertex, m.Diagram.Field, coefs)
+	p := f.pos[mesh][vertex]
+	q := [3]float64{}
+	for c := range q {
+		q[c] = p[c] + x*m.Diagram.Offsets[3*i+c]
+	}
+	return vec3{q[0], -q[2], q[1]}
+}
+
 func TestViewerAxes(t *testing.T) {
 	// A shell moved as a rigid body in the three directions.
 	f := view(t, `{"problem":"structural","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[0,2,0]],"elements":[[0,1,2]],"materials":{"m":{"E":1000}},
@@ -252,22 +266,41 @@ func TestViewerFrame(t *testing.T) {
 	if !before || !after {
 		t.Error("no triangles on one side of the load")
 	}
-	// The diagram is drawn in place: the moment, on the side in tension (above).
+	// The moment is drawn on the side in tension (above); until then the strip is
+	// flat, on the axis, and it moves with the bar.
 	mz := f.index(t, "beam_Mz")
 	top := 0.0
 	for v := range f.pos[mz] {
 		was, is := f.deformed(mz, v, nil)
-		near(t, "still", is.sub(was).norm(), 0, 1)
-		top = math.Max(top, was[2])
-		if was[2] < -1e-6 {
-			t.Errorf("the moment is drawn on the compressed side: %v", was)
+		near(t, "flat", math.Abs(was[1])+math.Abs(was[2]), 0, 1)
+		for k, x := range r.X[0] {
+			if math.Abs(x-was[0]) < 1e-5 {
+				near(t, "moves with the bar", is[2]-was[2], r.Uy[0][k], 1e-4)
+			}
 		}
+		q := f.drawn(mz, v, nil)
+		top = math.Max(top, q[2])
+		if q[2] < -1e-6 {
+			t.Errorf("the moment is drawn on the compressed side: %v", q)
+		}
+	}
+	// The sections of the bar: the points at the same x.
+	rings := f.Results.MeshResults[0].Rings
+	at := map[int]float64{}
+	for v, p := range f.Results.MeshResults[0].ElemConnectivities.Array {
+		if x, ok := at[rings[p-1]]; ok {
+			near(t, "ring", f.pos[0][v][0], x, 1e-5)
+		}
+		at[rings[p-1]] = f.pos[0][v][0]
+	}
+	if len(at) != len(r.X[0]) {
+		t.Errorf("%d sections and %d stations", len(at), len(r.X[0]))
 	}
 	near(t, "width", top, 0.2*4, 1e-5)
 	f = view(t, model, `{"diagrams":["Mz"],"diagramScales":{"Mz":0.01},"momentSide":"compression","plane":"xy"}`)
 	low := 0.0
 	for v := range f.pos[1] {
-		was, _ := f.deformed(1, v, nil)
+		was := f.drawn(1, v, nil)
 		low = math.Min(low, was[1])
 		near(t, "plane", was[2], 0, 1)
 	}
@@ -303,7 +336,8 @@ func TestViewerSuperposition(t *testing.T) {
 				}
 			}
 			for v := range f.pos[1] {
-				was, is := f.deformed(1, v, msg[1][0])
+				was, _ := f.deformed(1, v, msg[1][0])
+				is := f.drawn(1, v, msg[1][0])
 				near(t, "the strip begins flat", was[2], 0, 1)
 				if was[0] < 1e-6 && f.Results.MeshResults[1].ElemConnectivities.Array[v] == 2 {
 					strip = true
@@ -510,7 +544,7 @@ const spanLoads = `[{"elements":0,"qy":-10},{"elements":0,"at":0.5,"fy":-7},{"el
 
 // Each vertex has the force of its own station, and not of a neighbour.
 func TestViewerForceAtVertices(t *testing.T) {
-	f := view(t, dynBeam(clamped, `[{"elements":0,"qy":-10}]`, `{"type":"static"}`, ""), `{"diagrams":["Vy"]}`)
+	f := view(t, dynBeam(clamped, `[{"elements":0,"qy":-10}]`, `{"type":"static"}`, ""), `{"diagrams":["Vy","Mz"]}`)
 	for mesh := range f.pos {
 		for v := range f.pos[mesh] {
 			x := f.pos[mesh][v][0]
@@ -599,7 +633,7 @@ func TestViewerNormalisation(t *testing.T) {
 func TestViewerStripsAndRanges(t *testing.T) {
 	model := dynBeam(clamped, `[{"nodes":1,"fy":-3}]`, `{"type":"transient","dt":0.05,"steps":40,"method":"modal","modes":3}`, "")
 	a := view(t, model, `{}`)
-	b := view(t, model, `{"diagrams":["Mz"],"diagramScales":{"Mz":1000}}`)
+	b := view(t, model, `{"diagramScales":{"Mz":1000}}`)
 	for i, fa := range a.Results.Metadata.ResultFields {
 		if fb := b.Results.Metadata.ResultFields[i]; fa != fb {
 			t.Errorf("%v, with the diagram %v", fa, fb)

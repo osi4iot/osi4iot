@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { availableResult, diagramNames, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, type FemResultData } from "./femDisplay";
+import { applyFemModelUpdate, femModelUpdateOf } from "./femUpdate";
+import { createLiveValueStore } from "../Workspace/liveValues";
+
+const field = (name: string, list: number[], location = "OnNodes") => ({
+    numberOfModes: 1,
+    defaultModalValues: [1],
+    resultLocation: location,
+    modalValues: { [`${name}__1`]: { array: list } },
+});
+const zeros = (n: number) => Array(n).fill(0);
+
+// a bar along x of section 1 × 1 (two points per section), and the strip of its moment
+const barPositions = new Float32Array([0, -0.5, 0, 0, 0.5, 0, 10, 0.5, 0]);
+const data = (): FemResultData => ({
+    metadata: {
+        resultFields: ["Dx", "Dz", "Dy", "M", "S"].map((resultName) => ({ resultName, units: "", minValue: 0, maxValue: 1 })),
+        deformationFields: ["Dx", "Dy", "Dz"],
+    },
+    meshResults: [
+        {
+            name: "m",
+            elemConnectivities: { array: [1, 2, 3] },
+            rings: [0, 0, 1],
+            resultFields: { Dx: field("Dx", zeros(3)), Dy: field("Dy", zeros(3)), Dz: field("Dz", [1, 1, 3]), M: field("M", [5, 5, 5], "OnGaussPoints"), S: field("S", [1, 2, 3]) },
+        },
+        {
+            name: "m_Mz",
+            elemConnectivities: { array: [1, 2, 3] },
+            diagram: { field: "M", offsets: [0, 0, 0, 0, 0.1, 0, 0, 0.1, 0] },
+            resultFields: { Dx: field("Dx", zeros(3)), Dy: field("Dy", zeros(3)), Dz: field("Dz", [1, 1, 3]), M: field("M", [4, 4, -8], "OnGaussPoints"), S: field("S", zeros(3)) },
+        },
+    ],
+});
+const strip = new Float32Array([0, 0, 0, 0, 0, 0, 10, 0, 0]);
+const list = (a: ArrayLike<number>) => Array.from(a, (x) => Math.round(x * 1000) / 1000);
+
+describe("what is drawn of a FEM model", () => {
+    it("shows a strip only when its force is chosen, and then the bars without colours", () => {
+        const d = data();
+        expect([NONE_RESULT, "S", "M"].map((r) => [femRole(d, 0, r), femRole(d, 1, r)])).toEqual([
+            ["plain", "hidden"],
+            ["coloured", "hidden"],
+            ["line", "diagram"],
+        ]);
+        expect(Array.from(diagramNames(d))).toEqual(["m_Mz"]);
+        expect([ownerIndex(d, 0), ownerIndex(d, 1)]).toEqual([0, 0]);
+    });
+
+    it("a mesh without marks is drawn as always", () => {
+        const d = data();
+        delete d.meshResults[0].rings;
+        delete d.meshResults[1].diagram;
+        expect(femRole(d, 0, "M")).toBe("coloured");
+        expect(femRole(d, 1, NONE_RESULT)).toBe("plain");
+    });
+
+    it("gives a strip its width, and leaves it flat when it is hidden", () => {
+        const shown = drawFemMesh(data(), 1, strip, undefined, "M", 0);
+        expect(list(shown.positions)).toEqual([0, 0, 0, 0, 0.4, 0, 10, -0.8, 0]);
+        expect(rangeOf(shown.values!)).toEqual([-8, 4]);
+        const hidden = drawFemMesh(data(), 1, strip, undefined, "S", 1);
+        expect(list(hidden.positions)).toEqual(list(strip));
+        expect(hidden.values).toBeNull();
+    });
+
+    it("the strip follows the deformed bar, and its width does not depend on the deformation scale", () => {
+        const { positions } = drawFemMesh(data(), 1, strip, undefined, "M", 2);
+        expect(list(positions)).toEqual([0, 2, 0, 0, 2.4, 0, 10, 5.2, 0]);
+    });
+
+    it("the bar is a line where the deformation leaves it", () => {
+        const line = drawFemMesh(data(), 0, barPositions, undefined, "M", 2);
+        expect(line.values).toBeNull();
+        expect(Math.abs(line.positions[4] - line.positions[1])).toBeLessThan(0.1);
+        expect((line.positions[4] + line.positions[1]) / 2).toBeCloseTo(2, 5);
+        const whole = drawFemMesh(data(), 0, barPositions, undefined, "S", 0);
+        expect(list(whole.positions)).toEqual(list(barPositions));
+        expect(list(whole.values!)).toEqual([1, 2, 3]);
+    });
+
+    it("a result that the model does not have is none", () => {
+        expect(availableResult(data(), "M")).toBe("M");
+        expect(availableResult(data(), "Shell_Mx")).toBe(NONE_RESULT);
+        expect(availableResult(null, "M")).toBe(NONE_RESULT);
+    });
+
+    it("the coefficients of another number of modes are not of this model", () => {
+        const mesh = data().meshResults[0];
+        expect(modalValuesOf({ resultFieldModalValues: { S: [2] } }, mesh, "S")).toEqual([2]);
+        for (const S of [[1, 0, 0, 0], 0, undefined]) expect(modalValuesOf({ resultFieldModalValues: { S } }, mesh, "S")).toEqual([1]);
+    });
+});
+
+const pack = (values: number[], type: typeof Float32Array | typeof Uint32Array) => btoa(String.fromCharCode(...new Uint8Array(new type(values).buffer)));
+const F = (v: number[]) => pack(v, Float32Array);
+const U = (v: number[]) => pack(v, Uint32Array);
+// the model with another length, and one more triangle in the bar
+const update = (): any => {
+    const bar = [0, -0.5, 0, 0, 0.5, 0, 20, 0.5, 0];
+    return {
+        version: 1,
+        fields: ["Dx", "Dz", "Dy", "M", "S"].map((resultName) => ({ resultName, units: "", minValue: -2, maxValue: 2 })),
+        deformationFields: ["Dx", "Dy", "Dz"],
+        modeScales: [1],
+        coefs: [1],
+        meshes: [
+            { name: "m", points: F(bar), index: U([1, 2, 3, 3, 2, 1]), rings: U([0, 0, 1]), values: [[""], [F([1, 1, 3])], [""], [""], [F([1, 2, 3])]] },
+            {
+                name: "m_Mz",
+                points: F([0, 0, 0, 0, 0, 0, 20, 0, 0]),
+                index: U([1, 2, 3, 3, 3, 3]),
+                diagram: { field: "M", offsets: F([0, 0, 0, 0, 0.5, 0, 0, 0.5, 0]) },
+                values: [[""], [""], [""], [F([1, 1, 2, 2, 2, 2])], [""]],
+            },
+        ],
+    };
+};
+
+describe("a FEM model in a message", () => {
+    it("changes the geometry, the values, the diagrams and the ranges", () => {
+        const d = applyFemModelUpdate(data(), update())!;
+        expect(d.metadata.resultFields[3].maxValue).toBe(2);
+        const bar = drawFemMesh(d, 0, barPositions, undefined, "S", 0);
+        expect(bar.positions.length).toBe(18);
+        expect(list(bar.positions.slice(6, 9))).toEqual([20, 0.5, 0]);
+        expect(list(bar.values!)).toEqual([1, 2, 3, 3, 2, 1]);
+        const m = drawFemMesh(d, 1, strip, undefined, "M", 0);
+        expect(list(m.positions.slice(3, 9))).toEqual([0, 0.5, 0, 20, 1, 0]);
+        expect(list(m.values!)).toEqual([1, 1, 2, 2, 2, 2]);
+    });
+
+    it("is ignored when it is of another model, or wrong", () => {
+        const wrong: ((u: any) => void)[] = [
+            (u) => (u.version = 2),
+            (u) => (u.meshes[0].name = "x"),
+            (u) => u.meshes.pop(),
+            (u) => (u.meshes[0].index = U([1, 2, 9])),
+            (u) => (u.meshes[0].values[4] = [F([1])]),
+            (u) => (u.meshes[0].values[4] = []),
+            (u) => (u.meshes[0].points = "%"),
+            (u) => (u.meshes[1].diagram.offsets = F([1])),
+            (u) => (u.meshes[0].rings = U([0])),
+        ];
+        for (const change of wrong) {
+            const u = update();
+            change(u);
+            expect(applyFemModelUpdate(data(), u)).toBeNull();
+        }
+        expect(applyFemModelUpdate(null, update())).toBeNull();
+        expect(applyFemModelUpdate(data(), null)).toBeNull();
+    });
+
+    it("is read from the message, and does not reach the panels", () => {
+        expect(femModelUpdateOf('{"femModelUpdate":{"version":1}}')).toEqual({ version: 1 });
+        expect(femModelUpdateOf('{"a":1}')).toBeNull();
+        expect(femModelUpdateOf('"femModelUpdate"')).toBeNull();
+        const store = createLiveValueStore();
+        store.publish("dtm2sim", { a: 1, femModelUpdate: { version: 1 } });
+        expect(store.get("dtm2sim")?.payload).toEqual({ a: 1 });
+        expect(store.fields("dtm2sim")).toEqual(["a"]);
+    });
+});

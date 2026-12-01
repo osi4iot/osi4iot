@@ -861,12 +861,15 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
         </>
     );
 
+    // (a result that another model has: kept for when it comes back)
+    const offered = (result: string | undefined) => (result && femResultNames.includes(result) ? result : "None result");
+
     const femCollectionExtras = (prefix: string[], idBase: string, state: Record<string, any>) => (
         <>
             <SelectField
                 id={`${idBase}-result`}
                 label="Result"
-                value={state.femSimulationResult ?? "None result"}
+                value={offered(state.femSimulationResult)}
                 options={["None result", ...femResultNames]}
                 onChange={(v) => set([...prefix, "femSimulationResult"], v)}
             />
@@ -940,7 +943,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         <SelectField
                             id="assistant-panel-fem-result"
                             label="Result"
-                            value={opts.femSimulationResult}
+                            value={offered(opts.femSimulationResult)}
                             options={["None result", ...femResultNames]}
                             onChange={(v) => set(["femSimulationResult"], v)}
                         />
@@ -966,7 +969,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         <SelectField
                             id="assistant-panel-fem-legend"
                             label="Legend"
-                            value={opts.legendToShow}
+                            value={offered(opts.legendToShow)}
                             options={["None result", ...femResultNames]}
                             onChange={(v) => set(["legendToShow"], v)}
                         />

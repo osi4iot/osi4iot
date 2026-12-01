@@ -1802,6 +1802,9 @@ interface Fem {
     /** Saves what ToViewer returns as the 3D model of a slide of this digital twin: only in the slides whose 3D Model panel allows it, and at most once a minute */
     SaveToSlide(viewerExport: FemViewerExport, options: FemSlideOptions): FemSlideSave;
 
+    /** Analyses a model and returns what shows it in the 3D viewer, live, in the place of the saved one: the femModelUpdate of a dtm2sim message. Its options must be those of the ToViewer that was saved */
+    ViewerUpdate(model: FemModel, options?: FemViewerOptions): any;
+
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
 
@@ -1989,7 +1992,7 @@ interface FemViewerOptions {
     normalize?: string;
     /** Colour range of some fields: {Disp_Z: [-0.1, 0.1]} */
     range?: any;
-    /** Internal forces drawn as diagrams: N, Vy, Vz, T, My, Mz */
+    /** Internal forces that can be shown, as diagrams: N, Vy, Vz, T, My, Mz (all those of the model by default) */
     diagrams?: string[];
     /** Size of a diagram, as a fraction of the longest bar (0.2) */
     diagramScale?: number;
