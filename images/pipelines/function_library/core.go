@@ -54,6 +54,18 @@ func (g *Golang) Utils() *Utils {
 	return NewUtils(g.node, g.fm)
 }
 
+func (g *Golang) Yolo() *Yolo {
+	return NewYolo(g.node, g.log)
+}
+
+func (g *Golang) Dsp() *Dsp {
+	return NewDsp(g.node, g.log)
+}
+
+func (g *Golang) Color() *Color {
+	return NewColor(g.node)
+}
+
 func (g *Golang) Fem() *Fem {
 	return NewFem(g.node, g.fm)
 }
@@ -68,6 +80,7 @@ func (g *Golang) All() map[string]interface{} {
 	dsp := NewDsp(g.node, g.log)
 	yolo := NewYolo(g.node, g.log)
 	fem := NewFem(g.node, g.fm)
+	color := NewColor(g.node)
 	instanceMap := map[string]interface{}{
 		"log":     log,
 		"utils":   utils,
@@ -78,6 +91,7 @@ func (g *Golang) All() map[string]interface{} {
 		"dsp":     dsp,
 		"yolo":    yolo,
 		"fem":     fem,
+		"color":   color,
 	}
 	return instanceMap
 }
