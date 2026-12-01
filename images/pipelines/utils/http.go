@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -284,6 +285,42 @@ func HttpPatchWithJwt(ctx context.Context, url string, data interface{}, token s
 		return nil, fmt.Errorf("error reading response: %w", err)
 	}
 
+	return body, nil
+}
+
+// HttpPutWithJwt sends a JSON body. When admin_api refuses it, the error is the
+// message of its answer.
+func HttpPutWithJwt(ctx context.Context, url string, data interface{}, token string) ([]byte, error) {
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal data: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(jsonData))
+	if err != nil {
+		return nil, fmt.Errorf("error creating request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("error executing request: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("error reading response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var answer struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &answer) == nil && answer.Message != "" {
+			return nil, errors.New(answer.Message)
+		}
+		return nil, fmt.Errorf("unexpected status code: %s", resp.Status)
+	}
 	return body, nil
 }
 

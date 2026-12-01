@@ -5,6 +5,7 @@ import { FC } from "react";
 import styled, { keyframes } from "styled-components";
 import { Box, Loader2, Upload } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
+import PipelineModelOption, { PipelineModelProps } from "./PipelineModelOption";
 
 const spin = keyframes`
     to { transform: rotate(360deg); }
@@ -79,9 +80,11 @@ export interface EmptyModelPanelProps {
     onLoad?: () => void;
     // the layout is being edited: the model is loaded once the slide is saved
     editing?: boolean;
+    // whether the pipeline can save its model here
+    pipelineModel?: PipelineModelProps;
 }
 
-const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, editing = false }) => {
+const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, editing = false, pipelineModel }) => {
     if (loading !== null) {
         return (
             <Wrap role="status" data-testid="empty-model-panel">
@@ -103,6 +106,7 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                         {busy ?? "Load 3D model"}
                     </Button>
                     <p>A .glb or .gltf file. Its FEM results are loaded afterwards in the Files tab of the model's settings.</p>
+                    {pipelineModel && <PipelineModelOption {...pipelineModel} />}
                 </>
             ) : null}
         </Wrap>

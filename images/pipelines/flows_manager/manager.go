@@ -563,6 +563,14 @@ func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId int, login 
 	return role == "Editor" || role == "Admin", nil
 }
 
+// SaveSlideFemModel: see common.Manager.
+func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+	if fm.Admin == nil {
+		return false, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.SaveSlideFemModel(ctx, groupId, digitalTwinId, slideId, body)
+}
+
 func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
 	if fm.Admin == nil {
 		return "", fmt.Errorf("the platform administration is not available")

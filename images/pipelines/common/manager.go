@@ -148,6 +148,9 @@ type Manager interface {
 	GetDigitalTwinFolder(orgId int, groupId int, digitalTwinId int) string
 	AddFemResultsInDigitalTwins(ctx context.Context) error
 	AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId string) error
+	// SaveSlideFemModel replaces the 3D model and FEM results of a slide of the
+	// digital twin's Viewer (fem.SaveToSlide); false: it already had them.
+	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error)
 	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId string) error
 
 	KnowledgeS3Prefix(orgId, groupId int) string

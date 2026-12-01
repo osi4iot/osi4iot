@@ -1,6 +1,7 @@
 package function_library
 
 import (
+	"context"
 	"math"
 	"os"
 	"regexp"
@@ -24,6 +25,16 @@ func TestFemGuide(t *testing.T) {
 	for i, b := range blocks {
 		vm := goja.New()
 		f := NewFem(femNode{}, nil)
+		states := map[string][]byte{}
+		f.slideState = func(_ context.Context, scope string, change func(*slideModelState) bool) error {
+			next, write, err := changeSlideState(states[scope], change)
+			if write {
+				states[scope] = next
+			}
+			return err
+		}
+		f.putSlide = func(context.Context, string, map[string]any) (bool, error) { return true, nil }
+		f.notifySlide = func(string, string) error { return nil }
 		_ = vm.Set("Go", func() map[string]any {
 			return map[string]any{"All": func() map[string]any { return map[string]any{"fem": f} }}
 		})

@@ -1,0 +1,191 @@
+package function_library
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/dop251/goja"
+
+	"pipelines/utils"
+)
+
+// fem.SaveToSlide: the model of the node's digital twin that its pipeline
+// replaces in a slide of the Viewer (admin_api slideFemModel.ts). Only in slides
+// whose 3D Model panel an Editor marked. The Viewer is told with a dtm2sim
+// message, and offers its users to see the new model.
+
+const (
+	slideModelMaxBytes = 20 << 20
+	// a slide is saved at most once in this time, whatever the replica
+	slideModelInterval = time.Minute
+	// after an error it can be tried again sooner
+	slideModelRetry = 10 * time.Second
+)
+
+// the scope of a model: a slide, or a frame of its canvas
+var slideScope = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}(:[A-Za-z0-9_-]{1,40})?$`)
+
+// slideModelState is what the KV of the digital twin keeps of a slide.
+type slideModelState struct {
+	// when the slide can be saved again (Unix ms)
+	Next int64 `json:"next"`
+	// the version saved last
+	Version string `json:"version"`
+}
+
+// modifySlideState changes it atomically: pipelines has several replicas.
+func (f *Fem) modifySlideState(ctx context.Context, scope string, change func(*slideModelState) bool) error {
+	if f.fm == nil || f.node == nil {
+		return errors.New("fem.SaveToSlide is only for the nodes of a digital twin")
+	}
+	kv := f.fm.GetDigitalTwinKvStore(f.node.GetDigitalTwinId())
+	if kv == nil {
+		return errors.New("the state of the digital twin is not available")
+	}
+	key := fmt.Sprintf("org_%s.dt_%s.femslide.%s", f.node.GetOrgHash(), f.node.GetDigitalTwinUid(), strings.ReplaceAll(scope, ":", "/"))
+	_, err := kv.Modify(ctx, key, func(current []byte) ([]byte, bool, error) {
+		return changeSlideState(current, change)
+	})
+	return err
+}
+
+func changeSlideState(current []byte, change func(*slideModelState) bool) ([]byte, bool, error) {
+	var s slideModelState
+	// what cannot be read is written again
+	_ = json.Unmarshal(current, &s)
+	if !change(&s) {
+		return nil, false, nil
+	}
+	next, err := json.Marshal(s)
+	return next, err == nil, err
+}
+
+// saveToSlide saves the export in a slide; the reason is why it was not saved.
+func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, reason string, err error) {
+	x, _ := export.(map[string]any)
+	glb64, _ := x["glb"].(string)
+	results, _ := x["results"].(map[string]any)
+	if glb64 == "" || results == nil {
+		return "", "", errors.New("fem.SaveToSlide needs what fem.ToViewer returns")
+	}
+	o, _ := options.(map[string]any)
+	scope, _ := o["slide"].(string)
+	if !slideScope.MatchString(scope) {
+		return "", "", errors.New(`fem.SaveToSlide needs the slide: {slide: "<slide id>"}, or "<slide id>:<frame id>" in a canvas`)
+	}
+	for name := range o {
+		if name != "slide" {
+			return "", "", fmt.Errorf("fem.SaveToSlide has no option %q", name)
+		}
+	}
+	glb, err := base64.StdEncoding.DecodeString(glb64)
+	if err != nil {
+		return "", "", errors.New("fem.SaveToSlide needs a glb in base64, as fem.ToViewer returns it")
+	}
+	data, err := json.Marshal(results)
+	if err != nil {
+		return "", "", err
+	}
+	if n := len(glb) + len(data); n > slideModelMaxBytes {
+		return "", "", fmt.Errorf("the model and its results have %.1f MB: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
+	}
+	h := sha256.New()
+	h.Write(glb)
+	h.Write(data)
+	version = hex.EncodeToString(h.Sum(nil))[:16]
+
+	now := time.Now().UnixMilli()
+	claim := now + slideModelInterval.Milliseconds()
+	if err := f.slideState(ctx, scope, func(s *slideModelState) bool {
+		// it may be computed again: the key changed meanwhile
+		reason = ""
+		if now < s.Next {
+			reason = "too soon"
+			if s.Version == version {
+				reason = "unchanged"
+			}
+			return false
+		}
+		s.Next = claim
+		return true
+	}); err != nil {
+		return "", "", err
+	}
+	if reason != "" {
+		return version, reason, nil
+	}
+	settle := func(change func(*slideModelState)) error {
+		// also when the script was stopped meanwhile
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		return f.slideState(c, scope, func(s *slideModelState) bool {
+			if s.Next != claim {
+				return false // another save came after this one
+			}
+			change(s)
+			return true
+		})
+	}
+
+	body := map[string]any{"version": version, "glb": glb64, "results": json.RawMessage(data)}
+	saved, err := f.putSlide(ctx, scope, body)
+	if err != nil {
+		_ = settle(func(s *slideModelState) {
+			s.Next = time.Now().Add(slideModelRetry).UnixMilli()
+			s.Version = ""
+		})
+		return "", "", err
+	}
+	if err := settle(func(s *slideModelState) { s.Version = version }); err != nil && f.node != nil {
+		f.node.HandleWarn("fem.SaveToSlide: " + err.Error())
+	}
+	if !saved {
+		return version, "unchanged", nil
+	}
+	if err := f.notifySlide(scope, version); err != nil && f.node != nil {
+		f.node.HandleWarn("fem.SaveToSlide: the model is saved, but the Viewer was not told: " + err.Error())
+	}
+	return version, "", nil
+}
+
+func (f *Fem) putSlideModel(ctx context.Context, scope string, body map[string]any) (bool, error) {
+	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), scope, body)
+}
+
+// notifySlideModel tells the viewers that are open.
+func (f *Fem) notifySlideModel(scope, version string) error {
+	topic := f.fm.GetTopicByTopicRef(f.node.GetAssetId(), f.node.GetDigitalTwinId(), "dtm2sim")
+	if topic == nil {
+		return errors.New("the digital twin has no topic dtm2sim")
+	}
+	msg, err := json.Marshal(map[string]any{"newSlideModel": map[string]string{"slide": scope, "version": version}})
+	if err != nil {
+		return err
+	}
+	return f.fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
+}
+
+// SaveToSlide saves what ToViewer returns as the 3D model, with its results, of a
+// slide of the Viewer of this digital twin: fem.SaveToSlide(export, {slide}) returns
+// {saved: true, version} or {saved: false, reason: "unchanged" or "too soon", version}.
+func (f *Fem) SaveToSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	version, reason, err := f.saveToSlide(ctx, argument(call, vm, 0), argument(call, vm, 1))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	out := map[string]any{"saved": reason == "", "version": version}
+	if reason != "" {
+		out["reason"] = reason
+	}
+	return plainValue(vm, out)
+}

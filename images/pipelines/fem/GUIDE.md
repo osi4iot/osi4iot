@@ -329,6 +329,27 @@ checkTrue(message.femResultsModalValues.length === 2);
 
 The diagrams of a model with several modes are only seen with the deformed shape shown.
 
+The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that are open get a button to show the new model. A slide is saved at most once a minute, and nothing is done if it already has that model:
+
+```js
+const { fem, log } = Go().All();
+
+const x = fem.ToViewer({
+    ...fem.Rect({ lx: 2, ly: 1, nx: 8, ny: 4 }),
+    problem: "structural",
+    materials: { m: { E: 30e9, nu: 0.2 } },
+    sections: { s: { t: 0.2 } },
+    supports: [{ nodes: "left", fix: "fixed" }],
+    loads: [{ nodes: "tr", fy: -1000 }],
+});
+const r = fem.SaveToSlide(x, { slide: "slide-1" });
+if (!r.saved && r.reason === "too soon") {
+    // it can be tried with a later message
+}
+checkTrue(r.saved);
+checkTrue(fem.SaveToSlide(x, { slide: "slide-1" }).reason === "unchanged");
+```
+
 ## Calculating in a twin
 
 A calculation per message is right for small models: a beam takes less than a millisecond, and 2000 steps of 60 degrees of freedom about 5 ms. Then:

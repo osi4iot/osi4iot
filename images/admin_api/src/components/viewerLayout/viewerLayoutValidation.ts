@@ -627,6 +627,8 @@ export interface IViewerPanel {
 	// that frame's (scope slide:frame)
 	frame?: string;
 	float?: IFloatRect;
+	// 3D model: the pipeline may replace it (digitalTwin/slideFemModel.ts)
+	modelFromPipeline?: boolean;
 	// a simulator's own format (that of its slide: none, the digital twin's)
 	format?: Record<string, ISimulatorParameter>;
 	x: number;
@@ -912,6 +914,11 @@ const validatePanels = (
 		if (p.translucent !== undefined) {
 			if (typeof p.translucent !== "boolean") return `${where}: translucent must be true or false`;
 			if (p.translucent && type !== "model") panel.translucent = true;
+		}
+		if (p.modelFromPipeline !== undefined) {
+			if (type !== "model") return `${where}: only a 3D model panel has modelFromPipeline`;
+			if (typeof p.modelFromPipeline !== "boolean") return `${where}: modelFromPipeline must be true or false`;
+			if (p.modelFromPipeline) panel.modelFromPipeline = true;
 		}
 		if (p.floating !== undefined || p.float !== undefined) {
 			if (!FLOATING_TYPES.includes(type)) return `${where}: only a simulator panel can float`;

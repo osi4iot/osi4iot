@@ -6,6 +6,8 @@ import { FC, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Box, Download, Layers, Loader2, Trash2, Upload } from "lucide-react";
 import { SecondaryButton, panelColors as c } from "./controls";
+import PipelineModelOption, { PipelineModelProps } from "../Workspace/PipelineModelOption";
+import { isPipelineModelFile } from "../Workspace/pipelineModel";
 
 const Block = styled.section`
     margin: 6px 12px 14px;
@@ -117,6 +119,8 @@ export interface ModelFilesTabProps {
     onRemoveModel: () => void;
     onDownloadFem: () => void;
     onSetFemMax: (max: number) => void;
+    // whether the pipeline can replace the model
+    pipelineModel?: PipelineModelProps;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -132,6 +136,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
     onRemoveModel,
     onDownloadFem,
     onSetFemMax,
+    pipelineModel,
 }) => {
     const modelInput = useRef<HTMLInputElement>(null);
     const femInput = useRef<HTMLInputElement>(null);
@@ -162,7 +167,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                     <Box aria-hidden="true" />
                     3D model
                 </h3>
-                <p className="detail">{model ?? "None"}</p>
+                <p className="detail">{isPipelineModelFile(model) ? `${model} (saved by the pipeline)` : model ?? "None"}</p>
                 <div className="actions">
                     <SecondaryButton
                         type="button"
@@ -206,6 +211,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                         Click again to remove the 3D model. Its FEM results are kept.
                     </p>
                 )}
+                {pipelineModel && <PipelineModelOption {...pipelineModel} disabled={waiting || pipelineModel.disabled} />}
                 <input
                     ref={modelInput}
                     type="file"

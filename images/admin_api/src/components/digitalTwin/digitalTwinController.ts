@@ -4,7 +4,7 @@ import multerS3 from "multer-s3";
 import { ReadStream } from "fs";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
-import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
+import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth, superAdminAuth } from "../../middleware/auth.middleware";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
 import groupExists from "../../middleware/groupExists.middleware";
@@ -85,6 +85,7 @@ import {
 import { copySlideFiles, getSlideModels, modelKeyBase, scopeOfQuery, slideOfQuery, slideOfScope, slidesInOrder, twinKeyBase } from "./slideModels";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
+import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel } from "./slideFemModel";
 
 // a list of at most 500 strings, or null
 const stringListOf = (value: unknown): string[] | null =>
@@ -273,6 +274,8 @@ class DigitalTwinController implements IController {
 			// the 3D models of the slides (slideModels.ts): those there are, in the order of the layout; a copy for a
 			// duplicated slide
 			.get(`${this.path}_slide_models/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideModels)
+			// the 3D model and FEM results that the pipeline saves in a slide (slideFemModel.ts): its service account
+			.put(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideFemModel)
 			.post(`${this.path}_slide_copy/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.copySlide)
 			// the Canvas of a slide (slideCanvas.ts): its scene, ?slide=<slide id>
 			.get(`${this.path}_slide_canvas/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideCanvas)
@@ -355,6 +358,22 @@ class DigitalTwinController implements IController {
 			res.status(200).json(
 				slidesInOrder(layout, Object.keys(models)).map((slideId) => ({ slideId, ...models[slideId] }))
 			);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private putSlideFemModel = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const scope = scopeOfQuery(req.query.slide);
+			if (!scope) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
+			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const refused = pipelineModelProblem(layout, scope);
+			if (refused) throw new HttpException(req, res, 403, refused);
+			const model = readSlideFemModel(req.body);
+			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
+			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, model);
+			res.status(200).json({ saved });
 		} catch (error) {
 			next(error);
 		}

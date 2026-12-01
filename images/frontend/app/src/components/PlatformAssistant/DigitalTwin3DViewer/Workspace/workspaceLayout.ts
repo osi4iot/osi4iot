@@ -68,6 +68,8 @@ export const slideOfScope = (scope: string): string => scope.split(":")[0];
 export const frameOfScope = (scope: string): string | null => scope.split(":")[1] ?? null;
 // the id of a frame of a canvas (Excalidraw's ids)
 export const FRAME_ID = /^[A-Za-z0-9_-]{1,40}$/;
+// a scope (admin_api MODEL_SCOPE)
+export const SCOPE_ID = /^[A-Za-z0-9_-]{1,40}(?::[A-Za-z0-9_-]{1,40})?$/;
 // a panel's place among those of its type that are one per slide, or one per frame of a canvas
 const sameSingleSlot = (type: PanelType, a: Pick<WorkspacePanel, "frame">, frame: string | null | undefined) =>
     !ONE_PER_FRAME_TYPES.includes(type) || (a.frame ?? null) === (frame ?? null);
@@ -149,6 +151,8 @@ export interface WorkspacePanel {
     // on a canvas: the frame of the drawing it is in (its id; kept from the scene: withPanelFrames). A 3D model or a
     // simulator in a frame is that frame's (scopeOf)
     frame?: string;
+    // 3D model: the pipeline may replace it (pipelineModel.ts)
+    modelFromPipeline?: boolean;
     float?: FloatRect;
     // simulator: its own format, that of its slide (none: the digital twin's); the values it sends carry the slide
     // ("$slide") and the answers with it go to the panels of the slide
@@ -662,6 +666,7 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
             if (isPlaybackSpeed(p.playbackSpeed)) panel.playbackSpeed = p.playbackSpeed;
         }
         if (p.translucent === true && type !== "model") panel.translucent = true;
+        if (p.modelFromPipeline === true && type === "model") panel.modelFromPipeline = true;
         if (p.type === "assetState") Object.assign(panel, sanitizeAssetStateSettings(p));
         if (p.type === "orgOverview") Object.assign(panel, sanitizeOrgOverviewSettings(p));
         if (FLOATING_PANEL_TYPES.includes(type)) {

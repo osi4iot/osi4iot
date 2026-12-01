@@ -17,4 +17,17 @@ describe("diagnostics of a Function script", () => {
         expect(typo.map((d) => d.message)).toEqual([expect.stringContaining("GetImagee")]);
         expect(getDiagnostics("function process(msg) {\n    return msg\n").length).toBeGreaterThan(0);
     });
+
+    it("knows the finite element package, as All() and Go() give it", () => {
+        const script = (save: string) => `function process(msg) {
+    const all = Go().All();
+    const fem = all.fem;
+    const x = fem.ToViewer({ ...fem.Beam({ L: 4, n: 2 }), problem: "structural", materials: {} }, { normalize: "max" });
+    const r = Go().Fem().${save}(x, { slide: "slide-1" });
+    if (!r.saved && r.reason === "too soon") return null;
+    return msg;
+}`;
+        expect(getDiagnostics(script("SaveToSlide"))).toEqual([]);
+        expect(getDiagnostics(script("SaveSlide")).map((d) => d.message)).toEqual([expect.stringContaining("SaveSlide")]);
+    });
 });

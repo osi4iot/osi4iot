@@ -500,6 +500,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.SdofDuhamel({…})` | the same, by exact recurrence for piecewise-linear loads |
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
 | `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
+| `fem.SaveToSlide(export, {slide})` | `{saved, reason, version}` (§11): only in the Function nodes |
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.FromSopy(json)` | the compact model (§10) |
 
@@ -597,7 +598,17 @@ Differences from sopy_fem:
 - **Several modes:** the strip begins flat, without width, and its width is its displacement, so that it follows the coordinates that arrive. It is **only seen with the deformation shown**, and the deformation scale multiplies it.
 - It is coloured with the fields of the bars, with their jumps. Its width does not count for the ranges of `Disp_*`.
 
-Writing results on a glTF made elsewhere (a Blender model with its own mesh) is not supported: its vertices would have to be those of the calculation. The export gives the contents of the files; loading them in a slide is done by a user.
+Writing results on a glTF made elsewhere (a Blender model with its own mesh) is not supported: its vertices would have to be those of the calculation. The export gives the contents of the files: a user loads them in a slide, or the pipeline saves them.
+
+**Saving in a slide.** `fem.SaveToSlide(export, {slide: "slide-1"})` replaces the 3D model and the FEM results of a slide of the node's own digital twin with what `fem.ToViewer` returned. In a canvas the slide is `"<slide>:<frame>"`.
+
+- **Permission.** An Editor marks *The pipeline can replace this 3D model* in the slide's 3D Model panel (its settings, **Files**, where the name of the slide is also written; or the empty panel). Without it, or without the slide or its panel in the layout saved for the group, it throws an error.
+- It returns `{saved: true, version}`, or `{saved: false, reason, version}`: `"unchanged"` (the slide already has it) or `"too soon"` (each slide is saved at most once a minute, over all the replicas; 10 s after an error). The version depends only on the contents.
+- The model and its results change together, with at most 20 MB. They are checked before replacing anything: the same meshes in both, with every field and mode.
+- A model loaded by hand is lost, with its sensors (the Viewer warns when the panel is marked).
+- The viewers that are open show a button, *There is a new model*; it does not change by itself. They are told with a `dtm2sim` message, `{"newSlideModel": {"slide", "version"}}`.
+- It counts in the time of the function. Messages (`femResultsModalValues`) animate a model without saving it again: save only when the geometry or the modes change.
+- The agents' `fem_solver` does not save.
 
 ## 12. Out of scope
 

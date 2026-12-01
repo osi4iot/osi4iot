@@ -10,6 +10,7 @@ import axiosErrorHandler from "../../../../tools/axiosErrorHandler";
 import { parseGltf } from "../../../../tools/gltfLoader";
 import { getSensorsRef, getSensorsRefFromDigitalTwinGltfData } from "../../../../tools/modelSensorsRef";
 import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
+import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import { ApiAuth } from "./viewerLayoutApi";
 import { applyViewerConfig } from "./viewerConfigApi";
 import { parseViewerConfig } from "./viewerConfig";
@@ -111,6 +112,13 @@ export const removeModel = async (ref: SlideRef, auth: ApiAuth): Promise<boolean
         axiosErrorHandler(error as AxiosError, auth.authDispatch);
         return false;
     }
+};
+
+// the models that the slides of the twin have now
+export const fetchSlideModels = async (ref: TwinRef, auth: ApiAuth): Promise<Record<string, SlideModelInfo>> => {
+    const response = await axiosOf(auth).get(url("slide_models", ref), axiosAuth(auth.accessToken) as any);
+    const list: (SlideModelInfo & { slideId: string })[] = response.data ?? [];
+    return Object.fromEntries(list.map(({ slideId, ...info }) => [slideId, info]));
 };
 
 export const loadFemResults = async (ref: SlideRef, file: DataFile, auth: ApiAuth, onProgress?: Progress): Promise<boolean> => {

@@ -1677,6 +1677,9 @@ interface Fem {
     /** Analyses a model and writes its files for the 3D viewer */
     ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
 
+    /** Saves what ToViewer returns as the 3D model of a slide of this digital twin: only in the slides whose 3D Model panel allows it, and at most once a minute */
+    SaveToSlide(viewerExport: FemViewerExport, options: FemSlideOptions): FemSlideSave;
+
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
 
@@ -1879,6 +1882,18 @@ interface FemViewerExport {
     results: any;
     layout: FemViewerLayout;
     result: FemResult;
+}
+
+interface FemSlideOptions {
+    /** Id of the slide, or "<slide>:<frame>" in a canvas: the Files tab of the 3D model settings says it */
+    slide: string;
+}
+
+interface FemSlideSave {
+    saved: boolean;
+    /** Why it was not saved: "unchanged" or "too soon" */
+    reason?: string;
+    version: string;
 }
 
 interface FemAmplification {

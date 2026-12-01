@@ -17,7 +17,13 @@ import (
 // errors are exceptions, with the list of mistakes of the model in "errors".
 type Fem struct {
 	node    common.Node
+	fm      common.Manager
 	timeout time.Duration
+
+	// what SaveToSlide (fem_slide.go) does out of here
+	slideState  func(ctx context.Context, scope string, change func(*slideModelState) bool) error
+	putSlide    func(ctx context.Context, scope string, body map[string]any) (bool, error)
+	notifySlide func(scope, version string) error
 }
 
 const (
@@ -29,7 +35,8 @@ const (
 var femBudget = fem.SharedBudget
 
 func NewFem(node common.Node, fm common.Manager) *Fem {
-	f := &Fem{node: node, timeout: femTimeout}
+	f := &Fem{node: node, fm: fm, timeout: femTimeout}
+	f.slideState, f.putSlide, f.notifySlide = f.modifySlideState, f.putSlideModel, f.notifySlideModel
 	// The script is interrupted at the timeout of the functions: a calculation
 	// that goes on after it would be lost.
 	if fm != nil {

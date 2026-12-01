@@ -1,0 +1,99 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
+import EmptyModelPanel from "./EmptyModelPanel";
+import NewModelNotice from "./NewModelNotice";
+import PipelineModelOption from "./PipelineModelOption";
+import { hasNewModel, isPipelineModelFile, newSlideModelOf, setModelFromPipeline } from "./pipelineModel";
+import { sanitizeWorkspaceLayout } from "./workspaceLayout";
+
+const v = "0123456789abcdef";
+const info = (gltfFileName: string) => ({ gltfFileName, gltfFileDate: "", gltfFileSize: 1, femResults: 1 });
+const label = "The pipeline can replace this 3D model";
+
+describe("the notice of a model saved by the pipeline", () => {
+    it("is read from its message, and nothing else is", () => {
+        const of = (m: unknown) => newSlideModelOf(JSON.stringify({ newSlideModel: m }));
+        expect(of({ slide: "slide-1", version: v })).toEqual({ slide: "slide-1", version: v });
+        expect(of({ slide: "s:f_1", version: v })).toEqual({ slide: "s:f_1", version: v });
+        for (const bad of [null, 3, {}, { slide: "a" }, { slide: "../a", version: v }, { slide: "a:b:c", version: v }, { slide: "a", version: "../x" }]) {
+            expect(of(bad)).toBeNull();
+        }
+        expect(newSlideModelOf('{"newSlideModel"')).toBeNull();
+        expect(newSlideModelOf('{"camera":{}}')).toBeNull();
+    });
+
+    it("is a new model while the slide's is another one", () => {
+        expect(hasNewModel(undefined, info("a.glb"))).toBe(false);
+        expect(hasNewModel(v, undefined)).toBe(true);
+        expect(hasNewModel(v, info("a.glb"))).toBe(true);
+        expect(hasNewModel(v, info(`fem_${v}.glb`))).toBe(false);
+        expect(isPipelineModelFile(`fem_${v}.glb`)).toBe(true);
+        expect(isPipelineModelFile("fem_pump.glb")).toBe(false);
+        expect(isPipelineModelFile(null)).toBe(false);
+    });
+
+    it("has a button that shows it, once", () => {
+        const onShow = vi.fn();
+        const { rerender } = render(<NewModelNotice loading={false} onShow={onShow} />);
+        fireEvent.click(screen.getByRole("button", { name: "There is a new model: show it" }));
+        expect(onShow).toHaveBeenCalledTimes(1);
+        rerender(<NewModelNotice loading onShow={onShow} />);
+        expect(screen.getByRole("button")).toBeDisabled();
+    });
+});
+
+describe("the panel whose model the pipeline can replace", () => {
+    const panel = (o: object) => ({ id: "m", type: "model", x: 0, y: 0, w: 4, h: 4, ...o });
+    it("is kept in the layout, only in a 3D model panel", () => {
+        const read = (o: object) => (sanitizeWorkspaceLayout({ version: 2, slides: [{ id: "s", title: "S", tag: "S", panels: [panel(o)] }] }, { hasModel: true }) as any).slides[0].panels[0].modelFromPipeline;
+        expect(read({ modelFromPipeline: true })).toBe(true);
+        expect(read({ modelFromPipeline: 1 })).toBeUndefined();
+        expect(read({ type: "alarms", modelFromPipeline: true })).toBeUndefined();
+    });
+
+    it("is marked and unmarked, and no other", () => {
+        const slide: any = { panels: [panel({}), panel({ id: "n", frame: "f" }), panel({ id: "a", type: "alarms" })] };
+        const on = setModelFromPipeline(slide, "n", true);
+        expect(on.panels.map((p: any) => p.modelFromPipeline)).toEqual([undefined, true, undefined]);
+        expect(setModelFromPipeline(on, "n", false)).toEqual(slide);
+        expect(setModelFromPipeline(slide, "a", true)).toEqual(slide);
+    });
+
+    it("asks before a model loaded by hand can be replaced", () => {
+        const onChange = vi.fn();
+        render(<PipelineModelOption checked={false} scope="slide-1" model="pump.glb" onChange={onChange} />);
+        fireEvent.click(screen.getByLabelText(label));
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("alertdialog")).toHaveTextContent("its sensors are lost");
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByLabelText(label));
+        fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it("does not ask without a model, with one of the pipeline, nor to unmark it", () => {
+        for (const [checked, model] of [[false, null], [false, `fem_${v}.glb`], [true, "pump.glb"]] as const) {
+            const onChange = vi.fn();
+            const { unmount } = render(<PipelineModelOption checked={checked} scope="s:f" model={model} onChange={onChange} />);
+            fireEvent.click(screen.getByLabelText(label));
+            expect(onChange).toHaveBeenCalledExactlyOnceWith(!checked);
+            unmount();
+        }
+    });
+
+    it("says how the script names the slide, and is in the Files tab and in the empty panel", () => {
+        const option = { checked: true, scope: "s:f", model: null, onChange: vi.fn() };
+        const { unmount } = render(<EmptyModelPanel onLoad={vi.fn()} pipelineModel={option} />);
+        expect(screen.getByText('fem.SaveToSlide(export, { slide: "s:f" })')).toBeInTheDocument();
+        unmount();
+        const none = vi.fn();
+        const tab = { femCount: 1, femMax: 1, busy: null, onLoadFiles: none, onDownloadModel: none, onRemoveModel: none, onDownloadFem: none, onSetFemMax: none };
+        const { rerender } = render(<ModelFilesTab {...tab} model={`fem_${v}.glb`} pipelineModel={option} />);
+        expect(screen.getByLabelText(label)).toBeChecked();
+        expect(screen.getByText(`fem_${v}.glb (saved by the pipeline)`)).toBeInTheDocument();
+        rerender(<ModelFilesTab {...tab} model="pump.glb" />);
+        expect(screen.queryByLabelText(label)).toBeNull();
+    });
+});

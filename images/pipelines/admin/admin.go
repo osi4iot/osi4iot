@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	neturl "net/url"
@@ -610,6 +611,26 @@ func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId int, digita
 	url := fmt.Sprintf("%s/digital_twin_download_file/%d/%d/%s/%s%s", a.baseUrl, groupId, digitalTwinId, folder,
 		neturl.PathEscape(fileName), slideSuffix(slideId))
 	return utils.HttpGetWithJwt(ctx, url, a.accessToken)
+}
+
+// SaveSlideFemModel replaces the 3D model and FEM results of a slide
+// (admin_api slideFemModel.ts); false: it already had that version.
+func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId))
+	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Saved bool `json:"saved"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Saved, nil
 }
 
 // GetSlideModels lists the slides of a digital twin's Viewer that have a

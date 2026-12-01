@@ -17,6 +17,7 @@ import { IMessage } from "./interfaces";
 import { natsInboxPrefix, natsUserInboxSubject, USER_PRIVATE_TOPIC_REFS } from "../../../../tools/natsInbox";
 import { sendCameraCommand } from "../Utils/cameraControl";
 import { scopeReaches } from "../Workspace/liveValues";
+import { type NewSlideModel, newSlideModelOf } from "../Workspace/pipelineModel";
 
 const sc = StringCodec();
 
@@ -54,6 +55,8 @@ const useNatsSubscription = (
     modelSlideRef?: { current: string | undefined },
     // set here: gives the model of a scope the messages it missed while it was not shown
     replayRef?: { current: ((scope: string) => void) | null },
+    // the pipeline saved a new 3D model in a slide (dtm2sim)
+    onNewSlideModel?: (model: NewSlideModel) => void,
 ) => {
     let femResultNames: string[] = [];
     if (femSimulationObjects.length && femResultData && Object.keys(femResultData).length !== 0) {
@@ -105,6 +108,7 @@ const useNatsSubscription = (
         handlePipelineStatusChange,
         handlePipelineLeaderReplicaIndexChange,
         handleSetChatMessages,
+        onNewSlideModel,
     });
     live.current = {
         natsSubjectsData,
@@ -126,6 +130,7 @@ const useNatsSubscription = (
         handlePipelineStatusChange,
         handlePipelineLeaderReplicaIndexChange,
         handleSetChatMessages,
+        onNewSlideModel,
     };
     // a message applied to the model and the rest of the page (as everything is now: live, stateRef)
     const apply = (receivedMessage: IMessage) => {
@@ -212,6 +217,11 @@ const useNatsSubscription = (
                         message: sc.decode(msg.data),
                     };
 
+                    const newModel = typeof receivedMessage.message === "string" ? newSlideModelOf(receivedMessage.message) : null;
+                    if (newModel && live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))) {
+                        live.current.onNewSlideModel?.(newModel);
+                        continue;
+                    }
                     if (typeof receivedMessage.message === "string" && isOtherSlide(receivedMessage.message, modelSlideRef?.current)) {
                         // kept for its model, until it is shown again (what moves a model: not the chat, nor the logs)
                         const ref = live.current.natsSubjectsData.find((d) => d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))?.topicRef;

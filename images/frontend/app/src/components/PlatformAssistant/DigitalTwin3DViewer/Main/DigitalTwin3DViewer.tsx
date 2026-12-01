@@ -39,7 +39,11 @@ import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
 import EmptyModelPanel from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
-import { useSlideModel } from "./slideModel";
+import { loadSlideModel, useSlideModel } from "./slideModel";
+import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
+import NewModelNotice from "../Workspace/NewModelNotice";
+import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
+import { type NewSlideModel, hasNewModel, setModelFromPipeline } from "../Workspace/pipelineModel";
 import { Header } from "../Utils/Headers";
 import AssistantPanel, { ASSISTANT_PANEL_CHAT_WIDTH, MODEL_SETTINGS_INSET, VIEWER_GAP, clampChatWidth } from "../AssistantPanel/AssistantPanel";
 import { usePersistentState } from "../../../../state/uiStore";
@@ -137,6 +141,7 @@ import {
     applyViewerData,
     fetchFemResults,
     fetchModel,
+    fetchSlideModels,
     listFemResults,
     copySlideModel,
     removeModel as removeTwinModel,
@@ -325,6 +330,8 @@ const VIEWER_LOW_SCREEN_BELOW = 520;
 interface SceneProps {
     // the slide shown, when it has a 3D Model panel (null: it has none; the model loaded stays)
     onShownSlide?: (slideId: string | null) => void;
+    // the model that the pipeline saved in a scope: read again and shown
+    onShowNewModel?: (scope: string) => Promise<boolean>;
     // the model of the slide is being read (the fraction of its download), or could not be
     slideModelLoading?: number | null;
     slideModelError?: string | null;
@@ -336,6 +343,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     digitalTwinSelected,
     digitalTwinGltfData,
     onShownSlide,
+    onShowNewModel,
     onSlideSimulatorFormat,
     slideModelLoading = null,
     slideModelError = null,
@@ -1178,6 +1186,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the slide of the model shown: the messages of other slides do not move it
     const modelSlideRef = useRef<string | undefined>(undefined);
     modelSlideRef.current = digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined;
+    // the models that the pipeline saved in the slides while the viewer is open: their versions, by scope
+    const [newModels, setNewModels] = useState<Record<string, string>>({});
+    const [newModelLoading, setNewModelLoading] = useState(false);
+    const onNewSlideModel = useCallback(({ slide, version }: NewSlideModel) => setNewModels((prev) => ({ ...prev, [slide]: version })), []);
+    useEffect(() => setNewModels({}), [dtUid]);
+    const showNewModel = async (scope: string) => {
+        const version = newModels[scope];
+        setNewModelLoading(true);
+        const shown = (await onShowNewModel?.(scope)) ?? false;
+        setNewModelLoading(false);
+        // (not a newer one that came meanwhile)
+        if (shown) setNewModels((prev) => (prev[scope] === version ? Object.fromEntries(Object.entries(prev).filter(([s]) => s !== scope)) : prev));
+    };
     useNatsSubscription(
         natsClient,
         digitalTwinGltfData?.natsSubjectsData
@@ -1216,6 +1237,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         loggedUserName,
         modelSlideRef,
         replayModelRef,
+        onNewSlideModel,
     );
 
     const [pipelineNodes, setPipelineNodes] = useState([] as IPipelineNode[]);
@@ -1808,6 +1830,25 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         setModelSettingsOpen((open) => !open);
     };
+    // whether the pipeline can replace the model of the panel in use: saved for the group at once, or with the layout
+    // being edited
+    const pipelineModel = (model: string | null): PipelineModelProps | undefined =>
+        canSaveLayout && modelPanelInUse && modelScopeInUse
+            ? {
+                  checked: !!modelPanelInUse.modelFromPipeline,
+                  scope: modelScopeInUse,
+                  model,
+                  disabled: layoutSaving,
+                  onChange: (on) => {
+                      const deck = draftLayout ?? shownLayout;
+                      const slide = deck.slides.find((sl) => sl.id === currentSlide.id);
+                      if (!slide) return;
+                      const next = replaceSlide(deck, setModelFromPipeline(slide, modelPanelInUse.id, on));
+                      if (draftLayout) setDraftLayout(next);
+                      else changeSlides(next, currentSlide.id);
+                  },
+              }
+            : undefined;
     const panelActions = (panel: WorkspacePanel): PanelAction[] =>
         panel.type === "simulator"
             ? canSaveLayout
@@ -1877,6 +1918,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onRemoveModel={() => void removeViewerModel()}
                             onDownloadFem={() => void downloadViewerDataPart("fem")}
                             onSetFemMax={(max) => void saveFemMax(max)}
+                            pipelineModel={pipelineModel(digitalTwinGltfData.gltfFileName || null)}
                         />
                     ) : undefined
                 }
@@ -2332,6 +2374,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
 
     // The 3D model, rendered once and moved into the model panel of the slide shown (ModelSlot): changing the
     // slide does not reload the scene, and several slides can show the model.
+    const newModelNotice =
+        modelScopeInUse && hasNewModel(newModels[modelScopeInUse], digitalTwinGltfData.slideModels?.[modelScopeInUse]) ? (
+            <NewModelNotice loading={newModelLoading} onShow={() => void showNewModel(modelScopeInUse)} />
+        ) : null;
     // a new scene for each model (the model of another slide, or a new upload): its objects are read again
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;
     const modelView = viewerHasModel ? (
@@ -2871,18 +2917,23 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             <>
                                 <ModelSlot host={modelHost} right={modelSettingsView && !workspacePhone ? MODEL_SETTINGS_INSET : undefined} />
                                 {modelSettingsView}
+                                {newModelNotice}
                             </>
                         ) : modelPanelInUse?.id !== panel.id ? (
                             // the model of another frame of the canvas
                             <OtherFrameNotice kind="model" />
                         ) : (
+                            <>
                             <EmptyModelPanel
                                 loading={slideModelLoading}
                                 error={slideModelError}
                                 busy={viewerDataBusy}
                                 onLoad={canSaveLayout && !editingLayout ? () => slideModelInput.current?.click() : undefined}
                                 editing={editingLayout}
+                                pipelineModel={pipelineModel(null)}
                             />
+                            {slideModelLoading === null && newModelNotice}
+                            </>
                         )
                     }
                 />
@@ -3243,7 +3294,28 @@ const DigitalTwin3DViewer: FC<Viewer3DProps> = (props) => {
                 : null,
         [twin, accessToken, refreshToken, authDispatch],
     );
-    const { data: withModel, loading, error } = useSlideModel(props.digitalTwinGltfData, slide, source);
+    // the models the pipeline saved since the twin was opened, once they are shown (they go when it is read again)
+    const [fresh, setFresh] = useState<{ of: unknown; models: Record<string, SlideModelInfo> } | null>(null);
+    const opened = props.digitalTwinGltfData;
+    const base = useMemo(
+        () => (fresh && fresh.of === opened ? { ...opened, slideModels: { ...opened.slideModels, ...fresh.models } } : opened),
+        [opened, fresh],
+    );
+    const onShowNewModel = async (scope: string): Promise<boolean> => {
+        if (!source) return false;
+        try {
+            const info = (await fetchSlideModels(source, source.auth))[scope];
+            if (!info?.gltfFileName) throw new Error("the slide has no model");
+            // read before it is shown: the one shown stays meanwhile
+            await loadSlideModel(source, scope, info);
+            setFresh((prev) => ({ of: opened, models: { ...(prev?.of === opened ? prev.models : {}), [scope]: info } }));
+            return true;
+        } catch (e) {
+            toast.error(`The new 3D model could not be shown: ${e instanceof Error ? e.message : String(e)}`);
+            return false;
+        }
+    };
+    const { data: withModel, loading, error } = useSlideModel(base, slide, source);
     // the simulator of the slide shown: its own format, or the twin's
     const [slideFormat, setSlideFormat] = useState<Record<string, SimulatorParameter> | null>(null);
     const data = useMemo(
@@ -3258,6 +3330,7 @@ const DigitalTwin3DViewer: FC<Viewer3DProps> = (props) => {
             {...props}
             digitalTwinGltfData={data}
             onShownSlide={setSlide}
+            onShowNewModel={onShowNewModel}
             onSlideSimulatorFormat={setSlideFormat}
             slideModelLoading={loading}
             slideModelError={error}
