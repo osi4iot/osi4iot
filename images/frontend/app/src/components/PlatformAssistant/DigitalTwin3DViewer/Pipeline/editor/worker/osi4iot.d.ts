@@ -1671,7 +1671,7 @@ class ColorPalette {
 
 /** Finite elements. The models and results are described in images/pipelines/fem/FORMAT.md */
 interface Fem {
-    /** Analyses a model (static, modal, harmonic or transient). Throws an error with its mistakes in "errors" */
+    /** Analyses a model (static, modal, harmonic, transient, thermal transient or thermomechanical). Throws an error with its mistakes in "errors" */
     Solve(model: FemModel): FemResult;
 
     /** Analyses a model and writes its files for the 3D viewer */
@@ -1679,6 +1679,9 @@ interface Fem {
 
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
+
+    /** Turns a model of sopy_fem (an object or its JSON text) into one of Solve, which also takes it as it is */
+    FromSopy(model: any): FemModel;
 
     /** Lists the mistakes of a model without solving it: an empty list when it is right */
     Validate(model: FemModel): FemFieldError[];
@@ -1716,7 +1719,7 @@ interface FemMesh {
 }
 
 interface FemModel {
-    /** "structural", "thermal" or "electrical" */
+    /** "structural", "thermal", "electrical" or "thermomechanical" */
     problem: string;
     /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TR03, TR06, QU04, QU08 or QU09 */
     elemType: string;
@@ -1750,7 +1753,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "harmonic" | "transient", …} */
+    /** {type: "static" | "modal" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical", …} */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;

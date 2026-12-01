@@ -141,6 +141,22 @@ func (f *Fem) ViewerCoordinates(call goja.FunctionCall, vm *goja.Runtime) goja.V
 	return plainValue(vm, v)
 }
 
+// FromSopy turns a model of sopy_fem into one of fem.Solve (which also takes it as
+// it is): fem.FromSopy(json), with its object or its text.
+func (f *Fem) FromSopy(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	v := argument(call, vm, 0)
+	if text, ok := v.(string); ok {
+		if err := json.Unmarshal([]byte(text), &v); err != nil {
+			throwFem(vm, err)
+		}
+	}
+	m, err := fem.FromSopy(v)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, m)
+}
+
 // Validate lists the mistakes of a model, [{path, message}], without solving it.
 func (f *Fem) Validate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	list := []fem.FieldError{}

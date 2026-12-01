@@ -218,3 +218,33 @@ func TestFemViewer(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestFemSopyAndThermal(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(`
+	const sopy = {ProblemType: "Structural_Mechanics", AnalysisType: "StaticAnalysis", Mesh: {ElemType: "TRUSS02", Nodes: [{x: 0, y: 0}, {x: 1, y: 1}, {x: 1, y: 0}],
+		Elements: [{Connectivities: [1, 2], MaterialId: 1}, {Connectivities: [2, 3], MaterialId: 1}]}, Materials: [{Young: 20000, Density: 7800, Area: 0.01}],
+		Constraints: [{Node: 1, Activation: [1, 1], Values: [0, 0]}, {Node: 3, Activation: [1, 1], Values: [0, 0]}], Loads: {Point_Loads: [{Node: 2, Values: [10, 0]}]}};
+	const m = fem.FromSopy(sopy);
+	const a = fem.Solve(m).nodes.ux[1], b = fem.Solve(sopy).nodes.ux[1], c = fem.Solve(fem.FromSopy(JSON.stringify(sopy))).nodes.ux[1];
+	let path = "";
+	try { fem.FromSopy({ProblemType: "x", Mesh: {}}); } catch (e) { path = e.errors[0].path; }
+	let text = "";
+	try { fem.FromSopy("{"); } catch (e) { text = e.name; }
+	const th = fem.Solve({...fem.Beam({L: 2, n: 2}), problem: "thermomechanical", materials: {m: {E: 1000, alpha: 1e-4, k: 1, rho: 1, c: 1}}, sections: {s: {A: 1, Iz: 1}},
+		supports: [{nodes: ["start"].length ? "start" : 0, fix: "fixed"}], temperatures: [{nodes: "all", T: 50}], analysis: {type: "thermomechanical", dt: 1, steps: 3, T0: 20, Tref: 20},
+		output: {history: [{nodes: "end", fields: ["ux", "T"]}]}});
+	[a, b, c, path, text, th.history[0].values[3][0], th.history[1].values[3][0]];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	for i := 0; i < 3; i++ {
+		if math.Abs(toF(got[i])-0.19142) > 1e-5 {
+			t.Errorf("sopy: %v", got)
+		}
+	}
+	if got[3] != "ProblemType" || got[4] != "FemError" || math.Abs(toF(got[5])-2*30e-4) > 1e-9 || toF(got[6]) != 50 {
+		t.Errorf("got %v", got)
+	}
+}

@@ -238,6 +238,13 @@ func Parse(v any) (*Model, error) {
 	if o.m == nil {
 		return nil, &ValidationError{[]FieldError{{"model", "must be an object"}}}
 	}
+	if isSopy(o.m) {
+		m, err := FromSopy(v)
+		if err != nil {
+			return nil, err
+		}
+		return Parse(m)
+	}
 	if o.m["problem"] != "thermomechanical" {
 		m := parseProblem(o, "")
 		return m, e.err()

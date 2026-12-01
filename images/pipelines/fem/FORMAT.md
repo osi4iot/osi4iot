@@ -1,6 +1,6 @@
 # `fem` model and result format (F0)
 
-Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1, F2, F2b, F4 and F4b are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element, `SHELL3D` included). Thermal transients, `thermomechanical` and the sopy_fem import are not; their keys give an error.
+Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: everything here is implemented (phases F1 to F4b).
 
 - [1. Principles](#1-principles)
 - [2. The model](#2-the-model)
@@ -361,18 +361,19 @@ A static analysis of such a structure is still an error naming the free motions.
 ### 6.7 `thermalTransient` and `thermomechanical`
 
 ```json
-"analysis": {
-  "type": "thermomechanical",
-  "dt": 1, "steps": 600,
-  "theta": 1,
-  "T0": 20, "Tref": 20,
-  "mechanics": "quasiStatic"
-}
+"problem": "thermomechanical",
+"temperatures": [{ "nodes": "left", "T": 80, "function": "heating" }],
+"loads": [{ "boundary": "right", "h": 10, "Tinf": 20 }, { "nodes": "tip", "fy": -100 }],
+"analysis": { "type": "thermomechanical", "dt": 1, "steps": 600, "theta": 1, "T0": 20, "Tref": 20, "mechanics": "quasiStatic" },
+"output": { "history": [{ "nodes": "tip", "fields": ["T", "uy"] }] }
 ```
 
-- Thermal: C·Ṫ + K·T = Q(t) with the θ-method: `theta` from 0.5 (Crank–Nicolson) to 1 (backward Euler, default, no oscillations), the range that is unconditionally stable; below 0.5 it is an error. `T0` is a number or `[{"nodes": sel, "T": v}]` (nodes not given: the first value, or 0).
-- `thermomechanical`: one-way coupling. Each step solves the thermal problem and then the structure with ΔT = T − `Tref` (§5.3). `mechanics`: `quasiStatic` (default, a static solution per step, sharing one factorisation) or `dynamic` (Newmark with the same `dt`, keys of §6.4).
-- The structural supports and loads of §5 apply too, with or without functions.
+- **Thermal:** C·Ṫ + K·T = Q(t) with the θ-method: `theta` from 0.5 (Crank–Nicolson) to 1 (backward Euler, default, no oscillations), the range that is unconditionally stable. `T0` (required) is a number, or `[{"nodes": sel, "T": v}]` giving every node (begin with one for `"all"`). `mass: "lumped"` lumps the capacity. Needs `rho` and `c`.
+- Loads and `temperatures` may take `function` (§6.6), and also the ambient temperature of a convection: `Tinf` is multiplied by f(t), while `h` always acts. A prescribed temperature that differs from `T0` jumps at t = 0.
+- The histories are of nodes, field `T`. `summary.max` has the highest and lowest temperature of the run. Reactions are the heat that enters through the prescribed nodes; with θ = 1 the snapshots have their balance.
+- **`thermomechanical`** (problem and analysis): one-way coupling. Each step solves the thermal problem and then the structure with ΔT = T − `Tref` (§5.3). Each load belongs to one of the two problems by its keys (`Q`, `q`, `qv`, `h`, `Tinf`: thermal). `mechanics`: `quasiStatic` (default, a static solution per step, sharing one factorisation) or `dynamic` (Newmark with the same `dt`; `newmark`, `damping`, `base`, `initial`, as in §6.4). Both problems need their data: also `alpha`.
+- ΔT is nodal in the 2D continuum, and the mean of its nodes in each bar, frame and shell. The gradients of frames and shells are only given by loads (`dTy`, `dTz`).
+- The histories can ask for `T` together with the fields of the structure; the snapshots have `nodes.T`.
 
 ## 7. Results
 
@@ -500,7 +501,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
 | `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
-| `fem.FromSopy(json)` | not available yet (§10) |
+| `fem.FromSopy(json)` | the compact model (§10) |
 
 A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
 
@@ -508,7 +509,7 @@ In Go: `fem.Parse`, `fem.Solve`, `fem.Generate`, and `SDOF` with its methods.
 
 ## 10. sopy_fem import
 
-`fem.FromSopy` (and `fem.Solve` given a sopy_fem JSON, recognised by `ProblemType`) maps:
+`fem.FromSopy(json)` returns the compact model, and `fem.Solve` takes a sopy_fem model directly (it is recognised by `ProblemType` and `Mesh`). Unknown keys are errors, with the path in the sopy_fem model.
 
 | sopy_fem | Compact |
 |---|---|
@@ -525,7 +526,19 @@ In Go: `fem.Parse`, `fem.Solve`, `fem.Generate`, and `SDOF` with its methods.
 | `Dynamics_Loads.Harmonic_Point_Loads` (`Amplitudes`, `Load_Frequency(Hz)`) | nodal loads with a `harmonic` function |
 | `Postprocess` | ignored (plots); `Show_dynamics_evolution` becomes `output.history` |
 
-The exact meaning of each key (units of `Line_Loads`, the axis of `Rotational_mass`) is fixed in F3 against the code of sopy_fem and its `data.res.json`.
+The tests compare every displacement, temperature, voltage, reaction and frequency, and the response in time, with the results of running sopy_fem on its 9 examples and on 6 more (`testdata/sopy`). What it does:
+
+- **Elements:** those that sopy_fem assembles (`BAR02`, `TRUSS02`, `FRAME02`, `TR03`, `QU04`). Frames have one division.
+- **`Line_Loads`** are per unit length, in global axes. On frames and structural bars they go on the element that joins the two nodes; elsewhere, half to each node, as sopy_fem does. `Body_Loads` are per unit volume.
+- **Plane strain** has unit thickness, whatever `Thickness` says. `Width` and `Height` prevail over `Area` and `Inertia`.
+- **Masses** only in frames and trusses; `Traslational_mass` must be the same in both directions, and `Rotational_mass` is about z.
+- **`DynamicsAnalysis`** is a transient by modal superposition with Newmark, from rest, with only the harmonic loads. Its first increment is t = 0, so there are `Num_increments` − 1 steps. `Show_dynamics_evolution` becomes `output.history`; the rest of `Postprocess` is ignored.
+
+Differences from sopy_fem:
+
+- **A distributed load on an inclined frame bar**: sopy_fem gives the nodes the moments of a horizontal bar, `qy`·L²/12; here they are those of the bar.
+- **Stresses at the nodes** of `QU04` are extrapolated; sopy_fem gives each node its Gauss point's. Those at the Gauss points are the same.
+- **`I` of electrical bars** is positive from the first node to the second (−σA·dV/dx); sopy_fem gives the opposite sign.
 
 ## 11. Viewer export
 
