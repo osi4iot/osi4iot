@@ -153,11 +153,8 @@ interface Time {
     /** Returns t in local time */
     Local(): Time;
 
-    /** Returns ISO 8601 week number */
+    /** Returns ISO 8601 year and week number: [year, week] */
     ISOWeek(): number[];
-
-    /** Get current time in RFC3339 format */
-    GetCurrentTime(): string;
 }
 
 /** TimePackage-level functions and constants */
@@ -177,6 +174,51 @@ interface TimePackage {
     /** Sleep for a duration */
     Sleep(d: TimeDuration | number): void;
 
+    /** Duration until a specific time */
+    Until(t: Time): TimeDuration;
+
+    /** Current UTC time, in RFC3339 format */
+    GetCurrentTime(): string;
+
+    /** The time of now plus a duration (unlike Go's, it does not wait) */
+    After(d: TimeDuration | number): Time;
+
+    /** Channel that receives the time after a duration (Go's time.After) */
+    AfterChan(d: TimeDuration | number): any;
+
+    /** Channel that receives the time at each interval (Go's time.Tick) */
+    TickChan(d: TimeDuration | number): any;
+
+    /** Creates a time, in UTC. The months go from 1 (time.January) to 12 */
+    Date(year: number, month: TimeMonth | number, day: number, hour: number, min: number, sec: number, nsec: number): Time;
+
+    /** Parses a formatted string in a location (null if it cannot be parsed) */
+    ParseInLocation(layout: string, value: string, loc: TimeLocation): Time;
+
+    /** Time of a Unix timestamp, in seconds and nanoseconds */
+    GetTimeFromUnix(sec: number, nsec: number): Time;
+
+    /** Time of a Unix timestamp in microseconds */
+    GetTimeFromUnixMicro(usec: number): Time;
+
+    /** Time of a Unix timestamp in milliseconds */
+    GetTimeFromUnixMilli(msec: number): Time;
+
+    /** Turns a number of nanoseconds into a duration */
+    CalculateDuration(d: TimeDuration | number): TimeDuration;
+
+    /** Location by its name, as "Europe/Madrid" (null if there is none) */
+    LoadLocation(name: string): TimeLocation;
+
+    /** Location from the contents of a file of the IANA time zone database (null if it is not valid) */
+    LoadLocationFromTZData(name: string, data: number[]): TimeLocation;
+
+    /** Location with a fixed offset from UTC, in seconds */
+    FixedZone(name: string, offset: number): TimeLocation;
+
+    /** Creates an error of parsing */
+    GetParseError(layout: string, value: string, layoutElem: string, valueElem: string, message: string): TimeParseError;
+
     /** RFC3339 time format */
     readonly RFC3339: string;
 
@@ -188,6 +230,51 @@ interface TimePackage {
 
     /** Unix date format */
     readonly UnixDate: string;
+
+    /** 01/02 03:04:05PM '06 -0700 */
+    readonly Layout: string;
+
+    /** Mon Jan 02 15:04:05 -0700 2006 */
+    readonly RubyDate: string;
+
+    /** 02 Jan 06 15:04 MST */
+    readonly RFC822: string;
+
+    /** 02 Jan 06 15:04 -0700 */
+    readonly RFC822Z: string;
+
+    /** Monday, 02-Jan-06 15:04:05 MST */
+    readonly RFC850: string;
+
+    /** Mon, 02 Jan 2006 15:04:05 MST */
+    readonly RFC1123: string;
+
+    /** Mon, 02 Jan 2006 15:04:05 -0700 */
+    readonly RFC1123Z: string;
+
+    /** 3:04PM */
+    readonly Kitchen: string;
+
+    /** Jan _2 15:04:05 */
+    readonly Stamp: string;
+
+    /** Jan _2 15:04:05.000 */
+    readonly StampMilli: string;
+
+    /** Jan _2 15:04:05.000000 */
+    readonly StampMicro: string;
+
+    /** Jan _2 15:04:05.000000000 */
+    readonly StampNano: string;
+
+    /** 2006-01-02 15:04:05 */
+    readonly DateTime: string;
+
+    /** 2006-01-02 */
+    readonly DateOnly: string;
+
+    /** 15:04:05 */
+    readonly TimeOnly: string;
 
     /** One second duration */
     readonly Second: number;
@@ -295,6 +382,18 @@ interface TimeDuration {
     Truncate(d: TimeDuration | number): TimeDuration;
 }
 
+/** TimeParseError instance */
+interface TimeParseError {
+    Layout: string;
+    Value: string;
+    LayoutElem: string;
+    ValueElem: string;
+    Message: string;
+
+    /** Text of the error */
+    Error(): string;
+}
+
 /** TimeLocation instance */
 interface TimeLocation {
     /** Returns timezone name */
@@ -332,6 +431,12 @@ interface Utils {
 
     /** Return nil */
     Nil(): any;
+
+    /** A complex64 of Go, to give it to a function that takes one: the script cannot read it */
+    GetComplex64(real: number, imag: number): any;
+
+    /** A complex128 of Go, to give it to a function that takes one: the script cannot read it */
+    GetComplex128(real: number, imag: number): any;
 }
 
 /** Http instance */
@@ -348,17 +453,17 @@ interface Http {
     /** DELETE request */
     Delete(url: string): any;
 
-    /** GET with JWT */
-    GetWithJwt(url: string, token: string): any;
+    /** GET with JWT. ctx is always null: it is the context of Go */
+    GetWithJwt(ctx: null, url: string, token: string): any;
 
-    /** POST with JWT */
-    PostWithJwt(url: string, data: any, token: string): any;
+    /** POST with JWT. ctx is always null: it is the context of Go */
+    PostWithJwt(ctx: null, url: string, data: any, token: string): any;
 
-    /** PATCH with JWT */
-    PatchWithJwt(url: string, data: any, token: string): any;
+    /** PATCH with JWT. ctx is always null: it is the context of Go */
+    PatchWithJwt(ctx: null, url: string, data: any, token: string): any;
 
-    /** DELETE with JWT */
-    DeleteWithJwt(url: string, token: string): any;
+    /** DELETE with JWT. ctx is always null: it is the context of Go */
+    DeleteWithJwt(ctx: null, url: string, token: string): any;
 }
 
 /** KvStore instance */
@@ -384,8 +489,8 @@ interface KvStore {
     /** Delete a value */
     DeleteEntry(key: string): void;
 
-    /** Delete all entries */
-    DeleteAllEntries(): void;
+    /** Delete all the entries of the digital twin: the key is not used */
+    DeleteAllEntries(key?: string): void;
 
     /** Check key exists */
     ExistsKey(key: string): boolean;
@@ -397,13 +502,13 @@ interface KvStore {
 /** Yolo instance */
 interface Yolo {
     /** Preprocesses image */
-    Preprocess(pic: MutableImage): number[];
+    Preprocess(pic: Image): number[];
 
     /** Postprocesses YOLO output */
     Postprocess(output: number[], w: number, h: number): YoloBoundingBox[];
 
     /** Draws bounding boxes */
-    DrawBoundingBoxes(pic: MutableImage, boxes: YoloBoundingBox[], fontSize: number, opacity: number): MutableImage;
+    DrawBoundingBoxes(pic: Image, boxes: YoloBoundingBox[], fontSize: number, opacity: number): MutableImage;
 
     /** Returns YOLO class name */
     GetYoloClass(index: number): string;
@@ -416,7 +521,7 @@ interface Yolo {
 
     /** Letterboxes a frame into a size x size YOLO input (aspect ratio kept, gray 114 padding, as Ultralytics).
      * Put data in payload.mlmInput and pass scale, padX, padY, width and height to PostprocessPose. */
-    PreprocessLetterbox(pic: MutableImage, size: number): YoloLetterboxInput;
+    PreprocessLetterbox(pic: Image, size: number): YoloLetterboxInput;
 
     /** Decodes the output of a YOLO pose model with per-class NMS: a raw export ([1, 4 + classes + keypoints x 3, anchors])
      * or one with the NMS inside the graph ([1, 300, 6 + keypoints x 3], see endToEnd).
@@ -425,7 +530,7 @@ interface Yolo {
 
     /** Draws the boxes and the keypoints (visibility >= minKptConf), numbered from 0 */
     DrawPoseDetections(
-        pic: MutableImage,
+        pic: Image,
         dets: YoloPoseDetection[],
         fontSize: number,
         opacity: number,
@@ -433,7 +538,7 @@ interface Yolo {
     ): MutableImage;
 
     /** Writes text in white on a dark band whose top-left corner is (x, y) */
-    DrawLabel(pic: MutableImage, x: number, y: number, text: string, fontSize: number): MutableImage;
+    DrawLabel(pic: Image, x: number, y: number, text: string, fontSize: number): MutableImage;
 }
 
 interface YoloLetterboxInput {
@@ -803,7 +908,7 @@ interface DspInterpolationConfig {
 
 interface Image {
     ColorModel(): ColorModel;
-    Bounds(): Rectangle;
+    Bounds(): ImageRectangle;
     At(x: number, y: number): Color;
 }
 
@@ -812,7 +917,7 @@ interface MutableImage extends Image {
 }
 
 interface Color {
-    RGBA(): { r: number; g: number; b: number; a: number };
+    RGBA(): number[];
 }
 
 interface ColorModel {
@@ -821,12 +926,12 @@ interface ColorModel {
 
 type ImageFormat = "png" | "jpg" | "jpeg" | "gif";
 
-class ImagePackage {
+declare class ImagePackage {
     /** Decodes a base64-encoded image. */
     DecodeImageFromBase64(base64String: string): MutableImage;
 
     /** Encodes an image to a base64 string. */
-    EncodeImageToBase64(img: MutableImage, format: ImageFormat, quality: number): string;
+    EncodeImageToBase64(img: Image, format: ImageFormat, quality: number): string;
 
     // ── Constructors ───────────────────────────────────────────────────────────
     /** Creates a new RGBA image with the given bounds. */
@@ -856,17 +961,17 @@ class ImagePackage {
     /** Creates a new Gray16 image with the given bounds. */
     NewGray16(r: ImageRectangle): ImageGray16;
 
-    /** Creates a new YCbCr image with the given bounds and subsampling ratio. */
-    NewYCbCr(r: ImageRectangle, subsampleRatio: ImageYCbCrSubsampleRatio): ImageYCbCr;
+    /** Creates a new YCbCr image with the given bounds and subsampling ratio: 0 (4:4:4), 1 (4:2:2), 2 (4:2:0), 3 (4:4:0), 4 (4:1:1) or 5 (4:1:0). */
+    NewYCbCr(r: ImageRectangle, subsampleRatio: ImageYCbCrSubsampleRatio | number): ImageYCbCr;
 
-    /** Creates a new NYCbCrA image with the given bounds and subsampling ratio. */
-    NewNYCbCrA(r: ImageRectangle, subsampleRatio: ImageYCbCrSubsampleRatio): ImageNYCbCrA;
+    /** Creates a new NYCbCrA image with the given bounds and subsampling ratio: 0 (4:4:4), 1 (4:2:2), 2 (4:2:0), 3 (4:4:0), 4 (4:1:1) or 5 (4:1:0). */
+    NewNYCbCrA(r: ImageRectangle, subsampleRatio: ImageYCbCrSubsampleRatio | number): ImageNYCbCrA;
 
     /** Creates a new Uniform image of the given color. */
-    NewUniform(c: ColorPackage): ImageUniform;
+    NewUniform(c: Color): ImageUniform;
 
     /** Creates a new Paletted image with the given bounds and palette. */
-    NewPaletted(r: ImageRectangle, p: ColorPackage[]): ImagePaletted;
+    NewPaletted(r: ImageRectangle, p: Color[] | ColorPalette): ImagePaletted;
 
     // ── Utility functions ──────────────────────────────────────────────────────
 
@@ -874,7 +979,28 @@ class ImagePackage {
     Rect(x0: number, y0: number, x1: number, y1: number): ImageRectangle;
 
     /** Creates a Point with the given coordinates. */
-    Pt(x: number, y: number): ImagePoint;
+    Point(x: number, y: number): ImagePoint;
+
+    /** Turns an image into the [R…, G…, B…] values of a neural network, from 0 to 1. channelSize is imgWidth x imgHeight. */
+    PixelsConvertion(pic: Image, channelSize: number, imgWidth: number, imgHeight: number): number[];
+
+    /** Interpolation function of Resize and Thumbnail. */
+    GetInterpolationFunction(method: "NearestNeighbor" | "Bilinear" | "Bicubic" | "MitchellNetravali" | "Lanczos2" | "Lanczos3"): ImageInterpolation;
+
+    /** Resizes an image. With a width or a height of 0, it keeps the proportions. */
+    Resize(pic: Image, width: number, height: number, interp: ImageInterpolation): Image;
+
+    /** Reduces an image, with its proportions, to fit in a size. */
+    Thumbnail(maxWidth: number, maxHeight: number, src: Image, interp: ImageInterpolation): Image;
+
+    /** Operation of Draw and DrawMask. */
+    GetDrawOp(op: "Over" | "Src"): ImageDrawOp;
+
+    /** Draws src, from its point sp, in the rectangle r of dst. */
+    Draw(dst: MutableImage, r: ImageRectangle, src: Image, sp: ImagePoint, op: ImageDrawOp): void;
+
+    /** Draws src, from its point sp, in the rectangle r of dst, through a mask, from its point mp. */
+    DrawMask(dst: MutableImage, r: ImageRectangle, src: Image, sp: ImagePoint, mask: Image, mp: ImagePoint, op: ImageDrawOp): void;
 
     /* UniformBlack is a uniform image of black. */
     readonly UniformBlack: ImageUniform;
@@ -887,30 +1013,16 @@ class ImagePackage {
 
     /* UniformOpaque is a uniform image of opaque white. */
     readonly UniformOpaque: ImageUniform;
-
-    // ── YCbCr subsampling ratio constants ──────────────────────────────────────
-
-    /** YCbCr 4:4:4 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio444: ImageYCbCrSubsampleRatio;
-
-    /** YCbCr 4:2:2 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio422: ImageYCbCrSubsampleRatio;
-
-    /** YCbCr 4:2:0 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio420: ImageYCbCrSubsampleRatio;
-
-    /** YCbCr 4:4:0 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio440: ImageYCbCrSubsampleRatio;
-
-    /** YCbCr 4:1:1 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio411: ImageYCbCrSubsampleRatio;
-
-    /** YCbCr 4:1:0 subsampling ratio constant. */
-    readonly YCbCrSubsampleRatio410: ImageYCbCrSubsampleRatio;
 }
 
+/** Interpolation function, of GetInterpolationFunction */
+type ImageInterpolation = any;
+
+/** Operation of drawing, of GetDrawOp */
+type ImageDrawOp = any;
+
 /** image.Rectangle instance */
-class ImageRectangle {
+declare class ImageRectangle {
     Min: ImagePoint;
     Max: ImagePoint;
 
@@ -958,7 +1070,7 @@ class ImageRectangle {
 }
 
 /** image.Point instance */
-class ImagePoint {
+declare class ImagePoint {
     X: number;
 
     Y: number;
@@ -995,7 +1107,7 @@ interface ImageYCbCrSubsampleRatio {
 }
 
 /** image.RGBA instance — in-memory image with At method returning color.RGBA values */
-class ImageRGBA implements MutableImage {
+declare class ImageRGBA implements MutableImage {
     /** Returns the RGBA color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1031,7 +1143,7 @@ class ImageRGBA implements MutableImage {
 }
 
 /** image.RGBA64 instance — in-memory image with At method returning color.RGBA64 values */
-class ImageRGBA64 implements MutableImage {
+declare class ImageRGBA64 implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1061,7 +1173,7 @@ class ImageRGBA64 implements MutableImage {
 }
 
 /** image.NRGBA instance — in-memory image with At method returning non-alpha-premultiplied RGBA values */
-class ImageNRGBA implements MutableImage {
+declare class ImageNRGBA implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1094,7 +1206,7 @@ class ImageNRGBA implements MutableImage {
 }
 
 /** image.NRGBA64 instance — in-memory image with At method returning 64-bit non-alpha-premultiplied RGBA values */
-class ImageNRGBA64 implements MutableImage {
+declare class ImageNRGBA64 implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1127,7 +1239,7 @@ class ImageNRGBA64 implements MutableImage {
 }
 
 /** image.Alpha instance — in-memory image with At method returning color.Alpha values */
-class ImageAlpha implements MutableImage {
+declare class ImageAlpha implements MutableImage {
     /** Returns the Alpha color of the pixel at (x, y). */
     AlphaAt(x: number, y: number): ColorAlpha;
 
@@ -1163,7 +1275,7 @@ class ImageAlpha implements MutableImage {
 }
 
 /** image.Alpha16 instance — in-memory image with At method returning color.Alpha16 values */
-class ImageAlpha16 implements MutableImage {
+declare class ImageAlpha16 implements MutableImage {
     /** Returns the Alpha16 color of the pixel at (x, y). */
     Alpha16At(x: number, y: number): ColorAlpha16;
 
@@ -1199,7 +1311,7 @@ class ImageAlpha16 implements MutableImage {
 }
 
 /** image.CMYK instance — in-memory image with At method returning color.CMYK values */
-class ImageCMYK implements MutableImage {
+declare class ImageCMYK implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1235,7 +1347,7 @@ class ImageCMYK implements MutableImage {
 }
 
 /** image.Gray instance — in-memory image with At method returning color.Gray values */
-class ImageGray implements MutableImage {
+declare class ImageGray implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1285,7 +1397,7 @@ class ImageGray implements MutableImage {
 // func (p *Gray16) SubImage(r Rectangle) Image
 
 /** image.Gray16 instance — in-memory image with At method returning color.Gray16 values */
-class ImageGray16 implements MutableImage {
+declare class ImageGray16 implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1321,7 +1433,7 @@ class ImageGray16 implements MutableImage {
 }
 
 /** image.YCbCr instance — in-memory image with At method returning color.YCbCr values */
-class ImageYCbCr implements MutableImage {
+declare class ImageYCbCr implements Image {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1337,9 +1449,6 @@ class ImageYCbCr implements MutableImage {
     /** Reports whether the image is fully opaque. */
     Opaque(): boolean;
 
-    /** Returns the index of the first element of Pix for the pixel at (x, y). */
-    PixOffset(x: number, y: number): number;
-
     /** Returns the specific RGBA64 color of the pixel at (x, y). */
     RGBA64At(x: number, y: number): ColorRGBA64;
 
@@ -1354,7 +1463,10 @@ class ImageYCbCr implements MutableImage {
 }
 
 /** image.NYCbCrA instance — in-memory image with At method returning color.NYCbCrA values */
-class ImageNYCbCrA implements MutableImage {
+declare class ImageNYCbCrA implements Image {
+    /** Returns the bounds of the image. */
+    Bounds(): ImageRectangle;
+
     /** Returns the index of the first element of A that corresponds to the pixel at (x, y). */
     AOffset(x: number, y: number): number;
 
@@ -1378,7 +1490,7 @@ class ImageNYCbCrA implements MutableImage {
 }
 
 /** image.Paletted instance — in-memory image with palette-indexed pixels */
-class ImagePaletted implements MutableImage {
+declare class ImagePaletted implements MutableImage {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1414,7 +1526,7 @@ class ImagePaletted implements MutableImage {
 }
 
 /** image.Uniform instance — theoretically infinite-sized image of uniform color */
-class ImageUniform implements MutableImage {
+declare class ImageUniform implements Image {
     /** Returns the RGBA64 color of the pixel at (x, y). */
     At(x: number, y: number): Color;
 
@@ -1438,7 +1550,7 @@ class ImageUniform implements MutableImage {
 }
 
 /** ColorPackage functions and constants (image/color) */
-class ColorPackage {
+declare class ColorPackage {
     /** Creates a new RGBA color with 8 bits per channel (alpha-premultiplied). */
     NewRGBA(r: number, g: number, b: number, a: number): ColorRGBA;
 
@@ -1472,6 +1584,12 @@ class ColorPackage {
     /** Creates a new NYCbCrA color (non-alpha-premultiplied Y'CbCr with alpha). */
     NewNYCbCrA(y: number, cb: number, cr: number, a: number): ColorNYCbCrA;
 
+    /** Creates a palette, for NewPaletted or to find the closest color. */
+    NewPalette(colors: Color[]): ColorPalette;
+
+    /** Creates a color model that converts with a function. */
+    ModelFunc(f: (c: Color) => Color): ColorModel;
+
     // ── Conversion functions ───────────────────────────────────────────────────
 
     /** Converts an RGB triple to a CMYK quadruple. Returns [c, m, y, k]. */
@@ -1502,7 +1620,7 @@ class ColorPackage {
 }
 
 /** ColorRGBA instance — traditional 32-bit alpha-premultiplied color, 8 bits per channel */
-class ColorRGBA implements Color {
+declare class ColorRGBA implements Color {
     /** Red channel [0, 255]. */
     readonly R: number;
 
@@ -1520,7 +1638,7 @@ class ColorRGBA implements Color {
 }
 
 /** ColorRGBA64 instance — 64-bit alpha-premultiplied color, 16 bits per channel */
-class ColorRGBA64 implements Color {
+declare class ColorRGBA64 implements Color {
     /** Red channel [0, 65535]. */
     readonly R: number;
 
@@ -1538,7 +1656,7 @@ class ColorRGBA64 implements Color {
 }
 
 /** ColorNRGBA instance — non-alpha-premultiplied 32-bit color, 8 bits per channel */
-class ColorNRGBA implements Color {
+declare class ColorNRGBA implements Color {
     /** Red channel [0, 255]. */
     readonly R: number;
 
@@ -1556,7 +1674,7 @@ class ColorNRGBA implements Color {
 }
 
 /** ColorNRGBA64 instance — non-alpha-premultiplied 64-bit color, 16 bits per channel */
-class ColorNRGBA64 implements Color {
+declare class ColorNRGBA64 implements Color {
     /** Red channel [0, 65535]. */
     readonly R: number;
 
@@ -1574,7 +1692,7 @@ class ColorNRGBA64 implements Color {
 }
 
 /** ColorAlpha instance — 8-bit alpha color */
-class ColorAlpha implements Color {
+declare class ColorAlpha implements Color {
     /** Alpha channel [0, 255]. */
     readonly A: number;
 
@@ -1583,7 +1701,7 @@ class ColorAlpha implements Color {
 }
 
 /** ColorAlpha16 instance — 16-bit alpha color */
-class ColorAlpha16 implements Color {
+declare class ColorAlpha16 implements Color {
     /** Alpha channel [0, 65535]. */
     readonly A: number;
 
@@ -1601,7 +1719,7 @@ interface ColorGray {
 }
 
 /** ColorGray16 instance — 16-bit grayscale color */
-class ColorGray16 implements Color {
+declare class ColorGray16 implements Color {
     /** Luminance [0, 65535]. */
     readonly Y: number;
 
@@ -1610,7 +1728,7 @@ class ColorGray16 implements Color {
 }
 
 /** ColorCMYK instance — fully opaque CMYK color, 8 bits per channel */
-class ColorCMYK implements Color {
+declare class ColorCMYK implements Color {
     /** Cyan channel [0, 255]. */
     readonly C: number;
 
@@ -1628,7 +1746,7 @@ class ColorCMYK implements Color {
 }
 
 /** ColorYCbCr instance — Y'CbCr color, 8 bits per channel. Used by JPEG, VP8, MPEG. */
-class ColorYCbCr implements Color {
+declare class ColorYCbCr implements Color {
     /** Luma component [0, 255]. */
     readonly Y: number;
 
@@ -1643,7 +1761,7 @@ class ColorYCbCr implements Color {
 }
 
 /** color.NYCbCrA instance — non-alpha-premultiplied Y'CbCr with alpha, 8 bits per channel */
-class ColorNYCbCrA implements Color {
+declare class ColorNYCbCrA implements Color {
     /** Luma component [0, 255]. */
     readonly Y: number;
 
@@ -1661,7 +1779,7 @@ class ColorNYCbCrA implements Color {
 }
 
 /** color.Palette instance — a palette of colors */
-class ColorPalette {
+declare class ColorPalette {
     /** Returns the palette color closest to c in Euclidean R,G,B space. */
     Convert(c: Color): Color;
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getDiagnostics } from "./LanguageServer";
+import libraryScript from "./libraryScript.test.txt?raw";
 
 describe("diagnostics of a Function script", () => {
     it("accepts properties added later to an object literal (valid JavaScript)", () => {
@@ -29,5 +30,15 @@ describe("diagnostics of a Function script", () => {
 }`;
         expect(getDiagnostics(script("SaveToSlide"))).toEqual([]);
         expect(getDiagnostics(script("SaveSlide")).map((d) => d.message)).toEqual([expect.stringContaining("SaveSlide")]);
+    });
+
+    it("accepts the library as pipelines has it (the same script runs in its tests)", () => {
+        expect(getDiagnostics(libraryScript).map((d) => d.message)).toEqual([]);
+        const errors = (script: string) => getDiagnostics(script).length;
+        expect(errors('Go().Http().GetWithJwt(null, "url", "token");')).toBe(0);
+        expect(errors('Go().Http().GetWithJwt("url", "token");')).toBeGreaterThan(0);
+        for (const gone of ["Go().Image().Pt(1, 2)", "Go().Image().YCbCrSubsampleRatio420", "Go().Time().Now().GetCurrentTime()"]) {
+            expect(errors(gone)).toBe(1);
+        }
     });
 });
