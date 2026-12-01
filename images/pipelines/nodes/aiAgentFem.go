@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,11 +62,12 @@ func (f *femTools) tools() []interfaces.Tool {
 	return []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
-			"changes":  {Type: "string", Description: "With model_id: JSON merge patch with only what changes (null removes a key; arrays are replaced whole)."},
-			"nodes":    {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
-			"elements": {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
+			"changes":       {Type: "string", Description: "With model_id: JSON merge patch with only what changes (null removes a key; arrays are replaced whole)."},
+			"expected_size": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Overall size [x, y, z] of the structure that the USER described, worked out from the request and not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]. A model of another size is an error. Give it always with model."},
+			"nodes":         {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
+			"elements":      {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane stress or strain, heat conduction; " +
-			"static, modal, harmonic, transient, thermal and thermomechanical. Returns maxima, reactions, modes or peaks, and a model_id. " +
+			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (what was analysed: compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
 			"If you do not know the format of the models, load the skill fem-modelling first. Errors name the wrong field: correct it and call again. " +
 			"Use consistent units (SI). For results already computed for the digital twin use fem_results instead."},
 		&femTool{name: "chart", run: f.chart, params: map[string]interfaces.ParameterSpec{
@@ -235,6 +237,17 @@ func (f *femTools) keep(model map[string]any) (string, error) {
 	return id, nil
 }
 
+// forget drops a model that a call has just kept: one refused cannot be used later.
+func (f *femTools) forget(args map[string]any, id string) {
+	if args["model_id"] == id {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.models, id)
+	f.order = slices.DeleteFunc(f.order, func(x string) bool { return x == id })
+}
+
 func femOptions() fem.Options {
 	return fem.Options{MaxMemoryMB: femToolMemoryMB, Budget: fem.SharedBudget}
 }
@@ -304,6 +317,26 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		}
 		if len(*to) > femMaxListed {
 			return nil, fmt.Errorf("%s selects %d: ask for %d at most", key, len(*to), femMaxListed)
+		}
+	}
+	if v, err := femJSON(args, "expected_size"); err != nil {
+		return nil, err
+	} else if v != nil {
+		list, ok := v.([]any)
+		size := make([]float64, len(list))
+		for i, x := range list {
+			n, isNumber := x.(float64)
+			ok = ok && isNumber
+			size[i] = n
+		}
+		if !ok {
+			return nil, errors.New("expected_size must be an array of numbers: [x, y, z]")
+		}
+		if len(size) > 0 {
+			if err := m.CheckSize(size); err != nil {
+				f.forget(args, id)
+				return nil, err
+			}
 		}
 	}
 	r, err := fem.Solve(ctx, m, femOptions())

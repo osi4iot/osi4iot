@@ -346,3 +346,34 @@ func TestFemSkillExamples(t *testing.T) {
 		}
 	}
 }
+
+// A model that is not the structure described is refused, and cannot be used later.
+func TestFemToolExpectedSize(t *testing.T) {
+	f, _, call := femTest(t)
+	for _, size := range []any{[]float64{4, 4, 4}, "[4, 4, 4]"} {
+		if _, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": size}); err == nil || !strings.Contains(err.Error(), "not the structure") {
+			t.Errorf("%v", err)
+		}
+	}
+	if len(f.models) != 0 || len(f.order) != 0 {
+		t.Error("the model refused was kept")
+	}
+	if _, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": "big"}); err == nil {
+		t.Error("a size that is not one was accepted")
+	}
+	r, err := call("solve", map[string]any{"model": femBeamModel, "expected_size": []float64{4, 0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := dig(r, "summary", "structure", "elements", "FRAME2D"); n != 2.0 {
+		t.Errorf("%v", n)
+	}
+	// a refused variant leaves the model it came from
+	id := r["model_id"]
+	if _, err := call("solve", map[string]any{"model_id": id, "expected_size": []float64{5}}); err == nil {
+		t.Error("accepted")
+	}
+	if _, err := call("solve", map[string]any{"model_id": id}); err != nil {
+		t.Error(err)
+	}
+}

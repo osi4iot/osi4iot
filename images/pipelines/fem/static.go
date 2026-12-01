@@ -101,6 +101,9 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	if !finite(reflect.ValueOf(r)) {
 		return nil, nil, &SolveError{"the results overflow: check the magnitudes of the model"}
 	}
+	if r.Summary != nil {
+		r.Summary.Structure = m.Structure()
+	}
 	r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
 	return s, r, nil
 }
@@ -515,6 +518,8 @@ type Summary struct {
 
 	Modes []ModeSummary `json:"modes,omitempty"`
 	Peaks []SeriesPeak  `json:"peaks,omitempty"`
+
+	Structure *Structure `json:"structure,omitempty"` // what was analysed
 }
 
 func (s *system) result() *Result {

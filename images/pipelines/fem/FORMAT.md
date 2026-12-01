@@ -463,6 +463,8 @@ What an LLM receives first; the tools of the agent return only this unless the f
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.
 
+And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`), to compare it with what was asked for.
+
 ## 8. Errors and limits
 
 - **Validation errors** are collected (not only the first one) as `[{path, message}]`. In Go, `*fem.ValidationError`; in JavaScript, an exception whose message lists them and whose `errors` property is the array. `fem.Validate(model)` returns the list without solving.
