@@ -22,8 +22,15 @@ func NewKvStore(node common.Node, fm common.Manager, log *logger.Logger) *KvStor
 	}
 }
 
+// scriptPrefix is that of the entries of the scripts in the KV of the digital
+// twin: only theirs. The nodes and the service have their own ("kvstore.",
+// "trigger_", "femslide."), which the scripts do not see.
+func (kv *KvStore) scriptPrefix() string {
+	return fmt.Sprintf("org_%s.dt_%s.script.", kv.node.GetOrgHash(), kv.node.GetDigitalTwinUid())
+}
+
 func (kv *KvStore) getFullKvStoreKey(key string) string {
-	return fmt.Sprintf("org_%s.dt_%s.kvstore.%s", kv.node.GetOrgHash(), kv.node.GetDigitalTwinUid(), key)
+	return kv.scriptPrefix() + key
 }
 
 
@@ -123,16 +130,29 @@ func (kv *KvStore) DeleteEntry(key string) {
 	}
 }
 
-func (kv *KvStore) DeleteAllEntries(key string) {
+// DeleteAllEntries removes everything of the digital twin: the entries of the
+// scripts, the state of the nodes and the chat.
+func (kv *KvStore) DeleteAllEntries() {
 	kvStore := kv.fm.GetDigitalTwinKvStore(kv.node.GetDigitalTwinId())
 	if kvStore == nil {
 		kv.log.Errorf("KVStore not found for node %s", kv.node.GetUid())
 		return
 	}
-	fullKey := kv.getFullKvStoreKey(key)
-	err := kvStore.DeleteAllEntries(kv.node.GetNodeContext())
-	if err != nil {
-		kv.log.Errorf("Error deleting all entries from store for key %s: %v", fullKey, err)
+	if err := kvStore.DeleteAllEntries(kv.node.GetNodeContext()); err != nil {
+		kv.log.Errorf("Error deleting all the entries of the digital twin %s: %v", kv.node.GetDigitalTwinUid(), err)
+	}
+}
+
+// DeleteScriptEntries removes the entries of all the scripts of the digital
+// twin, and nothing else.
+func (kv *KvStore) DeleteScriptEntries() {
+	kvStore := kv.fm.GetDigitalTwinKvStore(kv.node.GetDigitalTwinId())
+	if kvStore == nil {
+		kv.log.Errorf("KVStore not found for node %s", kv.node.GetUid())
+		return
+	}
+	if err := kvStore.DeleteEntries(kv.node.GetNodeContext(), kv.scriptPrefix()); err != nil {
+		kv.log.Errorf("Error deleting the entries of the scripts of the digital twin %s: %v", kv.node.GetDigitalTwinUid(), err)
 	}
 }
 
@@ -158,8 +178,7 @@ func (kv *KvStore) ListKeys() []string {
 		return nil
 	}
 
-	prefix := fmt.Sprintf("org_%s.dt_%s.kvstore.", kv.node.GetOrgHash(), kv.node.GetDigitalTwinUid())
-
+	prefix := kv.scriptPrefix()
 	keys, err := kvStore.ListKeys(kv.node.GetNodeContext(), prefix)
 	if err != nil {
 		kv.log.Errorf("Error listing keys in store: %v", err)
@@ -167,7 +186,7 @@ func (kv *KvStore) ListKeys() []string {
 	}
 	shortKeys := make([]string, len(keys))
 	for i, key := range keys {
-		shortKeys[i] = strings.Split(key, ".")[3] // Assuming the key format is org_orgHash.dt_digitalTwinUID.kvstore.key
+		shortKeys[i] = strings.TrimPrefix(key, prefix)
 	}
 	return shortKeys
 }

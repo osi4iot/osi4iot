@@ -501,8 +501,14 @@ func (kvs *KVStore) DeleteEntry(ctx context.Context, key string) error {
 	return nil
 }
 
+// DeleteAllEntries removes all the keys of the store.
 func (kvs *KVStore) DeleteAllEntries(ctx context.Context) error {
-	keys, err := kvs.ListKeys(ctx, "")
+	return kvs.DeleteEntries(ctx, "")
+}
+
+// DeleteEntries removes the keys with the given prefix.
+func (kvs *KVStore) DeleteEntries(ctx context.Context, prefix string) error {
+	keys, err := kvs.ListKeys(ctx, prefix)
 	if err != nil {
 		return fmt.Errorf("failed to list keys: %w", err)
 	}

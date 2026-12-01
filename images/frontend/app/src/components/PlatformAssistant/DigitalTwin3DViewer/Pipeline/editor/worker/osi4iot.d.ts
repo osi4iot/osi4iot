@@ -489,13 +489,17 @@ interface KvStore {
     /** Delete a value */
     DeleteEntry(key: string): void;
 
-    /** Delete all the entries of the digital twin: the key is not used */
-    DeleteAllEntries(key?: string): void;
+    /** Delete everything of the digital twin: the entries of the scripts, and also the state of the nodes (alarms, pending approvals,
+     * Rainflow, OEE, batches…) and the chat history of all the users */
+    DeleteAllEntries(): void;
+
+    /** Delete the entries of the scripts of the digital twin, and nothing else */
+    DeleteScriptEntries(): void;
 
     /** Check key exists */
     ExistsKey(key: string): boolean;
 
-    /** List all keys */
+    /** List the keys of the scripts of the digital twin */
     ListKeys(): string[];
 }
 
