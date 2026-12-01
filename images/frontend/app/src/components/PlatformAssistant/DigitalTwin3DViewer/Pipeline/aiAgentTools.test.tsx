@@ -48,3 +48,23 @@ test("a node that chose it has it", async () => {
     fireEvent.click(fem);
     expect(changed).toHaveBeenCalledWith([]);
 });
+
+test("the flow that shows the models solved is chosen with fem_solver", async () => {
+    const changed = vi.fn();
+    const tools = [{ nodeId: "a", label: "A", toolName: "show_it", description: "" }];
+    const view = (servers: string[], tool: string) => (
+        <AiAgentToolsSelect groupId={group} mcpServers={servers} skills={[]} onChangeMcpServers={() => {}} onChangeSkills={() => {}}
+            flowTools={tools} femShowTool={tool} onChangeFemShowTool={changed} />
+    );
+    const { rerender } = render(view(["sensor_history"], ""));
+    await waitFor(() => screen.getByText(/fem_solver \(fem_solver\)/));
+    expect(screen.queryByLabelText("Show the models solved")).toBeNull();
+    rerender(view(["fem_solver"], ""));
+    const select = screen.getByLabelText("Show the models solved") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.change(select, { target: { value: "show_it" } });
+    expect(changed).toHaveBeenCalledWith("show_it");
+    rerender(view(["fem_solver"], "gone"));
+    expect((screen.getByLabelText("Show the models solved") as HTMLSelectElement).value).toBe("gone");
+    expect(screen.getByText("gone (not in this pipeline)")).toBeInTheDocument();
+});

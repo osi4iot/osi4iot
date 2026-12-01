@@ -1,6 +1,6 @@
 // The 3D models that the pipeline saves in a slide (fem.SaveToSlide; admin_api slideFemModel.ts): only in the panels
-// an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message and offers to show
-// the new model: it does not change under whoever is looking at it.
+// an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message: it shows the
+// new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it.
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import { type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
@@ -30,6 +30,11 @@ export const isPipelineModelFile = (fileName: string | null | undefined): boolea
 // there is a model newer than the one listed
 export const hasNewModel = (version: string | undefined, info: SlideModelInfo | undefined): boolean =>
     !!version && info?.gltfFileName !== pipelineModelFile(version);
+
+// whether the new model of a scope is loaded by itself: not while the layout is edited, nor one that could not be loaded
+// (its button tries again)
+export const loadsByItself = (version: string | undefined, info: SlideModelInfo | undefined, state: { editing: boolean; loading: boolean; failed?: string }): boolean =>
+    hasNewModel(version, info) && !state.editing && !state.loading && state.failed !== version;
 
 // marks (or not) the 3D Model panel
 export const setModelFromPipeline = <T extends WorkspacePage>(slide: T, panelId: string, on: boolean): T => ({

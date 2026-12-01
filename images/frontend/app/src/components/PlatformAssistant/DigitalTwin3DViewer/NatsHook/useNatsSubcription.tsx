@@ -57,7 +57,7 @@ const useNatsSubscription = (
     // set here: gives the model of a scope the messages it missed while it was not shown
     replayRef?: { current: ((scope: string) => void) | null },
     // the pipeline saved a new 3D model in a slide (dtm2sim)
-    onNewSlideModel?: (model: NewSlideModel) => void,
+    onNewSlideModel?: (model: NewSlideModel, update: any) => void,
     // the pipeline sends the FEM model as it is now (dtm2sim, femModelUpdate)
     onFemModelUpdate?: (update: any) => void,
 ) => {
@@ -226,7 +226,7 @@ const useNatsSubscription = (
 
                     const newModel = typeof receivedMessage.message === "string" ? newSlideModelOf(receivedMessage.message) : null;
                     if (newModel && live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))) {
-                        live.current.onNewSlideModel?.(newModel);
+                        live.current.onNewSlideModel?.(newModel, femModelUpdateOf(receivedMessage.message as string));
                         continue;
                     }
                     receivedMessage.isDtm2sim = live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject));

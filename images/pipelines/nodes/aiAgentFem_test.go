@@ -99,14 +99,14 @@ func TestFemToolSolve(t *testing.T) {
 	}
 	id, _ := r["model_id"].(string)
 	// The same model with another load, and then other analysis: only the changes.
-	r, err = call("solve", map[string]any{"model_id": id, "changes": `{"loads":[{"nodes":"end","fy":-20}]}`, "nodes": `{"x":4}`})
+	r, err = call("solve", map[string]any{"model_id": id, "changes": `{"loads":[{"nodes":"end","fy":-20}]}`, "expected_points": "[[4, 0]]", "nodes": `{"x":4}`})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := dig(r, "node_values", "2", "uy").(float64); math.Abs(v-2*want) > 2e-5 {
 		t.Errorf("changed load: %v", v)
 	}
-	r, err = call("solve", map[string]any{"model_id": r["model_id"], "changes": `{"analysis":{"type":"modal","modes":2},"loads":null,"mesh":{"beam":{"n":1}}}`, "nodes": "1"})
+	r, err = call("solve", map[string]any{"model_id": r["model_id"], "changes": `{"analysis":{"type":"modal","modes":2},"loads":null,"mesh":{"beam":{"n":1}}}`, "expected_size": []float64{4, 0}, "nodes": "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -589,5 +589,89 @@ func TestFemToolPointLoads(t *testing.T) {
 	}
 	if _, err := solve(`{"elements":"beams","qy":-4000}`, nil); err != nil {
 		t.Error(err)
+	}
+}
+
+// Each model solved is shown, and what could not be shown is told.
+func TestFemToolShows(t *testing.T) {
+	f, _, call := femTest(t)
+	var shown []map[string]any
+	answer, fail := `{"ok":true,"guardado":true}`, error(nil)
+	f.show = func(_ context.Context, m map[string]any) (string, error) {
+		shown = append(shown, m)
+		return answer, fail
+	}
+	r, err := call("solve", map[string]any{"model": femFrameModel})
+	if err != nil || len(shown) != 1 || !strings.Contains(r["viewer"].(string), "already in the 3D viewer") || !strings.Contains(r["viewer"].(string), "guardado") {
+		t.Fatal(r, err, len(shown))
+	}
+	// a variant too, whole
+	if _, err := call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 30e9}}}}); err != nil || len(shown) != 2 {
+		t.Fatal(err, len(shown))
+	}
+	if dig(shown[1], "materials", "m", "E") != 30e9 || dig(shown[1], "mesh", "frame") == nil || dig(shown[0], "materials", "m", "E") != 210e9 {
+		t.Error(shown[1])
+	}
+	// what is refused is not shown
+	if _, err := call("solve", map[string]any{"model": femFrameModel, "expected_size": []float64{1, 1, 1}, "expected_bars": 8}); err == nil || len(shown) != 2 {
+		t.Error(err, len(shown))
+	}
+	for _, c := range []struct {
+		answer string
+		err    error
+		want   string
+	}{{`{"ok":false,"error":"too soon"}`, nil, "could not be shown in the 3D viewer: too soon"}, {"", errors.New("no flow"), "no flow"}} {
+		answer, fail = c.answer, c.err
+		r, err := call("solve", map[string]any{"model_id": "last"})
+		if err != nil || !strings.Contains(r["viewer"].(string), c.want) || r["summary"] == nil {
+			t.Error(r, err)
+		}
+	}
+}
+
+// In a variant, what it changes must be told too.
+func TestFemToolVariant(t *testing.T) {
+	_, _, call := femTest(t)
+	portal := `{"problem":"structural","mesh":{"frame":{"x":[4],"z":[2.5]}},"materials":{"m":{"E":210e9}},"sections":{"s":{"shape":{"rect":[0.2,0.2]}}},
+"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"point":[2,2.5],"fy":-10000}]}`
+	if _, err := call("solve", map[string]any{"model": portal}); err != nil {
+		t.Fatal(err)
+	}
+	moved := map[string]any{"loads": []any{map[string]any{"point": []any{1.0, 2.5}, "fy": -10000}}}
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"changes": moved}, "expected_points is required"},
+		{map[string]any{"changes": moved, "expected_points": "[[3, 2.5]]"}, "no concentrated load at [3,2.5]"},
+		{map[string]any{"changes": map[string]any{"mesh": map[string]any{"frame": map[string]any{"x": []any{6}}}}}, "expected_size is required"},
+		{map[string]any{"changes": moved, "expected_points": "[[1, 2.5]]"}, ""},
+		{map[string]any{"changes": map[string]any{"supports": []any{map[string]any{"nodes": "base", "fix": "pinned"}}}}, ""},
+		{map[string]any{"changes": map[string]any{"sections": map[string]any{"s": map[string]any{"shape": map[string]any{"rect": []any{0.3, 0.3}}}}}}, ""},
+	} {
+		c.args["model_id"] = "last"
+		if _, err := call("solve", c.args); (err != nil) != (c.want != "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: %v", c.args, err)
+		}
+	}
+	// the variants follow one another
+	r, _ := call("solve", map[string]any{"model_id": "last"})
+	if at := fmt.Sprint(dig(r, "summary", "structure", "pointLoads")); !strings.Contains(at, "at:[1 2.5]") || dig(r, "reactions", "mz") != nil {
+		t.Error(at, r["reactions"])
+	}
+}
+
+func TestFemShowArguments(t *testing.T) {
+	text := AiToolParameter{Name: "modelo", Type: "string", Required: true}
+	for want, list := range map[string][]AiToolParameter{
+		"modelo": {text, {Name: "plano", Type: "string"}, {Name: "n", Type: "number"}},
+		"":       {{Name: "plano", Type: "string"}},
+		" ":      {text, {Name: "otro", Type: "string", Required: true}},
+		"  ":     {{Name: "n", Type: "number", Required: true}},
+	} {
+		args, err := femShowArguments(&AiToolNode{Parameters: list}, map[string]any{"a": 1})
+		if ok := strings.TrimSpace(want) != ""; (err == nil) != ok || ok && (len(args) != 1 || args[want] != `{"a":1}`) {
+			t.Errorf("%q: %v %v", want, args, err)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
-import { applyFemModelUpdate, femModelUpdateOf } from "./femUpdate";
+import { applyFemModelUpdate, fitsModel, femModelUpdateOf } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 
 const field = (name: string, list: number[], location = "OnNodes") => ({
@@ -196,6 +196,33 @@ describe("a FEM model in a message", () => {
         }
         expect(applyFemModelUpdate(null, update())).toBeNull();
         expect(applyFemModelUpdate(data(), null)).toBeNull();
+    });
+
+    it("takes the place of the model shown only if it is like it", () => {
+        const same = update();
+        same.meshes[0].index = U(Array.from({ length: data().meshResults[0].elemConnectivities.array.length }, () => 1));
+        same.meshes[0].values = same.meshes[0].values.map(() => [""]);
+        const ownScales = (u: any) => u.meshes.forEach((mesh: any, m: number) => mesh.diagram && (mesh.diagram.scale = (data() as any).meshResults[m].diagram.scale));
+        ownScales(same);
+        expect(fitsModel(data(), same)).toBe(true);
+        const other = update();
+        other.meshes[0].index = U(Array.from({ length: data().meshResults[0].elemConnectivities.array.length + 3 }, () => 1));
+        other.meshes[0].values = other.meshes[0].values.map(() => [""]);
+        ownScales(other);
+        expect(applyFemModelUpdate(data(), other)).not.toBeNull();
+        expect(fitsModel(data(), other)).toBe(false);
+        expect(fitsModel(null, same)).toBe(false);
+        // its diagrams could not be seen with the scales of the one shown
+        const scaled = (k: number, fixed?: boolean) => {
+            const u = JSON.parse(JSON.stringify(same));
+            const base: any = data();
+            u.meshes.forEach((mesh: any, m: number) => {
+                if (mesh.diagram) mesh.diagram = { ...mesh.diagram, fixed, scale: base.meshResults[m].diagram.scale * k };
+            });
+            return fitsModel(base, u);
+        };
+        expect([scaled(1), scaled(0.3), scaled(3.9), scaled(0.1), scaled(10), scaled(10, true)]).toEqual([true, true, true, false, false, true]);
+        expect(fitsModel(data(), { ...same, meshes: [] })).toBe(false);
     });
 
     it("is read from the message, and does not reach the panels", () => {

@@ -34,6 +34,21 @@ const scaleFor = (base: FemResultData, mesh: number, scale: number): number => {
     return first.get(mesh) ?? scale;
 };
 
+// Whether a model saved by the pipeline can take the place of the one shown without loading it: the same meshes, with the
+// same triangles (other loads, materials or sections, not another structure), and diagrams that can be seen with the
+// scales of the one shown (with loads ten times larger they would be ten times higher: that model is loaded, with its own)
+const MAX_SCALE_CHANGE = 4;
+export const fitsModel = (base: FemResultData | null | undefined, update: any): boolean => {
+    const data = applyFemModelUpdate(base, update);
+    if (!data || !base) return false;
+    return data.meshResults.every((mesh, m) => {
+        const before = base.meshResults[m];
+        if (!mesh.diagram) return mesh.elemConnectivities.array.length === before.elemConnectivities.array.length;
+        const [a, b] = [before.diagram?.scale ?? 0, update.meshes[m].diagram.scale];
+        return mesh.diagram.fixed || !a || !b || (a / b <= MAX_SCALE_CHANGE && b / a <= MAX_SCALE_CHANGE);
+    });
+};
+
 // The results of the model with those of the update; null when it is of another model (other meshes) or is not valid
 export const applyFemModelUpdate = (base: FemResultData | null | undefined, update: any): FemResultData | null => {
     try {

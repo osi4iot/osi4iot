@@ -23,6 +23,7 @@ type slideFake struct {
 	puts   []map[string]any
 	scopes []string
 	told   []string
+	update map[string]any
 	saved  bool
 	err    error
 	// another replica changes the key in the first attempt
@@ -52,7 +53,8 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 		k.puts, k.scopes = append(k.puts, body), append(k.scopes, scope)
 		return k.saved, nil
 	}
-	f.notifySlide = func(scope, version string) error {
+	f.notifySlide = func(scope, version string, update map[string]any) error {
+		k.update = update
 		k.told = append(k.told, scope+" "+version)
 		return nil
 	}
@@ -79,9 +81,16 @@ func (k *slideFake) state(scope string) (s slideModelState) {
 	return
 }
 
+// full: its saves in a row are spent.
+func (k *slideFake) full(scope string) {
+	s := k.state(scope)
+	s.Next = time.Now().Add(slideModelBurst * time.Minute).UnixMilli()
+	k.states[scope], _ = json.Marshal(s)
+}
+
 func (k *slideFake) later(scope string) {
 	s := k.state(scope)
-	s.Next = 0
+	s.Next, s.Saved = 0, 0
 	k.states[scope], _ = json.Marshal(s)
 }
 
@@ -97,7 +106,8 @@ func TestSaveToSlide(t *testing.T) {
 	if wait := time.Until(time.UnixMilli(k.state("slide-1").Next)); wait < 50*time.Second || wait > time.Minute {
 		t.Errorf("the slide waits %v", wait)
 	}
-	// the same model, another one, and another slide, in the same minute
+	// full: the same model, another one, and another slide
+	k.full("slide-1")
 	if got := run(t, vm, `[save(x), save(y), save(y, {slide: "slide-2"}), save(x, {slide: "slide-2:f_1"})].join()`); got != "unchanged,too soon,saved,saved" {
 		t.Error(got)
 	}
@@ -148,13 +158,13 @@ func TestSaveToSlideFailure(t *testing.T) {
 func TestSaveToSlideReplicas(t *testing.T) {
 	vm, k := slideVM(t)
 	k.conflict = func() {
-		k.states["slide-1"], _ = json.Marshal(slideModelState{Next: time.Now().Add(time.Minute).UnixMilli(), Version: "other"})
+		k.states["slide-1"], _ = json.Marshal(slideModelState{Next: time.Now().Add(slideModelBurst * time.Minute).UnixMilli(), Version: "other"})
 	}
 	if got := run(t, vm, "save(x)"); got != "too soon" || len(k.puts) != 0 {
 		t.Errorf("%s, %d saved", got, len(k.puts))
 	}
 	// and the other way round: free again when it is computed again
-	k.states["slide-1"], _ = json.Marshal(slideModelState{Next: time.Now().Add(time.Minute).UnixMilli()})
+	k.states["slide-1"], _ = json.Marshal(slideModelState{Next: time.Now().Add(slideModelBurst * time.Minute).UnixMilli()})
 	k.conflict = func() { delete(k.states, "slide-1") }
 	if got := run(t, vm, "save(x)"); got != "saved" {
 		t.Error(got)
@@ -231,7 +241,7 @@ func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, sli
 func TestSaveToSlideTwin(t *testing.T) {
 	m := &slideManager{}
 	f := NewFem(slideNode{}, m)
-	if err := f.notifySlide("a:b", "v"); err != nil {
+	if err := f.notifySlide("a:b", "v", nil); err != nil {
 		t.Fatal(err)
 	}
 	if m.subject != "dtm2sim.Group_g.Topic_t" || m.msg != `{"newSlideModel":{"slide":"a:b","version":"v"}}` {
@@ -286,7 +296,9 @@ func TestSaveToSlideForgetsTheVersion(t *testing.T) {
 	run(t, vm, "save(x)")
 	k.later("slide-1")
 	k.err = errors.New("no")
-	if got := run(t, vm, `try { save(y) } catch (e) {} save(x)`); got != "too soon" {
+	_ = run(t, vm, `try { save(y) } catch (e) {} ""`)
+	k.err = nil
+	if got := run(t, vm, `save(x)`); got != "saved" {
 		t.Error(got)
 	}
 }
@@ -302,5 +314,46 @@ func TestSaveToSlideLate(t *testing.T) {
 	}
 	if got := run(t, vm, "save(x)"); got != "saved" || string(k.states["slide-1"]) != string(other) {
 		t.Errorf("%s, %s", got, k.states["slide-1"])
+	}
+}
+
+// Several saves in a row, and then one each minute.
+func TestSaveToSlideBurst(t *testing.T) {
+	vm, k := slideVM(t)
+	got := run(t, vm, `const out = []; for (let i = 1; i <= 12; i++) out.push(save(fem.ToViewer({...model, loads: [{nodes: "end", fy: -100 - i}]}))); out.join()`)
+	if got != strings.Repeat("saved,", 10)+"too soon,too soon" || len(k.told) != 10 {
+		t.Error(got)
+	}
+	s := k.state("slide-1")
+	s.Next -= time.Minute.Milliseconds()
+	k.states["slide-1"], _ = json.Marshal(s)
+	if got := run(t, vm, `[save(x), save(x), save(y)].join()`); got != "saved,unchanged,too soon" {
+		t.Error(got)
+	}
+	// a failure takes less than a save
+	k.later("slide-1")
+	k.err = errors.New("no")
+	_ = run(t, vm, `for (let i = 0; i < 12; i++) try { save(x) } catch (e) {} ""`)
+	if wait := time.Until(time.UnixMilli(k.state("slide-1").Next)); wait > 125*time.Second || wait < 110*time.Second {
+		t.Error(wait)
+	}
+}
+
+// With an update the viewers change without loading the model.
+func TestSaveToSlideUpdate(t *testing.T) {
+	vm, k := slideVM(t)
+	if got := run(t, vm, `save(x, {slide: "a", update: fem.ViewerUpdate(model)})`); got != "saved" || k.update["version"] != 1.0 {
+		t.Error(got, k.update)
+	}
+	if got := run(t, vm, `try { save(x, {slide: "b", update: 3}) } catch (e) { e.message }`); !strings.Contains(got, "fem.ViewerUpdate") {
+		t.Error(got)
+	}
+	m := &slideManager{}
+	f := NewFem(slideNode{}, m)
+	if err := f.notifySlide("a", "v", map[string]any{"version": 1}); err != nil || m.msg != `{"femModelUpdate":{"version":1},"newSlideModel":{"slide":"a","version":"v"}}` {
+		t.Error(m.msg, err)
+	}
+	if err := f.notifySlide("a", "v", map[string]any{"meshes": strings.Repeat("x", slideUpdateMaxBytes)}); err != nil || m.msg != `{"newSlideModel":{"slide":"a","version":"v"}}` {
+		t.Error(len(m.msg), err)
 	}
 }

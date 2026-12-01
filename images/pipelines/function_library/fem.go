@@ -23,7 +23,7 @@ type Fem struct {
 	// what SaveToSlide (fem_slide.go) does out of here
 	slideState  func(ctx context.Context, scope string, change func(*slideModelState) bool) error
 	putSlide    func(ctx context.Context, scope string, body map[string]any) (bool, error)
-	notifySlide func(scope, version string) error
+	notifySlide func(scope, version string, update map[string]any) error
 }
 
 const (

@@ -487,12 +487,23 @@ type ShellResults struct {
 	Top    *ShellStress `json:"top,omitempty"`
 	Mid    *ShellStress `json:"mid,omitempty"`
 	Bottom *ShellStress `json:"bottom,omitempty"`
+	// The forces and shears at the corners of each element, averaged with those of the
+	// elements of the node that are in its plane: what the viewer draws.
+	smooth  [6][][]float64
+	smoothQ [2][][]float64
 	// Thermal problem: heat flux in the local axes.
 	Fx []*float64 `json:"qx,omitempty"`
 	Fy []*float64 `json:"qy,omitempty"`
 }
 
 var shellNames = [6]string{"Nx", "Ny", "Nxy", "Mx", "My", "Mxy"}
+
+// continues tells whether the stresses of two shells that share a node can be averaged:
+// they are in the same plane (or nearly: the facets of a curved surface), and of the
+// same thickness and material.
+func continues(a, b *element) bool {
+	return a.mat == b.mat && a.sec.T == b.sec.T && a.shell.axes[2].dot(b.shell.axes[2]) >= math.Cos(math.Pi/9)
+}
 
 func (s *system) shellResults(r *Result) {
 	m := s.m
@@ -561,7 +572,7 @@ func (s *system) shellResults(r *Result) {
 		count := 0.0
 		for _, o := range at[node] {
 			other := m.elems[o[0]]
-			if other.mat != el.mat || other.sec.T != el.sec.T || other.shell.axes[2].dot(el.shell.axes[2]) < math.Cos(math.Pi/9) {
+			if !continues(el, other) {
 				continue
 			}
 			x, y, xy := part(other, state[index[o[0]]][o[1]])
@@ -604,6 +615,44 @@ func (s *system) shellResults(r *Result) {
 			qy += dx[i]*in(a, b) + dy[i]*in(b, b)
 		}
 		out.Qx[k], out.Qy[k] = &qx, &qy
+	}
+	for c := range out.smooth {
+		out.smooth[c] = make([][]float64, n)
+	}
+	out.smoothQ[0], out.smoothQ[1] = make([][]float64, n), make([][]float64, n)
+	for k, el := range m.elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		a, b := el.shell.axes[0], el.shell.axes[1]
+		for _, node := range el.nodes {
+			for c := 0; c < 6; c += 3 { // forces, moments
+				t := average(el, node, func(_ *element, r [6]float64) (x, y, xy float64) { return r[c], r[c+1], r[c+2] })
+				in := func(a, b vec3) (v float64) {
+					for p := range t {
+						for q := range t {
+							v += a[p] * t[p][q] * b[q]
+						}
+					}
+					return v
+				}
+				for i, v := range []float64{in(a, a), in(b, b), in(a, b)} {
+					out.smooth[c+i][k] = append(out.smooth[c+i][k], v)
+				}
+			}
+			var q vec3
+			count := 0.0
+			for _, o := range at[node] {
+				other := m.elems[o[0]]
+				if !continues(el, other) {
+					continue
+				}
+				q = q.add(other.shell.axes[0].scale(*out.Qx[o[0]])).add(other.shell.axes[1].scale(*out.Qy[o[0]]))
+				count++
+			}
+			out.smoothQ[0][k] = append(out.smoothQ[0][k], q.dot(a)/count)
+			out.smoothQ[1][k] = append(out.smoothQ[1][k], q.dot(b)/count)
+		}
 	}
 	for f, side := range []float64{1, 0, -1} {
 		to := []*ShellStress{out.Top, out.Mid, out.Bottom}[f]

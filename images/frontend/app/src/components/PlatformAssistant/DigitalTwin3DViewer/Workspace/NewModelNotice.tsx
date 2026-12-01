@@ -1,5 +1,5 @@
-// The pipeline saved a new 3D model in the slide shown: a button over its panel shows it. The model does not change
-// by itself while somebody looks at it.
+// The pipeline saved a new 3D model in the slide shown, which loads it by itself. The button is for when it does not:
+// while the layout is edited, or if it could not be loaded.
 import { FC } from "react";
 import styled from "styled-components";
 import { Loader2, RefreshCw } from "lucide-react";

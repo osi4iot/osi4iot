@@ -671,9 +671,14 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				}
 				continue
 			}
-			for c, vals := range [][][]float64{sh.Nx, sh.Ny, sh.Nxy, sh.Mx, sh.My, sh.Mxy} {
+			for c, vals := range sh.smooth {
 				for i := 0; i < 3; i++ {
 					v.push(v.onVertex, "Shell_"+shellNames[c], s, vals[k][i])
+				}
+			}
+			for c, name := range []string{"Shell_Qx", "Shell_Qy"} {
+				for i := 0; i < 3; i++ {
+					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
 			}
 			if x.plain {
@@ -975,6 +980,7 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
 	{ResultName: "Shell_Mx", Units: "N"}, {ResultName: "Shell_My", Units: "N"}, {ResultName: "Shell_Mxy", Units: "N"},
+	{ResultName: "Shell_Qx", Units: "N/m"}, {ResultName: "Shell_Qy", Units: "N/m"},
 	{ResultName: "Shell_Von_Mises", Units: "Pa"}, {ResultName: "Shell_Flux_X", Units: "W/m²"}, {ResultName: "Shell_Flux_Y", Units: "W/m²"},
 	{ResultName: "Axial_Force", Units: "N"}, {ResultName: "Shear_Y", Units: "N"}, {ResultName: "Shear_Z", Units: "N"},
 	{ResultName: "Torsion", Units: "N·m"}, {ResultName: "Bending_Moment_Y", Units: "N·m"}, {ResultName: "Bending_Moment_Z", Units: "N·m"},

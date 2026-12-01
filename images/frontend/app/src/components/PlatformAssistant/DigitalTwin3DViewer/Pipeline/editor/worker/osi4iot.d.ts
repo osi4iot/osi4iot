@@ -1799,7 +1799,7 @@ interface Fem {
     /** Analyses a model and writes its files for the 3D viewer */
     ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
 
-    /** Saves what ToViewer returns as the 3D model of a slide of this digital twin: only in the slides whose 3D Model panel allows it, and at most once a minute */
+    /** Saves what ToViewer returns as the 3D model of a slide of this digital twin: only in the slides whose 3D Model panel allows it, up to 10 times in a row and then once a minute. The viewers that show the slide load it by themselves */
     SaveToSlide(viewerExport: FemViewerExport, options: FemSlideOptions): FemSlideSave;
 
     /** Analyses a model and returns what shows it in the 3D viewer, live, in the place of the saved one: the femModelUpdate of a dtm2sim message. Its options must be those of the ToViewer that was saved */
@@ -2049,6 +2049,8 @@ interface FemViewerExport {
 interface FemSlideOptions {
     /** Id of the slide, or "<slide>:<frame>" in a canvas: the Files tab of the 3D model settings says it */
     slide: string;
+    /** What fem.ViewerUpdate returns of the same model and options: the viewers that show a model like it change without loading it */
+    update?: any;
 }
 
 interface FemSlideSave {

@@ -501,6 +501,48 @@ func (t *flowTool) Execute(ctx context.Context, args string) (string, error) {
 	return result, nil
 }
 
+// showFemModel gives a model just solved to the flow chosen to show it (the setting femShowTool), in the
+// parameter of its AI Tool node: the first text that it requires.
+func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any) (string, error) {
+	var tool *AiToolNode
+	for _, node := range n.Pipeline.GetNodes() {
+		t, ok := node.(*AiToolNode)
+		if ok && t.ToolName == n.femShowTool && (tool == nil || t.NodeUid < tool.NodeUid) {
+			tool = t
+		}
+	}
+	if tool == nil {
+		return "", fmt.Errorf("there is no AI Tool node named %s in the pipeline", n.femShowTool)
+	}
+	args, err := femShowArguments(tool, model)
+	if err != nil {
+		return "", err
+	}
+	user, sender := n.currentPromptUser()
+	return tool.Call(ctx, args, user, sender, n.Fm.Log())
+}
+
+func femShowArguments(tool *AiToolNode, model map[string]any) (map[string]any, error) {
+	name := ""
+	for _, p := range tool.Parameters {
+		switch {
+		case !p.Required:
+		case name == "" && p.Type == "string":
+			name = p.Name
+		default:
+			return nil, fmt.Errorf("the AI Tool node %s must require only one parameter, a text: the model", tool.ToolName)
+		}
+	}
+	if name == "" {
+		return nil, fmt.Errorf("the AI Tool node %s must require one parameter, a text: the model", tool.ToolName)
+	}
+	data, err := json.Marshal(model)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{name: string(data)}, nil
+}
+
 // parseAiAgentFlowTools reads the "flowTools" setting of an AI Agent node: the names of the AI Tool
 // nodes it may call. nil (no setting): all of them.
 func parseAiAgentFlowTools(settings map[string]any) map[string]bool {
@@ -537,6 +579,9 @@ func (n *AiAgentNode) flowTools() []interfaces.Tool {
 	byName := map[string]bool{}
 	tools := make([]interfaces.Tool, 0, len(toolNodes))
 	for _, toolNode := range toolNodes {
+		if n.femTools != nil && n.femShowTool != "" && toolNode.ToolName == n.femShowTool {
+			continue // the platform calls it with each model solved
+		}
 		if n.flowToolsSelected != nil && !n.flowToolsSelected[toolNode.ToolName] {
 			continue
 		}

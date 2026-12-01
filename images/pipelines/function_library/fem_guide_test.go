@@ -34,7 +34,7 @@ func TestFemGuide(t *testing.T) {
 			return err
 		}
 		f.putSlide = func(context.Context, string, map[string]any) (bool, error) { return true, nil }
-		f.notifySlide = func(string, string) error { return nil }
+		f.notifySlide = func(string, string, map[string]any) error { return nil }
 		_ = vm.Set("Go", func() map[string]any {
 			return map[string]any{"All": func() map[string]any { return map[string]any{"fem": f} }}
 		})

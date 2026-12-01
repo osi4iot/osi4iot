@@ -49,8 +49,10 @@ const (
 type femTools struct {
 	draw func(common.XYChart) (string, error)
 
-	user   func() string // who asked the prompt being answered
-	asText bool          // the models are given as text: the LLM does not take free objects
+	user func() string // who asked the prompt being answered
+	// show puts a model just solved in the 3D viewer, with a flow of the pipeline; nil: the node has none
+	show   func(ctx context.Context, model map[string]any) (string, error)
+	asText bool // the models are given as text: the LLM does not take free objects
 
 	mu     sync.Mutex
 	models map[string]femKept
@@ -389,7 +391,7 @@ func (f *femTools) context(user string) string {
 	if id == "" {
 		return ""
 	}
-	return fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To go on with it give that model_id, do not write it again. "+
+	return fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To change something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
 		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.]\n\n", id, f.models[id].about)
 }
 
@@ -448,6 +450,19 @@ func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 		}
 		if n := m.PointLoads(); x.Points == nil && n > 0 && n <= 20 {
 			return x, errors.New("expected_points is required with a model that has concentrated loads: where the user said that they are, as [[x, y], …]")
+		}
+	}
+	// in a variant, what it changes
+	if changes, _ := femJSON(args, "changes"); changes != nil {
+		c, _ := changes.(map[string]any)
+		_, loads := c["loads"]
+		if n := m.PointLoads(); loads && x.Points == nil && n > 0 && n <= 20 {
+			return x, errors.New("expected_points is required when changes has loads and there are concentrated ones: where the user said that they are, as [[x, y], …]")
+		}
+		for _, k := range []string{"mesh", "nodes", "elements"} {
+			if _, is := c[k]; is && x.Size == nil {
+				return x, errors.New("expected_size is required when changes has " + k + ": the overall size of what the user described")
+			}
 		}
 	}
 	return x, femWrong(m.Check(x, nil))
@@ -658,7 +673,31 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 			out["element_values"] = list
 		}
 	}
+	if f.show != nil {
+		f.showModel(ctx, id, out)
+	}
 	return rounded(out)
+}
+
+// showModel puts the model in the 3D viewer. It does not depend on the LLM: what is seen is
+// always the last model solved, as it was checked, with all its results.
+func (f *femTools) showModel(ctx context.Context, id string, out map[string]any) {
+	answer, err := f.show(ctx, f.modelOf(id))
+	var reply map[string]any
+	if err == nil && json.Unmarshal([]byte(answer), &reply) == nil {
+		if ok, is := reply["ok"].(bool); is && !ok {
+			err = fmt.Errorf("%v", reply["error"])
+		}
+	}
+	if err != nil {
+		out["viewer"] = "The model is solved, but it could not be shown in the 3D viewer: " + err.Error() + ". Tell the user."
+		return
+	}
+	note := "The model is already in the 3D viewer, with all its results: the viewer shows it by itself. Do not tell the user to load it or to press anything."
+	if text := strings.TrimSpace(answer); text != "" && len(text) <= 2000 {
+		note += " " + text
+	}
+	out["viewer"] = note
 }
 
 func (f *femTools) chart(ctx context.Context, args map[string]any) (any, error) {

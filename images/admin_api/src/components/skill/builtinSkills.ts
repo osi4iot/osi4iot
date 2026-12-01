@@ -779,7 +779,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.4"
+version: "1.5"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -831,7 +831,19 @@ results that were already computed for the digital twin, use fem_results.
    To see another result of the model that is already in the 3D viewer
    ("show Mz"), solve nothing: change the viewer (uiOpts femSimulationResult,
    e.g. Bending_Moment_Z), if you have the skill viewer-ui-options.
-5. Draw what helps, with fem_solver__chart. Give the results with their units
+   When the user changes something ("move the load to 1 m", "make it 30x30",
+   "pin the supports", "in concrete"), solve it at once with model_id "last"
+   and changes: do not say that the viewer cannot do it, nor ask whether to
+   recalculate. Ask only for what is ambiguous and changes the result (from
+   which end). changes is a JSON merge patch: objects are merged and ARRAYS
+   ARE REPLACED WHOLE (loads, supports, properties): give all the loads, not
+   only the one that changes. To change only the columns or the beams, they
+   need their own section in properties. If it changes loads or dimensions,
+   give expected_points or expected_size and expected_bars again.
+5. If the result has "viewer", the model is already in the 3D viewer with all
+   its results (forces, displacements…): do not ask the user to load it, and
+   do not draw charts in the chat unless they ask for one. Without "viewer",
+   draw what helps with fem_solver__chart. Give the results with their units
    and say that they are linear elastic. Safety factors and codes are the
    user's decision: do not certify a structure.
 

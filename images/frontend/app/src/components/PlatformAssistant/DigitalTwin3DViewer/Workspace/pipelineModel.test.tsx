@@ -4,7 +4,7 @@ import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import EmptyModelPanel from "./EmptyModelPanel";
 import NewModelNotice from "./NewModelNotice";
 import PipelineModelOption from "./PipelineModelOption";
-import { hasNewModel, isPipelineModelFile, modelPanelOf, newSlideModelOf, setFemSizes, setModelFromPipeline } from "./pipelineModel";
+import { hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, setFemSizes, setModelFromPipeline } from "./pipelineModel";
 import { sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const v = "0123456789abcdef";
@@ -31,6 +31,18 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(isPipelineModelFile(`fem_${v}.glb`)).toBe(true);
         expect(isPipelineModelFile("fem_pump.glb")).toBe(false);
         expect(isPipelineModelFile(null)).toBe(false);
+    });
+
+    it("is loaded by itself, but not while the layout is edited, nor again if it failed", () => {
+        const state = { editing: false, loading: false };
+        expect(loadsByItself(v, info("a.glb"), state)).toBe(true);
+        expect(loadsByItself(v, undefined, state)).toBe(true);
+        expect(loadsByItself(v, info(`fem_${v}.glb`), state)).toBe(false);
+        expect(loadsByItself(undefined, info("a.glb"), state)).toBe(false);
+        expect(loadsByItself(v, info("a.glb"), { ...state, editing: true })).toBe(false);
+        expect(loadsByItself(v, info("a.glb"), { ...state, loading: true })).toBe(false);
+        expect(loadsByItself(v, info("a.glb"), { ...state, failed: v })).toBe(false);
+        expect(loadsByItself(v, info("a.glb"), { ...state, failed: "fedcba9876543210" })).toBe(true);
     });
 
     it("has a button that shows it, once", () => {

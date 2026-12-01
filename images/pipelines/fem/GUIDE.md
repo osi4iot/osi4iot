@@ -362,7 +362,7 @@ const payload = { femModelUpdate: update }; // to dtm2sim
 checkTrue(payload.femModelUpdate.meshes.length === 4);
 ```
 
-The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that are open get a button to show the new model. A slide is saved at most once a minute, and nothing is done if it already has that model:
+The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that show the slide load the new model by themselves. A slide is saved up to 10 times in a row and then once a minute, and nothing is done if it already has that model:
 
 ```js
 const { fem, log } = Go().All();

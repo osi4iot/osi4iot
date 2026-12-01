@@ -30,7 +30,7 @@ import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, resolveShown } from "../Objects/femDisplay";
-import { applyFemModelUpdate } from "../Objects/femUpdate";
+import { applyFemModelUpdate, fitsModel } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
@@ -45,7 +45,7 @@ import { loadSlideModel, useSlideModel } from "./slideModel";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
-import { type NewSlideModel, hasNewModel, modelPanelOf, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
+import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
 import { Header } from "../Utils/Headers";
 import AssistantPanel, { ASSISTANT_PANEL_CHAT_WIDTH, MODEL_SETTINGS_INSET, VIEWER_GAP, clampChatWidth } from "../AssistantPanel/AssistantPanel";
 import { usePersistentState } from "../../../../state/uiStore";
@@ -604,6 +604,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femBase = femResults.femResultData;
     const femScopeRef = useRef(femScope);
     femScopeRef.current = femScope;
+    const femBaseRef = useRef(femBase);
+    femBaseRef.current = femBase;
     const onFemModelUpdate = useCallback((update: any) => {
         const scope = femScopeRef.current;
         if (!scope) return;
@@ -1209,13 +1211,32 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the models that the pipeline saved in the slides while the viewer is open: their versions, by scope
     const [newModels, setNewModels] = useState<Record<string, string>>({});
     const [newModelLoading, setNewModelLoading] = useState(false);
-    const onNewSlideModel = useCallback(({ slide, version }: NewSlideModel) => setNewModels((prev) => ({ ...prev, [slide]: version })), []);
-    useEffect(() => setNewModels({}), [dtUid]);
+    const newModelLoadingRef = useRef(false);
+    const [failedModels, setFailedModels] = useState<Record<string, string>>({});
+    const onNewSlideModel = useCallback(
+        ({ slide, version }: NewSlideModel, update: any) => {
+            // the same structure with other data: the model shown changes, and it is not loaded
+            if (update && slide === femScopeRef.current && !newModelLoadingRef.current && fitsModel(femBaseRef.current, update)) {
+                onFemModelUpdate(update);
+                setNewModels((prev) => Object.fromEntries(Object.entries(prev).filter(([s]) => s !== slide)));
+            } else setNewModels((prev) => ({ ...prev, [slide]: version }));
+        },
+        [onFemModelUpdate],
+    );
+    useEffect(() => {
+        setNewModels({});
+        setFailedModels({});
+    }, [dtUid]);
     const showNewModel = async (scope: string) => {
         const version = newModels[scope];
+        newModelLoadingRef.current = true;
         setNewModelLoading(true);
+        // what came for the model left is not for this one
+        femUpdates.current.delete(scope);
         const shown = (await onShowNewModel?.(scope)) ?? false;
+        newModelLoadingRef.current = false;
         setNewModelLoading(false);
+        if (!shown) setFailedModels((prev) => ({ ...prev, [scope]: version }));
         // (not a newer one that came meanwhile)
         if (shown) setNewModels((prev) => (prev[scope] === version ? Object.fromEntries(Object.entries(prev).filter(([s]) => s !== scope)) : prev));
     };
@@ -2413,6 +2434,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
 
     // The 3D model, rendered once and moved into the model panel of the slide shown (ModelSlot): changing the
     // slide does not reload the scene, and several slides can show the model.
+    const newModelVersion = modelScopeInUse ? newModels[modelScopeInUse] : undefined;
+    const newModelOf = modelScopeInUse ? digitalTwinGltfData.slideModels?.[modelScopeInUse] : undefined;
+    const newModelState = { editing: editingLayout, loading: newModelLoading, failed: modelScopeInUse ? failedModels[modelScopeInUse] : undefined };
+    const loadNewModel = loadsByItself(newModelVersion, newModelOf, newModelState);
+    useEffect(() => {
+        if (loadNewModel && modelScopeInUse) void showNewModel(modelScopeInUse);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadNewModel, modelScopeInUse, newModelVersion]);
     const newModelNotice =
         modelScopeInUse && hasNewModel(newModels[modelScopeInUse], digitalTwinGltfData.slideModels?.[modelScopeInUse]) ? (
             <NewModelNotice loading={newModelLoading} onShow={() => void showNewModel(modelScopeInUse)} />
