@@ -1,0 +1,508 @@
+package fem
+
+import (
+	"math"
+	"strings"
+)
+
+func (m *Model) setFixed(node, dof int, v float64) {
+	if m.fixed[node] == nil {
+		m.fixed[node] = map[int]float64{}
+	}
+	m.fixed[node][dof] = v
+}
+
+func dofIndex(name string) int {
+	for i, n := range dofNames {
+		if n == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// onlyTransient rejects the keys of the analyses that vary in time.
+func onlyTransient(c *object) {
+	for _, k := range []string{"function", "phase"} {
+		if c.has(k) {
+			c.used[k] = true
+			c.fail(k, "does not apply to a static analysis")
+		}
+	}
+}
+
+func (m *Model) readSupports(o *object, s *selector) {
+	if !m.structural() {
+		key, value := "temperatures", "T"
+		if m.Problem == "electrical" {
+			key, value = "voltages", "V"
+		}
+		o.objects(key, func(c *object) {
+			onlyTransient(c)
+			v, ok := c.num(value)
+			if !ok && !c.has(value) {
+				c.fail(value, "is required")
+			}
+			for _, n := range s.nodes(c, "nodes") {
+				m.setFixed(n, 0, v)
+			}
+		})
+		return
+	}
+	has := m.nodeDOFs()
+	o.objects("supports", func(c *object) {
+		onlyTransient(c)
+		sel := s.nodes(c, "nodes")
+		var strict bool
+		fix := map[int]float64{}
+		switch f := c.get("fix").(type) {
+		case string:
+			keep := -1
+			switch f {
+			case "fixed":
+				for d := 0; d < 6; d++ {
+					fix[d] = 0
+				}
+			case "pinned", "rollerX", "rollerY", "rollerZ":
+				if f != "pinned" {
+					keep = strings.Index("XYZ", f[6:])
+				}
+				for d := 0; d < 3; d++ {
+					if d != keep {
+						fix[d] = 0
+					}
+				}
+			default:
+				c.fail("fix", "%q is not fixed, pinned, rollerX, rollerY or rollerZ", f)
+			}
+			if f == "rollerZ" && m.Dim == 2 {
+				c.fail("fix", "rollerZ has no meaning in 2D")
+			}
+		case []any:
+			strict = true
+			for _, x := range f {
+				name, _ := x.(string)
+				d := dofIndex(name)
+				if d < 0 {
+					c.fail("fix", "%v is not one of %s", x, strings.Join(dofNames, ", "))
+					continue
+				}
+				fix[d] = 0
+			}
+		case map[string]any:
+			strict = true
+			p := newObject(c.at("fix"), f, c.e)
+			for d, name := range dofNames {
+				if v, ok := p.num(name); ok {
+					fix[d] = v
+				}
+			}
+			p.done()
+		default:
+			c.fail("fix", "must be a name, a list of degrees of freedom or {name: value}")
+		}
+		for _, n := range sel {
+			for d, v := range fix {
+				if has[n][d] {
+					m.setFixed(n, d, v)
+				} else if strict {
+					c.fail("fix", "node %d has no %s", n, dofNames[d])
+				}
+			}
+		}
+	})
+}
+
+func (m *Model) readMasses(o *object, s *selector) {
+	if !m.structural() {
+		return
+	}
+	o.objects("masses", func(c *object) {
+		if c.has("nodes") {
+			mass, _ := c.num("m")
+			j := c.vector("J", 3)
+			if mass < 0 {
+				c.fail("m", "must not be negative")
+			}
+			for _, n := range s.nodes(c, "nodes") {
+				m.nodeMass[n].m += mass
+				for k := range j {
+					m.nodeMass[n].J[k] += j[k]
+				}
+			}
+			return
+		}
+		sel := s.elements(c, "elements")
+		if line, ok := c.num("mPerLength"); ok {
+			for _, k := range sel {
+				if m.elems[k].bar == nil {
+					c.fail("elements", "element %d is not a bar", k)
+					continue
+				}
+				m.massLine[k] += line
+			}
+			return
+		}
+		mass, ok := c.num("m")
+		if !ok {
+			c.fail("m", "give m (with at) or mPerLength")
+		}
+		for i, k := range sel {
+			for _, at := range m.positions(c, k, i == 0) {
+				m.massPoint[k] = append(m.massPoint[k], pointMass{at, mass})
+			}
+		}
+	})
+}
+
+// positions reads at or atDistance as fractions of the bar k.
+func (m *Model) positions(c *object, k int, report bool) []float64 {
+	key := "at"
+	if c.has("atDistance") {
+		key = "atDistance"
+		if c.has("at") {
+			c.fail("at", "give either at or atDistance")
+		}
+	}
+	c.used["at"], c.used["atDistance"] = true, true
+	el := m.elems[k]
+	if el.typ.kind != kindFrame {
+		c.fail("elements", "element %d is %s: only FRAME2D and FRAME3D take loads in the span", k, el.typ.name)
+		return nil
+	}
+	var list []float64
+	if v, ok := toNumber(c.m[key]); ok {
+		list = []float64{v}
+	} else if list, ok = toVector(c.m[key]); !ok {
+		if report {
+			c.fail(key, "must be a number or an array of numbers")
+		}
+		return nil
+	}
+	out := []float64{}
+	for _, x := range list {
+		if key == "atDistance" {
+			x /= el.bar.L
+		}
+		if x <= 1e-9 || x >= 1-1e-9 {
+			c.fail(key, "is not inside element %d (load its nodes instead)", k)
+			continue
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+var forceKeys = []string{"fx", "fy", "fz", "mx", "my", "mz"}
+var lineKeys = []string{"qx", "qy", "qz", "mx", "my", "mz"}
+
+// components2D are the force components with a meaning in each dimension.
+func (m *Model) component(k int) bool { return m.Dim == 3 || k == 0 || k == 1 || k == 5 }
+
+func (m *Model) readLoads(o *object, s *selector) {
+	has := m.nodeDOFs()
+	o.objects("loads", func(c *object) {
+		onlyTransient(c)
+		if m.structural() {
+			m.readStructuralLoad(c, s, has)
+		} else {
+			m.readFieldLoad(c, s)
+		}
+	})
+}
+
+func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
+	switch {
+	case c.has("gravity"):
+		m.readGravity(c, s)
+	case c.has("boundary"):
+		var q vec3
+		q[0], q[1] = c.numOr("qx", 0), c.numOr("qy", 0)
+		p := c.numOr("p", 0)
+		for _, x := range s.boundary(c, "boundary") {
+			m.edges = append(m.edges, edgeLoad{edge: x, q: q, p: p})
+		}
+	case c.has("nodes") && c.has("dT"):
+		dT, _ := c.num("dT")
+		for _, n := range s.nodes(c, "nodes") {
+			m.dT[n] += dT
+		}
+		for k, el := range m.elems {
+			if el.typ.kind != kindSolid {
+				c.fail("nodes", "only the 2D continuum takes dT at nodes: give elements instead")
+				break
+			} else if math.IsNaN(el.mat.Alpha) {
+				c.fail("dT", "the material of element %d needs alpha", k)
+				break
+			}
+		}
+	case c.has("nodes"):
+		var f [6]float64
+		any := false
+		for k, name := range forceKeys {
+			if v, ok := c.num(name); ok {
+				f[k], any = v, true
+			}
+		}
+		if !any {
+			c.e.add(c.path, "has no force (%s)", strings.Join(forceKeys, ", "))
+		}
+		for _, n := range s.nodes(c, "nodes") {
+			for k, v := range f {
+				if v != 0 && !has[n][k] {
+					c.fail(forceKeys[k], "node %d has no %s", n, dofNames[k])
+					continue
+				}
+				m.nodal[n][k] += v
+			}
+		}
+	case c.has("elements"):
+		m.readElementLoad(c, s.elements(c, "elements"))
+	default:
+		c.e.add(c.path, "needs nodes, elements, boundary or gravity")
+	}
+}
+
+func (m *Model) readElementLoad(c *object, sel []int) {
+	switch {
+	case c.has("at") || c.has("atDistance"):
+		var f [6]float64
+		for k, name := range forceKeys {
+			f[k] = c.numOr(name, 0)
+			if f[k] != 0 && !m.component(k) {
+				c.fail(name, "has no meaning in 2D")
+			}
+		}
+		local := c.oneOf("axes", "global", "global", "local") == "local"
+		for i, k := range sel {
+			for _, at := range m.positions(c, k, i == 0) {
+				el := m.elems[k]
+				el.loads.point = append(el.loads.point, pointLoad{at, m.localLoad(el, f, local)})
+			}
+		}
+	case c.has("dT") || c.has("dTy") || c.has("dTz"):
+		dT := [3]float64{c.numOr("dT", 0), c.numOr("dTy", 0), c.numOr("dTz", 0)}
+		for _, k := range sel {
+			el := m.elems[k]
+			switch {
+			case el.typ.kind == kindSolid:
+				c.fail("elements", "element %d is a 2D continuum: give dT at nodes", k)
+			case math.IsNaN(el.mat.Alpha):
+				c.fail("elements", "the material of element %d needs alpha", k)
+			case el.typ.kind != kindFrame && (dT[1] != 0 || dT[2] != 0):
+				c.fail("elements", "element %d is %s, which has no gradient across its depth", k, el.typ.name)
+			case dT[1] != 0 && math.IsNaN(el.sec.Hy):
+				c.fail("dTy", "the section of element %d needs hy", k)
+			case dT[2] != 0 && (m.Dim == 2 || math.IsNaN(el.sec.Hz)):
+				c.fail("dTz", "element %d needs to be 3D and have hz in its section", k)
+			default:
+				for i := range dT {
+					el.loads.dT[i] += dT[i]
+				}
+			}
+		}
+	case c.has("bx") || c.has("by") || c.has("bz"):
+		b := vec3{c.numOr("bx", 0), c.numOr("by", 0), c.numOr("bz", 0)}
+		if m.Dim == 2 && b[2] != 0 {
+			c.fail("bz", "has no meaning in 2D")
+		}
+		for _, k := range sel {
+			m.elems[k].loads.body = m.elems[k].loads.body.add(b)
+		}
+	default:
+		m.readLineLoad(c, sel)
+	}
+}
+
+func (m *Model) readLineLoad(c *object, sel []int) {
+	var q0, q1 [6]float64
+	any := false
+	for k, name := range lineKeys {
+		if !c.has(name) {
+			c.used[name] = true
+			continue
+		}
+		any = true
+		if v, ok := toNumber(c.m[name]); ok {
+			q0[k], q1[k] = v, v
+			c.used[name] = true
+		} else if v := c.vector(name, 2); v != nil {
+			q0[k], q1[k] = v[0], v[1]
+		}
+		if !m.component(k) {
+			c.fail(name, "has no meaning in 2D")
+		}
+	}
+	if !any {
+		c.e.add(c.path, "has no load")
+	}
+	local := c.oneOf("axes", "global", "global", "local") == "local"
+	span, dist := c.vector("span", 2), c.vector("spanDistance", 2)
+	for _, k := range sel {
+		el := m.elems[k]
+		a, b := 0.0, 1.0
+		if el.typ.kind == kindSolid || el.typ.kind == kindTruss {
+			c.fail("elements", "element %d is %s, which takes no distributed load", k, el.typ.name)
+			continue
+		}
+		if span != nil {
+			a, b = span[0], span[1]
+		} else if dist != nil {
+			a, b = dist[0]/el.bar.L, dist[1]/el.bar.L
+		}
+		if a < 0 || b > 1+1e-9 || a >= b {
+			c.fail("span", "must be inside element %d, with its start before its end", k)
+			continue
+		}
+		if el.typ.kind == kindBar {
+			if a > 0 || b < 1-1e-9 {
+				c.fail("span", "element %d is %s, which only takes loads along all its length", k, el.typ.name)
+				continue
+			}
+			for i := 1; i < 6; i++ {
+				if q0[i] != 0 || q1[i] != 0 {
+					c.fail(lineKeys[i], "element %d is %s, which only takes qx (along the bar)", k, el.typ.name)
+				}
+			}
+			// qx follows the axis of the model, like ux, whatever the order of the nodes.
+			sign := el.bar.axes[0].dot(m.barAxis)
+			el.loads.dist = append(el.loads.dist, barLoad{0, 1, [6]float64{q0[0] * sign}, [6]float64{q1[0] * sign}})
+			continue
+		}
+		el.loads.dist = append(el.loads.dist, barLoad{a, math.Min(b, 1), m.localLoad(el, q0, local), m.localLoad(el, q1, local)})
+	}
+}
+
+func (m *Model) localLoad(el *element, f [6]float64, local bool) [6]float64 {
+	if local {
+		return f
+	}
+	a := el.bar.toLocal(vec3{f[0], f[1], f[2]})
+	b := el.bar.toLocal(vec3{f[3], f[4], f[5]})
+	return [6]float64{a[0], a[1], a[2], b[0], b[1], b[2]}
+}
+
+func (m *Model) readGravity(c *object, s *selector) {
+	v := c.vector("gravity", m.Dim)
+	if v == nil {
+		return
+	}
+	var g vec3
+	copy(g[:], v)
+	if len(m.elems) > 0 && m.elems[0].typ.kind == kindBar {
+		// Only the component along the bars does something.
+		g = m.barAxis.scale(g.dot(m.barAxis))
+	}
+	sel := sequence(0, len(m.elems)-1, 1)
+	all := true
+	if c.has("elements") {
+		sel = s.elements(c, "elements")
+		all = c.m["elements"] == any("all")
+	}
+	for _, k := range sel {
+		el := m.elems[k]
+		if math.IsNaN(el.mat.Rho) {
+			c.fail("gravity", "the material of element %d needs rho", k)
+			return
+		}
+		el.loads.body = el.loads.body.add(g.scale(el.mat.Rho))
+		if line := m.massLine[k]; line != 0 {
+			// As a body force of the same resultant.
+			el.loads.body = el.loads.body.add(g.scale(line / el.sec.A))
+		}
+		for _, p := range m.massPoint[k] {
+			w := g.scale(p.m)
+			el.loads.point = append(el.loads.point, pointLoad{p.at, m.localLoad(el, [6]float64{w[0], w[1], w[2]}, false)})
+		}
+	}
+	if !all {
+		return
+	}
+	for n, x := range m.nodeMass {
+		if len(m.elems) > 0 && m.elems[0].typ.kind == kindBar {
+			m.nodal[n][0] += x.m * g.dot(m.barAxis)
+			continue
+		}
+		for k := range g {
+			m.nodal[n][k] += x.m * g[k]
+		}
+	}
+}
+
+// readFieldLoad reads the loads of the thermal and electrical problems.
+func (m *Model) readFieldLoad(c *object, s *selector) {
+	if m.Problem == "electrical" {
+		i, ok := c.num("I")
+		if !ok {
+			c.fail("I", "is required")
+		}
+		for _, n := range s.nodes(c, "nodes") {
+			m.nodalQ[n] += i
+		}
+		return
+	}
+	var conv *convection
+	if c.has("h") || c.has("Tinf") {
+		if !c.has("Tinf") {
+			c.fail("Tinf", "is required with h")
+		}
+		h := positive(c, "h")
+		t, _ := c.num("Tinf")
+		conv = &convection{h, t}
+	}
+	switch {
+	case c.has("boundary"):
+		q, ok := c.num("q")
+		if !ok && conv == nil {
+			c.e.add(c.path, "needs q (flux) or h and Tinf (convection)")
+		}
+		for _, x := range s.boundary(c, "boundary") {
+			m.edges = append(m.edges, edgeLoad{edge: x, flux: q, conv: conv})
+		}
+	case c.has("elements"):
+		qv, ok := c.num("qv")
+		if !ok && conv == nil {
+			c.e.add(c.path, "needs qv (generation) or h and Tinf (convection)")
+		}
+		for _, k := range s.elements(c, "elements") {
+			el := m.elems[k]
+			el.loads.qv += qv
+			if conv == nil {
+				continue
+			}
+			if el.typ.kind == kindSolid {
+				c.fail("elements", "element %d is a 2D continuum: its convection goes on a boundary", k)
+			} else if math.IsNaN(el.sec.P) {
+				c.fail("elements", "the section of element %d needs P (perimeter)", k)
+			} else {
+				el.loads.conv = append(el.loads.conv, *conv)
+			}
+		}
+	case c.has("nodes"):
+		q, ok := c.num("Q")
+		if !ok && conv == nil {
+			c.e.add(c.path, "needs Q (heat) or h and Tinf (convection)")
+		}
+		for _, n := range s.nodes(c, "nodes") {
+			m.nodalQ[n] += q
+			if conv == nil {
+				continue
+			}
+			var at []*element
+			for _, el := range m.elems {
+				for _, x := range el.nodes {
+					if x == n {
+						at = append(at, el)
+					}
+				}
+			}
+			if len(at) != 1 || at[0].bar == nil || n != at[0].nodes[0] && n != at[0].nodes[1] {
+				c.fail("nodes", "node %d is not the free end of one bar", n)
+				continue
+			}
+			m.nodeConv = append(m.nodeConv, nodeConvection{n, at[0].sec.A, *conv})
+		}
+	default:
+		c.e.add(c.path, "needs nodes, elements or boundary")
+	}
+}

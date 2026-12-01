@@ -44,6 +44,7 @@ COPY common/ ./common/
 COPY config/ ./config/
 COPY dsp/ ./dsp/
 COPY duckdb/ ./duckdb/
+COPY fem/ ./fem/
 COPY flows_manager/ ./flows_manager/
 COPY function_library/ ./function_library/
 COPY geometry/ ./geometry/

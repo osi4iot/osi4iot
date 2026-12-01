@@ -1,0 +1,749 @@
+package fem
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"reflect"
+	"sort"
+	"strconv"
+	"time"
+)
+
+// Options bound a call.
+type Options struct {
+	MaxMemoryMB int // 512 by default
+}
+
+// SolveError is a model that is valid but has no solution, or needs too much.
+type SolveError struct{ Message string }
+
+func (e *SolveError) Error() string { return e.Message }
+
+// system is a model assembled on its equations.
+type system struct {
+	m       *Model
+	per     int // degrees of freedom per node in the numbering of the pieces
+	nodes   int // the model's and the internal ones
+	pieces  []*piece
+	frames  map[int]*frameBar
+	byElem  map[int]*piece
+	nodal   []float64
+	u       []float64
+	eq      []int // equation of each degree of freedom; -1 prescribed, -2 it does not exist
+	dofOf   []int // degree of freedom of each equation
+	k       *skyline[float64]
+	profile int
+}
+
+// Solve analyses a validated model.
+func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
+	begin := time.Now()
+	if v := m.resultValues(); v > maxValues {
+		return nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
+	}
+	s := newSystem(m)
+	if err := s.number(opt); err != nil {
+		return nil, err
+	}
+	if err := s.static(ctx); err != nil {
+		return nil, err
+	}
+	r := s.result()
+	if !finite(reflect.ValueOf(r)) {
+		return nil, &SolveError{"the results overflow: check the magnitudes of the model"}
+	}
+	r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
+	return r, nil
+}
+
+// maxValues bounds the numbers of a result.
+const maxValues = 5_000_000
+
+// finite tells whether every number of a result can be written as JSON.
+func finite(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Float64:
+		return !math.IsNaN(v.Float()) && !math.IsInf(v.Float(), 0)
+	case reflect.Pointer:
+		return v.IsNil() || finite(v.Elem())
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if !finite(v.Field(i)) {
+				return false
+			}
+		}
+	case reflect.Slice:
+		if x, ok := v.Interface().([]float64); ok {
+			for _, f := range x {
+				if math.IsNaN(f) || math.IsInf(f, 0) {
+					return false
+				}
+			}
+			return true
+		}
+		for i := 0; i < v.Len(); i++ {
+			if !finite(v.Index(i)) {
+				return false
+			}
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			if !finite(it.Value()) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// resultValues estimates them before anything is allocated.
+func (m *Model) resultValues() int {
+	v := 16 * len(m.Nodes)
+	for k, el := range m.elems {
+		switch el.typ.kind {
+		case kindSolid:
+			v += 8 * len(el.typ.stiffnessPoints())
+		case kindFrame:
+			if m.structural() {
+				v += 11 * (m.Stations + el.divisions + 2*len(el.loads.point) + 2*len(el.loads.dist) + len(m.massPoint[k]))
+			}
+		}
+	}
+	return v
+}
+
+// SolveJSON reads, validates and analyses a model.
+func SolveJSON(ctx context.Context, data []byte, opt Options) (*Result, error) {
+	m, err := ParseJSON(data)
+	if err != nil {
+		return nil, err
+	}
+	return Solve(ctx, m, opt)
+}
+
+func newSystem(m *Model) *system {
+	s := &system{m: m, per: 1, nodes: len(m.Nodes), frames: map[int]*frameBar{}, byElem: map[int]*piece{}}
+	if m.structural() {
+		s.per = 6
+	}
+	hidden := func() int { s.nodes++; return s.nodes - 1 }
+	for k, el := range m.elems {
+		var p *piece
+		switch {
+		case el.typ.kind == kindSolid:
+			p = m.solidPiece(el)
+		case !m.structural():
+			p = m.fieldLine(el)
+		case el.typ.kind == kindBar:
+			p = m.barPiece(el)
+		case el.typ.kind == kindTruss:
+			p = m.trussPiece(el)
+		case el.typ.kind == kindFrame:
+			f := m.frame(k, hidden)
+			s.frames[k] = f
+			for _, sub := range f.subs {
+				s.pieces = append(s.pieces, sub.piece)
+			}
+			continue
+		}
+		s.byElem[k] = p
+		s.pieces = append(s.pieces, p)
+	}
+	for _, x := range m.edges {
+		s.pieces = append(s.pieces, m.edgePiece(x))
+	}
+	for _, c := range m.nodeConv {
+		p := newPiece(1)
+		p.dofs[0], p.k[0], p.f[0] = c.node, c.h*c.area, c.h*c.area*c.tInf
+		s.pieces = append(s.pieces, p)
+	}
+	s.nodal = make([]float64, s.per*s.nodes)
+	for i := range m.Nodes {
+		if s.per == 1 {
+			s.nodal[i] = m.nodalQ[i]
+			continue
+		}
+		copy(s.nodal[6*i:6*i+6], m.nodal[i][:])
+	}
+	return s
+}
+
+// number numbers the equations, with RCM if it gives a smaller profile, and
+// checks that the matrix fits.
+func (s *system) number(opt Options) error {
+	m := s.m
+	total := s.per * s.nodes
+	s.eq, s.u = make([]int, total), make([]float64, total)
+	for i := range s.eq {
+		s.eq[i] = -2
+	}
+	exists := func(node, d int) { s.eq[s.per*node+d] = 0 }
+	if s.per == 1 {
+		for i := range s.eq {
+			s.eq[i] = 0
+		}
+	} else {
+		for i, has := range m.nodeDOFs() {
+			for d, ok := range has {
+				if ok {
+					exists(i, d)
+				}
+			}
+		}
+		for _, f := range s.frames {
+			for _, sub := range f.subs[:len(f.subs)-1] {
+				for _, d := range f.el.typ.dofs() {
+					exists(sub.piece.dofs[6]/6, d)
+				}
+			}
+		}
+	}
+	for node, fix := range m.fixed {
+		for d, v := range fix {
+			s.eq[s.per*node+d] = -1
+			s.u[s.per*node+d] = v
+		}
+	}
+	near := make([]map[int]bool, s.nodes)
+	for i := range near {
+		near[i] = map[int]bool{}
+	}
+	for _, p := range s.pieces {
+		for _, a := range p.dofs {
+			for _, b := range p.dofs {
+				if a/s.per != b/s.per {
+					near[a/s.per][b/s.per] = true
+				}
+			}
+		}
+	}
+	adj := make([][]int, s.nodes)
+	for i, set := range near {
+		for j := range set {
+			adj[i] = append(adj[i], j)
+		}
+		sort.Ints(adj[i])
+	}
+	first := s.assign(sequence(0, s.nodes-1, 1))
+	order := rcm(adj)
+	if other := s.assign(order); profile(other) <= profile(first) {
+		first = other
+	} else {
+		first = s.assign(sequence(0, s.nodes-1, 1))
+	}
+	s.profile = profile(first)
+	limit := opt.MaxMemoryMB
+	if limit <= 0 {
+		limit = 512
+	}
+	// The matrix, and its copy for the refinement.
+	if mb := float64(s.profile) * 16 / (1 << 20); mb > float64(limit) {
+		return &SolveError{fmt.Sprintf("the model needs about %.0f MB (%d equations, profile %d) and the limit is %d MB", mb, len(first), s.profile, limit)}
+	}
+	s.k = newSkyline[float64](first)
+	return nil
+}
+
+// assign gives the equations in the order of the nodes, and returns the first
+// row of each column.
+func (s *system) assign(order []int) []int {
+	s.dofOf = s.dofOf[:0]
+	for _, node := range order {
+		for d := 0; d < s.per; d++ {
+			if k := s.per*node + d; s.eq[k] >= 0 {
+				s.eq[k] = len(s.dofOf)
+				s.dofOf = append(s.dofOf, k)
+			}
+		}
+	}
+	first := sequence(0, len(s.dofOf)-1, 1)
+	for _, p := range s.pieces {
+		lo := math.MaxInt
+		for _, d := range p.dofs {
+			if e := s.eq[d]; e >= 0 && e < lo {
+				lo = e
+			}
+		}
+		for _, d := range p.dofs {
+			if e := s.eq[d]; e >= 0 && lo < first[e] {
+				first[e] = lo
+			}
+		}
+	}
+	return first
+}
+
+func profile(first []int) int {
+	p := 0
+	for j, f := range first {
+		p += j - f + 1
+	}
+	return p
+}
+
+func (s *system) static(ctx context.Context) error {
+	rhs := make([]float64, s.k.n)
+	for e, d := range s.dofOf {
+		rhs[e] = s.nodal[d]
+	}
+	for _, p := range s.pieces {
+		for i, di := range p.dofs {
+			ei := s.eq[di]
+			if ei < 0 {
+				continue
+			}
+			rhs[ei] += p.f[i]
+			for j, dj := range p.dofs {
+				k := p.k[i*p.n+j]
+				switch ej := s.eq[dj]; {
+				case ej == -1:
+					rhs[ei] -= k * s.u[dj]
+				case ej >= ei:
+					s.k.add(ei, ej, k)
+				}
+			}
+		}
+	}
+	a := s.k.clone()
+	_, err := s.k.factorise(ctx)
+	var pivot *pivotError
+	if errors.As(err, &pivot) {
+		return &SolveError{s.free(s.dofOf[pivot.eq])}
+	} else if err != nil {
+		return &SolveError{"the analysis was interrupted: " + err.Error()}
+	}
+	x := append([]float64(nil), rhs...)
+	s.k.solve(x)
+	// One step of refinement, which also measures the error of the solution.
+	res := residual(a, x, rhs)
+	s.k.solve(res)
+	var size, change float64
+	for i := range x {
+		size, change = math.Max(size, math.Abs(x[i])), math.Max(change, math.Abs(res[i]))
+		x[i] += res[i]
+	}
+	if change > 1e-3*size {
+		return &SolveError{"the system is too ill-conditioned to be solved: stiffnesses too different, or almost a mechanism"}
+	}
+	for e, d := range s.dofOf {
+		if math.IsNaN(x[e]) || math.IsInf(x[e], 0) {
+			return &SolveError{"the solution overflows: check the magnitudes of the model"}
+		}
+		s.u[d] = x[e]
+	}
+	return nil
+}
+
+func residual(a *skyline[float64], x, b []float64) []float64 {
+	r := a.mul(x)
+	for i := range r {
+		r[i] = b[i] - r[i]
+	}
+	return r
+}
+
+func (s *system) free(d int) string {
+	node := d / s.per
+	name := "temperature"
+	if s.per == 6 {
+		name = dofNames[d%6]
+	} else if s.m.Problem == "electrical" {
+		name = "voltage"
+	}
+	where := fmt.Sprintf("of node %d", node)
+	if node >= len(s.m.Nodes) {
+		where = "of an internal point of a bar"
+	}
+	if s.per == 6 {
+		return fmt.Sprintf("the structure can move freely: the motion involves %s %s (missing supports, or a mechanism)", name, where)
+	}
+	return fmt.Sprintf("the solution is not unique: the %s %s is not determined (no prescribed value reaches it)", name, where)
+}
+
+// Result of an analysis. Arrays are indexed by node or element of the model.
+type Result struct {
+	Problem   string                        `json:"problem"`
+	Analysis  string                        `json:"analysis"`
+	ElemType  string                        `json:"elemType"`
+	DOFs      int                           `json:"dofs"`
+	FreeDOFs  int                           `json:"freeDofs"`
+	Solver    string                        `json:"solver"`
+	Profile   int                           `json:"profile"`
+	TimeMs    float64                       `json:"timeMs"`
+	Nodes     map[string][]float64          `json:"nodes"`
+	Reactions map[string]map[string]float64 `json:"reactions"`
+	Elements  *ElementResults               `json:"elements,omitempty"`
+	Gauss     map[string][][]float64        `json:"gauss,omitempty"`
+	Summary   *Summary                      `json:"summary"`
+	Warnings  []string                      `json:"warnings"`
+}
+
+// ElementResults of bars, trusses and frames. The lists of elements without
+// that result are null.
+type ElementResults struct {
+	X        [][]float64          `json:"x,omitempty"`
+	N        [][]float64          `json:"N,omitempty"`
+	Vy       [][]float64          `json:"Vy,omitempty"`
+	Vz       [][]float64          `json:"Vz,omitempty"`
+	T        [][]float64          `json:"T,omitempty"`
+	My       [][]float64          `json:"My,omitempty"`
+	Mz       [][]float64          `json:"Mz,omitempty"`
+	Ux       [][]float64          `json:"ux,omitempty"`
+	Uy       [][]float64          `json:"uy,omitempty"`
+	Uz       [][]float64          `json:"uz,omitempty"`
+	Rx       [][]float64          `json:"rx,omitempty"`
+	Extremes []map[string]Extreme `json:"extremes,omitempty"`
+	Stress   []*float64           `json:"stress,omitempty"`
+	Strain   []*float64           `json:"strain,omitempty"`
+	Q        []*float64           `json:"q,omitempty"`
+	I        []*float64           `json:"I,omitempty"`
+}
+
+// Peak is the largest absolute value of a field and where it is.
+type Peak struct {
+	Value   float64  `json:"value"`
+	Node    *int     `json:"node,omitempty"`
+	Element *int     `json:"element,omitempty"`
+	X       *float64 `json:"x,omitempty"`
+}
+
+// Summary is the short result, for an LLM.
+type Summary struct {
+	Max         map[string]Peak    `json:"max"`
+	Applied     map[string]float64 `json:"applied"`
+	Reactions   map[string]float64 `json:"reactions"`
+	Equilibrium float64            `json:"equilibriumError"`
+}
+
+func (s *system) result() *Result {
+	m := s.m
+	r := &Result{Problem: m.Problem, Analysis: m.Analysis, ElemType: m.elemType, FreeDOFs: s.k.n, Solver: "skyline",
+		Profile: s.profile, Nodes: map[string][]float64{}, Reactions: map[string]map[string]float64{},
+		Warnings: append([]string{}, m.warnings...)}
+	for _, e := range s.eq {
+		if e != -2 {
+			r.DOFs++
+		}
+	}
+	r.Summary = &Summary{Max: map[string]Peak{}, Applied: map[string]float64{}, Reactions: map[string]float64{}}
+	s.nodalResults(r)
+	s.lineResults(r)
+	s.solidResults(r)
+	return r
+}
+
+func (r *Result) peak(name string, v float64, p Peak) {
+	if old, ok := r.Summary.Max[name]; !ok || math.Abs(v) > math.Abs(old.Value) {
+		p.Value = v
+		r.Summary.Max[name] = p
+	}
+}
+
+func (s *system) nodalResults(r *Result) {
+	m := s.m
+	forces := append([]float64(nil), s.nodal...)
+	react := make([]float64, len(s.u))
+	for d := range react {
+		react[d] = -s.nodal[d]
+	}
+	// The internal forces also count for the scale of the equilibrium error: a
+	// self-equilibrated state has no external ones.
+	var worst, scale float64
+	for _, p := range s.pieces {
+		res := p.residual(s.u)
+		for i, d := range p.dofs {
+			if s.per == 1 || d%6 < 3 {
+				scale = math.Max(scale, math.Max(math.Abs(res[i]), math.Abs(p.f[i])))
+			}
+			react[d] += res[i]
+			forces[d] += p.f[i]
+		}
+	}
+	values, names := []string{"T"}, []string{"Q"}
+	switch {
+	case m.Problem == "electrical":
+		values, names = []string{"V"}, []string{"I"}
+	case s.per == 6:
+		values, names = dofNames, forceKeys
+	}
+	used := make([]bool, s.per)
+	for i, e := range s.eq {
+		used[i%s.per] = used[i%s.per] || e != -2
+	}
+	for d, name := range values {
+		if !used[d] {
+			continue
+		}
+		v := make([]float64, len(m.Nodes))
+		for i := range v {
+			v[i] = s.u[s.per*i+d]
+			node := i
+			r.peak(name, v[i], Peak{Node: &node})
+		}
+		r.Nodes[name] = v
+		at := map[string]float64{}
+		var sumR, sumF float64
+		for i := range m.Nodes {
+			if s.eq[s.per*i+d] == -1 {
+				at[strconv.Itoa(i)] = react[s.per*i+d]
+				sumR += react[s.per*i+d]
+			}
+		}
+		for i := d; i < len(forces); i += s.per {
+			sumF += forces[i]
+		}
+		if len(at) > 0 {
+			r.Reactions[names[d]] = at
+		}
+		if d < 3 {
+			r.Summary.Applied[names[d]], r.Summary.Reactions[names[d]] = sumF, sumR
+			worst = math.Max(worst, math.Abs(sumF+sumR))
+			for _, x := range at {
+				scale = math.Max(scale, math.Abs(x))
+			}
+			scale = math.Max(scale, math.Abs(sumF))
+		}
+	}
+	// With convection, part of the heat leaves without a reaction: the balance
+	// includes it.
+	if s.per == 1 {
+		lost := 0.0
+		for _, p := range s.pieces {
+			for i := range p.dofs {
+				for j, d := range p.dofs {
+					lost += p.k[i*p.n+j] * s.u[d]
+				}
+			}
+		}
+		worst = math.Abs(r.Summary.Applied[names[0]] + r.Summary.Reactions[names[0]] - lost)
+	}
+	if scale > 0 {
+		r.Summary.Equilibrium = worst / scale
+	}
+}
+
+func (s *system) lineResults(r *Result) {
+	m := s.m
+	out := &ElementResults{}
+	n := len(m.elems)
+	list := func(p *[][]float64) [][]float64 {
+		if *p == nil {
+			*p = make([][]float64, n)
+		}
+		return *p
+	}
+	value := func(p *[]*float64, k int, v float64) {
+		if *p == nil {
+			*p = make([]*float64, n)
+		}
+		(*p)[k] = &v
+	}
+	any := false
+	for k, el := range m.elems {
+		if el.typ.kind == kindSolid {
+			continue
+		}
+		any = true
+		elem := k
+		if !m.structural() {
+			grad := (s.u[el.nodes[1]] - s.u[el.nodes[0]]) / el.bar.L
+			if m.Problem == "thermal" {
+				value(&out.Q, k, -el.mat.K*grad)
+				r.peak("q", -el.mat.K*grad, Peak{Element: &elem})
+			} else {
+				value(&out.I, k, -el.mat.Sigma*el.sec.A*grad)
+				r.peak("I", -el.mat.Sigma*el.sec.A*grad, Peak{Element: &elem})
+			}
+			continue
+		}
+		if el.typ.kind == kindFrame {
+			s.frameResults(r, out, k, list)
+			continue
+		}
+		x, force := s.axial(el, s.byElem[k])
+		mean := 0.0
+		for i, f := range force {
+			at := x[i]
+			r.peak("N", f, Peak{Element: &elem, X: &at})
+			mean += f / float64(len(force))
+		}
+		list(&out.X)[k], list(&out.N)[k] = x, force
+		value(&out.Stress, k, mean/el.sec.A)
+		strain := mean / (el.mat.E * el.sec.A)
+		if el.loads.dT[0] != 0 {
+			strain += el.mat.Alpha * el.loads.dT[0]
+		}
+		value(&out.Strain, k, strain)
+	}
+	if any {
+		r.Elements = out
+	}
+}
+
+// axial gives the axial force of bars and trusses at their ends (and middle).
+func (s *system) axial(el *element, p *piece) (x, n []float64) {
+	m, L := s.m, el.bar.L
+	if el.typ.nodes == 2 {
+		// From the end forces, so that the loads along the bar are included.
+		res := p.residual(s.u)
+		a := vec3{res[0]}
+		b := vec3{res[1]}
+		if el.typ.kind == kindTruss {
+			a, b = vec3{res[0], res[1], res[2]}, vec3{res[3], res[4], res[5]}
+			return []float64{0, L}, []float64{-a.dot(el.bar.axes[0]), b.dot(el.bar.axes[0])}
+		}
+		sign := el.bar.axes[0].dot(m.barAxis)
+		return []float64{0, L}, []float64{-sign * a[0], sign * b[0]}
+	}
+	sign := el.bar.axes[0].dot(m.barAxis)
+	// Linear fit on the two points where the strain of a quadratic bar is best.
+	var f [2]float64
+	for g, xi := range line2 {
+		_, dn, _ := m.lineAt(el, xi)
+		strain := 0.0
+		for i, k := range el.nodes {
+			strain += sign * dn[i] * s.u[6*k]
+		}
+		f[g] = el.mat.E*el.sec.A*strain - m.thermalForce(el)
+	}
+	mid, slope := (f[0]+f[1])/2, (f[1]-f[0])/2*math.Sqrt(3)
+	return []float64{0, L / 2, L}, []float64{mid - slope, mid, mid + slope}
+}
+
+func (s *system) frameResults(r *Result, out *ElementResults, k int, list func(*[][]float64) [][]float64) {
+	f := s.frames[k]
+	for _, sub := range f.subs {
+		sub.recover(f.el, s.u)
+	}
+	st := f.stations(s.m.Stations)
+	xs := make([]float64, len(st))
+	for i, p := range st {
+		xs[i] = p.x
+	}
+	list(&out.X)[k] = xs
+	if out.Extremes == nil {
+		out.Extremes = make([]map[string]Extreme, len(s.m.elems))
+	}
+	ext := map[string]Extreme{}
+	to := [10]*[][]float64{&out.N, &out.Vy, &out.Vz, &out.T, &out.My, &out.Mz, &out.Ux, &out.Uy, &out.Uz, &out.Rx}
+	for c, name := range barFieldNames {
+		if f.subs[0].fields.f[c] == nil {
+			continue
+		}
+		v := make([]float64, len(st))
+		for i, p := range st {
+			sub := f.subs[p.sub]
+			v[i] = sub.fields.f[c].at(p.x - sub.x0)
+		}
+		list(to[c])[k] = v
+		e := f.extreme(c)
+		ext[name] = e
+		if c < 6 {
+			elem := k
+			r.peak(name, e.Max, Peak{Element: &elem, X: &e.XMax})
+			r.peak(name, e.Min, Peak{Element: &elem, X: &e.XMin})
+		}
+	}
+	out.Extremes[k] = ext
+}
+
+var stressNames = []string{"sxx", "syy", "sxy", "szz", "vonMises", "exx", "eyy", "gxy"}
+
+func (s *system) solidResults(r *Result) {
+	m := s.m
+	names := stressNames
+	if !m.structural() {
+		names = []string{"qx", "qy"}
+	}
+	var found bool
+	for _, el := range m.elems {
+		found = found || el.typ.kind == kindSolid
+	}
+	if !found {
+		return
+	}
+	gauss := make([][][]float64, len(names))
+	nodal := make([][]float64, len(names))
+	for c := range names {
+		gauss[c] = make([][]float64, len(m.elems))
+		nodal[c] = make([]float64, len(m.Nodes))
+	}
+	count := make([]float64, len(m.Nodes))
+	extra := map[*elemType][][]float64{}
+	for k, el := range m.elems {
+		if extra[el.typ] == nil {
+			extra[el.typ] = el.typ.extrapolation()
+		}
+		for _, g := range el.typ.stiffnessPoints() {
+			for c, v := range s.pointValues(el, g) {
+				gauss[c][k] = append(gauss[c][k], v)
+			}
+		}
+		for i, node := range el.nodes {
+			count[node]++
+			for c := range names {
+				for g, w := range extra[el.typ][i] {
+					nodal[c][node] += w * gauss[c][k][g]
+				}
+			}
+		}
+	}
+	for i, n := range count {
+		for c := range names {
+			nodal[c][i] /= n
+		}
+	}
+	// Von Mises comes from the smoothed stresses: extrapolated directly it could
+	// be negative.
+	if m.structural() {
+		for i := range m.Nodes {
+			nodal[4][i] = vonMises(nodal[0][i], nodal[1][i], nodal[3][i], nodal[2][i])
+		}
+	}
+	r.Gauss = map[string][][]float64{}
+	for c, name := range names {
+		if name == "szz" && m.planeType != "planeStrain" {
+			continue
+		}
+		r.Gauss[name], r.Nodes[name] = gauss[c], nodal[c]
+		for i, v := range nodal[c] {
+			node := i
+			r.peak(name, v, Peak{Node: &node})
+		}
+	}
+}
+
+func vonMises(x, y, z, t float64) float64 {
+	return math.Sqrt(math.Max(0, (sq(x-y)+sq(y-z)+sq(z-x))/2+3*t*t))
+}
+
+func (s *system) pointValues(el *element, g gaussPoint) []float64 {
+	m := s.m
+	n, dx, dy, _ := m.at(el, g.xi, g.eta)
+	if !m.structural() {
+		var gx, gy float64
+		for i, k := range el.nodes {
+			gx += dx[i] * s.u[k]
+			gy += dy[i] * s.u[k]
+		}
+		return []float64{-el.mat.K * gx, -el.mat.K * gy}
+	}
+	var ex, ey, gxy float64
+	for i, k := range el.nodes {
+		ux, uy := s.u[6*k], s.u[6*k+1]
+		ex += dx[i] * ux
+		ey += dy[i] * uy
+		gxy += dy[i]*ux + dx[i]*uy
+	}
+	d, th := m.elasticity(el)
+	a := m.initialStrain(el, n)
+	mx, my := ex-th*a, ey-th*a
+	sx, sy, txy := d[0][0]*mx+d[0][1]*my, d[0][1]*mx+d[1][1]*my, d[2][2]*gxy
+	sz := 0.0
+	if m.planeType == "planeStrain" {
+		sz = el.mat.Nu*(sx+sy) - el.mat.E*a
+	}
+	return []float64{sx, sy, txy, sz, vonMises(sx, sy, sz, txy), ex, ey, gxy}
+}
