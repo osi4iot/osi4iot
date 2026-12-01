@@ -1865,7 +1865,7 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma}} */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma}}, or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, shape}} */
     sections?: any;
@@ -1963,6 +1963,8 @@ interface FemExpected {
     load?: number[];
     /** Where the concentrated loads are, from the lower left corner of the structure: [[2.5, 3]] */
     points?: number[][];
+    /** The stretches of bars with distributed loads, from the same corner: [[[0, 3], [5, 3]]] */
+    lines?: number[][][];
 }
 
 interface FemTrussOptions {

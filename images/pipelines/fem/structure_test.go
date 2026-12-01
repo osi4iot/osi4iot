@@ -33,6 +33,7 @@ func TestStructure(t *testing.T) {
 	if len(want.PointLoads) != 4 || want.PointLoads[1].On != "node" || !reflect.DeepEqual(want.PointLoads[1].At, []float64{4, 0, 3}) || !reflect.DeepEqual(want.PointLoads[1].F, map[string]float64{"fx": 2}) {
 		t.Errorf("%+v", want.PointLoads)
 	}
+	want.LineLoads = [][2][]float64{{{0, 0, 3}, {4, 0, 3}}, {{0, 5, 3}, {4, 5, 3}}}
 	if !reflect.DeepEqual(r.Summary.Structure, want) {
 		t.Errorf("%+v", r.Summary.Structure)
 	}

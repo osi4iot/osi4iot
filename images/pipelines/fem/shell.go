@@ -494,6 +494,8 @@ type ShellResults struct {
 	// Thermal problem: heat flux in the local axes.
 	Fx []*float64 `json:"qx,omitempty"`
 	Fy []*float64 `json:"qy,omitempty"`
+	// and at the corners, averaged in the same way
+	smoothF [2][][]float64
 }
 
 var shellNames = [6]string{"Nx", "Ny", "Nxy", "Mx", "My", "Mxy"}
@@ -532,6 +534,9 @@ func (s *system) shellResults(r *Result) {
 			}
 			out.Fx[k], out.Fy[k] = &fx, &fy
 			r.peak("q", math.Hypot(fx, fy), Peak{Element: &elem})
+			for i, node := range el.nodes {
+				at[node] = append(at[node], [2]int{k, i})
+			}
 			continue
 		}
 		if out.Nx == nil {
@@ -564,6 +569,7 @@ func (s *system) shellResults(r *Result) {
 	}
 	r.Shells = out
 	if !m.structural() {
+		out.smoothF = s.smoothVector(at, out.Fx, out.Fy)
 		return
 	}
 	// average is a symmetric tensor at a node, the mean of those of the shells
@@ -619,7 +625,7 @@ func (s *system) shellResults(r *Result) {
 	for c := range out.smooth {
 		out.smooth[c] = make([][]float64, n)
 	}
-	out.smoothQ[0], out.smoothQ[1] = make([][]float64, n), make([][]float64, n)
+	out.smoothQ = s.smoothVector(at, out.Qx, out.Qy)
 	for k, el := range m.elems {
 		if el.typ.kind != kindShell {
 			continue
@@ -640,18 +646,6 @@ func (s *system) shellResults(r *Result) {
 					out.smooth[c+i][k] = append(out.smooth[c+i][k], v)
 				}
 			}
-			var q vec3
-			count := 0.0
-			for _, o := range at[node] {
-				other := m.elems[o[0]]
-				if !continues(el, other) {
-					continue
-				}
-				q = q.add(other.shell.axes[0].scale(*out.Qx[o[0]])).add(other.shell.axes[1].scale(*out.Qy[o[0]]))
-				count++
-			}
-			out.smoothQ[0][k] = append(out.smoothQ[0][k], q.dot(a)/count)
-			out.smoothQ[1][k] = append(out.smoothQ[1][k], q.dot(b)/count)
 		}
 	}
 	for f, side := range []float64{1, 0, -1} {
@@ -679,6 +673,34 @@ func (s *system) shellResults(r *Result) {
 			}
 		}
 	}
+}
+
+// smoothVector averages at the corners of the shells a vector that is constant in each,
+// with those of the elements of the node that continue it; at gives the shells of a node.
+func (s *system) smoothVector(at map[int][][2]int, x, y []*float64) (out [2][][]float64) {
+	elems := s.m.elems
+	out[0], out[1] = make([][]float64, len(elems)), make([][]float64, len(elems))
+	for k, el := range elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		for _, node := range el.nodes {
+			var q vec3
+			count := 0.0
+			for _, o := range at[node] {
+				other := elems[o[0]]
+				if !continues(el, other) {
+					continue
+				}
+				q = q.add(other.shell.axes[0].scale(*x[o[0]])).add(other.shell.axes[1].scale(*y[o[0]]))
+				count++
+			}
+			for i := range out {
+				out[i][k] = append(out[i][k], q.dot(el.shell.axes[i])/count)
+			}
+		}
+	}
+	return out
 }
 
 // checkShells warns about what is valid but is probably a mistake.

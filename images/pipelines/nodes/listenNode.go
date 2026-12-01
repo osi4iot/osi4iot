@@ -155,7 +155,7 @@ func (n *ListenNode) chatSender(subject string) (string, *common.Sender) {
 			continue
 		}
 		if user, ok := utils.UserOfChatSubject(subject, topic); ok {
-			return topic, &common.Sender{User: user, Source: common.SenderSourceNats}
+			return topic, &common.Sender{User: user, Source: common.SenderSourceNats, At: time.Now()}
 		}
 	}
 	return subject, nil
@@ -184,6 +184,10 @@ func (n *ListenNode) processNatsMessage(msg *nats.Msg, log *logger.Logger) error
 		strings.HasPrefix(msg.Subject, utils.UserChatSubjectPrefix+".") {
 		if m, ok := outMsg.(*message.Message); ok {
 			m.Topic = topic
+		}
+		// the Stop button of the chat: the AI agents read it apart (aiAgentStop.go)
+		if sender != nil && strings.HasPrefix(topic, "sim2llm.") && isChatStop(outMsg.GetPayload()) {
+			return nil
 		}
 		outMsg.SetSender(sender)
 		if payload := outMsg.GetPayload(); payload != nil {

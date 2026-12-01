@@ -124,6 +124,21 @@ The element orientation is checked: a 2D element with a non-positive Jacobian at
 | `c` | Specific heat (capacity per unit volume is ρ·c) | thermal transient |
 | `sigma` | Electrical conductivity | electrical |
 
+Instead of an object, a material may be a name: `"materials": { "m": "steel" }`. Its values are usual ones **in SI units**, and `summary.structure.usualMaterials` tells them; a name that is not there is an error. Capitals do not count, and the Spanish names are also valid.
+
+| Name | E (GPa) | ν | ρ (kg/m³) | α (1/K) | k (W/mK) | c (J/kgK) |
+|---|---|---|---|---|---|---|
+| `steel`, `S235`…`S460` | 210 | 0.3 | 7850 | 1.2e-5 | 50 | 460 |
+| `stainless steel` | 200 | 0.3 | 7900 | 1.6e-5 | 15 | 500 |
+| `cast iron` | 110 | 0.26 | 7200 | 1.05e-5 | 50 | 460 |
+| `aluminium` | 70 | 0.33 | 2700 | 2.3e-5 | 200 | 900 |
+| `copper` | 120 | 0.34 | 8960 | 1.7e-5 | 390 | 385 |
+| `brass` | 100 | 0.34 | 8500 | 1.9e-5 | 110 | 380 |
+| `titanium` | 110 | 0.34 | 4500 | 8.6e-6 | 17 | 520 |
+| `glass` | 70 | 0.23 | 2500 | 9e-6 | 1 | 720 |
+| `timber` (`C24`, along the grain; G = 0.69 GPa) | 11 | 0.3 | 420 | 5e-6 | 0.13 | 1600 |
+| `C20`, `C25` (`concrete`), `C30`, `C35`, `C40`, `C45`, `C50` (also `C30/37`, `HA-30`) | 30, 31, 33, 34, 35, 36, 37 | 0.2 | 2500 | 1e-5 | 1.6 | 1000 |
+
 ### 4.3 Sections
 
 | Key | Meaning | Element types |
@@ -464,7 +479,7 @@ What an LLM receives first; the tools of the agent return only this unless the f
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.
 
-And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `pointLoads`, the concentrated loads (`at`, `on` a node or a bar, `load`); `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
+And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `pointLoads`, the concentrated loads (`at`, `on` a node or a bar, `load`); `lineLoads`, the stretches of bars with distributed loads (`[[from], [to]]`; those that follow one another in a line are one); `usualMaterials`, the materials given by their name, with the values used; `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
 
 ## 8. Errors and limits
 
@@ -499,7 +514,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Validate(model)` | `[{path, message}]`, empty when the model is right |
 | `fem.Beam({L, n, elemType?, direction?, origin?})` | mesh of a straight line (`FRAME2D` by default); sets `start`, `end` |
 | `fem.Frame({x, y?, z, origin?})` | mesh of a building frame: `x`, `y` are the spans of its bays and `z` the heights of its storeys (lists, or a number). `FRAME3D` with z vertical; without `y`, `FRAME2D` with y vertical. One element per column and beam, none at the base. Node sets `base`, `top`, `level1`…; element sets `columns`, `beams`, `beamsX`, `beamsY`, `columns1`, `beams1`… (by storey) |
-| `fem.Check(model, {size?, bars?, load?, points?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars, total load (static) and where the concentrated loads are (`points`, from the lower left corner), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
+| `fem.Check(model, {size?, bars?, load?, points?, lines?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars, total load (static) and where the concentrated loads are (`points`, from the lower left corner), the stretches of bars with distributed loads (`lines`, `[[[x, y], [x, y]], …]`, from the same corner; a stretch may be told in parts), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
 | `fem.Truss({nodes, bars, elemType?})` | mesh from joints and bars (trusses or frames) |
 | `fem.Rect({lx, ly, nx, ny, elemType?, origin?})` | mesh of a rectangle (`QU04` by default, also `SHELL3D`); sets `left`, `right`, `bottom`, `top`, `bl`, `br`, `tl`, `tr` |
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |
@@ -580,7 +595,7 @@ Differences from sopy_fem:
 
 **Axes.** The model has z up and a glTF y up: a vertex (x, y, z) is written as (x, z, −y). The viewer, however, adds the second deformation field to **+Z** of the glTF, the opposite of that rotation. So `deformationFields` is `["Disp_X", "Deform_Y", "Disp_Z"]`, where `Deform_Y` = −`Disp_Y` only exists to move the mesh, and `Disp_Y` keeps its sign for the colours. The displacements of a 2D model are in the axes in which it is drawn.
 
-**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z`, `Deform_Y` (also in thermal problems, as zeros); `Temperature`, `Voltage`; `Stress_XX`, `Stress_YY`, `Stress_XY`, `Stress_ZZ`, `Von_Mises`, `Heat_Flux_X`, `Heat_Flux_Y` (2D, smoothed; in the axes of the model); `Shell_Nx`…`Shell_Mxy`, `Shell_Von_Mises`, `Shell_Flux_X`, `Shell_Flux_Y`; `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z`; `Heat_Flux`, `Current` (bars). Those of bars and shells are per vertex, and jump between elements and at point loads. Von Mises is not linear, so it is only written when there is one mode. The units shown are those of SI.
+**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z`, `Deform_Y` (also in thermal problems, as zeros); `Temperature`, `Voltage`; `Stress_XX`, `Stress_YY`, `Stress_XY`, `Stress_ZZ`, `Von_Mises`, `Heat_Flux_X`, `Heat_Flux_Y` (2D, smoothed; in the axes of the model); `Shell_Nx`…`Shell_Mxy`, `Shell_Von_Mises`, `Shell_Flux_X`, `Shell_Flux_Y`; `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z`; `Heat_Flux`, `Current` (bars). Those of bars and shells are per vertex. Those of bars jump between elements and at point loads; those of shells, the heat flux too, are averaged at each node with the elements that are in its plane (§4.4), and jump across folds and changes of thickness or material. Von Mises is not linear, so it is only written when there is one mode. The units shown are those of SI.
 
 **Modes.**
 - Static analyses, and a direct transient at `time`: one mode, which is the response.

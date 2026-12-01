@@ -1114,6 +1114,26 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
     }, [natsClient, chatMessages, digitalTwinModelChatAssistantTopic, userTimeZone, promptUserName]);
 
+    // Botón Stop del chat: en la copia del usuario del tema sim2llm, como las preguntas (solo para las suyas). El
+    // pipeline lo confirma por llm2sim con el campo "stopped"
+    const handleStopChat = useCallback(() => {
+        if (!natsClient || !promptUserName || !digitalTwinModelChatAssistantTopic) return false;
+        const h = headers();
+        h.set("Content-Type", "application/json");
+        h.set("Json-Structure", "object");
+        try {
+            natsClient.publish(
+                natsUserChatSubject(promptUserName, digitalTwinModelChatAssistantTopic.natsSubject),
+                sc.encode(JSON.stringify({ stop: true, message: "" })),
+                { headers: h },
+            );
+        } catch (error) {
+            console.error("The question could not be stopped:", error);
+            return false;
+        }
+        return true;
+    }, [natsClient, promptUserName, digitalTwinModelChatAssistantTopic]);
+
     // Pregunta de voz (sensor "Mobile audio", nota de voz de Telegram) transcrita por el pipeline: llega por
     // llm2sim con el campo "transcription" y el pipeline ya la ha enviado al AI Agent, así que aquí solo se
     // muestra, en todos los visores abiertos (la respuesta del AI Agent también les llega a todos). Antes la
@@ -1146,7 +1166,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             if (newMessage.sender !== "user") {
                 handleUpdateChatAssistantMessages(newMessage);
                 // sin el chat a la vista: punto en la pestaña del chat y aviso con un botón para abrirlo
-                if (newMessage.sender === "assistant" && !chatVisibleRef.current && (newMessage.message ?? "").trim()) {
+                if (newMessage.sender === "assistant" && !newMessage.stopped && !chatVisibleRef.current && (newMessage.message ?? "").trim()) {
                     setChatUnread(true);
                     toast.info(
                         ({ closeToast }) => (
@@ -3180,6 +3200,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 chatAssistantSecondLanguage={digitalTwinSelected.chatAssistantSecondLanguage}
                                 chatAssistantVoiceLanguage={digitalTwinSelected.chatAssistantVoiceLanguage}
                                 handleRemoveChatAssistantHistory={handleRemoveChatAssistantHistory}
+                                onStop={handleStopChat}
                                 voiceService={chatVoiceService}
                                 attachmentService={chatAttachmentService}
                             />

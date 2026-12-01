@@ -162,14 +162,16 @@ type Model struct {
 	massLine  []float64 // extra mass per unit length of each element
 	massPoint [][]pointMass
 	warnings  []string
-	fixedBy   map[int]string // time function of the temperature of a node
-	thermal   *Model         // thermomechanical: the thermal problem of the same mesh
-	coupled   bool           // it is one of the two problems of a thermomechanical analysis
+	fixedBy   map[int]string           // time function of the temperature of a node
+	thermal   *Model                   // thermomechanical: the thermal problem of the same mesh
+	usual     map[string]UsualMaterial // the materials given by their name
+	coupled   bool                     // it is one of the two problems of a thermomechanical analysis
 	dyn       dynamics
 	cases     []loadCase // the loads, grouped by time function and phase
 	current   int
 	sel       *selector
 	points    []PointLoad // the concentrated loads, as they were given
+	lineLoads []segment   // where the distributed loads of the bars are
 }
 
 type pointMass struct {
@@ -439,7 +441,17 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 func (m *Model) readProperties(o *object, s *selector, divisions int) {
 	mats, secs := map[string]*Material{}, map[string]*Section{}
 	var oneMat, oneSec string
-	eachNamed(o, "materials", func(name string, c *object) {
+	given := readSets(o, "materials")
+	described := map[string]any{}
+	for name, v := range given {
+		usual, is := v.(string)
+		if !is {
+			described[name] = v
+		} else if mat := m.namedMaterial(o, "materials."+name, name, usual); mat != nil {
+			mats[name], oneMat = mat, name
+		}
+	}
+	eachNamed(&object{path: o.path, m: map[string]any{"materials": described}, used: map[string]bool{}, e: o.e}, "materials", func(name string, c *object) {
 		mats[name], oneMat = readMaterial(c), name
 	})
 	eachNamed(o, "sections", func(name string, c *object) {

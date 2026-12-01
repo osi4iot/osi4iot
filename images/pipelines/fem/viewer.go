@@ -666,8 +666,8 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 			sh := x.states[s].r.Shells
 			if x.s.per == 1 {
 				for i := 0; i < 3; i++ {
-					v.push(v.onVertex, "Shell_Flux_X", s, *sh.Fx[k])
-					v.push(v.onVertex, "Shell_Flux_Y", s, *sh.Fy[k])
+					v.push(v.onVertex, "Shell_Flux_X", s, sh.smoothF[0][k][i])
+					v.push(v.onVertex, "Shell_Flux_Y", s, sh.smoothF[1][k][i])
 				}
 				continue
 			}

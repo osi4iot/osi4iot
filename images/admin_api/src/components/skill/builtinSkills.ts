@@ -779,7 +779,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.5"
+version: "1.6"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -795,8 +795,12 @@ results that were already computed for the digital twin, use fem_results.
    material, supports and loads come from the user (or an attachment they
    have confirmed): if one is missing, ask for it and WAIT, without
    calculating. Never calculate with a support or a material that you have
-   assumed, not even to ask afterwards. nu and, without gravity or modes,
-   rho may be usual values.
+   assumed, not even to ask afterwards. A material named without its
+   properties ("steel", "S275", "C30/37", "aluminium", "timber") is enough:
+   write its name as text ("materials": {"m": "steel"}), never values of
+   yours, and tell the user in the answer the E used (usualMaterials). If
+   they gave E, use theirs. nu and, without gravity or modes, rho may be
+   usual values.
    Model the WHOLE structure described: every column, beam, storey and bay,
    never one representative bar. If it is in space (columns at the corners of
    a square, frames in two directions, slabs on columns), it is a 3D model,
@@ -808,8 +812,8 @@ results that were already computed for the digital twin, use fem_results.
 2. Call fem_solver__solve, with what the user described, worked out from the
    request and never from your model: expected_size (overall size),
    expected_bars (how many columns, beams, braces…), expected_points (where
-   the concentrated loads are) and, with static loads, expected_load (their
-   total). An error names what is wrong: correct the
+   the concentrated loads are), expected_lines (the stretches of bars with
+   distributed loads) and, with static loads, expected_load (their total). An error names what is wrong: correct the
    model; change an expected value only if you had worked it out wrongly.
 3. Compare summary.structure (types, size, bars by direction and length,
    supported nodes, loadedBars: which bars have the load, and at what height)
@@ -817,7 +821,8 @@ results that were already computed for the digital twin, use fem_results.
    total load. If something differs, the model is wrong: correct it and solve
    again, do not answer with it.
    pointLoads says where each concentrated load is and whether in a node or
-   in a bar: a load in the span of a beam is never in a node.
+   in a bar: a load in the span of a beam is never in a node. lineLoads are
+   the stretches with distributed loads.
    Before answering, the order of magnitude: P·L/4 or q·L²/8 for the moment
    of a beam (between a half and the whole, more or less, in a frame). If the
    maximum is ten times more or less, the model is wrong: look for the
@@ -839,7 +844,9 @@ results that were already computed for the digital twin, use fem_results.
    ARE REPLACED WHOLE (loads, supports, properties): give all the loads, not
    only the one that changes. To change only the columns or the beams, they
    need their own section in properties. If it changes loads or dimensions,
-   give expected_points or expected_size and expected_bars again.
+   give expected_points and expected_lines, or expected_size and
+   expected_bars, again. Another material by its name replaces it whole:
+   {"materials": {"m": "concrete"}}.
 5. If the result has "viewer", the model is already in the 3D viewer with all
    its results (forces, displacements…): do not ask the user to load it, and
    do not draw charts in the chat unless they ask for one. Without "viewer",
@@ -875,7 +882,9 @@ Nodes and elements are numbered from 0. A beam:
   planeStress or planeStrain). Frames already have what happens inside each
   bar: one element per bar is enough.
 - **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
-  c (heat). **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
+  c (heat), or a name: steel, stainless steel, cast iron, aluminium, copper,
+  brass, titanium, glass, timber, concrete (C25) or C20…C50. Their values are
+  in SI: not with other units. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
@@ -924,8 +933,9 @@ fixed at the base and joined at the top by 4 beams with 10 kN/m downwards:
 }
 \`\`\`
 
-It is called with expected_size [6, 5, 3], expected_bars 8 and expected_load
-[0, 0, -220000] (10 kN/m on 2·6 + 2·5 = 22 m). Two bays and two storeys:
+It is called with expected_size [6, 5, 3], expected_bars 8, expected_lines
+"[[[0,0,3],[6,0,3]], [[6,0,3],[6,5,3]], [[6,5,3],[0,5,3]], [[0,5,3],[0,0,3]]]"
+(bars in a line are one stretch) and expected_load [0, 0, -220000] (10 kN/m on 2·6 + 2·5 = 22 m). Two bays and two storeys:
 "x": [6, 6], "z": [3, 3]. Columns and beams of different sections: properties
 [{"elements": "columns", "section": "c"}, {"elements": "beams", "section":
 "b"}]. A load on one floor: "elements": "beams2", or "nodes": "level2". In space

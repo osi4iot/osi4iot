@@ -126,3 +126,49 @@ func TestShellsSmoothed(t *testing.T) {
 		t.Error("the material")
 	}
 }
+
+// The heat flux of the shells is drawn continuous in a plane, and not across a fold.
+func TestShellFluxSmoothed(t *testing.T) {
+	const rest = `"problem":"thermal","materials":{"m":{"k":5}},"sections":{"s":{"t":0.1}}`
+	m, r := solved(t, `{`+rest+`,"mesh":{"rect":{"lx":1,"ly":1,"nx":6,"ny":6,"elemType":"SHELL3D"}},
+"temperatures":[{"nodes":"left","T":0}],"loads":[{"elements":"all","qv":100},{"nodes":{"near":[0.5,0.5,0]},"Q":3}]}`)
+	sh := r.Shells
+	first := map[int][2]float64{}
+	worst := 0.0
+	for k, el := range m.elems {
+		for i, n := range el.nodes {
+			g := el.shell.axes[0].scale(sh.smoothF[0][k][i]).add(el.shell.axes[1].scale(sh.smoothF[1][k][i]))
+			if v, ok := first[n]; ok {
+				near(t, "qx", g[0], v[0], 1e-9)
+				near(t, "qy", g[1], v[1], 1e-9)
+			}
+			first[n] = [2]float64{g[0], g[1]}
+			worst = max(worst, math.Abs(sh.smoothF[0][k][i]-*sh.Fx[k]))
+		}
+	}
+	if worst < 1 {
+		t.Error("there was nothing to smooth")
+	}
+	// it is what the viewer draws
+	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"thickness": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for c, name := range []string{"Shell_Flux_X", "Shell_Flux_Y"} {
+		v := x.Results.MeshResults[0].ResultFields[name].ModalValues[name+"__1"].Array
+		for k := range m.elems {
+			for i := 0; i < 3; i++ {
+				near(t, name, v[3*k+i], sh.smoothF[c][k][i], 1e-4)
+			}
+		}
+	}
+	// a uniform flux stays as it is, also on both sides of a fold, where it changes of direction
+	m, r = solved(t, `{`+rest+`,"elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[1,0,1],[1,1,1]],
+"elements":[[0,1,2],[0,2,3],[1,4,5],[1,5,2]],"temperatures":[{"nodes":[0,3],"T":2},{"nodes":[4,5],"T":0}]}`)
+	for k := range m.elems {
+		for i := 0; i < 3; i++ {
+			near(t, "x", r.Shells.smoothF[0][k][i], *r.Shells.Fx[k], 1e-9)
+			near(t, "y", r.Shells.smoothF[1][k][i], *r.Shells.Fy[k], 1e-9)
+		}
+	}
+}

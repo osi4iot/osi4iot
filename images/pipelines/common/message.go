@@ -27,7 +27,8 @@ func (r *ReplyContext) IsExpired() bool {
 // Telegram chat. The AI Agent node keeps each sender's conversation.
 type Sender struct {
 	User   string
-	Source string // SenderSourceNats or SenderSourceTelegram
+	Source string    // SenderSourceNats or SenderSourceTelegram
+	At     time.Time // when the message arrived; zero: unknown
 }
 
 const (

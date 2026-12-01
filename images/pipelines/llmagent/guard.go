@@ -69,6 +69,10 @@ func (t *guardedTool) Run(ctx context.Context, input string) (string, error) {
 
 func (t *guardedTool) Execute(ctx context.Context, args string) (string, error) {
 	g := t.guard
+	// Stopped, or out of time: a provider that does not look at it would go on calling.
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
 	key := t.Name() + "\x00" + sameArguments(args)
 	g.mu.Lock()
 	if f := g.failed[key]; f != nil && f.count >= maxSameFailures {

@@ -342,7 +342,7 @@ func formatAttachmentReading(index int, name string, reading imageReading) strin
 
 // readAttachments reads the attachments of a question of userName and returns the text for the agent (one
 // block per attachment, also when one could not be read: the agent tells the user).
-func (n *AiAgentNode) readAttachments(userName, question string, attachments []utils.ChatAttachment, log *logger.Logger) string {
+func (n *AiAgentNode) readAttachments(promptCtx context.Context, userName, question string, attachments []utils.ChatAttachment, log *logger.Logger) string {
 	if len(attachments) == 0 {
 		return ""
 	}
@@ -370,13 +370,16 @@ func (n *AiAgentNode) readAttachments(userName, question string, attachments []u
 	client, bucket := n.Fm.GetS3Client(), n.Fm.GetS3BucketName()
 	documentChars := 0
 	for i, a := range attachments {
+		if promptCtx.Err() != nil {
+			break // stopped: nobody will read the rest
+		}
 		index := i + 1
 		key, err := utils.ChatAttachmentKey(orgId, groupId, dtId, userName, a.File)
 		if err != nil || client == nil {
 			failed(index, a.Name, "it is not a valid attachment")
 			continue
 		}
-		ctx, cancel := context.WithTimeout(n.Ctx, aiAgentImageTimeout)
+		ctx, cancel := context.WithTimeout(promptCtx, aiAgentImageTimeout)
 		data, found, err := utils.GetS3Object(ctx, client, bucket, key)
 		if err != nil || !found {
 			cancel()
@@ -398,7 +401,7 @@ func (n *AiAgentNode) readAttachments(userName, question string, attachments []u
 		}
 		if !utils.IsImageAttachment(mimeType) {
 			cancel()
-			docCtx, docCancel := context.WithTimeout(n.Ctx, chatDocumentTimeout)
+			docCtx, docCancel := context.WithTimeout(promptCtx, chatDocumentTimeout)
 			started := time.Now()
 			text, kind, why := n.documentText(docCtx, reader, readerWhy, userName, question, a, data, mimeType, log)
 			docCancel()

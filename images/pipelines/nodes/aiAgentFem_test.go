@@ -48,6 +48,9 @@ func femTest(t *testing.T) (*femTools, *femDrawn, func(tool string, args map[str
 					if len(points) > 0 {
 						full["expected_points"] = points
 					}
+					if lines := m.Structure().LineLoads; len(lines) > 0 {
+						full["expected_lines"] = lines
+					}
 					for k, v := range args {
 						full[k] = v
 					}
@@ -382,6 +385,7 @@ func TestFemToolExpected(t *testing.T) {
 		return `{` + rest + `,"mesh":{"frame":{"x":[3],"y":[3],"z":[3]}},"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"beams","qz":` + load + `}]}`
 	}
 	size, load := []float64{3, 3, 3}, []float64{0, 0, -600000}
+	const square = "[[[0,0,3],[3,0,3]],[[3,0,3],[3,3,3]],[[3,3,3],[0,3,3]],[[0,3,3],[0,0,3]]]"
 	for name, c := range map[string]struct {
 		args map[string]any
 		want string
@@ -392,7 +396,7 @@ func TestFemToolExpected(t *testing.T) {
 		"no size":              {map[string]any{"model": frame("-5"), "expected_size": nil}, "expected_size is required"},
 		"no bars":              {map[string]any{"model": frame("-5"), "expected_size": size}, "expected_bars is required"},
 		"a size that is not":   {map[string]any{"model": frame("-5"), "expected_size": "big", "expected_bars": 8}, "not valid JSON"},
-		"another load":         {map[string]any{"model": frame("-50"), "expected_size": size, "expected_bars": 8, "expected_load": load}, "total of the loads"},
+		"another load":         {map[string]any{"model": frame("-50"), "expected_size": size, "expected_bars": 8, "expected_load": load, "expected_lines": square}, "total of the loads"},
 	} {
 		if _, err := call("solve", c.args); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -401,7 +405,7 @@ func TestFemToolExpected(t *testing.T) {
 	if len(f.models) != 0 || len(f.order) != 0 {
 		t.Error("a model refused was kept")
 	}
-	r, err := call("solve", map[string]any{"model": frame("-50000"), "expected_size": size, "expected_bars": 8, "expected_load": load, "elements": "beams"})
+	r, err := call("solve", map[string]any{"model": frame("-50000"), "expected_size": size, "expected_bars": 8, "expected_load": load, "expected_lines": square, "elements": "beams"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,8 +591,63 @@ func TestFemToolPointLoads(t *testing.T) {
 			t.Error(list)
 		}
 	}
-	if _, err := solve(`{"elements":"beams","qy":-4000}`, nil); err != nil {
+}
+
+// The load of the beam of a portal, on a column or on a part of the beam: the total may be the same.
+func TestFemToolLineLoads(t *testing.T) {
+	f, _, call := femTest(t)
+	solve := func(load string, lines any) (map[string]any, error) {
+		args := map[string]any{"model": `{"problem":"structural","mesh":{"frame":{"x":[5,5],"z":[2.5]}},"materials":{"m":"HA-25"},
+"sections":{"s":{"shape":{"rect":[0.3,0.3]}}},"supports":[{"nodes":"base","fix":"fixed"}],"loads":[` + load + `]}`, "expected_size": []float64{10, 2.5}, "expected_bars": 5}
+		if lines != nil {
+			args["expected_lines"] = lines
+		}
+		return call("solve", args)
+	}
+	const beam = "[[[0, 2.5], [10, 2.5]]]"
+	for _, c := range []struct {
+		load  string
+		lines any
+		want  string
+	}{
+		{`{"elements":"beams","qy":-4000}`, nil, "expected_lines is required"},
+		{`{"elements":"beams","qy":-4000}`, "[]", "expected_lines is required"},
+		{`{"elements":"beams","qy":-4000}`, "7", "expected.lines"},
+		{`{"elements":"columns","qy":-4000}`, beam, "a distributed load along [[0,0],[0,2.5]]"},
+		{`{"elements":3,"qy":-8000}`, beam, "no distributed load along all of [[0,2.5],[10,2.5]]"},
+		{`{"elements":"beams","qy":-8000,"span":[0,0.5]}`, beam, "no distributed load along all"},
+		{`{"elements":"beams","qy":-4000}`, "[[[0, 2.5], [5, 2.5]]]", "where the description has none (or only in a part)"},
+	} {
+		if _, err := solve(c.load, c.lines); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %v: %v", c.load, c.lines, err)
+		}
+	}
+	if len(f.models) != 0 {
+		t.Error("a model refused was kept")
+	}
+	r, err := solve(`{"elements":"beams","qy":-4000}`, "[[[0, 2.5], [5, 2.5]], [[10, 2.5], [5, 2.5]]]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := dig(r, "summary", "structure", "usualMaterials", "m", "usual"); v != "concrete C25" || !strings.Contains(fmt.Sprint(r["materials"]), "Tell the user") {
+		t.Error(v, r["materials"])
+	}
+	// in a variant
+	changes := map[string]any{"loads": []any{map[string]any{"elements": 4, "qy": -1}}}
+	if _, err := call("solve", map[string]any{"model_id": "last", "changes": changes}); err == nil || !strings.Contains(err.Error(), "expected_lines is required when") {
 		t.Error(err)
+	}
+	if _, err := call("solve", map[string]any{"model_id": "last", "changes": changes, "expected_lines": "[[5, 2.5], [10, 2.5]]"}); err != nil {
+		t.Error(err)
+	}
+	// and the material changes as a whole
+	r, err = call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": "steel"}}})
+	if err != nil || dig(r, "summary", "structure", "usualMaterials", "m", "E") != 210e9 {
+		t.Error(r, err)
+	}
+	r, err = call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 5e9}}}})
+	if err != nil || dig(r, "summary", "structure", "usualMaterials") != nil || r["materials"] != nil {
+		t.Error(r, err)
 	}
 }
 

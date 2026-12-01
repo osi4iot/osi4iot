@@ -86,21 +86,22 @@ func (f *femTools) tools() []interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
-	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: the model_id that an earlier call returned, or \"last\" for the last model solved, also in an earlier question."}
+	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, or \"last\" for the last model solved, also in an earlier question."}
 	return []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
 			"changes":         {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
-			"expected_size":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] that the USER described, from the request, not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
+			"expected_size":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] that the USER described, not that of the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
 			"expected_bars":   {Type: "integer", Description: "Required with model if it has several bars: how many (columns, beams, braces…) the USER described. A column counts once for each storey and a beam once for each bay."},
-			"expected_points": {Type: "string", Description: "Required with model if it has concentrated loads. Where the USER said that they are, from the lower left corner, as JSON text: in the middle of the beam of a portal of 5 m x 2.5 m: [[2.5, 2.5]]."},
+			"expected_points": {Type: "string", Description: "Required with model if it has concentrated loads. Where the USER said, from the lower left corner, as JSON text: in the middle of the beam of a portal of 5 m x 2.5 m: [[2.5, 2.5]]."},
+			"expected_lines":  {Type: "string", Description: "The same for distributed loads on bars, as stretches: all the beam of that portal: [[[0, 2.5], [5, 2.5]]]."},
 			"expected_load":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads [fx, fy, fz], from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
 			"nodes":           {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
 			"elements":        {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
-		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane stress or strain, heat conduction; " +
-			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (what was analysed: compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
-			"If you do not know the format of the models, load the skill fem-modelling first. Errors name the wrong field: correct it and call again. " +
-			"Use consistent units (SI). For results already computed for the digital twin use fem_results instead."},
+		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane problems, heat conduction; " +
+			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
+			"For the format of the models, load the skill fem-modelling first. Errors name the wrong field. " +
+			"Use consistent units (SI). For results of the digital twin use fem_results."},
 		&femTool{name: "chart", run: f.chart, params: map[string]interfaces.ParameterSpec{
 			"model_id": {Type: "string", Description: "The model_id that fem_solver__solve returned, or \"last\".", Required: true},
 			"kind": {Type: "string", Required: true, Enum: []interface{}{"deformed", "mode", "diagram", "history", "frequency_response"},
@@ -425,7 +426,7 @@ var femModelID = regexp.MustCompile(`^model_[0-9a-f]{8}$`)
 // agent must say it: a model that is not the one asked for solves as well as any other.
 func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 	given := map[string]any{}
-	for key, name := range map[string]string{"expected_size": "size", "expected_bars": "bars", "expected_load": "load", "expected_points": "points"} {
+	for key, name := range map[string]string{"expected_size": "size", "expected_bars": "bars", "expected_load": "load", "expected_points": "points", "expected_lines": "lines"} {
 		v, err := femJSON(args, key)
 		if err != nil {
 			return fem.Expected{}, err
@@ -451,6 +452,9 @@ func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 		if n := m.PointLoads(); x.Points == nil && n > 0 && n <= 20 {
 			return x, errors.New("expected_points is required with a model that has concentrated loads: where the user said that they are, as [[x, y], …]")
 		}
+		if n := m.LineLoads(); x.Lines == nil && n > 0 && n <= 20 {
+			return x, errors.New("expected_lines is required with a model that has distributed loads on bars: the stretches that the user said, as [[[x, y], [x, y]], …]")
+		}
 	}
 	// in a variant, what it changes
 	if changes, _ := femJSON(args, "changes"); changes != nil {
@@ -458,6 +462,9 @@ func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 		_, loads := c["loads"]
 		if n := m.PointLoads(); loads && x.Points == nil && n > 0 && n <= 20 {
 			return x, errors.New("expected_points is required when changes has loads and there are concentrated ones: where the user said that they are, as [[x, y], …]")
+		}
+		if n := m.LineLoads(); loads && x.Lines == nil && n > 0 && n <= 20 {
+			return x, errors.New("expected_lines is required when changes has loads and there are distributed ones on bars: the stretches that the user said, as [[[x, y], [x, y]], …]")
 		}
 		for _, k := range []string{"mesh", "nodes", "elements"} {
 			if _, is := c[k]; is && x.Size == nil {
@@ -672,6 +679,9 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		if len(list) > 0 {
 			out["element_values"] = list
 		}
+	}
+	if s := m.Structure(); len(s.UsualMaterials) > 0 {
+		out["materials"] = "Tell the user the values used for the materials given only by name (summary.structure.usualMaterials), and that they can give others."
 	}
 	if f.show != nil {
 		f.showModel(ctx, id, out)

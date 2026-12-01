@@ -361,6 +361,8 @@ const updateObjectsState = (
                     // chat bilingüe: la respuesta y la pregunta en el otro idioma
                     translation: sanitizeTranslation(natsMessage.translation),
                     questionTranslation: sanitizeTranslation(natsMessage.questionTranslation),
+                    // la pregunta se paró con el botón Stop
+                    ...(natsMessage.stopped === true ? { stopped: true } : {}),
                 };
                 handleUpdateChatAssistantMessages(newMessage);
             }

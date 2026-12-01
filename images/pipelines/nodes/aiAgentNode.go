@@ -44,7 +44,9 @@ type AiAgentNode struct {
 	femSlideMu sync.Mutex
 	femSlide   string
 
-	agentConfig llmagent.Config // channels and callbacks are set in Start
+	agentConfig llmagent.Config                      // channels and callbacks are set in Start
+	stops       promptStops                          // the prompts that their users can stop (aiAgentStop.go)
+	sendAnswer  func(common.Message, *logger.Logger) // nil: to the outputs
 	agentIn     chan llmagent.Prompt
 	agentOut    chan llmagent.Answer
 	parentCtx   context.Context // the pipeline's: node restarts go through it
@@ -645,28 +647,39 @@ func (n *AiAgentNode) Start(ctx context.Context, log *logger.Logger, needReiniti
 
 	n.handleInputWires(log, n.sendPrompt)
 	n.handleAgentAnswers(log)
+	n.listenStops(log)
 	n.watchPendingPrompt(log)
 }
 
 // sendPrompt hands a prompt to the agent. The agent takes it when it is
 // ready: after starting its MCP servers, and after answering the
 // previous prompt. Until then this waits, saying so in the log, and
-// gives up if the node stops.
+// gives up if the node stops or the user stops the prompt.
 func (n *AiAgentNode) sendPrompt(prompt llmagent.Prompt, sender *common.Sender, log *logger.Logger) error {
 	if n.GetStatus() != common.NodeStatusRunning {
 		log.Infof("AiAgentNode %s stopped during delay, discarding message", n.NodeUid)
+		prompt.Done()
 		return nil
 	}
 
 	log.Infof("AiAgentNode %s: prompt from %s received (%d characters)", n.NodeUid, prompt.UserName, len(prompt.Text))
 	n.reloadIfToolsChanged(log)
 	n.reloadSkillsIfChanged(log)
+	return n.deliver(prompt, sender, log)
+}
+
+// deliver waits until the agent takes the prompt.
+func (n *AiAgentNode) deliver(prompt llmagent.Prompt, sender *common.Sender, log *logger.Logger) error {
 	waitingSince := time.Now()
 	warn := time.NewTicker(aiAgentAcceptWarnAfter)
 	defer warn.Stop()
+	in := n.agentIn
+	if prompt.Ctx.Err() != nil {
+		in = nil // already stopped: the agent must not take it
+	}
 	for {
 		select {
-		case n.agentIn <- prompt:
+		case in <- prompt:
 			n.pendingMu.Lock()
 			n.pendingUser, n.pendingAt, n.pendingSender = prompt.UserName, time.Now(), sender
 			n.pendingMu.Unlock()
@@ -674,7 +687,13 @@ func (n *AiAgentNode) sendPrompt(prompt llmagent.Prompt, sender *common.Sender, 
 				log.Infof("AiAgentNode %s: prompt from %s accepted by the agent after %s", n.NodeUid, prompt.UserName, waited.Round(time.Second))
 			}
 			return nil
-		case <-n.Ctx.Done():
+		case <-prompt.Ctx.Done():
+			prompt.Done()
+			if promptStopped(prompt.Ctx) {
+				log.Infof("AiAgentNode %s: the prompt from %s was stopped before the agent took it", n.NodeUid, prompt.UserName)
+				n.sendStopped(sender, log)
+				return nil
+			}
 			log.Infof("AiAgentNode %s stopped, discarding the prompt from %s", n.NodeUid, prompt.UserName)
 			return nil
 		case <-warn.C:
@@ -799,6 +818,8 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					// the FEM results the agent reads: those of the slide the
 					// prompt comes from (sent before reloadIfToolsChanged looks)
 					n.setFemSlide(promptSlide(msg.GetFieldFromPayload, viewer))
+					// the prompt ends when the user stops it
+					promptCtx, done := n.stops.begin(n.Ctx, sender)
 					// files attached to the question: read once here, by the image model (aiAgentAttachments.go)
 					rawAttachments, _ := msg.GetFieldFromPayload("attachments")
 					attachments := utils.ParseChatAttachments(rawAttachments)
@@ -806,10 +827,10 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 						if text == "no prompt" {
 							text = ""
 						}
-						text = withAttachments(text, n.withTableHandles(userName, n.readAttachments(userName, text, attachments, log)))
+						text = withAttachments(text, n.withTableHandles(userName, n.readAttachments(promptCtx, userName, text, attachments, log)))
 					}
 					n.setPendingAttachments(userName, attachments)
-					prompt := llmagent.Prompt{UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
+					prompt := llmagent.Prompt{Ctx: promptCtx, Done: done, UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
 						Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName)}
 					if err := processor(prompt, sender, log); err != nil {
 						n.HandleError(err)
@@ -857,6 +878,12 @@ func (n *AiAgentNode) handleAgentAnswer(answer llmagent.Answer, log *logger.Logg
 	}
 
 	text := answer.Message
+	if answer.Stopped {
+		log.Infof("AiAgentNode %s: prompt from %s stopped by the user after %s (tools: %s)", n.NodeUid, user, took.Round(time.Millisecond), strings.Join(tools, ", "))
+		n.takeTranslation(user)
+		n.sendStopped(sender, log)
+		return
+	}
 	if !answer.OK {
 		log.Errorf("AiAgentNode %s: prompt from %s failed after %s: %s", n.NodeUid, user, took.Round(time.Millisecond), answer.Message)
 		n.publishAgentLog("error", "AI agent error", "The AI agent could not answer: "+answer.Message)

@@ -387,6 +387,13 @@ func (m *Model) notePoint(p vec3, on string, f [6]float64) {
 	}
 }
 
+// noteLine keeps where a distributed load is, to tell it.
+func (m *Model) noteLine(k int, a, b float64, q0, q1 [6]float64) {
+	if q0 != [6]float64{} || q1 != [6]float64{} {
+		m.lineLoads = append(m.lineLoads, segment{m.alongBar(k, a), m.alongBar(k, b)})
+	}
+}
+
 func (m *Model) readElementLoad(c *object, sel []int) {
 	switch {
 	case c.has("at") || c.has("atDistance"):
@@ -523,9 +530,11 @@ func (m *Model) readLineLoad(c *object, sel []int) {
 			// qx follows the axis of the model, like ux, whatever the order of the nodes.
 			sign := el.bar.axes[0].dot(m.barAxis)
 			el.loads.dist = append(el.loads.dist, barLoad{0, 1, [6]float64{q0[0] * sign}, [6]float64{q1[0] * sign}})
+			m.noteLine(k, 0, 1, q0, q1)
 			continue
 		}
 		el.loads.dist = append(el.loads.dist, barLoad{a, math.Min(b, 1), m.localLoad(el, q0, local), m.localLoad(el, q1, local)})
+		m.noteLine(k, a, math.Min(b, 1), q0, q1)
 	}
 }
 

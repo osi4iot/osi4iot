@@ -21,6 +21,12 @@ type Structure struct {
 	// The concentrated loads: where they are and whether that is a node or inside a bar
 	PointLoads      []PointLoad `json:"pointLoads,omitempty"`
 	OtherPointLoads int         `json:"otherPointLoads,omitempty"` // those not listed
+	// The distributed loads: the stretches [[from], [to]] that have them. Those that follow
+	// one another in a line are one.
+	LineLoads      [][2][]float64 `json:"lineLoads,omitempty"`
+	OtherLineLoads int            `json:"otherLineLoads,omitempty"` // those not listed
+	// The materials given by their name, with the values used
+	UsualMaterials map[string]UsualMaterial `json:"usualMaterials,omitempty"`
 	// Bars joined only to fixed nodes: they give nothing to the rest, nor take from it
 	BetweenSupports []int `json:"betweenSupports,omitempty"`
 
@@ -148,6 +154,18 @@ func (m *Model) Structure() *Structure {
 		out.members += len(list)
 	}
 	out.members /= 2
+	out.UsualMaterials = m.usual
+	lines := m.loadedLines()
+	for _, l := range lines[:min(len(lines), maxLineLoads)] {
+		var ends [2][]float64
+		for i, p := range l {
+			for k := 0; k < m.Dim; k++ {
+				ends[i] = append(ends[i], round6(p[k]))
+			}
+		}
+		out.LineLoads = append(out.LineLoads, ends)
+	}
+	out.OtherLineLoads = len(lines) - len(out.LineLoads)
 	for n, list := range at {
 		if len(list) == 2 {
 			a, b := m.away(list[0], n), m.away(list[1], n)
@@ -251,9 +269,11 @@ type Expected struct {
 	Load []float64 // total of the loads along the axes (static analyses)
 	// Where the concentrated loads are, from the lower left corner of the structure
 	Points [][]float64
+	// Where the distributed loads of the bars are, as stretches: [[[x, y], [x, y]], …]
+	Lines [][2][]float64
 }
 
-// ReadExpected reads {size, bars, load, points}.
+// ReadExpected reads {size, bars, load, points, lines}.
 func ReadExpected(v any) (Expected, error) {
 	e := &errorList{}
 	var x Expected
@@ -288,6 +308,23 @@ func ReadExpected(v any) (Expected, error) {
 		}
 	} else {
 		o.used["points"] = true
+	}
+	if o.has("lines") {
+		x.Lines = [][2][]float64{}
+		list := o.array("lines")
+		if one, ok := readStretch(list); ok {
+			x.Lines, list = append(x.Lines, one), nil // a single stretch
+		}
+		for _, v := range list {
+			l, ok := readStretch(v)
+			if !ok {
+				o.fail("lines", "must be a list of stretches: [[[x, y], [x, y]], …]")
+				break
+			}
+			x.Lines = append(x.Lines, l)
+		}
+	} else {
+		o.used["lines"] = true
 	}
 	if o.has("bars") {
 		n := o.integer("bars", 0, 0, maxGenerated)
@@ -420,6 +457,9 @@ func (m *Model) Check(x Expected, r *Result) []FieldError {
 	}
 	if x.Points != nil {
 		m.checkPoints(x.Points, add)
+	}
+	if x.Lines != nil {
+		m.checkLines(x.Lines, add)
 	}
 	if len(s.BetweenSupports) > 0 {
 		add("elements", "the bars %s join fixed nodes only, so they are not part of the structure: remove them, and move their loads to the bars that should have them", some(s.BetweenSupports))

@@ -100,6 +100,8 @@ export interface LlmMessage {
     // chat bilingüe: la respuesta y la pregunta en el otro idioma
     translation?: MessageTranslation;
     questionTranslation?: MessageTranslation;
+    // el usuario ha parado la pregunta (botón Stop): no hay respuesta
+    stopped?: boolean;
     // pregunta llegada por un canal del chat: "mobile", "telegram"
     via?: string;
     // imágenes adjuntas a la pregunta (fotos enviadas a Telegram)
@@ -118,6 +120,8 @@ export interface ChatMessage {
     source?: "pipeline";
     // chat bilingüe: el mensaje en el otro idioma
     translation?: MessageTranslation;
+    // la pregunta se paró con el botón Stop: no hay respuesta que leer en voz alta
+    stopped?: boolean;
     // pregunta llegada por un canal del chat: "mobile" (nota de voz del móvil), "telegram"
     via?: string;
     // imágenes adjuntas a la pregunta (en el bucket; chatAttachments.ts)
@@ -384,14 +388,14 @@ const ButtonRow = styled.div`
     height: 30px;
 `;
 
-const Button = styled.button`
+const Button = styled.button<{ $stop?: boolean }>`
     padding: 0 12px;
     margin: 0;
     color: #fff;
     cursor: pointer;
     border: none;
     border-radius: 4px;
-    background-color: #3274d9;
+    background-color: ${({ $stop }) => ($stop ? "#b04444" : "#3274d9")};
     font-size: 0.95rem;
     height: 30px;
     width: 100%;
@@ -400,11 +404,11 @@ const Button = styled.button`
     justify-content: center;
 
     &:hover {
-        background: #2461c0;
+        background: ${({ $stop }) => ($stop ? "#943636" : "#2461c0")};
     }
 
     &:disabled {
-        background-color: #666;
+        background: #666;
         cursor: not-allowed;
         opacity: 0.6;
     }
@@ -680,6 +684,8 @@ interface ChatAssistantProps {
     chatAssistantSecondLanguage?: string;
     chatAssistantVoiceLanguage?: string;
     handleRemoveChatAssistantHistory: () => void;
+    // para la pregunta que se está respondiendo; false: no se ha podido pedir. Sin ella no hay botón Stop
+    onStop?: () => boolean;
     // voz a texto y texto a voz con el pipeline del gemelo digital, cuando el navegador no los ofrece
     voiceService?: PipelineVoiceService | null;
     // adjuntar imágenes a las preguntas y verlas en los mensajes (null: sin adjuntos)
@@ -691,6 +697,9 @@ interface ChatAssistantProps {
 
 // texto en directo con el pipeline: cada cuánto se transcribe lo grabado mientras se habla, silencio a partir del
 // cual se considera que empieza una pausa, y tiempo extra que se espera a la transcripción parcial en la pausa
+// cuánto se espera a que el pipeline confirme que ha parado la pregunta
+export const STOP_WAIT_MS = 8000;
+
 const PARTIAL_INTERVAL_MS = 1500;
 const PARTIAL_PAUSE_MS = 300;
 const PARTIAL_WAIT_MS = 1000;
@@ -705,6 +714,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     chatAssistantSecondLanguage = "none",
     chatAssistantVoiceLanguage = "question",
     handleRemoveChatAssistantHistory,
+    onStop,
     voiceService = null,
     attachmentService = null,
     embedded = false,
@@ -715,6 +725,8 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     const [input, setInput] = useState<string>("");
     const [showMcpTools, setShowMcpTools] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(false);
+    // se ha pedido parar la pregunta y el pipeline aún no lo ha confirmado
+    const [isStopping, setIsStopping] = useState<boolean>(false);
     // imágenes elegidas para la próxima pregunta (se suben al elegirlas)
     const attachments = usePendingAttachments(attachmentService);
     const takeAttachments = attachments.take;
@@ -1322,6 +1334,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             if (
                 lastMessage.sender === "assistant" &&
                 lastMessage.message !== voice?.greeting &&
+                !lastMessage.stopped &&
                 isVoiceEnabled &&
                 voice?.speechLang &&
                 !isSpeaking
@@ -1356,6 +1369,8 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             } else {
                 // Actualizar el índice incluso si no vamos a hablar
                 setLastChatMessageIndex(chatMessages.length);
+                // parada en modo voz: no hay nada que leer y se vuelve a escuchar
+                if (lastMessage.stopped && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
             }
 
             // Desactivar spinner cuando llega una respuesta del asistente
@@ -1377,6 +1392,32 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         isSpeaking,
         isLoading,
     ]);
+
+    // Botón Stop: se pide al pipeline y se espera su confirmación (o la respuesta, si ya estaba hecha). Sin ninguna
+    // de las dos, el chat no se queda esperando
+    const handleStop = useCallback(() => {
+        if (!onStop || isStopping) return;
+        if (!onStop()) {
+            addSystemMessage("The question could not be stopped: there is no connection with the platform.");
+            return;
+        }
+        setIsStopping(true);
+    }, [onStop, isStopping, addSystemMessage]);
+
+    useEffect(() => {
+        if (!isLoading) setIsStopping(false);
+    }, [isLoading]);
+
+    useEffect(() => {
+        if (!isStopping) return;
+        const id = setTimeout(() => {
+            setIsLoading(false);
+            addSystemMessage(
+                "The pipeline has not confirmed that the question is stopped. If it was already being answered, its answer may still arrive.",
+            );
+        }, STOP_WAIT_MS);
+        return () => clearTimeout(id);
+    }, [isStopping, addSystemMessage]);
 
     const handleKeyPress = (e: KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === "Enter" && !e.shiftKey) {
@@ -1549,7 +1590,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                 <Label>OSI</Label>
                 <MessageSpinnerContainer>
                     <MiniSpinner />
-                    <ThinkingText>Thinking...</ThinkingText>
+                    <ThinkingText>{isStopping ? "Stopping..." : "Thinking..."}</ThinkingText>
                 </MessageSpinnerContainer>
             </MessageBubble>
         );
@@ -1670,13 +1711,19 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                 />
                 <ButtonContainer>
                     <ButtonRow>
-                        <Button
-                            onClick={handleSend}
-                            disabled={isLoading || attachments.uploading || (!input.trim() && !attachments.ready)}
-                            title={attachments.uploading ? "Uploading the image…" : undefined}
-                        >
-                            Send
-                        </Button>
+                        {isLoading && onStop && chatMessages[chatMessages.length - 1]?.sender === "user" ? (
+                            <Button type="button" $stop onClick={handleStop} disabled={isStopping} title="Stop the question being answered">
+                                {isStopping ? "Stopping..." : "Stop"}
+                            </Button>
+                        ) : (
+                            <Button
+                                onClick={handleSend}
+                                disabled={isLoading || attachments.uploading || (!input.trim() && !attachments.ready)}
+                                title={attachments.uploading ? "Uploading the image…" : undefined}
+                            >
+                                Send
+                            </Button>
+                        )}
                     </ButtonRow>
                     <ButtonRow>
                         <ToggleButton

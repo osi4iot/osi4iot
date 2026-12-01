@@ -312,6 +312,7 @@ export const useChatMessages = (
                 time: new Date().toLocaleTimeString(),
                 mcpToolCalls: newLlmMessage.mcpToolCalls,
                 charts: newLlmMessage.charts,
+                ...(newLlmMessage.stopped ? { stopped: true } : {}),
                 ...(newLlmMessage.translation ? { translation: newLlmMessage.translation } : {}),
             };
             // chat bilingüe: la pregunta en el otro idioma llega con la respuesta, y va a la última pregunta

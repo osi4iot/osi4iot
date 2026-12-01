@@ -42,6 +42,10 @@ type Prompt struct {
 	// what the 3D viewer of the chat holds, ViewerContext); "" none. It
 	// goes before the question, not into the stored conversation.
 	Context string
+	// Ctx ends when the user stops the prompt (or with the node); nil: it cannot be stopped.
+	Ctx context.Context
+	// Done is called when the prompt has been answered, or will not be; nil: nothing.
+	Done func()
 }
 
 // ToolCall is a tool the agent called while answering, as the chat shows
@@ -58,6 +62,7 @@ type ToolCall struct {
 type Answer struct {
 	UserName  string
 	OK        bool // false: Message is the error
+	Stopped   bool // the user stopped it: not an error, there is no answer (OK is false)
 	Message   string
 	ToolCalls []ToolCall
 	Usage     *interfaces.TokenUsage // nil when the provider does not report it
@@ -121,6 +126,9 @@ const (
 	defaultPromptTimeout     = 10 * time.Minute
 	defaultServerInitTimeout = 30 * time.Second
 )
+
+// errStopped ends the prompts that their users stop.
+var errStopped = errors.New("stopped by the user")
 
 // Host is a running agent.
 type Host struct {
@@ -218,6 +226,15 @@ func (h *Host) answer(p Prompt) Answer {
 	defer cancel()
 	ctx, end := context.WithCancelCause(ctx)
 	defer end(nil)
+	if p.Done != nil {
+		defer p.Done()
+	}
+	if p.Ctx != nil {
+		defer context.AfterFunc(p.Ctx, func() { end(errStopped) })()
+		if p.Ctx.Err() != nil {
+			return Answer{UserName: p.UserName, Stopped: true}
+		}
+	}
 	guard := newCallGuard(end)
 	recorder := &toolCallRecorder{}
 	ctx = withRecorder(ctx, recorder)
@@ -270,6 +287,10 @@ func (h *Host) answer(p Prompt) Answer {
 	var repeated *repeatedCallError
 	if errors.As(context.Cause(ctx), &repeated) {
 		err = repeated
+	}
+	if errors.Is(context.Cause(ctx), errStopped) && h.ctx.Err() == nil {
+		// also when a provider answered with what it had: the user does not want it
+		return Answer{UserName: p.UserName, Stopped: true, ToolCalls: calls, Metered: metered}
 	}
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
