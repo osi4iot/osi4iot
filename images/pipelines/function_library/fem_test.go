@@ -199,3 +199,22 @@ func TestFemIsInGo(t *testing.T) {
 		t.Error("go.All() has no fem")
 	}
 }
+
+func TestFemViewer(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(femCantilever + `
+	const x = fem.ToViewer({...model, analysis: {type: "transient", dt: 0.1, steps: 10, method: "modal", modes: 4}}, {diagrams: ["Mz"]});
+	const m = fem.ViewerCoordinates(x.result.modalCoordinates[5], JSON.parse(JSON.stringify(x.layout)));
+	const errors = [];
+	for (const f of [() => fem.ToViewer(model, {diagrams: ["X"]}), () => fem.ViewerCoordinates([1], x.layout), () => fem.ViewerCoordinates("a", 3), () => fem.ToViewer({})]) {
+		try { f(); errors.push("none"); } catch (e) { errors.push(e.name); }
+	}
+	[x.glb.slice(0, 5), x.results.meshResults.length, m.length, m[0].length === x.results.metadata.resultFields.length, m[0][0].length, errors.join(), fem.ToViewer(model).layout.modeScales.length];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	if got[0] != "Z2xUR" || toF(got[1]) != 2 || toF(got[2]) != 2 || got[3] != true || toF(got[4]) != 4 || got[5] != "FemError,FemError,FemError,FemError" || toF(got[6]) != 1 {
+		t.Errorf("got %v", got)
+	}
+}

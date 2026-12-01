@@ -1,0 +1,1128 @@
+package fem
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+)
+
+// The viewer draws results on the objects of a glTF of type femObject: meshes of
+// triangles without shared vertices. The results have, for each mesh, the point
+// of each vertex (from 1) and the values of each field at those points
+// ("OnNodes") or at the vertices ("OnGaussPoints"), for one or more modes, which
+// it adds with the coefficients that it receives. See FORMAT.md, "Viewer export".
+
+// ViewerExport are the files for the viewer, and the result they come from.
+type ViewerExport struct {
+	GLB     string         `json:"glb"` // base64
+	Results *ViewerResults `json:"results"`
+	Layout  ViewerLayout   `json:"layout"`
+	Result  *Result        `json:"result"`
+}
+
+// ViewerLayout is what ViewerCoordinates needs to write a message.
+type ViewerLayout struct {
+	Meshes     int       `json:"meshes"`
+	Fields     int       `json:"fields"`
+	ModeScales []float64 `json:"modeScales"`
+}
+
+// ViewerResults is the file of FEM results (version 1).
+type ViewerResults struct {
+	Metadata    ViewerMetadata `json:"metadata"`
+	MeshResults []ViewerMesh   `json:"meshResults"`
+}
+
+type ViewerMetadata struct {
+	Version           int           `json:"version"`
+	ResultFields      []ViewerField `json:"resultFields"`
+	DeformationFields []string      `json:"deformationFields"`
+	Normalization     string        `json:"normalization"`
+	ModeScales        []float64     `json:"modeScales"`
+}
+
+type ViewerField struct {
+	ResultName  string  `json:"resultName"`
+	Units       string  `json:"units"`
+	Description string  `json:"description,omitempty"`
+	MaxValue    float64 `json:"maxValue"`
+	MinValue    float64 `json:"minValue"`
+}
+
+type ViewerMesh struct {
+	Name               string                      `json:"name"`
+	ElemConnectivities viewerIndices               `json:"elemConnectivities"`
+	ResultFields       map[string]ViewerMeshValues `json:"resultFields"`
+}
+
+type viewerIndices struct {
+	ItemSize int   `json:"itemSize"`
+	Array    []int `json:"array"`
+}
+
+type ViewerMeshValues struct {
+	NumberOfModes      int                    `json:"numberOfModes"`
+	DefaultModalValues []float64              `json:"defaultModalValues"`
+	ResultLocation     string                 `json:"resultLocation"`
+	ModalValues        map[string]viewerArray `json:"modalValues"`
+}
+
+type viewerArray struct {
+	ItemSize int       `json:"itemSize"`
+	Array    []float64 `json:"array"`
+}
+
+// minVertices is what the viewer needs in each mesh: it copies its table of 256
+// colours to a buffer of the size of the mesh.
+const minVertices = 258
+
+const maxViewerVertices = 1_500_000
+
+type viewerOptions struct {
+	name        string
+	plane       string
+	thickness   bool
+	surface     string
+	radius      float64
+	time        float64
+	hasTime     bool
+	normalize   string
+	ranges      map[string][]float64
+	diagrams    []string
+	scale       float64
+	scales      map[string]float64
+	compression bool
+}
+
+var diagramForces = []string{"N", "Vy", "Vz", "T", "My", "Mz"}
+
+func readViewerOptions(v any) (*viewerOptions, error) {
+	e := &errorList{}
+	if v == nil {
+		v = map[string]any{}
+	}
+	o := newObject("options", v, e)
+	p := &viewerOptions{name: "fem_mesh", ranges: map[string][]float64{}, scales: map[string]float64{}}
+	if o.m == nil {
+		return nil, e.err()
+	}
+	if s := o.str("name"); s != "" {
+		p.name = s
+		if !regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`).MatchString(s) {
+			o.fail("name", "must only have letters, digits, _ and - (60 at most)")
+		}
+	}
+	p.plane = o.oneOf("plane", "xz", "xy", "xz", "yz")
+	if o.has("thickness") {
+		b, ok := o.get("thickness").(bool)
+		if !ok {
+			o.fail("thickness", "must be true or false")
+		}
+		p.thickness = b
+	}
+	p.surface = o.oneOf("surface", "top", "top", "mid", "bottom")
+	if o.has("radius") {
+		p.radius = positive(o, "radius")
+	}
+	p.time, p.hasTime = o.num("time")
+	p.normalize = o.oneOf("normalize", "mass", "mass", "max")
+	p.compression = o.oneOf("momentSide", "tension", "tension", "compression") == "compression"
+	p.scale = 0.2
+	if o.has("diagramScale") {
+		p.scale = positive(o, "diagramScale")
+	}
+	for _, d := range o.array("diagrams") {
+		name, _ := d.(string)
+		ok := false
+		for _, x := range diagramForces {
+			ok = ok || x == name
+		}
+		if !ok {
+			o.fail("diagrams", "%v is not one of %s", d, strings.Join(diagramForces, ", "))
+			continue
+		}
+		p.diagrams = append(p.diagrams, name)
+	}
+	if o.has("diagramScales") {
+		c := newObject(o.at("diagramScales"), o.get("diagramScales"), e)
+		for _, x := range diagramForces {
+			if c.has(x) {
+				p.scales[x] = positive(c, x)
+			}
+		}
+		c.done()
+	}
+	if o.has("range") {
+		c := newObject(o.at("range"), o.get("range"), e)
+		for name := range c.m {
+			if r := c.vector(name, 2); r != nil {
+				if r[1] <= r[0] {
+					c.fail(name, "must be [minimum, maximum]")
+				}
+				p.ranges[name] = r
+			}
+		}
+	}
+	o.done()
+	return p, e.err()
+}
+
+// viewerState is one of the modes of the file: the full fields of the model.
+type viewerState struct {
+	r *Result
+	u []float64
+	// Of each frame: the slopes of its deflection curves at the stations.
+	slopeY, slopeZ map[int][]float64
+}
+
+// viewerMesh is a mesh being built. A field has values at the points or, if it
+// may jump between triangles, at the vertices.
+type viewerMesh struct {
+	name     string
+	points   []vec3 // in the axes of the model
+	vertices []int  // point of each vertex
+	normals  []vec3 // of each vertex
+	onPoints map[string][][]float64
+	onVertex map[string][][]float64
+	modes    int
+}
+
+func newViewerMesh(name string, modes int) *viewerMesh {
+	return &viewerMesh{name: name, modes: modes, onPoints: map[string][][]float64{}, onVertex: map[string][][]float64{}}
+}
+
+func (v *viewerMesh) point(p vec3) int {
+	v.points = append(v.points, p)
+	return len(v.points) - 1
+}
+
+func (v *viewerMesh) triangle(a, b, c int) {
+	n := v.points[b].sub(v.points[a]).cross(v.points[c].sub(v.points[a]))
+	if l := n.norm(); l > 0 {
+		n = n.scale(1 / l)
+	} else {
+		n = vec3{0, 0, 1}
+	}
+	v.vertices = append(v.vertices, a, b, c)
+	v.normals = append(v.normals, n, n, n)
+}
+
+// push adds the value of the next vertex, or point, of a field in a mode.
+func (v *viewerMesh) push(to map[string][][]float64, field string, mode int, x float64) {
+	if to[field] == nil {
+		to[field] = make([][]float64, v.modes)
+	}
+	to[field][mode] = append(to[field][mode], x)
+}
+
+var dispFields = [3]string{"Disp_X", "Disp_Y", "Disp_Z"}
+
+// displace adds the displacement of the next point.
+func (v *viewerMesh) displace(mode int, d vec3) {
+	for c, name := range dispFields {
+		v.push(v.onPoints, name, mode, d[c])
+	}
+}
+
+// ExportViewer analyses a model and writes its results for the viewer.
+func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
+	p, err := readViewerOptions(options)
+	if err != nil {
+		return nil, err
+	}
+	if m.Analysis == "transient" && m.dyn.method == "direct" {
+		// The full fields at the time asked for.
+		t := m.dyn.dt * float64(m.dyn.steps)
+		if p.hasTime {
+			t = p.time
+		}
+		if t < 0 || t > m.dyn.dt*float64(m.dyn.steps)*(1+1e-9) {
+			return nil, &ValidationError{[]FieldError{{"options.time", "is outside the analysis"}}}
+		}
+		saved, fields := m.dyn.times, m.dyn.fields
+		m.dyn.times, m.dyn.fields = []float64{t}, "times"
+		defer func() { m.dyn.times, m.dyn.fields = saved, fields }()
+	} else if p.hasTime {
+		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct transient"}}}
+	}
+	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
+		return nil, &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
+	}
+	s, r, err := run(ctx, m, opt)
+	if err != nil {
+		return nil, err
+	}
+	defer s.release()
+	x := &viewerExporter{m: m, s: s, p: p}
+	x.setStates(r)
+	if err := x.checkSize(); err != nil {
+		return nil, err
+	}
+	x.setCoefficients(r)
+	x.build()
+	m.loadCase(0)
+	out, err := x.write()
+	if err != nil {
+		return nil, err
+	}
+	out.Result = r
+	return out, nil
+}
+
+type viewerExporter struct {
+	m      *Model
+	s      *system
+	p      *viewerOptions
+	states []viewerState
+	scales []float64   // of each mode
+	coefs  []float64   // default coefficients, of the modes as written
+	combos [][]float64 // the combinations that give the ranges
+	meshes []*viewerMesh
+	plain  bool // one state, which is the response itself
+}
+
+// setStates collects the modes of the file. What the analysis leaves in the
+// system is its last state.
+func (x *viewerExporter) setStates(r *Result) {
+	switch {
+	case x.s.pairs != nil:
+		x.s.clearLoads()
+		for _, p := range x.s.pairs {
+			for d := range x.s.u {
+				x.s.u[d] = 0
+			}
+			for e, d := range x.s.dofOf {
+				x.s.u[d] = p.phi[e]
+			}
+			x.addState(x.s.result())
+		}
+	case x.m.Analysis == "transient":
+		x.plain = true
+		copy(x.s.u, x.s.shot)
+		x.s.shotLoads()
+		x.addState(x.s.result())
+	default:
+		x.plain = true
+		x.addState(r)
+	}
+}
+
+func (x *viewerExporter) addState(r *Result) {
+	st := viewerState{r: r, u: append([]float64(nil), x.s.u...), slopeY: map[int][]float64{}, slopeZ: map[int][]float64{}}
+	for k, f := range x.s.frames {
+		for _, p := range f.stations(x.m.Stations) {
+			sub := f.subs[p.sub]
+			st.slopeY[k] = append(st.slopeY[k], sub.fields.f[7].derivative().at(p.x-sub.x0))
+			z := 0.0
+			if f.el.typ.dim == 3 {
+				z = sub.fields.f[8].derivative().at(p.x - sub.x0)
+			}
+			st.slopeZ[k] = append(st.slopeZ[k], z)
+		}
+	}
+	x.states = append(x.states, st)
+}
+
+// clearLoads leaves only the displacements as the cause of the fields.
+func (s *system) clearLoads() {
+	for _, p := range s.pieces {
+		for i := range p.f {
+			p.f[i] = 0
+		}
+	}
+	for i := range s.nodal {
+		s.nodal[i] = 0
+	}
+	for i := range s.m.dT {
+		s.m.dT[i] = 0
+	}
+	for k, el := range s.m.elems {
+		el.loads.dT = [3]float64{}
+		if f := s.frames[k]; f != nil {
+			for _, sub := range f.subs {
+				sub.f, sub.q0, sub.q1, sub.dT = [12]float64{}, [6]float64{}, [6]float64{}, [3]float64{}
+			}
+		}
+	}
+}
+
+func (x *viewerExporter) checkSize() error {
+	vertices := 0
+	for k, el := range x.m.elems {
+		switch {
+		case el.typ.kind == kindSolid:
+			vertices += 60
+		case el.typ.kind == kindShell:
+			vertices += 3
+		case x.s.frames[k] != nil:
+			vertices += (x.m.Stations + 2*len(el.cuts)) * (72 + 6*len(x.p.diagrams))
+		default:
+			vertices += 90
+		}
+	}
+	if n := vertices * len(x.states); n > 8*maxViewerVertices || vertices > maxViewerVertices {
+		return &SolveError{fmt.Sprintf("the model is too large for the viewer (about %d vertices and %d modes)", vertices, len(x.states))}
+	}
+	return nil
+}
+
+// setCoefficients chooses the normalisation, the coefficients shown by default
+// and the combinations that the response goes through.
+func (x *viewerExporter) setCoefficients(r *Result) {
+	n := len(x.states)
+	x.scales = make([]float64, n)
+	largest := make([]float64, n)
+	for i, st := range x.states {
+		x.scales[i] = 1
+		for d, v := range st.u {
+			if x.s.per == 6 && d%6 < 3 {
+				largest[i] = math.Max(largest[i], math.Abs(v))
+			}
+		}
+		if x.s.pairs != nil && x.p.normalize == "max" && largest[i] > 0 {
+			x.scales[i] = largest[i]
+		}
+	}
+	x.coefs = make([]float64, n)
+	if x.plain {
+		x.coefs[0] = 1
+		x.combos = [][]float64{{1}}
+		return
+	}
+	lo, hi := x.m.bounds()
+	size := hi.sub(lo).norm()
+	if len(r.ModalCoords) > 0 {
+		// The response: at most 200 of its steps for the ranges, and the step that
+		// moves most as what is shown before the first message.
+		step := max(1, len(r.ModalCoords)/200)
+		best := -1.0
+		for i := 0; i < len(r.ModalCoords); i += step {
+			q := make([]float64, n)
+			moved := 0.0
+			for k := range q {
+				q[k] = r.ModalCoords[i][k] * x.scales[k]
+				moved += math.Abs(r.ModalCoords[i][k]) * largest[k]
+			}
+			x.combos = append(x.combos, q)
+			if moved > best {
+				best = moved
+				x.coefs = q
+			}
+		}
+		return
+	}
+	for i, p := range x.s.pairs {
+		if !p.rigid && largest[i] > 0 {
+			x.coefs[i] = 0.1 * size / largest[i] * x.scales[i]
+			break
+		}
+	}
+	x.combos = [][]float64{x.coefs}
+}
+
+// place takes a point or a displacement of the model to the axes where z is up.
+func (x *viewerExporter) place(v vec3) vec3 {
+	if x.m.Dim == 2 {
+		switch x.p.plane {
+		case "xz":
+			return vec3{v[0], -v[2], v[1]}
+		case "yz":
+			return vec3{v[2], v[0], v[1]}
+		}
+	}
+	return v
+}
+
+func (x *viewerExporter) mesh(name string) *viewerMesh {
+	v := newViewerMesh(x.p.name+name, len(x.states))
+	x.meshes = append(x.meshes, v)
+	return v
+}
+
+func (x *viewerExporter) build() {
+	has := map[elemKind]bool{}
+	for _, el := range x.m.elems {
+		has[el.typ.kind] = true
+	}
+	suffix := func(name string) string {
+		if len(has) == 1 {
+			return ""
+		}
+		return name
+	}
+	if has[kindSolid] {
+		x.solids(x.mesh(suffix("_solids")))
+	}
+	if has[kindShell] {
+		x.shells(x.mesh(suffix("_shells")))
+	}
+	if has[kindFrame] {
+		x.bars(x.mesh(suffix("_frames")), kindFrame)
+	}
+	if has[kindTruss] {
+		x.bars(x.mesh(suffix("_trusses")), kindTruss)
+	}
+	if has[kindBar] {
+		x.bars(x.mesh(""), kindBar)
+	}
+	for _, d := range x.p.diagrams {
+		x.diagram(d)
+	}
+}
+
+func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
+	if x.s.per != 6 {
+		return vec3{}
+	}
+	d := vec3{st.u[6*n], st.u[6*n+1], st.u[6*n+2]}
+	if x.m.barAxis != (vec3{}) {
+		d = x.m.barAxis.scale(st.u[6*n])
+	}
+	return d
+}
+
+var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"}, {"Von_Mises", "vonMises"},
+	{"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}}
+
+// solids draws the 2D continuum, on its plane or with its thickness.
+func (x *viewerExporter) solids(v *viewerMesh) {
+	m := x.m
+	type key struct {
+		node, side int
+	}
+	index := map[key]int{}
+	// point is a node, or the average of some (the centre of QU08).
+	point := func(nodes []int, weights []float64, side int, id int, t float64) int {
+		k := key{id, side}
+		if i, ok := index[k]; ok {
+			return i
+		}
+		var p vec3
+		for i, n := range nodes {
+			p = p.add(m.Nodes[n].scale(weights[i]))
+		}
+		if x.p.thickness {
+			p[2] = (float64(side) - 0.5) * t
+		}
+		index[k] = v.point(x.place(p))
+		for s := range x.states {
+			st := &x.states[s]
+			var d vec3
+			temp := 0.0
+			for i, n := range nodes {
+				d = d.add(x.nodeDisp(st, n).scale(weights[i]))
+				if x.s.per == 1 {
+					temp += weights[i] * st.u[n]
+				}
+			}
+			v.displace(s, x.place(d))
+			if x.s.per == 1 {
+				v.push(v.onPoints, "Temperature", s, temp)
+			}
+			for _, f := range solidFields {
+				if vals := st.r.Nodes[f[1]]; vals != nil && (f[1] != "vonMises" || x.plain) {
+					sum := 0.0
+					for i, n := range nodes {
+						sum += weights[i] * vals[n]
+					}
+					v.push(v.onPoints, f[0], s, sum)
+				}
+			}
+		}
+		return index[k]
+	}
+	sides := []int{0}
+	if x.p.thickness {
+		sides = []int{0, 1}
+	}
+	for e, el := range m.elems {
+		if el.typ.kind != kindSolid {
+			continue
+		}
+		t := el.sec.T
+		for _, side := range sides {
+			at := func(i int) int { return point([]int{el.nodes[i]}, []float64{1}, side, el.nodes[i], t) }
+			tri := func(a, b, c int) {
+				if x.p.thickness && side == 0 {
+					a, b = b, a
+				}
+				v.triangle(a, b, c)
+			}
+			switch el.typ.name {
+			case "TR03":
+				tri(at(0), at(1), at(2))
+			case "QU04":
+				tri(at(0), at(1), at(2))
+				tri(at(0), at(2), at(3))
+			case "TR06":
+				tri(at(0), at(3), at(5))
+				tri(at(3), at(1), at(4))
+				tri(at(5), at(4), at(2))
+				tri(at(3), at(4), at(5))
+			default:
+				var c int
+				if el.typ.name == "QU09" {
+					c = at(8)
+				} else {
+					n, _, _ := el.typ.shape(0, 0)
+					c = point(el.nodes, n, side, -1-e, t)
+				}
+				for i := 0; i < 4; i++ {
+					tri(c, at(i), at(4+i))
+					tri(c, at(4+i), at((i+1)%4))
+				}
+			}
+		}
+	}
+	if !x.p.thickness {
+		return
+	}
+	for _, f := range m.freeEdges() {
+		el := m.elems[f.elem]
+		chain := f.nodes
+		if len(chain) == 3 {
+			chain = []int{f.nodes[0], f.nodes[2], f.nodes[1]}
+		}
+		for i := 0; i+1 < len(chain); i++ {
+			at := func(n, side int) int { return point([]int{n}, []float64{1}, side, n, el.sec.T) }
+			a, b, c, d := at(chain[i], 0), at(chain[i+1], 0), at(chain[i+1], 1), at(chain[i], 1)
+			v.triangle(a, b, c)
+			v.triangle(a, c, d)
+		}
+	}
+}
+
+func (x *viewerExporter) shells(v *viewerMesh) {
+	index := map[int]int{}
+	for n := range x.m.Nodes {
+		index[n] = -1
+	}
+	for k, el := range x.m.elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		var at [3]int
+		for i, n := range el.nodes {
+			if index[n] < 0 {
+				index[n] = v.point(x.m.Nodes[n])
+				for s := range x.states {
+					v.displace(s, x.nodeDisp(&x.states[s], n))
+					if x.s.per == 1 {
+						v.push(v.onPoints, "Temperature", s, x.states[s].u[n])
+					}
+				}
+			}
+			at[i] = index[n]
+		}
+		v.triangle(at[0], at[1], at[2])
+		for s := range x.states {
+			sh := x.states[s].r.Shells
+			if x.s.per == 1 {
+				for i := 0; i < 3; i++ {
+					v.push(v.onVertex, "Shell_Flux_X", s, *sh.Fx[k])
+					v.push(v.onVertex, "Shell_Flux_Y", s, *sh.Fy[k])
+				}
+				continue
+			}
+			for c, vals := range [][][]float64{sh.Nx, sh.Ny, sh.Nxy, sh.Mx, sh.My, sh.Mxy} {
+				for i := 0; i < 3; i++ {
+					v.push(v.onVertex, "Shell_"+shellNames[c], s, vals[k][i])
+				}
+			}
+			if x.plain {
+				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
+				for i := 0; i < 3; i++ {
+					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
+				}
+			}
+		}
+	}
+}
+
+var forceFields = map[string]string{"N": "Axial_Force", "Vy": "Shear_Y", "Vz": "Shear_Z", "T": "Torsion", "My": "Bending_Moment_Y", "Mz": "Bending_Moment_Z"}
+
+func forceValues(r *Result, name string, k int) []float64 {
+	e := r.Elements
+	if e == nil {
+		return nil
+	}
+	list := map[string][][]float64{"N": e.N, "Vy": e.Vy, "Vz": e.Vz, "T": e.T, "My": e.My, "Mz": e.Mz}[name]
+	if list == nil {
+		return nil
+	}
+	return list[k]
+}
+
+// hasForce tells whether some bar of the model has that force.
+func (x *viewerExporter) hasForce(name string) bool {
+	for k, el := range x.m.elems {
+		if el.bar != nil && forceValues(x.states[0].r, name, k) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// profile is the section of a bar, as offsets in its local y and z.
+func (x *viewerExporter) profile(el *element) [][2]float64 {
+	if el.sec.Hy > 0 && el.sec.Hz > 0 && !el.sec.round && x.p.radius == 0 {
+		y, z := el.sec.Hy/2, el.sec.Hz/2
+		return [][2]float64{{-y, -z}, {y, -z}, {y, z}, {-y, z}}
+	}
+	r := x.p.radius
+	if r == 0 {
+		if r = math.Sqrt(el.sec.A / math.Pi); el.sec.round {
+			r = el.sec.Hy / 2
+		}
+		// An area alone may be far from the size of the model.
+		r = math.Min(r, el.bar.L/10)
+	}
+	out := [][2]float64{}
+	for i := 0; i < 12; i++ {
+		a := 2 * math.Pi * float64(i) / 12
+		out = append(out, [2]float64{r * math.Cos(a), r * math.Sin(a)})
+	}
+	return out
+}
+
+// stationsOf gives where the results of a bar are, as distances.
+func (x *viewerExporter) stationsOf(k int) []float64 {
+	el := x.m.elems[k]
+	if x.s.frames[k] != nil {
+		return x.states[0].r.Elements.X[k]
+	}
+	if el.typ.nodes == 3 {
+		mid := x.m.Nodes[el.nodes[2]].sub(el.bar.a).dot(el.bar.axes[0])
+		return []float64{0, mid, el.bar.L}
+	}
+	return []float64{0, el.bar.L}
+}
+
+// motion is the displacement of a point of the section at a station.
+func (x *viewerExporter) motion(st *viewerState, k, i int, y, z float64) vec3 {
+	el := x.m.elems[k]
+	if f := x.s.frames[k]; f != nil {
+		e := st.r.Elements
+		d := vec3{e.Ux[k][i], e.Uy[k][i], 0}
+		rx := 0.0
+		if el.typ.dim == 3 {
+			d[2], rx = e.Uz[k][i], e.Rx[k][i]
+		}
+		// The section turns with the slopes: θz = uy', θy = −uz'.
+		d[0] -= y*st.slopeY[k][i] + z*st.slopeZ[k][i]
+		d[1] -= z * rx
+		d[2] += y * rx
+		return el.bar.toGlobal(d)
+	}
+	n := []int{el.nodes[0], el.nodes[1]}
+	if el.typ.nodes == 3 {
+		n = []int{el.nodes[0], el.nodes[2], el.nodes[1]}
+	}
+	return x.nodeDisp(st, n[i])
+}
+
+// bars draws a prism along each bar, with a ring of points at each station.
+func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
+	for k, el := range x.m.elems {
+		if el.typ.kind != kind {
+			continue
+		}
+		at := x.stationsOf(k)
+		ring := x.profile(el)
+		n := len(ring)
+		base := len(v.points)
+		for i, a := range at {
+			for _, c := range ring {
+				p := el.bar.a.add(el.bar.toGlobal(vec3{a, c[0], c[1]}))
+				v.point(x.place(p))
+				for s := range x.states {
+					st := &x.states[s]
+					if x.s.per == 6 {
+						v.displace(s, x.place(x.motion(st, k, i, c[0], c[1])))
+						continue
+					}
+					v.displace(s, vec3{})
+					t := a / el.bar.L
+					val := st.u[el.nodes[0]]*(1-t) + st.u[el.nodes[1]]*t
+					if len(at) == 3 && i == 1 {
+						val = st.u[el.nodes[2]]
+					}
+					name := "Temperature"
+					if x.m.Problem == "electrical" {
+						name = "Voltage"
+					}
+					v.push(v.onPoints, name, s, val)
+				}
+			}
+		}
+		// value adds the fields of the next vertices, which belong to stations.
+		value := func(stations ...int) {
+			for s := range x.states {
+				st := &x.states[s]
+				for _, i := range stations {
+					if x.s.per == 1 {
+						if st.r.Elements.Q != nil {
+							v.push(v.onVertex, "Heat_Flux", s, *st.r.Elements.Q[k])
+						} else {
+							v.push(v.onVertex, "Current", s, *st.r.Elements.I[k])
+						}
+						continue
+					}
+					for _, name := range diagramForces {
+						if f := forceValues(st.r, name, k); f != nil {
+							v.push(v.onVertex, forceFields[name], s, f[min(i, len(f)-1)])
+						}
+					}
+				}
+			}
+		}
+		for i := 0; i+1 < len(at); i++ {
+			if at[i+1] == at[i] {
+				continue // a jump: the next stretch begins with the other value
+			}
+			for c := range ring {
+				d := (c + 1) % n
+				a1, a2 := base+i*n+c, base+i*n+d
+				b1, b2 := a1+n, a2+n
+				v.triangle(a1, a2, b2)
+				value(i, i, i+1)
+				v.triangle(a1, b2, b1)
+				value(i, i+1, i+1)
+			}
+		}
+		last := len(at) - 1
+		for c := 1; c+1 < n; c++ {
+			v.triangle(base, base+c+1, base+c)
+			value(0, 0, 0)
+			v.triangle(base+last*n, base+last*n+c, base+last*n+c+1)
+			value(last, last, last)
+		}
+	}
+}
+
+// diagram draws an internal force as a strip from the axis of each bar. The
+// response itself is drawn in its place; with several modes the strip starts flat
+// and its width is a displacement, so that it follows the coefficients.
+func (x *viewerExporter) diagram(name string) {
+	if x.s.per != 6 {
+		return
+	}
+	longest, top, count := 0.0, 0.0, 0
+	for k, el := range x.m.elems {
+		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
+			continue
+		}
+		count++
+		longest = math.Max(longest, el.bar.L)
+		for i := range forceValues(x.states[0].r, name, k) {
+			for _, q := range x.combos {
+				sum := 0.0
+				for s := range x.states {
+					sum += q[s] / x.scales[s] * forceValues(x.states[s].r, name, k)[i]
+				}
+				top = math.Max(top, math.Abs(sum))
+			}
+		}
+	}
+	if count == 0 {
+		return
+	}
+	scale := x.p.scales[name]
+	if scale == 0 && top > 0 {
+		scale = x.p.scale * longest / top
+	}
+	v := x.mesh("_" + name)
+	for k, el := range x.m.elems {
+		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
+			continue
+		}
+		at := x.stationsOf(k)
+		side := el.bar.axes[1]
+		switch name {
+		case "Vz", "My":
+			side = el.bar.axes[2]
+		case "Mz": // a positive moment has tension at −y
+			side = side.scale(-1)
+		}
+		if x.p.compression && (name == "Mz" || name == "My") {
+			side = side.scale(-1)
+		}
+		base := len(v.points)
+		for i, a := range at {
+			p := el.bar.a.add(el.bar.axes[0].scale(a))
+			value := func(s int) float64 {
+				f := forceValues(x.states[s].r, name, k)
+				return f[min(i, len(f)-1)]
+			}
+			for edge := 0; edge < 2; edge++ {
+				q := p
+				if x.plain && edge == 1 {
+					q = p.add(side.scale(scale * value(0)))
+				}
+				v.point(x.place(q))
+				for s := range x.states {
+					var d vec3
+					if !x.plain && edge == 1 {
+						d = side.scale(scale * value(s))
+					}
+					v.displace(s, x.place(d))
+				}
+			}
+		}
+		for i := 0; i+1 < len(at); i++ {
+			if at[i+1] == at[i] {
+				continue
+			}
+			a, b := base+2*i, base+2*i+2
+			for _, t := range [][3]int{{a, b, b + 1}, {a, b + 1, a + 1}} {
+				v.triangle(t[0], t[1], t[2])
+				for _, pt := range t {
+					j := (pt - base) / 2
+					for s := range x.states {
+						for _, other := range diagramForces {
+							// The strips of trusses and frames are in the same mesh: what a
+							// truss does not have is zero.
+							val := 0.0
+							if f := forceValues(x.states[s].r, other, k); f != nil {
+								val = f[min(j, len(f)-1)]
+							} else if !x.hasForce(other) {
+								continue
+							}
+							v.push(v.onVertex, forceFields[other], s, val)
+						}
+					}
+				}
+			}
+		}
+		normal := x.place(el.bar.axes[0].cross(side))
+		for j := range v.normals {
+			if v.vertices[j] >= base {
+				v.normals[j] = normal
+			}
+		}
+	}
+}
+
+// fieldOrder is the order of the fields in the file, with their units in SI.
+var fieldOrder = []ViewerField{
+	{ResultName: "Disp_X", Units: "m"}, {ResultName: "Disp_Y", Units: "m"}, {ResultName: "Disp_Z", Units: "m"},
+	{ResultName: "Deform_Y", Units: "m", Description: "-Disp_Y: the viewer moves the mesh with it"},
+	{ResultName: "Temperature", Units: "°C"}, {ResultName: "Voltage", Units: "V"},
+	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
+	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Von_Mises", Units: "Pa"},
+	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"},
+	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
+	{ResultName: "Shell_Mx", Units: "N"}, {ResultName: "Shell_My", Units: "N"}, {ResultName: "Shell_Mxy", Units: "N"},
+	{ResultName: "Shell_Von_Mises", Units: "Pa"}, {ResultName: "Shell_Flux_X", Units: "W/m²"}, {ResultName: "Shell_Flux_Y", Units: "W/m²"},
+	{ResultName: "Axial_Force", Units: "N"}, {ResultName: "Shear_Y", Units: "N"}, {ResultName: "Shear_Z", Units: "N"},
+	{ResultName: "Torsion", Units: "N·m"}, {ResultName: "Bending_Moment_Y", Units: "N·m"}, {ResultName: "Bending_Moment_Z", Units: "N·m"},
+	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
+}
+
+func (x *viewerExporter) write() (*ViewerExport, error) {
+	var used []ViewerField
+	for _, f := range fieldOrder {
+		found := f.ResultName == "Deform_Y"
+		for _, v := range x.meshes {
+			found = found || v.onPoints[f.ResultName] != nil || v.onVertex[f.ResultName] != nil
+		}
+		if found {
+			used = append(used, f)
+		}
+	}
+	for name := range x.p.ranges {
+		known := false
+		for _, f := range used {
+			known = known || f.ResultName == name
+		}
+		if !known {
+			return nil, &ValidationError{[]FieldError{{"options.range." + name, "there is no such field"}}}
+		}
+	}
+	modes := len(x.states)
+	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: []string{"Disp_X", "Deform_Y", "Disp_Z"},
+		Normalization: x.p.normalize, ModeScales: x.scales}}
+	lo, hi := make([]float64, len(used)), make([]float64, len(used))
+	seen := make([]bool, len(used))
+	for _, v := range x.meshes {
+		// The viewer needs a minimum of vertices: triangles without area.
+		for len(v.vertices) < minVertices {
+			last := len(v.vertices) - 1
+			v.triangle(v.vertices[last], v.vertices[last], v.vertices[last])
+			for name, list := range v.onVertex {
+				for s := range list {
+					f := list[s][last]
+					v.onVertex[name][s] = append(list[s], f, f, f)
+				}
+			}
+		}
+		out := ViewerMesh{Name: v.name, ElemConnectivities: viewerIndices{ItemSize: 3}, ResultFields: map[string]ViewerMeshValues{}}
+		for _, p := range v.vertices {
+			out.ElemConnectivities.Array = append(out.ElemConnectivities.Array, p+1)
+		}
+		strip := strings.HasPrefix(strings.TrimPrefix(v.name, x.p.name), "_") && v.isDiagram(x.p)
+		for i, f := range used {
+			location, list, sign := "OnNodes", v.onPoints[f.ResultName], 1.0
+			if f.ResultName == "Deform_Y" {
+				list, sign = v.onPoints["Disp_Y"], -1
+			}
+			if list == nil && v.onVertex[f.ResultName] != nil {
+				location, list = "OnGaussPoints", v.onVertex[f.ResultName]
+			}
+			vals := ViewerMeshValues{NumberOfModes: modes, DefaultModalValues: x.coefs, ResultLocation: location, ModalValues: map[string]viewerArray{}}
+			for s := 0; s < modes; s++ {
+				a := make([]float64, len(v.points))
+				if list != nil {
+					a = make([]float64, len(list[s]))
+					for j, y := range list[s] {
+						a[j] = sign * y / x.scales[s]
+					}
+				}
+				vals.ModalValues[fmt.Sprintf("%s__%d", f.ResultName, s+1)] = viewerArray{1, a}
+			}
+			out.ResultFields[f.ResultName] = vals
+			// The offsets of the strips are not displacements: they do not count
+			// for the colour scales.
+			if list == nil || strip && (strings.HasPrefix(f.ResultName, "Disp_") || f.ResultName == "Deform_Y") {
+				continue
+			}
+			for _, q := range x.combos {
+				for j := range list[0] {
+					sum := 0.0
+					for s := range list {
+						sum += q[s] / x.scales[s] * list[s][j]
+					}
+					sum *= sign
+					if !seen[i] || sum < lo[i] {
+						lo[i] = sum
+					}
+					if !seen[i] || sum > hi[i] {
+						hi[i] = sum
+					}
+					seen[i] = true
+				}
+			}
+		}
+		res.MeshResults = append(res.MeshResults, out)
+	}
+	for i, f := range used {
+		f.MinValue, f.MaxValue = lo[i], hi[i]
+		if !x.plain && len(x.combos) == 1 { // a mode moves both ways
+			top := math.Max(math.Abs(lo[i]), math.Abs(hi[i]))
+			f.MinValue, f.MaxValue = -top, top
+		}
+		if r := x.p.ranges[f.ResultName]; r != nil {
+			f.MinValue, f.MaxValue = r[0], r[1]
+		}
+		// The viewer works in single precision: it needs two different numbers.
+		if top := math.Max(math.Abs(f.MinValue), math.Abs(f.MaxValue)); f.MaxValue-f.MinValue <= 1e-5*top || top < 1e-30 {
+			f.MaxValue = f.MinValue + math.Max(1e-3*top, 1e-9)
+		}
+		res.Metadata.ResultFields = append(res.Metadata.ResultFields, f)
+	}
+	glb, err := x.glb()
+	if err != nil {
+		return nil, err
+	}
+	return &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res,
+		Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(used), ModeScales: x.scales}}, nil
+}
+
+func (v *viewerMesh) isDiagram(p *viewerOptions) bool {
+	for _, d := range p.diagrams {
+		if v.name == p.name+"_"+d {
+			return true
+		}
+	}
+	return false
+}
+
+// glb writes the meshes in a binary glTF. Its axes have y up: (x, z, −y).
+func (x *viewerExporter) glb() ([]byte, error) {
+	type object = map[string]any
+	var bin bytes.Buffer
+	var nodes, meshes, accessors, views []object
+	var order []int
+	write := func(list []vec3, bounds bool) int {
+		lo, hi := [3]float32{}, [3]float32{}
+		start := bin.Len()
+		for i, p := range list {
+			q := [3]float32{float32(p[0]), float32(p[2]), float32(-p[1])}
+			for c := range q {
+				if i == 0 || q[c] < lo[c] {
+					lo[c] = q[c]
+				}
+				if i == 0 || q[c] > hi[c] {
+					hi[c] = q[c]
+				}
+			}
+			_ = binary.Write(&bin, binary.LittleEndian, q)
+		}
+		views = append(views, object{"buffer": 0, "byteOffset": start, "byteLength": bin.Len() - start, "target": 34962})
+		a := object{"bufferView": len(views) - 1, "componentType": 5126, "count": len(list), "type": "VEC3"}
+		if bounds {
+			a["min"], a["max"] = lo, hi
+		}
+		accessors = append(accessors, a)
+		return len(accessors) - 1
+	}
+	for i, v := range x.meshes {
+		pos := make([]vec3, len(v.vertices))
+		for j, p := range v.vertices {
+			pos[j] = v.points[p]
+		}
+		p, n := write(pos, true), write(v.normals, false)
+		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": 0}}})
+		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
+		order = append(order, i)
+	}
+	doc, err := json.Marshal(object{
+		"asset": object{"version": "2.0", "generator": "osi4iot fem"}, "scene": 0, "scenes": []object{{"name": "Scene", "nodes": order}},
+		"nodes": nodes, "meshes": meshes, "accessors": accessors, "bufferViews": views, "buffers": []object{{"byteLength": bin.Len()}},
+		"materials": []object{{"name": "fem", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.8, 0.8, 0.8, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.8}}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	for len(doc)%4 != 0 {
+		doc = append(doc, ' ')
+	}
+	var out bytes.Buffer
+	for _, u := range []uint32{0x46546C67, 2, uint32(12 + 8 + len(doc) + 8 + bin.Len()), uint32(len(doc)), 0x4E4F534A} {
+		_ = binary.Write(&out, binary.LittleEndian, u)
+	}
+	out.Write(doc)
+	_ = binary.Write(&out, binary.LittleEndian, uint32(bin.Len()))
+	_ = binary.Write(&out, binary.LittleEndian, uint32(0x004E4942))
+	out.Write(bin.Bytes())
+	return out.Bytes(), nil
+}
+
+// ViewerCoordinates writes modal coordinates, as the analysis gives them, in the
+// form of the messages of the twin: femResultsModalValues[mesh][field][mode].
+func ViewerCoordinates(q []float64, l ViewerLayout) ([][][]float64, error) {
+	if len(q) != len(l.ModeScales) {
+		return nil, fmt.Errorf("there are %d modal coordinates and the model has %d modes", len(q), len(l.ModeScales))
+	}
+	if l.Meshes < 0 || l.Fields < 0 || l.Meshes > 100 || l.Fields > 100 {
+		return nil, fmt.Errorf("the layout is not that of fem.ToViewer")
+	}
+	scaled := make([]float64, len(q))
+	for i, v := range q {
+		scaled[i] = v * l.ModeScales[i]
+	}
+	out := make([][][]float64, l.Meshes)
+	for m := range out {
+		out[m] = make([][]float64, l.Fields)
+		for f := range out[m] {
+			out[m][f] = append([]float64(nil), scaled...)
+		}
+	}
+	return out, nil
+}

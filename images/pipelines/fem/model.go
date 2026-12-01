@@ -57,7 +57,10 @@ func (a vec3) cross(b vec3) vec3 {
 type Material struct{ E, Nu, G, Rho, Alpha, K, C, Sigma float64 }
 
 // Section has NaN in the properties that were not given.
-type Section struct{ A, Iz, Iy, J, Hy, Hz, P, T float64 }
+type Section struct {
+	A, Iz, Iy, J, Hy, Hz, P, T float64
+	round                      bool // a circle or a tube
+}
 
 type element struct {
 	typ       *elemType
@@ -465,7 +468,7 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 				continue
 			}
 			nan := math.NaN()
-			el.sec = &Section{nan, nan, nan, nan, nan, nan, nan, nan}
+			el.sec = &Section{A: nan, Iz: nan, Iy: nan, J: nan, Hy: nan, Hz: nan, P: nan, T: nan}
 		}
 		if el.typ.kind == kindSolid && math.IsNaN(el.sec.T) {
 			c := *el.sec
@@ -608,10 +611,12 @@ func readSection(c *object) *Section {
 		j := hi * lo * lo * lo * (1.0/3 - 64*lo/(math.Pow(math.Pi, 5)*hi)*sum)
 		f = Section{A: b * h, Iz: b * h * h * h / 12, Iy: h * b * b * b / 12, J: j, Hy: h, Hz: b, P: 2 * (b + h)}
 	case sh.has("circle"):
+		s.round = true
 		d := positive(sh, "circle")
 		i := math.Pi * math.Pow(d, 4) / 64
 		f = Section{A: math.Pi * d * d / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d}
 	case sh.has("tube"):
+		s.round = true
 		v := sh.vector("tube", 2)
 		if v == nil || v[0] <= 0 || v[1] <= 0 || 2*v[1] >= v[0] {
 			sh.fail("tube", "must be [diameter, thickness], with a thickness smaller than the radius")

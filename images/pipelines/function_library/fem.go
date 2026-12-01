@@ -77,15 +77,20 @@ func plainValue(vm *goja.Runtime, result any) goja.Value {
 	return vm.ToValue(v)
 }
 
-// Solve analyses a model: fem.Solve(model).
-func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+// context ends at the time limit, and when the node stops.
+func (f *Fem) context() (context.Context, context.CancelFunc) {
 	parent := context.Background()
 	if f.node != nil {
 		if c := f.node.GetNodeContext(); c != nil {
 			parent = c
 		}
 	}
-	ctx, cancel := context.WithTimeout(parent, f.timeout)
+	return context.WithTimeout(parent, f.timeout)
+}
+
+// Solve analyses a model: fem.Solve(model).
+func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
 	defer cancel()
 	m, err := fem.Parse(argument(call, vm, 0))
 	if err != nil {
@@ -96,6 +101,44 @@ func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 		throwFem(vm, err)
 	}
 	return plainValue(vm, r)
+}
+
+// ToViewer analyses a model and writes its files for the 3D viewer: fem.ToViewer(model,
+// options) returns {glb (base64), results, layout, result}.
+func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	x, err := fem.ExportViewer(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 1))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, x)
+}
+
+// ViewerCoordinates turns the modal coordinates of an instant into the
+// femResultsModalValues of a message: fem.ViewerCoordinates(q, layout), with the
+// layout that ToViewer returns (it is small: it can be kept in kvStore).
+func (f *Fem) ViewerCoordinates(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	var layout fem.ViewerLayout
+	var q []float64
+	for i, to := range []any{&q, &layout} {
+		data, err := json.Marshal(argument(call, vm, i))
+		if err == nil {
+			err = json.Unmarshal(data, to)
+		}
+		if err != nil {
+			throwFem(vm, errors.New("fem.ViewerCoordinates needs the modal coordinates (an array of numbers) and the layout of fem.ToViewer"))
+		}
+	}
+	v, err := fem.ViewerCoordinates(q, layout)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, v)
 }
 
 // Validate lists the mistakes of a model, [{path, message}], without solving it.

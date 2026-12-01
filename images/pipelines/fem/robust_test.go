@@ -157,6 +157,13 @@ func TestRandomDamage(t *testing.T) {
 			if err != nil {
 				return
 			}
+			if i%25 == 0 {
+				if x, err := ExportViewer(context.Background(), m, Options{MaxMemoryMB: 50}, map[string]any{"diagrams": []any{"N", "Mz", "My"}}); err == nil {
+					if _, err := json.Marshal(x); err != nil {
+						t.Fatalf("viewer: %v with %s", err, text)
+					}
+				}
+			}
 			r, err := Solve(context.Background(), m, Options{MaxMemoryMB: 50})
 			if err != nil {
 				return

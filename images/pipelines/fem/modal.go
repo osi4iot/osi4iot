@@ -435,6 +435,7 @@ func (s *system) emptyResult() *Result {
 }
 
 func (s *system) addModes(r *Result, pairs []eigenpair) {
+	s.pairs = pairs
 	m := s.m
 	names := []string{"x", "y", "z"}[:m.Dim]
 	if m.barAxis != (vec3{}) {

@@ -1674,6 +1674,12 @@ interface Fem {
     /** Analyses a model (static, modal, harmonic or transient). Throws an error with its mistakes in "errors" */
     Solve(model: FemModel): FemResult;
 
+    /** Analyses a model and writes its files for the 3D viewer */
+    ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
+
+    /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
+    ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
+
     /** Lists the mistakes of a model without solving it: an empty list when it is right */
     Validate(model: FemModel): FemFieldError[];
 
@@ -1828,6 +1834,48 @@ interface FemSdofResponse {
     u: number[];
     v: number[];
     a: number[];
+}
+
+interface FemViewerOptions {
+    /** Name of the meshes ("fem_mesh") */
+    name?: string;
+    /** Plane of a 2D model: "xz" (vertical, default), "xy" or "yz" */
+    plane?: string;
+    /** 2D continuum: draws it with its thickness */
+    thickness?: boolean;
+    /** Face of the shells for von Mises: "top", "mid" or "bottom" */
+    surface?: string;
+    /** Radius of the bars, instead of their section */
+    radius?: number;
+    /** Instant of a direct transient (the last by default) */
+    time?: number;
+    /** "mass" (default) or "max" */
+    normalize?: string;
+    /** Colour range of some fields: {Disp_Z: [-0.1, 0.1]} */
+    range?: any;
+    /** Internal forces drawn as diagrams: N, Vy, Vz, T, My, Mz */
+    diagrams?: string[];
+    /** Size of a diagram, as a fraction of the longest bar (0.2) */
+    diagramScale?: number;
+    /** Length per unit of force: {Mz: 1e-4} */
+    diagramScales?: any;
+    /** "tension" (default) or "compression" */
+    momentSide?: string;
+}
+
+interface FemViewerLayout {
+    meshes: number;
+    fields: number;
+    modeScales: number[];
+}
+
+interface FemViewerExport {
+    /** Binary glTF, in base64 */
+    glb: string;
+    /** Contents of the FEM results file */
+    results: any;
+    layout: FemViewerLayout;
+    result: FemResult;
 }
 
 interface FemAmplification {

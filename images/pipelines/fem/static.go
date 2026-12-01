@@ -39,6 +39,9 @@ type system struct {
 	mass    []*piece
 	// elementMass are the masses of the elements, one per stiffness piece.
 	elementMass []*piece
+	pairs       []eigenpair       // of a modal analysis or superposition
+	shot        []float64         // displacements of the last snapshot
+	shotLoads   func()            // sets the loads of the last snapshot
 	release     func()            // gives back the memory reserved
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
 	denseMax    int               // up to these equations the modes come from a dense solution
@@ -48,17 +51,31 @@ type system struct {
 
 // Solve analyses a validated model.
 func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
-	begin := time.Now()
-	if v := m.resultValues(); v > maxValues {
-		return nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
-	}
-	s := newSystem(m)
-	defer func() { s.release() }()
-	if err := s.number(ctx, opt); err != nil {
+	s, r, err := run(ctx, m, opt)
+	if err != nil {
 		return nil, err
 	}
-	var r *Result
-	var err error
+	s.release()
+	return r, nil
+}
+
+// run analyses a model and returns the system too, as the analysis leaves it. The
+// caller must release it.
+func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
+	begin := time.Now()
+	if v := m.resultValues(); v > maxValues {
+		return nil, nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
+	}
+	s = newSystem(m)
+	sys := s // the results named below are nil on error
+	defer func() {
+		if err != nil {
+			sys.release()
+		}
+	}()
+	if err = s.number(ctx, opt); err != nil {
+		return nil, nil, err
+	}
 	switch m.Analysis {
 	case "static":
 		if err = s.static(ctx); err == nil {
@@ -72,13 +89,13 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 		r, err = s.transient(ctx)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !finite(reflect.ValueOf(r)) {
-		return nil, &SolveError{"the results overflow: check the magnitudes of the model"}
+		return nil, nil, &SolveError{"the results overflow: check the magnitudes of the model"}
 	}
 	r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
-	return r, nil
+	return s, r, nil
 }
 
 // maxValues bounds the numbers of a result.

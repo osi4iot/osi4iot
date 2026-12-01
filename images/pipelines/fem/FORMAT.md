@@ -1,6 +1,6 @@
 # `fem` model and result format (F0)
 
-Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1, F2, F2b and F4 are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element, `SHELL3D` included). Thermal transients, `thermomechanical`, the sopy_fem import and the viewer export are not; their keys give an error.
+Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1, F2, F2b, F4 and F4b are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element, `SHELL3D` included). Thermal transients, `thermomechanical` and the sopy_fem import are not; their keys give an error.
 
 - [1. Principles](#1-principles)
 - [2. The model](#2-the-model)
@@ -498,7 +498,9 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |
 | `fem.SdofDuhamel({…})` | the same, by exact recurrence for piecewise-linear loads |
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
-| `fem.FromSopy(json)`, `fem.ToViewer(model, result, options)` | not available yet (§10, §11) |
+| `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
+| `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
+| `fem.FromSopy(json)` | not available yet (§10) |
 
 A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
 
@@ -527,37 +529,46 @@ The exact meaning of each key (units of `Line_Loads`, the axis of `Rotational_ma
 
 ## 11. Viewer export
 
-The viewer draws FEM results on the objects of a glTF model whose `userData.type` is `"femObject"`: non-indexed triangle meshes, in the order they appear in the glTF. The results file (version 1, as `barra_aluminio_20cm_80cm_res.json`) has, per mesh, `elemConnectivities.array` with, for each vertex of the mesh, the 1-based index into the result arrays, and per field `modalValues["<field>__<k>"].array`. The viewer shows Σₖ cₖ·fieldₖ, where the coefficients cₖ are `defaultModalValues` or arrive in the twin's messages (`femResultsModalValues[mesh][field]`).
+`fem.ToViewer(model, options)` analyses the model and returns:
 
-`fem.ToViewer(model, result, options)` returns:
+- `glb`: a binary glTF, in base64, to load as the 3D model of a slide (or to place in a scene with Blender, without changing its meshes);
+- `results`: the contents of the FEM results file of that model;
+- `layout`: `{meshes, fields, modeScales}`, what `fem.ViewerCoordinates` needs. It is small, so it can be kept in `kvStore`;
+- `result`: the result of the analysis (§7).
 
-- `glb`: a binary glTF (base64) with one `femObject` mesh named `options.name` (default `"fem_mesh"`), to load as the slide's 3D model or to import into Blender and place in a scene;
-- `results`: the results JSON for that mesh (`metadata` + `meshResults`), to load as the FEM results of the same slide.
+**What the viewer does.** It draws results on the top-level objects of the glTF whose `userData.type` is `femObject`: meshes of triangles without shared vertices. In the results file, each mesh (in the same order) has `elemConnectivities.array`, the point of each vertex, from 1, and for each field `modalValues["<field>__<k>"].array`, with values per point (`OnNodes`) or per vertex (`OnGaussPoints`). It shows Σₖ cₖ·fieldₖ, where cₖ are the `defaultModalValues`, or what a message brings in `femResultsModalValues[mesh][field][mode]`, with the fields in the order of `metadata.resultFields`. It also takes some things for granted, which the export fulfils:
 
-**Geometry.**
-- 2D continuum: the elements' faces, in the plane z = 0 (`options.plane` `xy`, `xz`, `yz`): `TR03` one triangle, `QU04` two, `TR06` four, `QU08`/`QU09` six/eight (through the mid-side nodes and, in `QU08`, the centre interpolated). A `thickness` option extrudes them into a slab, which looks better in 3D.
-- Bars, trusses and frames: a prism per element with the section's `shape` (rectangle, or a 12-sided circle; `options.radius` when the section has none). Frames are drawn through their stations (§7.2), at least 10 per bar; bars and trusses in one piece. The result arrays then index **visual points** (one ring of the prism per station), not the model's nodes: the deformed shape follows the deflection curve of each bar, and each internal force is drawn with its value along it, with its jumps at the point loads.
+- every mesh has every field, with the same number of modes (those that do not apply are zero);
+- a mesh has at least 256 vertices (the viewer copies its table of colours to a buffer of the size of the mesh): triangles without area are added;
+- `maxValue` is greater than `minValue` also in single precision.
 
-- Shells: one triangle per element on the mid-surface (`options.thickness: true` extrudes it), coloured with `options.surface` (`top`, `mid`, `bottom`). A mixed mesh has one `femObject` per kind (`_shells`, `_frames`, `_trusses`).
+| Option | Default | Meaning |
+|---|---|---|
+| `name` | `fem_mesh` | Name of the meshes |
+| `plane` | `xz` | Plane of a 2D model: `xz` (vertical), `xy` or `yz` |
+| `thickness` | `false` | 2D continuum: draws it with its thickness |
+| `surface` | `top` | Face of `Shell_Von_Mises`: `top`, `mid`, `bottom` |
+| `radius` | — | Radius of the bars, instead of their section |
+| `time` | the last | Instant of a direct transient |
+| `normalize` | `mass` | `mass` or `max` (below) |
+| `range` | — | Colour range of some fields: `{"Disp_Z": [-0.1, 0.1]}` |
+| `diagrams`, `diagramScale`, `diagramScales`, `momentSide` | — | Internal force diagrams (below) |
 
-**Axes.** FEM coordinates are z-up and a glTF y-up: vertex (x, y, z) is written as (x, z, −y). The viewer, however, adds the second deformation field to **+Z** of the glTF, the opposite of that rotation. So `deformationFields` names `["Disp_X", "Deform_Y", "Disp_Z"]`, where `Deform_Y` = −`Disp_Y` exists only to deform the mesh and `Disp_Y` keeps its sign for the colours.
+**Geometry.** 2D continuum: its faces (`TR06` four triangles, `QU08` and `QU09` eight), and its sides with `thickness`. Shells: the mid-surface. Bars, trusses and frames: a prism with the section (`hy` × `hz`, or 12 sides when it is round, unknown or `radius` is given), with a ring of points at each station of the frames (§7.2). The points of a ring also turn with the section. A mixed mesh has one object per kind (`_shells`, `_frames`, `_trusses`).
 
-**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z` (always the three), `Temperature`, `Voltage`, `Stress_XX`, `Stress_YY`, `Stress_XY`, `Axial_Force`, `Bending_Moment_Y`, `Bending_Moment_Z`, `Heat_Flux_X`… Smoothed fields go `OnNodes`; per-element fields (unsmoothed stresses, internal forces) go `OnGaussPoints`, which in this format is a value per vertex and so can jump between elements. `Von_Mises` and magnitudes are not linear in the modes, so they are only exported when there is one mode (`static`, or a single time or frequency).
+**Axes.** The model has z up and a glTF y up: a vertex (x, y, z) is written as (x, z, −y). The viewer, however, adds the second deformation field to **+Z** of the glTF, the opposite of that rotation. So `deformationFields` is `["Disp_X", "Deform_Y", "Disp_Z"]`, where `Deform_Y` = −`Disp_Y` only exists to move the mesh, and `Disp_Y` keeps its sign for the colours. The displacements of a 2D model are in the axes in which it is drawn.
+
+**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z`, `Deform_Y` (also in thermal problems, as zeros); `Temperature`, `Voltage`; `Stress_XX`, `Stress_YY`, `Stress_XY`, `Stress_ZZ`, `Von_Mises`, `Heat_Flux_X`, `Heat_Flux_Y` (2D, smoothed; in the axes of the model); `Shell_Nx`…`Shell_Mxy`, `Shell_Von_Mises`, `Shell_Flux_X`, `Shell_Flux_Y`; `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z`; `Heat_Flux`, `Current` (bars). Those of bars and shells are per vertex, and jump between elements and at point loads. Von Mises is not linear, so it is only written when there is one mode. The units shown are those of SI.
 
 **Modes.**
-- `static`, `thermal…`: one mode per field, `defaultModalValues: [1]`.
-- `modal`: one mode per vibration mode, `defaultModalValues` as below, the frequencies in the metadata `description`.
-- `transient` and `harmonic` by modal superposition: the vibration modes as above, and `result.modalCoordinates` (`[nt][modes]`) are the coefficients a pipeline sends in `femResultsModalValues` to animate the response in real time. That is the link with the digital twin: the viewer already combines modes live.
-- Direct `transient`: the fields at `options.time` (one mode).
-- **Normalisation.** The analysis gives mass-normalised modes φₖ and coordinates qₖ. The export writes φ̃ₖ = φₖ / sₖ and the viewer must receive q̃ₖ = sₖ·qₖ, so that Σ q̃ₖ·φ̃ₖ = Σ qₖ·φₖ. The same sₖ divides **every** field of mode k in **every** mesh (displacements, stresses, forces and diagram offsets).
-  - `options.normalize: "mass"` (default): sₖ = 1. Coordinates are sent as computed and the displacements are physical.
-  - `"max"`: sₖ = max|φₖ| (largest translation of the mode), so each exported mode has a maximum of 1 and q̃ₖ is the peak displacement of the mode, in length units. sₖ = 1 for a mode without translations.
-  - `toViewer` returns `modeScales` (the sₖ) and writes them in `metadata.modeScales` with `metadata.normalization`. `fem.viewerCoordinates(q, export)` returns the `femResultsModalValues` message, scaled and repeated for each mesh and field, as the viewer expects (`[mesh][field][mode]`): scripts do not apply sₖ by hand.
-  - To look at a mode on its own, `defaultModalValues` gives the first elastic mode a maximum displacement of 10 % of the model's size, with the coefficient that corresponds to the chosen normalisation; the rest are 0.
-  - The viewer's deformation scale (10^s) applies after the combination and must not be included in sₖ or q̃ₖ.
-- `minValue`/`maxValue` in the metadata: the range of the colour scale, of the **combined** field: for one mode, its range; with a time history, its envelope Σ q̃ₖ·fieldₖ over the run; in `modal`, that of the default display. `options.range` overrides it (a live twin should set it).
+- Static analyses, and a direct transient at `time`: one mode, which is the response.
+- `modal`, and `harmonic` or `transient` by modal superposition: the vibration modes. A direct harmonic analysis is not exported.
+- **Normalisation.** The analysis gives mass-normalised modes φₖ and coordinates qₖ. The file has φₖ / sₖ and the viewer must receive sₖ·qₖ. The same sₖ divides every field of mode k in every mesh. `normalize: "mass"` (default): sₖ = 1. `"max"`: sₖ is the largest translation of the mode in the axes and nodes, so that the coordinates are lengths. `layout.modeScales` and `metadata.modeScales` have them, and **`fem.ViewerCoordinates(q, layout)`** returns `femResultsModalValues`, scaled and repeated for each mesh and field: scripts do not apply sₖ by hand. The viewer's deformation scale (10^s) applies after the combination, and is not in them.
+- **Before the first message** it shows, in `modal` and `harmonic`, the first elastic mode with a maximum of 10 % of the size of the model; in a transient, the step that moves most.
+- **Ranges** of colour: those of the combined field, over the response (at most 200 of the kept steps); in `modal`, symmetric. A live twin should set them with `range`.
+- With modal superposition the forces are those of the modal displacements: loads applied inside the spans add a part that the combination does not show. Prescribed displacements are not shown either.
 
-**Internal force diagrams (`options.diagrams`).** The viewer colours and deforms meshes but cannot draw a diagram, so the export can draw them as meshes: for each requested force, a flat strip along every frame bar whose inner edge is the bar's axis and whose outer edge is offset, at each station, by the value of the force times a scale. It is the diagram of a hand calculation, in 3D.
+**Internal force diagrams (`diagrams`).** The viewer cannot draw diagrams, so they are meshes: for each force, a flat strip along each bar, with one edge on its axis and the other at a distance proportional to the force.
 
 ```json
 "diagrams": ["Mz", "Vy"],
@@ -565,16 +576,15 @@ The viewer draws FEM results on the objects of a glTF model whose `userData.type
 "momentSide": "tension"
 ```
 
-- `diagrams`: any of `N`, `Vy`, `Vz`, `T`, `My`, `Mz` (`FRAME2D`: `N`, `Vy`, `Mz`; bars and trusses: `N`). Each one is a separate `femObject` mesh named `<name>_<force>` (`fem_mesh_Mz`) after the bar mesh, so it can be hidden or shown on its own.
+- `diagrams`: any of `N`, `Vy`, `Vz`, `T`, `My`, `Mz`; those that the model does not have are left out. Each one is a `femObject` named `<name>_<force>`, after the others, so it can be hidden or shown on its own.
 - **Plane.** `FRAME2D`: the plane of the structure. `FRAME3D`: the local plane in which the force acts (x–y for `Vy` and `Mz`, x–z for `Vz` and `My`); `N` and `T` in x–y.
 - **Side.** Moments are drawn on the side of the fibre in tension (`momentSide: "compression"` for the other convention); shears and axial forces with positive values towards +y (or +z) local.
 - **Scale.** `diagramScale` is the length of the largest value of each diagram as a fraction of the longest bar (default 0.2); `diagramScales: {"Mz": 1e-4}` gives it in length per unit of force instead, to compare diagrams of different runs.
-- **How it is drawn.** The strip's vertices are visual points of their own: those of the inner edge have zero displacement and those of the outer edge have `Disp_X`, `Deform_Y`, `Disp_Z` equal to their offset (with the sign of *Axes*), in the undeformed position of the bar. The strip is also coloured with the force's own field (`Bending_Moment_Z`…). Its jumps at point loads are kept, as on the bar.
-- **Modes.** The offset is linear in the force, so a diagram combines its modes like any field: in a transient by modal superposition, the diagram changes live with the modal coordinates the pipeline sends. (With modal superposition the forces are those of the modal displacements; loads applied inside the spans add a quasi-static part that this combination does not show, which the help says.)
-- **Every mesh has every field.** The viewer reads each field of the metadata in each mesh, with the same number of modes. `Disp_X/Y/Z` are the displacements on the bar mesh and the offsets on each strip; the force fields have their values on the bar mesh and on every strip (a strip of `Mz` can be coloured with `Axial_Force`); fields that do not apply to a mesh (`Temperature` in a strip) are zero.
-- The viewer's deformation scale multiplies the offsets too: a diagram grows with it.
+- **One mode:** the strip is drawn in its place, on the undeformed bar. It is always seen, and the deformation does not move it.
+- **Several modes:** the strip begins flat, without width, and its width is its displacement, so that it follows the coordinates that arrive. It is **only seen with the deformation shown**, and the deformation scale multiplies it.
+- It is coloured with the fields of the bars, with their jumps. Its width does not count for the ranges of `Disp_*`.
 
-Mapping results onto an existing glTF made elsewhere (a Blender model with its own mesh) is not part of this phase: it needs the mesh to match the FEM nodes, which only the exported glb guarantees.
+Writing results on a glTF made elsewhere (a Blender model with its own mesh) is not supported: its vertices would have to be those of the calculation. The export gives the contents of the files; loading them in a slide is done by a user.
 
 ## 12. Out of scope
 
