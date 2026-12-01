@@ -162,8 +162,8 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
 
     const servers = available?.mcpServers || [];
     const allServers = servers.map((s) => s.name);
-    // No setting: every server.
-    const chosenServers = mcpServers ?? allServers;
+    // No setting: every server, except those that must be chosen.
+    const chosenServers = mcpServers ?? servers.filter((s) => !s.optIn).map((s) => s.name);
 
     const toggleServer = (name: string, checked: boolean) => {
         const next = checked ? [...chosenServers, name] : chosenServers.filter((s) => s !== name);
@@ -231,7 +231,7 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
                 {loading && <Hint>Loading…</Hint>}
                 {error && <ErrorHint>The lists could not be loaded: {error}</ErrorHint>}
                 {mcpServers === undefined && servers.length > 0 && (
-                    <Hint>All the servers (the default). The tools are named &lt;server&gt;__&lt;tool&gt;.</Hint>
+                    <Hint>The servers marked (the default). The tools are named &lt;server&gt;__&lt;tool&gt;.</Hint>
                 )}
                 {servers.map((server) => (
                     <Item key={server.name}>

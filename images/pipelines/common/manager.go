@@ -165,6 +165,8 @@ type Manager interface {
 	// TakeAgentChart is a chart a sensor_history tool drew for the digital
 	// twin's agent (by the id the tool returned), given once.
 	TakeAgentChart(digitalTwinId int, chartId string) (ChatChart, bool)
+	// DrawAgentChart draws a chart for an agent of the digital twin: its id.
+	DrawAgentChart(digitalTwinId int, chart XYChart) (string, error)
 	// PeekAgentChart is the same chart, left to be taken.
 	PeekAgentChart(digitalTwinId int, chartId string) (ChatChart, bool)
 	// GetFunctionHttpClient is the HTTP client of the Function nodes'

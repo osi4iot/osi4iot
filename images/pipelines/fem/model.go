@@ -168,6 +168,7 @@ type Model struct {
 	dyn       dynamics
 	cases     []loadCase // the loads, grouped by time function and phase
 	current   int
+	sel       *selector
 }
 
 type pointMass struct {
@@ -262,6 +263,13 @@ func Parse(v any) (*Model, error) {
 func parseProblem(o *object, part string) *Model {
 	e := o.e
 	m := &Model{Stations: 10, fixed: map[int]map[int]float64{}, fixedBy: map[int]string{}, coupled: part != ""}
+	// The keys that no model has are told first: the rest of the reading may stop.
+	for k := range o.m {
+		if !modelKeys[k] && !o.used[k] {
+			o.used[k] = true
+			e.add(k, "unknown key")
+		}
+	}
 	m.readMesh(o)
 	if m.coupled {
 		m.Problem = part
@@ -273,6 +281,7 @@ func parseProblem(o *object, part string) *Model {
 		return m
 	}
 	s := newSelector(m, readSets(o, "sets"), readSets(o, "elementSets"))
+	m.sel = s
 	divisions := m.readAnalysis(o)
 	if m.coupled && !m.varies() {
 		e.add("analysis.type", "a thermomechanical problem needs the analysis thermomechanical")
@@ -779,3 +788,7 @@ func newBarGeometry(m *Model, el *element) (*barGeometry, string) {
 	g.a, g.b = g.a.add(g.arm[0]), g.b.add(g.arm[1])
 	return g, axes()
 }
+
+var modelKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "planeType": true, "nodes": true, "elements": true,
+	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "temperatures": true,
+	"voltages": true, "loads": true, "masses": true, "initial": true, "functions": true, "analysis": true, "output": true}

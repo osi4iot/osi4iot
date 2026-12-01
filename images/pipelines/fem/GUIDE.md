@@ -1,0 +1,385 @@
+# Guide to `go.fem`
+
+How to use the finite element package of the Function nodes, with examples. Every script here runs in the tests (`function_library/fem_guide_test.go`). The reference of the models and results is [FORMAT.md](FORMAT.md).
+
+- [A first beam](#a-first-beam)
+- [When something is wrong](#when-something-is-wrong)
+- [Loads inside the bars](#loads-inside-the-bars)
+- [Frames and trusses](#frames-and-trusses)
+- [Plates, walls and shells](#plates-walls-and-shells)
+- [Modes](#modes)
+- [Response to harmonic loads](#response-to-harmonic-loads)
+- [Response in time](#response-in-time)
+- [Earthquakes](#earthquakes)
+- [One degree of freedom](#one-degree-of-freedom)
+- [Heat](#heat)
+- [Thermal stresses](#thermal-stresses)
+- [The 3D viewer](#the-3d-viewer)
+- [Calculating in a twin](#calculating-in-a-twin)
+- [Models of sopy_fem](#models-of-sopy_fem)
+- [Agents](#agents)
+
+## A first beam
+
+A model is an object. The generators make its mesh, with named sets of nodes, and the script adds the rest. Units are yours, as long as they are consistent; here, SI.
+
+```js
+const { fem } = Go().All();
+
+const model = {
+    ...fem.Beam({ L: 4, n: 1 }), // FRAME2D; sets: start, end
+    problem: "structural",
+    materials: { steel: { E: 210e9, nu: 0.3, rho: 7850 } },
+    sections: { s: { shape: { rect: [0.1, 0.2] } } }, // width, height
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ nodes: "end", fy: -1000 }],
+};
+const r = fem.Solve(model);
+
+const deflection = r.nodes.uy[1];
+const moment = r.elements.extremes[0].Mz.min;
+// FL³/3EI
+check(deflection, (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
+check(moment, -4000);
+```
+
+`r.summary` is the short version: maxima, reactions and their balance with the loads.
+
+## When something is wrong
+
+`fem.Solve` throws. `e.errors` lists every mistake of the model with its path; it is empty when the model is right but has no solution (a mechanism, for example). `fem.Validate` gives the list without solving.
+
+```js
+const { fem } = Go().All();
+
+let path = "";
+try {
+    fem.Solve({ ...fem.Beam({ L: 4 }), problem: "structural", suports: [] });
+} catch (e) {
+    path = e.errors.map((x) => x.path).join();
+}
+checkTrue(path.includes("suports"));
+```
+
+A calculation stops at the functions timeout of the platform (5 s by default).
+
+## Loads inside the bars
+
+A frame bar does not need to be divided to have loads inside it: its forces and its deflection are exact along it. `elements.x` are the stations where they are given; a point load appears twice, before and after.
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    ...fem.Beam({ L: 5, n: 1 }),
+    problem: "structural",
+    materials: { m: { E: 1e7 } },
+    sections: { s: { A: 1, Iz: 0.01 } },
+    supports: [{ nodes: "start", fix: "pinned" }, { nodes: "end", fix: "rollerX" }],
+    loads: [
+        { elements: 0, atDistance: 2, fy: -10 },
+        { elements: 0, qy: [0, -3], span: [0.5, 1] }, // triangular, on the second half
+    ],
+});
+const i = r.elements.x[0].findIndex((x, k, all) => k > 0 && Math.abs(x - 2) < 1e-9 && Math.abs(all[k - 1] - 2) < 1e-9);
+check(r.elements.Vy[0][i] - r.elements.Vy[0][i - 1], -10);
+```
+
+## Frames and trusses
+
+`properties` gives each element its section, material and type.
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    problem: "structural",
+    elemType: "FRAME2D",
+    nodes: [[0, 0], [0, 3], [5, 3], [5, 0]],
+    elements: [[0, 1], [1, 2], [2, 3], [0, 2]],
+    materials: { steel: { E: 210e9 } },
+    sections: { bar: { A: 5.38e-3, Iz: 3.69e-5 }, brace: { A: 1e-3 } },
+    properties: [
+        { elements: "all", section: "bar" },
+        { elements: 3, section: "brace", elemType: "TRUSS2D" },
+    ],
+    supports: [{ nodes: { y: 0 }, fix: "fixed" }],
+    loads: [{ nodes: 1, fx: 10000 }, { elements: 1, qy: -8000 }],
+});
+check(r.summary.reactions.fy, 40000);
+checkTrue(r.elements.N[3][0] > 0); // the brace pulls
+```
+
+In `FRAME3D`, `Iz` is for the bending in the vertical plane of a horizontal bar; `orientation` changes it.
+
+## Plates, walls and shells
+
+```js
+const { fem } = Go().All();
+
+const wall = fem.Solve({
+    ...fem.Rect({ lx: 2, ly: 1, nx: 8, ny: 4, elemType: "QU08" }),
+    problem: "structural",
+    planeType: "planeStress",
+    materials: { m: { E: 30e9, nu: 0.2 } },
+    sections: { s: { t: 0.2 } },
+    supports: [{ nodes: "left", fix: ["ux"] }, { nodes: "bl", fix: ["uy"] }],
+    loads: [{ boundary: "right", qx: 1e5 }], // per unit length of edge
+});
+check(wall.nodes.sxx[0], 1e5 / 0.2);
+
+const plate = fem.Solve({
+    ...fem.Rect({ lx: 1, ly: 1, nx: 16, ny: 16, elemType: "SHELL3D" }),
+    problem: "structural",
+    materials: { m: { E: 210e9, nu: 0.3 } },
+    sections: { s: { t: 0.01 } },
+    supports: [{ nodes: { union: [{ union: ["left", "right"] }, { union: ["bottom", "top"] }] }, fix: "fixed" }],
+    loads: [{ elements: "all", p: -1000 }],
+});
+const D = (210e9 * 0.01 ** 3) / (12 * (1 - 0.3 ** 2));
+check(plate.summary.max.uz.value, (-0.00126532 * 1000) / D, 0.02);
+```
+
+A beam below a slab is a `FRAME3D` along the sides of the shell with an `offset`. Use 8 or more sides per span: with few, it is too flexible.
+
+## Modes
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    ...fem.Beam({ L: 0.8, n: 1 }),
+    problem: "structural",
+    materials: { aluminium: { E: 69e9, rho: 2700 } },
+    sections: { s: { shape: { rect: [0.04, 0.003] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    analysis: { type: "modal", modes: 3 }, // each bar is divided into 4
+});
+const f1 = (1.875104 ** 2 / (2 * Math.PI * 0.8 ** 2)) * Math.sqrt((69e9 * 0.003 ** 2) / (12 * 2700));
+check(r.modes[0].f, f1, 1e-3);
+checkTrue(r.modes[0].effectiveMassRatio.y > 0.6);
+```
+
+A structure without supports has rigid body modes (`f: 0`), which are added to the ones asked for.
+
+## Response to harmonic loads
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    ...fem.Beam({ L: 4, n: 1 }),
+    problem: "structural",
+    materials: { m: { E: 210e9, rho: 7850 } },
+    sections: { s: { shape: { rect: [0.1, 0.2] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ nodes: "end", fy: 1000 }], // an amplitude
+    analysis: { type: "harmonic", method: "modal", modes: 4, frequencies: { from: 1, to: 30, steps: 290 }, damping: { ratio: 0.02 } },
+    output: { history: [{ nodes: "end", fields: ["uy"] }] },
+});
+const peak = r.summary.peaks[0];
+check(peak.frequency, 10.45, 0.01);
+// h.amplitude[i][j], h.phase[i][j]: frequency i, node j of the selection
+checkTrue(r.history[0].amplitude.length === 291);
+```
+
+## Response in time
+
+`functions` are multiplied by the loads that name them. Ask in `output.history` for what you want to keep: the maxima (`max`, `tMax`…) are those of every step, whatever `every` is.
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    ...fem.Beam({ L: 0.8, n: 1 }),
+    problem: "structural",
+    materials: { m: { E: 69e9, rho: 2700 } },
+    sections: { s: { shape: { rect: [0.04, 0.003] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    masses: [{ elements: 0, atDistance: 0.732, m: 0.19 }], // a phone near the tip
+    loads: [{ nodes: "end", fy: -5, function: "blow" }],
+    functions: { blow: { type: "table", t: [0, 0.01, 0.02], v: [0, 1, 0], after: 0 } },
+    analysis: { type: "transient", method: "modal", modes: 4, dt: 0.0005, steps: 4000, damping: { ratio: 0.006 } },
+    output: { every: 10, history: [{ nodes: "end", fields: ["uy", "ay"] }, { elements: 0, at: 0, fields: ["Mz"] }] },
+});
+const h = r.history[0]; // h.values[i][j]: step i, node j
+checkTrue(h.values.length === 401 && r.time.length === 401);
+checkTrue(h.min[0] < 0 && h.tMin[0] > 0);
+```
+
+`method: "modal"` integrates each mode exactly and is the fastest; `direct` (the default) is Newmark on the whole structure. Newmark's parameters may be changed: what is not stable for that `dt` is an error.
+
+## Earthquakes
+
+The base moves; displacements are relative to it.
+
+```js
+const { fem } = Go().All();
+
+const accelerogram = [];
+for (let i = 0; i < 500; i++) accelerogram.push(0.3 * Math.sin(2 * Math.PI * 1.5 * i * 0.02) * Math.exp(-((i - 250) ** 2) / 8000));
+
+const r = fem.Solve({
+    problem: "structural",
+    elemType: "FRAME2D",
+    nodes: [[0, 0], [0, 3], [5, 3], [5, 0]],
+    elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { m: { E: 30e9, rho: 2500 } },
+    sections: { s: { shape: { rect: [0.3, 0.3] } } },
+    supports: [{ nodes: { y: 0 }, fix: "fixed" }],
+    masses: [{ elements: 1, mPerLength: 4000 }],
+    functions: { quake: { type: "table", dt: 0.02, v: accelerogram } }, // in g
+    analysis: { type: "transient", dt: 0.01, steps: 1000, base: { direction: "x", function: "quake", scale: 9.81 }, damping: { ratio: 0.05 } },
+    output: { absoluteAcceleration: true, history: [{ nodes: 1, fields: ["ux", "ax"] }] },
+});
+checkTrue(Math.abs(r.history[0].max[0]) > 0 && r.rayleigh.alpha > 0);
+```
+
+## One degree of freedom
+
+```js
+const { fem } = Go().All();
+
+const ag = [];
+for (let i = 0; i < 400; i++) ag.push(Math.sin(i * 0.05));
+const exact = fem.SdofDuhamel({ m: 1, k: 400, xi: 0.05, dt: 0.01, ag });
+const newmark = fem.SdofNewmark({ m: 1, k: 400, xi: 0.05, dt: 0.01, ag });
+check(newmark.u[399], exact.u[399], 0.05);
+check(fem.Amplification(1, 0.05).D, 10);
+```
+
+## Heat
+
+```js
+const { fem } = Go().All();
+
+const wall = {
+    ...fem.Rect({ lx: 0.2, ly: 0.1, nx: 8, ny: 2 }),
+    problem: "thermal",
+    materials: { m: { k: 1.5, rho: 2000, c: 900 } },
+    loads: [
+        { boundary: "left", h: 8, Tinf: 20 },
+        { boundary: "right", h: 25, Tinf: 0 },
+    ],
+};
+const steady = fem.Solve(wall);
+const q = 20 / (1 / 8 + 0.2 / 1.5 + 1 / 25);
+check(steady.nodes.qx[0], q);
+
+const cooling = fem.Solve({
+    ...wall,
+    analysis: { type: "thermalTransient", dt: 600, steps: 200, T0: 20 },
+    output: { history: [{ nodes: "left", fields: ["T"] }] },
+});
+check(cooling.history[0].values[200][0], steady.nodes.T[0], 0.02);
+```
+
+## Thermal stresses
+
+Either a temperature change as a load (`dT`), or the problem `thermomechanical`, which solves the heat first at each step.
+
+```js
+const { fem } = Go().All();
+
+const bar = {
+    ...fem.Beam({ L: 2, n: 1 }),
+    materials: { steel: { E: 210e9, alpha: 1.2e-5, k: 50, rho: 7850, c: 460 } },
+    sections: { s: { shape: { rect: [0.1, 0.1] } } },
+    supports: [{ nodes: "all", fix: "fixed" }],
+};
+const a = fem.Solve({ ...bar, problem: "structural", loads: [{ elements: 0, dT: 30 }] });
+check(a.elements.N[0][0], -210e9 * 0.01 * 1.2e-5 * 30);
+
+const b = fem.Solve({
+    ...bar,
+    problem: "thermomechanical",
+    loads: [{ elements: "all", h: 50, Tinf: 50 }], // heated by the air
+    analysis: { type: "thermomechanical", dt: 60, steps: 600, T0: 20, Tref: 20 },
+    output: { every: 60, history: [{ nodes: 0, fields: ["T"] }, { elements: 0, fields: ["N"] }] },
+});
+const N = b.history.find((h) => h.field === "N");
+check(N.values[10][0], a.elements.N[0][0], 0.01);
+```
+
+## The 3D viewer
+
+`fem.ToViewer` gives a `.glb` and its FEM results, with the diagrams that are asked for. Save them once and load them in a slide (its 3D Model panel, and **Files**). With modal superposition the file has the modes, and a message moves them.
+
+```js
+const { fem } = Go().All();
+
+const x = fem.ToViewer(
+    {
+        ...fem.Beam({ L: 4, n: 1 }),
+        problem: "structural",
+        materials: { m: { E: 210e9, rho: 7850 } },
+        sections: { s: { shape: { rect: [0.1, 0.2] } } },
+        supports: [{ nodes: "start", fix: "fixed" }],
+        loads: [{ nodes: "end", fy: -1000 }],
+        analysis: { type: "transient", method: "modal", modes: 4, dt: 0.002, steps: 500 },
+    },
+    { diagrams: ["Mz"], normalize: "max" },
+);
+checkTrue(x.glb.length > 1000 && x.results.meshResults.length === 2);
+
+// In the node that animates it: the coordinates of an instant, with the layout (kept in kvStore).
+const message = { femResultsModalValues: fem.ViewerCoordinates(x.result.modalCoordinates[100], x.layout) };
+checkTrue(message.femResultsModalValues.length === 2);
+```
+
+The diagrams of a model with several modes are only seen with the deformed shape shown.
+
+## Calculating in a twin
+
+A calculation per message is right for small models: a beam takes less than a millisecond, and 2000 steps of 60 degrees of freedom about 5 ms. Then:
+
+- Keep what does not change (a mesh, a modal basis, the `layout` of the viewer) in `kvStore`, and not in global variables: there are several copies of each script, and several replicas.
+- Put in `msg.payload` what is needed, not the whole result.
+- A script may be stopped at any time: what must not be lost goes to `kvStore` before a long calculation.
+
+This estimates the Young's modulus of a cantilever from its measured frequency, f ∝ √E:
+
+```js
+const { fem } = Go().All();
+
+const frequency = (E) =>
+    fem.Solve({
+        ...fem.Beam({ L: 0.8, n: 1 }),
+        problem: "structural",
+        materials: { m: { E, rho: 2700 } },
+        sections: { s: { shape: { rect: [0.04, 0.003] } } },
+        supports: [{ nodes: "start", fix: "fixed" }],
+        masses: [{ elements: 0, atDistance: 0.732, m: 0.19 }],
+        analysis: { type: "modal", modes: 1 },
+    }).modes[0].f;
+
+const measured = frequency(71e9);
+const E = 69e9 * (measured / frequency(69e9)) ** 2;
+check(E, 71e9, 1e-6);
+```
+
+## Models of sopy_fem
+
+`fem.Solve` takes them as they are, and `fem.FromSopy` converts them, to change them.
+
+```js
+const { fem } = Go().All();
+
+const model = fem.FromSopy({
+    ProblemType: "Structural_Mechanics",
+    AnalysisType: "StaticAnalysis",
+    Mesh: {
+        ElemType: "TRUSS02",
+        Nodes: [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0 }],
+        Elements: [{ Connectivities: [1, 2], MaterialId: 1 }, { Connectivities: [2, 3], MaterialId: 1 }],
+    },
+    Materials: [{ Young: 20000, Density: 7800, Area: 0.01 }],
+    Constraints: [{ Node: 1, Activation: [1, 1], Values: [0, 0] }, { Node: 3, Activation: [1, 1], Values: [0, 0] }],
+    Loads: { Point_Loads: [{ Node: 2, Values: [10, 0] }] },
+});
+check(fem.Solve(model).elements.N[0][0], 10 * Math.SQRT2);
+```
+
+## Agents
+
+An `AiAgent` node that chooses the server **Finite element solver** (`fem_solver`) and the skill `fem-modelling` in its **Tools** tab can be asked, in words, for things such as "how much does a 4 m IPE 200 cantilever deflect with 1 kN at its tip?" or "draw its second mode". It writes the model, solves it with `fem_solver__solve` and draws charts with `fem_solver__chart`. Nodes that do not choose it do not have the tools: they take up about 600 tokens in every request.

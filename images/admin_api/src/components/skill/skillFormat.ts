@@ -24,6 +24,9 @@ export interface IMcpServerInfo {
 	description: string;
 	// Some are added only when what they read exists.
 	condition: string;
+	// Not among those of a node without the setting (which has all the others): only when it is chosen, because
+	// its tools take up context in every request.
+	optIn?: boolean;
 }
 
 export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
@@ -74,6 +77,14 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		description:
 			"The tables (CSV, Excel .xlsx) the users attach to the chat: their columns and summary, SQL queries over them (DuckDB) and charts shown with the answer (chat_data__describe-table, chat_data__query-table, chat_data__table-chart).",
 		condition: "Only when the group allows chat attachments; each user can only query their own files.",
+	},
+	{
+		name: "fem_solver",
+		label: "Finite element solver",
+		description:
+			"Finite element analyses of structures and heat conduction that the agent models from what the user describes: deflections, forces, stresses, modes, response in time, temperatures; with charts shown with the answer (fem_solver__solve, fem_solver__chart). Choose the skill fem-modelling with it.",
+		condition: "Only in the nodes that choose it.",
+		optIn: true,
 	},
 ];
 

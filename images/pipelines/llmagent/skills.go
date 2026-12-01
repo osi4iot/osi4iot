@@ -60,6 +60,11 @@ func (t *recordedTool) Run(ctx context.Context, input string) (string, error) {
 }
 
 func (t *recordedTool) Execute(ctx context.Context, args string) (string, error) {
-	recorderFrom(ctx).add(ToolCall{ToolName: t.Name(), Args: args})
-	return t.Tool.Execute(ctx, args)
+	recorder := recorderFrom(ctx)
+	call := recorder.add(ToolCall{ToolName: t.Name(), Args: args})
+	result, err := t.Tool.Execute(ctx, args)
+	if err == nil {
+		recorder.setResult(call, result)
+	}
+	return result, err
 }

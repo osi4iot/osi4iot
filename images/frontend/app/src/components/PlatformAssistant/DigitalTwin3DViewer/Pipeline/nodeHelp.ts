@@ -631,7 +631,7 @@ Use this node whenever a pipeline must react to live data published on NATS or M
             {
                 name: "MCP servers (Tools tab)",
                 description:
-                    "The MCP servers the agent may use. Their tools are named <server>__<tool> (e.g. fem_results__max-value). A node that never changed this setting has all of them. fem_results is only started when the digital twin has FEM results, and documents when the group's knowledge base is enabled and the digital twin may read documents. sensor_history (sensors, statistics, history and latest values from the IoT database) and asset_state (the states the AssetState nodes keep) read only the data of the digital twin's group. chat_data queries the tables (CSV, Excel) attached to the chat, each user only their own (use it with the data-analysis skill).",
+                    "The MCP servers the agent may use. Their tools are named <server>__<tool> (e.g. fem_results__max-value). A node that never changed this setting has all of them, except fem_solver (finite element analyses of what the user describes: choose it with the skill fem-modelling), which must be chosen because its tools take up context in every request. fem_results is only started when the digital twin has FEM results, and documents when the group's knowledge base is enabled and the digital twin may read documents. sensor_history (sensors, statistics, history and latest values from the IoT database) and asset_state (the states the AssetState nodes keep) read only the data of the digital twin's group. chat_data queries the tables (CSV, Excel) attached to the chat, each user only their own (use it with the data-analysis skill).",
             },
             {
                 name: "Skills (Tools tab)",

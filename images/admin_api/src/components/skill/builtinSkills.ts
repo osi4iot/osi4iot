@@ -654,6 +654,140 @@ two charts per answer at most.
 - Answer in the user's language.
 `;
 
+// The models of fem_solver (pipelines' nodes/aiAgentFem.go and fem/FORMAT.md): keep it in step with them.
+// pipelines' test TestFemSkillExamples solves its examples.
+const FEM_MODELLING_SKILL_MD = `---
+name: fem-modelling
+description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
+version: "1.0"
+tags: [fem, structures, calculation]
+requires_mcp: [fem_solver]
+---
+
+# Finite element models
+
+fem_solver__solve takes a model as JSON and fem_solver__chart draws it. For
+results that were already computed for the digital twin, use fem_results.
+
+## How to work
+
+1. Write the model, in SI units (N, m, kg, s). Ask for what is missing and
+   matters (section, material, supports); say what you assume.
+2. Call fem_solver__solve. An error names the wrong field: correct it.
+3. Check before answering: the sum of the reactions against the loads
+   (summary.equilibriumError), the order of magnitude against a formula by
+   hand, and the warnings.
+4. For variants (other section, load or analysis) send model_id and changes,
+   not the whole model.
+5. Draw what helps, with fem_solver__chart. Give the results with their units
+   and say that they are linear elastic. Safety factors and codes are the
+   user's decision: do not certify a structure.
+
+## The model
+
+Nodes and elements are numbered from 0. A beam:
+
+\`\`\`json
+{
+  "problem": "structural",
+  "mesh": { "beam": { "L": 4, "n": 2, "elemType": "FRAME2D" } },
+  "materials": { "steel": { "E": 210e9, "nu": 0.3, "rho": 7850 } },
+  "sections": { "ipe200": { "A": 2.85e-3, "Iz": 1.94e-5 } },
+  "supports": [{ "nodes": "start", "fix": "pinned" }, { "nodes": "end", "fix": "rollerX" }],
+  "loads": [{ "elements": "all", "qy": -5000 }, { "elements": 0, "at": 0.5, "fy": -2000 }]
+}
+\`\`\`
+
+- **mesh** generates nodes, elements and sets: \`beam\` {L, n, elemType,
+  direction} (sets start, end); \`rect\` {lx, ly, nx, ny, elemType} (sets left,
+  right, bottom, top, bl, br, tl, tr); \`truss\` {nodes, bars, elemType}. Or
+  write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
+- **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
+  SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
+  planeStress or planeStrain). Frames already have what happens inside each
+  bar: one element per bar is enough.
+- **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
+  c (heat). **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
+  P (perimeter), or shape: {rect: [width, height]}, {circle: d},
+  {tube: [d, t]}. Bending in the vertical plane uses Iz.
+- **properties**, when there are several: [{elements, material, section,
+  elemType, orientation, offset, divisions}]. Types that can be mixed:
+  TRUSS2D with FRAME2D; TRUSS3D with FRAME3D and SHELL3D; TR03 with QU04.
+- **Selections** (nodes, elements): 3, [0, 4], "all", the name of a set,
+  {"x": 0}, {"near": [2, 1]}, {"from": 0, "to": 9}. Own ones in sets.
+- **supports** fix: "fixed", "pinned", "rollerX" (moves along x), ["uy", "rz"]
+  or {"uy": -0.01} (prescribed).
+- **loads**, in global axes: {nodes, fx, fy, fz, mx, my, mz}; on bars
+  {elements, qx, qy, qz} per unit length, also [start, end] and "span":
+  [0.2, 0.7]; in the span {elements, at, fy}; plane elements {boundary,
+  qx, qy} or {boundary, p}; shells {elements, p}; {"gravity": [0, -9.81]};
+  temperature {elements, dT, dTy} (nodes in plane elements).
+- **masses**: {nodes, m, J}, {elements, mPerLength}, {elements, at, m}.
+
+A portal frame with a brace:
+
+\`\`\`json
+{
+  "problem": "structural", "elemType": "FRAME2D",
+  "nodes": [[0, 0], [0, 3], [5, 3], [5, 0]],
+  "elements": [[0, 1], [1, 2], [2, 3], [0, 2]],
+  "materials": { "steel": { "E": 210e9 } },
+  "sections": { "bar": { "A": 5.38e-3, "Iz": 3.69e-5 }, "brace": { "A": 1e-3 } },
+  "properties": [{ "elements": "all", "section": "bar" }, { "elements": 3, "section": "brace", "elemType": "TRUSS2D" }],
+  "supports": [{ "nodes": { "y": 0 }, "fix": "fixed" }],
+  "loads": [{ "nodes": 1, "fx": 10000 }, { "elements": 1, "qy": -8000 }]
+}
+\`\`\`
+
+## Analyses
+
+\`analysis\` is {"type": "static"} by default.
+
+- **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
+- **harmonic**: {"type": "harmonic", "method": "modal", "modes": 6,
+  "frequencies": {"from": 1, "to": 50, "steps": 200}, "damping": {"ratio":
+  0.02}}. The loads are amplitudes.
+- **transient**: {"type": "transient", "dt": 0.005, "steps": 1000, "damping":
+  {"rayleigh": {"f1": 2, "xi1": 0.02, "f2": 20, "xi2": 0.02}}}. The loads may
+  have "function", from functions: {"type": "table", "t": [], "v": []},
+  harmonic (frequency), step, ramp. Earthquake: "base": {"direction": "x",
+  "function": "quake", "scale": 9.81}.
+- **thermalTransient** (problem thermal): dt, steps, T0. Loads: {nodes, Q},
+  {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}; temperatures:
+  [{nodes, T}]. Without analysis, the steady state.
+- **thermomechanical** (problem and analysis): also Tref, and the supports and
+  loads of both.
+
+Histories are asked for: "output": {"history": [{"nodes": "end", "fields":
+["uy", "ay"]}, {"elements": 0, "at": 0, "fields": ["Mz"]}], "fields": "last"}.
+Their peaks come in summary.peaks. An impact on a cantilever:
+
+\`\`\`json
+{
+  "problem": "structural",
+  "mesh": { "beam": { "L": 0.8, "n": 1 } },
+  "materials": { "aluminium": { "E": 69e9, "rho": 2700 } },
+  "sections": { "s": { "shape": { "rect": [0.04, 0.003] } } },
+  "supports": [{ "nodes": "start", "fix": "fixed" }],
+  "masses": [{ "nodes": "end", "m": 0.19 }],
+  "loads": [{ "nodes": "end", "fy": -5, "function": "blow" }],
+  "functions": { "blow": { "type": "table", "t": [0, 0.01, 0.02], "v": [0, 1, 0], "after": 0 } },
+  "analysis": { "type": "transient", "dt": 0.0008, "steps": 2500, "method": "modal", "modes": 4, "damping": { "ratio": 0.01 } },
+  "output": { "history": [{ "nodes": "end", "fields": ["uy"] }] }
+}
+\`\`\`
+
+## Reading the results
+
+- Internal forces: N positive in tension; Mz positive with tension at -y (the
+  lower side of a horizontal beam); Vy = dMz/dx.
+- element_values.extremes of a bar are exact inside it, with their position x.
+- Shells: forces per unit length; a positive moment has tension on top.
+- A structure that "can move freely" lacks a support or is a mechanism.
+- rigid_body_modes are free motions: f = 0.
+- dT is a change of temperature; in heat problems T is the temperature.
+`;
+
 export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "viewer-ui-options", files: { "SKILL.md": VIEWER_UI_OPTIONS_SKILL_MD } },
 	{
@@ -663,6 +797,7 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "answer-format", files: { "SKILL.md": ANSWER_FORMAT_SKILL_MD } },
 	{ name: "equation-solving", files: { "SKILL.md": EQUATION_SOLVING_SKILL_MD } },
 	{ name: "data-analysis", files: { "SKILL.md": DATA_ANALYSIS_SKILL_MD } },
+	{ name: "fem-modelling", files: { "SKILL.md": FEM_MODELLING_SKILL_MD } },
 ];
 
 export const BUILTIN_SKILL_NAMES = BUILTIN_SKILLS.map((s) => s.name);

@@ -2,6 +2,7 @@ package flows_manager
 
 import (
 	"context"
+	"errors"
 
 	"pipelines/agentdata"
 	"pipelines/common"
@@ -60,4 +61,12 @@ func (fm *FlowsManager) TakeAgentChart(digitalTwinId int, chartId string) (commo
 		return common.ChatChart{}, false
 	}
 	return fm.AgentData.TakeChart(digitalTwinId, chartId)
+}
+
+// DrawAgentChart draws a chart for an AiAgent node's own tools.
+func (fm *FlowsManager) DrawAgentChart(digitalTwinId int, chart common.XYChart) (string, error) {
+	if fm.AgentData == nil {
+		return "", errors.New("the agents' charts are not available")
+	}
+	return fm.AgentData.DrawXY(digitalTwinId, chart)
 }

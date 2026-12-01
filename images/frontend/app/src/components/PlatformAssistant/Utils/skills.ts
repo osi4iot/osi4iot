@@ -34,6 +34,8 @@ export interface ISkillSummary {
 }
 
 export interface IMcpServerInfo {
+    // not among the default ones: only when it is chosen
+    optIn?: boolean;
     name: string;
     label: string;
     description: string;

@@ -25,8 +25,8 @@ const (
 	femMaxMemoryMB = 512
 )
 
-// femBudget is shared by all the nodes of this replica.
-var femBudget = fem.NewBudget()
+// femBudget is shared by all the nodes and agents of this replica.
+var femBudget = fem.SharedBudget
 
 func NewFem(node common.Node, fm common.Manager) *Fem {
 	f := &Fem{node: node, timeout: femTimeout}

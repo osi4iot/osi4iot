@@ -91,6 +91,7 @@ type AiAgentNode struct {
 	pendingAttachments map[string][]utils.ChatAttachment
 	// the secret of the handles of the tables attached to the chat; nil: no chat_data server (aiAgentTables.go)
 	tableSecret []byte
+	femTools    *femTools // nil: the node did not choose them
 }
 
 // How long before the log says that an agent is still busy: accepting a
@@ -106,6 +107,7 @@ const (
 // named <server>__<tool>: the system prompts use these names.
 var aiAgentMcpServers = []string{
 	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "chat_data",
+	femSolverServer, // in this process, and only for the nodes that choose it (aiAgentFem.go)
 }
 
 // parseAiAgentMcpServers reads the node's "mcpServers" setting: nil when
@@ -137,7 +139,7 @@ func parseAiAgentMcpServers(settings map[string]interface{}) (selected map[strin
 
 // mcpChosen says whether the node uses an MCP server.
 func (n *AiAgentNode) mcpChosen(name string) bool {
-	return n.mcpSelected == nil || n.mcpSelected[name]
+	return n.mcpSelected == nil && name != femSolverServer || n.mcpSelected[name]
 }
 
 // aiAgentServer is an MCP server of the node.
@@ -355,7 +357,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		Log:            fm.Log(),
 	}
 
-	return &AiAgentNode{
+	agent := &AiAgentNode{
 		BaseNode: BaseNode{
 			NodeUid:    node.NodeUid,
 			Name:       node.Name,
@@ -379,7 +381,13 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		skillRefs:         skillRefs,
 		flowToolsSelected: parseAiAgentFlowTools(node.Settings),
 		tableSecret:       tableSecret,
-	}, nil
+	}
+	if agent.mcpChosen(femSolverServer) {
+		agent.femTools = newFemTools(func(c common.XYChart) (string, error) {
+			return fm.DrawAgentChart(p.GetDigitalTwinId(), c)
+		})
+	}
+	return agent, nil
 }
 
 // currentPromptUser is who asked the prompt being answered: the user name and verified sender, for the
@@ -443,8 +451,8 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 	cfg.Output = n.agentOut
 	cfg.GetHistory = n.agentHistory
 	cfg.SaveTurn = n.saveAgentTurn
-	// the AI Tool nodes of the pipeline, read at each prompt
-	cfg.LocalTools = n.flowTools
+	// the AI Tool nodes of the pipeline, read at each prompt, and the finite element tools
+	cfg.LocalTools = n.localTools
 	cfg.MCPServers = make(map[string]llmagent.ServerConfig, len(n.agentConfig.MCPServers)+1)
 	for name, srv := range n.agentConfig.MCPServers {
 		cfg.MCPServers[name] = srv
@@ -888,12 +896,13 @@ const (
 var chartIdRe = regexp.MustCompile(`chart_[0-9a-f]{24}`)
 
 // chartIDs are the charts the sensor_history tools (sensor-chart,
-// sensor-spectrum, sensor-distribution…) and chat_data's table-chart drew
-// for an answer, in order.
+// sensor-spectrum, sensor-distribution…), chat_data's table-chart and
+// fem_solver's chart drew for an answer, in order.
 func chartIDs(calls []llmagent.ToolCall) []string {
 	var ids []string
 	for _, c := range calls {
-		drawn := strings.HasPrefix(c.ToolName, "sensor_history__") || c.ToolName == "chat_data__table-chart"
+		drawn := strings.HasPrefix(c.ToolName, "sensor_history__") || c.ToolName == "chat_data__table-chart" ||
+			c.ToolName == femToolPrefix+"chart"
 		if !drawn || c.Result == "" {
 			continue
 		}
