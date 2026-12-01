@@ -262,7 +262,7 @@ In a `thermomechanical` problem ΔT = T − `Tref` comes from the thermal soluti
 ]
 ```
 
-Added to the masses of the elements (from `rho`). A point mass with `at`/`atDistance` goes on an internal node of a frame bar, as a point load does. `J` are rotational inertias about x, y, z (only `rz` in 2D). `mPerLength` uses the same mass type as the elements (consistent or lumped).
+Added to the masses of the elements (from `rho`). A point mass with `at`/`atDistance` goes on an internal node of a frame bar, as a point load does; with `"internalNode": false` it is distributed with the shape functions (m·NᵀN), which adds no DOFs: to study the effect of the divisions. `J` are rotational inertias about x, y, z (only `rz` in 2D). `mPerLength` uses the same mass type as the elements (consistent or lumped).
 
 ## 6. Analyses
 

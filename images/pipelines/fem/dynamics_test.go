@@ -733,3 +733,37 @@ func TestMissedMode(t *testing.T) {
 		t.Error("the missed mode was not noticed")
 	}
 }
+
+// A mass inside an element, without a node of its own: m·NᵀN on the cantilever of
+// one element, and in 3D, in both planes and with an offset, the limit of many
+// divisions is that of a mass on a node.
+func TestMassWithoutNode(t *testing.T) {
+	r := solveDyn(t, strings.Replace(oneDOF(`[]`, `{"type":"modal","modes":2,"frameDivisions":1}`, ""), `{"nodes":1,"m":2}`, `{"elements":0,"at":0.5,"m":2,"internalNode":false}`, 1))
+	// One element: N = (1/2, −L/8) for w and θ at the end; a single finite mode: ω² = 1/(m·N·K⁻¹·Nᵀ).
+	flex := 0.25*64/(3*2000.0) - 2*0.5*0.5*16/(2*2000.0) + 0.25*4/2000.0
+	found := false
+	for _, m := range r.Modes {
+		found = found || math.Abs(m.Omega/math.Sqrt(1/(2*flex))-1) < 1e-9
+	}
+	if !found {
+		t.Errorf("modes %v, want %g", r.Modes, math.Sqrt(1/(2*flex)))
+	}
+	if r.FreeDOFs != 3 {
+		t.Errorf("%d equations", r.FreeDOFs)
+	}
+	model := `{"problem":"structural","elemType":"FRAME3D","nodes":[[0,0,0],[4,0,0]],"elements":[[0,1]],"materials":{"m":{"E":1e5,"rho":1}},
+	"sections":{"s":{"A":1,"Iz":2,"Iy":5,"J":3}},"properties":[{"elements":0,"offset":[0,0.1,0.2]}],"supports":[{"nodes":0,"fix":"fixed"}],
+	"masses":[{"elements":0,"at":0.37,"m":20%s}],"analysis":{"type":"modal","modes":5,"frameDivisions":%d}}`
+	// On a cut the two are the same; inside an element, almost (the axial force has
+	// a jump there, that the element cannot follow).
+	var b *Result
+	for at, tol := range map[string]float64{"0.5": 1e-9, "0.37": 1e-2} {
+		model := strings.Replace(model, "0.37", at, 1)
+		a := solveDyn(t, fmt.Sprintf(model, "", 60))
+		b = solveDyn(t, fmt.Sprintf(model, `,"internalNode":false`, 60))
+		for i := range a.Modes {
+			near(t, "mode at "+at, b.Modes[i].Omega, a.Modes[i].Omega, tol)
+		}
+	}
+	near(t, "mass", b.TotalMass["z"], 24, 1e-9)
+}

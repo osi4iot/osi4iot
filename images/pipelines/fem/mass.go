@@ -64,11 +64,16 @@ func (s *system) massPieces() []*piece {
 			}
 			for i, sub := range f.subs {
 				element(sub.mass(line, polar, m.dyn.lumped, el.typ.dim == 3))
+				for _, p := range m.massPoint[k] {
+					if p.inside && p.at >= el.cuts[i] && (p.at < el.cuts[i+1] || i+1 == len(f.subs)) {
+						out = append(out, sub.massAt(p.m, p.at*el.bar.L-sub.x0, el.typ.dim == 3))
+					}
+				}
 				if i+1 == len(f.subs) {
 					break
 				}
 				for _, p := range m.massPoint[k] {
-					if math.Abs(el.cuts[i+1]-p.at) <= 1e-9 {
+					if !p.inside && math.Abs(el.cuts[i+1]-p.at) <= 1e-9 {
 						point(sub.piece.dofs[6]/6, p.m, vec3{})
 					}
 				}
@@ -217,6 +222,34 @@ func (s *subElement) mass(line, polar float64, lumped, space bool) *piece {
 		for j := range k {
 			for l := range k {
 				p.k[i*12+j] += s.t[l][i] * kt[l][j]
+			}
+		}
+	}
+	return p
+}
+
+// massAt is a point mass inside a sub-element: m·Nᵀ·N, with its shape functions.
+func (s *subElement) massAt(m, x float64, space bool) *piece {
+	e, L := x/s.L, s.L
+	h := [4]float64{1 - 3*e*e + 2*e*e*e, L * (e - 2*e*e + e*e*e), 3*e*e - 2*e*e*e, L * (e*e*e - e*e)}
+	var n [3][12]float64
+	n[0][0], n[0][6] = 1-e, e
+	n[1][1], n[1][5], n[1][7], n[1][11] = h[0], h[1], h[2], h[3]
+	if space { // θy = −w'
+		n[2][2], n[2][4], n[2][8], n[2][10] = h[0], -h[1], h[2], -h[3]
+	}
+	p := newPiece(12)
+	copy(p.dofs, s.piece.dofs)
+	for c := range n {
+		var t [12]float64
+		for j := range t {
+			for l := range t {
+				t[j] += n[c][l] * s.t[l][j]
+			}
+		}
+		for i := range t {
+			for j := range t {
+				p.k[i*12+j] += m * t[i] * t[j]
 			}
 		}
 	}

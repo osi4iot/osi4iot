@@ -105,7 +105,9 @@ func (m *Model) cut(e *errorList) {
 			}
 		}
 		for _, p := range m.massPoint[k] {
-			at = append(at, p.at)
+			if !p.inside {
+				at = append(at, p.at)
+			}
 		}
 		sort.Float64s(at)
 		cuts := at[:1]

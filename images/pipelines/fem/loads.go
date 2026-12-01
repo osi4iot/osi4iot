@@ -147,9 +147,17 @@ func (m *Model) readMasses(o *object, s *selector) {
 		if !ok {
 			c.fail("m", "give m (with at) or mPerLength")
 		}
+		inside := false
+		if c.has("internalNode") {
+			b, ok := c.get("internalNode").(bool)
+			if !ok {
+				c.fail("internalNode", "must be true or false")
+			}
+			inside = !b
+		}
 		for i, k := range sel {
 			for _, at := range m.positions(c, k, i == 0) {
-				m.massPoint[k] = append(m.massPoint[k], pointMass{at, mass})
+				m.massPoint[k] = append(m.massPoint[k], pointMass{at, mass, inside})
 			}
 		}
 	})

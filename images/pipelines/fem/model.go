@@ -164,7 +164,10 @@ type Model struct {
 	current   int
 }
 
-type pointMass struct{ at, m float64 }
+type pointMass struct {
+	at, m  float64
+	inside bool // distributed with the shape functions, without an internal node
+}
 
 func (m *Model) bounds() (lo, hi vec3) {
 	for i, p := range m.Nodes {
