@@ -1,0 +1,93 @@
+// The values of the simulator in use. Each scope of the Viewer (a slide, a frame of its canvas) can have its own
+// simulator, with its own format: when another one is in use, its values come back (or start from the first ones).
+// The format reaches the scene a render later than the scope (DigitalTwin3DViewer gives it with the twin's data), and
+// meanwhile nothing is sent: the values of a simulator never go with the scope ("$slide") of another.
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
+import { SLIDE_FIELD } from "./liveValues";
+
+export type SimulatorFormat = Record<string, { defaultValue: number }>;
+export type SimulatorValues = Record<string, number>;
+
+export const formatKey = (format: SimulatorFormat | null | undefined): string => JSON.stringify(format ?? {});
+
+// The initial values of the parameters (their defaults, or the last measurements), and the format they are of
+export interface InitialValues {
+    values: SimulatorValues;
+    formatKey: string | null;
+}
+
+// the values a simulator has when it is shown: those it was left with, else the initial ones of its format, else the
+// defaults. Only the parameters of its format
+export const firstValues = (format: SimulatorFormat, kept: SimulatorValues | undefined, initial: InitialValues): SimulatorValues => {
+    const own = initial.formatKey === formatKey(format) ? initial.values : {};
+    const out: SimulatorValues = {};
+    for (const [name, parameter] of Object.entries(format)) out[name] = kept?.[name] ?? own[name] ?? parameter.defaultValue;
+    return out;
+};
+
+// the message of a simulator: the parameters of its format, and its scope; null when some value is missing
+export const simulatorMessage = (format: SimulatorFormat, values: SimulatorValues | undefined, scope: string | null): string | null => {
+    const names = Object.keys(format);
+    if (names.length === 0 || !values || names.some((name) => values[name] === undefined)) return null;
+    const own: Record<string, number | string> = {};
+    for (const name of names) own[name] = values[name];
+    if (scope) own[SLIDE_FIELD] = scope;
+    return JSON.stringify(own);
+};
+
+interface SimulatorValuesParams {
+    scope: string;
+    // the format of the simulator of the scope, and the one the scene has (that of the scope left, for a render)
+    format: SimulatorFormat;
+    sceneFormat: SimulatorFormat;
+    values: SimulatorValues | undefined;
+    setValues: (values: SimulatorValues) => void;
+    initial: SimulatorValues;
+    initialFormatKey: MutableRefObject<string | null>;
+    // sends a message; null: nothing is sent (no simulation started, no connection)
+    send: ((message: string) => void) | null;
+    lastSent: string;
+    setLastSent: (message: string) => void;
+}
+
+export const useSimulatorValues = (params: SimulatorValuesParams) => {
+    const { scope, format, sceneFormat, values, setValues, initial, initialFormatKey, lastSent, setLastSent } = params;
+    // the values of each scope left, and the last message it sent: coming back to it, it sends nothing new
+    const memory = useRef(new Map<string, { values: SimulatorValues; sent: string }>());
+    // the scope the values are of
+    const scopeRef = useRef<string | null>(null);
+    const initialOf = (): InitialValues => ({ values: initial, formatKey: initialFormatKey.current });
+    const key = formatKey(format);
+    const sceneKey = formatKey(sceneFormat);
+
+    // before the effect of the scope: in the render that changes it, the values are still those of the one left
+    const canSend = params.send !== null;
+    useLayoutEffect(() => {
+        if (!params.send || scopeRef.current !== scope || key !== sceneKey) return;
+        const message = simulatorMessage(format, values, scope);
+        if (message === null || message === lastSent) return;
+        params.send(message);
+        setLastSent(message);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [canSend, values, scope, key, sceneKey, lastSent]);
+
+    useLayoutEffect(() => {
+        const left = scopeRef.current;
+        if (left === scope) return;
+        if (left && values) memory.current.set(left, { values, sent: lastSent });
+        scopeRef.current = scope;
+        if (!left) return;
+        const kept = memory.current.get(scope);
+        if (kept) setLastSent(kept.sent);
+        setValues(firstValues(format, kept?.values, initialOf()));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [scope]);
+
+    // the format of the scene, or the initial values, changed
+    useEffect(() => {
+        if (Object.keys(sceneFormat).length === 0 || key !== sceneKey) return;
+        const kept = scopeRef.current ? memory.current.get(scopeRef.current)?.values : undefined;
+        setValues(firstValues(sceneFormat, kept, initialOf()));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initial, sceneFormat, setValues]);
+};

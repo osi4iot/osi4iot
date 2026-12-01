@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { useCallback, useEffect, useRef, useState } from "react";
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { firstValues, formatKey, simulatorMessage, useSimulatorValues, type SimulatorFormat, type SimulatorValues } from "./simulatorValues";
+
+const formatOf = (values: Record<string, number>): SimulatorFormat =>
+    Object.fromEntries(Object.entries(values).map(([name, defaultValue]) => [name, { defaultValue }]));
+const beam = formatOf({ L: 4, F: 10 });
+const frame = formatOf({ L: 5, H: 3 });
+const modes = formatOf({ E: 69, F: 5 });
+const short = formatOf({ L: 9 });
+const twin = formatOf({ speed: 1 });
+const SLIDES: Record<string, SimulatorFormat | null> = { beam, frame, modes, short, "canvas:a": beam, "canvas:b": beam, plain: null };
+
+let sent: any[] = [];
+let setValue: (change: SimulatorValues) => void;
+let setInitial: (values: SimulatorValues, of: SimulatorFormat) => void;
+let current: SimulatorValues;
+
+const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat }: any) => {
+    const [values, setValues] = useState<SimulatorValues>({});
+    const [initial, setInitialState] = useState<SimulatorValues>({});
+    const initialFormatKey = useRef<string | null>(null);
+    const [lastSent, setLastSent] = useState("");
+    const set = useCallback((v: SimulatorValues) => setValues(v), []);
+    current = values;
+    setValue = (change) => setValues({ ...values, ...change });
+    setInitial = (v, of) => {
+        initialFormatKey.current = formatKey(of);
+        setInitialState(v);
+    };
+    useSimulatorValues({
+        scope,
+        format: slideFormat ?? twin,
+        sceneFormat,
+        values,
+        setValues: set,
+        initial,
+        initialFormatKey,
+        send: on ? (message) => sent.push(JSON.parse(message)) : null,
+        lastSent,
+        setLastSent,
+    });
+    useEffect(() => onFormat(slideFormat), [onFormat, slideFormat]);
+    return null;
+};
+// as DigitalTwin3DViewer: the format of the slide goes up in an effect and comes back with the twin's data
+const Viewer = ({ scope, on = true }: { scope: string; on?: boolean }) => {
+    const [format, setFormat] = useState<SimulatorFormat | null>(null);
+    return <Scene scope={scope} slideFormat={SLIDES[scope]} sceneFormat={format ?? twin} on={on} onFormat={setFormat} />;
+};
+
+afterEach(() => {
+    cleanup();
+    sent = [];
+});
+
+// every message has the fields of the format of its slide, and no other
+const expectOwnFields = () => {
+    for (const { $slide, ...values } of sent) expect(Object.keys(values).sort()).toEqual(Object.keys(SLIDES[$slide] ?? twin).sort());
+};
+
+describe("the simulator of each slide", () => {
+    it("sends only its own values when the slide is shown for the first time", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        expect(sent).toEqual([{ L: 4, F: 10, $slide: "beam" }]);
+        rerender(<Viewer scope="modes" />);
+        rerender(<Viewer scope="frame" />);
+        expect(sent.slice(1)).toEqual([
+            { E: 69, F: 5, $slide: "modes" },
+            { L: 5, H: 3, $slide: "frame" },
+        ]);
+    });
+
+    it("does not send those of the one left when the parameters have the same names", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        rerender(<Viewer scope="short" />);
+        expect(sent.slice(1)).toEqual([{ L: 9, $slide: "short" }]);
+    });
+
+    it("has its values again when it comes back, and sends nothing new", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        act(() => setValue({ F: 20 }));
+        rerender(<Viewer scope="modes" />);
+        const count = sent.length;
+        rerender(<Viewer scope="beam" />);
+        expect(current).toEqual({ L: 4, F: 20 });
+        expect(sent).toHaveLength(count);
+        act(() => setValue({ F: 30 }));
+        expect(sent[count]).toEqual({ L: 4, F: 30, $slide: "beam" });
+        expectOwnFields();
+    });
+
+    it("is apart from that of another frame with the same format", () => {
+        const { rerender } = render(<Viewer scope="canvas:a" />);
+        act(() => setValue({ F: 20 }));
+        rerender(<Viewer scope="canvas:b" />);
+        expect(sent[sent.length - 1]).toEqual({ L: 4, F: 10, $slide: "canvas:b" });
+        expect(sent.filter((m) => m.$slide === "canvas:b")).toHaveLength(1);
+        rerender(<Viewer scope="canvas:a" />);
+        expect(current).toEqual({ L: 4, F: 20 });
+    });
+
+    it("is the twin's in a slide without its own", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        rerender(<Viewer scope="plain" />);
+        expect(sent[sent.length - 1]).toEqual({ speed: 1, $slide: "plain" });
+        rerender(<Viewer scope="frame" />);
+        expectOwnFields();
+    });
+
+    it("does not start from the initial values of another format", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        act(() => setInitial({ L: 7, F: 8 }, beam));
+        expect(current).toEqual({ L: 7, F: 8 });
+        rerender(<Viewer scope="frame" />);
+        expect(current).toEqual({ L: 5, H: 3 });
+    });
+
+    it("sends nothing until the simulation starts", () => {
+        const { rerender } = render(<Viewer scope="beam" on={false} />);
+        rerender(<Viewer scope="frame" on={false} />);
+        expect(sent).toEqual([]);
+        rerender(<Viewer scope="frame" />);
+        expect(sent).toEqual([{ L: 5, H: 3, $slide: "frame" }]);
+    });
+
+    it("sends nothing without a format or without some value", () => {
+        expect(simulatorMessage({}, { L: 1 }, "s")).toBeNull();
+        expect(simulatorMessage(beam, { L: 1 }, "s")).toBeNull();
+        expect(simulatorMessage(beam, { F: 2, L: 1, other: 3 }, "s")).toBe('{"L":1,"F":2,"$slide":"s"}');
+        expect(firstValues(beam, { F: 0, other: 1 }, { values: { L: 9 }, formatKey: formatKey(frame) })).toEqual({ L: 4, F: 0 });
+    });
+});

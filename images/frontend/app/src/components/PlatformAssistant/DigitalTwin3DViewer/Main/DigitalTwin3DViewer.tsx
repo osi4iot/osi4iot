@@ -216,7 +216,8 @@ import {
     packageImageWarnings,
     readViewerPackage,
 } from "../Workspace/viewerPackage";
-import { SLIDE_FIELD, createLiveValueStore, liveTopicRefs, liveTopicsOf, scopedToSlide, topicRefsOf, useLiveValues, type LiveValueStore } from "../Workspace/liveValues";
+import { formatKey, useSimulatorValues } from "../Workspace/simulatorValues";
+import { createLiveValueStore, liveTopicRefs, liveTopicsOf, scopedToSlide, topicRefsOf, useLiveValues, type LiveValueStore } from "../Workspace/liveValues";
 import {
     ParsedViewerConfig,
     buildViewerConfig,
@@ -685,14 +686,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             setActiveViewer: (viewer) => setState((prev) => ({ ...prev, activeViewer: viewer })),
             setGetLastMeasurementsButtomLabel: (label) =>
                 setState((prev) => ({ ...prev, getLastMeasurementsButtomLabel: label })),
-            setInitialDigitalTwinSimulatorState: (state) =>
+            setInitialDigitalTwinSimulatorState: (state) => {
+                initialSimulatorFormatKey.current = formatKey(digitalTwinGltfData.digitalTwinSimulationFormat);
                 setState((prev) => ({
                     ...prev,
                     initialDigitalTwinSimulatorState: resolveSetStateAction(
                         state,
                         prev.initialDigitalTwinSimulatorState,
                     ),
-                })),
+                }));
+            },
             setLockReadingButtomLabel: (label) => setState((prev) => ({ ...prev, lockReadingButtomLabel: label })),
             setDigitalTwinSimulatorSendData: (send) =>
                 setState((prev) => ({
@@ -795,33 +798,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
     }, [femBase, state.femSimulationObjects, digitalTwinSelected, digitalTwinGltfData, setState]);
 
-    // The values of the simulator of each scope (a slide, a frame of its canvas) left, and the last message it sent:
-    // coming back to it, its simulator has them again (and sends nothing new)
-    const simulatorMemory = useRef(new Map<string, { values: Record<string, number>; sent: string }>());
-    const simulatorScopeRef = useRef<string | null>(null);
+    // the format that the simulator's initial values are of (simulatorValues.ts)
+    const initialSimulatorFormatKey = useRef<string | null>(null);
     // the simulator's values when the viewer set them itself (another frame or slide, another format), not the user:
     // no warning that they are not sent (the send effect, below)
     const programmaticSimulatorValues = useRef<Record<string, number> | null>(null);
-    // Update digital twin simulator state when format changes
-    useEffect(() => {
-        if (Object.keys(digitalTwinGltfData.digitalTwinSimulationFormat).length !== 0) {
-            const digitalTwinSimulationFormat = digitalTwinGltfData.digitalTwinSimulationFormat;
-            const digitalTwinSimulatorState: Record<string, number> = {};
-            const kept = simulatorScopeRef.current ? simulatorMemory.current.get(simulatorScopeRef.current)?.values : undefined;
-            Object.keys(digitalTwinSimulationFormat).forEach((paramName) => {
-                if (kept?.[paramName] !== undefined) {
-                    digitalTwinSimulatorState[paramName] = kept[paramName];
-                } else if (state.initialDigitalTwinSimulatorState[paramName] !== undefined) {
-                    digitalTwinSimulatorState[paramName] = state.initialDigitalTwinSimulatorState[paramName];
-                } else {
-                    digitalTwinSimulatorState[paramName] = digitalTwinSimulationFormat[paramName].defaultValue;
-                }
-            });
-            programmaticSimulatorValues.current = digitalTwinSimulatorState;
-            setOpts((prev) => ({ ...prev, digitalTwinSimulatorState }));
-        }
-    }, [state.initialDigitalTwinSimulatorState, digitalTwinGltfData.digitalTwinSimulationFormat, setOpts]);
-
     // the result and the legend chosen, if this model has them
     const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
     const femLegendShown = availableResult(state.femResultData, opts.legendToShow);
@@ -1034,28 +1015,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         [simulatorFields],
     );
     const lastSimulatorValuesRef = useRef<string | null>(null);
-    // the slide shown: the values its simulator sends carry it ("$slide"), and the answers with it go to its panels
-    const shownSlideRef = useRef<string | null>(null);
-
-    // 1. Send digital twin simulator state via NATS
+    // The simulator's values are sent by useSimulatorValues (below); without the simulation started, a warning
     useLayoutEffect(() => {
         if (natsClient && opts.digitalTwinSimulatorState !== undefined) {
             if (digitalTwinModelNatsTopic && Object.keys(opts.digitalTwinSimulatorState).length !== 0) {
-                if (state.digitalTwinSimulatorSendData) {
-                    const natsSubject = digitalTwinModelNatsTopic.natsSubject;
-                    const messageToSend = JSON.stringify(
-                        shownSlideRef.current
-                            ? { ...opts.digitalTwinSimulatorState, [SLIDE_FIELD]: shownSlideRef.current }
-                            : opts.digitalTwinSimulatorState,
-                    );
-                    if (lastNatsMessageSent !== messageToSend) {
-                        const h = headers();
-                        h.set("Content-Type", "application/json");
-                        h.set("Json-Structure", "object");
-                        natsClient.publish(natsSubject, sc.encode(messageToSend), { headers: h });
-                        setLastNatsMessageSent(messageToSend);
-                    }
-                } else {
+                if (!state.digitalTwinSimulatorSendData) {
                     // Aviso solo cuando el usuario cambia un valor del simulador sin bloquear la lectura de los
                     // sensores. Se comparan solo los campos del simulador, en un orden fijo: el estado inicial
                     // (último mensaje) puede traer otros campos (timestamp) o en otro orden, y antes el aviso
@@ -1482,33 +1446,35 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the simulator in use: its values carry its scope ("$slide"), and the answers with it go to that scope
     const simulatorPanelInUse = panelInUse(currentSlide, "simulator", shownFrame);
     const simulatorScope = simulatorPanelInUse ? panelScope(currentSlide.id, simulatorPanelInUse) : currentSlide.id;
-    shownSlideRef.current = simulatorScope;
-    // another simulator in use (another frame, another slide): the values of the one left are kept, and those of this
-    // one come back (the format's effect, above, takes them)
-    useLayoutEffect(() => {
-        const left = simulatorScopeRef.current;
-        if (left === simulatorScope) return;
-        if (left && opts.digitalTwinSimulatorState) simulatorMemory.current.set(left, { values: opts.digitalTwinSimulatorState, sent: lastNatsMessageSent });
-        simulatorScopeRef.current = simulatorScope;
-        const kept = simulatorMemory.current.get(simulatorScope);
-        if (kept) {
-            setLastNatsMessageSent(kept.sent);
-            const back = { ...(opts.digitalTwinSimulatorState ?? {}), ...kept.values };
-            programmaticSimulatorValues.current = back;
-            setOpts((prev) => ({ ...prev, digitalTwinSimulatorState: back }));
-        } else if (left) {
-            // a simulator never used: from its first values
-            const format = digitalTwinGltfData.digitalTwinSimulationFormat ?? {};
-            const first: Record<string, number> = {};
-            for (const [name, parameter] of Object.entries(format)) first[name] = state.initialDigitalTwinSimulatorState[name] ?? parameter.defaultValue;
-            programmaticSimulatorValues.current = first;
-            setOpts((prev) => ({ ...prev, digitalTwinSimulatorState: first }));
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [simulatorScope]);
     // the simulator of the slide shown, with its own format or the twin's (DigitalTwin3DViewer gives it as the
     // twin's data's format: the sliders, the values sent and what the AI agent is told follow it)
     const slideSimulatorFormat = simulatorPanelInUse?.format ?? null;
+    const simulatorFormat = slideSimulatorFormat ?? digitalTwinGltfData.twinSimulationFormat ?? digitalTwinGltfData.digitalTwinSimulationFormat ?? {};
+    const setSimulatorValues = useCallback(
+        (digitalTwinSimulatorState: Record<string, number>) => {
+            programmaticSimulatorValues.current = digitalTwinSimulatorState;
+            setOpts((prev) => ({ ...prev, digitalTwinSimulatorState }));
+        },
+        [setOpts],
+    );
+    const sendSimulatorMessage = (message: string) => {
+        const h = headers();
+        h.set("Content-Type", "application/json");
+        h.set("Json-Structure", "object");
+        natsClient?.publish(digitalTwinModelNatsTopic?.natsSubject ?? "", sc.encode(message), { headers: h });
+    };
+    useSimulatorValues({
+        scope: simulatorScope,
+        format: simulatorFormat,
+        sceneFormat: digitalTwinGltfData.digitalTwinSimulationFormat ?? {},
+        values: opts.digitalTwinSimulatorState,
+        setValues: setSimulatorValues,
+        initial: state.initialDigitalTwinSimulatorState,
+        initialFormatKey: initialSimulatorFormatKey,
+        send: natsClient && digitalTwinModelNatsTopic && state.digitalTwinSimulatorSendData ? sendSimulatorMessage : null,
+        lastSent: lastNatsMessageSent,
+        setLastSent: setLastNatsMessageSent,
+    });
     const slideSimulatorFormatKey = slideSimulatorFormat ? JSON.stringify(slideSimulatorFormat) : "";
     useEffect(() => {
         onSlideSimulatorFormat?.(slideSimulatorFormat);
@@ -2732,15 +2698,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     setInitialFemSimObjectsVisibilityState={(state) =>
                         setState((prev) => ({ ...prev, initialFemSimObjectsVisibilityState: state }))
                     }
-                    setInitialDigitalTwinSimulatorState={(state) =>
+                    setInitialDigitalTwinSimulatorState={(state) => {
+                        initialSimulatorFormatKey.current = formatKey(digitalTwinGltfData.digitalTwinSimulationFormat);
                         setState((prev) => ({
                             ...prev,
                             initialDigitalTwinSimulatorState: resolveSetStateAction(
                                 state,
                                 prev.initialDigitalTwinSimulatorState,
                             ),
-                        }))
-                    }
+                        }));
+                    }}
                 />
             )}
 
