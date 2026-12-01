@@ -140,7 +140,7 @@ func TestFemToolErrors(t *testing.T) {
 		"nodes":     {map[string]any{"model": femBeamModel, "nodes": "left"}, "left"},
 		"node 9":    {map[string]any{"model": femBeamModel, "nodes": "9"}, "does not exist"},
 		"mesh":      {map[string]any{"model": strings.Replace(femBeamModel, `"beam"`, `"bean"`, 1)}, "bean"},
-		"mesh two":  {map[string]any{"model": strings.Replace(femBeamModel, `"mesh"`, `"nodes":[[0,0]],"mesh"`, 1)}, "nodes comes from mesh"},
+		"mesh two":  {map[string]any{"model": strings.Replace(femBeamModel, `"mesh"`, `"nodes":[[0,0]],"mesh"`, 1)}, "nodes: comes from mesh"},
 		"too long":  {map[string]any{"model": strings.Repeat(" ", 1) + `{"x":"` + strings.Repeat("a", femMaxModelBytes) + `"}`}, "too long"},
 		"too many":  {map[string]any{"model": strings.Replace(femBeamModel, `"n":2`, `"n":50`, 1), "nodes": "all"}, "30 at most"},
 		"too big":   {map[string]any{"model": strings.Replace(femBeamModel, `"n":2`, `"n":150000`, 1)}, "limit"},

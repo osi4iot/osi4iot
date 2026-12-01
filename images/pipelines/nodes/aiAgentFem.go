@@ -168,40 +168,6 @@ func mergePatch(target, patch any) any {
 	return out
 }
 
-// expandMesh replaces "mesh": {"beam": {…}} by the mesh that the generator makes.
-func expandMesh(model map[string]any) (map[string]any, error) {
-	v, ok := model["mesh"]
-	if !ok {
-		return model, nil
-	}
-	m, ok := v.(map[string]any)
-	if !ok || len(m) != 1 {
-		return nil, errors.New(`mesh must be {"beam": {…}}, {"rect": {…}} or {"truss": {…}}`)
-	}
-	out := map[string]any{}
-	for name, args := range m {
-		gen, err := fem.Generate(name, args)
-		if err != nil {
-			return nil, err
-		}
-		for k, x := range gen {
-			out[k] = x
-		}
-	}
-	for k, x := range model {
-		switch k {
-		case "mesh":
-		case "nodes", "elements", "elemType":
-			return nil, fmt.Errorf("%s comes from mesh: give one or the other", k)
-		case "sets":
-			out[k] = mergePatch(out[k], x)
-		default:
-			out[k] = x
-		}
-	}
-	return out, nil
-}
-
 // model reads the model of a call, and keeps it.
 func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 	v, err := femJSON(args, "model")
@@ -240,11 +206,7 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 			id = ""
 		}
 	}
-	full, err := expandMesh(raw)
-	if err != nil {
-		return nil, "", err
-	}
-	m, err := fem.Parse(full)
+	m, err := fem.Parse(raw)
 	if err != nil {
 		return nil, "", err
 	}

@@ -246,6 +246,11 @@ func Parse(v any) (*Model, error) {
 		}
 		return Parse(m)
 	}
+	full, err := expandMesh(o.m)
+	if err != nil {
+		return nil, err
+	}
+	o.m = full
 	if o.m["problem"] != "thermomechanical" {
 		m := parseProblem(o, "")
 		return m, e.err()

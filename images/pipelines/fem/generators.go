@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"errors"
 	"fmt"
 	"math"
 )
@@ -32,6 +33,63 @@ func Generate(name string, args any) (map[string]any, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// expandMesh replaces "mesh": {"beam": {…}} by the mesh that the generator makes.
+// The model given is not changed. The sets of the model are added to those of the
+// mesh: one with the same name replaces it, and null removes it.
+func expandMesh(model map[string]any) (map[string]any, error) {
+	v, ok := model["mesh"]
+	if !ok || v == nil {
+		return model, nil
+	}
+	e := &errorList{}
+	m, ok := v.(map[string]any)
+	if !ok || len(m) != 1 {
+		e.add("mesh", `must be {"beam": {…}}, {"rect": {…}} or {"truss": {…}}`)
+		return nil, e.err()
+	}
+	out := map[string]any{}
+	for name, args := range m {
+		mesh, err := Generate(name, args)
+		var invalid *ValidationError
+		if errors.As(err, &invalid) {
+			for _, x := range invalid.Errors {
+				e.add("mesh."+x.Path, "%s", x.Message)
+			}
+		} else if err != nil {
+			e.add("mesh", "%s", err.Error())
+		}
+		for k, x := range mesh {
+			out[k] = x
+		}
+	}
+	for k, x := range model {
+		switch k {
+		case "mesh":
+		case "nodes", "elements", "elemType":
+			e.add(k, "comes from mesh: give one or the other")
+		case "sets":
+			own, isObject := x.(map[string]any)
+			sets, _ := out["sets"].(map[string]any)
+			if !isObject || sets == nil {
+				if x != nil {
+					out[k] = x
+				}
+				continue
+			}
+			for name, s := range own {
+				if s == nil {
+					delete(sets, name)
+				} else {
+					sets[name] = s
+				}
+			}
+		default:
+			out[k] = x
+		}
+	}
+	return out, e.err()
 }
 
 func generatedType(o *object, def string, kinds ...elemKind) *elemType {

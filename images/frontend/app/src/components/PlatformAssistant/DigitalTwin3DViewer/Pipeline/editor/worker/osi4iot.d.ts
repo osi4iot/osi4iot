@@ -1846,14 +1846,16 @@ interface FemMesh {
 interface FemModel {
     /** "structural", "thermal", "electrical" or "thermomechanical" */
     problem: string;
-    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TR03, TR06, QU04, QU08 or QU09 */
-    elemType: string;
+    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
+    elemType?: string;
     /** "planeStress" (default) or "planeStrain" */
     planeType?: string;
-    /** Coordinates: [x, y] or [x, y, z] */
-    nodes: number[][];
-    /** Node indices of each element, from 0 */
-    elements: number[][];
+    /** Instead of elemType, nodes and elements: {beam: {…}}, {rect: {…}} or {truss: {…}}, with the options of fem.Beam, fem.Rect or fem.Truss */
+    mesh?: FemMeshGenerator;
+    /** Coordinates: [x, y] or [x, y, z] (not with mesh) */
+    nodes?: number[][];
+    /** Node indices of each element, from 0 (not with mesh) */
+    elements?: number[][];
     /** {name: {E, nu, G, rho, alpha, k, c, sigma}} */
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, shape}} */
@@ -1882,6 +1884,12 @@ interface FemModel {
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
+}
+
+interface FemMeshGenerator {
+    beam?: FemBeamOptions;
+    rect?: FemRectOptions;
+    truss?: FemTrussOptions;
 }
 
 interface FemResult {

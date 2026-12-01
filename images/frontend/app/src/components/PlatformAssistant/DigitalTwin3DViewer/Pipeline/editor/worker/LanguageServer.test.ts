@@ -29,6 +29,10 @@ describe("diagnostics of a Function script", () => {
     return msg;
 }`;
         expect(getDiagnostics(script("SaveToSlide"))).toEqual([]);
+        const mesh = (options: string) => getDiagnostics(`Go().Fem().Solve({ problem: "structural", mesh: ${options}, materials: {} });`).length;
+        expect([mesh("{ beam: { L: 4, n: 2 } }"), mesh("{ rect: { lx: 1, ly: 1 } }")]).toEqual([0, 0]);
+        expect(mesh("{ bean: { L: 4 } }")).toBeGreaterThan(0);
+        expect(mesh("{ beam: { n: 2 } }")).toBeGreaterThan(0);
         expect(getDiagnostics(script("SaveSlide")).map((d) => d.message)).toEqual([expect.stringContaining("SaveSlide")]);
     });
 

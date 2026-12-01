@@ -53,6 +53,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `version` | int | no (1) | Format version. |
 | `problem` | string | yes | `structural`, `thermal`, `electrical`, `thermomechanical`. |
 | `elemType` | string | yes | Element type of the mesh. `properties` may give another one to some elements, of the same family (§4.5). |
+| `mesh` | `{beam \| rect \| truss: {…}}` | no | Instead of `elemType`, `nodes` and `elements`: the mesh of a generator, with its options (§9), as `{"beam": {"L": 4, "n": 2}}`. Its sets can be used in the model; those of `sets` are added to them. |
 | `planeType` | string | 2D continuum, structural | `planeStress` (default) or `planeStrain`. |
 | `nodes` | `[[x, y]]` or `[[x, y, z]]` | yes | Coordinates. All nodes have the same dimension: 3 for `TRUSS3D`/`FRAME3D`/`SHELL3D`, 2 for the others (a 2D element with `z` is an error). |
 | `elements` | `[[n0, n1, …]]` | yes | Connectivities, node indices from 0, in the order of §4. |
@@ -504,7 +505,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.FromSopy(json)` | the compact model (§10) |
 
-A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
+A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. A model may also have the options of the generator in `mesh` (§2), which suits models that are kept or sent as JSON: scripts and agents write them in the same way. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
 
 In Go: `fem.Parse`, `fem.Solve`, `fem.Generate`, and `SDOF` with its methods.
 

@@ -43,6 +43,22 @@ check(deflection, (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
 check(moment, -4000);
 ```
 
+The mesh may also be written in the model, which is then only data:
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    problem: "structural",
+    mesh: { beam: { L: 4, n: 1 } },
+    materials: { steel: { E: 210e9 } },
+    sections: { s: { shape: { rect: [0.1, 0.2] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ nodes: "end", fy: -1000 }],
+});
+check(r.nodes.uy[1], (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
+```
+
 `r.summary` is the short version: maxima, reactions and their balance with the loads.
 
 ## When something is wrong
