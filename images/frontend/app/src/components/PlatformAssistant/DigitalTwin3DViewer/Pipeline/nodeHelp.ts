@@ -469,6 +469,9 @@ Use this node whenever a pipeline must react to live data published on NATS or M
             "The 'On Init' script must expose an 'init()' function, 'On Start' must expose 'start()', and 'On Message' must expose 'process(msg)'.",
             "With multiple outputs, returned messages are routed by array position.",
             "Returning null, undefined, or no value from 'process(msg)' stops the message.",
+            "Finite elements: const { fem } = Go().All(). fem.Solve(model) analyses bars, trusses, frames, shells and 2D solids (static, modal, harmonic and transient; thermal and electrical when static). Nodes and elements are numbered from 0. Example: fem.Solve({...fem.Beam({L: 4, n: 2}), problem: 'structural', materials: {steel: {E: 210e9, rho: 7850}}, sections: {s: {shape: {rect: [0.1, 0.2]}}}, supports: [{nodes: 'start', fix: 'fixed'}], loads: [{nodes: 'end', fy: -1000}]}).nodes.uy",
+            "fem.Beam, fem.Truss and fem.Rect generate meshes with named sets of nodes (start, end, left, top…); fem.Validate lists the mistakes of a model as [{path, message}], which fem.Solve throws in the 'errors' of its exception. fem.SdofDuhamel, fem.SdofNewmark and fem.Amplification are for one degree of freedom.",
+            "fem.Solve stops at the functions timeout (5 s by default, at most 10 s), and its memory is limited to 512 MB and to a quarter of what the pipelines replica has free.",
         ],
     },
     Delay: {

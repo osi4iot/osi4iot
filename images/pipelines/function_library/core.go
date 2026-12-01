@@ -54,6 +54,10 @@ func (g *Golang) Utils() *Utils {
 	return NewUtils(g.node, g.fm)
 }
 
+func (g *Golang) Fem() *Fem {
+	return NewFem(g.node, g.fm)
+}
+
 func (g *Golang) All() map[string]interface{} {
 	utils := NewUtils(g.node, g.fm)
 	log := newLogger(g.node)
@@ -63,6 +67,7 @@ func (g *Golang) All() map[string]interface{} {
 	http := NewHttp(g.node, g.fm, g.log)
 	dsp := NewDsp(g.node, g.log)
 	yolo := NewYolo(g.node, g.log)
+	fem := NewFem(g.node, g.fm)
 	instanceMap := map[string]interface{}{
 		"log":     log,
 		"utils":   utils,
@@ -72,6 +77,7 @@ func (g *Golang) All() map[string]interface{} {
 		"http":    http,
 		"dsp":     dsp,
 		"yolo":    yolo,
+		"fem":     fem,
 	}
 	return instanceMap
 }

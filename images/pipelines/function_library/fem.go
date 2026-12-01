@@ -1,0 +1,165 @@
+package function_library
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/dop251/goja"
+
+	"pipelines/common"
+	"pipelines/fem"
+)
+
+// Fem is go.fem of the Function nodes' scripts: the finite element package
+// pipelines/fem (its models and results are described in fem/FORMAT.md). Its
+// errors are exceptions, with the list of mistakes of the model in "errors".
+type Fem struct {
+	node    common.Node
+	timeout time.Duration
+}
+
+const (
+	femTimeout     = 10 * time.Second
+	femMaxMemoryMB = 512
+)
+
+// femBudget is shared by all the nodes of this replica.
+var femBudget = fem.NewBudget()
+
+func NewFem(node common.Node, fm common.Manager) *Fem {
+	f := &Fem{node: node, timeout: femTimeout}
+	// The script is interrupted at the timeout of the functions: a calculation
+	// that goes on after it would be lost.
+	if fm != nil {
+		if t := time.Duration(fm.GetFunctionsTimeout()) * time.Millisecond; t > 0 && t < f.timeout {
+			f.timeout = t
+		}
+	}
+	return f
+}
+
+func throwFem(vm *goja.Runtime, err error) {
+	e := vm.NewGoError(err)
+	_ = e.Set("name", "FemError")
+	_ = e.Set("message", err.Error())
+	var v *fem.ValidationError
+	list := []any{}
+	if errors.As(err, &v) {
+		for _, x := range v.Errors {
+			list = append(list, map[string]any{"path": x.Path, "message": x.Message})
+		}
+	}
+	_ = e.Set("errors", vm.ToValue(list))
+	panic(e)
+}
+
+// argument reads the data of a script as decoded JSON.
+func argument(call goja.FunctionCall, vm *goja.Runtime, i int) any {
+	v, err := fem.Plain(call.Argument(i).Export())
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return v
+}
+
+// plainValue gives a result to the script as plain objects and arrays.
+func plainValue(vm *goja.Runtime, result any) goja.Value {
+	data, err := json.Marshal(result)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		throwFem(vm, err)
+	}
+	return vm.ToValue(v)
+}
+
+// Solve analyses a model: fem.Solve(model).
+func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	parent := context.Background()
+	if f.node != nil {
+		if c := f.node.GetNodeContext(); c != nil {
+			parent = c
+		}
+	}
+	ctx, cancel := context.WithTimeout(parent, f.timeout)
+	defer cancel()
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	r, err := fem.Solve(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget})
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, r)
+}
+
+// Validate lists the mistakes of a model, [{path, message}], without solving it.
+func (f *Fem) Validate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	list := []fem.FieldError{}
+	_, err := fem.Parse(argument(call, vm, 0))
+	var v *fem.ValidationError
+	if errors.As(err, &v) {
+		list = v.Errors
+	} else if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, list)
+}
+
+func (f *Fem) generate(name string, call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	mesh, err := fem.Generate(name, argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, mesh)
+}
+
+// Beam generates a line of elements: fem.Beam({L, n, elemType, direction, origin}).
+func (f *Fem) Beam(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("beam", call, vm)
+}
+
+// Truss generates a truss or a frame: fem.Truss({nodes, bars, elemType}).
+func (f *Fem) Truss(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("truss", call, vm)
+}
+
+// Rect generates a rectangle: fem.Rect({lx, ly, nx, ny, elemType, origin}).
+func (f *Fem) Rect(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("rect", call, vm)
+}
+
+func (f *Fem) sdof(call goja.FunctionCall, vm *goja.Runtime, run func(fem.SDOF) (*fem.SDOFResponse, error)) goja.Value {
+	s, err := fem.ParseSDOF(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	r, err := run(s)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, r)
+}
+
+// SdofDuhamel integrates a system of one degree of freedom, exactly for loads
+// linear in each step: fem.SdofDuhamel({m, k, xi, dt, f or ag, u0, v0}).
+func (f *Fem) SdofDuhamel(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.sdof(call, vm, fem.SDOF.Duhamel)
+}
+
+// SdofNewmark integrates it with Newmark (gamma 1/2 and beta 1/4 by default).
+func (f *Fem) SdofNewmark(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.sdof(call, vm, fem.SDOF.Newmark)
+}
+
+// Amplification is the dynamic factor D and the phase lag, in degrees, of a
+// harmonic load: fem.Amplification(beta, xi) returns {D, phase}.
+func (f *Fem) Amplification(beta, xi float64) map[string]float64 {
+	d, phase := fem.Amplification(beta, xi)
+	return map[string]float64{"D": d, "phase": phase}
+}

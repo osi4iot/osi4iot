@@ -1,0 +1,201 @@
+package function_library
+
+import (
+	"context"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dop251/goja"
+
+	"pipelines/common"
+)
+
+type femNode struct {
+	common.Node
+	ctx context.Context
+}
+
+func (n femNode) GetNodeContext() context.Context { return n.ctx }
+
+func femVM(t *testing.T) (*goja.Runtime, *Fem) {
+	t.Helper()
+	vm := goja.New()
+	f := NewFem(femNode{}, nil)
+	if err := vm.Set("fem", f); err != nil {
+		t.Fatal(err)
+	}
+	return vm, f
+}
+
+const femCantilever = `
+const beam = fem.Beam({L: 4, n: 2});
+const model = {...beam, problem: "structural", materials: {m: {E: 1000, rho: 3}}, sections: {s: {A: 100, Iz: 2}},
+	supports: [{nodes: "start", fix: "fixed"}], loads: [{nodes: "end", fy: -10}]};
+`
+
+func TestFemScript(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(femCantilever + `
+	const r = fem.Solve(model);
+	const modal = fem.Solve({...model, analysis: {type: "modal", modes: 2}});
+	// The result is plain data: it can be read, spread and written.
+	const copy = JSON.parse(JSON.stringify(r));
+	const msg = {payload: {...r.summary, uy: r.nodes.uy}};
+	[r.nodes.uy[2], copy.elements.Mz[0][0], modal.modes.length, r.nodes.uy.map(x => 2*x)[2], msg.payload.uy.length, undefined === r.modes];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	want := -10 * 64 / 6000.0
+	if math.Abs(got[0].(float64)-want) > 1e-9 || math.Abs(got[3].(float64)-2*want) > 1e-9 {
+		t.Errorf("uy: %v, want %g", got, want)
+	}
+	if math.Abs(toF(got[1])+40) > 1e-9 || toF(got[2]) != 2 || toF(got[4]) != 3 || got[5] != true {
+		t.Errorf("got %v", got)
+	}
+}
+
+func toF(v any) float64 {
+	switch x := v.(type) {
+	case int64:
+		return float64(x)
+	case float64:
+		return x
+	}
+	return math.NaN()
+}
+
+func TestFemErrors(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(femCantilever + `
+	const out = [];
+	try { fem.Solve({...model, suports: []}); } catch (e) { out.push(e.errors[0].path, e.message, e instanceof Error); }
+	try { fem.Solve({...model, supports: []}); } catch (e) { out.push(e.errors.length, e.message); }
+	out.push(fem.Validate({...model, loads: [{nodes: 9, fy: 1}]})[0].path, fem.Validate(model).length);
+	const loop = {}; loop.self = loop;
+	for (const bad of [undefined, null, 3, "x", [], loop, {problem: () => 1}, {...model, loads: [{nodes: 2, fy: NaN}]}]) {
+		try { fem.Solve(bad); out.push("solved"); } catch (e) { out.push("error"); }
+	}
+	out;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	if got[0] != "suports" || !strings.Contains(got[1].(string), "suports") || got[2] != true {
+		t.Errorf("validation error: %v", got[:3])
+	}
+	if toF(got[3]) != 0 || !strings.Contains(got[4].(string), "free") {
+		t.Errorf("solve error: %v", got[3:5])
+	}
+	if got[5] != "loads[0].nodes" || toF(got[6]) != 0 {
+		t.Errorf("validate: %v", got[5:7])
+	}
+	for i, x := range got[7:] {
+		if x != "error" {
+			t.Errorf("bad model %d: %v", i, x)
+		}
+	}
+	// Without catching it, the script fails with the message.
+	if _, err := vm.RunString(`fem.Solve({})`); err == nil || !strings.Contains(err.Error(), "problem") {
+		t.Errorf("uncaught: %v", err)
+	}
+}
+
+// The arrays that come from Go (those of go.dsp, for example) are read too.
+func TestFemGoValues(t *testing.T) {
+	vm, _ := femVM(t)
+	_ = vm.Set("ag", []float64{0, 1, 2, 1, 0})
+	_ = vm.Set("load", map[string]float64{"fy": -10})
+	v, err := vm.RunString(femCantilever + `
+	const a = fem.SdofDuhamel({m: 1, k: 100, xi: 0.05, dt: 0.01, ag});
+	const b = fem.SdofNewmark({m: 1, k: 100, xi: 0.05, dt: 0.01, ag: Array.from(ag)});
+	const r = fem.Solve({...model, loads: [{nodes: "end", ...load}], functions: undefined});
+	const base = fem.Solve({...model, functions: {g: {type: "table", dt: 0.01, v: ag}},
+		analysis: {type: "transient", dt: 0.01, steps: 4, base: {direction: "y", function: "g"}}});
+	[a.u.length, Math.abs(a.u[4]/b.u[4] - 1) < 0.2, r.nodes.uy[2] < 0, base.time.length, fem.Amplification(1, 0.05).D];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	if toF(got[0]) != 5 || got[1] != true || got[2] != true || toF(got[3]) != 5 || math.Abs(toF(got[4])-10) > 1e-9 {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestFemGenerators(t *testing.T) {
+	vm, _ := femVM(t)
+	for _, typ := range []string{"TR03", "TR06", "QU04", "QU08", "QU09", "SHELL3D"} {
+		_ = vm.Set("typ", typ)
+		v, err := vm.RunString(`(() => {
+		const r = fem.Solve({...fem.Rect({lx: 2, ly: 1, nx: 4, ny: 2, elemType: typ}), problem: "structural",
+			materials: {m: {E: 1000, nu: 0}}, sections: {s: {t: 0.5}}, supports: [{nodes: "left", fix: "fixed"}, {nodes: "all", fix: typ === "SHELL3D" ? ["uz", "rx", "ry", "rz"] : ["uy"]}, {nodes: "all", fix: ["uy"]}],
+			loads: [{boundary: "right", qx: 5}]});
+		return [r.nodes.ux[r.nodes.ux.length - 1], r.summary.applied.fx]; })()`)
+		if err != nil {
+			t.Errorf("%s: %v", typ, err)
+			continue
+		}
+		got := v.Export().([]any)
+		if math.Abs(toF(got[0])-0.02) > 1e-9 || math.Abs(toF(got[1])-5) > 1e-9 {
+			t.Errorf("%s: %v", typ, got)
+		}
+	}
+	v, err := vm.RunString(`(() => {
+	const t = fem.Solve({...fem.Truss({nodes: [[0,0],[1,1],[1,0]], bars: [[0,1],[1,2]]}), problem: "structural", materials: {m: {E: 20000}},
+		sections: {s: {A: 0.01}}, supports: [{nodes: [0, 2], fix: "pinned"}], loads: [{nodes: 1, fx: 10}]});
+	const b = fem.Solve({...fem.Beam({L: 2, n: 3, elemType: "BAR03", direction: [0, 2], origin: [1, 1]}), problem: "structural", materials: {m: {E: 100}},
+		sections: {s: {A: 1}}, supports: [{nodes: "start", fix: "fixed"}], loads: [{nodes: "end", fx: 10}]});
+	const errors = [];
+	for (const f of [() => fem.Beam({}), () => fem.Beam({L: 1, elemType: "QU04"}), () => fem.Rect({lx: 1, ly: 1, nx: 5000, ny: 5000}),
+		() => fem.Truss({nodes: [[0,0]], bars: [[0,1]]}), () => fem.Rect({lx: 1, ly: 1, size: 3}), () => fem.Beam(), () => fem.Beam({L: 1, direction: [0, 0]})]) {
+		try { f(); errors.push(null); } catch (e) { errors.push(e.errors[0].path); }
+	}
+	return [t.nodes.ux[1], b.nodes.ux[3], errors.join()]; })()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Export().([]any)
+	if math.Abs(toF(got[0])-0.19142) > 1e-5 || math.Abs(toF(got[1])-0.2) > 1e-9 {
+		t.Errorf("got %v", got)
+	}
+	if got[2] != "beam.L,beam.elemType,rect.nx,truss.bars[0],rect.size,beam,beam.direction" {
+		t.Errorf("errors: %v", got[2])
+	}
+}
+
+// A calculation stops at its time limit and when the node stops, and the VM can
+// be used again.
+func TestFemTimeout(t *testing.T) {
+	vm, f := femVM(t)
+	if _, err := vm.RunString(femCantilever); err != nil {
+		t.Fatal(err)
+	}
+	big := `fem.Solve({...model, analysis: {type: "transient", dt: 0.001, steps: 20000, frameDivisions: 300}})`
+	f.timeout = 100 * time.Millisecond
+	begin := time.Now()
+	_, err := vm.RunString(big)
+	if err == nil {
+		t.Fatal("it must stop")
+	}
+	if d := time.Since(begin); !strings.Contains(err.Error(), "deadline") || d > 2*time.Second {
+		t.Errorf("stopped after %v: %v", d, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.node, f.timeout = femNode{ctx: ctx}, time.Minute
+	if _, err := vm.RunString(big); err == nil {
+		t.Error("a stopped node must not calculate")
+	}
+	f.node = femNode{}
+	if _, err := vm.RunString(`fem.Solve(model).nodes.uy[2]`); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestFemIsInGo(t *testing.T) {
+	if _, ok := (&Golang{node: femNode{}}).All()["fem"].(*Fem); !ok {
+		t.Error("go.All() has no fem")
+	}
+}

@@ -13,7 +13,8 @@ import (
 
 // Options bound a call.
 type Options struct {
-	MaxMemoryMB int // 512 by default
+	MaxMemoryMB int     // 512 by default
+	Budget      *Budget // memory shared with other calls; nil: no limit but the previous
 }
 
 // SolveError is a model that is valid but has no solution, or needs too much.
@@ -38,6 +39,7 @@ type system struct {
 	mass    []*piece
 	// elementMass are the masses of the elements, one per stiffness piece.
 	elementMass []*piece
+	release     func()            // gives back the memory reserved
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
 	denseMax    int               // up to these equations the modes come from a dense solution
 	nElem       int               // the first pieces are those of the elements
@@ -51,7 +53,8 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 		return nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
 	}
 	s := newSystem(m)
-	if err := s.number(opt); err != nil {
+	defer func() { s.release() }()
+	if err := s.number(ctx, opt); err != nil {
 		return nil, err
 	}
 	var r *Result
@@ -164,7 +167,7 @@ func SolveJSON(ctx context.Context, data []byte, opt Options) (*Result, error) {
 }
 
 func newSystem(m *Model) *system {
-	s := &system{denseMax: 200, m: m, per: 1, nodes: len(m.Nodes), frames: map[int]*frameBar{}, byElem: map[int]*piece{}}
+	s := &system{release: func() {}, denseMax: 200, m: m, per: 1, nodes: len(m.Nodes), frames: map[int]*frameBar{}, byElem: map[int]*piece{}}
 	if m.structural() {
 		s.per = 6
 	}
@@ -215,7 +218,7 @@ func newSystem(m *Model) *system {
 
 // number numbers the equations, with RCM if it gives a smaller profile, and
 // checks that the matrix fits.
-func (s *system) number(opt Options) error {
+func (s *system) number(ctx context.Context, opt Options) error {
 	m := s.m
 	total := s.per * s.nodes
 	s.eq, s.u = make([]int, total), make([]float64, total)
@@ -288,6 +291,15 @@ func (s *system) number(opt Options) error {
 	}
 	if mb := float64(values) * 8 / (1 << 20); mb > float64(limit) {
 		return &SolveError{fmt.Sprintf("the model needs about %.0f MB (%d equations, profile %d) and the limit is %d MB", mb, len(first), s.profile, limit)}
+	}
+	release, err := opt.Budget.take(float64(values) * 8)
+	if err != nil {
+		return err
+	}
+	s.release = release
+	// What cannot end in time, however fast the machine, is not begun.
+	if deadline, ok := ctx.Deadline(); ok && work(first) > 2e10*time.Until(deadline).Seconds() {
+		return &SolveError{fmt.Sprintf("the model is too large for the time limit (%d equations, profile %d)", len(first), s.profile)}
 	}
 	s.k = newSkyline[float64](first)
 	return nil

@@ -1669,6 +1669,172 @@ class ColorPalette {
     Index(c: Color): number;
 }
 
+/** Finite elements. The models and results are described in images/pipelines/fem/FORMAT.md */
+interface Fem {
+    /** Analyses a model (static, modal, harmonic or transient). Throws an error with its mistakes in "errors" */
+    Solve(model: FemModel): FemResult;
+
+    /** Lists the mistakes of a model without solving it: an empty list when it is right */
+    Validate(model: FemModel): FemFieldError[];
+
+    /** Mesh of a straight line of n elements (FRAME2D by default), with the sets "start" and "end" */
+    Beam(options: FemBeamOptions): FemMesh;
+
+    /** Mesh of a truss, or a frame, from its nodes and bars */
+    Truss(options: FemTrussOptions): FemMesh;
+
+    /** Mesh of a rectangle (QU04 by default), with the sets left, right, bottom, top, bl, br, tl and tr */
+    Rect(options: FemRectOptions): FemMesh;
+
+    /** Response of one degree of freedom, exact for loads that are linear in each step */
+    SdofDuhamel(options: FemSdofOptions): FemSdofResponse;
+
+    /** Response of one degree of freedom with Newmark (gamma 1/2 and beta 1/4 by default) */
+    SdofNewmark(options: FemSdofOptions): FemSdofResponse;
+
+    /** Dynamic amplification factor D, and phase lag in degrees, of a harmonic load at beta = Ω/ω */
+    Amplification(beta: number, xi: number): FemAmplification;
+}
+
+interface FemFieldError {
+    /** Field with the mistake, as "loads[1].nodes" */
+    path: string;
+    message: string;
+}
+
+interface FemMesh {
+    elemType: string;
+    nodes: number[][];
+    elements: number[][];
+    sets: any;
+}
+
+interface FemModel {
+    /** "structural", "thermal" or "electrical" */
+    problem: string;
+    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TR03, TR06, QU04, QU08 or QU09 */
+    elemType: string;
+    /** "planeStress" (default) or "planeStrain" */
+    planeType?: string;
+    /** Coordinates: [x, y] or [x, y, z] */
+    nodes: number[][];
+    /** Node indices of each element, from 0 */
+    elements: number[][];
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma}} */
+    materials: any;
+    /** {name: {A, Iz, Iy, J, hy, hz, P, t, shape}} */
+    sections?: any;
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, divisions}] */
+    properties?: any[];
+    /** Named node selections */
+    sets?: any;
+    /** Named element selections */
+    elementSets?: any;
+    /** [{nodes, fix}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value} */
+    supports?: any[];
+    /** Thermal problem: [{nodes, T}] */
+    temperatures?: any[];
+    /** Electrical problem: [{nodes, V}] */
+    voltages?: any[];
+    /** Forces, distributed loads, loads in the span, pressures, temperatures, gravity… */
+    loads?: any[];
+    /** [{nodes, m, J}], [{elements, mPerLength}] or [{elements, at, m}] */
+    masses?: any[];
+    /** Initial state of a transient: [{nodes, u, v}] */
+    initial?: any[];
+    /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
+    functions?: any;
+    /** {type: "static" | "modal" | "harmonic" | "transient", …} */
+    analysis?: any;
+    /** {stations, every, history, fields, absoluteAcceleration} */
+    output?: any;
+}
+
+interface FemResult {
+    problem: string;
+    analysis: string;
+    /** Maxima, balance of forces, table of modes or peaks of the histories */
+    summary: any;
+    warnings: string[];
+    /** Values per node: ux, uy, uz, rx, ry, rz, T, V, sxx… */
+    nodes: any;
+    /** Reactions by component: {fx: {node: value}} */
+    reactions: any;
+    /** Bars: x, N, Vy, Vz, T, My, Mz, ux, uy, uz at the stations, and extremes */
+    elements: any;
+    /** 2D continuum: stresses and strains at the Gauss points */
+    gauss: any;
+    /** Shells: Nx…Mxy, Qx, Qy, and the stresses of top, mid and bottom */
+    shells: any;
+    /** Modes: f, omega, period, participation, effectiveMass, shape */
+    modes: any[];
+    /** Harmonic analysis */
+    frequencies: number[];
+    /** Transient analysis: times of the histories */
+    time: number[];
+    /** Histories, or frequency responses, asked for in output.history */
+    history: any[];
+    /** Transient by modal superposition: [step][mode] */
+    modalCoordinates: number[][];
+    /** Full fields at the times asked for in output.fields */
+    snapshots: any[];
+    timeMs: number;
+}
+
+interface FemBeamOptions {
+    /** Length */
+    L: number;
+    /** Number of elements (1 by default) */
+    n?: number;
+    elemType?: string;
+    direction?: number[];
+    origin?: number[];
+}
+
+interface FemTrussOptions {
+    nodes: number[][];
+    /** Pairs of node indices, from 0 */
+    bars: number[][];
+    elemType?: string;
+}
+
+interface FemRectOptions {
+    lx: number;
+    ly: number;
+    nx?: number;
+    ny?: number;
+    elemType?: string;
+    origin?: number[];
+}
+
+interface FemSdofOptions {
+    m: number;
+    k?: number;
+    /** Damping ratio */
+    xi?: number;
+    dt: number;
+    /** Force at each step (or ag) */
+    f?: number[];
+    /** Acceleration of the base at each step (or f) */
+    ag?: number[];
+    u0?: number;
+    v0?: number;
+    gamma?: number;
+    beta?: number;
+}
+
+interface FemSdofResponse {
+    t: number[];
+    u: number[];
+    v: number[];
+    a: number[];
+}
+
+interface FemAmplification {
+    D: number;
+    phase: number;
+}
+
 /** Destructuring result of go.All() */
 interface GoAllResult {
     color: ColorPackage;
@@ -1680,6 +1846,7 @@ interface GoAllResult {
     utils: Utils;
     yolo: Yolo;
     dsp: DSP;
+    fem: Fem;
 }
 
 /** Root Go() instance */
@@ -1713,6 +1880,9 @@ interface GoRoot {
 
     /** Instance to give access to DSP package */
     Dsp(): DSP;
+
+    /** Instance to give access to the finite element package */
+    Fem(): Fem;
 }
 
 /** Creates the root Go instance */

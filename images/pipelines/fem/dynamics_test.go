@@ -189,7 +189,7 @@ func TestModalAgainstDense(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := newSystem(m)
-		if err := s.number(Options{}); err != nil {
+		if err := s.number(context.Background(), Options{}); err != nil {
 			t.Fatal(err)
 		}
 		k, mass := s.matrices()
@@ -244,7 +244,7 @@ func TestModalAgainstDense(t *testing.T) {
 func TestSturm(t *testing.T) {
 	m, _ := ParseJSON([]byte(dynBeam(clamped, `[]`, `{"type":"modal","modes":5,"frameDivisions":20}`, "")))
 	s := newSystem(m)
-	if err := s.number(Options{}); err != nil {
+	if err := s.number(context.Background(), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	k, mass := s.matrices()
@@ -704,7 +704,7 @@ func TestMissedMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newSystem(m)
-	if err := s.number(Options{}); err != nil {
+	if err := s.number(context.Background(), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	s.denseMax = 0

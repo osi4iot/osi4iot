@@ -49,7 +49,7 @@ func TestFieldsReachTheEndNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newSystem(m)
-	if err := s.number(Options{}); err != nil {
+	if err := s.number(context.Background(), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.static(context.Background()); err != nil {

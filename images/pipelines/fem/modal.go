@@ -90,7 +90,7 @@ func (s *system) eigen(ctx context.Context, k, m *skyline[float64], count int) (
 	for round := 0; ; round++ {
 		asked := min(max(2*want, want+8)+extra, rank)
 		// Subspace iteration is not for a large part of the modes.
-		if n <= s.denseMax || asked > n/3 && n <= 2000 {
+		if n <= s.denseMax || asked > n/3 && n <= 1200 {
 			pairs, err := denseModes(k, m, shift)
 			if err != nil {
 				return nil, err
