@@ -1,6 +1,6 @@
 # `fem` model and result format (F0)
 
-Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1 and F2 are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element except `SHELL3D`). Thermal transients, `thermomechanical`, shells, `go.fem`, the generators, the sopy_fem import and the viewer export are not; their keys give an error.
+Specification of the input and output of the `pipelines/fem` package, exposed to Function nodes as `go.fem` (`function_library/fem.go`) and to the AI agents as tools. Status: F1 and F2 are implemented (static analyses: structural, thermal and electrical; modal, harmonic and transient structural analyses; every element, `SHELL3D` included). Thermal transients, `thermomechanical`, `go.fem`, the generators, the sopy_fem import and the viewer export are not; their keys give an error.
 
 - [1. Principles](#1-principles)
 - [2. The model](#2-the-model)
@@ -145,10 +145,10 @@ Flat 3-node triangle with 6 DOF per node, the sum of two uncoupled parts in the 
 
 Isotropic material, constant thickness per element, reference surface at mid-thickness.
 
-- **Local axes.** z is normal to the element (right-hand rule over its nodes); x is the projection of `orientation` (default global X, or global Y where the normal is parallel to X). Adjacent elements must have consistent normals; `validate` warns when they do not, since pressures, top and bottom depend on them.
+- **Local axes.** z is normal to the element (right-hand rule over its nodes); x is the projection of `orientation` (default global X, or global Y where the normal is parallel to X). Adjacent elements must have consistent normals; the result warns when they do not (in a surface without folds), since pressures, top and bottom depend on them.
 - **Loads.** `{"elements": sel, "p": 1000}`: pressure per unit area along +z local (a negative value for −z); `qx`, `qy`, `qz`: force per unit area in global axes; edge loads through `boundary`; gravity; `dT`, uniform, and `dTz` = T(top) − T(bottom), top being +z. Surface loads become nodal forces, without moments.
 - **Mass.** "Consistent" uses linear interpolation of the three translations, with the rotational inertia of the thickness (ρ·t³/12): DKT defines w only on its edges. Lumped is also available. Drilling inertia is negligible but positive.
-- **Results.** Per element, at the corners and centroid, in local axes: `Nx`, `Ny`, `Nxy`, `Mx`, `My`, `Mxy` (per unit length); `Qx`, `Qy` at the centroid, from the derivatives of the moments (less accurate); stresses and von Mises at `top`, `mid` and `bottom`. Nodal smoothing does not cross folds (normals more than 20° apart), changes of thickness or of material.
+- **Results.** Per element, at the corners and centroid, in local axes: `Nx`, `Ny`, `Nxy`, `Mx`, `My`, `Mxy` (per unit length); `Qx`, `Qy` at the centroid, from the derivatives of the moments averaged at the nodes (those of a single DKT have an error that does not fall with the mesh; near free edges and supports they are less accurate); stresses and von Mises at `top`, `mid` and `bottom`, with `vonMisesSmoothed` at the corners. They are in `shells`, as `[element][corner 0, 1, 2, centroid]`. A positive moment has tension on top. In `history`: `Nx`…`Mxy`, `vonMisesTop`, `vonMisesBottom`, at the centroid. Nodal smoothing does not cross folds (normals more than 20° apart), changes of thickness or of material.
 - **Thermal problem.** Conduction in the surface, with T uniform through the thickness; convection on either face (`"face": "top"`, `"bottom"` or `"both"`).
 
 ### 4.5 Meshes with several element types
@@ -166,7 +166,7 @@ Isotropic material, constant thickness per element, reference surface at mid-thi
 
 - **DOFs per node** are those of the elements that reach it: a node with only trusses has no rotations, so they cannot make the matrix singular. `fixed` fixes the DOFs the node has.
 - **A truss ends in a hinge**: it passes no moment to the frames or shells of its node.
-- **Frames on shells** share its nodes: one bar per edge of the shell mesh. A bar that skips nodes of the shell is joined to it only at its ends, and `validate` warns. Internal divisions are not connected to the shell.
+- **Frames on shells** share its nodes: one bar per edge of the shell mesh. A bar that skips nodes of the shell is joined to it only at its ends, and the result warns. Internal divisions are not connected to the shell.
 - **Eccentric stiffeners** (a beam below its slab) use the rigid offset of §4.6.
 - In a mixed mesh, `elements.*`, `gauss.*` and `shells.*` keep the model's element indices, with `null` for the elements the result does not apply to.
 
@@ -188,7 +188,7 @@ Isotropic material, constant thickness per element, reference surface at mid-thi
 - Internal forces are those of the bar **about its own axis**. The moment of the composite section (beam plus slab) is not M of the bar: it also has the part N·e and the moments of the slab.
 - A lumped mass is no longer diagonal after the transformation; the coupling terms are kept.
 - `dT` expands the offset axis (so it bends a stiffened slab). The thermal problem ignores the offset: the bar has the temperatures of its nodes and the length between them.
-- **Accuracy on shells.** Along an edge, the rotation of the shell varies quadratically, so the axial displacement of the eccentric axis does too, while that of the bar is linear: coarse meshes are too stiff. It converges with refinement; use several shell edges per span (8 or more as a starting point). Internal divisions do not help, as they are not connected to the shell.
+- **Accuracy on shells.** The axial strain of a bar is constant, so it misses the part of the coupling N·e that varies along it: an eccentric bar joined to another one or to a shell only at its ends is **too flexible**, with an error that falls as the square of the size (a cantilever with a load at its tip and a typical slab and beam: 52 % with one bar, 3 % with 4, 0.8 % with 8). Use 8 or more shell edges per span. Internal divisions do not help, as they are not connected to the shell.
 - Trusses and shells take no offset (error).
 
 ## 5. Boundary conditions and loads

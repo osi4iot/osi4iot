@@ -141,6 +141,8 @@ func (m *Model) resultValues() int {
 	snapshots := max(1, len(m.dyn.times))
 	for _, el := range m.elems {
 		switch el.typ.kind {
+		case kindShell:
+			v += 90 * snapshots
 		case kindSolid:
 			v += 8 * len(el.typ.stiffnessPoints()) * snapshots
 		case kindFrame:
@@ -172,6 +174,8 @@ func newSystem(m *Model) *system {
 		switch {
 		case el.typ.kind == kindSolid:
 			p = m.solidPiece(el)
+		case el.typ.kind == kindShell:
+			p = m.shellPiece(el)
 		case !m.structural():
 			p = m.fieldLine(el)
 		case el.typ.kind == kindBar:
@@ -419,6 +423,7 @@ type Result struct {
 	Reactions map[string]map[string]float64 `json:"reactions,omitempty"`
 	Elements  *ElementResults               `json:"elements,omitempty"`
 	Gauss     map[string][][]float64        `json:"gauss,omitempty"`
+	Shells    *ShellResults                 `json:"shells,omitempty"`
 	Summary   *Summary                      `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
@@ -488,6 +493,7 @@ func (s *system) result() *Result {
 	s.nodalResults(r)
 	s.lineResults(r)
 	s.solidResults(r)
+	s.shellResults(r)
 	return r
 }
 
@@ -607,7 +613,7 @@ func (s *system) lineResults(r *Result) {
 	}
 	any := false
 	for k, el := range m.elems {
-		if el.typ.kind == kindSolid {
+		if el.typ.kind == kindSolid || el.typ.kind == kindShell {
 			continue
 		}
 		any = true

@@ -45,6 +45,7 @@ type Snapshot struct {
 	Reactions   map[string]map[string]float64 `json:"reactions"`
 	Elements    *ElementResults               `json:"elements,omitempty"`
 	Gauss       map[string][][]float64        `json:"gauss,omitempty"`
+	Shells      *ShellResults                 `json:"shells,omitempty"`
 	Equilibrium *float64                      `json:"equilibriumError,omitempty"`
 }
 
@@ -308,6 +309,19 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 				return sub.fields.f[c].at(at*el.bar.L - sub.x0)
 			}
 		}
+	case kindShell:
+		st := s.shellState(el, shellPoints[3])
+		for c, name := range shellNames {
+			if name == field {
+				return st[c]
+			}
+		}
+		side := 1.0
+		if field == "vonMisesBottom" {
+			side = -1
+		}
+		x, y, xy := face(st, el.sec.T, side)
+		return vonMises(x, y, 0, xy)
 	case kindSolid:
 		sum, points := 0.0, el.typ.stiffnessPoints()
 		for _, g := range points {
@@ -781,7 +795,7 @@ func (r *response) snapshot(t float64, u, v, a []float64, ray *Rayleigh) {
 	}
 	x := s.result()
 	s.extra = nil
-	shot := Snapshot{Time: t, Nodes: x.Nodes, Reactions: x.Reactions, Elements: x.Elements, Gauss: x.Gauss}
+	shot := Snapshot{Time: t, Nodes: x.Nodes, Reactions: x.Reactions, Elements: x.Elements, Gauss: x.Gauss, Shells: x.Shells}
 	if ray != nil { // a truncated modal basis is not in equilibrium at each instant
 		e := x.Summary.Equilibrium
 		shot.Equilibrium = &e

@@ -107,6 +107,15 @@ func TestRandomDamage(t *testing.T) {
 		}
 		bases = append(bases, strings.Replace(text, `"output":{"stations":12`, out, 1))
 	}
+	shells := `{"problem":"structural","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0.2],[0,1,0],[2,0,0]],"elements":[[0,1,2],[0,2,3],[0,1],[1,4]],
+	"materials":{"m":{"E":1000,"rho":2,"alpha":1e-4}},"sections":{"s":{"t":0.1},"b":{"shape":{"tube":[0.1,0.01]}}},
+	"properties":[{"elements":[0,1],"section":"s","orientation":[0,1,0]},{"elements":[2,3],"section":"b","elemType":"FRAME3D","offset":[0,0,-0.1]}],
+	"supports":[{"nodes":{"y":1},"fix":"fixed"}],
+	"loads":[{"elements":[0,1],"p":3},{"elements":0,"qx":1,"qz":2},{"boundary":{"x":1},"qy":2,"p":1},{"elements":1,"dT":4,"dTz":2},{"gravity":[0,0,-9]}]%s}`
+	bases = append(bases, fmt.Sprintf(shells, ""), fmt.Sprintf(shells, `,"analysis":{"type":"modal","modes":3}`),
+		fmt.Sprintf(shells, `,"analysis":{"type":"transient","dt":0.01,"steps":5},"output":{"fields":"last","history":[{"elements":0,"fields":["Mx","vonMisesBottom"]}]}`),
+		`{"problem":"thermal","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0]],"elements":[[0,1,2]],"materials":{"m":{"k":5}},"sections":{"s":{"t":0.1}},
+		"loads":[{"elements":0,"h":2,"Tinf":3,"face":"top"},{"boundary":{"x":1},"q":4},{"boundary":{"x":1},"h":4,"Tinf":1}]}`)
 	for i, b := range bases {
 		if _, err := SolveJSON(context.Background(), []byte(b), Options{}); err != nil {
 			t.Fatalf("base %d: %v", i, err)

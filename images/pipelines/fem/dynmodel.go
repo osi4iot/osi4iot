@@ -3,6 +3,7 @@ package fem
 import (
 	"math"
 	"sort"
+	"strings"
 )
 
 // loadCase is the part of the loads that shares a time function and a phase.
@@ -608,7 +609,8 @@ func (m *Model) readHistory(c *object, s *selector) {
 		h.nodes, valid = s.nodes(c, "nodes"), nodeFields
 	} else {
 		h.elems = s.elements(c, "elements")
-		valid = append(append([]string{}, barFieldNames[:]...), "sxx", "syy", "sxy", "szz", "vonMises")
+		valid = append(append([]string{}, barFieldNames[:]...), "sxx", "syy", "sxy", "szz", "vonMises",
+			"Nx", "Ny", "Nxy", "Mx", "Mxy", "vonMisesTop", "vonMisesBottom")
 		h.at = c.numOr("at", 0)
 		if h.at < 0 || h.at > 1 {
 			c.fail("at", "must be between 0 and 1")
@@ -629,7 +631,7 @@ func (m *Model) readHistory(c *object, s *selector) {
 			c.fail("fields", "%v is not one of %v", v, valid)
 			continue
 		}
-		if name == "vonMises" && m.Analysis == "harmonic" {
+		if strings.HasPrefix(name, "vonMises") && m.Analysis == "harmonic" {
 			c.fail("fields", "vonMises is not linear: it has no amplitude and phase")
 		}
 		for _, n := range h.nodes {
@@ -663,7 +665,16 @@ func nodeField(name string) (dof, order int) {
 
 func (m *Model) elementHas(el *element, name string) bool {
 	solid := name[0] == 's' || name == "vonMises"
+	shell := strings.HasPrefix(name, "vonMises") && name != "vonMises"
+	for _, x := range shellNames {
+		shell = shell || name == x
+	}
+	if el.typ.kind == kindShell {
+		return shell
+	}
 	switch {
+	case shell && name != "My":
+		return false
 	case el.typ.kind == kindSolid:
 		return solid && (name != "szz" || m.planeType == "planeStrain")
 	case solid:

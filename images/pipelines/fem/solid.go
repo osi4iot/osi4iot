@@ -226,6 +226,9 @@ func (m *Model) solidPiece(el *element) *piece {
 // edgePiece integrates a load on the side of a 2D element.
 func (m *Model) edgePiece(x edgeLoad) *piece {
 	el := m.elems[x.elem]
+	if el.typ.kind == kindShell {
+		return m.shellEdge(x)
+	}
 	nn := len(x.nodes)
 	per := 1
 	if m.structural() {

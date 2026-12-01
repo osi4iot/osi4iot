@@ -1,0 +1,680 @@
+package fem
+
+import (
+	"fmt"
+	"math"
+)
+
+// SHELL3D: a flat triangle that adds
+//   - the optimal membrane triangle with drilling rotations of C. A. Felippa,
+//     "A study of optimal membrane triangles with drilling freedoms", CMAME 192
+//     (2003) 2125–2168 (OPT, the template of eq. 32 with the parameters of 42);
+//   - the DKT plate of Batoz, Bathe and Ho (1980).
+//
+// Its 18 local degrees of freedom are u, v, w, θx, θy, θz of each node.
+
+// shellGeometry is the plane of a shell: local axes (z is the normal) and the
+// coordinates of its nodes in them.
+type shellGeometry struct {
+	axes [3]vec3
+	x, y [3]float64
+	area float64
+}
+
+func (g *shellGeometry) toLocal(v vec3) vec3 {
+	return vec3{g.axes[0].dot(v), g.axes[1].dot(v), g.axes[2].dot(v)}
+}
+
+func (g *shellGeometry) toGlobal(v vec3) vec3 {
+	return g.axes[0].scale(v[0]).add(g.axes[1].scale(v[1])).add(g.axes[2].scale(v[2]))
+}
+
+func newShellGeometry(m *Model, el *element) (*shellGeometry, string) {
+	p := [3]vec3{m.Nodes[el.nodes[0]], m.Nodes[el.nodes[1]], m.Nodes[el.nodes[2]]}
+	a, b := p[1].sub(p[0]), p[2].sub(p[0])
+	z := a.cross(b)
+	size := math.Max(a.norm(), b.norm())
+	if !(z.norm() > 1e-10*size*size) {
+		return nil, "its nodes are aligned"
+	}
+	z = z.scale(1 / z.norm())
+	ref := vec3{1, 0, 0}
+	if el.orient != nil {
+		copy(ref[:], el.orient)
+	} else if math.Abs(z[0]) > 1-1e-9 {
+		ref = vec3{0, 1, 0}
+	}
+	x := ref.sub(z.scale(ref.dot(z)))
+	if ref.norm() == 0 || x.norm() < 1e-6*ref.norm() {
+		return nil, "its orientation is normal to the shell"
+	}
+	x = x.scale(1 / x.norm())
+	g := &shellGeometry{axes: [3]vec3{x, z.cross(x), z}}
+	for i, q := range p {
+		v := g.toLocal(q.sub(p[0]))
+		g.x[i], g.y[i] = v[0], v[1]
+	}
+	g.area = ((g.x[1]-g.x[0])*(g.y[2]-g.y[0]) - (g.x[2]-g.x[0])*(g.y[1]-g.y[0])) / 2
+	return g, ""
+}
+
+// planeStress is E of the membrane; times t³/12, that of the plate.
+func planeStress(e, nu float64) [3][3]float64 {
+	c := e / (1 - nu*nu)
+	return [3][3]float64{{c, c * nu, 0}, {c * nu, c, 0}, {0, 0, c * (1 - nu) / 2}}
+}
+
+// membrane has the matrices of Fig. 10 of the paper, on u, v, θ of each node.
+type membrane struct {
+	l    [9][3]float64 // force lumping (22), thickness included
+	tTh  [3][9]float64 // hierarchical rotations (16)
+	te   [3][3]float64 // natural to Cartesian strains
+	q    [3][3][3]float64
+	area float64
+}
+
+func newMembrane(x, y [3]float64) *membrane {
+	x12, x23, x31 := x[0]-x[1], x[1]-x[2], x[2]-x[0]
+	y12, y23, y31 := y[0]-y[1], y[1]-y[2], y[2]-y[0]
+	x21, x32, x13, y21, y32, y13 := -x12, -x23, -x31, -y12, -y23, -y31
+	m := &membrane{area: (y21*x13 - x21*y13) / 2}
+	const ab = 1.5 / 6
+	m.l = [9][3]float64{
+		{y23, 0, x32}, {0, x32, y23},
+		{y23 * (y13 - y21) * ab, x32 * (x31 - x12) * ab, (x31*y13 - x12*y21) * 2 * ab},
+		{y31, 0, x13}, {0, x13, y31},
+		{y31 * (y21 - y32) * ab, x13 * (x12 - x23) * ab, (x12*y21 - x23*y32) * 2 * ab},
+		{y12, 0, x21}, {0, x21, y12},
+		{y12 * (y32 - y13) * ab, x21 * (x23 - x31) * ab, (x23*y32 - x31*y13) * 2 * ab},
+	}
+	a4 := 4 * m.area
+	for i := range m.tTh {
+		m.tTh[i] = [9]float64{x32 / a4, y32 / a4, 0, x13 / a4, y13 / a4, 0, x21 / a4, y21 / a4, 0}
+		m.tTh[i][3*i+2] = 1
+	}
+	l21, l32, l13 := x21*x21+y21*y21, x32*x32+y32*y32, x13*x13+y13*y13
+	d := m.area * a4
+	m.te = [3][3]float64{
+		{y23 * y13 * l21 / d, y31 * y21 * l32 / d, y12 * y32 * l13 / d},
+		{x23 * x13 * l21 / d, x31 * x21 * l32 / d, x12 * x32 * l13 / d},
+		{(y23*x31 + x32*y13) * l21 / d, (y31*x12 + x13*y21) * l32 / d, (y12*x23 + x21*y32) * l13 / d},
+	}
+	// β1…β9 of the optimal element (42).
+	b := [10]float64{0, 1, 2, 1, 0, 1, -1, -1, -1, -2}
+	order := [3][3][3]int{
+		{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},
+		{{9, 7, 8}, {3, 1, 2}, {6, 4, 5}},
+		{{5, 6, 4}, {8, 9, 7}, {2, 3, 1}},
+	}
+	side := [3]float64{l21, l32, l13}
+	for c := range order {
+		for i := range order[c] {
+			for j, k := range order[c][i] {
+				m.q[c][i][j] = b[k] / side[i] * 2 * m.area / 3
+			}
+		}
+	}
+	return m
+}
+
+// higher is the matrix of the deviatoric Cartesian strains at a point.
+func (m *membrane) higher(z [3]float64) (b [3][9]float64) {
+	var t [3][3]float64
+	for i := range t {
+		for j := range t {
+			for k := 0; k < 3; k++ {
+				for c := range z {
+					t[i][j] += m.te[i][k] * z[c] * m.q[c][k][j]
+				}
+			}
+		}
+	}
+	for i := range b {
+		for j := range b[i] {
+			for k := range t {
+				b[i][j] += t[i][k] * m.tTh[k][j]
+			}
+		}
+	}
+	return b
+}
+
+// stiffness returns the basic and the higher order parts.
+func (m *membrane) stiffness(e, nu, t float64) (kb, kh [9][9]float64) {
+	d := planeStress(e, nu)
+	addBtDB(&kb, m.l, d, t/(4*m.area))
+	beta0 := math.Max((1-4*nu*nu)/2, 0.01)
+	for _, z := range [][3]float64{{0.5, 0.5, 0}, {0, 0.5, 0.5}, {0.5, 0, 0.5}} {
+		b := m.higher(z)
+		addBtDB(&kh, transpose(b), d, 0.75*beta0*t*m.area)
+	}
+	return kb, kh
+}
+
+func transpose(b [3][9]float64) (t [9][3]float64) {
+	for i := range b {
+		for j, v := range b[i] {
+			t[j][i] = v
+		}
+	}
+	return t
+}
+
+// addBtDB accumulates w·Bᵀ·D·B.
+func addBtDB(k *[9][9]float64, bt [9][3]float64, d [3][3]float64, w float64) {
+	for i := range bt {
+		var s [3]float64
+		for a := range s {
+			for c := range s {
+				s[a] += bt[i][c] * d[c][a]
+			}
+		}
+		for j := range bt {
+			k[i][j] += w * (s[0]*bt[j][0] + s[1]*bt[j][1] + s[2]*bt[j][2])
+		}
+	}
+}
+
+// strains is the recovery of eq. 49: the mean strains and the deviatoric ones,
+// with the factor that the paper fits to the stresses (β0 = 3/2).
+func (m *membrane) strains(u [9]float64, z [3]float64) (e [3]float64) {
+	h := m.higher(z)
+	for i := range e {
+		for j, v := range u {
+			e[i] += (m.l[j][i]/(2*m.area) + 1.5*h[i][j]) * v
+		}
+	}
+	return e
+}
+
+// dkt is the DKT triangle: the rotations β of the normal are quadratic, and
+// Kirchhoff's condition holds at the nodes and along the sides.
+type dkt struct {
+	beta   [6][2][9]float64 // βx and βy at the corners and mid-sides, from w, θx, θy
+	x, y   [3]float64
+	area   float64
+	corner *elemType
+}
+
+func newPlate(x, y [3]float64, area float64) *dkt {
+	p := &dkt{x: x, y: y, area: area, corner: elemTypes["TR06"]}
+	for i := 0; i < 3; i++ { // u = z·βx with βx = θy, and βy = −θx
+		p.beta[i][0][3*i+2] = 1
+		p.beta[i][1][3*i+1] = -1
+	}
+	for s := 0; s < 3; s++ {
+		i, j := s, (s+1)%3
+		L := math.Hypot(x[j]-x[i], y[j]-y[i])
+		c, n := (x[j]-x[i])/L, (y[j]-y[i])/L
+		for d := 0; d < 9; d++ {
+			mean := [2]float64{(p.beta[i][0][d] + p.beta[j][0][d]) / 2, (p.beta[i][1][d] + p.beta[j][1][d]) / 2}
+			along := c*mean[0] + n*mean[1]
+			normal := -n*mean[0] + c*mean[1] // linear along the side
+			bs := -along / 2
+			if d == 3*i {
+				bs += 1.5 / L
+			} else if d == 3*j {
+				bs -= 1.5 / L
+			}
+			p.beta[3+s][0][d] = c*bs - n*normal
+			p.beta[3+s][1][d] = n*bs + c*normal
+		}
+	}
+	return p
+}
+
+// at gives the matrix of the curvatures βx,x, βy,y and βx,y + βy,x.
+func (p *dkt) at(z [3]float64) (b [3][9]float64) {
+	_, dxi, deta := p.corner.shape(z[1], z[2])
+	a2 := 2 * p.area
+	x21, x31, y21, y31 := p.x[1]-p.x[0], p.x[2]-p.x[0], p.y[1]-p.y[0], p.y[2]-p.y[0]
+	for k := range p.beta {
+		dx := (y31*dxi[k] - y21*deta[k]) / a2
+		dy := (x21*deta[k] - x31*dxi[k]) / a2
+		for d := 0; d < 9; d++ {
+			bx, by := p.beta[k][0][d], p.beta[k][1][d]
+			b[0][d] += dx * bx
+			b[1][d] += dy * by
+			b[2][d] += dy*bx + dx*by
+		}
+	}
+	return b
+}
+
+var shellMid = [3][3]float64{{0.5, 0.5, 0}, {0, 0.5, 0.5}, {0.5, 0, 0.5}}
+
+// shellPoints are where the results are given: corners and centroid.
+var shellPoints = [4][3]float64{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1.0 / 3, 1.0 / 3, 1.0 / 3}}
+
+// The places of the membrane and of the plate in the 18 degrees of freedom.
+var membraneDOF = [9]int{0, 1, 5, 6, 7, 11, 12, 13, 17}
+var plateDOF = [9]int{2, 3, 4, 8, 9, 10, 14, 15, 16}
+
+// shellThermal are N0 = E·t·α·ΔT/(1−ν) and the M0 of the gradient.
+func shellThermal(el *element) (n0, m0 float64) {
+	d := el.loads.dT
+	if d == [3]float64{} {
+		return 0, 0
+	}
+	e, t := el.mat.E/(1-el.mat.Nu)*el.mat.Alpha, el.sec.T
+	return e * t * d[0], e * t * t * d[2] / 12
+}
+
+func (m *Model) shellPiece(el *element) *piece {
+	g := el.shell
+	t := el.sec.T
+	if !m.structural() {
+		return m.shellField(el)
+	}
+	var k [18][18]float64
+	var f [18]float64
+	mem := newMembrane(g.x, g.y)
+	kb, kh := mem.stiffness(el.mat.E, el.mat.Nu, t)
+	n0, m0 := shellThermal(el)
+	for i, a := range membraneDOF {
+		for j, b := range membraneDOF {
+			k[a][b] = kb[i][j] + kh[i][j]
+		}
+		f[a] += n0 * (mem.l[i][0] + mem.l[i][1]) / 2
+	}
+	pl := newPlate(g.x, g.y, g.area)
+	var kp [9][9]float64
+	d := planeStress(el.mat.E, el.mat.Nu)
+	for _, z := range shellMid {
+		b := pl.at(z)
+		addBtDB(&kp, transpose(b), d, t*t*t/12*g.area/3)
+		for i, a := range plateDOF {
+			f[a] += m0 * (b[0][i] + b[1][i]) * g.area / 3
+		}
+	}
+	for i, a := range plateDOF {
+		for j, b := range plateDOF {
+			k[a][b] = kp[i][j]
+		}
+	}
+	// Surface and body loads, as nodal forces.
+	w := g.toLocal(el.loads.body.scale(t)).add(el.loads.surface).scale(g.area / 3)
+	for n := 0; n < 3; n++ {
+		for c := range w {
+			f[6*n+c] += w[c]
+		}
+	}
+	p := newPiece(18)
+	for i := 0; i < 18; i++ {
+		p.dofs[i] = 6*el.nodes[i/6] + i%6
+		for a := 0; a < 3; a++ {
+			la := i - i%3 + a
+			r := g.axes[a][i%3]
+			p.f[i] += r * f[la]
+			for j := 0; j < 18; j++ {
+				for b := 0; b < 3; b++ {
+					p.k[i*18+j] += r * k[la][j-j%3+b] * g.axes[b][j%3]
+				}
+			}
+		}
+	}
+	return p
+}
+
+// shellField is the conduction in the surface.
+func (m *Model) shellField(el *element) *piece {
+	g, t := el.shell, el.sec.T
+	p := newPiece(3)
+	copy(p.dofs, el.nodes)
+	dx, dy := g.gradients()
+	for i := range dx {
+		p.f[i] = el.loads.qv * t * g.area / 3
+		for j := range dx {
+			p.k[3*i+j] = el.mat.K * t * g.area * (dx[i]*dx[j] + dy[i]*dy[j])
+		}
+		for _, c := range el.loads.conv {
+			p.f[i] += c.h * c.tInf * g.area / 3
+			for j := range dx {
+				v := c.h * g.area / 12
+				if i == j {
+					v *= 2
+				}
+				p.k[3*i+j] += v
+			}
+		}
+	}
+	return p
+}
+
+// gradients are the derivatives of the linear shape functions.
+func (g *shellGeometry) gradients() (dx, dy [3]float64) {
+	for i := range dx {
+		j, k := (i+1)%3, (i+2)%3
+		dx[i] = (g.y[j] - g.y[k]) / (2 * g.area)
+		dy[i] = (g.x[k] - g.x[j]) / (2 * g.area)
+	}
+	return dx, dy
+}
+
+// shellMass interpolates the translations linearly; the rotational inertia is
+// that of the thickness, also for the drilling rotation, so that it is positive.
+func (m *Model) shellMass(el *element) *piece {
+	p := newPiece(18)
+	rho := el.mat.Rho
+	if math.IsNaN(rho) {
+		rho = 0
+	}
+	t := el.sec.T
+	total := rho * t * el.shell.area
+	for i := 0; i < 18; i++ {
+		p.dofs[i] = 6*el.nodes[i/6] + i%6
+		w := total
+		if i%6 > 2 {
+			w *= t * t / 12
+		}
+		for n := 0; n < 3; n++ {
+			j := 6*n + i%6
+			switch {
+			case m.dyn.lumped && i == j:
+				p.k[i*18+j] = w / 3
+			case !m.dyn.lumped && i == j:
+				p.k[i*18+j] = w / 6
+			case !m.dyn.lumped:
+				p.k[i*18+j] = w / 12
+			}
+		}
+	}
+	return p
+}
+
+// shellEdge is a load on a free side: half on each of its nodes.
+func (m *Model) shellEdge(x edgeLoad) *piece {
+	el := m.elems[x.elem]
+	a, b := x.nodes[0], x.nodes[1]
+	d := m.Nodes[b].sub(m.Nodes[a])
+	L := d.norm()
+	if !m.structural() {
+		p := newPiece(2)
+		for i, n := range []int{a, b} {
+			p.dofs[i] = n
+			p.f[i] = x.flux * el.sec.T * L / 2
+			if x.conv != nil {
+				h := x.conv.h * el.sec.T * L
+				p.f[i] += h * x.conv.tInf / 2
+				p.k[2*i+i], p.k[2*i+1-i] = h/3, h/6
+			}
+		}
+		return p
+	}
+	out := d.cross(el.shell.axes[2]) // outward normal times the length
+	f := x.q.scale(L / 2).sub(out.scale(x.p * el.sec.T / 2))
+	p := newPiece(6)
+	for i := range p.f {
+		n := a
+		if i > 2 {
+			n = b
+		}
+		p.dofs[i], p.f[i] = 6*n+i%3, f[i%3]
+	}
+	return p
+}
+
+// shellState are the forces and moments per unit length at a point, in the
+// local axes: Nx, Ny, Nxy, Mx, My, Mxy. A positive moment has tension on top (+z).
+func (s *system) shellState(el *element, z [3]float64) (r [6]float64) {
+	um, up := s.shellLocal(el)
+	g, t := el.shell, el.sec.T
+	e := newMembrane(g.x, g.y).strains(um, z)
+	b := newPlate(g.x, g.y, g.area).at(z)
+	d := planeStress(el.mat.E, el.mat.Nu)
+	n0, m0 := shellThermal(el)
+	var k [3]float64
+	for i := range k {
+		for j, v := range up {
+			k[i] += b[i][j] * v
+		}
+	}
+	for i := range d {
+		for j := range d {
+			r[i] += d[i][j] * e[j] * t
+			r[3+i] += d[i][j] * k[j] * t * t * t / 12
+		}
+	}
+	for i := 0; i < 2; i++ {
+		r[i] -= n0
+		r[3+i] -= m0
+	}
+	return r
+}
+
+func (s *system) shellLocal(el *element) (um, up [9]float64) {
+	var u [18]float64
+	for n, node := range el.nodes {
+		for c := 0; c < 6; c += 3 {
+			v := el.shell.toLocal(vec3{s.u[6*node+c], s.u[6*node+c+1], s.u[6*node+c+2]})
+			copy(u[6*n+c:], v[:])
+		}
+	}
+	for i := range um {
+		um[i], up[i] = u[membraneDOF[i]], u[plateDOF[i]]
+	}
+	return um, up
+}
+
+// face gives the stresses of a side: +1 top, 0 middle, −1 bottom.
+func face(r [6]float64, t, side float64) (x, y, xy float64) {
+	m := 6 * side / (t * t)
+	return r[0]/t + m*r[3], r[1]/t + m*r[4], r[2]/t + m*r[5]
+}
+
+// ShellStress are the stresses of a face, per element at [corner 0, 1, 2, centroid].
+type ShellStress struct {
+	Sxx      [][]float64 `json:"sxx"`
+	Syy      [][]float64 `json:"syy"`
+	Sxy      [][]float64 `json:"sxy"`
+	VonMises [][]float64 `json:"vonMises"`
+	// Smoothed is the von Mises stress of the averaged stresses, at the corners.
+	Smoothed [][]float64 `json:"vonMisesSmoothed"`
+}
+
+// ShellResults are in the local axes of each element, per unit length.
+type ShellResults struct {
+	Nx     [][]float64  `json:"Nx,omitempty"`
+	Ny     [][]float64  `json:"Ny,omitempty"`
+	Nxy    [][]float64  `json:"Nxy,omitempty"`
+	Mx     [][]float64  `json:"Mx,omitempty"`
+	My     [][]float64  `json:"My,omitempty"`
+	Mxy    [][]float64  `json:"Mxy,omitempty"`
+	Qx     []*float64   `json:"Qx,omitempty"`
+	Qy     []*float64   `json:"Qy,omitempty"`
+	Top    *ShellStress `json:"top,omitempty"`
+	Mid    *ShellStress `json:"mid,omitempty"`
+	Bottom *ShellStress `json:"bottom,omitempty"`
+	// Thermal problem: heat flux in the local axes.
+	Fx []*float64 `json:"qx,omitempty"`
+	Fy []*float64 `json:"qy,omitempty"`
+}
+
+var shellNames = [6]string{"Nx", "Ny", "Nxy", "Mx", "My", "Mxy"}
+
+func (s *system) shellResults(r *Result) {
+	m := s.m
+	n := len(m.elems)
+	var out *ShellResults
+	state := make([][4][6]float64, 0)
+	index := make([]int, n)
+	at := map[int][][2]int{} // node → (element, corner)
+	for k, el := range m.elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		if out == nil {
+			out = &ShellResults{}
+		}
+		elem := k
+		if !m.structural() {
+			if out.Fx == nil {
+				out.Fx, out.Fy = make([]*float64, n), make([]*float64, n)
+			}
+			dx, dy := el.shell.gradients()
+			var fx, fy float64
+			for i, node := range el.nodes {
+				fx -= el.mat.K * dx[i] * s.u[node]
+				fy -= el.mat.K * dy[i] * s.u[node]
+			}
+			out.Fx[k], out.Fy[k] = &fx, &fy
+			r.peak("q", math.Hypot(fx, fy), Peak{Element: &elem})
+			continue
+		}
+		if out.Nx == nil {
+			for _, p := range []*[][]float64{&out.Nx, &out.Ny, &out.Nxy, &out.Mx, &out.My, &out.Mxy} {
+				*p = make([][]float64, n)
+			}
+			out.Qx, out.Qy = make([]*float64, n), make([]*float64, n)
+			for _, p := range []**ShellStress{&out.Top, &out.Mid, &out.Bottom} {
+				*p = &ShellStress{make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n)}
+			}
+		}
+		var st [4][6]float64
+		for i, z := range shellPoints {
+			st[i] = s.shellState(el, z)
+		}
+		for c, p := range [][][]float64{out.Nx, out.Ny, out.Nxy, out.Mx, out.My, out.Mxy} {
+			p[k] = []float64{st[0][c], st[1][c], st[2][c], st[3][c]}
+			for _, v := range p[k] {
+				r.peak("shell "+shellNames[c], v, Peak{Element: &elem})
+			}
+		}
+		index[k] = len(state)
+		state = append(state, st)
+		for i, node := range el.nodes {
+			at[node] = append(at[node], [2]int{k, i})
+		}
+	}
+	if out == nil {
+		return
+	}
+	r.Shells = out
+	if !m.structural() {
+		return
+	}
+	// average is a symmetric tensor at a node, the mean of those of the shells
+	// that continue el: not across folds, nor changes of thickness or material.
+	average := func(el *element, node int, part func(*element, [6]float64) (x, y, xy float64)) (sum [3][3]float64) {
+		count := 0.0
+		for _, o := range at[node] {
+			other := m.elems[o[0]]
+			if other.mat != el.mat || other.sec.T != el.sec.T || other.shell.axes[2].dot(el.shell.axes[2]) < math.Cos(math.Pi/9) {
+				continue
+			}
+			x, y, xy := part(other, state[index[o[0]]][o[1]])
+			a, b := other.shell.axes[0], other.shell.axes[1]
+			for i := range sum {
+				for j := range sum {
+					sum[i][j] += x*a[i]*a[j] + y*b[i]*b[j] + xy*(a[i]*b[j]+a[j]*b[i])
+				}
+			}
+			count++
+		}
+		for i := range sum {
+			for j := range sum {
+				sum[i][j] /= count
+			}
+		}
+		return sum
+	}
+	// The shears come from the equilibrium of the plate, with the averaged
+	// moments: the gradient inside a single DKT has an error that does not fall
+	// with the mesh.
+	for k, el := range m.elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		dx, dy := el.shell.gradients()
+		var qx, qy float64
+		for i, node := range el.nodes {
+			t := average(el, node, func(_ *element, r [6]float64) (x, y, xy float64) { return r[3], r[4], r[5] })
+			in := func(a, b vec3) (v float64) {
+				for p := range t {
+					for q := range t {
+						v += a[p] * t[p][q] * b[q]
+					}
+				}
+				return v
+			}
+			a, b := el.shell.axes[0], el.shell.axes[1]
+			qx += dx[i]*in(a, a) + dy[i]*in(a, b)
+			qy += dx[i]*in(a, b) + dy[i]*in(b, b)
+		}
+		out.Qx[k], out.Qy[k] = &qx, &qy
+	}
+	for f, side := range []float64{1, 0, -1} {
+		to := []*ShellStress{out.Top, out.Mid, out.Bottom}[f]
+		for k, el := range m.elems {
+			if el.typ.kind != kindShell {
+				continue
+			}
+			elem := k
+			for _, st := range state[index[k]] {
+				x, y, xy := face(st, el.sec.T, side)
+				vm := vonMises(x, y, 0, xy)
+				to.Sxx[k], to.Syy[k] = append(to.Sxx[k], x), append(to.Syy[k], y)
+				to.Sxy[k], to.VonMises[k] = append(to.Sxy[k], xy), append(to.VonMises[k], vm)
+				r.peak("shell vonMises", vm, Peak{Element: &elem})
+			}
+			for _, node := range el.nodes {
+				t := average(el, node, func(o *element, r [6]float64) (x, y, xy float64) { return face(r, o.sec.T, side) })
+				v := 0.0
+				for i := range t {
+					j := (i + 1) % 3
+					v += sq(t[i][i]-t[j][j])/2 + 3*sq(t[i][j])
+				}
+				to.Smoothed[k] = append(to.Smoothed[k], math.Sqrt(v))
+			}
+		}
+	}
+}
+
+// checkShells warns about what is valid but is probably a mistake.
+func (m *Model) checkShells() {
+	type key [2]int
+	seen := map[key]int{}
+	onShell := map[int]bool{}
+	reversed, skipped := "", ""
+	for k, el := range m.elems {
+		if el.typ.kind != kindShell {
+			continue
+		}
+		for i := range el.nodes {
+			a, b := el.nodes[i], el.nodes[(i+1)%3]
+			onShell[a] = true
+			// Two neighbours with the same normal run their side in opposite
+			// directions. At a fold the side has no direction to keep.
+			if o, ok := seen[key{a, b}]; ok && reversed == "" &&
+				m.elems[o].shell.axes[2].dot(el.shell.axes[2]) < -0.5 {
+				reversed = fmt.Sprintf("the normals of the shells %d and %d are opposite (nodes in different order): pressures, top and bottom are exchanged", o, k)
+			}
+			seen[key{a, b}] = k
+		}
+	}
+	nodes := sortedKeys(onShell)
+	budget := 20_000_000
+	for k, el := range m.elems {
+		if el.typ.kind != kindFrame || !onShell[el.nodes[0]] || !onShell[el.nodes[1]] {
+			continue
+		}
+		if budget -= len(nodes); budget < 0 || skipped != "" {
+			break
+		}
+		a := m.Nodes[el.nodes[0]]
+		d := m.Nodes[el.nodes[1]].sub(a)
+		L := d.norm()
+		for _, n := range nodes {
+			v := m.Nodes[n].sub(a)
+			if x := v.dot(d) / (L * L); x > 1e-6 && x < 1-1e-6 && v.sub(d.scale(x)).norm() < 1e-6*L {
+				skipped = fmt.Sprintf("the bar %d passes over node %d of a shell but is only joined to it at its ends: use a bar per side", k, n)
+				break
+			}
+		}
+	}
+	for _, w := range []string{reversed, skipped} {
+		if w != "" {
+			m.warnings = append(m.warnings, w)
+		}
+	}
+}

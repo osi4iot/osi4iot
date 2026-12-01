@@ -32,7 +32,7 @@ var elemTypes = map[string]*elemType{
 	"FRAME2D": {"FRAME2D", kindFrame, 2, 2, 0, "2D bars"},
 	"TRUSS3D": {"TRUSS3D", kindTruss, 2, 3, 0, "3D structures"},
 	"FRAME3D": {"FRAME3D", kindFrame, 2, 3, 0, "3D structures"},
-	"SHELL3D": {"SHELL3D", kindShell, 3, 3, 0, "3D structures"},
+	"SHELL3D": {"SHELL3D", kindShell, 3, 3, 3, "3D structures"},
 	"TR03":    {"TR03", kindSolid, 3, 2, 3, "linear 2D continuum"},
 	"QU04":    {"QU04", kindSolid, 4, 2, 4, "linear 2D continuum"},
 	"TR06":    {"TR06", kindSolid, 6, 2, 3, "quadratic 2D continuum"},
@@ -71,6 +71,7 @@ type element struct {
 	offLocal  bool
 	divisions int
 	bar       *barGeometry // bars, trusses and frames
+	shell     *shellGeometry
 	loads     elementLoads
 	cuts      []float64 // frames: ends of the sub-elements, as fractions
 }
@@ -105,12 +106,13 @@ type pointLoad struct {
 type convection struct{ h, tInf float64 }
 
 type elementLoads struct {
-	dist  []barLoad
-	point []pointLoad
-	dT    [3]float64 // uniform, across local y, across local z
-	body  vec3       // force per unit volume, gravity included
-	qv    float64
-	conv  []convection
+	dist    []barLoad
+	point   []pointLoad
+	dT      [3]float64 // uniform, across local y, across local z
+	body    vec3       // force per unit volume, gravity included
+	qv      float64
+	surface vec3 // shells: force per unit area, in local axes
+	conv    []convection
 }
 
 type edgeLoad struct {
@@ -244,6 +246,7 @@ func Parse(v any) (*Model, error) {
 	m.readFunctions(o)
 	m.readLoads(o, s)
 	m.readDynamicsOfModel(o, s)
+	m.checkShells()
 	o.done()
 	if len(e.list) == 0 {
 		m.cut(e)
@@ -352,10 +355,6 @@ func lookupType(o *object, key, name string) *elemType {
 		o.fail(key, "%q is not an element type %v", name, names)
 		return nil
 	}
-	if t.kind == kindShell {
-		o.fail(key, "SHELL3D is not available yet")
-		return nil
-	}
 	return t
 }
 
@@ -435,6 +434,14 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 			}
 		}
 	})
+	shell := map[int]bool{}
+	for _, el := range m.elems {
+		if el.typ.kind == kindShell {
+			for _, n := range el.nodes {
+				shell[n] = true
+			}
+		}
+	}
 	for k, el := range m.elems {
 		path := fmt.Sprintf("elements[%d]", k)
 		if len(el.nodes) != el.typ.nodes {
@@ -442,6 +449,10 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		}
 		if el.divisions < 0 {
 			el.divisions = divisions
+			// The internal nodes are not joined to the shell that the bar stiffens.
+			if el.typ.kind == kindFrame && len(el.nodes) == 2 && shell[el.nodes[0]] && shell[el.nodes[1]] {
+				el.divisions = 1
+			}
 		}
 		if el.mat = mats[el.matName]; el.mat == nil {
 			o.e.add(path, "has no material (see properties)")
@@ -472,7 +483,10 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 		}
 	}
 	mat, sec := "material "+el.matName, "section "+el.secName
-	line := el.typ.kind != kindSolid
+	line := el.typ.kind != kindSolid && el.typ.kind != kindShell
+	if el.typ.kind == kindShell {
+		need(el.sec.T, sec, "t")
+	}
 	if line {
 		need(el.sec.A, sec, "A")
 	}
@@ -497,7 +511,7 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 	if el.offset[0] != nil && el.typ.kind != kindFrame {
 		e.add(path, "%s takes no offset", el.typ.name)
 	}
-	if el.orient != nil && el.typ.name != "FRAME3D" {
+	if el.orient != nil && el.typ.name != "FRAME3D" && el.typ.kind != kindShell {
 		e.add(path, "%s takes no orientation", el.typ.name)
 	}
 }
@@ -627,6 +641,14 @@ func (m *Model) geometry(e *errorList) {
 			if msg := checkJacobian(m, el); msg != "" {
 				e.add(path, "%s", msg)
 			}
+			continue
+		}
+		if el.typ.kind == kindShell {
+			g, msg := newShellGeometry(m, el)
+			if msg != "" {
+				e.add(path, "%s", msg)
+			}
+			el.shell = g
 			continue
 		}
 		g, msg := newBarGeometry(m, el)

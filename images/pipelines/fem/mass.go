@@ -50,6 +50,8 @@ func (s *system) massPieces() []*piece {
 		switch el.typ.kind {
 		case kindSolid:
 			element(m.solidMass(el, rho*el.sec.T))
+		case kindShell:
+			element(m.shellMass(el))
 		case kindBar:
 			element(m.barMass(el, line))
 		case kindTruss:

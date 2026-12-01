@@ -219,6 +219,9 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 	case c.has("boundary"):
 		var q vec3
 		q[0], q[1] = c.numOr("qx", 0), c.numOr("qy", 0)
+		if m.Dim == 3 {
+			q[2] = c.numOr("qz", 0)
+		}
 		p := c.numOr("p", 0)
 		for _, x := range s.boundary(c, "boundary") {
 			m.edges = append(m.edges, edgeLoad{edge: x, q: q, p: p})
@@ -290,6 +293,9 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 				c.fail("elements", "element %d is a 2D continuum: give dT at nodes", k)
 			case math.IsNaN(el.mat.Alpha):
 				c.fail("elements", "the material of element %d needs alpha", k)
+			case el.typ.kind == kindShell && dT[1] == 0:
+				el.loads.dT[0] += dT[0]
+				el.loads.dT[2] += dT[2]
 			case el.typ.kind != kindFrame && (dT[1] != 0 || dT[2] != 0):
 				c.fail("elements", "element %d is %s, which has no gradient across its depth", k, el.typ.name)
 			case dT[1] != 0 && math.IsNaN(el.sec.Hy):
@@ -309,6 +315,16 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 		}
 		for _, k := range sel {
 			m.elems[k].loads.body = m.elems[k].loads.body.add(b)
+		}
+	case c.has("p"):
+		p, _ := c.num("p")
+		for _, k := range sel {
+			el := m.elems[k]
+			if el.typ.kind != kindShell {
+				c.fail("elements", "element %d is %s: only shells take a pressure", k, el.typ.name)
+				continue
+			}
+			el.loads.surface[2] += p
 		}
 	default:
 		m.readLineLoad(c, sel)
@@ -342,6 +358,18 @@ func (m *Model) readLineLoad(c *object, sel []int) {
 	for _, k := range sel {
 		el := m.elems[k]
 		a, b := 0.0, 1.0
+		if el.typ.kind == kindShell {
+			if q0 != q1 || q0[3] != 0 || q0[4] != 0 || q0[5] != 0 || span != nil || dist != nil {
+				c.e.add(c.path, "element %d is SHELL3D, which only takes uniform qx, qy and qz", k)
+				continue
+			}
+			q := vec3{q0[0], q0[1], q0[2]}
+			if !local {
+				q = el.shell.toLocal(q)
+			}
+			el.loads.surface = el.loads.surface.add(q)
+			continue
+		}
 		if el.typ.kind == kindSolid || el.typ.kind == kindTruss {
 			c.fail("elements", "element %d is %s, which takes no distributed load", k, el.typ.name)
 			continue
@@ -462,6 +490,10 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 		}
 	case c.has("elements"):
 		qv, ok := c.num("qv")
+		face := "both"
+		if m.Dim == 3 {
+			face = c.oneOf("face", "both", "top", "bottom", "both")
+		}
 		if !ok && conv == nil {
 			c.e.add(c.path, "needs qv (generation) or h and Tinf (convection)")
 		}
@@ -473,6 +505,12 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 			}
 			if el.typ.kind == kindSolid {
 				c.fail("elements", "element %d is a 2D continuum: its convection goes on a boundary", k)
+			} else if el.typ.kind == kindShell {
+				x := *conv
+				if face == "both" {
+					x.h *= 2
+				}
+				el.loads.conv = append(el.loads.conv, x)
 			} else if math.IsNaN(el.sec.P) {
 				c.fail("elements", "the section of element %d needs P (perimeter)", k)
 			} else {
