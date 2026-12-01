@@ -88,12 +88,13 @@ func (f *femTools) tools() []interfaces.Tool {
 	return []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
-			"changes":       {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
-			"expected_size": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] of the structure that the USER described, worked out from the request and not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
-			"expected_bars": {Type: "integer", Description: "Required with model if it has several bars. How many bars (columns, beams, braces…) the USER described, worked out from the request: 4 columns and 4 beams: 8. A column counts once for each storey and a beam once for each bay."},
-			"expected_load": {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads along the axes [fx, fy, fz], in N, worked out from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
-			"nodes":         {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
-			"elements":      {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
+			"changes":         {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
+			"expected_size":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] that the USER described, from the request, not from the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
+			"expected_bars":   {Type: "integer", Description: "Required with model if it has several bars: how many (columns, beams, braces…) the USER described. A column counts once for each storey and a beam once for each bay."},
+			"expected_points": {Type: "string", Description: "Required with model if it has concentrated loads. Where the USER said that they are, from the lower left corner, as JSON text: in the middle of the beam of a portal of 5 m x 2.5 m: [[2.5, 2.5]]."},
+			"expected_load":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads [fx, fy, fz], from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
+			"nodes":           {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
+			"elements":        {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane stress or strain, heat conduction; " +
 			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (what was analysed: compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
 			"If you do not know the format of the models, load the skill fem-modelling first. Errors name the wrong field: correct it and call again. " +
@@ -422,7 +423,7 @@ var femModelID = regexp.MustCompile(`^model_[0-9a-f]{8}$`)
 // agent must say it: a model that is not the one asked for solves as well as any other.
 func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 	given := map[string]any{}
-	for key, name := range map[string]string{"expected_size": "size", "expected_bars": "bars", "expected_load": "load"} {
+	for key, name := range map[string]string{"expected_size": "size", "expected_bars": "bars", "expected_load": "load", "expected_points": "points"} {
 		v, err := femJSON(args, key)
 		if err != nil {
 			return fem.Expected{}, err
@@ -441,6 +442,12 @@ func femExpected(m *fem.Model, args map[string]any) (fem.Expected, error) {
 		}
 		if x.Bars == nil && m.Bars() > 1 {
 			return x, errors.New("expected_bars is required with a model of several bars: how many the user described")
+		}
+		if err := femWrong(m.Check(x, nil)); err != nil {
+			return x, err
+		}
+		if n := m.PointLoads(); x.Points == nil && n > 0 && n <= 20 {
+			return x, errors.New("expected_points is required with a model that has concentrated loads: where the user said that they are, as [[x, y], …]")
 		}
 	}
 	return x, femWrong(m.Check(x, nil))
@@ -466,7 +473,7 @@ func femWrong(list []fem.FieldError) error {
 		text = append(text, "- "+x.Message)
 	}
 	return errors.New("the model was not accepted. Compare it with the request and correct what is wrong, the model or the expected_ values:\n" +
-		strings.Join(text, "\n") + "\nFor frames of columns and beams use mesh.frame, with its sets (base, columns, beams…).")
+		strings.Join(text, "\n") + "\nFor frames of columns and beams use mesh.frame, with its sets (base, columns, beams…), and for concentrated loads {\"point\": [x, y], \"fy\": …}.")
 }
 
 // forget drops a model that a call has just kept: one refused cannot be used later.

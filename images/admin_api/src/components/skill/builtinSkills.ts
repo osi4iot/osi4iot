@@ -661,7 +661,7 @@ two charts per answer at most.
 const ATTACHMENTS_SKILL_MD = `---
 name: attachments
 description: "How to handle the files the user attaches to the chat or sends to Telegram: photos and images (of a sheet, a whiteboard, a screen, a drawing, a plate, an equipment), documents (PDF, Word, text, Markdown) and tables (CSV, Excel). Use it whenever a question comes with an attachment, refers to one sent earlier, or an attachment could not be read."
-version: "1.0"
+version: "1.1"
 tags: [attachments, chat]
 ---
 
@@ -680,7 +680,7 @@ attachment comes as a block of text:
 
 | Attachment | What the block has |
 |---|---|
-| Image | what another model read in it: Text, Mathematics (LaTeX) and (SymPy), Description, and Not read with certainty |
+| Image | what another model read in it: Text, Mathematics (LaTeX) and (SymPy), Description, Structure (of a drawing of one: nodes, members, supports, loads and what is missing), and Not read with certainty |
 | Document | its whole text, with a mark for each page ("--- page 3 ---") or section |
 | Scanned PDF | each page as the image model read it, with what is not certain |
 | Table | a handle "tbl_..." and, for a CSV, its first lines: never the whole table |
@@ -717,9 +717,11 @@ request.
 - A drawing, plan or sketch with which something will be calculated (a
   structure, a circuit, a machine): first say what you have read in a
   short list (parts, how they are joined, dimensions with their units,
-  supports, loads) separating what is written in it, what you assume and
-  what is missing. Ask whether it is right, and WAIT for the answer:
-  never calculate with it in the same answer, however clear it seems. A
+  supports, each load with WHERE it acts) separating what is written in it
+  and what is missing. Ask whether it is right and for ALL that is missing,
+  in one message, and WAIT: never calculate with it in the same answer,
+  however clear it seems. If the answer leaves something out (they give the
+  material and not the supports), ask for it again: do not assume it. A
   photo without dimensions has no scale: do not estimate lengths.
 - A screen, a plate or a display: copy the values exactly, with their
   units. A value read in a photo is of when it was taken: for the present
@@ -777,7 +779,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.3"
+version: "1.4"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -789,8 +791,12 @@ results that were already computed for the digital twin, use fem_results.
 
 ## How to work
 
-1. Write the model, in SI units (N, m, kg, s). Ask for what is missing and
-   matters (section, material, supports); say what you assume.
+1. Write the model, in SI units (N, m, kg, s). The dimensions, sections,
+   material, supports and loads come from the user (or an attachment they
+   have confirmed): if one is missing, ask for it and WAIT, without
+   calculating. Never calculate with a support or a material that you have
+   assumed, not even to ask afterwards. nu and, without gravity or modes,
+   rho may be usual values.
    Model the WHOLE structure described: every column, beam, storey and bay,
    never one representative bar. If it is in space (columns at the corners of
    a square, frames in two directions, slabs on columns), it is a 3D model,
@@ -801,14 +807,21 @@ results that were already computed for the digital twin, use fem_results.
    geometry, loads or supports.
 2. Call fem_solver__solve, with what the user described, worked out from the
    request and never from your model: expected_size (overall size),
-   expected_bars (how many columns, beams, braces…) and, with static loads,
-   expected_load (their total). An error names what is wrong: correct the
+   expected_bars (how many columns, beams, braces…), expected_points (where
+   the concentrated loads are) and, with static loads, expected_load (their
+   total). An error names what is wrong: correct the
    model; change an expected value only if you had worked it out wrongly.
 3. Compare summary.structure (types, size, bars by direction and length,
    supported nodes, loadedBars: which bars have the load, and at what height)
    and summary.applied with the request: the number of columns and beams, the
    total load. If something differs, the model is wrong: correct it and solve
    again, do not answer with it.
+   pointLoads says where each concentrated load is and whether in a node or
+   in a bar: a load in the span of a beam is never in a node.
+   Before answering, the order of magnitude: P·L/4 or q·L²/8 for the moment
+   of a beam (between a half and the whole, more or less, in a frame). If the
+   maximum is ten times more or less, the model is wrong: look for the
+   mistake (position of the load, units) and do not answer with it.
    Check too: the sum of the reactions against the loads
    (summary.equilibriumError), the order of magnitude against a formula by
    hand, and the warnings.
@@ -860,7 +873,10 @@ Nodes and elements are numbered from 0. A beam:
   {"x": 0}, {"near": [2, 1]}, {"from": 0, "to": 9}. Own ones in sets.
 - **supports** fix: "fixed", "pinned", "rollerX" (moves along x), ["uy", "rz"]
   or {"uy": -0.01} (prescribed).
-- **loads**, in global axes: {nodes, fx, fy, fz, mx, my, mz}; on bars
+- **loads**, in global axes. A concentrated load ALWAYS by its position:
+  {"point": [x, y], fx, fy, fz, mx, my, mz} (from the origin of the model),
+  which goes to the node that is there or inside the bar; do not work out
+  nodes or elements. The others: {nodes, fx, fy, fz, mx, my, mz}; on bars
   {elements, qx, qy, qz} per unit length, also [start, end] and "span":
   [0.2, 0.7]; in the span {elements, at, fy}; plane elements {boundary,
   qx, qy} or {boundary, p}; shells {elements, p}; {"gravity": [0, -9.81]};
@@ -903,6 +919,31 @@ It is called with expected_size [6, 5, 3], expected_bars 8 and expected_load
 "b"}]. A load on one floor: "elements": "beams2", or "nodes": "level2". In space
 gravity is [0, 0, -9.81], and the moments of a beam are Mz (vertical plane)
 and My. Bars given with A, Iz need Iy and J too; shape has them all.
+
+A portal 5 m wide and 2.5 m high, with 20 kN downwards in the beam at 2.5 m
+from the left column; columns 30x30 and beam 30x50 (width x depth, in cm):
+
+\`\`\`json
+{
+  "problem": "structural",
+  "mesh": { "frame": { "x": [5], "z": [2.5] } },
+  "materials": { "steel": { "E": 210e9, "nu": 0.3 } },
+  "sections": { "column": { "shape": { "rect": [0.3, 0.3] } }, "beam": { "shape": { "rect": [0.3, 0.5] } } },
+  "properties": [
+    { "elements": "columns", "material": "steel", "section": "column" },
+    { "elements": "beams", "material": "steel", "section": "beam" }
+  ],
+  "supports": [{ "nodes": "base", "fix": "fixed" }],
+  "loads": [{ "point": [2.5, 2.5], "fy": -20000 }]
+}
+\`\`\`
+
+expected_size [5, 2.5], expected_bars 3, expected_points "[[2.5, 2.5]]" and
+expected_load [0, -20000]. Mz: 19.2 kNm under the load (P·L/4 = 25).
+
+From the Structure of an attached drawing, once the user has confirmed it:
+its members give mesh.frame (or nodes and elements if it is not one), its
+loads are given by their x, y, and its supports as they were confirmed.
 
 ## Analyses
 

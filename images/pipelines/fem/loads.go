@@ -247,6 +247,8 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 	switch {
 	case c.has("gravity"):
 		m.readGravity(c, s)
+	case c.has("point"):
+		m.readPointLoad(c, has)
 	case c.has("boundary"):
 		var q vec3
 		q[0], q[1] = c.numOr("qx", 0), c.numOr("qy", 0)
@@ -290,11 +292,98 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 				}
 				m.nodal[n][k] += v
 			}
+			m.notePoint(m.Nodes[n], "node", f)
 		}
 	case c.has("elements"):
 		m.readElementLoad(c, s.elements(c, "elements"))
 	default:
-		c.e.add(c.path, "needs nodes, elements, boundary or gravity")
+		c.e.add(c.path, "needs point, nodes, elements, boundary or gravity")
+	}
+}
+
+// readPointLoad reads a concentrated load by its position: {point: [x, y], fx, fy…}. It
+// goes to the node that is there or, if there is none, inside the bar that passes by it.
+func (m *Model) readPointLoad(c *object, has [][6]bool) {
+	v := c.vector("point", m.Dim)
+	var f [6]float64
+	any := false
+	for k, name := range forceKeys {
+		if x, ok := c.num(name); ok {
+			f[k], any = x, true
+		}
+	}
+	if !any {
+		c.e.add(c.path, "has no force (%s)", strings.Join(forceKeys, ", "))
+	}
+	if v == nil {
+		return
+	}
+	var p vec3
+	copy(p[:], v)
+	lo, hi := m.bounds()
+	tol := 1e-3 * hi.sub(lo).norm()
+	best, near := -1, math.Inf(1)
+	for n, x := range m.Nodes {
+		if d := x.sub(p).norm(); d < near {
+			best, near = n, d
+		}
+	}
+	if near <= tol {
+		for k, x := range f {
+			if x != 0 && !has[best][k] {
+				c.fail(forceKeys[k], "node %d, which is there, has no %s", best, dofNames[k])
+				return
+			}
+			m.nodal[best][k] += x
+		}
+		m.notePoint(m.Nodes[best], "node", f)
+		return
+	}
+	var bars []int
+	for k, el := range m.elems {
+		if el.typ.kind == kindSolid || el.typ.kind == kindShell {
+			continue
+		}
+		a := m.Nodes[el.nodes[0]]
+		d := m.Nodes[el.nodes[1]].sub(a)
+		t := p.sub(a).dot(d) / d.dot(d)
+		if t > 0 && t < 1 && a.add(d.scale(t)).sub(p).norm() <= tol {
+			bars = append(bars, k)
+		}
+	}
+	switch {
+	case len(bars) == 0:
+		c.fail("point", "there is no node or bar at %v (the model goes from %v to %v)", v, coords(lo, m.Dim), coords(hi, m.Dim))
+	case len(bars) > 1:
+		c.fail("point", "the bars %v cross at %v without a node: give elements and at", bars, v)
+	case m.elems[bars[0]].typ.kind != kindFrame:
+		c.fail("point", "there is no node at %v, and the bar there is %s, which only takes loads at its nodes", v, m.elems[bars[0]].typ.name)
+	default:
+		el := m.elems[bars[0]]
+		for k, x := range f {
+			if x != 0 && !m.component(k) {
+				c.fail(forceKeys[k], "has no meaning in 2D")
+				return
+			}
+		}
+		a := m.Nodes[el.nodes[0]]
+		d := m.Nodes[el.nodes[1]].sub(a)
+		at := p.sub(a).dot(d) / d.dot(d)
+		el.loads.point = append(el.loads.point, pointLoad{at, m.localLoad(el, f, false)})
+		m.notePoint(m.alongBar(bars[0], at), "bar", f)
+	}
+}
+
+// alongBar is a point of a bar, as a fraction of it.
+func (m *Model) alongBar(k int, at float64) vec3 {
+	a, b := m.Nodes[m.elems[k].nodes[0]], m.Nodes[m.elems[k].nodes[1]]
+	return a.add(b.sub(a).scale(at))
+}
+
+// notePoint keeps where a concentrated load is, to tell it.
+func (m *Model) notePoint(p vec3, on string, f [6]float64) {
+	if f != [6]float64{} {
+		m.points = append(m.points, PointLoad{at: p, On: on, force: f})
 	}
 }
 
@@ -312,7 +401,14 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 		for i, k := range sel {
 			for _, at := range m.positions(c, k, i == 0) {
 				el := m.elems[k]
-				el.loads.point = append(el.loads.point, pointLoad{at, m.localLoad(el, f, local)})
+				q := m.localLoad(el, f, local)
+				el.loads.point = append(el.loads.point, pointLoad{at, q})
+				g := f
+				if local && el.bar != nil {
+					a, b := el.bar.toGlobal(vec3{q[0], q[1], q[2]}), el.bar.toGlobal(vec3{q[3], q[4], q[5]})
+					g = [6]float64{a[0], a[1], a[2], b[0], b[1], b[2]}
+				}
+				m.notePoint(m.alongBar(k, at), "bar", g)
 			}
 		}
 	case c.has("dT") || c.has("dTy") || c.has("dTz"):

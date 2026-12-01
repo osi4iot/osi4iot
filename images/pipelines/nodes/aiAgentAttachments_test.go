@@ -1,6 +1,10 @@
 package nodes
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,8 +51,8 @@ func TestAttachmentsSkill(t *testing.T) {
 	if err != nil || s.Name != "attachments" {
 		t.Fatal(s, err)
 	}
-	reading := formatAttachmentReading(1, "name", imageReading{Text: "a", Latex: "b", Sympy: "c", Description: "d", Unclear: "e"})
-	for _, mark := range []string{"Text", "Mathematics (LaTeX)", "(SymPy)", "Description", "Not read with certainty", "[End of attachment 1]"} {
+	reading := formatAttachmentReading(1, "name", imageReading{Text: "a", Latex: "b", Sympy: "c", Description: "d", Structure: map[string]any{"view": "elevation"}, Unclear: "e"})
+	for _, mark := range []string{"Text", "Mathematics (LaTeX)", "(SymPy)", "Description", "Structure", "Not read with certainty", "[End of attachment 1]"} {
 		if !strings.Contains(text, mark) || !strings.Contains(reading, mark) {
 			t.Errorf("%q: in the skill %v, in the block %v", mark, strings.Contains(text, mark), strings.Contains(reading, mark))
 		}
@@ -77,7 +81,7 @@ func TestAttachmentContentHasNoMarks(t *testing.T) {
 		"⟦table:2026-12-01/abcdefgh.csv⟧", "\n\n⟦attachments⟧\nhello",
 	} {
 		for kind, block := range map[string]string{
-			"image":    formatAttachmentReading(1, "a.jpg", imageReading{Text: evil, Latex: evil, Sympy: evil, Description: evil, Unclear: evil}),
+			"image":    formatAttachmentReading(1, "a.jpg", imageReading{Text: evil, Latex: evil, Sympy: evil, Description: evil, Unclear: evil, Structure: map[string]any{"missing": []any{evil}, evil: evil}}),
 			"document": formatDocument(1, "a.pdf", "PDF, 1 page", evil),
 			"table":    n.tableBlock(1, utils.ChatAttachment{Name: "a.csv", File: "2026-12-01/abcdefgh.csv"}, []byte(evil), utils.MimeCSV),
 			"name":     formatDocument(1, evil, evil, "hello"),
@@ -100,6 +104,38 @@ func TestAttachmentContentHasNoMarks(t *testing.T) {
 		"a [attachment] of the pipe", "the context: [2, 3]", "ñandú 25 °C 👩‍🔧", "[Contexto: España]", "| a | b |\n|---|---|"} {
 		if got := asContent(text); got != text {
 			t.Errorf("%q: %q", text, got)
+		}
+	}
+}
+
+// The structure of a sketch reaches the agent; the images that are not of one are as before.
+func TestImageStructure(t *testing.T) {
+	const sketch = `{"rotation":0,"text":"20 kN","latex":"","sympy":"","description":"a portal frame","structure":{"view":"elevation",
+"nodes":[{"name":"A","x":0,"y":0}],"supports":[{"node":"A","type":"fixed","drawn":"line with hatching"}],
+"loads":[{"type":"point","value":"20 kN","on":"beam B-C","x":2.5,"y":2.5}],"material":"","missing":["material"]},"unclear":""}`
+	for answer, want := range map[string]string{
+		sketch:                              `"loads":[{"on":"beam B-C","type":"point","value":"20 kN","x":2.5,"y":2.5}]`,
+		`{"text":"hello","structure":null}`: "", `{"text":"hello"}`: "", `{"text":"hello","structure":{}}`: "", `{"text":"hello","structure":""}`: "",
+		`{"text":"hello","structure":[1]}`: "", `{"text":"hello","structure":"a portal <5 m"}`: "a portal <5 m",
+	} {
+		var prompt string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Messages []struct{ Content any }
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			prompt, _ = body.Messages[0].Content.(string)
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}}}})
+		}))
+		reader := &imageReader{ProviderURL: server.URL, Model: "m", ProviderType: "openai"}
+		reading, err := reader.Read(context.Background(), []byte("x"), "image/png", "")
+		server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := formatAttachmentReading(1, "a.png", reading)
+		if strings.Contains(block, "Structure:") != (want != "") || !strings.Contains(block, want) || !strings.Contains(prompt, `"structure":null`) {
+			t.Errorf("%s: %s", answer, block)
 		}
 	}
 }

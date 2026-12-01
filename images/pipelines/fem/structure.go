@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -17,6 +18,9 @@ type Structure struct {
 	SupportedNodes int            `json:"supportedNodes"`
 	LoadedBars     []BarGroup     `json:"loadedBars,omitempty"` // with distributed or point loads
 	LoadedNodes    int            `json:"loadedNodes,omitempty"`
+	// The concentrated loads: where they are and whether that is a node or inside a bar
+	PointLoads      []PointLoad `json:"pointLoads,omitempty"`
+	OtherPointLoads int         `json:"otherPointLoads,omitempty"` // those not listed
 	// Bars joined only to fixed nodes: they give nothing to the rest, nor take from it
 	BetweenSupports []int `json:"betweenSupports,omitempty"`
 
@@ -31,6 +35,18 @@ type BarGroup struct {
 	// Of the loaded horizontal bars: their vertical coordinate (y in 2D, z in 3D)
 	Height *float64 `json:"height,omitempty"`
 }
+
+// PointLoad is a concentrated load.
+type PointLoad struct {
+	At []float64          `json:"at"`
+	On string             `json:"on"` // node or bar
+	F  map[string]float64 `json:"load"`
+
+	at    vec3
+	force [6]float64
+}
+
+const maxPointLoads = 20
 
 const maxBarGroups = 12
 
@@ -111,6 +127,22 @@ func (m *Model) Structure() *Structure {
 		}
 	}
 	out.LoadedNodes = len(loadedNode)
+	for i, p := range m.points {
+		if i >= maxPointLoads {
+			out.OtherPointLoads = len(m.points) - maxPointLoads
+			break
+		}
+		p.F = map[string]float64{}
+		for k, v := range p.force {
+			if v != 0 {
+				p.F[forceKeys[k]] = v
+			}
+		}
+		for k := 0; k < m.Dim; k++ {
+			p.At = append(p.At, round6(p.at[k]))
+		}
+		out.PointLoads = append(out.PointLoads, p)
+	}
 
 	for _, list := range at {
 		out.members += len(list)
@@ -217,9 +249,11 @@ type Expected struct {
 	Size []float64 // overall size along the axes
 	Bars *int      // columns, beams, braces…
 	Load []float64 // total of the loads along the axes (static analyses)
+	// Where the concentrated loads are, from the lower left corner of the structure
+	Points [][]float64
 }
 
-// ReadExpected reads {size, bars, load}.
+// ReadExpected reads {size, bars, load, points}.
 func ReadExpected(v any) (Expected, error) {
 	e := &errorList{}
 	var x Expected
@@ -237,6 +271,23 @@ func ReadExpected(v any) (Expected, error) {
 			o.fail(key, "must be an array of numbers: [x, y, z]")
 		}
 		*to = list
+	}
+	if o.has("points") {
+		x.Points = [][]float64{}
+		list := o.array("points")
+		if one, ok := toVector(list); ok && len(one) > 0 {
+			list = []any{list} // a single point
+		}
+		for _, v := range list {
+			p, ok := toVector(v)
+			if !ok || len(p) < 1 || len(p) > 3 {
+				o.fail("points", "must be a list of points: [[x, y], …]")
+				break
+			}
+			x.Points = append(x.Points, p)
+		}
+	} else {
+		o.used["points"] = true
 	}
 	if o.has("bars") {
 		n := o.integer("bars", 0, 0, maxGenerated)
@@ -277,6 +328,62 @@ func same(a, b []float64) bool {
 	return true
 }
 
+// checkPoints compares where the concentrated loads are with where they should be.
+func (m *Model) checkPoints(want [][]float64, add func(path, format string, args ...any)) {
+	lo, hi := m.bounds()
+	tol := 0.01 * hi.sub(lo).norm()
+	var places []PointLoad // the different ones
+	near := func(a, b vec3) bool { return a.sub(b).norm() <= tol }
+	for _, p := range m.points {
+		p.at = p.at.sub(lo)
+		found := false
+		for _, q := range places {
+			found = found || near(p.at, q.at)
+		}
+		if !found {
+			places = append(places, p)
+		}
+		if len(places) > maxPointLoads {
+			break // what is wrong is already clear
+		}
+	}
+	// as JSON, to be copied
+	text := func(list []any) string {
+		data, _ := json.Marshal(list)
+		return string(data)
+	}
+	show := func(p vec3) string {
+		for k := range p {
+			p[k] = round6(p[k])
+		}
+		return text(coords(p, m.Dim))
+	}
+	used := make([]bool, len(want))
+	for _, p := range places[:min(len(places), maxPointLoads)] {
+		found := false
+		for i, w := range want {
+			var q vec3
+			copy(q[:], w)
+			if near(p.at, q) {
+				found, used[i] = true, true
+			}
+		}
+		if !found {
+			add("points", "there is a concentrated load at %v (in a %s), where the description has none", show(p.at), p.On)
+		}
+	}
+	for i, w := range want {
+		if !used[i] {
+			at := vec3{}
+			copy(at[:], w)
+			add("points", "there is no concentrated load at %s from the lower left corner, where the description has one. Give it by its position: {\"point\": %s, …}", show(at), show(at.add(lo)))
+		}
+	}
+}
+
+// PointLoads counts the concentrated loads.
+func (m *Model) PointLoads() int { return len(m.points) }
+
 // lines counts the elements that are bars.
 func (m *Model) lines() int {
 	n := 0
@@ -310,6 +417,9 @@ func (m *Model) Check(x Expected, r *Result) []FieldError {
 	count := m.lines()
 	if x.Bars != nil && *x.Bars != count && *x.Bars != s.members {
 		add("bars", "the model is not the structure described: it has %d bars, not %d (%s)", count, *x.Bars, strings.Join(what, "; "))
+	}
+	if x.Points != nil {
+		m.checkPoints(x.Points, add)
 	}
 	if len(s.BetweenSupports) > 0 {
 		add("elements", "the bars %s join fixed nodes only, so they are not part of the structure: remove them, and move their loads to the bars that should have them", some(s.BetweenSupports))

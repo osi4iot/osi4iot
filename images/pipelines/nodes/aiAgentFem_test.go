@@ -41,6 +41,13 @@ func femTest(t *testing.T) (*femTools, *femDrawn, func(tool string, args map[str
 			if ok && tool == "solve" && !said {
 				if m, err := fem.ParseJSON([]byte(model)); err == nil {
 					full := map[string]any{"expected_size": m.Structure().Size, "expected_bars": m.Bars()}
+					points := [][]float64{}
+					for _, p := range m.Structure().PointLoads {
+						points = append(points, p.At)
+					}
+					if len(points) > 0 {
+						full["expected_points"] = points
+					}
 					for k, v := range args {
 						full[k] = v
 					}
@@ -526,5 +533,61 @@ func TestFemToolModelType(t *testing.T) {
 		if p["model"].Type != want || p["changes"].Type != want {
 			t.Error(p["model"], p["changes"])
 		}
+	}
+}
+
+// A sketch of a portal, 5 m x 2.5 m, with 20 kN in the middle of the beam: an agent put them in the corner, which has the
+// same size, bars and total load.
+func TestFemToolPointLoads(t *testing.T) {
+	f, _, call := femTest(t)
+	model := func(load string) string {
+		return `{"problem":"structural","mesh":{"frame":{"x":[5],"z":[2.5]}},"materials":{"m":{"E":210e9}},
+"sections":{"c":{"shape":{"rect":[0.3,0.3]}},"b":{"shape":{"rect":[0.3,0.5]}}},
+"properties":[{"elements":"columns","section":"c","material":"m"},{"elements":"beams","section":"b","material":"m"}],
+"supports":[{"nodes":"base","fix":"fixed"}],"loads":[` + load + `]}`
+	}
+	solve := func(load string, points any) (map[string]any, error) {
+		args := map[string]any{"model": model(load), "expected_size": []float64{5, 2.5}, "expected_bars": 3, "expected_load": []float64{0, -20000}}
+		if points != nil {
+			args["expected_points"] = points
+		}
+		return call("solve", args)
+	}
+	const corner, middle = `{"nodes":2,"fy":-20000}`, `{"point":[2.5,2.5],"fy":-20000}`
+	for _, c := range []struct {
+		load   string
+		points any
+		want   string
+	}{
+		{corner, nil, "expected_points is required"},
+		{corner, "[[2.5, 2.5]]", "at [0,2.5] (in a node), where the description has none"},
+		{corner, "[2.5, 2.5]", "no concentrated load at [2.5,2.5]"},
+		{middle, "[[2, 2.5]]", "no concentrated load at [2,2.5]"},
+		{middle, "[]", "expected_points is required"},
+		{middle, `"x"`, "expected.points"},
+		{`{"elements":"beams","qy":-4000}`, "[[2.5, 2.5]]", "no concentrated load"},
+	} {
+		if _, err := solve(c.load, c.points); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %v: %v", c.load, c.points, err)
+		}
+	}
+	if len(f.models) != 0 {
+		t.Error("a model refused was kept")
+	}
+	for _, load := range []string{middle, `{"elements":"beams","at":0.5,"fy":-20000}`} {
+		r, err := solve(load, "[[2.5, 2.5]]")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := dig(r, "summary", "max", "Mz", "value").(float64); math.Abs(v-19226) > 1 {
+			t.Error(v)
+		}
+		list := dig(r, "summary", "structure", "pointLoads").([]any)
+		if len(list) != 1 || dig(list[0], "on") != "bar" || fmt.Sprint(dig(list[0], "at")) != "[2.5 2.5]" || dig(list[0], "load", "fy") != -20000.0 {
+			t.Error(list)
+		}
+	}
+	if _, err := solve(`{"elements":"beams","qy":-4000}`, nil); err != nil {
+		t.Error(err)
 	}
 }

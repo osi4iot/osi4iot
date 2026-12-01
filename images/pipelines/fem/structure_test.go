@@ -29,6 +29,10 @@ func TestStructure(t *testing.T) {
 	h := 3.0
 	want := &Structure{Elements: map[string]int{"FRAME3D": 8}, Size: []float64{4, 5, 3}, SupportedNodes: 4, LoadedNodes: 4,
 		Bars: []BarGroup{{4, "z", 3, nil}, {2, "x", 4, nil}, {2, "y", 5, nil}}, LoadedBars: []BarGroup{{2, "x", 4, &h}}, members: 8}
+	want.PointLoads = r.Summary.Structure.PointLoads
+	if len(want.PointLoads) != 4 || want.PointLoads[1].On != "node" || !reflect.DeepEqual(want.PointLoads[1].At, []float64{4, 0, 3}) || !reflect.DeepEqual(want.PointLoads[1].F, map[string]float64{"fx": 2}) {
+		t.Errorf("%+v", want.PointLoads)
+	}
 	if !reflect.DeepEqual(r.Summary.Structure, want) {
 		t.Errorf("%+v", r.Summary.Structure)
 	}
@@ -130,4 +134,68 @@ func TestFrameMesh(t *testing.T) {
 			t.Error(text, "accepted")
 		}
 	}
+}
+
+// Loads by their position.
+func TestPointLoadByPosition(t *testing.T) {
+	const portal = `"mesh":{"frame":{"x":[5],"z":[3],"origin":[1,2]}},"supports":[{"nodes":"base","fix":"fixed"}]`
+	const space = `"mesh":{"frame":{"x":[4],"y":[6],"z":[3]}},"supports":[{"nodes":"base","fix":"fixed"}]`
+	for _, c := range []struct{ mesh, point, same string }{
+		{portal, `{"point":[3,5],"fy":-9,"fx":2}`, `{"elements":2,"at":0.4,"fy":-9,"fx":2}`},
+		{portal, `{"point":[1,3.5],"fx":7,"mz":3}`, `{"elements":0,"at":0.5,"fx":7,"mz":3}`}, // inside a column
+		{portal, `{"point":[6,5],"fy":-9}`, `{"nodes":3,"fy":-9}`},                           // a node
+		{portal, `{"point":[6.001,4.999],"fy":-9}`, `{"nodes":3,"fy":-9}`},                   // rounded
+		{space, `{"point":[4,1.5,3],"fz":-9,"mx":2}`, `{"elements":"beamsY","at":0.25,"fz":-9,"mx":2}`},
+		{space, `{"point":[0,0,1],"fy":4}`, `{"elements":0,"atDistance":1,"fy":4}`},
+	} {
+		same := c.same
+		if c.mesh == space {
+			same = strings.Replace(same, `"beamsY"`, `7`, 1)
+		}
+		m, a := solved(t, `{`+frameRest+`,`+c.mesh+`,"loads":[`+c.point+`]}`)
+		_, b := solved(t, `{`+frameRest+`,`+c.mesh+`,"loads":[`+same+`]}`)
+		for name, v := range a.Summary.Max {
+			if x := b.Summary.Max[name]; v.Value-x.Value > 1e-2*(1e-9+abs(x.Value)) || x.Value-v.Value > 1e-2*(1e-9+abs(x.Value)) {
+				t.Errorf("%s: %s %v %v", c.point, name, v.Value, x.Value)
+			}
+		}
+		if s := m.Structure(); len(s.PointLoads) != 1 || !reflect.DeepEqual(s.PointLoads[0].F, b.Summary.Structure.PointLoads[0].F) || s.PointLoads[0].On != b.Summary.Structure.PointLoads[0].On {
+			t.Errorf("%s: %+v %+v", c.point, s.PointLoads, b.Summary.Structure.PointLoads)
+		}
+	}
+	for text, want := range map[string]string{
+		portal + `,"loads":[{"point":[3,4],"fy":-1}]`:  "there is no node or bar",
+		portal + `,"loads":[{"point":[3,5]}]`:          "has no force",
+		portal + `,"loads":[{"point":[3,5],"fz":1}]`:   "no meaning in 2D",
+		portal + `,"loads":[{"point":[3,5,0],"fy":1}]`: "loads[0].point",
+		portal + `,"loads":[{"point":[1,5],"fz":1}]`:   "has no uz",
+		`"mesh":{"truss":{"nodes":[[0,0],[2,0],[1,1]],"bars":[[0,1],[1,2],[0,2]]}},"supports":[{"nodes":[0,1],"fix":"pinned"}],"loads":[{"point":[1,0],"fy":-1}]`:      "only takes loads at its nodes",
+		`"elemType":"FRAME2D","nodes":[[0,0],[2,2],[0,2],[2,0]],"elements":[[0,1],[2,3]],"supports":[{"nodes":[0,2],"fix":"fixed"}],"loads":[{"point":[1,1],"fy":-1}]`: "cross",
+	} {
+		if _, err := ParseJSON([]byte(`{` + frameRest + `,` + text + `}`)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+	// the position is compared from the lower left corner, whatever the origin; gravity is not a concentrated load
+	m, r := solved(t, `{`+strings.Replace(frameRest, `"nu"`, `"rho":10,"nu"`, 1)+`,`+portal+`,"masses":[{"nodes":"top","m":3}],"loads":[{"gravity":[0,-9.81]},{"point":[3,5],"fy":-9},{"point":[3,5],"fx":1}]}`)
+	if m.PointLoads() != 2 {
+		t.Error(m.points)
+	}
+	// what is missing is told so that it can be copied, in the coordinates of the model (its corner is 1, 2)
+	if x, _ := ReadExpected(decoded(t, `{"points":[[2,3],[4,3]]}`)); !strings.Contains(fmt.Sprint(m.Check(x, r)), `{"point": [5,5], …}`) {
+		t.Error(m.Check(x, r))
+	}
+	for text, n := range map[string]int{`{"points":[[2,3]]}`: 0, `{"points":[2,3]}`: 0, `{"points":[[2,3],[5,3]]}`: 1, `{"points":[[3,5]]}`: 2, `{"points":[]}`: 1} {
+		x, err := ReadExpected(decoded(t, text))
+		if err != nil || len(m.Check(x, r)) != n {
+			t.Errorf("%s: %v %v", text, err, m.Check(x, r))
+		}
+	}
+}
+
+func abs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

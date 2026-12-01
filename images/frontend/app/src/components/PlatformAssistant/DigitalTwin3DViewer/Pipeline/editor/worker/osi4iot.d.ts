@@ -1881,7 +1881,7 @@ interface FemModel {
     temperatures?: any[];
     /** Electrical problem: [{nodes, V}] */
     voltages?: any[];
-    /** Forces, distributed loads, loads in the span, pressures, temperatures, gravity… */
+    /** Forces (also by their position: {point: [x, y], fy}), distributed loads, loads in the span, pressures, temperatures, gravity… */
     loads?: any[];
     /** [{nodes, m, J}], [{elements, mPerLength}] or [{elements, at, m}] */
     masses?: any[];
@@ -1961,6 +1961,8 @@ interface FemExpected {
     bars?: number;
     /** Total of the loads along the axes, in a static analysis */
     load?: number[];
+    /** Where the concentrated loads are, from the lower left corner of the structure: [[2.5, 3]] */
+    points?: number[][];
 }
 
 interface FemTrussOptions {

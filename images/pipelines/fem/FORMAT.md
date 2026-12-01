@@ -227,6 +227,7 @@ In transient analyses a load may take `"function": "name"` (§6.6): its value is
 |---|---|---|
 | Nodal | `nodes`, `fx`, `fy`, `fz`, `mx`, `my`, `mz` | Forces and moments at each selected node (each node gets the full value). |
 | Distributed on bars and frames | `elements`, `qx`, `qy`, `qz`, `mz`…, `axes`, `span` | Force (or moment) per unit length. `axes`: `global` (default) or `local`. `BAR02`/`BAR03` only take `qx`, along the axis of the bars and all their length; trusses take none. Trapezoidal: `"qy": [q0, q1]` (at the start and end of the loaded part). `span`: `[a, b]`, the loaded part as fractions of the length (default `[0, 1]`); `spanDistance` gives it in length units from the first node. Global loads are per unit length of the bar, not of its projection. |
+| Point load by its position | `point`, `fx`, `fy`, `fz`, `mx`, `my`, `mz` | Concentrated force or moment at the coordinates `point`, in global axes: on the node that is there (within a thousandth of the size of the model) or, if there is none, in the span of the frame that passes by. An error if there is nothing there. |
 | Point load in the span of a frame | `elements`, `at` or `atDistance`, `fx`, `fy`, `fz`, `mx`, `my`, `mz`, `axes` | Concentrated force or moment at `at` (fraction of the length, 0 < at < 1) or `atDistance` (length from the first node) of each selected bar. `"at": [0.25, 0.75]` puts one at each position. Only `FRAME2D`/`FRAME3D`: on trusses and bars it is an error (a truss bar only takes nodal loads). |
 | Edge (2D continuum) | `boundary`, `qx`, `qy` or `p` | Force per unit length of edge, already integrated over the thickness; `p` is a pressure normal to the edge (positive towards the element) per unit area, multiplied by `t`. |
 | Body | `elements`, `bx`, `by`, `bz` | Force per unit volume. |
@@ -463,7 +464,7 @@ What an LLM receives first; the tools of the agent return only this unless the f
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.
 
-And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
+And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `pointLoads`, the concentrated loads (`at`, `on` a node or a bar, `load`); `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
 
 ## 8. Errors and limits
 
@@ -498,7 +499,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Validate(model)` | `[{path, message}]`, empty when the model is right |
 | `fem.Beam({L, n, elemType?, direction?, origin?})` | mesh of a straight line (`FRAME2D` by default); sets `start`, `end` |
 | `fem.Frame({x, y?, z, origin?})` | mesh of a building frame: `x`, `y` are the spans of its bays and `z` the heights of its storeys (lists, or a number). `FRAME3D` with z vertical; without `y`, `FRAME2D` with y vertical. One element per column and beam, none at the base. Node sets `base`, `top`, `level1`…; element sets `columns`, `beams`, `beamsX`, `beamsY`, `columns1`, `beams1`… (by storey) |
-| `fem.Check(model, {size?, bars?, load?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars and total load (static), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
+| `fem.Check(model, {size?, bars?, load?, points?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars, total load (static) and where the concentrated loads are (`points`, from the lower left corner), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
 | `fem.Truss({nodes, bars, elemType?})` | mesh from joints and bars (trusses or frames) |
 | `fem.Rect({lx, ly, nx, ny, elemType?, origin?})` | mesh of a rectangle (`QU04` by default, also `SHELL3D`); sets `left`, `right`, `bottom`, `top`, `bl`, `br`, `tl`, `tr` |
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |

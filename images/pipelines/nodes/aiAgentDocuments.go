@@ -205,7 +205,7 @@ func (n *AiAgentNode) documentText(ctx context.Context, reader *imageReader, rea
 				b.WriteString("(this page could not be read)\n")
 				continue
 			}
-			for _, part := range []string{reading.Text, reading.Latex, reading.Description} {
+			for _, part := range []string{reading.Text, reading.Latex, reading.Description, reading.structure()} {
 				if p := strings.TrimSpace(part); p != "" {
 					b.WriteString(p)
 					b.WriteString("\n")

@@ -169,6 +169,7 @@ type Model struct {
 	cases     []loadCase // the loads, grouped by time function and phase
 	current   int
 	sel       *selector
+	points    []PointLoad // the concentrated loads, as they were given
 }
 
 type pointMass struct {
