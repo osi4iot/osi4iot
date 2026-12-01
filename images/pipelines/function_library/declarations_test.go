@@ -1,9 +1,12 @@
 package function_library
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,7 +32,8 @@ func (libraryManager) GetFunctionsTimeout() int            { return 5000 }
 // libraryNode says nothing of the errors.
 type libraryNode struct{ common.Node }
 
-func (libraryNode) HandleError(error) {}
+func (libraryNode) HandleError(error)               {}
+func (libraryNode) GetNodeContext() context.Context { return nil }
 
 func library() *Golang { return newGolang(libraryNode{}, libraryManager{}, nil) }
 
@@ -372,16 +376,29 @@ func TestLibraryScript(t *testing.T) {
 		t.Errorf("%s\nwant %s", got, want)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"a":"` + r.Method + " " + r.Header.Get("Authorization") + `"}`))
+		sent, _ := io.ReadAll(r.Body)
+		answer, _ := json.Marshal(map[string]string{"a": r.Method + " " + r.Header.Get("Authorization") + " " + string(sent)})
+		_, _ = w.Write(answer)
 	}))
 	defer srv.Close()
 	_ = vm.Set("url", srv.URL)
-	v, err = vm.RunString(`const http = Go().Http(); [http.GetWithJwt(null, url, "t").a, http.PostWithJwt(null, url, {}, "t").a,
-		http.PatchWithJwt(null, url, {}, "t").a, http.DeleteWithJwt(null, url, "t").a].join()`)
+	// with the token, and with the null that used to be the context of Go
+	v, err = vm.RunString(`const http = Go().Http(); [http.GetWithJwt(url, "t").a, http.PostWithJwt(url, {b: 1}, "t").a,
+		http.PatchWithJwt(url, {b: 1}, "t").a, http.DeleteWithJwt(url, "t").a, http.PostWithJwt(url, null, "t").a,
+		http.GetWithJwt(null, url, "t").a, http.PostWithJwt(null, url, {b: 1}, "t").a, http.PatchWithJwt(undefined, url, {b: 1}, "t").a,
+		http.DeleteWithJwt(null, url, "t").a].join()`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := v.String(); got != "GET Bearer t,POST Bearer t,PATCH Bearer t,DELETE Bearer t" {
+	const body, none = `{"b":1}`, "{}"
+	if got := v.String(); got != "GET Bearer t ,POST Bearer t "+body+",PATCH Bearer t "+body+",DELETE Bearer t ,POST Bearer t "+none+
+		",GET Bearer t ,POST Bearer t "+body+",PATCH Bearer t "+body+",DELETE Bearer t " {
 		t.Error(got)
+	}
+	for _, bad := range []string{`http.GetWithJwt()`, `http.GetWithJwt(url)`, `http.PostWithJwt(url, {})`, `http.GetWithJwt(null, url)`} {
+		v, err = vm.RunString(`try { ` + bad + `; "no error" } catch (e) { e.name + ": " + e.message }`)
+		if err != nil || !strings.HasSuffix(v.String(), "WithJwt needs the url and the token") || !strings.HasPrefix(v.String(), "TypeError: ") {
+			t.Errorf("%s: %v, %v", bad, v, err)
+		}
 	}
 }

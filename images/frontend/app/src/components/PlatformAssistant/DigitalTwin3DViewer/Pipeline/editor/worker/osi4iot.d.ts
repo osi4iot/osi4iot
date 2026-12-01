@@ -453,17 +453,17 @@ interface Http {
     /** DELETE request */
     Delete(url: string): any;
 
-    /** GET with JWT. ctx is always null: it is the context of Go */
-    GetWithJwt(ctx: null, url: string, token: string): any;
+    /** GET with JWT */
+    GetWithJwt(url: string, token: string): any;
 
-    /** POST with JWT. ctx is always null: it is the context of Go */
-    PostWithJwt(ctx: null, url: string, data: any, token: string): any;
+    /** POST with JWT */
+    PostWithJwt(url: string, data: any, token: string): any;
 
-    /** PATCH with JWT. ctx is always null: it is the context of Go */
-    PatchWithJwt(ctx: null, url: string, data: any, token: string): any;
+    /** PATCH with JWT */
+    PatchWithJwt(url: string, data: any, token: string): any;
 
-    /** DELETE with JWT. ctx is always null: it is the context of Go */
-    DeleteWithJwt(ctx: null, url: string, token: string): any;
+    /** DELETE with JWT */
+    DeleteWithJwt(url: string, token: string): any;
 }
 
 /** KvStore instance */

@@ -35,8 +35,8 @@ describe("diagnostics of a Function script", () => {
     it("accepts the library as pipelines has it (the same script runs in its tests)", () => {
         expect(getDiagnostics(libraryScript).map((d) => d.message)).toEqual([]);
         const errors = (script: string) => getDiagnostics(script).length;
-        expect(errors('Go().Http().GetWithJwt(null, "url", "token");')).toBe(0);
-        expect(errors('Go().Http().GetWithJwt("url", "token");')).toBeGreaterThan(0);
+        expect(errors('Go().Http().GetWithJwt("url", "token");')).toBe(0);
+        expect(errors('Go().Http().GetWithJwt(null, "url", "token");')).toBeGreaterThan(0);
         for (const gone of ["Go().Image().Pt(1, 2)", "Go().Image().YCbCrSubsampleRatio420", "Go().Time().Now().GetCurrentTime()"]) {
             expect(errors(gone)).toBe(1);
         }

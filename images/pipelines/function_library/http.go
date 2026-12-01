@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
+
+	"github.com/dop251/goja"
 
 	"pipelines/common"
 	"pipelines/logger"
@@ -20,8 +23,9 @@ import (
 // Requests go through the platform's client for user code (package
 // safehttp, fm.GetFunctionHttpClient): the platform's internal addresses
 // (its services, the Swarm networks, loopback, cloud metadata) cannot be
-// reached unless config.yaml allows them (functionHttp). Every request has
-// a time limit, and an answer of more than maxHttpResponseBytes is
+// reached unless config.yaml allows them (functionHttp). A request ends
+// after httpRequestTimeout, when the function that processes a message runs
+// out of time, and when the node stops; an answer of more than maxHttpResponseBytes is
 // refused. On an error the methods log it and return null, as before.
 type Http struct {
 	node   common.Node
@@ -49,9 +53,6 @@ func NewHttp(node common.Node, fm common.Manager, log *logger.Logger) *Http {
 // do sends a request (body as JSON when not nil) and returns the answer's
 // bytes; only a 2xx answer is a success.
 func (h *Http) do(ctx context.Context, method, url string, body interface{}, token string) ([]byte, error) {
-	if ctx == nil { // the scripts cannot pass a Go context
-		ctx = context.Background()
-	}
 	ctx, cancel := context.WithTimeout(ctx, httpRequestTimeout)
 	defer cancel()
 
@@ -118,34 +119,87 @@ func (h *Http) request(ctx context.Context, what, method, url string, body inter
 	return responseData
 }
 
-func (h *Http) Get(url string) interface{} {
-	return h.request(context.Background(), "get HTTP response", http.MethodGet, url, nil, "")
+// RunContext is the context of what a script is doing: that of its node, with
+// the time that the function has left when it processes a message.
+type RunContext interface {
+	GetRunContext() context.Context
 }
 
-func (h *Http) GetWithJwt(ctx context.Context, url string, token string) interface{} {
-	return h.request(ctx, "get HTTP response with JWT", http.MethodGet, url, nil, token)
+func (h *Http) context() context.Context {
+	var ctx context.Context
+	if run, ok := h.node.(RunContext); ok {
+		ctx = run.GetRunContext()
+	} else if h.node != nil {
+		ctx = h.node.GetNodeContext()
+	}
+	if ctx == nil {
+		return context.Background()
+	}
+	return ctx
+}
+
+func (h *Http) Get(url string) interface{} {
+	return h.request(h.context(), "get HTTP response", http.MethodGet, url, nil, "")
 }
 
 func (h *Http) Post(url string, body interface{}) interface{} {
-	return h.request(context.Background(), "post HTTP request", http.MethodPost, url, body, "")
-}
-
-func (h *Http) PostWithJwt(ctx context.Context, url string, body interface{}, token string) interface{} {
-	return h.request(ctx, "post HTTP request with JWT", http.MethodPost, url, body, token)
+	return h.request(h.context(), "post HTTP request", http.MethodPost, url, body, "")
 }
 
 func (h *Http) Patch(url string, body interface{}) interface{} {
-	return h.request(context.Background(), "patch HTTP request", http.MethodPatch, url, body, "")
-}
-
-func (h *Http) PatchWithJwt(ctx context.Context, url string, body interface{}, token string) interface{} {
-	return h.request(ctx, "patch HTTP request with JWT", http.MethodPatch, url, body, token)
+	return h.request(h.context(), "patch HTTP request", http.MethodPatch, url, body, "")
 }
 
 func (h *Http) Delete(url string) interface{} {
-	return h.request(context.Background(), "delete HTTP request", http.MethodDelete, url, nil, "")
+	return h.request(h.context(), "delete HTTP request", http.MethodDelete, url, nil, "")
 }
 
-func (h *Http) DeleteWithJwt(ctx context.Context, url string, token string) interface{} {
-	return h.request(ctx, "delete HTTP request with JWT", http.MethodDelete, url, nil, token)
+// withJwt runs a request with a token: (url, token), or (url, body, token).
+// The first argument used to be a Go context, which the scripts could only give
+// as null: that null is still accepted.
+func (h *Http) withJwt(call goja.FunctionCall, vm *goja.Runtime, method string, hasBody bool) goja.Value {
+	args := call.Arguments
+	if len(args) > 0 && (goja.IsNull(args[0]) || goja.IsUndefined(args[0])) {
+		args = args[1:]
+	}
+	arg := func(i int) goja.Value {
+		if i < len(args) && !goja.IsUndefined(args[i]) && !goja.IsNull(args[i]) {
+			return args[i]
+		}
+		return nil
+	}
+	token := 1
+	var body interface{}
+	if hasBody {
+		token = 2
+		if v := arg(1); v != nil {
+			body = v.Export()
+		}
+	}
+	url, jwt := arg(0), arg(token)
+	if url == nil || jwt == nil {
+		panic(vm.NewTypeError("%sWithJwt needs the url and the token", method[:1]+strings.ToLower(method[1:])))
+	}
+	what := strings.ToLower(method) + " HTTP request with JWT"
+	return vm.ToValue(h.request(h.context(), what, method, url.String(), body, jwt.String()))
+}
+
+// GetWithJwt is http.GetWithJwt(url, token).
+func (h *Http) GetWithJwt(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return h.withJwt(call, vm, http.MethodGet, false)
+}
+
+// PostWithJwt is http.PostWithJwt(url, body, token).
+func (h *Http) PostWithJwt(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return h.withJwt(call, vm, http.MethodPost, true)
+}
+
+// PatchWithJwt is http.PatchWithJwt(url, body, token).
+func (h *Http) PatchWithJwt(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return h.withJwt(call, vm, http.MethodPatch, true)
+}
+
+// DeleteWithJwt is http.DeleteWithJwt(url, token).
+func (h *Http) DeleteWithJwt(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return h.withJwt(call, vm, http.MethodDelete, false)
 }

@@ -10,6 +10,7 @@ import (
 	"pipelines/utils"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dop251/goja"
@@ -36,6 +37,8 @@ type FuncNode struct {
 	queryResponseSub       *nats.Subscription
 	enableQueryResponse    bool
 	vmPoolMutex            sync.RWMutex
+	// the scriptNode of each VM
+	scripts sync.Map
 }
 
 func CreateFuncNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*FuncNode, error) {
@@ -234,6 +237,7 @@ func (n *FuncNode) QueryResponse(log *logger.Logger) {
 
 func (n *FuncNode) precompileScript(log *logger.Logger) error {
 	vm := goja.New()
+	defer n.scripts.Delete(vm)
 	n.setupJSGlobals(vm, log)
 
 	program, err := goja.Compile(n.NodeUid+".js", n.onMessageScript, false)
@@ -267,6 +271,7 @@ func (n *FuncNode) executeInitializationScript(log *logger.Logger) error {
 	}
 
 	vm := goja.New()
+	defer n.scripts.Delete(vm)
 	n.setupJSGlobals(vm, log)
 
 	program, err := goja.Compile(n.NodeUid+"_init.js", n.onInitializationScript, false)
@@ -299,6 +304,7 @@ func (n *FuncNode) executeStartScript(log *logger.Logger) error {
 	}
 
 	vm := goja.New()
+	defer n.scripts.Delete(vm)
 	n.setupJSGlobals(vm, log)
 
 	program, err := goja.Compile(n.NodeUid+"_start.js", n.onStartScript, false)
@@ -346,8 +352,45 @@ func (n *FuncNode) initVMPool() {
 	}
 }
 
+// scriptNode is the node for the functions of a VM: GetRunContext ends when
+// the message that the VM processes runs out of time, or the node stops.
+type scriptNode struct {
+	*FuncNode
+	run atomic.Pointer[context.Context]
+}
+
+func (s *scriptNode) GetRunContext() context.Context {
+	if ctx := s.run.Load(); ctx != nil {
+		return *ctx
+	}
+	return s.GetNodeContext()
+}
+
+// startRun gives the scripts of a VM the time of the function; the function
+// returned ends it.
+func (n *FuncNode) startRun(vm *goja.Runtime, timeout time.Duration) func() {
+	entry, ok := n.scripts.Load(vm)
+	if !ok {
+		return func() {}
+	}
+	script := entry.(*scriptNode)
+	parent := n.GetNodeContext()
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	script.run.Store(&ctx)
+	return func() {
+		script.run.Store(nil)
+		cancel()
+	}
+}
+
 func (n *FuncNode) setupJSGlobals(vm *goja.Runtime, log *logger.Logger) {
-	jsFunctions := fl.GetJSFunctions(n, n.Fm, log)
+	// each VM runs one message at a time: its scripts have the context of that one
+	script := &scriptNode{FuncNode: n}
+	n.scripts.Store(vm, script)
+	jsFunctions := fl.GetJSFunctions(script, n.Fm, log)
 	for _, jsFunc := range jsFunctions {
 		vm.Set(jsFunc.Name, jsFunc.Func)
 	}
@@ -399,6 +442,7 @@ func (n *FuncNode) processGojaFunc(message common.Message, log *logger.Logger) (
 	})
 	defer n.returnVM(vm)
 	defer timer.Stop()
+	defer n.startRun(vm, time.Duration(n.Fm.GetFunctionsTimeout())*time.Millisecond)()
 
 	processFunc, ok := goja.AssertFunction(vm.Get("process"))
 	if !ok {
