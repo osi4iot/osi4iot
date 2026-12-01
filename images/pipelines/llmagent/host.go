@@ -216,6 +216,9 @@ func (h *Host) Close() {
 func (h *Host) answer(p Prompt) Answer {
 	ctx, cancel := context.WithTimeout(h.ctx, h.cfg.PromptTimeout)
 	defer cancel()
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	guard := newCallGuard(end)
 	recorder := &toolCallRecorder{}
 	ctx = withRecorder(ctx, recorder)
 	ctx, counter := llmusage.WithCounter(ctx)
@@ -258,12 +261,16 @@ func (h *Host) answer(p Prompt) Answer {
 	var resp *interfaces.LLMResponse
 	var err error
 	if len(tools) > 0 {
-		resp, err = h.llm.GenerateWithToolsDetailed(ctx, text, tools, opts...)
+		resp, err = h.llm.GenerateWithToolsDetailed(ctx, text, guard.guard(tools), opts...)
 	} else {
 		resp, err = h.llm.GenerateDetailed(ctx, text, opts...)
 	}
 	calls := recorder.calls()
 	metered := counter.Usage()
+	var repeated *repeatedCallError
+	if errors.As(context.Cause(ctx), &repeated) {
+		err = repeated
+	}
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("no answer after %s (the LLM or a tool did not reply): %w", h.cfg.PromptTimeout, err)
