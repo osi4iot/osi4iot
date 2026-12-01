@@ -193,7 +193,7 @@ func (f *fakeViewer) drawn(mesh, vertex int, coefs []float64) vec3 {
 	p := f.pos[mesh][vertex]
 	q := [3]float64{}
 	for c := range q {
-		q[c] = p[c] + x*m.Diagram.Offsets[3*i+c]
+		q[c] = p[c] + x*m.Diagram.Scale*m.Diagram.Offsets[3*i+c]
 	}
 	return vec3{q[0], -q[2], q[1]}
 }

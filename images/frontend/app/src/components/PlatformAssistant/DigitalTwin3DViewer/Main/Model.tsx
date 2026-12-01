@@ -132,6 +132,8 @@ interface ModelProps {
     femSimulationResult: string;
     showFemSimulationDeformation: boolean;
     femSimulationDefScale: number;
+    femBarSize: number;
+    femDiagramScale: number;
     digitalTwinSimulatorState: Record<string, number>;
     digitalTwinSimulatorSendData: boolean;
     setFemMinValues: React.Dispatch<React.SetStateAction<number[]>>;
@@ -199,6 +201,8 @@ const Model: FC<ModelProps> = ({
     femSimulationResult,
     showFemSimulationDeformation,
     femSimulationDefScale,
+    femBarSize,
+    femDiagramScale,
     setFemMinValues,
     setFemMaxValues,
     openDashboardTab,
@@ -410,6 +414,8 @@ const Model: FC<ModelProps> = ({
                     showFemAllMeshes={showAllFemSimulationMeshes}
                     showFemSimulationDeformation={showFemSimulationDeformation}
                     femSimulationDefScale={femSimulationDefScale}
+                    femBarSize={femBarSize}
+                    femDiagramScale={femDiagramScale}
                     femSimulationObjectsVisibilityState={femSimulationObjectsVisibilityState}
                     femElemLabels={femElemLabels}
                     femNodeLabels={femNodeLabels}

@@ -36,8 +36,10 @@ type ViewerUpdateMesh struct {
 }
 
 type ViewerUpdateDiagram struct {
-	Field   string `json:"field"`
-	Offsets string `json:"offsets"` // float32
+	Field   string  `json:"field"`
+	Offsets string  `json:"offsets"` // float32
+	Scale   float64 `json:"scale"`
+	Fixed   bool    `json:"fixed,omitempty"`
 }
 
 func packFloats(list []float64) string {
@@ -83,7 +85,7 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 				u.Rings = packInts(mesh.Rings)
 			}
 			if mesh.Diagram != nil {
-				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets)}
+				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets), mesh.Diagram.Scale, mesh.Diagram.Fixed}
 				size += len(u.Diagram.Offsets)
 			}
 			size += len(u.Points) + len(u.Index) + len(u.Rings)

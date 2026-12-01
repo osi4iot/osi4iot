@@ -170,6 +170,10 @@ export interface ViewerOptions {
     femResultDate: string;
     showFemSimulationDeformation: boolean;
     femSimulationDefScale: number;
+    // the size of the bars next to a diagram, of the model of each scope (a slide, a frame): % of the size of the mesh
+    femBarSizes: Record<string, number>;
+    // and that of its diagrams: a power of ten
+    femDiagramScales: Record<string, number>;
     showAllFemSimulationMeshes: boolean;
     femElemLabels: number[];
     femNodeLabels: number[];

@@ -2,7 +2,7 @@
 // an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message and offers to show
 // the new model: it does not change under whoever is looking at it.
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
-import { type WorkspacePage, SCOPE_ID } from "./workspaceLayout";
+import { type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
 export interface NewSlideModel {
     // the scope: the slide, or the frame of its canvas
@@ -39,4 +39,19 @@ export const setModelFromPipeline = <T extends WorkspacePage>(slide: T, panelId:
         const { modelFromPipeline: _, ...rest } = p;
         return on ? { ...rest, modelFromPipeline: true } : rest;
     }),
+});
+
+// the slide and the 3D Model panel of the model of a scope
+export const modelPanelOf = (layout: WorkspaceLayout, scope: string | undefined): { slide: WorkspaceLayout["slides"][number]; panel: WorkspacePanel } | null => {
+    for (const slide of scope ? layout.slides : []) {
+        const panel = slide.panels.find((p) => p.type === "model" && panelScope(slide.id, p) === scope);
+        if (panel) return { slide, panel };
+    }
+    return null;
+};
+
+// the sizes of the bars and the diagrams of a 3D Model panel, for everyone
+export const setFemSizes = <T extends WorkspacePage>(slide: T, panelId: string, sizes: { femBarSize: number; femDiagramScale: number }): T => ({
+    ...slide,
+    panels: slide.panels.map((p) => (p.id === panelId && p.type === "model" ? { ...p, ...sizes } : p)),
 });

@@ -4,7 +4,7 @@ import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import EmptyModelPanel from "./EmptyModelPanel";
 import NewModelNotice from "./NewModelNotice";
 import PipelineModelOption from "./PipelineModelOption";
-import { hasNewModel, isPipelineModelFile, newSlideModelOf, setModelFromPipeline } from "./pipelineModel";
+import { hasNewModel, isPipelineModelFile, modelPanelOf, newSlideModelOf, setFemSizes, setModelFromPipeline } from "./pipelineModel";
 import { sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const v = "0123456789abcdef";
@@ -95,5 +95,28 @@ describe("the panel whose model the pipeline can replace", () => {
         expect(screen.getByText(`fem_${v}.glb (saved by the pipeline)`)).toBeInTheDocument();
         rerender(<ModelFilesTab {...tab} model="pump.glb" />);
         expect(screen.queryByLabelText(label)).toBeNull();
+    });
+});
+
+describe("the sizes of the bars and the diagrams of a 3D Model panel", () => {
+    const panel = (o: object) => ({ id: "m", type: "model", x: 0, y: 0, w: 4, h: 4, ...o });
+    it("are kept in the layout, only those that are valid and of a model", () => {
+        const read = (o: object) => {
+            const p = (sanitizeWorkspaceLayout({ version: 2, slides: [{ id: "s", title: "S", tag: "S", panels: [panel(o)] }] }, { hasModel: true }) as any).slides[0].panels[0];
+            return [p.femBarSize, p.femDiagramScale];
+        };
+        expect(read({ femBarSize: 0.3, femDiagramScale: -1 })).toEqual([0.3, -1]);
+        expect(read({ femBarSize: 9, femDiagramScale: "1" })).toEqual([undefined, undefined]);
+        expect(read({ type: "alarms", femBarSize: 0.3 })).toEqual([undefined, undefined]);
+    });
+
+    it("are those of the panel of the scope of the model", () => {
+        const layout: any = { slides: [{ id: "a", panels: [panel({})] }, { id: "b", panels: [panel({ id: "n", frame: "f" }), panel({ id: "x", type: "alarms" })] }] };
+        expect(modelPanelOf(layout, "a")?.slide.id).toBe("a");
+        expect(modelPanelOf(layout, "b:f")?.panel.id).toBe("n");
+        expect([modelPanelOf(layout, "b"), modelPanelOf(layout, undefined)]).toEqual([null, null]);
+        const sizes = { femBarSize: 1, femDiagramScale: 0.5 };
+        expect(setFemSizes(layout.slides[1], "n", sizes).panels).toEqual([{ ...layout.slides[1].panels[0], ...sizes }, layout.slides[1].panels[1]]);
+        expect(setFemSizes(layout.slides[1], "x", sizes)).toEqual(layout.slides[1]);
     });
 });

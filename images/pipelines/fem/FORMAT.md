@@ -555,7 +555,7 @@ Differences from sopy_fem:
 **What the viewer does.** It draws results on the top-level objects of the glTF whose `userData.type` is `femObject`: meshes of triangles without shared vertices. In the results file, each mesh (in the same order) has `elemConnectivities.array`, the point of each vertex, from 1, and for each field `modalValues["<field>__<k>"].array`, with values per point (`OnNodes`) or per vertex (`OnGaussPoints`). It shows Σₖ cₖ·fieldₖ, where cₖ are the `defaultModalValues`, or what a message brings in `femResultsModalValues[mesh][field][mode]`, with the fields in the order of `metadata.resultFields`. It also takes some things for granted, which the export fulfils:
 
 - every mesh has every field, with the same number of modes (those that do not apply are zero);
-- besides, a mesh may have `rings` (bars: the section of each point) or `diagram` (strips: `{field, offsets}`, below), and then the page draws it, and not the workers;
+- besides, a mesh may have `rings` (bars: the section of each point) or `diagram` (strips: `{field, offsets, scale, fixed}`, below), and then the page draws it, and not the workers;
 - a mesh has at least 256 vertices (the viewer copies its table of colours to a buffer of the size of the mesh): triangles without area are added;
 - `maxValue` is greater than `minValue` also in single precision.
 
@@ -597,8 +597,8 @@ Differences from sopy_fem:
 - `diagrams`: any of `N`, `Vy`, `Vz`, `T`, `My`, `Mz`; those that the model does not have are left out. By default, all of them; `[]`, none. Each one is a `femObject` named `<name>_<force>`, after the others.
 - **Plane.** `FRAME2D`: the plane of the structure. `FRAME3D`: the local plane in which the force acts (x–y for `Vy` and `Mz`, x–z for `Vz` and `My`); `N` and `T` in x–y.
 - **Side.** Moments are drawn on the side of the fibre in tension (`momentSide: "compression"` for the other convention); shears and axial forces with positive values towards +y (or +z) local.
-- **Scale.** `diagramScale` is the length of the largest value of each diagram as a fraction of the longest bar (default 0.2); `diagramScales: {"Mz": 1e-4}` gives it in length per unit of force instead, to compare diagrams of different runs.
-- **When it is seen.** The strip is written flat, so it is not seen, and the viewer does not list it. When its force is the result chosen, the viewer moves each of its points by `diagram.offsets` × the value of the force, with the colours of the force; the bars become lines, without colours (it shrinks each section, `rings`, towards its centre). With any other result the strip is hidden.
+- **Scale.** `diagramScale` is the length of the largest value of each diagram as a fraction of the longest bar (default 0.2); `diagramScales: {"Mz": 1e-4}` gives it in length per unit of force instead. A force that is only rounding (1e-9 of the largest) has no size. **In the updates of `ViewerUpdate` the scale is that of the saved model**, so the strips grow with the loads; if it had none, that of the first update which has it; `diagramScales` in the update prevails.
+- **When it is seen.** The strip is written flat, so it is not seen, and the viewer does not list it. When its force is the result chosen, the viewer moves each of its points by `diagram.offsets` × `diagram.scale` × the value of the force × the size chosen in the settings of the 3D model, with the colours of the force; the bars become lines, without colours (it shrinks each section, `rings`, towards its centre). With any other result the strip is hidden.
 - It follows the coordinates that arrive and, if the deformation is shown, the axis of the bars; the deformation scale does not change its width. It follows the visibility, the opacity and the result of the bars.
 - An internal force without a strip is not a field of the export: it cannot be chosen.
 
@@ -606,11 +606,11 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 **In real time.** `fem.ViewerUpdate(model, options)` analyses the model and returns a message that shows it, with the options of `ToViewer`. It goes in `dtm2sim`, as `femModelUpdate` (not in `dtm2pdb`, which is stored).
 
-- It has everything: geometry, results, diagrams and colour ranges (those of this calculation, unless `range` sets them; `diagramScales` does the same with the size of the diagrams). The mesh may be another, with other nodes.
+- It has everything: geometry, results, diagrams and colour ranges (those of this calculation, unless `range` sets them). The mesh may be another, with other nodes.
 - The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it.
 - It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
 - At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
-- Format: `{version: 1, fields, deformationFields, modeScales, coefs, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets}}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
+- Format: `{version: 1, fields, deformationFields, modeScales, coefs, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets, scale, fixed}}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
 
 **Saving in a slide.** `fem.SaveToSlide(export, {slide: "slide-1"})` replaces the 3D model and the FEM results of a slide of the node's own digital twin with what `fem.ToViewer` returned. In a canvas the slide is `"<slide>:<frame>"`.
 

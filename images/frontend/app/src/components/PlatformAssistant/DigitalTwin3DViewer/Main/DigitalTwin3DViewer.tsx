@@ -29,7 +29,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, diagramNames } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
@@ -45,7 +45,7 @@ import { loadSlideModel, useSlideModel } from "./slideModel";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
-import { type NewSlideModel, hasNewModel, setModelFromPipeline } from "../Workspace/pipelineModel";
+import { type NewSlideModel, hasNewModel, modelPanelOf, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
 import { Header } from "../Utils/Headers";
 import AssistantPanel, { ASSISTANT_PANEL_CHAT_WIDTH, MODEL_SETTINGS_INSET, VIEWER_GAP, clampChatWidth } from "../AssistantPanel/AssistantPanel";
 import { usePersistentState } from "../../../../state/uiStore";
@@ -620,6 +620,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const data = femUpdate && legendRenderer ? applyFemModelUpdate(femBase, femUpdate) : null;
         return data && legendRenderer ? { data, info: createFemSimulationInfo(legendRenderer, data) } : null;
     }, [femUpdate, femBase, legendRenderer]);
+
+    useEffect(() => {
+        const sizes = resolveShown(opts.femBarSizes, femScope);
+        const scales = resolveShown(opts.femDiagramScales, femScope);
+        if (sizes) setOpts((prev) => ({ ...prev, femBarSizes: sizes }));
+        if (scales) setOpts((prev) => ({ ...prev, femDiagramScales: scales }));
+    }, [opts.femBarSizes, opts.femDiagramScales, femScope, setOpts]);
 
     // Update state with FEM results when they change
     useEffect(() => {
@@ -1880,6 +1887,21 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         setModelSettingsOpen((open) => !open);
     };
+    // the sizes of the bars and the diagrams of the model shown: in its panel, saved as the rest of the slide
+    const femPanel = modelPanelOf(draftLayout ?? shownLayout, femScope);
+    const femSizeProps = {
+        femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
+        femSavedSizes: femPanel?.panel,
+        savingFemSizes: layoutSaving,
+        onSaveFemSizes:
+            canSaveLayout && femPanel
+                ? (sizes: Required<FemSizes>) => {
+                      const next = replaceSlide(draftLayout ?? shownLayout, setFemSizes(femPanel.slide, femPanel.panel.id, sizes));
+                      if (draftLayout) setDraftLayout(next);
+                      else changeSlides(next, currentSlide.id);
+                  }
+                : undefined,
+    };
     // whether the pipeline can replace the model of the panel in use: saved for the group at once, or with the layout
     // being edited
     const pipelineModel = (model: string | null): PipelineModelProps | undefined =>
@@ -1947,6 +1969,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 femSimObjectCollectionNames={femObjectsListed.names}
                 femResultDates={state.femResultDates}
                 femResultNames={state.femResultNames}
+                {...femSizeProps}
                 digitalTwinSimulationFormat={digitalTwinGltfData.digitalTwinSimulationFormat}
                 getLastMeasurementsButtomLabel={state.getLastMeasurementsButtomLabel}
                 lockReadingButtomLabel={state.lockReadingButtomLabel}
@@ -2560,6 +2583,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 selectedObjCollectionNameRef={selectedObjCollectionNameRef}
                                 femSimulationResult={femResultShown}
                                 femSimulationDefScale={opts.femSimulationDefScale}
+                                femBarSize={barSizeOf(opts.femBarSizes, femScope, femPanel?.panel)}
+                                femDiagramScale={diagramScaleOf(opts.femDiagramScales, femScope, femPanel?.panel)}
                                 digitalTwinSimulatorState={opts.digitalTwinSimulatorState}
                                 digitalTwinSimulatorSendData={state.digitalTwinSimulatorSendData}
                                 setFemMinValues={(values) =>
@@ -3143,6 +3168,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         femSimObjectCollectionNames={femObjectsListed.names}
                         femResultDates={state.femResultDates}
                         femResultNames={state.femResultNames}
+                        {...femSizeProps}
                         digitalTwinSimulationFormat={digitalTwinGltfData.digitalTwinSimulationFormat}
                         getLastMeasurementsButtomLabel={state.getLastMeasurementsButtomLabel}
                         lockReadingButtomLabel={state.lockReadingButtomLabel}

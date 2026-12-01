@@ -5,6 +5,7 @@
 //   for the editors and administrators.
 // - placement "side" (chatOnly): the chat with the assistant, docked on the right of the Viewer.
 // (It replaced the react-dat-gui panel.)
+import { barSizeOf, diagramScaleOf, type FemSizes, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE } from "../Objects/femDisplay";
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import {
@@ -371,6 +372,12 @@ interface AssistantPanelProps {
     femSimObjectCollectionNames: string[];
     femResultDates: string[];
     femResultNames: string[];
+    // the scope of the model, if it has internal force diagrams (its bars become lines): its size is of each model
+    femBarScope?: string;
+    // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
+    femSavedSizes?: FemSizes;
+    onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
+    savingFemSizes?: boolean;
     digitalTwinSimulationFormat: Record<string, any>;
     getLastMeasurementsButtomLabel: string;
     lockReadingButtomLabel: string;
@@ -456,6 +463,10 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femSimObjectCollectionNames,
     femResultDates,
     femResultNames,
+    femBarScope,
+    femSavedSizes,
+    onSaveFemSizes,
+    savingFemSizes = false,
     digitalTwinSimulationFormat,
     getLastMeasurementsButtomLabel,
     lockReadingButtomLabel,
@@ -864,6 +875,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     // (a result that another model has: kept for when it comes back)
     const offered = (result: string | undefined) => (result && femResultNames.includes(result) ? result : "None result");
 
+    const femBarSize = barSizeOf(opts.femBarSizes, femBarScope, femSavedSizes);
+    const femDiagramScale = diagramScaleOf(opts.femDiagramScales, femBarScope, femSavedSizes);
+
     const femCollectionExtras = (prefix: string[], idBase: string, state: Record<string, any>) => (
         <>
             <SelectField
@@ -961,6 +975,43 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             step={0.01}
                             onChange={(v) => set(["femSimulationDefScale"], v)}
                         />
+                        {femBarScope && (
+                            <SliderField
+                                id="assistant-panel-fem-bar-size"
+                                label="Bar size in diagrams"
+                                unit="%"
+                                value={femBarSize}
+                                min={MIN_BAR_SIZE}
+                                max={MAX_BAR_SIZE}
+                                step={0.01}
+                                onChange={(v) => set(["femBarSizes", femBarScope], v)}
+                            />
+                        )}
+                        {femBarScope && (
+                            <SliderField
+                                id="assistant-panel-fem-diagram-scale"
+                                label="Log diagram scale"
+                                value={femDiagramScale}
+                                min={-MAX_DIAGRAM_SCALE}
+                                max={MAX_DIAGRAM_SCALE}
+                                step={0.01}
+                                onChange={(v) => set(["femDiagramScales", femBarScope], v)}
+                            />
+                        )}
+                        {femBarScope && onSaveFemSizes && (
+                            <SecondaryButton
+                                type="button"
+                                title="Everyone opening this slide sees these sizes of the bars and the diagrams"
+                                disabled={
+                                    savingFemSizes ||
+                                    (femBarSize === barSizeOf(undefined, undefined, femSavedSizes) &&
+                                        femDiagramScale === diagramScaleOf(undefined, undefined, femSavedSizes))
+                                }
+                                onClick={() => onSaveFemSizes({ femBarSize, femDiagramScale })}
+                            >
+                                {savingFemSizes ? "Saving…" : "Save sizes in the slide"}
+                            </SecondaryButton>
+                        )}
                         <SwitchRow
                             label="Show meshes"
                             checked={!!opts.showAllFemSimulationMeshes}

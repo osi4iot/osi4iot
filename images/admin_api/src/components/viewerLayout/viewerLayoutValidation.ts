@@ -629,6 +629,9 @@ export interface IViewerPanel {
 	float?: IFloatRect;
 	// 3D model: the pipeline may replace it (digitalTwin/slideFemModel.ts)
 	modelFromPipeline?: boolean;
+	// 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
+	femBarSize?: number;
+	femDiagramScale?: number;
 	// a simulator's own format (that of its slide: none, the digital twin's)
 	format?: Record<string, ISimulatorParameter>;
 	x: number;
@@ -919,6 +922,13 @@ const validatePanels = (
 			if (type !== "model") return `${where}: only a 3D model panel has modelFromPipeline`;
 			if (typeof p.modelFromPipeline !== "boolean") return `${where}: modelFromPipeline must be true or false`;
 			if (p.modelFromPipeline) panel.modelFromPipeline = true;
+		}
+		for (const [key, low, high] of [["femBarSize", 0.01, 2], ["femDiagramScale", -2, 2]] as const) {
+			const value: unknown = p[key];
+			if (value === undefined) continue;
+			if (type !== "model") return `${where}: only a 3D model panel has ${key}`;
+			if (typeof value !== "number" || !(value >= low && value <= high)) return `${where}: ${key} must be a number between ${low} and ${high}`;
+			panel[key] = value;
 		}
 		if (p.floating !== undefined || p.float !== undefined) {
 			if (!FLOATING_TYPES.includes(type)) return `${where}: only a simulator panel can float`;

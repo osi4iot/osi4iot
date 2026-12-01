@@ -351,3 +351,68 @@ describe("Assistant panel on a phone", () => {
         expect(onBackToViewer).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("AssistantPanel, FEM: the size of the bars", () => {
+    const Fem = ({ scope, onSave }: { scope?: string; onSave?: (sizes: any) => void }) => {
+        const [opts, setOpts] = useState<ViewerOptions>(() => ({ ...baseOpts(), femBarSizes: { "slide-2": 1 } }));
+        latest = opts;
+        return (
+            <AssistantPanel
+                opts={opts}
+                setOpts={(updater) => setOpts(updater)}
+                sensorObjects={[]}
+                sensorCollectionNames={[]}
+                assetObjects={[]}
+                assetCollectionNames={[]}
+                genericObjects={[]}
+                genericObjectCollectionNames={[]}
+                femSimulationObjects={[{ collectionName: "fem_mesh" }]}
+                femSimObjectCollectionNames={["fem_mesh"]}
+                femResultDates={[]}
+                femResultNames={["Bending_Moment_Z"]}
+                femBarScope={scope}
+                femSavedSizes={{ femBarSize: 0.4 }}
+                onSaveFemSizes={onSave}
+                digitalTwinSimulationFormat={{}}
+                getLastMeasurementsButtomLabel=""
+                lockReadingButtomLabel=""
+                handleGetLastMeasurementsButton={() => {}}
+                handleLockReadMeasurementsButtonClick={() => {}}
+            />
+        );
+    };
+    const showFem = () => {
+        fireEvent.click(screen.getByRole("tab", { name: /FEM/ }));
+        if (!screen.queryByLabelText("Log deformation scale")) fireEvent.click(screen.getByRole("button", { name: /Results/ }));
+    };
+
+    it("changes only that of the model shown", () => {
+        render(<Fem scope="slide-1" />);
+        showFem();
+        const slider = screen.getByLabelText("Bar size in diagrams") as HTMLInputElement;
+        expect(Number(slider.value)).toBe(0.4);
+        fireEvent.change(slider, { target: { value: "0.5" } });
+        expect(latest.femBarSizes).toEqual({ "slide-1": 0.5, "slide-2": 1 });
+    });
+
+    it("saves the sizes for everyone, only those who can", () => {
+        const save = vi.fn();
+        const { unmount } = render(<Fem scope="slide-1" onSave={save} />);
+        showFem();
+        const button = screen.getByRole("button", { name: "Save sizes in the slide" });
+        expect(button).toBeDisabled();
+        fireEvent.change(screen.getByLabelText("Log diagram scale"), { target: { value: "0.5" } });
+        fireEvent.click(button);
+        expect(save).toHaveBeenCalledWith({ femBarSize: 0.4, femDiagramScale: 0.5 });
+        unmount();
+        render(<Fem scope="slide-1" />);
+        showFem();
+        expect(screen.queryByRole("button", { name: "Save sizes in the slide" })).toBeNull();
+    });
+
+    it("is not offered for a model without diagrams", () => {
+        render(<Fem />);
+        showFem();
+        expect(screen.queryByLabelText("Bar size in diagrams")).toBeNull();
+    });
+});

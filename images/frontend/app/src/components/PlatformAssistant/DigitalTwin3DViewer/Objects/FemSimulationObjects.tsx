@@ -35,6 +35,8 @@ interface FemSimulationObjectProps {
     femSimulationResult: string;
     showFemSimulationDeformation: boolean;
     femSimulationDefScale: number;
+    femBarSize: number;
+    femDiagramScale: number;
     setFemMinValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemMaxValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemResultLoaded: (femResultLoaded: boolean) => void;
@@ -64,6 +66,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     femSimulationResult,
     showFemSimulationDeformation,
     femSimulationDefScale,
+    femBarSize,
+    femDiagramScale,
     setFemMinValues,
     setFemMaxValues,
     setFemResultLoaded,
@@ -314,6 +318,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 femSimulationObjectState,
                 femSimulationResult,
                 showFemSimulationDeformation ? Math.pow(10.0, femSimulationDefScale) : 0,
+                femBarSize,
+                Math.pow(10.0, femDiagramScale),
             );
             const count = positions.length / 3;
             const lut = femSimulationGeneralInfo[femSimulationResult]?.resultLut;
@@ -566,6 +572,9 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         femSimulationObjectState,
         showFemSimulationDeformation,
         femSimulationDefScale,
+        // (the meshes that are not bars are not drawn again)
+        role === "line" ? femBarSize : 0,
+        role === "diagram" ? femDiagramScale : 0,
         showFemMesh,
         workers,
         paramsSABMap,
@@ -640,6 +649,8 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femSimulationResult === nextProps.femSimulationResult &&
         prevProps.femSimulationStateString === nextProps.femSimulationStateString &&
         prevProps.showFemSimulationDeformation === nextProps.showFemSimulationDeformation &&
+        prevProps.femBarSize === nextProps.femBarSize &&
+        prevProps.femDiagramScale === nextProps.femDiagramScale &&
         prevProps.femSimulationDefScale === nextProps.femSimulationDefScale &&
         prevProps.femResultData === nextProps.femResultData &&
         prevProps.femElemLabels === nextProps.femElemLabels &&
@@ -662,6 +673,8 @@ interface FemSimulationObjectsProps {
     showFemAllMeshes: boolean;
     showFemSimulationDeformation: boolean;
     femSimulationDefScale: number;
+    femBarSize: number;
+    femDiagramScale: number;
     femSimulationObjectsVisibilityState: Record<string, FemSimObjectVisibilityState>;
     femElemLabels: number[];
     femNodeLabels: number[];
@@ -688,6 +701,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     showFemAllMeshes,
     showFemSimulationDeformation,
     femSimulationDefScale,
+    femBarSize,
+    femDiagramScale,
     femSimulationObjectsVisibilityState,
     femElemLabels,
     femNodeLabels,
@@ -744,6 +759,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             options.showDeformation
                         }
                         femSimulationDefScale={femSimulationDefScale}
+                        femBarSize={femBarSize}
+                        femDiagramScale={femDiagramScale}
                         setFemMinValues={setFemMinValues}
                         setFemMaxValues={setFemMaxValues}
                         setFemResultLoaded={setFemResultLoaded}

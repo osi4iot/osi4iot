@@ -147,3 +147,23 @@ func TestViewerDiagramsOption(t *testing.T) {
 		}
 	}
 }
+
+// A force that is only rounding has no size, and a scale given by the script is marked.
+func TestViewerDiagramScale(t *testing.T) {
+	model := dynBeam(clamped, `[{"elements":0,"at":0.3,"fy":-30}]`, `{"type":"static"}`, "")
+	f := view(t, model, `{"diagramScales":{"Vy":0.01}}`)
+	for _, m := range f.Results.MeshResults[1:] {
+		d := m.Diagram
+		switch d.Field {
+		case "Axial_Force":
+			near(t, "N", d.Scale, 0, 1)
+		case "Shear_Y":
+			near(t, "V", d.Scale, 0.01, 1e-9)
+		case "Bending_Moment_Z":
+			near(t, "M", d.Scale, 0.2*4/(30*1.2), 1e-6)
+		}
+		if d.Fixed != (d.Field == "Shear_Y") {
+			t.Errorf("%s: fixed %v", d.Field, d.Fixed)
+		}
+	}
+}

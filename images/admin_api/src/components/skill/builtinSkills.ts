@@ -113,6 +113,8 @@ questions about values, counts, documents, explanations.
 | femSimulationResult | string | result drawn on the mesh (a name from the system prompt or fem_results__results-list); "None result" draws none |
 | showFemSimulationDeformation | boolean | draw the deformed shape |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10 |
+| femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
+| femDiagramScales | object | size of the internal force diagrams as a POWER OF TEN (0 → as saved, 1 → x10, -1 → x0.1): {"shown": 0.3} sets that of the model on screen (the only key to send). Range -2 to 2 |
 | showAllFemSimulationMeshes | boolean | draw the mesh edges (needed to read node or element labels) |
 | femNodeLabels | number[] | node numbers whose labels are shown |
 | femElemLabels | number[] | element numbers whose labels are shown |

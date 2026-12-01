@@ -57,6 +57,8 @@ export const DEFAULT_VIEWER_OPTIONS = {
     femSimulationResult: "None result",
     showFemSimulationDeformation: false,
     femSimulationDefScale: 0,
+    femBarSizes: {},
+    femDiagramScales: {},
     showAllFemSimulationMeshes: false,
     femElemLabels: [],
     femNodeLabels: [],

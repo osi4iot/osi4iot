@@ -4,6 +4,15 @@
 
 export const NONE_RESULT = "None result";
 
+export interface FemDiagram {
+    field: string;
+    offsets: ArrayLike<number>;
+    // length per unit of force
+    scale?: number;
+    // given by the script
+    fixed?: boolean;
+}
+
 export interface FemMeshResult {
     name: string;
     elemConnectivities: { array: ArrayLike<number> };
@@ -12,7 +21,7 @@ export interface FemMeshResult {
         { numberOfModes: number; defaultModalValues: number[]; resultLocation: string; modalValues: Record<string, { array: ArrayLike<number> }> }
     >;
     rings?: ArrayLike<number>;
-    diagram?: { field: string; offsets: ArrayLike<number> };
+    diagram?: FemDiagram;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
 }
@@ -78,11 +87,38 @@ const combined = (mesh: FemMeshResult, field: string, coefs: number[]): Float32A
     return out;
 };
 
-// the thickness of a bar drawn as a line, as a part of the size of the mesh
-const LINE_RADIUS = 0.0015;
+// the radius of a bar drawn as a line, in % of the size of the mesh: what each model has if its settings do not change it
+export const DEFAULT_BAR_SIZE = 0.15;
+export const MIN_BAR_SIZE = 0.01;
+export const MAX_BAR_SIZE = 2;
+// the size of the diagrams, as a power of ten: 0 is that of the model
+export const MAX_DIAGRAM_SCALE = 2;
+
+// What an editor saved in the 3D Model panel of the slide, for everyone
+export interface FemSizes {
+    femBarSize?: number;
+    femDiagramScale?: number;
+}
+const within = (value: unknown, low: number, high: number): number | undefined =>
+    typeof value === "number" && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : undefined;
+// The size of the model of a scope: the one chosen in this session, the one saved in its slide, or the default
+export const barSizeOf = (sizes: Record<string, number> | undefined, scope: string | undefined, saved?: FemSizes): number =>
+    within(scope && sizes?.[scope], MIN_BAR_SIZE, MAX_BAR_SIZE) ?? within(saved?.femBarSize, MIN_BAR_SIZE, MAX_BAR_SIZE) ?? DEFAULT_BAR_SIZE;
+export const diagramScaleOf = (scales: Record<string, number> | undefined, scope: string | undefined, saved?: FemSizes): number =>
+    within(scope && scales?.[scope], -MAX_DIAGRAM_SCALE, MAX_DIAGRAM_SCALE) ?? within(saved?.femDiagramScale, -MAX_DIAGRAM_SCALE, MAX_DIAGRAM_SCALE) ?? 0;
+
+// The AI agent does not know the scopes: its sizes are for the model "shown"
+export const resolveShown = (sizes: Record<string, number> | undefined, scope: string | undefined): Record<string, number> | null => {
+    if (!sizes || sizes.shown === undefined) return null;
+    const { shown, ...rest } = sizes;
+    return scope ? { ...rest, [scope]: shown } : rest;
+};
+// a model with bars that become lines
+export const hasDiagrams = (data: any): boolean =>
+    isFemResultData(data) && data.meshResults.some((m) => m.diagram) && data.meshResults.some((m) => m.rings);
 
 // shrinks each section towards its centre, where the deformation has left it
-const shrinkRings = (positions: Float32Array, mesh: FemMeshResult) => {
+const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number) => {
     const index = mesh.elemConnectivities.array;
     const rings = mesh.rings as ArrayLike<number>;
     const seen = new Uint8Array(rings.length);
@@ -106,7 +142,7 @@ const shrinkRings = (positions: Float32Array, mesh: FemMeshResult) => {
     centres.forEach((c) => {
         for (let a = 0; a < 3; a++) c[a] /= c[3];
     });
-    const target = LINE_RADIUS * Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]);
+    const target = (size / 100) * Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]);
     for (let i = 0; i < index.length; i++) {
         const c = centres.get(rings[index[i] - 1])!;
         const d = [0, 1, 2].map((a) => positions[3 * i + a] - c[a]);
@@ -131,6 +167,8 @@ export const drawFemMesh = (
     result: string,
     // 0: not deformed
     deformationScale: number,
+    barSize = DEFAULT_BAR_SIZE,
+    diagramFactor = 1,
 ): FemDrawing => {
     const mesh = data.meshResults[meshIndex];
     const positions = new Float32Array(mesh.positions ?? original);
@@ -146,13 +184,14 @@ export const drawFemMesh = (
             for (let i = 0; i < moved.length; i++) positions[3 * i + axis] += deformationScale * moved[i];
         });
     }
-    if (role === "line") shrinkRings(positions, mesh);
+    if (role === "line") shrinkRings(positions, mesh, barSize);
     if (role !== "coloured" && role !== "diagram") return { positions, values: null };
     const values = combined(mesh, result, modalValuesOf(state, mesh, result));
     if (role === "diagram") {
-        const { offsets } = mesh.diagram!;
+        const { offsets, scale = 1 } = mesh.diagram!;
+        const size = scale * diagramFactor;
         for (let i = 0; i < index.length; i++) {
-            for (let a = 0; a < 3; a++) positions[3 * i + a] += values[i] * offsets[3 * (index[i] - 1) + a];
+            for (let a = 0; a < 3; a++) positions[3 * i + a] += size * values[i] * offsets[3 * (index[i] - 1) + a];
         }
     }
     return { positions, values };

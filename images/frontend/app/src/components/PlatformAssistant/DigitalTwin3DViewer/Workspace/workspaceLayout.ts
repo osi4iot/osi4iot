@@ -153,6 +153,9 @@ export interface WorkspacePanel {
     frame?: string;
     // 3D model: the pipeline may replace it (pipelineModel.ts)
     modelFromPipeline?: boolean;
+    // 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
+    femBarSize?: number;
+    femDiagramScale?: number;
     float?: FloatRect;
     // simulator: its own format, that of its slide (none: the digital twin's); the values it sends carry the slide
     // ("$slide") and the answers with it go to the panels of the slide
@@ -667,6 +670,11 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
         }
         if (p.translucent === true && type !== "model") panel.translucent = true;
         if (p.modelFromPipeline === true && type === "model") panel.modelFromPipeline = true;
+        if (type === "model") {
+            const number = (v: unknown, low: number, high: number): v is number => typeof v === "number" && v >= low && v <= high;
+            if (number(p.femBarSize, 0.01, 2)) panel.femBarSize = p.femBarSize;
+            if (number(p.femDiagramScale, -2, 2)) panel.femDiagramScale = p.femDiagramScale;
+        }
         if (p.type === "assetState") Object.assign(panel, sanitizeAssetStateSettings(p));
         if (p.type === "orgOverview") Object.assign(panel, sanitizeOrgOverviewSettings(p));
         if (FLOATING_PANEL_TYPES.includes(type)) {

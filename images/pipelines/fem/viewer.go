@@ -67,10 +67,14 @@ type ViewerMesh struct {
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
-// the glTF) times the value of the field.
+// the glTF) times Scale (length per unit of force) times the value of the field.
+// The viewer keeps the scale of the model saved for the updates that follow, so
+// that the strips grow with the loads, unless the script gives it (Fixed).
 type ViewerDiagram struct {
 	Field   string    `json:"field"`
 	Offsets []float64 `json:"offsets"`
+	Scale   float64   `json:"scale"`
+	Fixed   bool      `json:"fixed,omitempty"`
 }
 
 type viewerIndices struct {
@@ -209,7 +213,8 @@ type viewerMesh struct {
 	modes    int
 	rings    []int  // of each point, in the bars
 	force    string // of a strip
-	offsets  []vec3 // of each point of a strip, per unit of force
+	offsets  []vec3 // of each point of a strip: its direction
+	scale    float64
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -848,14 +853,9 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 	}
 }
 
-// diagram makes the strip of an internal force along the axis of each bar. It is
-// written flat, so it is not seen: the viewer gives it its width, which follows
-// the coefficients, when its field is the one shown.
-func (x *viewerExporter) diagram(name string) {
-	if x.s.per != 6 {
-		return
-	}
-	longest, top, count := 0.0, 0.0, 0
+// forceTop gives the longest of the bars that have a force, its largest value and
+// how many bars they are.
+func (x *viewerExporter) forceTop(name string) (longest, top float64, count int) {
 	for k, el := range x.m.elems {
 		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
 			continue
@@ -872,15 +872,39 @@ func (x *viewerExporter) diagram(name string) {
 			}
 		}
 	}
+	return
+}
+
+// diagram makes the strip of an internal force along the axis of each bar. It is
+// written flat, so it is not seen: the viewer gives it its width, which follows
+// the coefficients, when its field is the one shown.
+func (x *viewerExporter) diagram(name string) {
+	if x.s.per != 6 {
+		return
+	}
+	longest, top, count := x.forceTop(name)
 	if count == 0 {
 		return
 	}
+	// A force that is only the rounding of the others has no scale.
+	largest := 0.0
+	for _, other := range diagramForces {
+		l, t, _ := x.forceTop(other)
+		if l > 0 && (other == "T" || other == "My" || other == "Mz") {
+			t /= l
+		}
+		largest = math.Max(largest, t)
+	}
+	size := top
+	if longest > 0 && (name == "T" || name == "My" || name == "Mz") {
+		size /= longest
+	}
 	scale := x.p.scales[name]
-	if scale == 0 && top > 0 {
+	if scale == 0 && size > 1e-9*largest {
 		scale = x.p.scale * longest / top
 	}
 	v := x.mesh("_" + name)
-	v.force = name
+	v.force, v.scale = name, scale
 	for k, el := range x.m.elems {
 		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
 			continue
@@ -901,7 +925,7 @@ func (x *viewerExporter) diagram(name string) {
 			p := el.bar.a.add(el.bar.axes[0].scale(a))
 			for edge := 0; edge < 2; edge++ {
 				v.point(x.place(p))
-				v.offsets = append(v.offsets, x.place(side.scale(scale*float64(edge))))
+				v.offsets = append(v.offsets, x.place(side.scale(float64(edge))))
 				for s := range x.states {
 					v.displace(s, x.place(x.motion(&x.states[s], k, i, 0, 0)))
 				}
@@ -1016,7 +1040,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		out.Rings = v.rings
 		if v.force != "" {
-			out.Diagram = &ViewerDiagram{Field: forceFields[v.force]}
+			out.Diagram = &ViewerDiagram{Field: forceFields[v.force], Scale: v.scale, Fixed: x.p.scales[v.force] > 0}
 			for _, d := range v.offsets {
 				out.Diagram.Offsets = append(out.Diagram.Offsets, d[0], d[2], -d[1])
 			}

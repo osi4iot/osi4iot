@@ -22,6 +22,18 @@ export const femModelUpdateOf = (message: string): any | null => {
     }
 };
 
+// The scale of a strip: that of the saved model, so that it grows with the loads. A force that the saved model did not
+// have takes it from the first update that has it
+const firstScales = new WeakMap<FemResultData, Map<number, number>>();
+const scaleFor = (base: FemResultData, mesh: number, scale: number): number => {
+    const saved = base.meshResults[mesh].diagram?.scale;
+    if (saved) return saved;
+    const first = firstScales.get(base) ?? new Map<number, number>();
+    firstScales.set(base, first);
+    if (scale && !first.has(mesh)) first.set(mesh, scale);
+    return first.get(mesh) ?? scale;
+};
+
 // The results of the model with those of the update; null when it is of another model (other meshes) or is not valid
 export const applyFemModelUpdate = (base: FemResultData | null | undefined, update: any): FemResultData | null => {
     try {
@@ -57,7 +69,9 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                 if (out.rings.length !== count) throw new Error("wrong rings");
             }
             if (mesh.diagram) {
-                out.diagram = { field: mesh.diagram.field, offsets: mesh.diagram.offsets ? floats(mesh.diagram.offsets) : new Float32Array(3 * count) };
+                const { field, scale, fixed } = mesh.diagram;
+                if (!Number.isFinite(scale)) throw new Error("wrong scale");
+                out.diagram = { field, fixed, scale: fixed ? scale : scaleFor(base, m, scale), offsets: mesh.diagram.offsets ? floats(mesh.diagram.offsets) : new Float32Array(3 * count) };
                 if (out.diagram.offsets.length !== 3 * count) throw new Error("wrong offsets");
             }
             return out;

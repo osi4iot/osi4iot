@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, diagramNames, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, femModelUpdateOf } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 
@@ -28,7 +28,7 @@ const data = (): FemResultData => ({
         {
             name: "m_Mz",
             elemConnectivities: { array: [1, 2, 3] },
-            diagram: { field: "M", offsets: [0, 0, 0, 0, 0.1, 0, 0, 0.1, 0] },
+            diagram: { field: "M", offsets: [0, 0, 0, 0, 1, 0, 0, 1, 0], scale: 0.1 },
             resultFields: { Dx: field("Dx", zeros(3)), Dy: field("Dy", zeros(3)), Dz: field("Dz", [1, 1, 3]), M: field("M", [4, 4, -8], "OnGaussPoints"), S: field("S", zeros(3)) },
         },
     ],
@@ -80,6 +80,26 @@ describe("what is drawn of a FEM model", () => {
         expect(list(whole.values!)).toEqual([1, 2, 3]);
     });
 
+    it("the size of the bar is that of its model, and never more than its section", () => {
+        const width = (size: number) => {
+            const { positions } = drawFemMesh(data(), 0, barPositions, undefined, "M", 0, size);
+            return positions[4] - positions[1];
+        };
+        const diagonal = Math.hypot(10, 1);
+        expect(width(0.15)).toBeCloseTo(0.003 * diagonal, 5);
+        expect(width(1)).toBeCloseTo(0.02 * diagonal, 5);
+        expect(width(50)).toBeCloseTo(1, 5);
+        expect(["a", "b", "c", undefined].map((scope) => barSizeOf({ a: 1, b: 99 }, scope))).toEqual([1, 2, 0.15, 0.15]);
+        expect(barSizeOf(undefined, "a")).toBe(0.15);
+        expect(resolveShown({ a: 1, shown: 0.5 }, "b")).toEqual({ a: 1, b: 0.5 });
+        expect(resolveShown({ shown: 0.5 }, undefined)).toEqual({});
+        expect(resolveShown({ a: 1 }, "b")).toBeNull();
+        expect(hasDiagrams(data())).toBe(true);
+        const plain = data();
+        delete plain.meshResults[1].diagram;
+        expect(hasDiagrams(plain)).toBe(false);
+    });
+
     it("a result that the model does not have is none", () => {
         expect(availableResult(data(), "M")).toBe("M");
         expect(availableResult(data(), "Shell_Mx")).toBe(NONE_RESULT);
@@ -111,7 +131,7 @@ const update = (): any => {
                 name: "m_Mz",
                 points: F([0, 0, 0, 0, 0, 0, 20, 0, 0]),
                 index: U([1, 2, 3, 3, 3, 3]),
-                diagram: { field: "M", offsets: F([0, 0, 0, 0, 0.5, 0, 0, 0.5, 0]) },
+                diagram: { field: "M", offsets: F([0, 0, 0, 0, 1, 0, 0, 1, 0]), scale: 0.5 },
                 values: [[""], [""], [""], [F([1, 1, 2, 2, 2, 2])], [""]],
             },
         ],
@@ -127,8 +147,33 @@ describe("a FEM model in a message", () => {
         expect(list(bar.positions.slice(6, 9))).toEqual([20, 0.5, 0]);
         expect(list(bar.values!)).toEqual([1, 2, 3, 3, 2, 1]);
         const m = drawFemMesh(d, 1, strip, undefined, "M", 0);
-        expect(list(m.positions.slice(3, 9))).toEqual([0, 0.5, 0, 20, 1, 0]);
+        expect(list(m.positions.slice(3, 9))).toEqual([0, 0.1, 0, 20, 0.2, 0]); // the scale of the saved model, not its own
         expect(list(m.values!)).toEqual([1, 1, 2, 2, 2, 2]);
+    });
+
+    it("the strips grow with the loads: the scale is that of the saved model, or of the first update that has one", () => {
+        const height = (base: FemResultData, load: number, change: (d: any) => void = () => {}) => {
+            const u = update();
+            u.meshes[1].values[3] = [F([1, 1, 2, 2, 2, 2].map((v) => v * load))];
+            u.meshes[1].diagram.scale = load ? 0.5 / load : 0;
+            change(u.meshes[1].diagram);
+            return drawFemMesh(applyFemModelUpdate(base, u)!, 1, strip, undefined, "M", 0).positions[7];
+        };
+        const saved = data();
+        expect([1, 10, 0].map((load) => height(saved, load))).toEqual([0.2, 2, 0].map((v) => expect.closeTo(v, 5)));
+        expect(height(saved, 10, (d) => (d.fixed = true))).toBeCloseTo(1, 5);
+        const without = data();
+        without.meshResults[1].diagram!.scale = 0;
+        expect([0, 1, 10].map((load) => height(without, load))).toEqual([0, 1, 10].map((v) => expect.closeTo(v, 5)));
+    });
+
+    it("the size of the diagrams is chosen in the settings, and saved in the slide", () => {
+        const top = drawFemMesh(data(), 1, strip, undefined, "M", 0, 0.15, 10).positions[4];
+        expect(top).toBeCloseTo(4, 5);
+        expect(diagramScaleOf({ a: 1 }, "a", { femDiagramScale: -1 })).toBe(1);
+        expect(diagramScaleOf({ a: 1 }, "b", { femDiagramScale: -1 })).toBe(-1);
+        expect(diagramScaleOf(undefined, "b")).toBe(0);
+        expect(barSizeOf({ a: 1 }, "b", { femBarSize: 0.4 })).toBe(0.4);
     });
 
     it("is ignored when it is of another model, or wrong", () => {
@@ -142,6 +187,7 @@ describe("a FEM model in a message", () => {
             (u) => (u.meshes[0].points = "%"),
             (u) => (u.meshes[1].diagram.offsets = F([1])),
             (u) => (u.meshes[0].rings = U([0])),
+            (u) => delete u.meshes[1].diagram.scale,
         ];
         for (const change of wrong) {
             const u = update();
