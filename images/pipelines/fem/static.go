@@ -41,6 +41,7 @@ type system struct {
 	elementMass []*piece
 	pairs       []eigenpair       // of a modal analysis or superposition
 	shot        []float64         // displacements of the last snapshot
+	temps       []float64         // temperatures of the nodes, in a thermomechanical analysis
 	shotLoads   func()            // sets the loads of the last snapshot
 	release     func()            // gives back the memory reserved
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
@@ -86,7 +87,13 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	case "harmonic":
 		r, err = s.harmonic(ctx)
 	case "transient":
-		r, err = s.transient(ctx)
+		if m.thermal != nil {
+			r, err = s.thermomechanical(ctx, opt)
+		} else {
+			r, err = s.transient(ctx)
+		}
+	case "thermalTransient":
+		r, err = s.thermalTransient(ctx)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -144,7 +151,7 @@ func (m *Model) resultValues() int {
 	if m.Analysis != "static" {
 		v += 6 * len(m.Nodes) * m.dyn.modes
 		kept := len(m.dyn.frequencies)
-		if m.Analysis == "transient" {
+		if m.varies() {
 			kept = m.dyn.steps/m.dyn.every + 1
 			v += kept * m.dyn.modes
 		}
@@ -303,7 +310,9 @@ func (s *system) number(ctx context.Context, opt Options) error {
 	}
 	// The matrices kept at once, and the modes.
 	values := 2 * s.profile
-	if m.Analysis != "static" {
+	if m.Analysis == "thermalTransient" {
+		values = 3 * s.profile
+	} else if m.Analysis != "static" {
 		values = 4*s.profile + 4*len(first)*(m.dyn.modes+8)
 	}
 	if mb := float64(values) * 8 / (1 << 20); mb > float64(limit) {
@@ -616,6 +625,9 @@ func (s *system) nodalResults(r *Result) {
 					lost += p.k[i*p.n+j] * s.u[d]
 				}
 			}
+		}
+		for _, f := range s.extra {
+			lost += f
 		}
 		worst = math.Abs(r.Summary.Applied[names[0]] + r.Summary.Reactions[names[0]] - lost)
 	}

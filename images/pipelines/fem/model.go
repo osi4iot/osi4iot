@@ -76,6 +76,7 @@ type element struct {
 	bar       *barGeometry // bars, trusses and frames
 	shell     *shellGeometry
 	loads     elementLoads
+	conv      []convection
 	cuts      []float64 // frames: ends of the sub-elements, as fractions
 }
 
@@ -106,7 +107,10 @@ type pointLoad struct {
 	f  [6]float64 // local axes
 }
 
-type convection struct{ h, tInf float64 }
+type convection struct {
+	h, tInf float64
+	load    int // case of its tInf; its conductance acts always
+}
 
 type elementLoads struct {
 	dist    []barLoad
@@ -115,7 +119,6 @@ type elementLoads struct {
 	body    vec3       // force per unit volume, gravity included
 	qv      float64
 	surface vec3 // shells: force per unit area, in local axes
-	conv    []convection
 }
 
 type edgeLoad struct {
@@ -159,6 +162,9 @@ type Model struct {
 	massLine  []float64 // extra mass per unit length of each element
 	massPoint [][]pointMass
 	warnings  []string
+	fixedBy   map[int]string // time function of the temperature of a node
+	thermal   *Model         // thermomechanical: the thermal problem of the same mesh
+	coupled   bool           // it is one of the two problems of a thermomechanical analysis
 	dyn       dynamics
 	cases     []loadCase // the loads, grouped by time function and phase
 	current   int
@@ -232,24 +238,50 @@ func Parse(v any) (*Model, error) {
 	if o.m == nil {
 		return nil, &ValidationError{[]FieldError{{"model", "must be an object"}}}
 	}
-	m := &Model{Stations: 10, fixed: map[int]map[int]float64{}}
-	m.readMesh(o)
-	if len(e.list) > 0 { // the rest needs the mesh
+	if o.m["problem"] != "thermomechanical" {
+		m := parseProblem(o, "")
+		return m, e.err()
+	}
+	// Two problems of the same mesh, each with its own loads and supports.
+	m := parseProblem(o, "structural")
+	if len(e.list) > 0 {
 		return nil, e.err()
+	}
+	m.thermal = parseProblem(o, "thermal")
+	return m, e.err()
+}
+
+// parseProblem reads a model, or one of the two problems of a thermomechanical one.
+func parseProblem(o *object, part string) *Model {
+	e := o.e
+	m := &Model{Stations: 10, fixed: map[int]map[int]float64{}, fixedBy: map[int]string{}, coupled: part != ""}
+	m.readMesh(o)
+	if m.coupled {
+		m.Problem = part
+		for _, k := range []string{"supports", "masses", "initial", "temperatures"} {
+			o.used[k] = true
+		}
+	}
+	if len(e.list) > 0 { // the rest needs the mesh
+		return m
 	}
 	s := newSelector(m, readSets(o, "sets"), readSets(o, "elementSets"))
 	divisions := m.readAnalysis(o)
+	if m.coupled && !m.varies() {
+		e.add("analysis.type", "a thermomechanical problem needs the analysis thermomechanical")
+		return m
+	}
 	m.readProperties(o, s, divisions)
 	if len(e.list) > 0 {
-		return nil, e.err()
+		return m
 	}
 	m.geometry(e)
 	if len(e.list) > 0 {
-		return nil, e.err()
+		return m
 	}
+	m.readFunctions(o)
 	m.readSupports(o, s)
 	m.readMasses(o, s)
-	m.readFunctions(o)
 	m.readLoads(o, s)
 	m.readDynamicsOfModel(o, s)
 	m.checkShells()
@@ -257,7 +289,7 @@ func Parse(v any) (*Model, error) {
 	if len(e.list) == 0 {
 		m.cut(e)
 	}
-	return m, e.err()
+	return m
 }
 
 func readSets(o *object, key string) map[string]any {
@@ -279,8 +311,6 @@ func (m *Model) readMesh(o *object) {
 	m.Problem = o.oneOf("problem", "", "structural", "thermal", "electrical", "thermomechanical")
 	if m.Problem == "" {
 		o.fail("problem", "is required: structural, thermal, electrical or thermomechanical")
-	} else if m.Problem == "thermomechanical" {
-		o.fail("problem", "thermomechanical is not available yet")
 	}
 	m.planeType = o.oneOf("planeType", "planeStress", "planeStress", "planeStrain")
 	name := o.str("elemType")
@@ -499,6 +529,9 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 	switch m.Problem {
 	case "structural":
 		need(el.mat.E, mat, "E")
+		if m.coupled {
+			need(el.mat.Alpha, mat, "alpha")
+		}
 		if el.typ.kind == kindFrame {
 			need(el.sec.Iz, sec, "Iz")
 			if el.typ.dim == 3 {
@@ -508,6 +541,10 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 		}
 	case "thermal":
 		need(el.mat.K, mat, "k")
+		if m.Analysis == "thermalTransient" {
+			need(el.mat.Rho, mat, "rho")
+			need(el.mat.C, mat, "c")
+		}
 	case "electrical":
 		need(el.mat.Sigma, mat, "sigma")
 		if el.typ.kind != kindBar {

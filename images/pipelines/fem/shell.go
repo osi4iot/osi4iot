@@ -327,8 +327,10 @@ func (m *Model) shellField(el *element) *piece {
 		for j := range dx {
 			p.k[3*i+j] = el.mat.K * t * g.area * (dx[i]*dx[j] + dy[i]*dy[j])
 		}
-		for _, c := range el.loads.conv {
-			p.f[i] += c.h * c.tInf * g.area / 3
+		for _, c := range el.conv {
+			if c.load == m.current {
+				p.f[i] += c.h * c.tInf * g.area / 3
+			}
 			for j := range dx {
 				v := c.h * g.area / 12
 				if i == j {

@@ -51,7 +51,7 @@ func (m *Model) caseOf(c *object) int {
 	}
 	var name string
 	var phase float64
-	if m.Analysis == "transient" {
+	if m.varies() {
 		if name = c.str("function"); name != "" && m.dyn.functions[name] == nil {
 			c.fail("function", "there is no function %q", name)
 		}
@@ -241,6 +241,10 @@ type dynamics struct {
 	frequencies []float64
 	damping     dampingSpec
 	base        *baseSpec
+	theta, tRef float64
+	t0          any // initial temperatures, read with the selections
+	temp0       []float64
+	quasiStatic bool
 	fromStatic  bool
 	u0, v0      map[int]float64 // by degree of freedom
 	functions   map[string]*timeFunction
@@ -262,11 +266,7 @@ func (m *Model) readDynamics(a *object) {
 	case "static":
 		return
 	case "thermalTransient", "thermomechanical":
-		a.fail("type", "%s is not available yet", m.Analysis)
-		a.used = map[string]bool{}
-		for k := range a.m {
-			a.used[k] = true
-		}
+		m.readThermalAnalysis(a)
 		return
 	}
 	if !m.structural() {
@@ -302,6 +302,16 @@ func (m *Model) readDynamics(a *object) {
 	if d.steps = a.integer("steps", 0, 1, maxSteps); d.steps == 0 {
 		a.fail("steps", "is required (from 1 to %d)", maxSteps)
 	}
+	readNewmark(a, d)
+	if d.method == "modal" {
+		d.modalNM = a.oneOf("modalIntegration", "duhamel", "duhamel", "newmark") == "newmark"
+	}
+	if a.has("initial") {
+		d.fromStatic = a.oneOf("initial", "rest", "rest", "static") == "static"
+	}
+}
+
+func readNewmark(a *object, d *dynamics) {
 	if a.has("newmark") {
 		n := newObject(a.at("newmark"), a.get("newmark"), a.e)
 		d.gamma, d.beta = n.numOr("gamma", 0.5), n.numOr("beta", 0.25)
@@ -312,12 +322,6 @@ func (m *Model) readDynamics(a *object) {
 			n.fail("beta", "must not be negative")
 		}
 		n.done()
-	}
-	if d.method == "modal" {
-		d.modalNM = a.oneOf("modalIntegration", "duhamel", "duhamel", "newmark") == "newmark"
-	}
-	if a.has("initial") {
-		d.fromStatic = a.oneOf("initial", "rest", "rest", "static") == "static"
 	}
 }
 
@@ -457,10 +461,15 @@ func (m *Model) readBase(a *object) {
 	m.dyn.base = s
 }
 
+// varies tells whether the analysis has loads that depend on time.
+func (m *Model) varies() bool {
+	return m.Analysis == "transient" || m.Analysis == "thermalTransient"
+}
+
 // readFunctions is called before the loads, which refer to them.
 func (m *Model) readFunctions(o *object) {
 	m.dyn.functions = map[string]*timeFunction{}
-	if m.Analysis != "transient" {
+	if !m.varies() {
 		return
 	}
 	eachNamed(o, "functions", func(name string, c *object) {
@@ -549,6 +558,9 @@ func (m *Model) readDynamicsOfModel(o *object, s *selector) {
 			o.fail("initial", "the displacements come from analysis.initial: static")
 		}
 	}
+	if m.Analysis == "thermalTransient" {
+		m.readInitialTemperature(o, s)
+	}
 	if m.Analysis == "harmonic" || m.Analysis == "modal" {
 		for _, n := range sortedKeys(m.fixed) {
 			for _, v := range m.fixed[n] {
@@ -563,9 +575,9 @@ func (m *Model) readDynamicsOfModel(o *object, s *selector) {
 		return
 	}
 	out := d.output
-	if m.Analysis == "transient" || m.Analysis == "harmonic" {
+	if m.varies() || m.Analysis == "harmonic" {
 		d.every = 1
-		if m.Analysis == "transient" {
+		if m.varies() {
 			d.every = out.integer("every", 1, 1, maxSteps)
 			if v, ok := toVector(out.m["fields"]); ok {
 				out.used["fields"] = true
@@ -609,6 +621,9 @@ func (m *Model) readHistory(c *object, s *selector) {
 	var valid []string
 	if c.has("nodes") {
 		h.nodes, valid = s.nodes(c, "nodes"), nodeFields
+		if !m.structural() {
+			valid = []string{"T"}
+		}
 	} else {
 		h.elems = s.elements(c, "elements")
 		valid = append(append([]string{}, barFieldNames[:]...), "sxx", "syy", "sxy", "szz", "vonMises",
@@ -619,8 +634,25 @@ func (m *Model) readHistory(c *object, s *selector) {
 		}
 	}
 	names := c.array("fields")
+	if m.coupled { // the temperatures belong to one problem, and the rest to the other
+		var own []any
+		for _, x := range names {
+			if (x == "T" && c.has("nodes")) != m.structural() {
+				own = append(own, x)
+			}
+		}
+		if len(names) > 0 && len(own) == 0 {
+			c.used["at"] = true
+			return
+		}
+		names = own
+	}
 	if len(names) == 0 {
 		c.fail("fields", "is required: some of %v", valid)
+	}
+	if !m.structural() && h.nodes == nil {
+		c.fail("elements", "the histories of a thermal analysis are of nodes (T)")
+		return
 	}
 	has := m.nodeDOFs()
 	for _, v := range names {
@@ -637,6 +669,9 @@ func (m *Model) readHistory(c *object, s *selector) {
 			c.fail("fields", "vonMises is not linear: it has no amplitude and phase")
 		}
 		for _, n := range h.nodes {
+			if name == "T" {
+				break
+			}
 			if d, _ := nodeField(name); !has[n][d] {
 				c.fail("fields", "node %d has no %s", n, name)
 				break

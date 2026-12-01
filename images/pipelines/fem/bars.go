@@ -44,8 +44,10 @@ func (m *Model) fieldLine(el *element) *piece {
 			for j := range n {
 				p.k[i*nn+j] += c * el.sec.A * dn[i] * dn[j] * w
 			}
-			for _, x := range el.loads.conv {
-				p.f[i] += n[i] * x.h * el.sec.P * x.tInf * w
+			for _, x := range el.conv {
+				if x.load == m.current {
+					p.f[i] += n[i] * x.h * el.sec.P * x.tInf * w
+				}
 				for j := range n {
 					p.k[i*nn+j] += x.h * el.sec.P * n[i] * n[j] * w
 				}

@@ -179,6 +179,7 @@ type viewerState struct {
 	u []float64
 	// Of each frame: the slopes of its deflection curves at the stations.
 	slopeY, slopeZ map[int][]float64
+	temp           []float64 // temperatures of the nodes, if there are
 }
 
 // viewerMesh is a mesh being built. A field has values at the points or, if it
@@ -236,7 +237,7 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 	if err != nil {
 		return nil, err
 	}
-	if m.Analysis == "transient" && m.dyn.method == "direct" {
+	if m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal" {
 		// The full fields at the time asked for.
 		t := m.dyn.dt * float64(m.dyn.steps)
 		if p.hasTime {
@@ -249,7 +250,7 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 		m.dyn.times, m.dyn.fields = []float64{t}, "times"
 		defer func() { m.dyn.times, m.dyn.fields = saved, fields }()
 	} else if p.hasTime {
-		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct transient"}}}
+		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
 	}
 	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
 		return nil, &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
@@ -302,7 +303,7 @@ func (x *viewerExporter) setStates(r *Result) {
 			}
 			x.addState(x.s.result())
 		}
-	case x.m.Analysis == "transient":
+	case x.m.varies():
 		x.plain = true
 		copy(x.s.u, x.s.shot)
 		x.s.shotLoads()
@@ -314,7 +315,10 @@ func (x *viewerExporter) setStates(r *Result) {
 }
 
 func (x *viewerExporter) addState(r *Result) {
-	st := viewerState{r: r, u: append([]float64(nil), x.s.u...), slopeY: map[int][]float64{}, slopeZ: map[int][]float64{}}
+	st := viewerState{r: r, u: append([]float64(nil), x.s.u...), slopeY: map[int][]float64{}, slopeZ: map[int][]float64{}, temp: x.s.temps}
+	if x.s.per == 1 {
+		st.temp = st.u
+	}
 	for k, f := range x.s.frames {
 		for _, p := range f.stations(x.m.Stations) {
 			sub := f.subs[p.sub]
@@ -517,12 +521,12 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 			temp := 0.0
 			for i, n := range nodes {
 				d = d.add(x.nodeDisp(st, n).scale(weights[i]))
-				if x.s.per == 1 {
-					temp += weights[i] * st.u[n]
+				if st.temp != nil {
+					temp += weights[i] * st.temp[n]
 				}
 			}
 			v.displace(s, x.place(d))
-			if x.s.per == 1 {
+			if st.temp != nil {
 				v.push(v.onPoints, "Temperature", s, temp)
 			}
 			for _, f := range solidFields {
@@ -613,8 +617,8 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				index[n] = v.point(x.m.Nodes[n])
 				for s := range x.states {
 					v.displace(s, x.nodeDisp(&x.states[s], n))
-					if x.s.per == 1 {
-						v.push(v.onPoints, "Temperature", s, x.states[s].u[n])
+					if x.states[s].temp != nil {
+						v.push(v.onPoints, "Temperature", s, x.states[s].temp[n])
 					}
 				}
 			}
@@ -743,15 +747,18 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 				v.point(x.place(p))
 				for s := range x.states {
 					st := &x.states[s]
+					var d vec3
 					if x.s.per == 6 {
-						v.displace(s, x.place(x.motion(st, k, i, c[0], c[1])))
+						d = x.place(x.motion(st, k, i, c[0], c[1]))
+					}
+					v.displace(s, d)
+					if st.temp == nil {
 						continue
 					}
-					v.displace(s, vec3{})
 					t := a / el.bar.L
-					val := st.u[el.nodes[0]]*(1-t) + st.u[el.nodes[1]]*t
-					if len(at) == 3 && i == 1 {
-						val = st.u[el.nodes[2]]
+					val := st.temp[el.nodes[0]]*(1-t) + st.temp[el.nodes[1]]*t
+					if el.typ.nodes == 3 && i == 1 {
+						val = st.temp[el.nodes[2]]
 					}
 					name := "Temperature"
 					if x.m.Problem == "electrical" {

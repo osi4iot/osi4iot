@@ -116,6 +116,16 @@ func TestRandomDamage(t *testing.T) {
 		fmt.Sprintf(shells, `,"analysis":{"type":"transient","dt":0.01,"steps":5},"output":{"fields":"last","history":[{"elements":0,"fields":["Mx","vonMisesBottom"]}]}`),
 		`{"problem":"thermal","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0]],"elements":[[0,1,2]],"materials":{"m":{"k":5}},"sections":{"s":{"t":0.1}},
 		"loads":[{"elements":0,"h":2,"Tinf":3,"face":"top"},{"boundary":{"x":1},"q":4},{"boundary":{"x":1},"h":4,"Tinf":1}]}`)
+	bases = append(bases,
+		`{"problem":"thermal","elemType":"QU08","nodes":[[0,0],[1,0],[1,1],[0,1],[0.5,0],[1,0.5],[0.5,1],[0,0.5]],"elements":[[0,1,2,3,4,5,6,7]],"materials":{"m":{"k":5,"rho":1,"c":2}},
+		"temperatures":[{"nodes":{"x":0},"T":2,"function":"f"}],"loads":[{"boundary":{"x":1},"h":2,"Tinf":3,"function":"f"}],"functions":{"f":{"type":"ramp"}},
+		"analysis":{"type":"thermalTransient","dt":0.1,"steps":6,"T0":[{"nodes":"all","T":1}],"theta":0.5},"output":{"every":2,"fields":[0.1,0.5],"history":[{"nodes":1,"fields":["T"]}]}}`,
+		`{"problem":"thermomechanical","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0.2],[0,1,0],[2,0,0]],"elements":[[0,1,2],[0,2,3],[0,1],[1,4]],
+		"materials":{"m":{"E":1000,"rho":2,"alpha":1e-4,"k":3,"c":2}},"sections":{"s":{"t":0.1},"b":{"shape":{"tube":[0.1,0.01]}}},
+		"properties":[{"elements":[0,1],"section":"s"},{"elements":[2,3],"section":"b","elemType":"FRAME3D","offset":[0,0,-0.1]}],
+		"supports":[{"nodes":{"y":1},"fix":"fixed"}],"temperatures":[{"nodes":0,"T":4}],"loads":[{"elements":0,"h":2,"Tinf":9},{"nodes":4,"fz":2,"function":"f"},{"elements":1,"dTz":2}],
+		"functions":{"f":{"type":"step"}},"analysis":{"type":"thermomechanical","dt":0.1,"steps":5,"T0":1,"Tref":0,"mechanics":"dynamic","damping":{"rayleigh":{"alpha":1}},"base":{"direction":"x","function":"f"}},
+		"output":{"fields":"last","history":[{"nodes":1,"fields":["T","ux"]},{"elements":2,"fields":["Mz"]}]}}`)
 	for i, b := range bases {
 		if _, err := SolveJSON(context.Background(), []byte(b), Options{}); err != nil {
 			t.Fatalf("base %d: %v", i, err)

@@ -38,7 +38,18 @@ func (m *Model) readSupports(o *object, s *selector) {
 			key, value = "voltages", "V"
 		}
 		o.objects(key, func(c *object) {
-			onlyTransient(c)
+			if m.Analysis == "thermalTransient" {
+				name := c.str("function")
+				if name != "" && m.dyn.functions[name] == nil {
+					c.fail("function", "there is no function %q", name)
+				}
+				for _, n := range s.nodes(c, "nodes") {
+					m.fixedBy[n] = name
+				}
+			}
+			if !c.used["function"] {
+				onlyTransient(c)
+			}
 			v, ok := c.num(value)
 			if !ok && !c.has(value) {
 				c.fail(value, "is required")
@@ -210,6 +221,18 @@ func (m *Model) component(k int) bool { return m.Dim == 3 || k == 0 || k == 1 ||
 func (m *Model) readLoads(o *object, s *selector) {
 	has := m.nodeDOFs()
 	o.objects("loads", func(c *object) {
+		if m.coupled {
+			isThermal := false
+			for _, k := range []string{"Q", "q", "qv", "h", "Tinf"} {
+				isThermal = isThermal || c.has(k)
+			}
+			if isThermal == m.structural() { // a load of the other problem
+				for k := range c.m {
+					c.used[k] = true
+				}
+				return
+			}
+		}
 		m.useCase(m.caseOf(c))
 		if m.structural() {
 			m.readStructuralLoad(c, s, has)
@@ -485,7 +508,7 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 		}
 		h := positive(c, "h")
 		t, _ := c.num("Tinf")
-		conv = &convection{h, t}
+		conv = &convection{h, t, m.current}
 	}
 	switch {
 	case c.has("boundary"):
@@ -518,11 +541,11 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 				if face == "both" {
 					x.h *= 2
 				}
-				el.loads.conv = append(el.loads.conv, x)
+				el.conv = append(el.conv, x)
 			} else if math.IsNaN(el.sec.P) {
 				c.fail("elements", "the section of element %d needs P (perimeter)", k)
 			} else {
-				el.loads.conv = append(el.loads.conv, *conv)
+				el.conv = append(el.conv, *conv)
 			}
 		}
 	case c.has("nodes"):

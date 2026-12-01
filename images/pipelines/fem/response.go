@@ -67,6 +67,7 @@ type response struct {
 	iota     []float64 // ι, on the degrees of freedom
 	series   []*Series
 	result   *Result
+	heat     *heating // thermomechanical: the thermal loads of the instant
 }
 
 func (s *system) newResponse(ctx context.Context) (*response, error) {
@@ -238,6 +239,14 @@ func (r *response) mix(factor []float64, only []int) {
 	}
 }
 
+// mixAll adds the thermal loads to those of mix.
+func (r *response) mixAll(factor []float64, only []int) {
+	r.mix(factor, only)
+	if r.heat != nil {
+		r.heat.addTo(only)
+	}
+}
+
 func (r *response) mixPiece(p *piece, i int, factor []float64) {
 	for j := range p.f {
 		p.f[j] = 0
@@ -274,7 +283,7 @@ func (r *response) values(u, v, a, factor []float64, ground float64) []float64 {
 					s.u[d] = u[e]
 				}
 				ready = true
-				r.mix(factor, r.elementsOfSeries())
+				r.mixAll(factor, r.elementsOfSeries())
 			}
 			out = append(out, s.elementValue(k, x.Field, x.spec.at))
 		}
@@ -616,6 +625,9 @@ func (r *response) load(t float64, withBase bool) []float64 {
 			}
 		}
 	}
+	if r.heat != nil {
+		r.heat.addLoad(f)
+	}
 	if g := r.ground(t); withBase && g != 0 {
 		for e, v := range r.baseLoad {
 			f[e] -= g * v
@@ -659,40 +671,72 @@ func (s *system) transient(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, x := range r.series {
+	return r.integrate(ctx, st, ray, nil)
+}
+
+// beginSeries prepares the histories of a transient.
+func beginSeries(list []*Series) {
+	for _, x := range list {
 		k := len(x.spec.nodes) + len(x.spec.elems)
 		x.Values = [][]float64{}
 		x.Max, x.TMax, x.Min, x.TMin = make([]float64, k), make([]float64, k), make([]float64, k), make([]float64, k)
 	}
+}
+
+// track adds the values of a step to the histories.
+func track(list []*Series, vals []float64, first bool, t float64, kept bool) {
+	at := 0
+	for _, x := range list {
+		k := len(x.Max)
+		row := vals[at : at+k]
+		at += k
+		for j, y := range row {
+			if first || y > x.Max[j] {
+				x.Max[j], x.TMax[j] = y, t
+			}
+			if first || y < x.Min[j] {
+				x.Min[j], x.TMin[j] = y, t
+			}
+		}
+		if kept {
+			x.Values = append(x.Values, row)
+		}
+	}
+}
+
+// endSeries takes the peaks of the histories to the summary.
+func endSeries(list []*Series, sum *Summary) {
+	for _, x := range list {
+		for j := range x.Max {
+			p := x.peakAt(j)
+			p.Value, p.Time = x.Max[j], &x.TMax[j]
+			if math.Abs(x.Min[j]) > math.Abs(p.Value) {
+				p.Value, p.Time = x.Min[j], &x.TMin[j]
+			}
+			sum.Peaks = append(sum.Peaks, p)
+		}
+	}
+}
+
+// integrate runs the steps. before is called at the start of each one.
+func (r *response) integrate(ctx context.Context, st stepper, ray *Rayleigh, before func(t float64, kept bool)) (*Result, error) {
+	s, d := r.s, &r.s.m.dyn
+	beginSeries(r.series)
 	next := 0
 	for i := 0; i <= d.steps; i++ {
 		if ctx.Err() != nil {
 			return nil, interrupted(ctx.Err())
 		}
 		t := float64(i) * d.dt
+		kept := i%d.every == 0 || i == d.steps
 		if i > 0 {
+			if before != nil {
+				before(t, kept)
+			}
 			st.step(t)
 		}
 		u, v, a := st.state()
-		vals := r.values(u, v, a, r.factors(t), r.ground(t))
-		kept := i%d.every == 0 || i == d.steps
-		at := 0
-		for _, x := range r.series {
-			k := len(x.Max)
-			row := vals[at : at+k]
-			at += k
-			for j, y := range row {
-				if i == 0 || y > x.Max[j] {
-					x.Max[j], x.TMax[j] = y, t
-				}
-				if i == 0 || y < x.Min[j] {
-					x.Min[j], x.TMin[j] = y, t
-				}
-			}
-			if kept {
-				x.Values = append(x.Values, row)
-			}
-		}
+		track(r.series, r.values(u, v, a, r.factors(t), r.ground(t)), i == 0, t, kept)
 		if kept {
 			r.result.Time = append(r.result.Time, t)
 			if q := st.coordinates(); q != nil {
@@ -706,16 +750,7 @@ func (s *system) transient(ctx context.Context) (*Result, error) {
 		}
 	}
 	s.m.loadCase(0)
-	for _, x := range r.series {
-		for j := range x.Max {
-			p := x.peakAt(j)
-			p.Value, p.Time = x.Max[j], &x.TMax[j]
-			if math.Abs(x.Min[j]) > math.Abs(p.Value) {
-				p.Value, p.Time = x.Min[j], &x.TMin[j]
-			}
-			r.result.Summary.Peaks = append(r.result.Summary.Peaks, p)
-		}
-	}
+	endSeries(r.series, r.result.Summary)
 	return r.result, nil
 }
 
@@ -756,7 +791,7 @@ func (r *response) snapshot(t float64, u, v, a []float64, ray *Rayleigh) {
 	for e, d := range s.dofOf {
 		s.u[d] = u[e]
 	}
-	r.mix(r.factors(t), nil)
+	r.mixAll(r.factors(t), nil)
 	full := func(x []float64) []float64 {
 		out := make([]float64, len(s.u))
 		for e, d := range s.dofOf {
@@ -795,10 +830,24 @@ func (r *response) snapshot(t float64, u, v, a []float64, ray *Rayleigh) {
 	}
 	s.shot = append([]float64(nil), s.u...)
 	factors := r.factors(t)
-	s.shotLoads = func() { r.mix(factors, nil) }
+	var heat *heating
+	if r.heat != nil {
+		heat = r.heat.copy()
+	}
+	s.shotLoads = func() {
+		r.heat = heat
+		r.mixAll(factors, nil)
+	}
+	s.temps = nil
+	if heat != nil {
+		s.temps = heat.temp
+	}
 	x := s.result()
 	s.extra = nil
 	shot := Snapshot{Time: t, Nodes: x.Nodes, Reactions: x.Reactions, Elements: x.Elements, Gauss: x.Gauss, Shells: x.Shells}
+	if heat != nil {
+		x.Nodes["T"] = heat.temp
+	}
 	if ray != nil { // a truncated modal basis is not in equilibrium at each instant
 		e := x.Summary.Equilibrium
 		shot.Equilibrium = &e
