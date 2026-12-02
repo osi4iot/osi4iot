@@ -1,0 +1,39 @@
+family,property,symbol,unit,typical_values_example,use
+All,Shear modulus,G,GPa,Isotropic: G = E/2(1+ν). Timber/composites: own value,"Torsion, shear, shear deformation"
+All,Shear / flexural strength,"fv, fm",MPa,Cannot be derived from ft/fc in brittle or anisotropic materials,Cross-section checks
+All,Thermal diffusivity,a = λ/(ρ·c),m²/s,Steel ≈ 1.4e-5; concrete ≈ 9e-7; timber ≈ 1.6e-7,"Transient heat transfer, fire analysis"
+All,Temperature dependence of thermal properties,"λ(T), c(T)",—,Steel c peaks ≈ 5000 J/(kg·K) at 735 °C (EN 1993-1-2),Fire design (EN 199x-1-2)
+Metals,Yield strength,fy (Rp0.2),MPa,S275: 275,Basis of elastic/plastic design
+Metals,Elongation at fracture / fu/fy ratio,"A, fu/fy","%, —",S355: A ≥ 20 %,"Ductility, redistribution, seismic design"
+Metals,Charpy impact toughness (subgrade),KV,J,JR 27 J at 20 °C; J2 27 J at −20 °C,Brittle fracture in welded joints and cold conditions
+Metals,Fatigue strength,Δσc,MPa,Detail categories 36–160 (EN 1993-1-9),"Bridges, cranes, machinery"
+Aluminium,Heat-affected zone reduction factor,ρhaz,—,≈ 0.5–0.65 for 6061-T6,Welded connections
+Concrete,Stress–strain diagram strains,"εc2, εcu2",‰,2.0 and 3.5 (≤ C50/60),ULS section design
+Concrete,Creep coefficient,"φ(∞,t0)",—,1.5–3.5,"Long-term deflections, prestress losses"
+Concrete,Shrinkage strain,εcs,‰,0.3–0.6,"Cracking, prestress losses"
+Concrete,Exposure class / concrete cover,"XC, XS, XD, XF…",— / mm,XC3: c ≈ 25–35 mm,Durability
+Reinforcement,Strain at maximum load,εuk,%,B500S ≥ 5 %; B500SD ≥ 7.5 %,"Ductility, seismic design"
+Prestressing,Relaxation at 1000 h,ρ1000,%,Class 2 ≈ 2.5 %,Time-dependent losses
+Timber,Bending strength,"fm,k",MPa,C24: 24,Defines the strength class
+Timber,Shear / compression ⊥ / E ⊥,"fv,k, fc,90,k, E90",MPa / GPa,C24: 4.0 / 2.5 / 0.37,"Bearing, shear in beams"
+Timber,Characteristic density,ρk,kg/m³,C24: 350,Design of connections
+Timber,Modification and creep factors,"kmod, kdef",—,kmod 0.6–1.1; kdef 0.6–2.0,Service class and load duration
+Timber,Charring rate,β0,mm/min,Softwood 0.65; glulam 0.65; hardwood 0.5,Fire resistance
+Timber,Thermal expansion perpendicular to grain,α90,1e-6/K,≈ 30–40,Moisture/thermal movement across grain
+Masonry,Characteristic masonry compressive strength,fk,MPa,Function of fb (unit) and fm (mortar),Walls in compression
+Masonry,Shear and flexural strength,"fvk0, fxk1, fxk2",MPa,fvk0 ≈ 0.1–0.3,Walls under shear and lateral load
+Glass,Treatment type and load duration,"fb,k, kmod","MPa, —",Annealed 45; heat-strengthened 70; toughened 120,Glass design
+Laminated glass,Interlayer shear modulus,"G (PVB, SGP)",MPa,PVB 0.1–1; SGP 10–200 (depends on T and duration),Composite action between plies
+Polymers,Glass transition temperature,Tg,°C,PMMA ~105; PC ~145; epoxy 50–120,Maximum service temperature
+Polymers,Creep / long-term modulus,Ec(t),GPa,May drop 30–70 % at 50 years,Permanent loads
+Composites,Orthotropic properties,"E1, E2, G12, ν12","GPa, —",CFRP: E2 ≈ 8–10 GPa,Laminate analysis
+Composites,Ultimate strain and environmental factor,"εfu, CE","%, —",CFRP εfu 1.5–2 %; CE 0.85–0.95,Structural strengthening
+Stone,Water absorption and frost resistance,—,%,Granite < 0.5 %; sandstone 2–10 %,Durability of facades and pavements
+Insulation,Declared thermal conductivity,λD,W/(m·K),EPS 0.031–0.040; XPS 0.030–0.036,Thermal design (use manufacturer value)
+Soils,Effective cohesion and friction angle,"c', φ'","kPa, °",Dense sand φ' 35–40°,"Bearing capacity, earth pressure, stability"
+Soils,Undrained shear strength,cu,kPa,Soft clay 12–25,Short-term behaviour of clays
+Soils,Oedometer modulus / compression index,"Eoed, Cc","MPa, —",Cc 0.1–0.5 in clays,Settlement
+Soils,Over-consolidation ratio,OCR,—,1 (NC) to > 4,Behaviour and settlement
+Soils,Permeability,k,m/s,Clay 1e-9; sand 1e-4,"Drainage, consolidation, dewatering"
+Soils,Modulus of subgrade reaction,ks,MN/m³,Dense sand 50–150,Slabs and footings on elastic foundation
+Soils,Thermal properties vs moisture,"λ, ρc","W/(m·K), MJ/(m³·K)",Clay 1.5 / 3.0; sand-gravel 2.0 / 2.0 (EN ISO 13370),"Ground heat loss, geothermal design"

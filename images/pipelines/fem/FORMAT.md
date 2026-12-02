@@ -124,20 +124,28 @@ The element orientation is checked: a 2D element with a non-positive Jacobian at
 | `c` | Specific heat (capacity per unit volume is ρ·c) | thermal transient |
 | `sigma` | Electrical conductivity | electrical |
 
-Instead of an object, a material may be a name: `"materials": { "m": "steel" }`. Its values are usual ones **in SI units**, and `summary.structure.usualMaterials` tells them; a name that is not there is an error. Capitals do not count, and the Spanish names are also valid.
+Instead of an object, a material may be a name: `"materials": { "m": "S275" }`. It is looked for in [materials.csv](materials.csv), in English or Spanish, by its id, its name, its aliases or the generic names it represents (`default_for`); capitals, accents, spaces and hyphens do not count (`HA-25`, `ha 25`). The model must be **in SI units**.
 
-| Name | E (GPa) | ν | ρ (kg/m³) | α (1/K) | k (W/mK) | c (J/kgK) |
-|---|---|---|---|---|---|---|
-| `steel`, `S235`…`S460` | 210 | 0.3 | 7850 | 1.2e-5 | 50 | 460 |
-| `stainless steel` | 200 | 0.3 | 7900 | 1.6e-5 | 15 | 500 |
-| `cast iron` | 110 | 0.26 | 7200 | 1.05e-5 | 50 | 460 |
-| `aluminium` | 70 | 0.33 | 2700 | 2.3e-5 | 200 | 900 |
-| `copper` | 120 | 0.34 | 8960 | 1.7e-5 | 390 | 385 |
-| `brass` | 100 | 0.34 | 8500 | 1.9e-5 | 110 | 380 |
-| `titanium` | 110 | 0.34 | 4500 | 8.6e-6 | 17 | 520 |
-| `glass` | 70 | 0.23 | 2500 | 9e-6 | 1 | 720 |
-| `timber` (`C24`, along the grain; G = 0.69 GPa) | 11 | 0.3 | 420 | 5e-6 | 0.13 | 1600 |
-| `C20`, `C25` (`concrete`), `C30`, `C35`, `C40`, `C45`, `C50` (also `C30/37`, `HA-30`) | 30, 31, 33, 34, 35, 36, 37 | 0.2 | 2500 | 1e-5 | 1.6 | 1000 |
+| Generic name | Material | E (GPa) |
+|---|---|---|
+| steel, acero | S275 | 210 |
+| reinforcing steel, acero corrugado | B500S | 200 |
+| stainless steel, acero inoxidable | 304 | 196.5 |
+| cast iron, fundición | grey | 110 (80–140) |
+| aluminium, aluminio | 6061-T6 | 69 |
+| copper, brass, bronze, titanium | M014, M015, M016, Ti-6Al-4V | 120, 105, 110, 114 |
+| concrete, hormigón | C25/30 (HA-25) | 31 |
+| timber, madera; glulam, madera laminada | C24; GL24h | 11; 11.5 |
+| glass, vidrio | float | 70 |
+| brick masonry, fábrica de ladrillo | M033 | 3 (1–5) |
+| granite, granito | M047 | 55 (40–70) |
+| PVC; carbon fibre, fibra de carbono | M057; M069 | 3.2; 190 (150–230) |
+
+- Where the table has a range, E and ν are its mean (in rubber, the E that gives its G); `summary.structure.usualMaterials` tells the material, its standard, the values used and, if the maximum of E is more than 1.5 times the minimum, the range (`E_range`).
+- A name of several materials (`C30` is a concrete and a timber; stone, plastic, sand…) is an error that names them.
+- The own weight takes the density: 7850 kg/m³ of steel are 77.0 kN/m³.
+- Timber, masonry and composites are not isotropic: in shells and in the 2D continuum there is a warning. Those without a G of their own cannot be used in `FRAME3D` by their name.
+- The table has no electrical conductivity.
 
 ### 4.3 Sections
 

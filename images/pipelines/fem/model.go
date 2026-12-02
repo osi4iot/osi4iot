@@ -314,6 +314,7 @@ func parseProblem(o *object, part string) *Model {
 		m.cut(e)
 		if len(e.list) == 0 && !m.coupled {
 			m.warnStructure()
+			m.warnMaterials()
 		}
 	}
 	return m
@@ -574,6 +575,9 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 			if el.typ.dim == 3 {
 				need(el.sec.Iy, sec, "Iy")
 				need(el.sec.J, sec, "J")
+				if !math.IsNaN(el.mat.E) {
+					need(el.mat.G, mat, "G")
+				}
 			}
 		}
 	case "thermal":

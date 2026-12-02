@@ -17,6 +17,8 @@
 // (DigitalTwin3DViewer/ChatAssitant/MathMessage.tsx) and the sensor-chart
 // tool (pipelines' mcp_servers/sensor_history): keep it in step with them.
 
+import { MATERIALS_ADDITIONAL_MD, MATERIALS_SKILL_MD, MATERIALS_TABLE_MD } from "./builtinMaterialsSkill";
+
 export interface IBuiltinSkill {
 	name: string;
 	files: Record<string, string>;
@@ -779,7 +781,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.6"
+version: "1.7"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -796,9 +798,12 @@ results that were already computed for the digital twin, use fem_results.
    have confirmed): if one is missing, ask for it and WAIT, without
    calculating. Never calculate with a support or a material that you have
    assumed, not even to ask afterwards. A material named without its
-   properties ("steel", "S275", "C30/37", "aluminium", "timber") is enough:
-   write its name as text ("materials": {"m": "steel"}), never values of
-   yours, and tell the user in the answer the E used (usualMaterials). If
+   properties ("steel", "S275", "HA-30", "timber C30") is enough: write its
+   name as text ("materials": {"m": "steel"}), never values of yours, and
+   tell the user in the answer which material was taken and its E, with its
+   range if there is E_range (usualMaterials). Write the name with what the
+   request tells of it: a beam of timber C30 is "timber C30", not "C30". If
+   the tool says that a name may be several materials, ask the user. If
    they gave E, use theirs. nu and, without gravity or modes, rho may be
    usual values.
    Model the WHOLE structure described: every column, beam, storey and bay,
@@ -882,9 +887,9 @@ Nodes and elements are numbered from 0. A beam:
   planeStress or planeStrain). Frames already have what happens inside each
   bar: one element per bar is enough.
 - **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
-  c (heat), or a name: steel, stainless steel, cast iron, aluminium, copper,
-  brass, titanium, glass, timber, concrete (C25) or C20…C50. Their values are
-  in SI: not with other units. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
+  c (heat), or a name: steel, aluminium, concrete, timber, S355, HA-30,
+  GL24h… (skill materials, if you have it, has them all). Their values are in
+  SI: not with other units. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
@@ -1028,6 +1033,10 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "attachments", files: { "SKILL.md": ATTACHMENTS_SKILL_MD } },
 	{ name: "equation-solving", files: { "SKILL.md": EQUATION_SOLVING_SKILL_MD } },
 	{ name: "data-analysis", files: { "SKILL.md": DATA_ANALYSIS_SKILL_MD } },
+	{
+		name: "materials",
+		files: { "SKILL.md": MATERIALS_SKILL_MD, "table.md": MATERIALS_TABLE_MD, "additional.md": MATERIALS_ADDITIONAL_MD },
+	},
 	{ name: "fem-modelling", files: { "SKILL.md": FEM_MODELLING_SKILL_MD } },
 ];
 

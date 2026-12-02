@@ -681,7 +681,7 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		}
 	}
 	if s := m.Structure(); len(s.UsualMaterials) > 0 {
-		out["materials"] = "Tell the user the values used for the materials given only by name (summary.structure.usualMaterials), and that they can give others."
+		out["materials"] = "Tell the user which material was taken for each name, its E and its E_range if it has one (summary.structure.usualMaterials), and that they can give other values."
 	}
 	if f.show != nil {
 		f.showModel(ctx, id, out)

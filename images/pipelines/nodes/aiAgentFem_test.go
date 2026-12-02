@@ -629,7 +629,7 @@ func TestFemToolLineLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := dig(r, "summary", "structure", "usualMaterials", "m", "usual"); v != "concrete C25" || !strings.Contains(fmt.Sprint(r["materials"]), "Tell the user") {
+	if v := dig(r, "summary", "structure", "usualMaterials", "m", "usual"); v != "Reinforced concrete C25/30 (Spanish HA-25)" || !strings.Contains(fmt.Sprint(r["materials"]), "Tell the user") {
 		t.Error(v, r["materials"])
 	}
 	// in a variant
