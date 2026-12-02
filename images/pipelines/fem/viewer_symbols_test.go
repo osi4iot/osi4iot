@@ -78,3 +78,41 @@ func parsed(t *testing.T, text string) *Model {
 	}
 	return m
 }
+
+// The local axes of the shells: three meshes of needles (one triangle each) at the centres of some elements, z along
+// the normal.
+func TestViewerLocalAxes(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"box":{"lx":4,"ly":4,"lz":4,"cell":0.5}},"materials":{"c":{"E":30e9,"nu":0.2}},
+"sections":{"s":{"t":0.2}},"springs":[{"elements":"bottom","k":{"ux":5e7,"uy":5e7,"uz":5e7}}],
+"loads":[{"elements":"walls","hydrostatic":{"level":3,"fluid":[2,2,1]}}]}`)
+	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]ViewerMesh{}
+	for _, mesh := range x.Results.MeshResults {
+		byName[mesh.Symbols] = mesh
+	}
+	for _, kind := range []string{"axisX", "axisY", "axisZ"} {
+		mesh, ok := byName[kind]
+		if !ok {
+			t.Fatalf("no %s", kind)
+		}
+		if n := len(mesh.ElemConnectivities.Array) / 3; n == 0 || n > maxShellSymbols {
+			t.Errorf("%s: %d needles", kind, n)
+		}
+		if len(mesh.Labels) == 0 || !strings.Contains(mesh.Labels[0], "local") {
+			t.Errorf("%s: %v", kind, mesh.Labels[:1])
+		}
+	}
+	// the pressures of the shells are at most maxShellSymbols arrows (of 20 triangles)
+	if n := len(byName["loads"].ElemConnectivities.Array) / 3; n > maxShellSymbols*20 {
+		t.Errorf("%d triangles of loads", n)
+	}
+	// z points out of the box (its normals do): the tip of a needle of the bottom is below it
+	z := byName["axisZ"]
+	label := z.Labels[0]
+	if !strings.Contains(label, "(0.00, 0.00, -1.00)") && !strings.Contains(label, "(-0.00, -0.00, -1.00)") && !strings.Contains(label, "-1.00)") {
+		t.Errorf("the first element is of the bottom: %s", label)
+	}
+}

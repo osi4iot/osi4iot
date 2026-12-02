@@ -29,7 +29,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasLocalAxes, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -1954,6 +1954,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femSizeProps = {
         femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
         femHasSymbols: hasSymbols(state.femResultData),
+        femHasLocalAxes: hasLocalAxes(state.femResultData),
         femSymbolsAuto: barsAreLines(state.femResultData, [
             opts.femSimulationResult,
             ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
@@ -2661,6 +2662,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 hideAllFemSimulationObjects={opts.hideAllFemSimulationObjects}
                                 showFemLoads={opts.showFemLoads}
                                 showFemSupports={opts.showFemSupports}
+                                showFemLocalAxes={opts.showFemLocalAxes === true}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}

@@ -379,6 +379,8 @@ interface AssistantPanelProps {
     femHasSymbols?: boolean;
     // whether they are seen by themselves now (the bars are lines): what the switches show until they are chosen
     femSymbolsAuto?: boolean;
+    // the model has shells: their local axes can be shown
+    femHasLocalAxes?: boolean;
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
@@ -471,6 +473,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femBarScope,
     femHasSymbols = false,
     femSymbolsAuto = false,
+    femHasLocalAxes = false,
     femSavedSizes,
     onSaveFemSizes,
     savingFemSizes = false,
@@ -1008,6 +1011,13 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                     onChange={(v) => set(["showFemSupports"], v)}
                                 />
                             </>
+                        )}
+                        {femHasLocalAxes && (
+                            <SwitchRow
+                                label="Show local axes"
+                                checked={opts.showFemLocalAxes === true}
+                                onChange={(v) => set(["showFemLocalAxes"], v)}
+                            />
                         )}
                         <SliderField
                             id="assistant-panel-fem-scale"

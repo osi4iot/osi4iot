@@ -13,8 +13,12 @@ import (
 // structural models; options.symbols: false leaves them out.
 
 // maxSymbols bounds the arrows of the distributed loads and the springs of the ground, which are spread over the
-// elements: the live updates must fit in a message.
-const maxSymbols = 200
+// elements: the live updates must fit in a message. Those of the shells (pressures, local axes) are fewer: they are
+// many elements.
+const (
+	maxSymbols      = 200
+	maxShellSymbols = 120
+)
 
 type symbolMesh struct {
 	x *viewerExporter
@@ -188,6 +192,50 @@ func (x *viewerExporter) symbols() {
 	x.supportSymbols(supports, size)
 	loads.filled(centre)
 	supports.filled(centre)
+	x.localAxes(centre)
+}
+
+// localAxes draws the local axes x, y and z of the shells (those of their results: Shell_Mx…), at the centres of some
+// elements: three meshes, red, green and blue, of a needle each.
+func (x *viewerExporter) localAxes(centre vec3) {
+	var shells []int
+	for k, el := range x.m.elems {
+		if el.shell != nil {
+			shells = append(shells, k)
+		}
+	}
+	if len(shells) == 0 {
+		return
+	}
+	var axes [3]symbolMesh
+	for a, name := range []string{"x", "y", "z"} {
+		axes[a] = symbolMesh{x, x.mesh("_axis_" + name)}
+		axes[a].v.symbols = "axis" + strings.ToUpper(name)
+	}
+	step := max(1, (len(shells)+maxShellSymbols-1)/maxShellSymbols)
+	for i := 0; i < len(shells); i += step {
+		k := shells[i]
+		el := x.m.elems[k]
+		g := el.shell
+		c := x.m.Nodes[el.nodes[0]].add(x.m.Nodes[el.nodes[1]]).add(x.m.Nodes[el.nodes[2]]).scale(1.0 / 3)
+		l := 0.45 * math.Sqrt(2*g.area)
+		for a, name := range []string{"x", "y", "z"} {
+			dir := g.axes[a]
+			// a needle, flat in a plane where it is seen: x and y in the element, z across it along x
+			width := g.axes[1]
+			if a != 0 {
+				width = g.axes[0]
+			}
+			s := axes[a]
+			s.label(fmt.Sprintf("Element %d: local %s (%.2f, %.2f, %.2f)", k, name, dir[0], dir[1], dir[2]))
+			nodes := el.nodes[:3]
+			p, q, tip := s.at(c.add(width.scale(0.08*l)), nodes), s.at(c.sub(width.scale(0.08*l)), nodes), s.at(c.add(dir.scale(l)), nodes)
+			s.v.triangle(p, q, tip)
+		}
+	}
+	for _, s := range axes {
+		s.filled(centre)
+	}
 }
 
 type arrowAt struct {
@@ -288,8 +336,8 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 			}
 		}
 	}
-	list = append(list, thin(bars)...)
-	list = append(list, thin(shells)...)
+	list = append(list, thin(bars, maxSymbols)...)
+	list = append(list, thin(shells, maxShellSymbols)...)
 	var top [3]float64
 	for _, a := range list {
 		top[a.kind] = math.Max(top[a.kind], a.f.norm())
@@ -311,15 +359,14 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	}
 }
 
-// thin keeps at most maxSymbols of a list, evenly.
-func thin(list []arrowAt) []arrowAt {
-	if len(list) <= maxSymbols {
+// thin keeps at most most of a list, evenly.
+func thin(list []arrowAt, most int) []arrowAt {
+	if len(list) <= most {
 		return list
 	}
-	var out []arrowAt
-	step := float64(len(list)) / maxSymbols
-	for i := 0.0; int(i) < len(list); i += step {
-		out = append(out, list[int(i)])
+	out := make([]arrowAt, most)
+	for i := range out {
+		out[i] = list[i*len(list)/most]
 	}
 	return out
 }

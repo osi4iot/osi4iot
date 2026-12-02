@@ -59,6 +59,7 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     femSimulationObjectsOpacity: true,
     showFemLoads: true,
     showFemSupports: true,
+    showFemLocalAxes: true,
     highlightAllFemSimulationObjects: true,
     hideAllFemSimulationObjects: true,
     femSimulationObjectsVisibilityState: true,

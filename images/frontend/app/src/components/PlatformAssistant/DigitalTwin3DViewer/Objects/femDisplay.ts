@@ -72,7 +72,11 @@ export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =
 
 // the meshes of the loads and the supports
 export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;
-export const hasSymbols = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => m.symbols);
+export const hasSymbols = (data: any): boolean =>
+    isFemResultData(data) && data.meshResults.some((m) => m.symbols === "loads" || m.symbols === "supports");
+// the local axes of the shells (symbols axisX, axisY, axisZ)
+export const isLocalAxes = (symbols: string | undefined): boolean => !!symbols?.startsWith("axis");
+export const hasLocalAxes = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => isLocalAxes(m.symbols));
 
 // whether some bars are drawn as lines with one of the results chosen (the whole model's, or a collection's): then the
 // loads and the supports are seen by themselves

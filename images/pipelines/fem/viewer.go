@@ -1226,7 +1226,7 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			pos[j] = v.points[p]
 		}
 		p, n := write(pos, true), write(v.normals, false)
-		material := map[string]int{"": 0, "loads": 1, "supports": 2}[v.symbols]
+		material := map[string]int{"": 0, "loads": 1, "supports": 2, "axisX": 3, "axisY": 4, "axisZ": 5}[v.symbols]
 		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": material}}})
 		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
@@ -1239,6 +1239,10 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			// the loads, red, and the supports, blue (viewer_symbols.go)
 			{"name": "fem_loads", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.9, 0.15, 0.12, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 			{"name": "fem_supports", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.45, 0.95, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			// the local axes of the shells: x red, y green, z blue
+			{"name": "fem_axis_x", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.95, 0.2, 0.2, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			{"name": "fem_axis_y", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.8, 0.25, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			{"name": "fem_axis_z", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.25, 0.45, 1, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 		},
 	})
 	if err != nil {

@@ -123,6 +123,7 @@ interface ModelProps {
     hideAllFemSimulationObjects: boolean;
     showFemLoads?: boolean;
     showFemSupports?: boolean;
+    showFemLocalAxes?: boolean;
     highlightAllFemSimulationObjects: boolean;
     showAllFemSimulationMeshes: boolean;
     genericObjectsOpacity: number;
@@ -194,6 +195,7 @@ const Model: FC<ModelProps> = ({
     hideAllFemSimulationObjects,
     showFemLoads,
     showFemSupports,
+    showFemLocalAxes,
     highlightAllFemSimulationObjects,
     showAllFemSimulationMeshes,
     genericObjectsOpacity,
@@ -422,6 +424,7 @@ const Model: FC<ModelProps> = ({
                     hideAllFemSimulationObjects={hideAllFemSimulationObjects}
                     showFemLoads={showFemLoads}
                     showFemSupports={showFemSupports}
+                    showFemLocalAxes={showFemLocalAxes}
                     femSimulationObjectsState={femSimulationObjectsState}
                     femSimulationResult={femSimulationResult}
                     showFemAllMeshes={showAllFemSimulationMeshes}

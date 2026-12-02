@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -69,6 +69,12 @@ describe("what is drawn of a FEM model", () => {
         expect(ownerIndex(d, 2)).toBe(0);
         expect(hasSymbols(d)).toBe(true);
         expect(hasSymbols(data())).toBe(false);
+        // the local axes of the shells are symbols too, but not loads nor supports
+        const axes = data();
+        axes.meshResults.push({ name: "m_axis_x", symbols: "axisX", elemConnectivities: { array: [1, 2, 3] }, resultFields: {} } as any);
+        expect(hasLocalAxes(axes)).toBe(true);
+        expect(hasSymbols(axes)).toBe(false);
+        expect(Array.from(diagramNames(axes))).toContain("m_axis_x");
     });
 
     it("shows the loads and the supports by themselves when the bars are lines", () => {

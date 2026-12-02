@@ -18,7 +18,7 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
-import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import { availableResult, drawFemMesh, femRole, isDrawnInPage, isLocalAxes, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
 
 
 interface FemSimulationObjectProps {
@@ -701,6 +701,8 @@ interface FemSimulationObjectsProps {
     // the loads and the supports: undefined, shown only when the bars are lines (an internal force is shown)
     showFemLoads?: boolean;
     showFemSupports?: boolean;
+    // the local axes of the shells: only when asked for
+    showFemLocalAxes?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -731,6 +733,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     hideAllFemSimulationObjects,
     showFemLoads,
     showFemSupports,
+    showFemLocalAxes = false,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -769,6 +772,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
+        if (isLocalAxes(kind)) return showFemLocalAxes;
         return (kind === "loads" ? showFemLoads : showFemSupports) ?? lines;
     };
     return (
