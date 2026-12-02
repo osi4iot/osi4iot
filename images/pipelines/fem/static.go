@@ -47,6 +47,7 @@ type system struct {
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
 	denseMax    int               // up to these equations the modes come from a dense solution
 	nElem       int               // the first pieces are those of the elements
+	springs     []*piece          // the elastic supports: stiffness only
 	extra       []float64         // inertia and damping forces, for the reactions
 }
 
@@ -232,6 +233,9 @@ func newSystem(m *Model) *system {
 		p.dofs[0], p.k[0], p.f[0] = c.node, c.h*c.area, c.h*c.area*c.tInf
 		s.pieces = append(s.pieces, p)
 	}
+	if m.structural() {
+		s.springs = s.springPieces()
+	}
 	s.nodal = make([]float64, s.per*s.nodes)
 	for i := range m.Nodes {
 		if s.per == 1 {
@@ -283,7 +287,7 @@ func (s *system) number(ctx context.Context, opt Options) error {
 	for i := range near {
 		near[i] = map[int]bool{}
 	}
-	for _, p := range s.pieces {
+	for _, p := range s.stiffness() {
 		for _, a := range p.dofs {
 			for _, b := range p.dofs {
 				if a/s.per != b/s.per {
@@ -347,7 +351,7 @@ func (s *system) assign(order []int) []int {
 		}
 	}
 	first := sequence(0, len(s.dofOf)-1, 1)
-	for _, p := range s.pieces {
+	for _, p := range s.stiffness() {
 		lo := math.MaxInt
 		for _, d := range p.dofs {
 			if e := s.eq[d]; e >= 0 && e < lo {
@@ -376,7 +380,7 @@ func (s *system) static(ctx context.Context) error {
 	for e, d := range s.dofOf {
 		rhs[e] = s.nodal[d]
 	}
-	for _, p := range s.pieces {
+	for _, p := range s.stiffness() {
 		for i, di := range p.dofs {
 			ei := s.eq[di]
 			if ei < 0 {
@@ -462,10 +466,12 @@ type Result struct {
 	TimeMs    float64                       `json:"timeMs"`
 	Nodes     map[string][]float64          `json:"nodes,omitempty"`
 	Reactions map[string]map[string]float64 `json:"reactions,omitempty"`
-	Elements  *ElementResults               `json:"elements,omitempty"`
-	Gauss     map[string][][]float64        `json:"gauss,omitempty"`
-	Shells    *ShellResults                 `json:"shells,omitempty"`
-	Summary   *Summary                      `json:"summary"`
+	// the forces of the springs of the nodes on the structure, as the reactions
+	SpringReactions map[string]map[string]float64 `json:"springReactions,omitempty"`
+	Elements        *ElementResults               `json:"elements,omitempty"`
+	Gauss           map[string][][]float64        `json:"gauss,omitempty"`
+	Shells          *ShellResults                 `json:"shells,omitempty"`
+	Summary         *Summary                      `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
 	TotalMass      map[string]float64 `json:"totalMass,omitempty"`
@@ -511,9 +517,11 @@ type Peak struct {
 
 // Summary is the short result, for an LLM.
 type Summary struct {
-	Max         map[string]Peak    `json:"max,omitempty"`
-	Applied     map[string]float64 `json:"applied,omitempty"`
-	Reactions   map[string]float64 `json:"reactions,omitempty"`
+	Max       map[string]Peak    `json:"max,omitempty"`
+	Applied   map[string]float64 `json:"applied,omitempty"`
+	Reactions map[string]float64 `json:"reactions,omitempty"`
+	// of the springs and foundations, already in reactions
+	Springs     map[string]float64 `json:"springs,omitempty"`
 	Equilibrium float64            `json:"equilibriumError"`
 
 	Modes []ModeSummary `json:"modes,omitempty"`
@@ -571,6 +579,11 @@ func (s *system) nodalResults(r *Result) {
 			forces[d] += p.f[i]
 		}
 	}
+	springs := s.springForces()
+	sprung := map[int]bool{} // the degrees of freedom with a spring of their own
+	for _, sp := range m.springs {
+		sprung[6*sp.node+sp.dof] = true
+	}
 	values, names := []string{"T"}, []string{"Q"}
 	switch {
 	case m.Problem == "electrical":
@@ -593,13 +606,36 @@ func (s *system) nodalResults(r *Result) {
 			r.peak(name, v[i], Peak{Node: &node})
 		}
 		r.Nodes[name] = v
-		at := map[string]float64{}
-		var sumR, sumF float64
+		at, spring := map[string]float64{}, map[string]float64{}
+		var sumR, sumF, sumS float64
 		for i := range m.Nodes {
-			if s.eq[s.per*i+d] == -1 {
-				at[strconv.Itoa(i)] = react[s.per*i+d]
-				sumR += react[s.per*i+d]
+			j := s.per*i + d
+			if s.eq[j] == -1 {
+				at[strconv.Itoa(i)] = react[j]
+				sumR += react[j]
+			} else if sprung[j] {
+				spring[strconv.Itoa(i)] = react[j]
 			}
+		}
+		// a free degree of freedom held by springs (also those inside the frames): its
+		// reaction is theirs
+		for j := d; springs != nil && j < len(springs); j += s.per {
+			if s.eq[j] >= 0 && springs[j] != 0 {
+				sumR += react[j]
+				sumS += react[j]
+			}
+		}
+		if len(spring) > 0 {
+			if r.SpringReactions == nil {
+				r.SpringReactions = map[string]map[string]float64{}
+			}
+			r.SpringReactions[names[d]] = spring
+		}
+		if springs != nil && d < 3 {
+			if r.Summary.Springs == nil {
+				r.Summary.Springs = map[string]float64{}
+			}
+			r.Summary.Springs[names[d]] = sumS
 		}
 		sumI := 0.0
 		for i := d; i < len(forces); i += s.per {

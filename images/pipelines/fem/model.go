@@ -152,26 +152,28 @@ type Model struct {
 	elems     []*element
 	barAxis   vec3 // BAR02, BAR03: direction of their degree of freedom
 
-	fixed     map[int]map[int]float64 // node → degree of freedom (0..5) → value
-	nodal     [][6]float64
-	nodalQ    []float64 // heat or current
-	edges     []edgeLoad
-	dT        []float64
-	nodeConv  []nodeConvection
-	nodeMass  []nodeMass
-	massLine  []float64 // extra mass per unit length of each element
-	massPoint [][]pointMass
-	warnings  []string
-	fixedBy   map[int]string           // time function of the temperature of a node
-	thermal   *Model                   // thermomechanical: the thermal problem of the same mesh
-	usual     map[string]UsualMaterial // the materials given by their name
-	coupled   bool                     // it is one of the two problems of a thermomechanical analysis
-	dyn       dynamics
-	cases     []loadCase // the loads, grouped by time function and phase
-	current   int
-	sel       *selector
-	points    []PointLoad // the concentrated loads, as they were given
-	lineLoads []segment   // where the distributed loads of the bars are
+	fixed       map[int]map[int]float64 // node → degree of freedom (0..5) → value
+	nodal       [][6]float64
+	nodalQ      []float64 // heat or current
+	edges       []edgeLoad
+	dT          []float64
+	nodeConv    []nodeConvection
+	nodeMass    []nodeMass
+	massLine    []float64 // extra mass per unit length of each element
+	massPoint   [][]pointMass
+	warnings    []string
+	fixedBy     map[int]string           // time function of the temperature of a node
+	thermal     *Model                   // thermomechanical: the thermal problem of the same mesh
+	usual       map[string]UsualMaterial // the materials given by their name
+	coupled     bool                     // it is one of the two problems of a thermomechanical analysis
+	dyn         dynamics
+	cases       []loadCase // the loads, grouped by time function and phase
+	current     int
+	sel         *selector
+	points      []PointLoad        // the concentrated loads, as they were given
+	lineLoads   []segment          // where the distributed loads of the bars are
+	springs     []nodeSpring       // elastic supports of the nodes
+	foundations map[int]foundation // elastic ground under frames and shells
 }
 
 type pointMass struct {
@@ -281,7 +283,7 @@ func parseProblem(o *object, part string) *Model {
 	m.readMesh(o)
 	if m.coupled {
 		m.Problem = part
-		for _, k := range []string{"supports", "masses", "initial", "temperatures"} {
+		for _, k := range []string{"supports", "springs", "masses", "initial", "temperatures"} {
 			o.used[k] = true
 		}
 	}
@@ -305,6 +307,7 @@ func parseProblem(o *object, part string) *Model {
 	}
 	m.readFunctions(o)
 	m.readSupports(o, s)
+	m.readSprings(o, s)
 	m.readMasses(o, s)
 	m.readLoads(o, s)
 	m.readDynamicsOfModel(o, s)
@@ -815,5 +818,5 @@ func newBarGeometry(m *Model, el *element) (*barGeometry, string) {
 }
 
 var modelKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "planeType": true, "nodes": true, "elements": true,
-	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "temperatures": true,
+	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "temperatures": true,
 	"voltages": true, "loads": true, "masses": true, "initial": true, "functions": true, "analysis": true, "output": true}

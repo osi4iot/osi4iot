@@ -277,7 +277,7 @@ func (s *system) assembleInto(a *skyline[float64], pieces []*piece) {
 func (s *system) matrices() (k, mass *skyline[float64]) {
 	s.mass = s.massPieces()
 	k = s.k
-	s.assembleInto(k, s.pieces)
+	s.assembleInto(k, s.stiffness())
 	mass = newSkyline[float64](k.first)
 	s.assembleInto(mass, s.mass)
 	return k, mass

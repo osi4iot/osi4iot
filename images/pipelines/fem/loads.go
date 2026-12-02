@@ -2,6 +2,8 @@ package fem
 
 import (
 	"math"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -61,6 +63,21 @@ func (m *Model) readSupports(o *object, s *selector) {
 		return
 	}
 	has := m.nodeDOFs()
+	// the names of the supports of each node: one that is fixed and also pinned or
+	// on rollers is nearly always a mistake (all the bases fixed, and then one of them pinned)
+	named := map[int][]string{}
+	defer func() {
+		var both []int
+		for n, names := range named {
+			if len(names) > 1 && slices.Contains(names, "fixed") && slices.ContainsFunc(names, func(x string) bool { return x != "fixed" }) {
+				both = append(both, n)
+			}
+		}
+		if len(both) > 0 {
+			sort.Ints(both)
+			m.warnings = append(m.warnings, "nodes in a fixed support and also in a pinned or roller one, which are fixed: "+some(both))
+		}
+	}()
 	o.objects("supports", func(c *object) {
 		onlyTransient(c)
 		sel := s.nodes(c, "nodes")
@@ -68,6 +85,9 @@ func (m *Model) readSupports(o *object, s *selector) {
 		fix := map[int]float64{}
 		switch f := c.get("fix").(type) {
 		case string:
+			for _, n := range sel {
+				named[n] = append(named[n], f)
+			}
 			keep := -1
 			switch f {
 			case "fixed":

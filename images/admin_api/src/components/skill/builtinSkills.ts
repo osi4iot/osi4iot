@@ -781,7 +781,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.7"
+version: "1.8"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -898,7 +898,15 @@ Nodes and elements are numbered from 0. A beam:
 - **Selections** (nodes, elements): 3, [0, 4], "all", the name of a set,
   {"x": 0}, {"near": [2, 1]}, {"from": 0, "to": 9}. Own ones in sets.
 - **supports** fix: "fixed", "pinned", "rollerX" (moves along x), ["uy", "rz"]
-  or {"uy": -0.01} (prescribed).
+  or {"uy": -0.01} (prescribed). A node in two supports takes the stronger:
+  put each node in ONE, as drawn (all bases "fixed" and then one "pinned"
+  leaves it fixed). summary.structure.supports says how each node is held.
+- **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
+  N·m/rad, global axes; a foundation (Winkler ground) {elements, k: {uy: 5e7}}
+  on frames (N/m² per unit length) or {elements, k: {uz: 2e7}} on shells
+  (N/m³ per unit area), only ux, uy, uz; "axes": "local" for those of the
+  element. Their force is in the reactions (summary.springs, spring_reactions).
+  A beam held only by the ground also needs something along its axis.
 - **loads**, in global axes. A concentrated load ALWAYS by its position:
   {"point": [x, y], fx, fy, fz, mx, my, mz} (from the origin of the model),
   which goes to the node that is there or inside the bar; do not work out

@@ -34,6 +34,15 @@ func TestStructure(t *testing.T) {
 		t.Errorf("%+v", want.PointLoads)
 	}
 	want.LineLoads = [][2][]float64{{{0, 0, 3}, {4, 0, 3}}, {{0, 5, 3}, {4, 5, 3}}}
+	want.Supports = r.Summary.Structure.Supports
+	if len(want.Supports) != 4 {
+		t.Errorf("supports %+v", want.Supports)
+	}
+	for _, s := range want.Supports {
+		if s.Kind != "fixed" || s.At[2] != 0 || s.Fixed != nil {
+			t.Errorf("support %+v", s)
+		}
+	}
 	if !reflect.DeepEqual(r.Summary.Structure, want) {
 		t.Errorf("%+v", r.Summary.Structure)
 	}
@@ -199,4 +208,26 @@ func abs(v float64) float64 {
 		return -v
 	}
 	return v
+}
+
+// The supports as the solver takes them: what the agent compares with the drawing.
+func TestStructureSupports(t *testing.T) {
+	m, r := solved(t, `{`+frameRest+`,"elemType":"FRAME2D","nodes":[[0,0],[0,4],[2,4],[2,0],[1,4]],"elements":[[0,1],[1,4],[4,2],[2,3]],
+"supports":[{"nodes":{"y":0},"fix":"fixed"},{"nodes":3,"fix":"pinned"},{"nodes":4,"fix":{"uy":-0.001}}],"loads":[{"nodes":1,"fx":5}]}`)
+	want := []Support{{At: []float64{0, 0}, Kind: "fixed"}, {At: []float64{2, 0}, Kind: "fixed"},
+		{At: []float64{1, 4}, Kind: "partial", Fixed: []string{"uy"}, Moved: map[string]float64{"uy": -0.001}}}
+	if got := r.Summary.Structure.Supports; !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+	if len(m.warnings) != 1 || !strings.Contains(m.warnings[0], "fixed: 3") {
+		t.Errorf("%q", m.warnings)
+	}
+	_, r = solved(t, `{`+frameRest+`,"elemType":"FRAME2D","nodes":[[0,0],[0,4],[2,4],[2,0]],"elements":[[0,1],[1,2],[2,3]],
+"supports":[{"nodes":0,"fix":"fixed"},{"nodes":3,"fix":"pinned"}],"loads":[{"nodes":1,"fx":5}]}`)
+	if got := r.Summary.Structure.Supports; len(got) != 2 || got[1].Kind != "pinned" || len(r.Warnings) != 0 {
+		t.Errorf("%+v %q", got, r.Warnings)
+	}
+	if mz := r.Reactions["mz"]; mz["3"] != 0 {
+		t.Errorf("a moment at the pin: %v", mz)
+	}
 }

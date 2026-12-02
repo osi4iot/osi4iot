@@ -16,8 +16,14 @@ type Structure struct {
 	Bars           []BarGroup     `json:"bars,omitempty"`
 	OtherBars      int            `json:"otherBars,omitempty"` // in groups not listed
 	SupportedNodes int            `json:"supportedNodes"`
-	LoadedBars     []BarGroup     `json:"loadedBars,omitempty"` // with distributed or point loads
-	LoadedNodes    int            `json:"loadedNodes,omitempty"`
+	// How each supported node is held, as the solver takes it
+	Supports      []Support `json:"supports,omitempty"`
+	OtherSupports int       `json:"otherSupports,omitempty"` // those not listed
+	// Elastic supports: the nodes with springs, and the elements on a foundation
+	SpringNodes        int        `json:"springNodes,omitempty"`
+	FoundationElements int        `json:"foundationElements,omitempty"`
+	LoadedBars         []BarGroup `json:"loadedBars,omitempty"` // with distributed or point loads
+	LoadedNodes        int        `json:"loadedNodes,omitempty"`
 	// The concentrated loads: where they are and whether that is a node or inside a bar
 	PointLoads      []PointLoad `json:"pointLoads,omitempty"`
 	OtherPointLoads int         `json:"otherPointLoads,omitempty"` // those not listed
@@ -54,6 +60,19 @@ type PointLoad struct {
 
 const maxPointLoads = 20
 
+// Support is a supported node of a structural model: where it is and what is held.
+type Support struct {
+	At []float64 `json:"at"`
+	// fixed (all its degrees of freedom), pinned (its displacements, not its
+	// rotations), or the degrees of freedom held: ["uy"] is a roller
+	Kind  string   `json:"kind"`
+	Fixed []string `json:"fixed,omitempty"` // when it is not fixed nor pinned
+	// what it is held to, when not to zero
+	Moved map[string]float64 `json:"moved,omitempty"`
+}
+
+const maxSupports = 20
+
 const maxBarGroups = 12
 
 // Structure describes the model.
@@ -75,6 +94,14 @@ func (m *Model) Structure() *Structure {
 		}
 	}
 	out.SupportedNodes = len(supported)
+	if m.structural() {
+		out.Supports, out.OtherSupports = m.supports()
+		sprung := map[int]bool{}
+		for _, sp := range m.springs {
+			sprung[sp.node] = true
+		}
+		out.SpringNodes, out.FoundationElements = len(sprung), len(m.foundations)
+	}
 
 	type key struct {
 		along          string
@@ -204,6 +231,63 @@ func (m *Model) Structure() *Structure {
 	out.Bars, out.OtherBars = listed(bars)
 	out.LoadedBars, _ = listed(loaded)
 	return out
+}
+
+// supports describes the supported nodes, by their place.
+func (m *Model) supports() (list []Support, others int) {
+	has := m.nodeDOFs()
+	nodes := make([]int, 0, len(m.fixed))
+	for n, dofs := range m.fixed {
+		if len(dofs) > 0 {
+			nodes = append(nodes, n)
+		}
+	}
+	sort.Ints(nodes)
+	for _, n := range nodes {
+		if len(list) == maxSupports {
+			others++
+			continue
+		}
+		s := Support{}
+		for k := 0; k < m.Dim; k++ {
+			s.At = append(s.At, round6(m.Nodes[n][k]))
+		}
+		all, moves, turns := true, true, false
+		var held []string
+		for d := 0; d < 6; d++ {
+			if !has[n][d] {
+				continue
+			}
+			v, fixed := m.fixed[n][d]
+			if fixed {
+				held = append(held, dofNames[d])
+				if v != 0 {
+					if s.Moved == nil {
+						s.Moved = map[string]float64{}
+					}
+					s.Moved[dofNames[d]] = v
+				}
+			} else {
+				all = false
+			}
+			if d < 3 && !fixed {
+				moves = false
+			}
+			if d >= 3 && fixed {
+				turns = true
+			}
+		}
+		switch {
+		case all:
+			s.Kind = "fixed"
+		case moves && !turns:
+			s.Kind = "pinned"
+		default:
+			s.Kind, s.Fixed = "partial", held
+		}
+		list = append(list, s)
+	}
+	return list, others
 }
 
 // away is the direction in which a bar leaves a node.

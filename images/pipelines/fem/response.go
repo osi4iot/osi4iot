@@ -820,7 +820,7 @@ func (r *response) snapshot(t float64, u, v, a []float64, ray *Rayleigh) {
 		}
 	}
 	if ray != nil && ray.Beta > 0 {
-		for _, p := range s.pieces {
+		for _, p := range s.stiffness() {
 			for i, di := range p.dofs {
 				for j, dj := range p.dofs {
 					s.extra[di] += ray.Beta * p.k[i*p.n+j] * vel[dj]
@@ -967,6 +967,12 @@ func (n *newmark) step(t float64) {
 func (s *system) highestFrequency() (float64, error) {
 	cannot := &SolveError{"the stability limit cannot be computed (an element without mass): use 2·beta ≥ gamma, which is stable for any dt"}
 	top := 0.0
+	// The springs have no mass: each one is shared among the elements that have all
+	// its degrees of freedom, which keeps the bound (K = Σ Kₑ in any way).
+	extra, err := s.springsOfElements(len(s.elementMass))
+	if err != nil {
+		return 0, err
+	}
 	for i, p := range s.pieces {
 		mp := s.elementMass[i] // the nodal masses only lower ω
 		var at []int
@@ -979,7 +985,11 @@ func (s *system) highestFrequency() (float64, error) {
 		k, m := mat.NewSymDense(n, nil), mat.NewSymDense(n, nil)
 		for a := range at {
 			for b := a; b < n; b++ {
-				k.SetSym(a, b, p.k[at[a]*p.n+at[b]])
+				v := p.k[at[a]*p.n+at[b]]
+				if extra[i] != nil {
+					v += extra[i][at[a]*p.n+at[b]]
+				}
+				k.SetSym(a, b, v)
 				m.SetSym(a, b, mp.k[at[a]*p.n+at[b]])
 			}
 		}

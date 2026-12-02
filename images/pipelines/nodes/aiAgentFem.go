@@ -619,6 +619,18 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if len(short) > 0 {
 		out["reactions"] = short
 	}
+	// the forces of the springs of the nodes (those of the foundations are in summary.springs)
+	if springs := r.SpringReactions; len(springs) > 0 && len(r.Snapshots) == 0 {
+		short := map[string]map[string]float64{}
+		for k, v := range springs {
+			if len(v) <= 12 {
+				short[k] = v
+			}
+		}
+		if len(short) > 0 {
+			out["spring_reactions"] = short
+		}
+	}
 	if (len(nodes) > 0 || len(elems) > 0) && len(at) == 0 && len(r.Modes) == 0 {
 		out["note"] = `The values of nodes and elements need "output": {"fields": "last"} in this analysis; histories are in summary.peaks.`
 	}
@@ -679,6 +691,9 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		if len(list) > 0 {
 			out["element_values"] = list
 		}
+	}
+	if s := m.Structure(); len(s.Supports) > 0 {
+		out["supports"] = "Before answering, check each support of summary.structure.supports (fixed, pinned, partial) against what the user described or drew, and describe the supports as they are there: if one differs, correct the model and solve it again. Elastic supports (springs) are not in that list: springNodes and foundationElements count them."
 	}
 	if s := m.Structure(); len(s.UsualMaterials) > 0 {
 		out["materials"] = "Tell the user which material was taken for each name, its E and its E_range if it has one (summary.structure.usualMaterials), and that they can give other values."

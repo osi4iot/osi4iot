@@ -128,6 +128,45 @@ checkTrue(r.elements.N[3][0] > 0); // the brace pulls
 
 In `FRAME3D`, `Iz` is for the bending in the vertical plane of a horizontal bar; `orientation` changes it.
 
+## Elastic supports
+
+`springs` holds the structure elastically: a node with a spring of so many N/m (or N·m/rad), or a frame or a shell on the ground (Winkler: N/m² per unit length, N/m³ per unit area). Their force is part of the reactions.
+
+```js
+const { fem } = Go().All();
+
+// a long beam on the ground, with a load in the middle (Hetényi): w = Pλ/2k, M = P/4λ
+const P = 1e5, k = 5e7, EI = 2e11 * 4e-5;
+const ground = fem.Solve({
+    problem: "structural",
+    elemType: "FRAME2D",
+    nodes: [[0, 0], [20, 0], [40, 0]],
+    elements: [[0, 1], [1, 2]],
+    materials: { steel: { E: 2e11, nu: 0.3 } },
+    sections: { s: { A: 0.01, Iz: 4e-5 } },
+    supports: [{ nodes: 1, fix: ["ux"] }], // the ground does not hold it along its axis
+    springs: [{ elements: "all", k: { uy: k } }],
+    loads: [{ nodes: 1, fy: -P }],
+});
+const lambda = Math.pow(k / (4 * EI), 0.25);
+check(ground.nodes.uy[1], (-P * lambda) / (2 * k), 0.01);
+check(ground.elements.Mz[0][ground.elements.Mz[0].length - 1], P / (4 * lambda), 0.01);
+check(ground.summary.springs.fy, P, 1e-6);
+
+// a cantilever whose tip rests on a spring
+const tip = fem.Solve({
+    ...fem.Beam({ L: 3, n: 4, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11, nu: 0.3 } },
+    sections: { s: { A: 0.01, Iz: 4e-5 } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    springs: [{ nodes: "end", k: { uy: 2e6 } }],
+    loads: [{ nodes: "end", fy: -1e4 }],
+});
+check(tip.nodes.uy[4], -1e4 / (2e6 + (3 * EI) / 27), 1e-6);
+check(tip.springReactions.fy["4"], -2e6 * tip.nodes.uy[4], 1e-6);
+```
+
 ## Plates, walls and shells
 
 ```js

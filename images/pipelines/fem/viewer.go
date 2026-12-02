@@ -302,6 +302,10 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		return err
 	}
 	defer s.release()
+	// a modal or harmonic analysis is shown by its modes
+	if (m.Analysis == "modal" || m.Analysis == "harmonic") && len(s.pairs) == 0 {
+		return &SolveError{"the analysis found no modes to show"}
+	}
 	x := &viewerExporter{m: m, s: s, p: p}
 	x.setStates(r)
 	if err := x.checkSize(); err != nil {

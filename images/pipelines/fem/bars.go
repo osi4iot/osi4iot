@@ -142,6 +142,10 @@ type subElement struct {
 	q0, q1 [6]float64
 	dT     [3]float64
 	fields *barFields
+	// the elastic ground under it, per unit length in local axes, and its stiffness
+	ground    foundation
+	groundK   [12][12]float64
+	hasGround bool
 }
 
 // frameBar is a frame element divided into sub-elements.
@@ -187,6 +191,10 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 			}
 		}
 		s.build(el, start, end, arm)
+		if f, ok := m.foundations[k]; ok {
+			s.ground, s.hasGround = f, true
+			s.groundK = s.foundationStiffness(f)
+		}
 		b.subs = append(b.subs, s)
 		start = end
 	}
@@ -426,10 +434,20 @@ func (s *subElement) recover(el *element, u []float64) {
 	for i := range end {
 		end[i] = -s.f[i]
 		for j := range local {
-			end[i] += s.k[i][j] * local[j]
+			end[i] += (s.k[i][j] + s.groundK[i][j]) * local[j]
 		}
 	}
-	load := func(c int) poly { return poly{s.q0[c], (s.q1[c] - s.q0[c]) / s.L} }
+	var ground [3]poly
+	if s.hasGround {
+		ground = s.groundLoad(local)
+	}
+	load := func(c int) poly {
+		q := poly{s.q0[c], (s.q1[c] - s.q0[c]) / s.L}
+		if c < 3 && ground[c] != nil {
+			q = q.add(ground[c])
+		}
+		return q
+	}
 	b := &barFields{}
 	n := load(0).integral(end[0]).scale(-1)
 	vy := load(1).integral(end[1])

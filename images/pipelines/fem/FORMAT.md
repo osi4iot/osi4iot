@@ -61,7 +61,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `sections` | `{name: Section}` | element-dependent | §4.3. |
 | `properties` | `[{elements, elemType?, material, section?, orientation?, offset?, divisions?}]` | yes | Assigns element type, material, section, (`FRAME3D`, `SHELL3D`) orientation and (frames) rigid offset (§4.6) and internal divisions (§4.1) to elements. Later entries override earlier ones; an element left without a material is an error. When there is a single material (and a single section), `properties` may be omitted. |
 | `sets` | `{name: NodeSelector}` | no | Named node selections (§3). The generators fill them. |
-| `supports`, `loads`, `masses`, `initial` | arrays | no | §5. |
+| `supports`, `springs`, `loads`, `masses`, `initial` | arrays | no | §5. |
 | `functions` | `{name: TimeFunction}` | no | Time functions for transient analyses (§6.6). |
 | `analysis` | object | no (`static`) | §6. |
 | `output` | object | no | What the result keeps (§7.6). |
@@ -242,6 +242,23 @@ A DOF the element does not have (`rz` on a truss) is an error, except in `fixed`
 "voltages": [{ "nodes": 0, "V": 0 }]
 ```
 
+### 5.1b Elastic supports (`springs`)
+
+```json
+"springs": [
+  { "nodes": "base", "k": {"uy": 2e7, "rz": 5e6} },
+  { "elements": "foundation", "k": {"uy": 5e7} },
+  { "elements": "slab", "k": {"uz": 2e7} }
+]
+```
+
+Structural problems only. Each entry has either `nodes` or `elements`, and `k`, the stiffness of each DOF (not negative; at least one).
+
+- **`nodes`: springs.** `k` in N/m (`ux`, `uy`, `uz`) and N·m/rad (`rx`, `ry`, `rz`), in global axes, on DOFs the node has. A node may also be in `supports`: a fixed DOF does not need its spring.
+- **`elements`: a foundation (Winkler ground)**, only on frames and shells and only on the displacements `ux`, `uy`, `uz`: a force against the displacement, proportional to it, all along the element. On frames `k` is per unit length (N/m²), with the consistent matrix of the frame's shapes; the internal forces include it, and a frame on a foundation is divided into at least 8 sub-elements, and enough that each is a small part of the wave of its bending (2λL, λ = (k/4EI)^¼; at most 200). On shells `k` is per unit area (N/m³), a third of each element's area to each corner. `axes`: `global` (default) or `local` (frames: x along the bar; shells: z normal to the element).
+
+They are part of the stiffness, so they act in every structural analysis (static, modal, harmonic, transient). Their force on the structure is in the reactions (§7.2). A structure held only by springs is valid when they hold every motion (a beam on the ground also needs something along its axis: a spring `ux`, a foundation `ux` or a support).
+
 In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
 
 ### 5.2 Structural loads
@@ -355,7 +372,7 @@ A static analysis of such a structure is still an error naming the free motions.
 | γ ≥ 1/2 and 2β ≥ γ | unconditionally stable, any `dt` | accepted |
 | γ ≥ 1/2 and 2β < γ | conditionally stable: `dt` ≤ 1 / (ω_max·√(γ/2 − β)) | error if `dt` exceeds it, giving the limit |
 
-  ω_max is that of the system integrated: the largest retained mode in `modal`, the whole mesh in `direct`, where the largest element eigenvalue is used as a safe upper bound. γ > 1/2 adds numerical damping and lowers the order to 1 (warning). Stability is not accuracy: the result warns when `dt` is larger than T/10 for the highest mode that matters (the last retained one, or the highest frequency of the loads), and, for `table` functions, when it is larger than their spacing. Duhamel's recurrence has no stability limit and is exact for loads linear within each step.
+  ω_max is that of the system integrated: the largest retained mode in `modal`, the whole mesh in `direct`, where the largest element eigenvalue is used as a safe upper bound (the springs, which have no mass, shared among the elements that have their DOFs). γ > 1/2 adds numerical damping and lowers the order to 1 (warning). Stability is not accuracy: the result warns when `dt` is larger than T/10 for the highest mode that matters (the last retained one, or the highest frequency of the loads), and, for `table` functions, when it is larger than their spacing. Duhamel's recurrence has no stability limit and is exact for loads linear within each step.
 - Loads and supports with `function` vary in time; those without are constant from t = 0.
 - `initial`: `[{"nodes": sel, "u": {"uy": 0.01}, "v": {"uy": 0}}]`. Without it the structure starts at rest, undeformed (not from the static solution of the constant loads; `"initial": "static"` asks for that).
 - **Base excitation (`base`)**: uniform support motion. Solves M·ü + C·u̇ + K·u = −M·ι·a_g(t), with u relative to the base and ι the influence vector of `direction`. The result gives relative displacements and velocities, and absolute accelerations on request (`output.absoluteAcceleration`). It may be combined with loads.
@@ -422,6 +439,7 @@ The result is an object; arrays indexed by node or element use the model's indic
 | `nodes.ux`, `uy`, `uz`, `rx`, `ry`, `rz` | `[n]` | structural (those of the element) |
 | `nodes.T`, `nodes.V` | `[n]` | thermal, electrical |
 | `reactions.fx`, … `mz` / `reactions.Q` / `reactions.I` | `{node: value}` | only at constrained nodes |
+| `springReactions.fx`, … `mz` | `{node: value}` | structural: the force of the springs of the nodes on the structure, −k·u, at the DOFs that are not fixed |
 | `elements.N` | `[e][stations]` | bars, trusses, frames: axial force |
 | `elements.Vy`, `Vz`, `T`, `My`, `Mz` | `[e][stations]` | frames: shear, torsion, bending (local axes) |
 | `elements.ux`, `uy`, `uz`, `rx` | `[e][stations]` | frames: displacements along the bar in local axes (deflection curve) |
@@ -481,13 +499,13 @@ The full field of every step does not fit in the result of a long run, so transi
 
 What an LLM receives first; the tools of the agent return only this unless the full arrays are asked:
 
-- static: maximum absolute value of each DOF field with its node, maximum of each internal force and stress with its element, sum of reactions and of applied loads per direction (equilibrium check);
+- static: maximum absolute value of each DOF field with its node, maximum of each internal force and stress with its element, sum of reactions and of applied loads per direction (equilibrium check); the reactions include the springs and foundations, and `springs` gives their part;
 - modal: table of modes (f, T, effective mass ratios) and cumulative effective mass;
 - harmonic: peaks of each FRF (frequency, amplitude);
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.
 
-And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `pointLoads`, the concentrated loads (`at`, `on` a node or a bar, `load`); `lineLoads`, the stretches of bars with distributed loads (`[[from], [to]]`; those that follow one another in a line are one); `usualMaterials`, the materials given by their name, with the values used; `betweenSupports`, the bars joined only to fixed nodes, which also give a warning), to compare it with what was asked for.
+And, in all of them, `structure`: what was analysed (`elements`, how many of each type; `size` along each axis; `bars`, in groups `{count, along, length}`; `supportedNodes`; `supports`, how each supported node is held (`at`, `kind`: `fixed`, `pinned` or `partial` with the DOFs `fixed`, and `moved` when a DOF is held to a value other than 0; at most 20, `otherSupports` counts the rest); `loadedBars`, those with distributed or point loads, with their `height`; `loadedNodes`; `pointLoads`, the concentrated loads (`at`, `on` a node or a bar, `load`); `lineLoads`, the stretches of bars with distributed loads (`[[from], [to]]`; those that follow one another in a line are one); `usualMaterials`, the materials given by their name, with the values used; `betweenSupports`, the bars joined only to fixed nodes, which also give a warning; `springNodes` and `foundationElements`, the elastic supports), to compare it with what was asked for.
 
 ## 8. Errors and limits
 
