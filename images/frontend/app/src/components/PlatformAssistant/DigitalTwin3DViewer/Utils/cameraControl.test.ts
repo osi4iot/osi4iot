@@ -10,6 +10,7 @@ import {
     targetAlongView,
     viewPose,
 } from "./cameraControl";
+import { homeView, viewDirection } from "./cameraControl";
 
 describe("camera commands", () => {
     it("keep only the valid fields", () => {
@@ -92,5 +93,18 @@ describe("camera views", () => {
         const position = new THREE.Vector3(0, 0, 10);
         const q = new THREE.Quaternion(); // looks along -Z
         expect(targetAlongView(position, q, new THREE.Vector3(2, 0, 0)).toArray()).toEqual([0, 0, 0]);
+    });
+});
+
+describe("the first view of a model", () => {
+    it("sees a flat model from the front (or the side), and the others from the corner", () => {
+        // a beam of 10 m (its section of 0.3 × 0.5 m), a 2D wall in the vertical plane, a 3D frame, a horizontal plate
+        expect(homeView({ width: 10, height: 0.5, deep: 0.3 })).toBe("front");
+        expect(homeView({ width: 4, height: 3, deep: 0 })).toBe("front");
+        expect(homeView({ width: 0.2, height: 3, deep: 5 })).toBe("right");
+        expect(homeView({ width: 6, height: 3, deep: 5 })).toBe("reset");
+        expect(homeView({ width: 1, height: 0.01, deep: 1 })).toBe("reset");
+        expect(homeView({ width: 0, height: 0, deep: 0 })).toBe("reset");
+        expect(viewDirection("front").toArray()).toEqual([0, 0, 1]);
     });
 });

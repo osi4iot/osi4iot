@@ -501,7 +501,7 @@ The full field of every step does not fit in the result of a long run, so transi
 
 What an LLM receives first; the tools of the agent return only this unless the full arrays are asked:
 
-- static: maximum absolute value of each DOF field with its node, maximum of each internal force and stress with its element, sum of reactions and of applied loads per direction (equilibrium check); the reactions include the springs and foundations, and `springs` gives their part;
+- static: `max`, the largest absolute value of each field (with its sign) and where; `range`, the lowest (`min`) and the highest (`max`) of each, with their sign and where (`node`, or `element` and `x` along it). The displacements are taken at the nodes and along the frames (at their stations, in the global axes, as the viewer draws them), the internal forces at their extremes in each bar; sum of reactions and of applied loads per direction (equilibrium check); the reactions include the springs and foundations, and `springs` gives their part;
 - modal: table of modes (f, T, effective mass ratios) and cumulative effective mass;
 - harmonic: peaks of each FRF (frequency, amplitude);
 - transient: envelopes with their times;

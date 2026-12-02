@@ -268,6 +268,31 @@ func TestContinuousBeam(t *testing.T) {
 		}
 	}
 	near(t, "moment over the support", peak, 3*P*L/16, 1e-6)
+	// the summary has the lowest and the highest moment with their sign: under the loads 5PL/32, over the support
+	// −3PL/16 (with the sign of the axis that bends)
+	moment := r.Summary.Range["My"]
+	if math.Abs(moment.Max.Value)+math.Abs(moment.Min.Value) < 1 {
+		moment = r.Summary.Range["Mz"]
+	}
+	lo, hi := math.Min(math.Abs(moment.Min.Value), math.Abs(moment.Max.Value)), math.Max(math.Abs(moment.Min.Value), math.Abs(moment.Max.Value))
+	if moment.Min.Value*moment.Max.Value >= 0 {
+		t.Errorf("the moments have both signs: %+v", moment)
+	}
+	near(t, "moment under a load", lo, 5*P*L/32, 1e-6)
+	near(t, "moment over the support", hi, 3*P*L/16, 1e-6)
+	// the deflection is largest between two nodes (0.447 L from the end, as a propped cantilever): PL³/(48√5 EI)
+	deflection := r.Summary.Range["uz"].Min
+	nodal := 0.0
+	for _, v := range r.Nodes["uz"] {
+		nodal = math.Min(nodal, v)
+	}
+	if deflection.Element == nil || deflection.Value >= nodal {
+		t.Errorf("the deflection between nodes is not in the summary: %+v, nodes %g", deflection, nodal)
+	}
+	near(t, "largest deflection", -deflection.Value, P*L*L*L/(48*math.Sqrt(5)*2e11*4e-5), 1e-2) // Iz: the bending of this bar
+	if r.Summary.Max["uz"].Value != deflection.Value {
+		t.Errorf("max %+v, range %+v", r.Summary.Max["uz"], deflection)
+	}
 
 	// the middle support fixes uy, which nothing pushes: it is a beam of 10 m, and it is told
 	_, r = solved(t, beam(`["uy"]`))

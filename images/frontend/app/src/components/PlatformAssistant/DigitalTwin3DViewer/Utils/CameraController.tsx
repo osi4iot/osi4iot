@@ -7,6 +7,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import {
     CameraCommand,
+    type NamedView,
     orthoZoomForPerspectiveDistance,
     perspectiveDistanceForOrthoZoom,
     smoothing,
@@ -18,6 +19,8 @@ import {
 export interface SceneBounds {
     center: THREE.Vector3;
     radius: number;
+    // the view "reset" goes to: that of the first framing (homeView)
+    home?: NamedView;
 }
 
 export interface FollowStatus {
@@ -244,7 +247,8 @@ export const CameraController: FC<CameraControllerProps> = ({
             if (!bounds || bounds.radius <= 0) return;
             const ctrl = controls();
             const currentDir = camera.position.clone().sub(ctrl?.target ?? bounds.center);
-            const pose = viewPose(command.view, bounds.center, bounds.radius, command.fov ?? fov, sizeRef.current, currentDir);
+            const view = command.view === "reset" && bounds.home ? bounds.home : command.view;
+            const pose = viewPose(view, bounds.center, bounds.radius, command.fov ?? fov, sizeRef.current, currentDir);
             const ortho = (camera as THREE.OrthographicCamera).isOrthographicCamera;
             // the orthographic camera stays far (it does not change the size): only its zoom frames the model
             const position = ortho

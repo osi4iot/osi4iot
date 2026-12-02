@@ -87,6 +87,23 @@ const VIEW_DIRECTIONS: Record<Exclude<NamedView, "fit">, { dir: Vec3; up: Vec3 }
     reset: { dir: [1, 1, 2.5], up: [0, 1, 0] },
 };
 
+// A model at most this thick, as a fraction of its largest size, is flat (a 2D model, a plane frame or beam)
+const FLAT = 0.1;
+
+// The view a model is first seen from (and "reset"): from the front a model flat in the plane of the screen (the
+// 2D models of pipelines fem are drawn in its vertical plane xz: glTF z is their thickness), from the side one flat
+// across it, and from the corner the others (also a horizontal plate, better seen in perspective)
+export const homeView = (size: { width: number; height: number; deep: number }): "front" | "right" | "reset" => {
+    const largest = Math.max(size.width, size.height, size.deep);
+    if (!(largest > 0)) return "reset";
+    if (size.deep <= FLAT * largest) return "front";
+    if (size.width <= FLAT * largest) return "right";
+    return "reset";
+};
+
+// the direction from the model's centre to the camera of a named view
+export const viewDirection = (view: Exclude<NamedView, "fit">): THREE.Vector3 => new THREE.Vector3(...VIEW_DIRECTIONS[view].dir).normalize();
+
 // Distance at which a perspective camera sees a sphere of radius r whole, with some margin
 export const fitDistance = (radius: number, fovDeg: number, aspect: number) => {
     const vHalf = (fovDeg * Math.PI) / 360;

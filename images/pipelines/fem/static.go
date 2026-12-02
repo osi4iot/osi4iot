@@ -516,9 +516,18 @@ type Peak struct {
 	X       *float64 `json:"x,omitempty"`
 }
 
+// Range is the lowest and the highest value of a field, with their sign.
+type Range struct {
+	Min Peak `json:"min"`
+	Max Peak `json:"max"`
+}
+
 // Summary is the short result, for an LLM.
 type Summary struct {
-	Max       map[string]Peak    `json:"max,omitempty"`
+	// the largest value of each field in magnitude (with its sign)
+	Max map[string]Peak `json:"max,omitempty"`
+	// the lowest and the highest of each field: "the largest positive moment" is range.Mz.max
+	Range     map[string]Range   `json:"range,omitempty"`
 	Applied   map[string]float64 `json:"applied,omitempty"`
 	Reactions map[string]float64 `json:"reactions,omitempty"`
 	// of the springs and foundations, already in reactions
@@ -541,7 +550,7 @@ func (s *system) result() *Result {
 			r.DOFs++
 		}
 	}
-	r.Summary = &Summary{Max: map[string]Peak{}, Applied: map[string]float64{}, Reactions: map[string]float64{}}
+	r.Summary = &Summary{Max: map[string]Peak{}, Range: map[string]Range{}, Applied: map[string]float64{}, Reactions: map[string]float64{}}
 	s.nodalResults(r)
 	s.lineResults(r)
 	s.solidResults(r)
@@ -550,10 +559,25 @@ func (s *system) result() *Result {
 }
 
 func (r *Result) peak(name string, v float64, p Peak) {
+	p.Value = v
 	if old, ok := r.Summary.Max[name]; !ok || math.Abs(v) > math.Abs(old.Value) {
-		p.Value = v
 		r.Summary.Max[name] = p
 	}
+	if r.Summary.Range == nil {
+		return
+	}
+	got, ok := r.Summary.Range[name]
+	if !ok {
+		r.Summary.Range[name] = Range{Min: p, Max: p}
+		return
+	}
+	if v < got.Min.Value {
+		got.Min = p
+	}
+	if v > got.Max.Value {
+		got.Max = p
+	}
+	r.Summary.Range[name] = got
 }
 
 func (s *system) nodalResults(r *Result) {
@@ -857,6 +881,32 @@ func (s *system) frameResults(r *Result, out *ElementResults, k int, list func(*
 		}
 	}
 	out.Extremes[k] = ext
+	s.barDisplacementPeaks(r, out, k)
+}
+
+// barDisplacementPeaks adds to the peaks of the nodal displacements those along the bar, at its stations (what
+// the viewer draws): between two nodes a beam can move more than at them. In the global axes, as at the nodes.
+func (s *system) barDisplacementPeaks(r *Result, out *ElementResults, k int) {
+	el := s.m.elems[k]
+	if el.bar == nil || k >= len(out.X) || out.X[k] == nil {
+		return
+	}
+	at := func(list [][]float64, i int) float64 {
+		if k < len(list) && i < len(list[k]) {
+			return list[k][i]
+		}
+		return 0
+	}
+	for i, x := range out.X[k] {
+		g := el.bar.toGlobal(vec3{at(out.Ux, i), at(out.Uy, i), at(out.Uz, i)})
+		for d, name := range dofNames[:3] {
+			if _, nodal := r.Nodes[name]; !nodal {
+				continue
+			}
+			elem, xi := k, x
+			r.peak(name, g[d], Peak{Element: &elem, X: &xi})
+		}
+	}
 }
 
 var stressNames = []string{"sxx", "syy", "sxy", "szz", "vonMises", "exx", "eyy", "gxy"}

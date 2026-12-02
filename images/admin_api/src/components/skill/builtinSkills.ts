@@ -791,7 +791,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.11"
+version: "1.12"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -876,6 +876,13 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
    draw what helps with fem_solver__chart. Give the results with their units
    and say that they are linear elastic. Safety factors and codes are the
    user's decision: do not certify a structure.
+6. Values: take them from summary, never from a formula. summary.range has,
+   for each field, its lowest (min) and highest (max) value with their sign
+   and where (node, or element and x along it): "the largest positive
+   moment" is range.Mz.max, "the lowest" range.Mz.min. summary.max is the
+   largest in magnitude. The displacements are along the bars too, as the
+   viewer draws them. The moments of a 3D beam may be My or Mz: the one that
+   is not zero (the viewer's Bending_Moment_Y or Bending_Moment_Z).
 
 ## The model
 

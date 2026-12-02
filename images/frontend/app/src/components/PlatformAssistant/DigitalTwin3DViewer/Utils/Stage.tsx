@@ -4,6 +4,7 @@ import { useThree, useFrame, ThreeElements } from "@react-three/fiber";
 import { useHelper, ContactShadows } from "@react-three/drei";
 import { SceneEffects, SceneEnvironment } from "./SceneLighting";
 import type { CameraView } from "../../../../state/viewerMemoryStore";
+import { homeView, type NamedView, viewDirection } from "./cameraControl";
 
 
 const dirX = new THREE.Vector3(1, 0, 0);
@@ -48,7 +49,7 @@ type Props = ThreeElements["group"] & {
     // the camera the user left (viewer memory): used the first time instead of framing the model
     initialView?: CameraView;
     // the model's centre and bounding radius, each time they are measured (camera views)
-    onBounds?: (center: THREE.Vector3, radius: number) => void;
+    onBounds?: (center: THREE.Vector3, radius: number, home?: NamedView) => void;
 };
 
 export function Stage({
@@ -91,7 +92,7 @@ export function Stage({
         (state) => state.controls
     ) as unknown as ControlsProto | null;
     const childrenGroup = React.useRef<THREE.Group>(null!);
-    const [{ radius, width, height, minY }, set] = useState({
+    const [{ radius, width, height, deep, minY }, set] = useState({
         radius: 0,
         width: 0,
         height: 0,
@@ -145,7 +146,7 @@ export function Stage({
         box3.getBoundingSphere(sphere);
         set({ radius: sphere.radius, width, height, deep, minY: box3.min.y });
         setSceneCenter(sphere.center);
-        onBounds?.(sphere.center.clone(), sphere.radius);
+        onBounds?.(sphere.center.clone(), sphere.radius, homeView({ width, height, deep }));
         // the zoom frames the model only with the orthographic camera (with the perspective one, the zoom
         // would narrow the field of view): the camera controller frames the perspective camera
         if (!(camera as THREE.OrthographicCamera).isOrthographicCamera) return;
@@ -212,11 +213,10 @@ export function Stage({
             return;
         }
         if (saved && positionedRef.current) return; // the model is the same: keep the user's camera
-        camera.position.set(
-            sceneCenter.x + radius * 1.0,
-            sceneCenter.y + radius * 1.0,
-            sceneCenter.z + radius * 2.5
-        );
+        // from the corner, or from the front a flat model (homeView), at the same distance
+        const home = homeView({ width, height, deep });
+        camera.position.copy(sceneCenter).addScaledVector(viewDirection(home), radius * Math.hypot(1, 1, 2.5));
+        camera.up.set(0, 1, 0);
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
             camera.near = 0.1;
             camera.far = Math.max(5000, radius * 4);
@@ -232,7 +232,7 @@ export function Stage({
         camera.updateProjectionMatrix();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [defaultControls, radius, height, width]);
+    }, [defaultControls, radius, height, width, deep]);
 
     return (
         <group {...props}>

@@ -12,7 +12,7 @@ import { StringCodec } from "../../../../tools/natsCodec";
 // Types and constants
 import { IPipelineEdge, IPipelineNode, Viewer3DProps, ViewerOptions } from "../Types/types";
 import { LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
-import { sendCameraCommand } from "../Utils/cameraControl";
+import { type NamedView, sendCameraCommand } from "../Utils/cameraControl";
 
 // Components
 import { Stage } from "../Utils/Stage";
@@ -545,8 +545,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [opts, setOpts] = useViewerOptions([], memory.opts as ViewerOptions | undefined, savedTwinLighting);
     // the camera driven from outside (pipeline poses, AI agent, view buttons): Utils/CameraController
     const sceneBoundsRef = useRef<SceneBounds | null>(null);
-    const handleSceneBounds = useCallback((center: THREE.Vector3, radius: number) => {
-        sceneBoundsRef.current = { center, radius };
+    const handleSceneBounds = useCallback((center: THREE.Vector3, radius: number, home?: NamedView) => {
+        sceneBoundsRef.current = { center, radius, home };
     }, []);
     const [followStatus, setFollowStatus] = useState<FollowStatus>({ active: false, released: false });
     const [followReleased, setFollowReleased] = useState(false);
