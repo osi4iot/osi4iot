@@ -734,3 +734,50 @@ func TestFemShowArguments(t *testing.T) {
 		}
 	}
 }
+
+// The model the viewer shows (sent with the prompt) is solved with model_id "shown", and it is not put in the
+// viewer again, nor its variants.
+func TestFemToolShownModel(t *testing.T) {
+	f, _, call := femTest(t)
+	user := "ana"
+	f.user = func() string { return user }
+	shown := 0
+	f.show = func(context.Context, map[string]any) (string, error) {
+		shown++
+		return `{"ok":true}`, nil
+	}
+	if _, err := call("solve", map[string]any{"model_id": "shown"}); err == nil || !strings.Contains(err.Error(), "fem_results") {
+		t.Fatal("without a model in the viewer:", err)
+	}
+	var model map[string]any
+	if err := json.Unmarshal([]byte(femFrameModel), &model); err != nil {
+		t.Fatal(err)
+	}
+	f.setShown(user, model)
+	if !strings.Contains(f.context(user), `model_id \"shown\"`) && !strings.Contains(f.context(user), `model_id "shown"`) {
+		t.Errorf("the agent is not told: %q", f.context(user))
+	}
+	r, err := call("solve", map[string]any{"model_id": "shown"})
+	if err != nil || r["summary"] == nil || r["viewer"] != nil {
+		t.Fatal(r, err)
+	}
+	// a variant: solved, and not shown either
+	r2, err := call("solve", map[string]any{"model_id": "shown", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 30e9}}}})
+	if err != nil || r2["viewer"] != nil || shown != 0 {
+		t.Fatal(r2, err, shown)
+	}
+	// the variant of the variant either (model_id "last")
+	if _, err := call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 20e9}}}}); err != nil || shown != 0 {
+		t.Fatal(err, shown)
+	}
+	// another user does not see it; a prompt without a model forgets it
+	user = "luis"
+	if _, err := call("solve", map[string]any{"model_id": "shown"}); err == nil {
+		t.Error("another user solved the model of ana's viewer")
+	}
+	user = "ana"
+	f.setShown(user, nil)
+	if _, err := call("solve", map[string]any{"model_id": "shown"}); err == nil {
+		t.Error("the model was not forgotten")
+	}
+}

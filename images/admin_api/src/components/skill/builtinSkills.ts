@@ -276,14 +276,19 @@ empty label arrays.
 const FEM_RESULTS_ANALYSIS_SKILL_MD = `---
 name: fem-results-analysis
 description: "Analyse the digital twin's finite element (FEM) results: maximum, minimum or critical values, values at a node or element, and checks against an allowable value."
-version: "1.3"
+version: "1.4"
 tags: [fem, simulation]
 requires_mcp: [fem_results, calculate_expression1]
 ---
 
 # FEM results analysis
 
-Use the fem_results__* tools, always in this order:
+When the context says the 3D viewer shows a model of fem_solver, answer about
+it with fem_solver__solve and model_id "shown" (the fem-modelling skill), not
+with these tools: fem_results reads the model saved last, which may not be the
+one on the screen.
+
+Otherwise use the fem_results__* tools, always in this order:
 
 1. Call fem_results__results-list first. Use the result names exactly as
    it returns them; never guess a name.
@@ -303,8 +308,6 @@ Use the fem_results__* tools, always in this order:
      largest" bending moment, force or stress is the largest in
      magnitude: critical-value with that one result, or the larger of
      |max| and |min|, with its sign.
-   - A model you solved yourself in this conversation (fem_solver__solve):
-     its maxima are in what solve returned (model_id "last"), not here.
    - Worst case over several results: critical-value (it adds the
      absolute values of the results in result_names).
    - A given location: nodal-value (node_id) or elem-value (element_id).
@@ -788,7 +791,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.10"
+version: "1.11"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -797,9 +800,11 @@ requires_mcp: [fem_solver]
 
 fem_solver__solve takes a model as JSON and fem_solver__chart draws it. For
 results that were already computed for the digital twin, use fem_results.
-For a model you solved in this conversation (also the one you showed in a
-slide), take its values from solve: call it again with model_id "last" and
-the nodes or elements wanted; do not use fem_results for it.
+For the model the user sees in the 3D viewer (the context says when there is
+one), call solve with model_id "shown": it is exactly what is on the screen,
+also when a simulator changed it and it was not saved. With changes it gives a
+variant ("and with twice the load?"), which is not shown. For a model you
+solved in this conversation, model_id "last". Do not use fem_results for them.
 
 ## How to work
 

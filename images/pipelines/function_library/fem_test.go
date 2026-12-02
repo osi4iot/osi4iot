@@ -10,6 +10,7 @@ import (
 	"github.com/dop251/goja"
 
 	"pipelines/common"
+	"pipelines/fem"
 )
 
 type femNode struct {
@@ -246,5 +247,23 @@ func TestFemSopyAndThermal(t *testing.T) {
 	}
 	if got[3] != "ProblemType" || got[4] != "FemError" || math.Abs(toF(got[5])-2*30e-4) > 1e-9 || toF(got[6]) != 50 {
 		t.Errorf("got %v", got)
+	}
+}
+
+// The files and the live updates of the viewer carry their model: the viewer sends it to the AI agent.
+func TestFemViewerCarriesTheModel(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(femCantilever + `
+	const same = (m) => !!m && m.problem === "structural" && m.materials.m.E === 1000 && m.loads[0].fy === -10 && m.nodes.length === model.nodes.length;
+	[same(fem.ToViewer(model).results.metadata.model), same(fem.ViewerUpdate(model).model)];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Export().([]any); got[0] != true || got[1] != true {
+		t.Errorf("got %v", got)
+	}
+	// not a model larger than fem.MaxShownModelBytes
+	if fem.ShownModel(map[string]any{"x": strings.Repeat("x", fem.MaxShownModelBytes)}) != nil {
+		t.Error("a large model goes with the viewer's files")
 	}
 }

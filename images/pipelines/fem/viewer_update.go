@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 )
@@ -22,6 +23,8 @@ type ViewerUpdate struct {
 	ModeScales        []float64          `json:"modeScales"`
 	Coefs             []float64          `json:"coefs"`
 	Meshes            []ViewerUpdateMesh `json:"meshes"`
+	// the model (ShownModel)
+	Model json.RawMessage `json:"model,omitempty"`
 }
 
 type ViewerUpdateMesh struct {

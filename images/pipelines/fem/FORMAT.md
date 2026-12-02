@@ -659,6 +659,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 - It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
 - At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
 - Format: `{version: 1, fields, deformationFields, modeScales, coefs, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets, scale, fixed}}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
+- **The model goes with it.** `ToViewer` writes the model in `results.metadata.model`, and `ViewerUpdate` in `model` (when the message still fits; at most 200 kB of JSON). The viewer sends the model it draws with each question to the AI agent, which solves it again with `fem_solver__solve` and `model_id: "shown"`: it answers about what is on the screen, also when it was not saved.
 
 **Saving in a slide.** `fem.SaveToSlide(export, {slide: "slide-1"})` replaces the 3D model and the FEM results of a slide of the node's own digital twin with what `fem.ToViewer` returned. In a canvas the slide is `"<slide>:<frame>"`.
 

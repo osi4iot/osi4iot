@@ -27,7 +27,7 @@ export interface FemMeshResult {
 }
 
 export interface FemResultData {
-    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[] };
+    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; model?: unknown };
     meshResults: FemMeshResult[];
 }
 

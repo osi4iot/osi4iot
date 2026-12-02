@@ -58,6 +58,8 @@ type femTools struct {
 	models map[string]femKept
 	order  []string
 	last   map[string]string // the last model solved of each user
+	// the model of the 3D viewer of each user, sent with the prompt (fem.ShownModel): model_id "shown"
+	shown map[string]map[string]any
 }
 
 // femKept is a model of a user: nobody else can use it.
@@ -65,9 +67,14 @@ type femKept struct {
 	user  string
 	model map[string]any
 	about string
+	// it is (or comes from) the model the viewer shows: it is not put in the viewer again
+	shown bool
 }
 
-const femLast = "last" // as model_id: the last model solved
+const (
+	femLast  = "last"  // as model_id: the last model solved
+	femShown = "shown" // as model_id: the model the user's 3D viewer shows
+)
 
 func (f *femTools) currentUser() string {
 	if f.user == nil {
@@ -77,7 +84,7 @@ func (f *femTools) currentUser() string {
 }
 
 func newFemTools(draw func(common.XYChart) (string, error)) *femTools {
-	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}}
+	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}, shown: map[string]map[string]any{}}
 }
 
 func (f *femTools) tools() []interfaces.Tool {
@@ -86,7 +93,7 @@ func (f *femTools) tools() []interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
-	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, or \"last\" for the last model solved, also in an earlier question."}
+	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, \"last\" (the last solved, also before) or \"shown\" (the one in the 3D viewer)."}
 	return []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
@@ -101,7 +108,7 @@ func (f *femTools) tools() []interfaces.Tool {
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane problems, heat conduction; " +
 			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
 			"For the format of the models, load the skill fem-modelling first. Errors name the wrong field. " +
-			"Use consistent units (SI). For results of the digital twin use fem_results."},
+			"Use consistent units (SI). For other results of the digital twin use fem_results."},
 		&femTool{name: "chart", run: f.chart, params: map[string]interfaces.ParameterSpec{
 			"model_id": {Type: "string", Description: "The model_id that fem_solver__solve returned, or \"last\".", Required: true},
 			"kind": {Type: "string", Required: true, Enum: []interface{}{"deformed", "mode", "diagram", "history", "frequency_response"},
@@ -272,6 +279,22 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		}
 		v, raw = nil, nil
 	}
+	fromShown := false
+	if id == femShown && raw == nil {
+		shown := f.shownOf(f.currentUser())
+		if shown == nil {
+			return nil, "", errors.New(`the 3D viewer does not show a model of fem_solver now: for its results use fem_results`)
+		}
+		raw, id, fromShown = shown, "", true
+		if changes != nil {
+			patch, ok := changes.(map[string]any)
+			if !ok {
+				return nil, "", errors.New("changes must be a JSON object")
+			}
+			raw, _ = mergePatch(raw, patch).(map[string]any)
+			changes = nil
+		}
+	}
 	if id == femLast && raw == nil {
 		f.mu.Lock()
 		id = f.last[f.currentUser()]
@@ -291,6 +314,7 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		return nil, "", errors.New("changes goes with model_id")
 	}
 	if raw == nil {
+		fromShown = f.isShown(id)
 		if raw = f.modelOf(id); raw == nil {
 			return nil, "", fmt.Errorf("there is no model %q any more: send the whole model", id)
 		}
@@ -308,14 +332,46 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		return nil, "", err
 	}
 	if id == "" {
-		if id, err = f.keep(raw); err != nil {
+		if id, err = f.keep(raw, fromShown); err != nil {
 			return nil, "", err
 		}
 	}
 	return m, id, nil
 }
 
-func (f *femTools) keep(model map[string]any) (string, error) {
+// setShown keeps the model a user's viewer shows, sent with the prompt; nil: it shows none of fem_solver.
+func (f *femTools) setShown(user string, v any) {
+	if f == nil || user == anonymousChatUser {
+		return
+	}
+	model, _ := v.(map[string]any)
+	if model != nil {
+		if b, err := json.Marshal(model); err != nil || len(b) > femMaxModelBytes {
+			model = nil
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if model == nil {
+		delete(f.shown, user)
+	} else {
+		f.shown[user] = model
+	}
+}
+
+func (f *femTools) shownOf(user string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.shown[user]
+}
+
+func (f *femTools) isShown(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.models[id].shown
+}
+
+func (f *femTools) keep(model map[string]any, shown bool) (string, error) {
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -324,7 +380,7 @@ func (f *femTools) keep(model map[string]any) (string, error) {
 	user := f.currentUser()
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.models[id] = femKept{user: user, model: model}
+	f.models[id] = femKept{user: user, model: model, shown: shown}
 	f.order = append(f.order, id)
 	own := 0
 	for _, x := range f.order {
@@ -389,10 +445,14 @@ func (f *femTools) context(user string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id := f.last[user]
-	if id == "" {
-		return ""
+	shown := ""
+	if f.shown[user] != nil {
+		shown = "[Finite elements: the 3D viewer shows a model of fem_solver: to answer about it (maxima, reactions, values at nodes or elements, what changes if a load changes) call fem_solver__solve with model_id \"shown\" (and changes for a variant, which is not shown); use its results, not fem_results.]\n\n"
 	}
-	return fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To change something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
+	if id == "" {
+		return shown
+	}
+	return shown + fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To change something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
 		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.]\n\n", id, f.models[id].about)
 }
 
@@ -698,7 +758,8 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if s := m.Structure(); len(s.UsualMaterials) > 0 {
 		out["materials"] = "Tell the user which material was taken for each name, its E and its E_range if it has one (summary.structure.usualMaterials), and that they can give other values."
 	}
-	if f.show != nil {
+	// the model of the viewer (or a variant of it) is not put in the viewer: it would take the place of the slide's
+	if f.show != nil && !f.isShown(id) {
 		f.showModel(ctx, id, out)
 	}
 	return rounded(out)

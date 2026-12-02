@@ -818,6 +818,9 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					// the FEM results the agent reads: those of the slide the
 					// prompt comes from (sent before reloadIfToolsChanged looks)
 					n.setFemSlide(promptSlide(msg.GetFieldFromPayload, viewer))
+					// the model of fem_solver that the viewer shows, if it is one (model_id "shown"); none: forgotten
+					femModel, _ := msg.GetFieldFromPayload("femModel")
+					n.femTools.setShown(userName, femModel)
 					// the prompt ends when the user stops it
 					promptCtx, done := n.stops.begin(n.Ctx, sender)
 					// files attached to the question: read once here, by the image model (aiAgentAttachments.go)

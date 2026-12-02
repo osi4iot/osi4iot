@@ -30,7 +30,7 @@ import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, listedResults, resolveShown } from "../Objects/femDisplay";
-import { applyFemModelUpdate, fitsModel, sameMeshes } from "../Objects/femUpdate";
+import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
@@ -1092,6 +1092,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         state.activeViewer,
     ]);
 
+    // the FEM model drawn (pipelines fem.ShownModel, of the file or of the last live update): it goes with each
+    // question, and the AI agent solves it again to answer about what the user sees (model_id "shown")
+    const femModelShownRef = useRef<unknown>(null);
     // Lo que contiene el visor, para el AI Agent (en una ref: si cambia no se reenvía la última pregunta)
     const viewerContentsRef = useRef(viewerContents({}));
     viewerContentsRef.current = viewerContents({
@@ -1138,6 +1141,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         message: chatMessages[chatMessages.length - 1].message,
                         timeZone: userTimeZone,
                         viewer: viewerContentsRef.current,
+                        ...(femModelShownRef.current ? { femModel: femModelShownRef.current } : {}),
                         ...(lastMessage.attachments?.length ? { attachments: lastMessage.attachments } : {}),
                     });
                     const h = headers();
@@ -2511,6 +2515,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femResultsOfObjects.current = { model: femObjectsModel, data: state.femResultData };
     }
     const femResultDrawn = femResultsOfObjects.current.model === femObjectsModel ? femResultsOfObjects.current.data : null;
+    femModelShownRef.current = shownFemModel(femResultDrawn);
     // a new scene for each model (the model of another slide, or a new upload): its objects are read again. The
     // canvas stays: a new one would be a new WebGL context, and the Viewer would blink
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;

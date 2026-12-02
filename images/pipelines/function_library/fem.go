@@ -29,6 +29,8 @@ type Fem struct {
 const (
 	femTimeout     = 10 * time.Second
 	femMaxMemoryMB = 512
+	// a live update with its model (ViewerUpdate) at most
+	femUpdateWithModelBytes = 850_000
 )
 
 // femBudget is shared by all the nodes and agents of this replica.
@@ -139,7 +141,8 @@ func (f *Fem) Check(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
-	m, err := fem.Parse(argument(call, vm, 0))
+	raw := argument(call, vm, 0)
+	m, err := fem.Parse(raw)
 	if err != nil {
 		throwFem(vm, err)
 	}
@@ -147,6 +150,8 @@ func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	if err != nil {
 		throwFem(vm, err)
 	}
+	// the AI agent answers about the model the viewer shows (nodes/aiAgentFem.go, model_id "shown")
+	x.Results.Metadata.Model = fem.ShownModel(raw)
 	return plainValue(vm, x)
 }
 
@@ -156,13 +161,20 @@ func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 func (f *Fem) ViewerUpdate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
-	m, err := fem.Parse(argument(call, vm, 0))
+	raw := argument(call, vm, 0)
+	m, err := fem.Parse(raw)
 	if err != nil {
 		throwFem(vm, err)
 	}
 	u, err := fem.UpdateViewer(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 1))
 	if err != nil {
 		throwFem(vm, err)
+	}
+	// with its model, if the message still fits in NATS (1 MB, with the rest of the script's message)
+	if model := fem.ShownModel(raw); model != nil {
+		if whole, err := json.Marshal(u); err == nil && len(whole)+len(model) <= femUpdateWithModelBytes {
+			u.Model = model
+		}
 	}
 	return plainValue(vm, u)
 }

@@ -45,6 +45,22 @@ type ViewerMetadata struct {
 	DeformationFields []string      `json:"deformationFields"`
 	Normalization     string        `json:"normalization"`
 	ModeScales        []float64     `json:"modeScales"`
+	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
+	// solves it again to answer about what the user sees
+	Model json.RawMessage `json:"model,omitempty"`
+}
+
+// MaxShownModelBytes is the largest model that goes with the files and the messages of the viewer.
+const MaxShownModelBytes = 200_000
+
+// ShownModel is a model (as the script gave it) to go with what the viewer shows; nil when it is larger than
+// MaxShownModelBytes.
+func ShownModel(raw any) json.RawMessage {
+	b, err := json.Marshal(raw)
+	if err != nil || len(b) > MaxShownModelBytes {
+		return nil
+	}
+	return b
 }
 
 type ViewerField struct {

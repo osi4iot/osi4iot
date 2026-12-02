@@ -49,6 +49,12 @@ export const fitsModel = (base: FemResultData | null | undefined, update: any): 
     });
 };
 
+// The model of fem_solver that some results are of (pipelines fem.ShownModel): an object, or null
+export const shownFemModel = (data: any): Record<string, unknown> | null => {
+    const model = data?.metadata?.model;
+    return model && typeof model === "object" && !Array.isArray(model) ? model : null;
+};
+
 // Whether an update is of the model shown (its meshes, by name), without reading its values
 export const sameMeshes = (base: FemResultData | null | undefined, update: any): boolean =>
     !!base?.meshResults &&
@@ -99,7 +105,8 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             }
             return out;
         });
-        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields }, meshResults };
+        // (its model, if it brought one: not that of the file, which is not the one shown any more)
+        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, model: update.model }, meshResults };
     } catch {
         return null;
     }

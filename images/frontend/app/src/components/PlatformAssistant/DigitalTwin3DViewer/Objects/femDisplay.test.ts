@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
-import { applyFemModelUpdate, fitsModel, femModelUpdateOf } from "./femUpdate";
+import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 
 const field = (name: string, list: number[], location = "OnNodes") => ({
@@ -177,6 +177,18 @@ const update = (): any => {
 };
 
 describe("a FEM model in a message", () => {
+    it("brings its model, which takes the place of that of the file (the AI agent solves the one shown)", () => {
+        const base = data();
+        base.metadata.model = { problem: "structural", loads: [] };
+        expect(shownFemModel(base)).toEqual({ problem: "structural", loads: [] });
+        const live = applyFemModelUpdate(base, { ...update(), model: { problem: "structural", loads: [{ nodes: 1, fy: -5 }] } })!;
+        expect(shownFemModel(live)).toEqual({ problem: "structural", loads: [{ nodes: 1, fy: -5 }] });
+        // an update without its model (too large for the message): no model, not that of the file
+        expect(shownFemModel(applyFemModelUpdate(base, update()))).toBeNull();
+        expect(shownFemModel(null)).toBeNull();
+        expect(shownFemModel({ metadata: { model: [1] } })).toBeNull();
+    });
+
     it("changes the geometry, the values, the diagrams and the ranges", () => {
         const d = applyFemModelUpdate(data(), update())!;
         expect(d.metadata.resultFields[3].maxValue).toBe(2);
