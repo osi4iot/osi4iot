@@ -145,8 +145,13 @@ func (f *fakeViewer) check(t *testing.T) {
 			t.Errorf("%s: range %g to %g", fd.ResultName, fd.MinValue, fd.MaxValue)
 		}
 	}
-	if len(r.Metadata.DeformationFields) != 3 {
-		t.Error("deformationFields")
+	// a thermal or electric problem has no displacements, nor fields that move the mesh
+	moves := false
+	for _, fd := range r.Metadata.ResultFields {
+		moves = moves || fd.ResultName == "Disp_X"
+	}
+	if moves != (len(r.Metadata.DeformationFields) == 3) || !moves && len(r.Metadata.DeformationFields) != 0 {
+		t.Errorf("deformationFields %v", r.Metadata.DeformationFields)
 	}
 }
 
@@ -180,6 +185,9 @@ func (f *fakeViewer) field(mesh, vertex int, name string, coefs []float64) float
 func (f *fakeViewer) deformed(mesh, vertex int, coefs []float64) (was, is vec3) {
 	p := f.pos[mesh][vertex]
 	d := f.Results.Metadata.DeformationFields
+	if len(d) == 0 {
+		return vec3{p[0], -p[2], p[1]}, vec3{p[0], -p[2], p[1]}
+	}
 	q := [3]float64{p[0] + f.field(mesh, vertex, d[0], coefs), p[1] + f.field(mesh, vertex, d[2], coefs), p[2] + f.field(mesh, vertex, d[1], coefs)}
 	return vec3{p[0], -p[2], p[1]}, vec3{q[0], -q[2], q[1]}
 }
@@ -502,6 +510,11 @@ func TestViewerMixedAndThermal(t *testing.T) {
 	f = view(t, `{"problem":"thermal","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[0,1,0]],"elements":[[0,1,2]],"materials":{"m":{"k":5}},
 	"sections":{"s":{"t":0.1}},"temperatures":[{"nodes":0,"T":10},{"nodes":1,"T":30}]}`, `{}`)
 	near(t, "shell T", f.field(0, 1, "Temperature", nil), 30, 1e-9)
+	for _, fd := range f.Results.Metadata.ResultFields {
+		if isDisplacement(fd.ResultName) {
+			t.Errorf("a thermal problem has %s", fd.ResultName)
+		}
+	}
 	f = view(t, `{"problem":"electrical","elemType":"BAR02","nodes":[[0,0],[1,0]],"elements":[[0,1]],"materials":{"m":{"sigma":1}},"sections":{"s":{"A":1}},
 	"voltages":[{"nodes":0,"V":2},{"nodes":1,"V":7}]}`, `{}`)
 	near(t, "V", f.field(0, 0, "Voltage", nil), 2, 1e-9)

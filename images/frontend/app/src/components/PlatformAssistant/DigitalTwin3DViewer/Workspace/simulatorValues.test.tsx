@@ -18,7 +18,7 @@ let setValue: (change: SimulatorValues) => void;
 let setInitial: (values: SimulatorValues, of: SimulatorFormat) => void;
 let current: SimulatorValues;
 
-const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat }: any) => {
+const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat, stop }: any) => {
     const [values, setValues] = useState<SimulatorValues>({});
     const [initial, setInitialState] = useState<SimulatorValues>({});
     const initialFormatKey = useRef<string | null>(null);
@@ -41,6 +41,7 @@ const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat }: any) => {
         send: on ? (message) => sent.push(JSON.parse(message)) : null,
         lastSent,
         setLastSent,
+        stop,
     });
     useEffect(() => onFormat(slideFormat), [onFormat, slideFormat]);
     return null;
@@ -49,6 +50,13 @@ const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat }: any) => {
 const Viewer = ({ scope, on = true }: { scope: string; on?: boolean }) => {
     const [format, setFormat] = useState<SimulatorFormat | null>(null);
     return <Scene scope={scope} slideFormat={SLIDES[scope]} sceneFormat={format ?? twin} on={on} onFormat={setFormat} />;
+};
+
+// as DigitalTwin3DViewer: another scope stops the simulation (the Stop button)
+const Stopping = ({ scope }: { scope: string }) => {
+    const [format, setFormat] = useState<SimulatorFormat | null>(null);
+    const [on, setOn] = useState(true);
+    return <Scene scope={scope} slideFormat={SLIDES[scope]} sceneFormat={format ?? twin} on={on} onFormat={setFormat} stop={() => setOn(false)} />;
 };
 
 afterEach(() => {
@@ -62,6 +70,15 @@ const expectOwnFields = () => {
 };
 
 describe("the simulator of each slide", () => {
+    it("stops when another slide or frame is shown, and sends nothing for it", () => {
+        const { rerender } = render(<Stopping scope="beam" />);
+        expect(sent).toEqual([{ L: 4, F: 10, $slide: "beam" }]);
+        rerender(<Stopping scope="frame" />);
+        rerender(<Stopping scope="canvas:a" />);
+        act(() => setValue({ L: 7 }));
+        expect(sent).toHaveLength(1);
+    });
+
     it("sends only its own values when the slide is shown for the first time", () => {
         const { rerender } = render(<Viewer scope="beam" />);
         expect(sent).toEqual([{ L: 4, F: 10, $slide: "beam" }]);

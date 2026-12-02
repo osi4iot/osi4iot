@@ -56,7 +56,8 @@ const femResultCalcWorkersManager = (
         resultType = 1;
         if (showFemSimulationDeformation) resultType = 3;
     } else {
-        if (showFemSimulationDeformation) resultType = 2;
+        // (the deformation needs the results of this mesh)
+        if (showFemSimulationDeformation && meshResult) resultType = 2;
     }
 
     if (resultType === 1 || resultType === 3) {

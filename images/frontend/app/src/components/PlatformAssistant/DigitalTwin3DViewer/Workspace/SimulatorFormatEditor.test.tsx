@@ -24,6 +24,18 @@ describe("simulator format: rules", () => {
         expect(formatProblems(twice).rows[999]).toMatch(/already/);
     });
 
+    it("a list keeps its options and its default, which must be one of them", () => {
+        const list = { edges: { type: "list" as const, label: "Edges", units: "", options: ["simply supported", "clamped"], defaultValue: "clamped" } };
+        const rows = rowsOf(list);
+        expect(rows[0].options).toBe("simply supported\nclamped");
+        expect(formatOf(rows)).toEqual(list);
+        const bad = (patch: object) => Object.values(formatProblems([{ ...rows[0], ...patch }]).rows)[0];
+        expect(bad({})).toBeUndefined();
+        expect(bad({ options: "  \n " })).toMatch(/from 1 to/);
+        expect(bad({ options: "a\na" })).toMatch(/different/);
+        expect(bad({ defaultValue: "fixed" })).toMatch(/one of the options/);
+    });
+
     it("a new parameter takes a name not used yet and is valid", () => {
         const rows = [{ ...newRow([]), name: "param_1" }];
         const next = newRow(rows);

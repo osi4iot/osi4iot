@@ -5,8 +5,9 @@
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { SLIDE_FIELD } from "./liveValues";
 
-export type SimulatorFormat = Record<string, { defaultValue: number }>;
-export type SimulatorValues = Record<string, number>;
+// (a parameter of a list has texts: its options, and its value is one of them)
+export type SimulatorFormat = Record<string, { defaultValue: number | string; type?: string; options?: string[] }>;
+export type SimulatorValues = Record<string, number | string>;
 
 export const formatKey = (format: SimulatorFormat | null | undefined): string => JSON.stringify(format ?? {});
 
@@ -21,7 +22,11 @@ export interface InitialValues {
 export const firstValues = (format: SimulatorFormat, kept: SimulatorValues | undefined, initial: InitialValues): SimulatorValues => {
     const own = initial.formatKey === formatKey(format) ? initial.values : {};
     const out: SimulatorValues = {};
-    for (const [name, parameter] of Object.entries(format)) out[name] = kept?.[name] ?? own[name] ?? parameter.defaultValue;
+    for (const [name, parameter] of Object.entries(format)) {
+        const value = kept?.[name] ?? own[name] ?? parameter.defaultValue;
+        // a list keeps only one of its texts (another format with the same name could have left a number)
+        out[name] = parameter.type === "list" && parameter.options && !parameter.options.includes(String(value)) ? parameter.defaultValue : value;
+    }
     return out;
 };
 
@@ -48,6 +53,8 @@ interface SimulatorValuesParams {
     send: ((message: string) => void) | null;
     lastSent: string;
     setLastSent: (message: string) => void;
+    // stops the simulation: another scope is shown while it runs (its simulator is another one; it is started again)
+    stop?: () => void;
 }
 
 export const useSimulatorValues = (params: SimulatorValuesParams) => {
@@ -77,6 +84,7 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
         if (left && values) memory.current.set(left, { values, sent: lastSent });
         scopeRef.current = scope;
         if (!left) return;
+        if (params.send) params.stop?.();
         const kept = memory.current.get(scope);
         if (kept) setLastSent(kept.sent);
         setValues(firstValues(format, kept?.values, initialOf()));

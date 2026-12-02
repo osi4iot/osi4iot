@@ -472,8 +472,9 @@ export const withSimulatorPanel = (layout: WorkspaceLayout, hasSimulator: boolea
 
 const isFraction = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 
-// A parameter of a simulator's format (the slider of the Simulator panel)
-export interface SimulatorParameter {
+// A parameter of a simulator's format: a number (a slider of the Simulator panel), or a list of texts (a drop-down)
+export interface SimulatorNumberParameter {
+    type?: "number";
     label: string;
     units: string;
     minValue: number;
@@ -481,6 +482,27 @@ export interface SimulatorParameter {
     defaultValue: number;
     step: number;
 }
+export interface SimulatorListParameter {
+    type: "list";
+    label: string;
+    units: string;
+    options: string[];
+    defaultValue: string;
+}
+export type SimulatorParameter = SimulatorNumberParameter | SimulatorListParameter;
+const MAX_LIST_OPTIONS = 50;
+
+// a list parameter as admin_api checks it; undefined: not valid
+const sanitizeListParameter = (v: Record<string, unknown>): SimulatorListParameter | undefined => {
+    const units = v.units === undefined ? "" : v.units;
+    const options = v.options;
+    if (typeof v.label !== "string" || typeof units !== "string" || !Array.isArray(options)) return undefined;
+    if (options.length === 0 || options.length > MAX_LIST_OPTIONS || new Set(options).size !== options.length) return undefined;
+    if (options.some((o) => typeof o !== "string" || o.trim() === "" || o.length > 80)) return undefined;
+    const defaultValue = v.defaultValue === undefined ? options[0] : v.defaultValue;
+    if (typeof defaultValue !== "string" || !options.includes(defaultValue)) return undefined;
+    return { type: "list", label: v.label, units, options: [...(options as string[])], defaultValue };
+};
 
 // the format of a slide's simulator, as admin_api checks it (validateSimulatorFormat); undefined: not a format
 export const sanitizeSimulatorFormat = (raw: unknown): Record<string, SimulatorParameter> | undefined => {
@@ -491,6 +513,13 @@ export const sanitizeSimulatorFormat = (raw: unknown): Record<string, SimulatorP
     for (const [name, value] of entries) {
         if (!/^[A-Za-z0-9_.-]{1,80}$/.test(name) || !value || typeof value !== "object") return undefined;
         const v = value as Record<string, unknown>;
+        if (v.type === "list") {
+            const list = sanitizeListParameter(v);
+            if (!list) return undefined;
+            format[name] = list;
+            continue;
+        }
+        if (v.type !== undefined && v.type !== "number") return undefined;
         const n = (k: string) => (typeof v[k] === "number" && Number.isFinite(v[k]) ? (v[k] as number) : NaN);
         const [minValue, maxValue, defaultValue, step] = [n("minValue"), n("maxValue"), n("defaultValue"), n("step")];
         if (typeof v.label !== "string" || typeof v.units !== "string") return undefined;

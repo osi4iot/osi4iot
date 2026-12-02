@@ -1010,6 +1010,10 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
 }
 
+func isDisplacement(field string) bool {
+	return field == "Deform_Y" || field == dispFields[0] || field == dispFields[1] || field == dispFields[2]
+}
+
 // drawn tells whether a field is written: the internal forces only with a strip.
 func (x *viewerExporter) drawn(field string) bool {
 	for force, name := range forceFields {
@@ -1028,7 +1032,16 @@ func (x *viewerExporter) drawn(field string) bool {
 
 func (x *viewerExporter) write() (*ViewerResults, error) {
 	var used []ViewerField
+	// a thermal or electric problem does not move the mesh: it has no displacements
+	moves := x.s.per != 1
+	deformation := []string{}
+	if moves {
+		deformation = []string{"Disp_X", "Deform_Y", "Disp_Z"}
+	}
 	for _, f := range fieldOrder {
+		if !moves && isDisplacement(f.ResultName) {
+			continue
+		}
 		found := f.ResultName == "Deform_Y"
 		for _, v := range x.meshes {
 			found = found || v.onPoints[f.ResultName] != nil || v.onVertex[f.ResultName] != nil
@@ -1047,7 +1060,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 	}
 	modes := len(x.states)
-	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: []string{"Disp_X", "Deform_Y", "Disp_Z"},
+	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation,
 		Normalization: x.p.normalize, ModeScales: x.scales}}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))

@@ -279,14 +279,23 @@ class Lut {
         var contextTitle = canvasTitle.getContext('2d');
 
         if (contextTitle) {
-            contextTitle.font = 'Normal ' + this.legend.labels.fontsize * 1.2 + 'px ' + this.legend.labels.fontface;
+            // a long title (Bending_Moment_Z [ N·m ]) is written smaller, so that it fits in the canvas
+            const titleText = this.legend.labels.title.toString() + this.legend.labels.um.toString();
+            let titleSize = this.legend.labels.fontsize * 1.2;
+            contextTitle.font = 'Normal ' + titleSize + 'px ' + this.legend.labels.fontface;
+            const room = canvasTitle.width - 2 * borderThickness;
+            const wide = contextTitle.measureText(titleText).width;
+            if (wide > room) {
+                titleSize = Math.floor((titleSize * room) / wide);
+                contextTitle.font = 'Normal ' + titleSize + 'px ' + this.legend.labels.fontface;
+            }
 
             contextTitle.fillStyle = 'rgba(' + backgroundColor.r + ',' + backgroundColor.g + ',' + backgroundColor.b + ',' + backgroundColor.a + ')';
 
             contextTitle.strokeStyle = 'rgba(' + borderColor.r + ',' + borderColor.g + ',' + borderColor.b + ',' + borderColor.a + ')';
             contextTitle.lineWidth = borderThickness;
             contextTitle.fillStyle = 'rgba( 255, 255, 255, 1.0 )';
-            contextTitle.fillText(this.legend.labels.title.toString() + this.legend.labels.um.toString(), borderThickness, this.legend.labels.fontsize + borderThickness);
+            contextTitle.fillText(titleText, borderThickness, this.legend.labels.fontsize + borderThickness);
         }
 
         var txtTitle = new THREE.CanvasTexture(canvasTitle);

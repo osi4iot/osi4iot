@@ -89,6 +89,35 @@ describe("what is drawn of a FEM model", () => {
         expect(list(whole.values!)).toEqual([1, 2, 3]);
     });
 
+    it("a bar cut before a joint reaches its node as a line, and not a joint farther along its axis", () => {
+        // a bar along x, cut at 4.5 before the block of the joint at 5 (half size 0.5), with three points per section
+        const joint = (at: number) => {
+            const points = [
+                [0, -0.5, -0.5], [0, 0.5, -0.5], [0, 0, 0.5],
+                [4.5, -0.5, -0.5], [4.5, 0.5, -0.5], [4.5, 0, 0.5],
+                ...[0, 1, 2, 3, 4, 5, 6, 7].map((c) => [at + (c & 1 ? 0.5 : -0.5), c & 2 ? 0.5 : -0.5, c & 4 ? 0.5 : -0.5]),
+            ];
+            const index = [1, 2, 5, 1, 5, 4, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 7];
+            const d: FemResultData = {
+                metadata: { resultFields: [{ resultName: "Shell_Mx", units: "", minValue: 0, maxValue: 1 }] },
+                meshResults: [
+                    {
+                        name: "m",
+                        elemConnectivities: { array: index },
+                        rings: [0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2],
+                        resultFields: { Shell_Mx: field("Shell_Mx", zeros(14)) },
+                    },
+                ],
+            };
+            const original = new Float32Array(index.flatMap((n) => points[n - 1]));
+            const { positions } = drawFemMesh(d, 0, original, undefined, "Shell_Mx", 0);
+            // the x of the vertices of the end of the bar
+            return index.flatMap((n, i) => (n >= 4 && n <= 6 ? [positions[3 * i]] : []));
+        };
+        joint(5).forEach((x) => expect(x).toBeCloseTo(5, 5));
+        joint(20).forEach((x) => expect(x).toBeCloseTo(4.5, 5));
+    });
+
     it("the size of the bar is that of its model, and never more than its section", () => {
         const width = (size: number) => {
             const { positions } = drawFemMesh(data(), 0, barPositions, undefined, "M", 0, size);

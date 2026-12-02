@@ -70,7 +70,7 @@ export interface ViewerState {
     initialAssetsState: Record<string, AssetState> | null;
     initialGenericObjectsState: Record<string, GenericObjectState> | null;
     initialFemSimObjectsState: FemSimulationObjectState[];
-    initialDigitalTwinSimulatorState: Record<string, number>;
+    initialDigitalTwinSimulatorState: Record<string, number | string>;
 
     // Visibility states
     initialGenericObjectsVisibilityState: Record<string, ObjectVisibilityState> | null;
@@ -180,7 +180,7 @@ export interface ViewerOptions {
     femElemLabels: number[];
     femNodeLabels: number[];
     legendToShow: string;
-    digitalTwinSimulatorState: Record<string, number>;
+    digitalTwinSimulatorState: Record<string, number | string>;
     numWebWorkers: number;
     enableWebWorkes: boolean;
     logElapsedTime: boolean;

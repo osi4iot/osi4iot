@@ -8,16 +8,33 @@ import { FC } from "react";
 import styled, { keyframes } from "styled-components";
 import { Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
-import { SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
+import { SelectField, SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
 
+// A parameter of the simulator: a number (a slider), or a list of texts (a drop-down) whose value is one of them
 export interface SimulationParameter {
-    minValue: number;
-    maxValue: number;
-    defaultValue: number;
-    step: number;
+    type?: "number" | "list";
+    minValue?: number;
+    maxValue?: number;
+    defaultValue: number | string;
+    step?: number;
+    options?: string[];
     label?: string;
     units?: string;
 }
+export type SimulatorValue = number | string;
+
+export const isListParameter = (p: SimulationParameter | null | undefined): p is SimulationParameter & { options: string[] } =>
+    p?.type === "list" && Array.isArray(p.options) && p.options.length > 0;
+
+// The value of a parameter: one of the texts of a list (its default, else the first), or a number (its default)
+export const parameterValue = (p: SimulationParameter, raw: unknown): SimulatorValue => {
+    if (isListParameter(p)) {
+        if (typeof raw === "string" && p.options.includes(raw)) return raw;
+        return typeof p.defaultValue === "string" && p.options.includes(p.defaultValue) ? p.defaultValue : p.options[0];
+    }
+    const value = Number(raw);
+    return raw !== undefined && raw !== null && raw !== "" && Number.isFinite(value) ? value : Number(p.defaultValue);
+};
 
 // fills the panel's body (absolutely: the list of parameters scrolls, the buttons stay)
 const Wrap = styled.div`
@@ -128,10 +145,10 @@ const Spacer = styled.span`
 export interface SimulatorPanelProps {
     format: Record<string, SimulationParameter>;
     // the values being simulated (or the last measurements, while it does not simulate)
-    values?: Record<string, number>;
+    values?: Record<string, SimulatorValue>;
     // the simulation runs: the reading of the sensors is locked and the values are sent
     simulating: boolean;
-    onChange: (values: Record<string, number>) => void;
+    onChange: (values: Record<string, SimulatorValue>) => void;
     // start or stop the simulation (locks or unlocks the reading of the sensors)
     onToggleSimulation: () => void;
     onGetLastMeasurements: () => void;
@@ -140,8 +157,8 @@ export interface SimulatorPanelProps {
 }
 
 export const defaultSimulatorValues = (format: Record<string, SimulationParameter>) => {
-    const values: Record<string, number> = {};
-    for (const name of Object.keys(format ?? {})) values[name] = Number(format[name].defaultValue);
+    const values: Record<string, SimulatorValue> = {};
+    for (const name of Object.keys(format ?? {})) values[name] = parameterValue(format[name], format[name].defaultValue);
     return values;
 };
 
@@ -155,12 +172,7 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
     canEdit = false,
 }) => {
     const names = Object.keys(format ?? {});
-    const current = (name: string) => {
-        const value = Number(values?.[name]);
-        return values?.[name] !== undefined && values?.[name] !== null && Number.isFinite(value)
-            ? value
-            : Number(format[name].defaultValue);
-    };
+    const current = (name: string) => parameterValue(format[name], values?.[name]);
     const all = () => Object.fromEntries(names.map((name) => [name, current(name)]));
 
     return (
@@ -179,13 +191,26 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                 )}
                 {names.map((name) => {
                     const p = format[name];
+                    const id = `simulator-panel-${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+                    if (isListParameter(p)) {
+                        return (
+                            <SelectField
+                                key={name}
+                                id={id}
+                                label={p.units ? `${p.label ?? name} (${p.units})` : (p.label ?? name)}
+                                value={String(current(name))}
+                                options={p.options}
+                                onChange={(value) => onChange({ ...all(), [name]: value })}
+                            />
+                        );
+                    }
                     return (
                         <SliderField
                             key={name}
-                            id={`simulator-panel-${name.replace(/[^A-Za-z0-9_-]/g, "_")}`}
+                            id={id}
                             label={p.label ?? name}
                             unit={p.units}
-                            value={current(name)}
+                            value={Number(current(name))}
                             min={Number(p.minValue)}
                             max={Number(p.maxValue)}
                             step={Number(p.step)}

@@ -49,6 +49,14 @@ export const fitsModel = (base: FemResultData | null | undefined, update: any): 
     });
 };
 
+// Whether an update is of the model shown (its meshes, by name), without reading its values
+export const sameMeshes = (base: FemResultData | null | undefined, update: any): boolean =>
+    !!base?.meshResults &&
+    update?.version === 1 &&
+    Array.isArray(update.meshes) &&
+    update.meshes.length === base.meshResults.length &&
+    update.meshes.every((mesh: any, m: number) => mesh?.name === base.meshResults[m].name);
+
 // The results of the model with those of the update; null when it is of another model (other meshes) or is not valid
 export const applyFemModelUpdate = (base: FemResultData | null | undefined, update: any): FemResultData | null => {
     try {

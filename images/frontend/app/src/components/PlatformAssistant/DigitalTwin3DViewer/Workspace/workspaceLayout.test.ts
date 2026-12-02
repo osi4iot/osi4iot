@@ -484,6 +484,15 @@ describe("the simulator of a slide with its own format", () => {
         expect(sanitizeSimulatorFormat(format)).toEqual(format);
         expect(sanitizeSimulatorFormat({ load: { ...format.load, minValue: 20 } })).toBeUndefined();
         expect(sanitizeSimulatorFormat({ "a b": format.load })).toBeUndefined();
+        // a list: its texts, and the default one of them (the first when it is not given)
+        const edges = { type: "list", label: "Edges", units: "", options: ["simply supported", "clamped"], defaultValue: "clamped" };
+        expect(sanitizeSimulatorFormat({ edges })).toEqual({ edges });
+        expect(sanitizeSimulatorFormat({ edges: { type: "list", label: "Edges", options: ["a", "b"] } })).toEqual({
+            edges: { type: "list", label: "Edges", units: "", options: ["a", "b"], defaultValue: "a" },
+        });
+        expect(sanitizeSimulatorFormat({ edges: { ...edges, defaultValue: "x" } })).toBeUndefined();
+        expect(sanitizeSimulatorFormat({ edges: { ...edges, options: ["a", "a"] } })).toBeUndefined();
+        expect(sanitizeSimulatorFormat({ edges: { ...edges, options: [] } })).toBeUndefined();
         const slide: WorkspaceSlide = { id: "slide-1", title: "S", tag: "S", panels: [{ id: "sim", type: "simulator", x: 0, y: 0, w: 4, h: 6 }] };
         const withFormat = setSimulatorFormat(slide, format);
         expect(withFormat.panels[0].format).toEqual(format);

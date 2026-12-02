@@ -31,7 +31,7 @@ interface HandlersParams {
     genericObjects: any[];
     lockReadingButtomLabel: string;
     getLastMeasurementsButtomLabel: string;
-    initialDigitalTwinSimulatorState: Record<string, number>;
+    initialDigitalTwinSimulatorState: Record<string, number | string>;
     generalTransparencyIndex: number;
     isAssistantPanelOpen: boolean;
     // pestaña del chat seleccionada en el panel del asistente (el chat está a la vista si además el panel del asistente está abierto)
@@ -50,7 +50,7 @@ export const createHandlers = (
     setters: {
         setActiveViewer: (viewer: "3D" | "pipeline") => void;
         setGetLastMeasurementsButtomLabel: (label: string) => void;
-        setInitialDigitalTwinSimulatorState: (state: Record<string, number>) => void;
+        setInitialDigitalTwinSimulatorState: (state: Record<string, number | string>) => void;
         setLockReadingButtomLabel: (label: string) => void;
         setDigitalTwinSimulatorSendData: (send: boolean | ((prev: boolean) => boolean)) => void;
         setInitialSensorsState: (state: any) => void;
@@ -222,7 +222,7 @@ export const createHandlers = (
         }
     };
 
-    const updateDigitalTwinSimulatorState = (digitalTwinSimulatorState: Record<string, number>) => {
+    const updateDigitalTwinSimulatorState = (digitalTwinSimulatorState: Record<string, number | string>) => {
         setters.setOpts((prevOpts) => ({
             ...prevOpts,
             digitalTwinSimulatorState,

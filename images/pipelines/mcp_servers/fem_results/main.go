@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,7 +22,12 @@ import (
 type ResultField struct {
 	ResultName string `json:"resultName"`
 	Units      string `json:"units"`
+	// the coefficients of the modes (load cases) of the model as it was computed (pipelines utils/femResults.go)
+	DefaultModalValues []float64 `json:"defaultModalValues,omitempty"`
 }
+
+// the coefficients of each result when a tool is called without params: those of the model as it was computed
+var defaultCoefs = map[string][]float64{}
 
 type ResultsList struct {
 	onNodesResults []ResultField
@@ -145,6 +151,11 @@ func GetFemResultsInstance() *FemResults {
 			log.Fatal("Error fetching number of nodes:", err)
 		}
 
+		for _, f := range metadata.ResultFields {
+			if len(f.DefaultModalValues) > 0 {
+				defaultCoefs[f.ResultName] = f.DefaultModalValues
+			}
+		}
 		resultsList, err := getResultsList(db, femResOnGPPath, femResOnNodesPath, metadata.ResultFields)
 		if err != nil {
 			log.Fatal("Error fetching results list:", err)
@@ -215,6 +226,9 @@ func (f *FemResults) FormatValue(resultName string, value float64) (string, erro
 	return "", fmt.Errorf("result field not found")
 }
 
+const paramsDescription = "Optional: the factor of each load case (or mode), in order; the value is sum(factor_i * result_i). " +
+	"Leave it out for the results as the model was computed."
+
 func main() {
 	// Obtener la instancia única de los resultados FEM
 	femResultsSingleton := GetFemResultsInstance()
@@ -268,8 +282,7 @@ func main() {
 		mcp.WithArray(
 			"params",
 			mcp.WithNumberItems(),
-			mcp.Min(1),
-			mcp.Required(),
+			mcp.Description(paramsDescription),
 		),
 	)
 	mcpServer.AddTool(maxValueTool, handleMaxValue)
@@ -287,14 +300,12 @@ func main() {
 		mcp.WithArray(
 			"params",
 			mcp.WithNumberItems(),
-			mcp.Min(1),
-			mcp.Required(),
+			mcp.Description(paramsDescription),
 		),
 	)
 	mcpServer.AddTool(minValueTool, handleMinValue)
 
-
-		// Create and add the critical-value tool
+	// Create and add the critical-value tool
 	criticalValueTool := mcp.NewTool(
 		"critical-value",
 		mcp.WithDescription(
@@ -309,8 +320,7 @@ func main() {
 		mcp.WithArray(
 			"params",
 			mcp.WithNumberItems(),
-			mcp.Min(1),
-			mcp.Required(),
+			mcp.Description(paramsDescription),
 		),
 	)
 	mcpServer.AddTool(criticalValueTool, handleCriticalValue)
@@ -332,8 +342,7 @@ func main() {
 		mcp.WithArray(
 			"params",
 			mcp.WithNumberItems(),
-			mcp.Min(1),
-			mcp.Required(),
+			mcp.Description(paramsDescription),
 		),
 	)
 	mcpServer.AddTool(nodalValueTool, handleNodalValue)
@@ -355,8 +364,7 @@ func main() {
 		mcp.WithArray(
 			"params",
 			mcp.WithNumberItems(),
-			mcp.Min(1),
-			mcp.Required(),
+			mcp.Description(paramsDescription),
 		),
 	)
 	mcpServer.AddTool(elemValueTool, handleElemValue)
@@ -552,7 +560,6 @@ func handleMinValue(
 			ORDER BY %s ASC NULLS FIRST
 			LIMIT 1;
         `, expression, femResults.femResOnGPPath, expression)
-
 
 		err = db.QueryRow(query).Scan(&minValue, &minElem, &minGP)
 		if err != nil {
@@ -847,6 +854,7 @@ func getExpression(db *sql.DB, filePath string, params []float64, resultName str
 	if err != nil {
 		return "", fmt.Errorf("error fetching modal results: %v", err)
 	}
+	params = coefsOf(resultName, params, len(modalResults))
 	expression := ""
 	length := math.Min(float64(len(modalResults)), float64(len(params)))
 	for i := 0; i < int(length); i++ {
@@ -855,7 +863,31 @@ func getExpression(db *sql.DB, filePath string, params []float64, resultName str
 			expression += " + "
 		}
 	}
+	if expression == "" {
+		return "", fmt.Errorf("there are no values of '%s'", resultName)
+	}
 	return expression, nil
+}
+
+// coefsOf gives the factors of a result: those given, else those the model was computed with (one per mode)
+func coefsOf(resultName string, params []float64, modes int) []float64 {
+	if len(params) > 0 {
+		return params
+	}
+	if d := defaultCoefs[resultName]; len(d) > 0 {
+		return d
+	}
+	ones := make([]float64, modes)
+	for i := range ones {
+		ones[i] = 1
+	}
+	if modes > 1 {
+		// without the model's factors, the first load case
+		for i := 1; i < modes; i++ {
+			ones[i] = 0
+		}
+	}
+	return ones
 }
 
 func getCriticalValueExpression(db *sql.DB, filePath string, params []float64, resultNames []string) (string, error) {
@@ -869,15 +901,19 @@ func getCriticalValueExpression(db *sql.DB, filePath string, params []float64, r
 		if err != nil {
 			return "", fmt.Errorf("error fetching modal results: %v", err)
 		}
+		factors := coefsOf(resultName, params, len(modalResults))
 		resultNameExpression := ""
-		length := math.Min(float64(len(modalResults)), float64(len(params)))
+		length := math.Min(float64(len(modalResults)), float64(len(factors)))
 		for i := 0; i < int(length); i++ {
-			resultNameExpression += fmt.Sprintf("(%s * %f)", modalResults[i], params[i])
+			resultNameExpression += fmt.Sprintf("(%s * %f)", modalResults[i], factors[i])
 			if i < int(length)-1 {
 				resultNameExpression += " + "
 			}
 		}
 
+		if resultNameExpression == "" {
+			return "", fmt.Errorf("there are no values of '%s'", resultName)
+		}
 		expression += fmt.Sprintf("ABS(%s)", resultNameExpression)
 		if ires < len(resultNames)-1 {
 			expression += ", "
@@ -885,7 +921,6 @@ func getCriticalValueExpression(db *sql.DB, filePath string, params []float64, r
 	}
 	return expression, nil
 }
-
 
 func getColumnsInfo(db *sql.DB, filePath string) ([]string, error) {
 	query := fmt.Sprintf("DESCRIBE SELECT * FROM '%s'", filePath)
@@ -912,10 +947,25 @@ func getColumnsInfo(db *sql.DB, filePath string) ([]string, error) {
 
 func getModalResults(columns []string, resultName string) ([]string, error) {
 	var modalResults []string
+	// the columns of the modes of this result (not those of another that begins as it: Shell_Mx and Shell_Mxy), by mode
+	byMode := map[int]string{}
 	for _, col := range columns {
-		if strings.HasPrefix(col, resultName) {
-			modalResults = append(modalResults, col)
+		mode, ok := strings.CutPrefix(col, resultName+"__")
+		if !ok {
+			continue
 		}
+		k, err := strconv.Atoi(mode)
+		if err != nil || k < 1 {
+			continue
+		}
+		byMode[k] = col
+	}
+	for k := 1; k <= len(byMode); k++ {
+		col, ok := byMode[k]
+		if !ok {
+			return nil, fmt.Errorf("the result '%s' has no mode %d", resultName, k)
+		}
+		modalResults = append(modalResults, col)
 	}
 	return modalResults, nil
 }
@@ -1112,9 +1162,12 @@ func joinStrings(strs []string, sep string) string {
 }
 
 func getParams(arguments map[string]any) ([]float64, error) {
+	if arguments["params"] == nil {
+		return nil, nil // the model's own factors
+	}
 	rawParams, ok := arguments["params"].([]interface{})
 	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'params' argument")
+		return nil, fmt.Errorf("invalid 'params' argument: a list of numbers")
 	}
 	var params []float64
 	for _, param := range rawParams {

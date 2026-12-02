@@ -2,23 +2,29 @@
 // administrators): the parameters of the simulation, one by one, besides loading them all from a .json / .yaml.
 // Saved like a loaded file (digital_twin_simulator_format), with the same rules as admin_api: names of letters,
 // digits, "_", "." and "-" (up to 80), at most MAX_SIMULATOR_PARAMETERS, each with label, units, minValue,
-// maxValue, defaultValue and step (digitalTwinFormatValidation).
+// maxValue, defaultValue and step (digitalTwinFormatValidation); or, for a list, its options (texts) and the default
+// one of them.
 import { FC, useState } from "react";
 import styled from "styled-components";
 import { Plus, Save, Trash2, X } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
-import type { SimulationParameter } from "./SimulatorPanel";
+import { isListParameter, type SimulationParameter } from "./SimulatorPanel";
 
 export const MAX_SIMULATOR_PARAMETERS = 200;
+export const MAX_LIST_OPTIONS = 50;
+const MAX_OPTION_LENGTH = 80;
 const NAME_RE = /^[A-Za-z0-9_.-]{1,80}$/;
 
 // a parameter being edited: the numbers as typed (a field may be empty or "-" while it is written)
 export interface ParameterRow {
   key: number;
   name: string;
+  type: "number" | "list";
   label: string;
   units: string;
+  // a list: its options, one per line
+  options: string;
   minValue: string;
   maxValue: string;
   defaultValue: string;
@@ -34,13 +40,22 @@ export const rowsOf = (
   Object.entries(format ?? {}).map(([name, p]) => ({
     key: rowKey(),
     name,
+    type: isListParameter(p) ? "list" : "number",
     label: p.label ?? name,
     units: p.units ?? "",
-    minValue: String(p.minValue),
-    maxValue: String(p.maxValue),
+    options: isListParameter(p) ? p.options.join("\n") : "",
+    minValue: isListParameter(p) ? "0" : String(p.minValue),
+    maxValue: isListParameter(p) ? "1" : String(p.maxValue),
     defaultValue: String(p.defaultValue),
-    step: String(p.step),
+    step: isListParameter(p) ? "0.1" : String(p.step),
   }));
+
+// the options of a list as written: one per line, without the empty ones
+export const optionsOf = (text: string): string[] =>
+  text
+    .split("\n")
+    .map((o) => o.trim())
+    .filter((o) => o !== "");
 
 // a new parameter: a name not used yet, from 0 to 1 by 0.1
 export const newRow = (rows: ParameterRow[]): ParameterRow => {
@@ -50,8 +65,10 @@ export const newRow = (rows: ParameterRow[]): ParameterRow => {
   return {
     key: rowKey(),
     name: `param_${i}`,
+    type: "number",
     label: `Parameter ${i}`,
     units: "",
+    options: "",
     minValue: "0",
     maxValue: "1",
     defaultValue: "0",
@@ -82,7 +99,17 @@ export const formatProblems = (
     else if (seen.has(name))
       problem = `"${name}" is already the name of another parameter`;
     else if (r.label.trim() === "") problem = "The label is missing";
-    else if (![min, max, def, step].every(Number.isFinite))
+    else if (r.type === "list") {
+      const options = optionsOf(r.options);
+      if (options.length === 0 || options.length > MAX_LIST_OPTIONS)
+        problem = `A list has from 1 to ${MAX_LIST_OPTIONS} options, one per line`;
+      else if (options.some((o) => o.length > MAX_OPTION_LENGTH))
+        problem = `Each option has at most ${MAX_OPTION_LENGTH} characters`;
+      else if (new Set(options).size !== options.length)
+        problem = "The options must be different";
+      else if (!options.includes(r.defaultValue.trim()))
+        problem = "The default value must be one of the options";
+    } else if (![min, max, def, step].every(Number.isFinite))
       problem = "Minimum, maximum, default and step must be numbers";
     else if (min >= max) problem = "The minimum must be lower than the maximum";
     else if (def < min || def > max)
@@ -104,11 +131,17 @@ export const formatProblems = (
 // the format to save (only when formatProblems finds nothing)
 export const formatOf = (
   rows: ParameterRow[],
-): Record<string, Required<SimulationParameter>> =>
+): Record<string, SimulationParameter> =>
   Object.fromEntries(
     rows.map((r) => [
       r.name.trim(),
-      {
+      r.type === "list" ? {
+        type: "list",
+        label: r.label.trim(),
+        units: r.units.trim(),
+        options: optionsOf(r.options),
+        defaultValue: r.defaultValue.trim(),
+      } : {
         label: r.label.trim(),
         units: r.units.trim(),
         minValue: Number(r.minValue),
@@ -169,7 +202,13 @@ const Field = styled.label`
   font-size: 11px;
   color: ${c.textMuted};
 
-  input {
+  &.wide {
+    grid-column: span 2;
+  }
+
+  input,
+  select,
+  textarea {
     height: 28px;
     min-width: 0;
     padding: 0 8px;
@@ -183,6 +222,14 @@ const Field = styled.label`
       Arial,
       sans-serif;
     ${focusRing}
+  }
+  textarea {
+    height: auto;
+    padding: 5px 8px;
+    resize: vertical;
+  }
+  option {
+    background-color: #16191e;
   }
 `;
 
@@ -258,7 +305,7 @@ export interface SimulatorFormatEditorProps {
   format: Record<string, SimulationParameter>;
   // saves the format: true when it was saved (then the editor closes)
   onSave: (
-    format: Record<string, Required<SimulationParameter>>,
+    format: Record<string, SimulationParameter>,
   ) => Promise<boolean>;
   onCancel: () => void;
 }
@@ -338,10 +385,61 @@ const SimulatorFormatEditor: FC<SimulatorFormatEditorProps> = ({
             {field(r, "name", "Name")}
             {field(r, "label", "Label")}
             {field(r, "units", "Units")}
-            {field(r, "minValue", "Minimum", true)}
-            {field(r, "maxValue", "Maximum", true)}
-            {field(r, "defaultValue", "Default", true)}
-            {field(r, "step", "Step", true)}
+            <Field>
+              Type
+              <select
+                value={r.type}
+                aria-label={`Type of ${r.name || "the parameter"}`}
+                onChange={(e) => {
+                  const type = e.target.value as ParameterRow["type"];
+                  set(r.key, "type", type);
+                  // a list starts with its first option as default, a number with its minimum
+                  const first = optionsOf(r.options)[0] ?? "";
+                  set(r.key, "defaultValue", type === "list" ? first : r.minValue);
+                }}
+              >
+                <option value="number">Number</option>
+                <option value="list">List</option>
+              </select>
+            </Field>
+            {r.type === "list" ? (
+              <>
+                <Field className="wide">
+                  Options (one per line)
+                  <textarea
+                    rows={Math.min(6, Math.max(3, optionsOf(r.options).length + 1))}
+                    value={r.options}
+                    aria-label={`Options of ${r.name || "the parameter"}`}
+                    onChange={(e) => {
+                      set(r.key, "options", e.target.value);
+                      const options = optionsOf(e.target.value);
+                      if (!options.includes(r.defaultValue.trim())) set(r.key, "defaultValue", options[0] ?? "");
+                    }}
+                  />
+                </Field>
+                <Field>
+                  Default
+                  <select
+                    value={r.defaultValue}
+                    aria-label={`Default of ${r.name || "the parameter"}`}
+                    onChange={(e) => set(r.key, "defaultValue", e.target.value)}
+                  >
+                    {optionsOf(r.options).map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </>
+            ) : (
+              <>
+                {field(r, "minValue", "Minimum", true)}
+                {field(r, "maxValue", "Maximum", true)}
+                {field(r, "defaultValue", "Default", true)}
+                {field(r, "step", "Step", true)}
+              </>
+            )}
             {tried && problems.rows[r.key] && (
               <Problem role="alert">{problems.rows[r.key]}</Problem>
             )}

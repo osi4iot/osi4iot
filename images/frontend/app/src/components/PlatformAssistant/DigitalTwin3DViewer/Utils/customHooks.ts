@@ -297,7 +297,7 @@ export const useChatMessages = (
     setOpts: (updater: ViewerOptions | ((prevOpts: ViewerOptions) => ViewerOptions)) => void,
     // the inputs of the simulator (their names and ranges) and what to do when the agent changes them
     simulatorRef?: React.MutableRefObject<{
-        format?: Record<string, { label?: string; units?: string; minValue?: number; maxValue?: number }>;
+        format?: Record<string, { label?: string; units?: string; minValue?: number; maxValue?: number; type?: string; options?: string[] }>;
         onChange?: () => void;
     }>,
 ) => {

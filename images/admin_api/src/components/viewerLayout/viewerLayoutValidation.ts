@@ -640,8 +640,10 @@ export interface IViewerPanel {
 	h: number;
 }
 
-// A parameter of a simulator's format (the frontend's digitalTwinFormatValidation, and its editor)
-export interface ISimulatorParameter {
+// A parameter of a simulator's format (the frontend's digitalTwinFormatValidation, and its editor): a number
+// (a slider), or a list of texts (a drop-down), whose value is one of them
+export interface ISimulatorNumberParameter {
+	type?: "number";
 	label: string;
 	units: string;
 	minValue: number;
@@ -649,6 +651,16 @@ export interface ISimulatorParameter {
 	defaultValue: number;
 	step: number;
 }
+export interface ISimulatorListParameter {
+	type: "list";
+	label: string;
+	units: string;
+	options: string[];
+	defaultValue: string;
+}
+export type ISimulatorParameter = ISimulatorNumberParameter | ISimulatorListParameter;
+export const MAX_LIST_OPTIONS = 50;
+const MAX_OPTION_LENGTH = 80;
 export const MAX_SIMULATOR_PARAMETERS = 200;
 const SIMULATOR_PARAMETER_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
 
@@ -665,6 +677,25 @@ export const validateSimulatorFormat = (raw: unknown): Record<string, ISimulator
 		const num = (key: string) => (typeof v[key] === "number" && Number.isFinite(v[key]) ? Number(v[key]) : null);
 		const [minValue, maxValue, defaultValue, step] = [num("minValue"), num("maxValue"), num("defaultValue"), num("step")];
 		if (typeof v.label !== "string" || v.label.length > 120) return `the parameter ${name} needs a label (at most 120 characters)`;
+		if (v.type === "list") {
+			const units = v.units === undefined ? "" : v.units;
+			if (typeof units !== "string" || units.length > 40) return `the parameter ${name}: units have at most 40 characters`;
+			const options = v.options;
+			if (!Array.isArray(options) || options.length === 0 || options.length > MAX_LIST_OPTIONS) {
+				return `the parameter ${name} needs options: a list of 1 to ${MAX_LIST_OPTIONS} texts`;
+			}
+			if (options.some((o) => typeof o !== "string" || o.trim() === "" || o.length > MAX_OPTION_LENGTH)) {
+				return `the parameter ${name}: each option is a text of 1 to ${MAX_OPTION_LENGTH} characters`;
+			}
+			if (new Set(options).size !== options.length) return `the parameter ${name}: the options must be different`;
+			const chosen = v.defaultValue === undefined ? options[0] : v.defaultValue;
+			if (typeof chosen !== "string" || !options.includes(chosen)) {
+				return `the parameter ${name}: defaultValue must be one of its options`;
+			}
+			format[name] = { type: "list", label: v.label, units, options: [...(options as string[])], defaultValue: chosen };
+			continue;
+		}
+		if (v.type !== undefined && v.type !== "number") return `the parameter ${name}: type is "number" or "list"`;
 		if (typeof v.units !== "string" || v.units.length > 40) return `the parameter ${name} needs units (at most 40 characters)`;
 		if (minValue === null || maxValue === null || defaultValue === null || step === null) {
 			return `the parameter ${name} needs minValue, maxValue, defaultValue and step (numbers)`;

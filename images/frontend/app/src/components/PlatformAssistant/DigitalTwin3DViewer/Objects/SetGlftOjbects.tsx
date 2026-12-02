@@ -21,7 +21,7 @@ interface SetGltfObjectsProps {
     setInitialSensorsVisibilityState: (initialSensorsVisibilityState: Record<string, ObjectVisibilityState> | null) => void;
     setInitialAssetsVisibilityState: (initialAssetsVisibilityState: Record<string, ObjectVisibilityState> | null) => void;
     setInitialFemSimObjectsVisibilityState: (initialFemSimObjectsVisibilityState: Record<string, FemSimObjectVisibilityState> | null) => void;
-    setInitialDigitalTwinSimulatorState: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+    setInitialDigitalTwinSimulatorState: React.Dispatch<React.SetStateAction<Record<string, number | string>>>;
 }
 
 
@@ -84,7 +84,7 @@ const SetGltfObjects: FC<SetGltfObjectsProps> = ({
 
             const digitalTwinSimulationFormat = digitalTwinGltfData.digitalTwinSimulationFormat;
             if (Object.keys(digitalTwinSimulationFormat).length !== 0) {
-                const initialDigitalTwinSimulatorState: Record<string, number> = {};
+                const initialDigitalTwinSimulatorState: Record<string, number | string> = {};
                 Object.keys(digitalTwinSimulationFormat).forEach(fieldName => {
                     initialDigitalTwinSimulatorState[fieldName] = digitalTwinSimulationFormat[fieldName].defaultValue;
                 });

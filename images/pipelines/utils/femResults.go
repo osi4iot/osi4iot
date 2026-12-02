@@ -44,6 +44,9 @@ type MetadataResultField struct {
 	Description string `json:"description"`
 	ResultName  string `json:"resultName"`
 	Units       string `json:"units"`
+	// the coefficients of the modes (load cases) the model was computed with: the fem_results server uses them when
+	// it is asked without params
+	DefaultModalValues []float64 `json:"defaultModalValues,omitempty"`
 }
 
 type Metadata struct {
@@ -160,6 +163,9 @@ func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 
 		for fieldName, field := range mesh.ResultFields {
 			idx := fr.FindMetadataResultNameIndex(fieldName, data.Metadata.ResultFields)
+			if idx != -1 && data.Metadata.ResultFields[idx].DefaultModalValues == nil {
+				data.Metadata.ResultFields[idx].DefaultModalValues = field.DefaultModalValues
+			}
 			switch field.ResultLocation {
 			case "OnGaussPoints":
 				onGaussResults[fieldName] = field

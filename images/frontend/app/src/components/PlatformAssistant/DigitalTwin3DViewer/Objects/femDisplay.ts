@@ -34,6 +34,10 @@ export interface FemResultData {
 // whether some data are FEM results (not, e.g., the JSON of an error of the server)
 export const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
 
+// The results offered to the user: not those that only move the mesh (pipelines fem: Deform_Y = −Disp_Y, which the
+// Deformation switch already shows)
+export const listedResults = (names: string[]): string[] => names.filter((name) => !name.startsWith("Deform_"));
+
 // The result chosen, if the model shown has it: the choice outlives the model (another slide, another model)
 export const availableResult = (data: any, result: string | undefined): string =>
     result && isFemResultData(data) && data.metadata.resultFields.some((f) => f.resultName === result) ? result : NONE_RESULT;
@@ -73,21 +77,26 @@ export const ownerIndex = (data: any, meshIndex: number): number => {
 
 // The coefficients of the modes: those of the messages, if they are of this model (its number of modes)
 export const modalValuesOf = (state: { resultFieldModalValues?: Record<string, unknown> } | undefined, mesh: FemMeshResult, field: string): number[] => {
-    const values = mesh.resultFields[field];
+    const values = mesh?.resultFields?.[field];
+    // a field this mesh does not have (results of another model): nothing
+    if (!values) return [];
     const got = state?.resultFieldModalValues?.[field];
     return Array.isArray(got) && got.length === values.numberOfModes ? got : values.defaultModalValues;
 };
 
+const out0 = (n: number) => new Float32Array(n);
 // the value of a field at each vertex, with its modes combined
 const combined = (mesh: FemMeshResult, field: string, coefs: number[]): Float32Array => {
     const index = mesh.elemConnectivities.array;
     const values = mesh.resultFields[field];
+    if (!values) return out0(index.length);
     const onNodes = values.resultLocation === "OnNodes";
     const out = new Float32Array(index.length);
     for (let k = 0; k < values.numberOfModes; k++) {
         const c = coefs[k];
         if (!c) continue;
-        const list = values.modalValues[`${field}__${k + 1}`].array;
+        const list = values.modalValues[`${field}__${k + 1}`]?.array;
+        if (!list) continue;
         for (let i = 0; i < out.length; i++) out[i] += c * list[onNodes ? index[i] - 1 : i];
     }
     return out;
@@ -148,14 +157,73 @@ const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number)
     centres.forEach((c) => {
         for (let a = 0; a < 3; a++) c[a] /= c[3];
     });
-    const target = (size / 100) * Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]);
+    const diagonal = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]);
+    const target = (size / 100) * diagonal;
+    const ends = endsAtBlocks(positions, index, rings, centres, diagonal);
     for (let i = 0; i < index.length; i++) {
-        const c = centres.get(rings[index[i] - 1])!;
+        const ring = rings[index[i] - 1];
+        const c = centres.get(ring)!;
+        const to = ends.get(ring) ?? c;
         const d = [0, 1, 2].map((a) => positions[3 * i + a] - c[a]);
         const r = Math.hypot(d[0], d[1], d[2]);
         const factor = r > target ? target / r : 1;
-        for (let a = 0; a < 3; a++) positions[3 * i + a] = c[a] + factor * d[a];
+        for (let a = 0; a < 3; a++) positions[3 * i + a] = to[a] + factor * d[a];
     }
+};
+
+// The ends of the bars that are cut before a joint of three or more bars (pipelines fem/joints.go: they end in its
+// block, a box centred at the node): as lines they reach the node, the centre of the block. A block is a section that
+// shares no triangle with another; the end of a bar, one that shares them with only one. Each end goes to the centre
+// of the nearest block in front of it that it ends in (within the size of the block).
+const endsAtBlocks = (positions: Float32Array, index: ArrayLike<number>, rings: ArrayLike<number>, centres: Map<number, number[]>, diagonal: number) => {
+    const next = new Map<number, Set<number>>();
+    const link = (a: number, b: number) => {
+        if (a === b) return;
+        (next.get(a) ?? next.set(a, new Set()).get(a)!).add(b);
+        (next.get(b) ?? next.set(b, new Set()).get(b)!).add(a);
+    };
+    for (let t = 0; t + 2 < index.length; t += 3) {
+        const [a, b, c] = [rings[index[t] - 1], rings[index[t + 1] - 1], rings[index[t + 2] - 1]];
+        link(a, b);
+        link(b, c);
+        link(a, c);
+    }
+    // the centre of each block, and how far its corners are: an end goes no farther (the end of a bar of several
+    // elements in a row does not go to the block at the end of the row)
+    const radius = new Map<number, number>();
+    for (let i = 0; i < index.length; i++) {
+        const ring = rings[index[i] - 1];
+        if (next.has(ring)) continue;
+        const c = centres.get(ring)!;
+        const r = Math.hypot(positions[3 * i] - c[0], positions[3 * i + 1] - c[1], positions[3 * i + 2] - c[2]);
+        radius.set(ring, Math.max(radius.get(ring) ?? 0, r));
+    }
+    const blocks: { c: number[]; r: number }[] = [];
+    radius.forEach((r, ring) => blocks.push({ c: centres.get(ring)!, r }));
+    const out = new Map<number, number[]>();
+    if (blocks.length === 0) return out;
+    const tolerance = 1e-4 * diagonal;
+    next.forEach((others, ring) => {
+        if (others.size !== 1) return;
+        const c = centres.get(ring)!;
+        const from = centres.get([...others][0])!;
+        const u = [0, 1, 2].map((a) => c[a] - from[a]);
+        const length = Math.hypot(u[0], u[1], u[2]);
+        if (length === 0) return;
+        let best: number[] | undefined;
+        let nearest = Infinity;
+        for (const { c: b, r } of blocks) {
+            const d = [0, 1, 2].map((a) => b[a] - c[a]);
+            const along = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / length;
+            const off = Math.hypot(d[0] - (along * u[0]) / length, d[1] - (along * u[1]) / length, d[2] - (along * u[2]) / length);
+            if (along > 0 && along <= r + tolerance && off <= r + tolerance && along < nearest) {
+                nearest = along;
+                best = b;
+            }
+        }
+        if (best) out.set(ring, best);
+    });
+    return out;
 };
 
 export interface FemDrawing {
@@ -177,6 +245,8 @@ export const drawFemMesh = (
     diagramFactor = 1,
 ): FemDrawing => {
     const mesh = data.meshResults[meshIndex];
+    // (results of another model: the mesh as it is in the file)
+    if (!mesh?.elemConnectivities) return { positions: new Float32Array(original), values: null };
     const positions = new Float32Array(mesh.positions ?? original);
     const role = femRole(data, meshIndex, result);
     // a strip that is not shown is flat: it is not seen, nor found with the mouse

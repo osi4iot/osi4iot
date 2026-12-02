@@ -136,12 +136,12 @@ interface ModelProps {
     femSimulationDefScale: number;
     femBarSize: number;
     femDiagramScale: number;
-    digitalTwinSimulatorState: Record<string, number>;
+    digitalTwinSimulatorState: Record<string, number | string>;
     digitalTwinSimulatorSendData: boolean;
     setFemMinValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemMaxValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemResFilesLastUpdate: (femResFilesLastUpdate: Date) => void;
-    initialDigitalTwinSimulatorState: Record<string, number>;
+    initialDigitalTwinSimulatorState: Record<string, number | string>;
     openDashboardTab: (url: string) => void;
     setFemResultLoaded: (femResultLoaded: boolean) => void;
     femResultNames: string[];

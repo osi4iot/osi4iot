@@ -29,8 +29,8 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, resolveShown } from "../Objects/femDisplay";
-import { applyFemModelUpdate, fitsModel } from "../Objects/femUpdate";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, listedResults, resolveShown } from "../Objects/femDisplay";
+import { applyFemModelUpdate, fitsModel, sameMeshes } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
@@ -625,7 +625,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     femBaseRef.current = femBase;
     const onFemModelUpdate = useCallback((update: any) => {
         const scope = femScopeRef.current;
-        if (!scope) return;
+        // only a model like the one shown (the same meshes): not that of another simulator, nor of the model left
+        if (!scope || !sameMeshes(femBaseRef.current, update)) return;
         femUpdates.current.set(scope, update);
         if (femUpdateTimer.current !== undefined) return;
         femUpdateTimer.current = window.setTimeout(() => {
@@ -838,7 +839,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const initialSimulatorFormatKey = useRef<string | null>(null);
     // the simulator's values when the viewer set them itself (another frame or slide, another format), not the user:
     // no warning that they are not sent (the send effect, below)
-    const programmaticSimulatorValues = useRef<Record<string, number> | null>(null);
+    const programmaticSimulatorValues = useRef<Record<string, number | string> | null>(null);
     // the result and the legend chosen, if this model has them
     const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
     const femLegendShown = availableResult(state.femResultData, opts.legendToShow);
@@ -1099,7 +1100,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         animatedObjectNames: Object.keys(opts.animatedObjectsVisibilityState ?? {}),
         genericObjectCollectionNames: state.genericObjectCollectionNames,
         femSimObjectCollectionNames: femObjectsListed.names,
-        femResultNames: state.femResultNames,
+        femResultNames: listedResults(state.femResultNames),
         simulationFormat: digitalTwinGltfData.digitalTwinSimulationFormat,
         simulatorState: opts.digitalTwinSimulatorState,
         slideId: digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined,
@@ -1526,7 +1527,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const slideSimulatorFormat = simulatorPanelInUse?.format ?? null;
     const simulatorFormat = slideSimulatorFormat ?? digitalTwinGltfData.twinSimulationFormat ?? digitalTwinGltfData.digitalTwinSimulationFormat ?? {};
     const setSimulatorValues = useCallback(
-        (digitalTwinSimulatorState: Record<string, number>) => {
+        (digitalTwinSimulatorState: Record<string, number | string>) => {
             programmaticSimulatorValues.current = digitalTwinSimulatorState;
             setOpts((prev) => ({ ...prev, digitalTwinSimulatorState }));
         },
@@ -1549,6 +1550,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         send: natsClient && digitalTwinModelNatsTopic && state.digitalTwinSimulatorSendData ? sendSimulatorMessage : null,
         lastSent: lastNatsMessageSent,
         setLastSent: setLastNatsMessageSent,
+        stop: handlers.handleStopSimulator,
     });
     const slideSimulatorFormatKey = slideSimulatorFormat ? JSON.stringify(slideSimulatorFormat) : "";
     useEffect(() => {

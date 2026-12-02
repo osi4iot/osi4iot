@@ -29,6 +29,21 @@ describe("Simulator panel", () => {
         expect(p.onGetLastMeasurements).toHaveBeenCalled();
     });
 
+    it("shows a list as a drop-down, and sends the text chosen", () => {
+        const p = props();
+        const list: Record<string, SimulationParameter> = {
+            ...format,
+            edges: { type: "list", label: "Edges", options: ["simply supported", "clamped"], defaultValue: "simply supported" },
+        };
+        render(<SimulatorPanel {...p} format={list} />);
+        const select = screen.getByLabelText("Edges") as HTMLSelectElement;
+        expect(select.value).toBe("simply supported");
+        fireEvent.change(select, { target: { value: "clamped" } });
+        expect(p.onChange).toHaveBeenCalledWith({ temperature: 25, pressure: 1, edges: "clamped" });
+        fireEvent.click(screen.getByRole("button", { name: "Reset to default values" }));
+        expect(p.onChange).toHaveBeenLastCalledWith({ temperature: 20, pressure: 1, edges: "simply supported" });
+    });
+
     it("starts and stops the simulation", () => {
         const p = props();
         const { rerender } = render(<SimulatorPanel {...p} />);

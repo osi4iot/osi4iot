@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, or the values of the digital twin simulator. Use it whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.14"
+version: "1.15"
 tags: [viewer, output-format]
 ---
 
@@ -217,7 +217,7 @@ the viewer computes the FEM results.
 ### Digital twin simulator
 | key | type | meaning |
 |---|---|---|
-| digitalTwinSimulatorState | object of numbers | inputs of the digital twin's simulator, by field name, e.g. { "windSpeed": 25 } |
+| digitalTwinSimulatorState | object | inputs of the digital twin's simulator, by field name: a number, or for a list one of its texts exactly, e.g. { "windSpeed": 25, "edges": "clamped" } |
 
 The fields, with their label, units, range and current value, are in the
 "[Viewer: ...]" note (simulator inputs) and may be in the system prompt.
@@ -276,7 +276,7 @@ empty label arrays.
 const FEM_RESULTS_ANALYSIS_SKILL_MD = `---
 name: fem-results-analysis
 description: "Analyse the digital twin's finite element (FEM) results: maximum, minimum or critical values, values at a node or element, and checks against an allowable value."
-version: "1.2"
+version: "1.3"
 tags: [fem, simulation]
 requires_mcp: [fem_results, calculate_expression1]
 ---
@@ -287,9 +287,11 @@ Use the fem_results__* tools, always in this order:
 
 1. Call fem_results__results-list first. Use the result names exactly as
    it returns them; never guess a name.
-2. Every value tool takes params: the combination factor of each load
+2. The value tools take params: the combination factor of each load
    case (one number per load case, in order). The value returned is
-   sum(factor_i * result_i).
+   sum(factor_i * result_i). Leave params out for the results as the
+   model was computed (the loads it has); give them only for another
+   combination.
    - How a load the user gives becomes a factor depends on the load the
      model was computed with: the system prompt of this digital twin says
      it (for example "factor = load / 10"). Use that rule.
@@ -297,7 +299,12 @@ Use the fem_results__* tools, always in this order:
      combination is not clear, ask before computing.
 3. Pick the tool:
    - Peak of one result: max-value and min-value (report both when the
-     sign matters, e.g. stresses in tension and compression).
+     sign matters, e.g. stresses in tension and compression). "The
+     largest" bending moment, force or stress is the largest in
+     magnitude: critical-value with that one result, or the larger of
+     |max| and |min|, with its sign.
+   - A model you solved yourself in this conversation (fem_solver__solve):
+     its maxima are in what solve returned (model_id "last"), not here.
    - Worst case over several results: critical-value (it adds the
      absolute values of the results in result_names).
    - A given location: nodal-value (node_id) or elem-value (element_id).
@@ -781,7 +788,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.9"
+version: "1.10"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -790,6 +797,9 @@ requires_mcp: [fem_solver]
 
 fem_solver__solve takes a model as JSON and fem_solver__chart draws it. For
 results that were already computed for the digital twin, use fem_results.
+For a model you solved in this conversation (also the one you showed in a
+slide), take its values from solve: call it again with model_id "last" and
+the nodes or elements wanted; do not use fem_results for it.
 
 ## How to work
 

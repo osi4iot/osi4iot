@@ -5,7 +5,7 @@
 //   for the editors and administrators.
 // - placement "side" (chatOnly): the chat with the assistant, docked on the right of the Viewer.
 // (It replaced the react-dat-gui panel.)
-import { barSizeOf, diagramScaleOf, type FemSizes, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE } from "../Objects/femDisplay";
+import { barSizeOf, diagramScaleOf, type FemSizes, listedResults, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE } from "../Objects/femDisplay";
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import {
@@ -886,7 +886,8 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     );
 
     // (a result that another model has: kept for when it comes back)
-    const offered = (result: string | undefined) => (result && femResultNames.includes(result) ? result : "None result");
+    const listed = listedResults(femResultNames);
+    const offered = (result: string | undefined) => (result && listed.includes(result) ? result : "None result");
 
     const femBarSize = barSizeOf(opts.femBarSizes, femBarScope, femSavedSizes);
     const femDiagramScale = diagramScaleOf(opts.femDiagramScales, femBarScope, femSavedSizes);
@@ -897,7 +898,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                 id={`${idBase}-result`}
                 label="Result"
                 value={offered(state.femSimulationResult)}
-                options={["None result", ...femResultNames]}
+                options={["None result", ...listed]}
                 onChange={(v) => set([...prefix, "femSimulationResult"], v)}
             />
             <SwitchRow
@@ -980,7 +981,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             id="assistant-panel-fem-result"
                             label="Result"
                             value={offered(opts.femSimulationResult)}
-                            options={["None result", ...femResultNames]}
+                            options={["None result", ...listed]}
                             onChange={(v) => set(["femSimulationResult"], v)}
                         />
                         <SwitchRow
@@ -1038,7 +1039,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             id="assistant-panel-fem-legend"
                             label="Legend"
                             value={offered(opts.legendToShow)}
-                            options={["None result", ...femResultNames]}
+                            options={["None result", ...listed]}
                             onChange={(v) => set(["legendToShow"], v)}
                         />
                         <SwitchRow

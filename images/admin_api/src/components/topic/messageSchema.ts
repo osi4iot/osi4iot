@@ -240,8 +240,11 @@ interface ISimulationParameter {
 	units?: string;
 	minValue?: number;
 	maxValue?: number;
-	defaultValue?: number;
+	defaultValue?: number | string;
 	step?: number;
+	// a list: one of its texts
+	type?: string;
+	options?: unknown[];
 }
 
 // The field of a sim2dtm / dtm2sim message that names the slide of the Viewer it belongs to (its simulator sent it;
@@ -260,12 +263,15 @@ export const simulationMessageSchema = (topicType: string, simulationFormat: unk
 	const properties: Record<string, JsonSchema> = {};
 	for (const name of names) {
 		const parameter = isRecord(format[name]) ? format[name] : {};
-		const schema: JsonSchema = { type: "number" };
+		const list = parameter.type === "list" && Array.isArray(parameter.options);
+		const schema: JsonSchema = list
+			? { type: "string", enum: (parameter.options as unknown[]).filter((o) => typeof o === "string") }
+			: { type: "number" };
 		if (typeof parameter.label === "string") schema.title = parameter.label;
-		if (typeof parameter.units === "string") schema.units = parameter.units;
-		if (typeof parameter.minValue === "number") schema.minimum = parameter.minValue;
-		if (typeof parameter.maxValue === "number") schema.maximum = parameter.maxValue;
-		if (typeof parameter.defaultValue === "number") schema.default = parameter.defaultValue;
+		if (typeof parameter.units === "string" && parameter.units !== "") schema.units = parameter.units;
+		if (!list && typeof parameter.minValue === "number") schema.minimum = parameter.minValue;
+		if (!list && typeof parameter.maxValue === "number") schema.maximum = parameter.maxValue;
+		if (typeof parameter.defaultValue === (list ? "string" : "number")) schema.default = parameter.defaultValue;
 		properties[name] = schema;
 	}
 	const slide: JsonSchema = { type: "string", description: "The slide of the digital twin's Viewer the message belongs to" };

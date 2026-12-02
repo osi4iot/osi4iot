@@ -164,6 +164,22 @@ export const digitalTwinFormatValidation = (value: any) => {
         } else {
             let isAnyFieldWrong = false;
             for (const key of keys) {
+                // a list of texts: its options, and the default one of them
+                if (obj[key]?.type === "list") {
+                    const options = obj[key].options;
+                    const defaultValue = obj[key].defaultValue ?? options?.[0];
+                    if (
+                        typeof obj[key].label !== "string" ||
+                        !Array.isArray(options) ||
+                        options.length === 0 ||
+                        options.some((o: unknown) => typeof o !== "string" || o.trim() === "") ||
+                        !options.includes(defaultValue)
+                    ) {
+                        isAnyFieldWrong = true;
+                        break;
+                    }
+                    continue;
+                }
                 if (obj[key].label === undefined || typeof obj[key].label !== "string") {
                     isAnyFieldWrong = true;
                     break;

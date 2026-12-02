@@ -47,6 +47,19 @@ describe("simulator values from the AI agent", () => {
             windSpeed: 0,
         });
     });
+    it("takes the text of a list whatever its capitals, and nothing that is not one of its texts", () => {
+        const list = { ...format, edges: { label: "Edges", type: "list", options: ["simply supported", "clamped"] } };
+        expect(resolveSimulatorValues({ edges: "Clamped" }, list)).toEqual({ edges: "clamped" });
+        expect(resolveSimulatorValues({ Edges: "simply  supported", windSpeed: 3 }, list)).toEqual({ edges: "simply supported", windSpeed: 3 });
+        expect(resolveSimulatorValues({ edges: "fixed" }, list)).toEqual({});
+        expect(viewerContents({ simulationFormat: list, simulatorState: { edges: "clamped" } }).simulator[2]).toEqual({
+            field: "edges",
+            label: "Edges",
+            units: "",
+            options: ["simply supported", "clamped"],
+            value: "clamped",
+        });
+    });
     it("tells the agent the inputs of the simulator", () => {
         const contents = viewerContents({ simulationFormat: format, simulatorState: { windSpeed: 2 } });
         expect(contents.simulator).toEqual([

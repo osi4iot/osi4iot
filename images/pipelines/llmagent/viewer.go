@@ -62,7 +62,7 @@ func ViewerContext(viewer any) string {
 }
 
 // simulatorFields tells the inputs of the digital twin simulator: field,
-// label, units, range and current value.
+// label, units, range (or the texts of a list) and current value.
 func simulatorFields(v any) string {
 	list, ok := v.([]any)
 	if !ok {
@@ -91,8 +91,20 @@ func simulatorFields(v any) string {
 		if okMin && okMax {
 			desc = append(desc, fmt.Sprintf("%g to %g", minV, maxV))
 		}
+		// a list: one of its texts
+		if options, _ := f["options"].([]any); len(options) > 0 {
+			var quoted []string
+			for _, o := range viewerNames(options) {
+				q, _ := json.Marshal(o)
+				quoted = append(quoted, string(q))
+			}
+			desc = append(desc, "one of "+strings.Join(quoted, ", "))
+		}
 		if now, ok := f["value"].(float64); ok {
 			desc = append(desc, fmt.Sprintf("now %g", now))
+		} else if now := viewerNames([]any{f["value"]}); len(now) == 1 {
+			q, _ := json.Marshal(now[0])
+			desc = append(desc, "now "+string(q))
 		}
 		entry := string(name)
 		if len(desc) > 0 {

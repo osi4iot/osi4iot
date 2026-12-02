@@ -11,13 +11,14 @@ func TestViewerContext(t *testing.T) {
 	_ = json.Unmarshal([]byte(`{"viewer": {"sensors": ["Strain gauges", "Wind speed"], "genericObjects": ["Sea", "", "Tower\nbase"],
 		"assets": [], "femResults": ["Disp_Z"], "other": ["x"],
 		"simulator": [{"field": "windSpeed", "label": "Wind speed", "units": "m/sec", "min": 0, "max": 29, "value": 2},
-			{"field": "windDirection", "label": "Wind direction", "units": "degrees", "min": 0, "max": 360, "value": null}]}}`), &payload)
+			{"field": "windDirection", "label": "Wind direction", "units": "degrees", "min": 0, "max": 360, "value": null},
+			{"field": "edges", "label": "Edges", "units": "", "options": ["simply supported", "clamped"], "value": "clamped"}]}}`), &payload)
 	ctx := ViewerContext(payload["viewer"])
 	for _, want := range []string{
 		`sensor collections (sensorsVisibilityState): "Strain gauges", "Wind speed"`,
 		`generic object collections (genericObjectsVisibilityState): "Sea", "Towerbase"`,
 		`FEM results (femSimulationResult): "Disp_Z"`,
-		`"windSpeed" (Wind speed, m/sec, 0 to 29, now 2), "windDirection" (Wind direction, degrees, 0 to 360)`,
+		`"windSpeed" (Wind speed, m/sec, 0 to 29, now 2), "windDirection" (Wind direction, degrees, 0 to 360), "edges" (Edges, one of "simply supported", "clamped", now "clamped")`,
 		"exact names",
 	} {
 		if !strings.Contains(ctx, want) {

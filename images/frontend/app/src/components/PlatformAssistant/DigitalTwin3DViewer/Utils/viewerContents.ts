@@ -7,9 +7,11 @@ export interface SimulatorField {
     field: string;
     label: string;
     units: string;
-    min: number;
-    max: number;
-    value: number | null;
+    // a number: its range; a list: its texts
+    min?: number;
+    max?: number;
+    options?: string[];
+    value: number | string | null;
 }
 
 export interface ViewerContents {
@@ -30,7 +32,11 @@ interface SimulatorFormat {
     units?: string;
     minValue?: number;
     maxValue?: number;
+    type?: string;
+    options?: string[];
 }
+const listOptions = (format: SimulatorFormat | undefined): string[] | null =>
+    format?.type === "list" && Array.isArray(format.options) ? format.options : null;
 
 const MAX_NAMES = 80;
 const names = (list: readonly unknown[] | undefined) =>
@@ -47,7 +53,7 @@ export const viewerContents = (source: {
     femSimObjectCollectionNames?: readonly string[];
     femResultNames?: readonly string[];
     simulationFormat?: Record<string, SimulatorFormat>;
-    simulatorState?: Record<string, number>;
+    simulatorState?: Record<string, number | string>;
     slideId?: string;
 }): ViewerContents => ({
     ...(source.slideId ? { slide: source.slideId } : {}),
@@ -59,30 +65,36 @@ export const viewerContents = (source: {
     femResults: names(source.femResultNames),
     simulator: Object.entries(source.simulationFormat ?? {})
         .slice(0, MAX_NAMES)
-        .map(([field, format]) => ({
-            field,
-            label: format?.label ?? field,
-            units: format?.units ?? "",
-            min: Number(format?.minValue),
-            max: Number(format?.maxValue),
-            value: typeof source.simulatorState?.[field] === "number" ? source.simulatorState[field] : null,
-        })),
+        .map(([field, format]): SimulatorField => {
+            const value = source.simulatorState?.[field];
+            const options = listOptions(format);
+            if (options) {
+                return { field, label: format?.label ?? field, units: format?.units ?? "", options, value: typeof value === "string" ? value : null };
+            }
+            return {
+                field,
+                label: format?.label ?? field,
+                units: format?.units ?? "",
+                min: Number(format?.minValue),
+                max: Number(format?.maxValue),
+                value: typeof value === "number" ? value : null,
+            };
+        }),
 });
 
 const compact = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
 
 // The inputs of the simulator sent by the AI agent, as the viewer has them: a field written with other
 // capitals, spaces or by its label ("wind speed", "Wind speed" for windSpeed) is renamed to the field, and
-// each value is kept within the field's range. Unknown fields and values that are not numbers are left out.
+// each value is kept within the field's range; that of a list is one of its texts, whatever its capitals. Unknown
+// fields and values that are not numbers (or not texts of the list) are left out.
 export const resolveSimulatorValues = (
     updates: Record<string, unknown>,
     format: Record<string, SimulatorFormat> | undefined,
-): Record<string, number> => {
+): Record<string, number | string> => {
     const fields = Object.keys(format ?? {});
-    const out: Record<string, number> = {};
+    const out: Record<string, number | string> = {};
     for (const [key, raw] of Object.entries(updates)) {
-        const value = typeof raw === "string" ? Number(raw) : raw;
-        if (typeof value !== "number" || !Number.isFinite(value)) continue;
         let field = fields.find((f) => f === key);
         if (!field) {
             const matches = fields.filter(
@@ -91,6 +103,15 @@ export const resolveSimulatorValues = (
             if (matches.length === 1) field = matches[0];
         }
         if (!field) continue;
+        const options = listOptions(format?.[field]);
+        if (options) {
+            const text = typeof raw === "string" || typeof raw === "number" ? normalize(String(raw)) : null;
+            const option = options.find((o) => normalize(o) === text);
+            if (option !== undefined) out[field] = option;
+            continue;
+        }
+        const value = typeof raw === "string" ? Number(raw) : raw;
+        if (typeof value !== "number" || !Number.isFinite(value)) continue;
         const { minValue, maxValue } = format?.[field] ?? {};
         let v = value;
         if (typeof minValue === "number" && v < minValue) v = minValue;

@@ -15,6 +15,7 @@ import createSharedArrayBuffersForFemResults from "../../../../webWorkers/create
 import calFemResultwithSABCode from "../../../../webWorkers/calFemResultwithSABCode";
 import femResultCalcWorkersManager from "../../../../webWorkers/femResultCalcWorkersManager";
 import { ElemTooltip } from "../Utils/ElemTooltip";
+import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
 import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
@@ -381,7 +382,10 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             if (onlyFemObjects && meshResult) {
                 setFemResultLoaded(true);
             }
-            if ((femSimulationResult === "None result" || meshResult === null) && !showFemSimulationDeformation) {
+            if (
+                (femSimulationResult === "None result" || !meshResult?.resultFields?.[femSimulationResult]) &&
+                !(showFemSimulationDeformation && meshResult)
+            ) {
                 // it shows no values
                 const without = (prev: number[]) => (Number.isFinite(prev[meshIndex]) ? Object.assign([...prev], { [meshIndex]: NaN }) : prev);
                 setFemMinValues(without);
@@ -453,7 +457,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             if (onlyFemObjects && meshResult) {
                 setFemResultLoaded(true);
             }
-            if (femSimulationResult === "None result" || meshResult === null) {
+            if (femSimulationResult === "None result" || !meshResult?.resultFields?.[femSimulationResult]) {
                 currentPositions = femSimulationObject.originalGeometry;
             } else {
                 const numberOfModes = meshResult.resultFields[femSimulationResult].numberOfModes;
@@ -518,7 +522,11 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 );
             }
 
-            if (showFemSimulationDeformation && deformationFields.length === 3) {
+            if (
+                showFemSimulationDeformation &&
+                deformationFields.length === 3 &&
+                deformationFields.every((field) => meshResult?.resultFields?.[field])
+            ) {
                 const currentPositionArray = [];
                 const deformationScale = Math.pow(10.0, femSimulationDefScale);
                 for (let i = 0; i < femSimulationObject.node.geometry.attributes.position.count; i++) {
@@ -745,8 +753,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                 // what is not a bar does not show the diagrams
                 const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
                 return (
+                    <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>
                     <FemSimulationObject
-                        key={obj.node.uuid}
                         femSimulationGeneralInfo={femSimulationGeneralInfo}
                         femResultData={femResultData}
                         meshIndex={index}
@@ -786,6 +794,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         logElapsedTime={logElapsedTime}
                         onlyFemObjects={onlyFemObjects}
                     />
+                    </FemErrorBoundary>
                 );
             })}
         </>
