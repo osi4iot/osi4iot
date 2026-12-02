@@ -52,6 +52,10 @@ describe("simulator values from the AI agent", () => {
         expect(resolveSimulatorValues({ edges: "Clamped" }, list)).toEqual({ edges: "clamped" });
         expect(resolveSimulatorValues({ Edges: "simply  supported", windSpeed: 3 }, list)).toEqual({ edges: "simply supported", windSpeed: 3 });
         expect(resolveSimulatorValues({ edges: "fixed" }, list)).toEqual({});
+        // a button is not told to the agent, nor pressed by it
+        const withButton = { ...list, save: { label: "Save", type: "button" } };
+        expect(resolveSimulatorValues({ save: 1 }, withButton)).toEqual({});
+        expect(viewerContents({ simulationFormat: withButton }).simulator.map((f) => f.field)).toEqual(["windSpeed", "windDirection", "edges"]);
         expect(viewerContents({ simulationFormat: list, simulatorState: { edges: "clamped" } }).simulator[2]).toEqual({
             field: "edges",
             label: "Edges",

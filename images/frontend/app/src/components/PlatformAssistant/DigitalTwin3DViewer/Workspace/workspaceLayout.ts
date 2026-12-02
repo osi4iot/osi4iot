@@ -489,7 +489,12 @@ export interface SimulatorListParameter {
     options: string[];
     defaultValue: string;
 }
-export type SimulatorParameter = SimulatorNumberParameter | SimulatorListParameter;
+// a button: 0, and 1 in the one message sent when it is pressed
+export interface SimulatorButtonParameter {
+    type: "button";
+    label: string;
+}
+export type SimulatorParameter = SimulatorNumberParameter | SimulatorListParameter | SimulatorButtonParameter;
 const MAX_LIST_OPTIONS = 50;
 
 // a list parameter as admin_api checks it; undefined: not valid
@@ -513,6 +518,11 @@ export const sanitizeSimulatorFormat = (raw: unknown): Record<string, SimulatorP
     for (const [name, value] of entries) {
         if (!/^[A-Za-z0-9_.-]{1,80}$/.test(name) || !value || typeof value !== "object") return undefined;
         const v = value as Record<string, unknown>;
+        if (v.type === "button") {
+            if (typeof v.label !== "string") return undefined;
+            format[name] = { type: "button", label: v.label };
+            continue;
+        }
         if (v.type === "list") {
             const list = sanitizeListParameter(v);
             if (!list) return undefined;

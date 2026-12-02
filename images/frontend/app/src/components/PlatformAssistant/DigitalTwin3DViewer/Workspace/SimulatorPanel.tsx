@@ -6,16 +6,17 @@
 // (DigitalTwin3DViewer).
 import { FC } from "react";
 import styled, { keyframes } from "styled-components";
-import { Play, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { MousePointerClick, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { SelectField, SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
 
-// A parameter of the simulator: a number (a slider), or a list of texts (a drop-down) whose value is one of them
+// A parameter of the simulator: a number (a slider), a list of texts (a drop-down) whose value is one of them, or a
+// button, which is 0 and sends one message with 1 when it is pressed
 export interface SimulationParameter {
-    type?: "number" | "list";
+    type?: "number" | "list" | "button";
     minValue?: number;
     maxValue?: number;
-    defaultValue: number | string;
+    defaultValue?: number | string;
     step?: number;
     options?: string[];
     label?: string;
@@ -25,9 +26,12 @@ export type SimulatorValue = number | string;
 
 export const isListParameter = (p: SimulationParameter | null | undefined): p is SimulationParameter & { options: string[] } =>
     p?.type === "list" && Array.isArray(p.options) && p.options.length > 0;
+export const isButtonParameter = (p: SimulationParameter | null | undefined): boolean => p?.type === "button";
 
 // The value of a parameter: one of the texts of a list (its default, else the first), or a number (its default)
 export const parameterValue = (p: SimulationParameter, raw: unknown): SimulatorValue => {
+    // a button is 0 but in the message of its press
+    if (isButtonParameter(p)) return 0;
     if (isListParameter(p)) {
         if (typeof raw === "string" && p.options.includes(raw)) return raw;
         return typeof p.defaultValue === "string" && p.options.includes(p.defaultValue) ? p.defaultValue : p.options[0];
@@ -138,6 +142,14 @@ const IconOnly = styled(Button)`
     justify-content: center;
 `;
 
+// a button of the format: its own row, as the sliders
+const ButtonRow = styled.div`
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 4px 0;
+`;
+
 const Spacer = styled.span`
     flex: 1;
 `;
@@ -149,6 +161,8 @@ export interface SimulatorPanelProps {
     // the simulation runs: the reading of the sensors is locked and the values are sent
     simulating: boolean;
     onChange: (values: Record<string, SimulatorValue>) => void;
+    // a button pressed: one message with it at 1 (only while the simulation runs)
+    onPress?: (name: string) => void;
     // start or stop the simulation (locks or unlocks the reading of the sensors)
     onToggleSimulation: () => void;
     onGetLastMeasurements: () => void;
@@ -167,6 +181,7 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
     values,
     simulating,
     onChange,
+    onPress,
     onToggleSimulation,
     onGetLastMeasurements,
     canEdit = false,
@@ -192,6 +207,22 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                 {names.map((name) => {
                     const p = format[name];
                     const id = `simulator-panel-${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+                    if (isButtonParameter(p)) {
+                        return (
+                            <ButtonRow key={name}>
+                                <Button
+                                    type="button"
+                                    id={id}
+                                    disabled={!simulating || !onPress}
+                                    title={simulating ? `Send ${name} = 1 once` : "Start the simulation to send it"}
+                                    onClick={() => onPress?.(name)}
+                                >
+                                    <MousePointerClick aria-hidden="true" />
+                                    {p.label ?? name}
+                                </Button>
+                            </ButtonRow>
+                        );
+                    }
                     if (isListParameter(p)) {
                         return (
                             <SelectField

@@ -11,12 +11,14 @@ const frame = formatOf({ L: 5, H: 3 });
 const modes = formatOf({ E: 69, F: 5 });
 const short = formatOf({ L: 9 });
 const twin = formatOf({ speed: 1 });
-const SLIDES: Record<string, SimulatorFormat | null> = { beam, frame, modes, short, "canvas:a": beam, "canvas:b": beam, plain: null };
+const saving: SimulatorFormat = { L: { defaultValue: 4 }, save: { type: "button" } };
+const SLIDES: Record<string, SimulatorFormat | null> = { beam, frame, modes, short, saving, "canvas:a": beam, "canvas:b": beam, plain: null };
 
 let sent: any[] = [];
 let setValue: (change: SimulatorValues) => void;
 let setInitial: (values: SimulatorValues, of: SimulatorFormat) => void;
 let current: SimulatorValues;
+let press: (name: string) => void;
 
 const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat, stop }: any) => {
     const [values, setValues] = useState<SimulatorValues>({});
@@ -30,7 +32,7 @@ const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat, stop }: any) => 
         initialFormatKey.current = formatKey(of);
         setInitialState(v);
     };
-    useSimulatorValues({
+    ({ press } = useSimulatorValues({
         scope,
         format: slideFormat ?? twin,
         sceneFormat,
@@ -42,7 +44,7 @@ const Scene = ({ scope, slideFormat, sceneFormat, on, onFormat, stop }: any) => 
         lastSent,
         setLastSent,
         stop,
-    });
+    }));
     useEffect(() => onFormat(slideFormat), [onFormat, slideFormat]);
     return null;
 };
@@ -70,6 +72,23 @@ const expectOwnFields = () => {
 };
 
 describe("the simulator of each slide", () => {
+    it("a button sends one message with it at 1, and is 0 in the others", () => {
+        render(<Viewer scope="saving" />);
+        expect(sent).toEqual([{ L: 4, save: 0, $slide: "saving" }]);
+        act(() => press("save"));
+        expect(sent.slice(1)).toEqual([{ L: 4, save: 1, $slide: "saving" }]);
+        act(() => setValue({ L: 6 }));
+        expect(sent.slice(2)).toEqual([{ L: 6, save: 0, $slide: "saving" }]);
+        act(() => press("L"));
+        expect(sent).toHaveLength(3);
+    });
+
+    it("a button sends nothing without the simulation started", () => {
+        render(<Viewer scope="saving" on={false} />);
+        act(() => press("save"));
+        expect(sent).toEqual([]);
+    });
+
     it("stops when another slide or frame is shown, and sends nothing for it", () => {
         const { rerender } = render(<Stopping scope="beam" />);
         expect(sent).toEqual([{ L: 4, F: 10, $slide: "beam" }]);

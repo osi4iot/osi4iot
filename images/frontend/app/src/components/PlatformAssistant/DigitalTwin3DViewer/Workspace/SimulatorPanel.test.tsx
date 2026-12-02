@@ -44,6 +44,19 @@ describe("Simulator panel", () => {
         expect(p.onChange).toHaveBeenLastCalledWith({ temperature: 20, pressure: 1, edges: "simply supported" });
     });
 
+    it("shows a button that is pressed only while the simulation runs", () => {
+        const p = props();
+        const onPress = vi.fn();
+        const withButton: Record<string, SimulationParameter> = { ...format, save: { type: "button", label: "Save in 3D" } };
+        const { rerender } = render(<SimulatorPanel {...p} format={withButton} onPress={onPress} />);
+        expect(screen.getByRole("button", { name: "Save in 3D" })).toBeDisabled();
+        rerender(<SimulatorPanel {...p} format={withButton} onPress={onPress} simulating />);
+        fireEvent.click(screen.getByRole("button", { name: "Save in 3D" }));
+        expect(onPress).toHaveBeenCalledWith("save");
+        fireEvent.click(screen.getByRole("button", { name: "Reset to default values" }));
+        expect(p.onChange).toHaveBeenLastCalledWith({ temperature: 20, pressure: 1, save: 0 });
+    });
+
     it("starts and stops the simulation", () => {
         const p = props();
         const { rerender } = render(<SimulatorPanel {...p} />);

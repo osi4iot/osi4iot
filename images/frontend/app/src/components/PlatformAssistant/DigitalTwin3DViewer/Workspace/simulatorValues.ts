@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react
 import { SLIDE_FIELD } from "./liveValues";
 
 // (a parameter of a list has texts: its options, and its value is one of them)
-export type SimulatorFormat = Record<string, { defaultValue: number | string; type?: string; options?: string[] }>;
+export type SimulatorFormat = Record<string, { defaultValue?: number | string; type?: string; options?: string[] }>;
 export type SimulatorValues = Record<string, number | string>;
 
 export const formatKey = (format: SimulatorFormat | null | undefined): string => JSON.stringify(format ?? {});
@@ -23,9 +23,14 @@ export const firstValues = (format: SimulatorFormat, kept: SimulatorValues | und
     const own = initial.formatKey === formatKey(format) ? initial.values : {};
     const out: SimulatorValues = {};
     for (const [name, parameter] of Object.entries(format)) {
+        // a button is 0 but in the message of its press
+        if (parameter.type === "button") {
+            out[name] = 0;
+            continue;
+        }
         const value = kept?.[name] ?? own[name] ?? parameter.defaultValue;
         // a list keeps only one of its texts (another format with the same name could have left a number)
-        out[name] = parameter.type === "list" && parameter.options && !parameter.options.includes(String(value)) ? parameter.defaultValue : value;
+        out[name] = (parameter.type === "list" && parameter.options && !parameter.options.includes(String(value)) ? parameter.defaultValue : value) ?? 0;
     }
     return out;
 };
@@ -91,6 +96,14 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scope]);
 
+    // a button pressed: one message with it at 1 and the other values as they are, which are not changed (the next
+    // message has it at 0 again). Only with the simulation started, and when the values are those of this scope
+    const press = (name: string) => {
+        if (!params.send || scopeRef.current !== scope || key !== sceneKey || format[name]?.type !== "button") return;
+        const message = simulatorMessage(format, { ...firstValues(format, values, initialOf()), ...values, [name]: 1 }, scope);
+        if (message !== null) params.send(message);
+    };
+
     // the format of the scene, or the initial values, changed
     useEffect(() => {
         if (Object.keys(sceneFormat).length === 0 || key !== sceneKey) return;
@@ -98,4 +111,6 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
         setValues(firstValues(sceneFormat, kept, initialOf()));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initial, sceneFormat, setValues]);
+
+    return { press };
 };

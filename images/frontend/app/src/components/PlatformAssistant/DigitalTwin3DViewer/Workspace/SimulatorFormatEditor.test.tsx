@@ -36,6 +36,14 @@ describe("simulator format: rules", () => {
         expect(bad({ defaultValue: "fixed" })).toMatch(/one of the options/);
     });
 
+    it("a button has only its name and label", () => {
+        const button = { save: { type: "button" as const, label: "Save in 3D" } };
+        const rows = rowsOf(button);
+        expect(rows[0].type).toBe("button");
+        expect(formatOf(rows)).toEqual(button);
+        expect(formatProblems(rows).rows).toEqual({});
+    });
+
     it("a new parameter takes a name not used yet and is valid", () => {
         const rows = [{ ...newRow([]), name: "param_1" }];
         const next = newRow(rows);

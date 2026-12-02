@@ -264,13 +264,17 @@ export const simulationMessageSchema = (topicType: string, simulationFormat: unk
 	for (const name of names) {
 		const parameter = isRecord(format[name]) ? format[name] : {};
 		const list = parameter.type === "list" && Array.isArray(parameter.options);
-		const schema: JsonSchema = list
+		// a button is 0, and 1 in the message of its press
+		const button = parameter.type === "button";
+		const schema: JsonSchema = button
+			? { type: "integer", enum: [0, 1], description: "A button: 1 in the message sent when it is pressed" }
+			: list
 			? { type: "string", enum: (parameter.options as unknown[]).filter((o) => typeof o === "string") }
 			: { type: "number" };
 		if (typeof parameter.label === "string") schema.title = parameter.label;
 		if (typeof parameter.units === "string" && parameter.units !== "") schema.units = parameter.units;
-		if (!list && typeof parameter.minValue === "number") schema.minimum = parameter.minValue;
-		if (!list && typeof parameter.maxValue === "number") schema.maximum = parameter.maxValue;
+		if (!list && !button && typeof parameter.minValue === "number") schema.minimum = parameter.minValue;
+		if (!list && !button && typeof parameter.maxValue === "number") schema.maximum = parameter.maxValue;
 		if (typeof parameter.defaultValue === (list ? "string" : "number")) schema.default = parameter.defaultValue;
 		properties[name] = schema;
 	}

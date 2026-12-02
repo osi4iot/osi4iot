@@ -493,6 +493,10 @@ describe("the simulator of a slide with its own format", () => {
         expect(sanitizeSimulatorFormat({ edges: { ...edges, defaultValue: "x" } })).toBeUndefined();
         expect(sanitizeSimulatorFormat({ edges: { ...edges, options: ["a", "a"] } })).toBeUndefined();
         expect(sanitizeSimulatorFormat({ edges: { ...edges, options: [] } })).toBeUndefined();
+        // a button: only its label
+        expect(sanitizeSimulatorFormat({ save: { type: "button", label: "Save", step: 3 } })).toEqual({ save: { type: "button", label: "Save" } });
+        expect(sanitizeSimulatorFormat({ save: { type: "button" } })).toBeUndefined();
+        expect(sanitizeSimulatorFormat({ save: { type: "switch", label: "Save" } })).toBeUndefined();
         const slide: WorkspaceSlide = { id: "slide-1", title: "S", tag: "S", panels: [{ id: "sim", type: "simulator", x: 0, y: 0, w: 4, h: 6 }] };
         const withFormat = setSimulatorFormat(slide, format);
         expect(withFormat.panels[0].format).toEqual(format);

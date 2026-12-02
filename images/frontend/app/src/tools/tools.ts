@@ -164,6 +164,14 @@ export const digitalTwinFormatValidation = (value: any) => {
         } else {
             let isAnyFieldWrong = false;
             for (const key of keys) {
+                // a button: only its label
+                if (obj[key]?.type === "button") {
+                    if (typeof obj[key].label !== "string") {
+                        isAnyFieldWrong = true;
+                        break;
+                    }
+                    continue;
+                }
                 // a list of texts: its options, and the default one of them
                 if (obj[key]?.type === "list") {
                     const options = obj[key].options;

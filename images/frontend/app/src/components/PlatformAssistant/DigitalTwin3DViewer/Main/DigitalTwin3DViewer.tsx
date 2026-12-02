@@ -1539,7 +1539,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         h.set("Json-Structure", "object");
         natsClient?.publish(digitalTwinModelNatsTopic?.natsSubject ?? "", sc.encode(message), { headers: h });
     };
-    useSimulatorValues({
+    const { press: pressSimulatorButton } = useSimulatorValues({
         scope: simulatorScope,
         format: simulatorFormat,
         sceneFormat: digitalTwinGltfData.digitalTwinSimulationFormat ?? {},
@@ -2943,6 +2943,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 values={opts.digitalTwinSimulatorState}
                                 simulating={state.lockReadingButtomLabel === BUTTON_LABELS.UNLOCK_READ_MEASUREMENTS}
                                 onChange={handlers.updateDigitalTwinSimulatorState}
+                                onPress={pressSimulatorButton}
                                 onToggleSimulation={handlers.handleLockReadMeasurementsButtonClick}
                                 onGetLastMeasurements={handlers.handleGetLastMeasurementsButton}
                                 canEdit={canSaveLayout}

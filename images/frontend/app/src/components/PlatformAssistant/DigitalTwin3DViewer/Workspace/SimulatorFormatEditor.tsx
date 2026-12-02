@@ -9,7 +9,7 @@ import styled from "styled-components";
 import { Plus, Save, Trash2, X } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
-import { isListParameter, type SimulationParameter } from "./SimulatorPanel";
+import { isButtonParameter, isListParameter, type SimulationParameter } from "./SimulatorPanel";
 
 export const MAX_SIMULATOR_PARAMETERS = 200;
 export const MAX_LIST_OPTIONS = 50;
@@ -20,7 +20,7 @@ const NAME_RE = /^[A-Za-z0-9_.-]{1,80}$/;
 export interface ParameterRow {
   key: number;
   name: string;
-  type: "number" | "list";
+  type: "number" | "list" | "button";
   label: string;
   units: string;
   // a list: its options, one per line
@@ -40,14 +40,14 @@ export const rowsOf = (
   Object.entries(format ?? {}).map(([name, p]) => ({
     key: rowKey(),
     name,
-    type: isListParameter(p) ? "list" : "number",
+    type: isListParameter(p) ? "list" : isButtonParameter(p) ? "button" : "number",
     label: p.label ?? name,
     units: p.units ?? "",
     options: isListParameter(p) ? p.options.join("\n") : "",
-    minValue: isListParameter(p) ? "0" : String(p.minValue),
-    maxValue: isListParameter(p) ? "1" : String(p.maxValue),
-    defaultValue: String(p.defaultValue),
-    step: isListParameter(p) ? "0.1" : String(p.step),
+    minValue: String(p.minValue ?? 0),
+    maxValue: String(p.maxValue ?? 1),
+    defaultValue: String(p.defaultValue ?? (isButtonParameter(p) ? 0 : "")),
+    step: String(p.step ?? 0.1),
   }));
 
 // the options of a list as written: one per line, without the empty ones
@@ -99,7 +99,9 @@ export const formatProblems = (
     else if (seen.has(name))
       problem = `"${name}" is already the name of another parameter`;
     else if (r.label.trim() === "") problem = "The label is missing";
-    else if (r.type === "list") {
+    else if (r.type === "button") {
+      // only its name and label
+    } else if (r.type === "list") {
       const options = optionsOf(r.options);
       if (options.length === 0 || options.length > MAX_LIST_OPTIONS)
         problem = `A list has from 1 to ${MAX_LIST_OPTIONS} options, one per line`;
@@ -135,7 +137,7 @@ export const formatOf = (
   Object.fromEntries(
     rows.map((r) => [
       r.name.trim(),
-      r.type === "list" ? {
+      r.type === "button" ? { type: "button", label: r.label.trim() } : r.type === "list" ? {
         type: "list",
         label: r.label.trim(),
         units: r.units.trim(),
@@ -384,7 +386,7 @@ const SimulatorFormatEditor: FC<SimulatorFormatEditorProps> = ({
             </CardHead>
             {field(r, "name", "Name")}
             {field(r, "label", "Label")}
-            {field(r, "units", "Units")}
+            {r.type !== "button" && field(r, "units", "Units")}
             <Field>
               Type
               <select
@@ -395,14 +397,15 @@ const SimulatorFormatEditor: FC<SimulatorFormatEditorProps> = ({
                   set(r.key, "type", type);
                   // a list starts with its first option as default, a number with its minimum
                   const first = optionsOf(r.options)[0] ?? "";
-                  set(r.key, "defaultValue", type === "list" ? first : r.minValue);
+                  set(r.key, "defaultValue", type === "list" ? first : type === "button" ? "0" : r.minValue);
                 }}
               >
                 <option value="number">Number</option>
                 <option value="list">List</option>
+                <option value="button">Button</option>
               </select>
             </Field>
-            {r.type === "list" ? (
+            {r.type === "button" ? null : r.type === "list" ? (
               <>
                 <Field className="wide">
                   Options (one per line)

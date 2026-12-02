@@ -63,7 +63,9 @@ export const viewerContents = (source: {
     genericObjects: names(source.genericObjectCollectionNames),
     femSimulationObjects: names(source.femSimObjectCollectionNames),
     femResults: names(source.femResultNames),
+    // (not the buttons: the agent does not press them)
     simulator: Object.entries(source.simulationFormat ?? {})
+        .filter(([, format]) => format?.type !== "button")
         .slice(0, MAX_NAMES)
         .map(([field, format]): SimulatorField => {
             const value = source.simulatorState?.[field];
@@ -102,7 +104,7 @@ export const resolveSimulatorValues = (
             );
             if (matches.length === 1) field = matches[0];
         }
-        if (!field) continue;
+        if (!field || format?.[field]?.type === "button") continue;
         const options = listOptions(format?.[field]);
         if (options) {
             const text = typeof raw === "string" || typeof raw === "number" ? normalize(String(raw)) : null;

@@ -658,7 +658,12 @@ export interface ISimulatorListParameter {
 	options: string[];
 	defaultValue: string;
 }
-export type ISimulatorParameter = ISimulatorNumberParameter | ISimulatorListParameter;
+// a button: 0, and 1 in the one message sent when it is pressed
+export interface ISimulatorButtonParameter {
+	type: "button";
+	label: string;
+}
+export type ISimulatorParameter = ISimulatorNumberParameter | ISimulatorListParameter | ISimulatorButtonParameter;
 export const MAX_LIST_OPTIONS = 50;
 const MAX_OPTION_LENGTH = 80;
 export const MAX_SIMULATOR_PARAMETERS = 200;
@@ -677,6 +682,10 @@ export const validateSimulatorFormat = (raw: unknown): Record<string, ISimulator
 		const num = (key: string) => (typeof v[key] === "number" && Number.isFinite(v[key]) ? Number(v[key]) : null);
 		const [minValue, maxValue, defaultValue, step] = [num("minValue"), num("maxValue"), num("defaultValue"), num("step")];
 		if (typeof v.label !== "string" || v.label.length > 120) return `the parameter ${name} needs a label (at most 120 characters)`;
+		if (v.type === "button") {
+			format[name] = { type: "button", label: v.label };
+			continue;
+		}
 		if (v.type === "list") {
 			const units = v.units === undefined ? "" : v.units;
 			if (typeof units !== "string" || units.length > 40) return `the parameter ${name}: units have at most 40 characters`;
@@ -695,7 +704,7 @@ export const validateSimulatorFormat = (raw: unknown): Record<string, ISimulator
 			format[name] = { type: "list", label: v.label, units, options: [...(options as string[])], defaultValue: chosen };
 			continue;
 		}
-		if (v.type !== undefined && v.type !== "number") return `the parameter ${name}: type is "number" or "list"`;
+		if (v.type !== undefined && v.type !== "number") return `the parameter ${name}: type is "number", "list" or "button"`;
 		if (typeof v.units !== "string" || v.units.length > 40) return `the parameter ${name} needs units (at most 40 characters)`;
 		if (minValue === null || maxValue === null || defaultValue === null || step === null) {
 			return `the parameter ${name} needs minValue, maxValue, defaultValue and step (numbers)`;
