@@ -448,13 +448,10 @@ export const generateInitialFemSimObjectsState = (
 		const resultFieldModalValues: Record<string, number[]> = {};
 		for (let ires = 0; ires < resultFields.length; ires++) {
 			const resultName = resultFields[ires].resultName;
-			if (lastMeasurement) {
-				resultFieldModalValues[resultName] = payloadObject.femResultsModalValues[imesh][ires];
-			} else {
-				const meshResult = femResultData.meshResults[imesh];
-				const defaultValues = meshResult.resultFields[resultName].defaultModalValues;
-				resultFieldModalValues[resultName] = defaultValues;
-			}
+			// (results of another model, with other meshes, give none: they are not drawn with these objects)
+			const measured = lastMeasurement ? payloadObject?.femResultsModalValues?.[imesh]?.[ires] : undefined;
+			const defaultValues = femResultData?.meshResults?.[imesh]?.resultFields?.[resultName]?.defaultModalValues;
+			resultFieldModalValues[resultName] = measured ?? defaultValues ?? [];
 		}
 
 		let clipValue: (number | null) = null;

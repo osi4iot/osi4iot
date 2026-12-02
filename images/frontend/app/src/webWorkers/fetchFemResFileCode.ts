@@ -16,11 +16,12 @@ const fetchFemResFile = () => {
         // an answer that is not the file (404, 401...) is not results: the page is told, and does not keep it
         fetch(request)
             .then((resp) => (resp.ok ? resp.json() : { femResFileError: resp.status }))
+            // with the file it is of: the page takes only the answer of the last one it asked for
             .then(femResData => {
-                postMessage(femResData);
+                postMessage({ urlFemResFile, femResData });
             })
             .catch(() => {
-                postMessage({ femResFileError: "the file could not be read" });
+                postMessage({ urlFemResFile, femResData: { femResFileError: "the file could not be read" } });
             });
     };
 };

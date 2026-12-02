@@ -11,6 +11,8 @@ export interface CameraView {
     zoom: number;
     // lado menor del lienzo cuando se guardó: con otro tamaño el zoom se escala para ver lo mismo
     viewSize: number;
+    // the model of the slide it was left on (modelKey): another model of the slide is framed again
+    model?: string;
 }
 
 // Nodo del pipeline con el panel de propiedades abierto, con lo que el usuario llevaba escrito sin aplicar

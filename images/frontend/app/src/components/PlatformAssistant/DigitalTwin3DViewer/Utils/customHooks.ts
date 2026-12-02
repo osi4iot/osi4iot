@@ -656,6 +656,8 @@ export const useFemResults = (
     const [femResultDates, setFemResultDates] = useState<string[]>([]);
     const [femResultFileNames, setFemResultFileNames] = useState<string[]>([]);
     const [femResultData, setFemResultData] = useState<any>(null);
+    // the model (modelKey) that femResultData is of: the viewer draws it only with that model's objects
+    const [femResultModel, setFemResultModel] = useState<string | undefined>(undefined);
     const [femSimulationGeneralInfo, setFemSimulationGeneralInfo] = useState<any>(null);
     const [ready, setReady] = useState<string | undefined>(undefined);
     const modelKeyRef = useRef(modelKey);
@@ -695,6 +697,7 @@ export const useFemResults = (
                     if (dates.length === 0) {
                         setFemResultData(null);
                         setFemSimulationGeneralInfo(null);
+                        setFemResultModel(wanted);
                         setReady(wanted);
                     }
                 })
@@ -703,6 +706,7 @@ export const useFemResults = (
                     toast.warning(warningMessage);
                     setFemResultData(null);
                     setFemSimulationGeneralInfo(null);
+                    setFemResultModel(wanted);
                     setReady(wanted);
                 });
         } else setReady(wanted);
@@ -715,6 +719,8 @@ export const useFemResults = (
         }
 
         const wanted = modelKeyRef.current;
+        // what comes after another slide or file was asked for is not shown
+        let live = true;
         let femResultDate = opts.femResultDate;
         // none chosen, or one of the results of another slide's model: the newest
         if (femResultDate === undefined || femResultDate === "-" || !femResultDates.includes(femResultDate)) {
@@ -737,15 +743,19 @@ export const useFemResults = (
             // that expired) is not, and it is not kept in the browser either
             const show = (femResData: any): boolean => {
                 if (!isFemResultData(femResData)) return false;
+                if (!live) return true;
                 setFemResultData(femResData);
+                setFemResultModel(wanted);
                 readFemSimulationInfo(legendRenderer as THREE.WebGLRenderer, femResData, setFemSimulationGeneralInfo);
                 setReady(wanted);
                 return true;
             };
             const failed = () => {
+                if (!live) return;
                 toast.warning("FEM results file can not be downloaded");
                 setFemResultData(null);
                 setFemSimulationGeneralInfo(null);
+                setFemResultModel(wanted);
                 setReady(wanted);
             };
             const downloaded = (femResData: any) => {
@@ -755,8 +765,10 @@ export const useFemResults = (
             const download = () => {
                 if (window.Worker) {
                     fetchFemResFileWorker.postMessage({ urlFemResFile, accessToken, digitalTwinUid });
-                    fetchFemResFileWorker.onmessage = (e: MessageEvent<string>) => {
-                        downloaded(e.data as any);
+                    fetchFemResFileWorker.onmessage = (e: MessageEvent<any>) => {
+                        // the answer to an earlier request (another slide): not this file
+                        if (e.data?.urlFemResFile !== urlFemResFile) return;
+                        downloaded(e.data.femResData);
                         reloadTable("digitalTwins");
                     };
                     fetchFemResFileWorker.onerror = () => failed();
@@ -776,6 +788,9 @@ export const useFemResults = (
                 },
             );
         }
+        return () => {
+            live = false;
+        };
     }, [
         legendRenderer,
         digitalTwinSelected,
@@ -793,6 +808,7 @@ export const useFemResults = (
         femResultDates,
         femResultFileNames,
         femResultData,
+        femResultModel,
         femSimulationGeneralInfo,
         ready,
     };

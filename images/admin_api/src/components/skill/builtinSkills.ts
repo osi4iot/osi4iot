@@ -781,7 +781,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.8"
+version: "1.9"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -809,8 +809,11 @@ results that were already computed for the digital twin, use fem_results.
    Model the WHOLE structure described: every column, beam, storey and bay,
    never one representative bar. If it is in space (columns at the corners of
    a square, frames in two directions, slabs on columns), it is a 3D model,
-   z vertical. For columns and beams ALWAYS use mesh.frame, with its sets:
-   never write their nodes, elements or indices by hand. Only what it cannot
+   z vertical. For frames of columns and beams ALWAYS use mesh.frame, with
+   its sets: never write their nodes, elements or indices by hand. A beam
+   alone, also a continuous one (several spans on supports), is mesh.beam:
+   mesh.frame would add columns. Give it a node at each support (n a multiple
+   of the spans) and select the supports by position: {"x": 5}. Only what it cannot
    make (braces, inclined or missing bars) is written by hand: list its
    members first. The examples below show the format: do not use their
    geometry, loads or supports.
@@ -901,6 +904,10 @@ Nodes and elements are numbered from 0. A beam:
   or {"uy": -0.01} (prescribed). A node in two supports takes the stronger:
   put each node in ONE, as drawn (all bases "fixed" and then one "pinned"
   leaves it fixed). summary.structure.supports says how each node is held.
+  In 3D (FRAME3D) the vertical is z: a pin or a roller under a beam fixes
+  uz, and one support must also fix rx (the torsion), or the beam turns
+  freely about its axis. A warning that a support takes no force means that
+  it fixes a direction in which nothing pushes: correct it.
 - **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
   N·m/rad, global axes; a foundation (Winkler ground) {elements, k: {uy: 5e7}}
   on frames (N/m² per unit length) or {elements, k: {uz: 2e7}} on shells

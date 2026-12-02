@@ -3,6 +3,7 @@ package fem
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -229,5 +230,49 @@ func TestStructureSupports(t *testing.T) {
 	}
 	if mz := r.Reactions["mz"]; mz["3"] != 0 {
 		t.Errorf("a moment at the pin: %v", mz)
+	}
+}
+
+func TestContinuousBeam(t *testing.T) {
+	// Two spans of 5 m with 15 kN in the middle of each (3D, z vertical): the middle support takes 2·11P/16 and
+	// the moment over it is 3PL/16.
+	const P, L = 15000.0, 5.0
+	beam := func(middle string) string {
+		return `{` + springRest + `,"mesh":{"beam":{"L":10,"n":4,"elemType":"FRAME3D"}},
+"properties":[{"elements":"all","material":"m","section":"s"}],
+"supports":[{"nodes":"start","fix":["ux","uy","uz","rx"]},{"nodes":"end","fix":["uy","uz"]},{"nodes":{"x":5},"fix":` + middle + `}],
+"loads":[{"nodes":{"x":2.5},"fz":-15000},{"nodes":{"x":7.5},"fz":-15000}]}`
+	}
+	m, r := solved(t, beam(`["uz"]`))
+	near(t, "middle", r.Reactions["fz"]["2"], 2*11*P/16, 1e-6)
+	near(t, "end", r.Reactions["fz"]["0"], 5*P/16, 1e-6)
+	if m.Bars() != 2 {
+		t.Errorf("a beam of two spans is %d bars", m.Bars())
+	}
+	two := 2
+	if errs := m.Check(Expected{Size: []float64{10}, Bars: &two}, r); len(errs) != 0 {
+		t.Errorf("%v", errs)
+	}
+	if len(r.Warnings) != 0 {
+		t.Errorf("%q", r.Warnings)
+	}
+	peak := 0.0
+	for _, v := range r.Elements.My {
+		for _, x := range v {
+			peak = math.Max(peak, math.Abs(x))
+		}
+	}
+	for _, v := range r.Elements.Mz {
+		for _, x := range v {
+			peak = math.Max(peak, math.Abs(x))
+		}
+	}
+	near(t, "moment over the support", peak, 3*P*L/16, 1e-6)
+
+	// the middle support fixes uy, which nothing pushes: it is a beam of 10 m, and it is told
+	_, r = solved(t, beam(`["uy"]`))
+	near(t, "middle", r.Reactions["fz"]["2"], 0, 1e-9)
+	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "nodes 2 take no force") || !strings.Contains(r.Warnings[0], "fixes uy") {
+		t.Errorf("%q", r.Warnings)
 	}
 }

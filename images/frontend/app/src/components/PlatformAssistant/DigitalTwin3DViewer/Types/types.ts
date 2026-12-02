@@ -86,6 +86,8 @@ export interface ViewerState {
     femResultFileNames: string[];
     femResultNames: string[];
     femResultData: any;
+    // the model (modelKey) that femResultData is of
+    femResultModel?: string;
     femResultLoaded: boolean;
     femResFilesLastUpdate: Date;
 

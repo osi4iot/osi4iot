@@ -109,7 +109,12 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     let meshResult: any = null;
     const isThereFemResData = femResultData && Object.keys(femResultData).length !== 0;
     if (isThereFemResData) {
-        meshResult = femResultData.meshResults[meshIndex];
+        // only results of this mesh: those of another model (other meshes, or another number of vertices) are not drawn
+        const mesh = femResultData.meshResults?.[meshIndex];
+        const vertices = femSimulationObject.node.geometry.attributes.position.count;
+        if (mesh?.elemConnectivities?.array && (drawnInPage || mesh.elemConnectivities.array.length === vertices)) {
+            meshResult = mesh;
+        }
     }
     let deformationFields: string[] = [];
     if (isThereFemResData && femResultData.metadata.deformationFields) {
@@ -177,21 +182,24 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         ],
     );
 
+    const connectivities = meshResult?.elemConnectivities.array;
     useEffect(() => {
         const nodalIndex = new Map<number, number>();
-        for (let i = 0; i < meshResult.elemConnectivities.array.length; i++) {
-            const node = meshResult.elemConnectivities.array[i];
+        for (let i = 0; i < (connectivities?.length ?? 0); i++) {
+            const node = connectivities[i];
             if (nodalIndex.has(node)) continue;
             nodalIndex.set(node, i);
         }
         setNodalIndex(nodalIndex);
-    }, [femSimulationObject.node.geometry.attributes.position.count, meshResult.elemConnectivities.array]);
+    }, [femSimulationObject.node.geometry.attributes.position.count, connectivities]);
 
     useEffect(() => {
-        if (meshResult && !drawnInPage && femResultNames.length !== 0) {
+        // the results of this mesh (for a moment the names can still be those of the model shown before)
+        const names = femResultNames.filter((name) => meshResult?.resultFields?.[name] && femSimulationGeneralInfo?.[name]);
+        if (meshResult && !drawnInPage && names.length !== 0) {
             try {
                 createSharedArrayBuffersForFemResults(
-                    femResultNames,
+                    names,
                     meshResult,
                     femSimulationObject,
                     femSimulationGeneralInfo,

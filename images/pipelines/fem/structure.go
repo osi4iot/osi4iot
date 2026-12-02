@@ -194,7 +194,8 @@ func (m *Model) Structure() *Structure {
 	}
 	out.OtherLineLoads = len(lines) - len(out.LineLoads)
 	for n, list := range at {
-		if len(list) == 2 {
+		// a support between two bars in line makes them two spans (a continuous beam), as somebody counts them
+		if len(list) == 2 && len(m.fixed[n]) == 0 {
 			a, b := m.away(list[0], n), m.away(list[1], n)
 			if a.dot(b) < -(1-1e-9)*a.norm()*b.norm() {
 				out.members--
@@ -517,7 +518,7 @@ func (m *Model) lines() int {
 }
 
 // Bars counts the bars as somebody would: those that follow one another in a line, with
-// nothing else joined between them, are one.
+// nothing else joined or supported between them, are one.
 func (m *Model) Bars() int { return m.Structure().members }
 
 // Check tells in what a model is not the structure expected; r is its result, or nil

@@ -89,7 +89,7 @@ import { natsUserChatSubject } from "../../../../tools/natsInbox";
 import { useMediaQuery } from "../../../../tools/useMediaQuery";
 import { viewerContents } from "../Utils/viewerContents";
 import PipelineErrorBoundary from "../Pipeline/PipelineErrorBoundary";
-import { forgetViewer, getViewerMemory, rememberViewer } from "../../../../state/viewerMemoryStore";
+import { type CameraView, forgetViewer, getViewerMemory, rememberViewer } from "../../../../state/viewerMemoryStore";
 import { layoutHasSlides, openingViewer } from "./openingViewer";
 import {
     AssetState,
@@ -279,6 +279,11 @@ const ShaderPrewarm: FC<{ gltfData: any }> = ({ gltfData }) => {
     return null;
 };
 
+// The camera left on a slide, if it was on the model shown: a new model of the slide (another one made by the chat or
+// the pipeline) is framed again
+const cameraOfModel = (view: CameraView | undefined, model: string | undefined): CameraView | undefined =>
+    view && (view.model === undefined || view.model === model) ? view : undefined;
+
 // Visibilidad por colección: al volver a montar el visor se conserva la que tenía el usuario para las
 // colecciones que siguen existiendo
 const mergeVisibilityState = <T,>(initial: Record<string, T>, previous: Record<string, T> | undefined) => {
@@ -289,7 +294,12 @@ const mergeVisibilityState = <T,>(initial: Record<string, T>, previous: Record<s
 
 // Guarda en la memoria del visor la cámara que deja el usuario (al terminar cada giro, desplazamiento o
 // zoom con los controles de órbita): al volver al visor, Stage la recupera en lugar de encuadrar el modelo.
-const CameraMemory: FC<{ dtUid: string; slideId?: string; controlsRef: { current: any } }> = ({ dtUid, slideId, controlsRef }) => {
+const CameraMemory: FC<{ dtUid: string; slideId?: string; model?: string; controlsRef: { current: any } }> = ({
+    dtUid,
+    slideId,
+    model,
+    controlsRef,
+}) => {
     const camera = useThree((state) => state.camera);
     const size = useThree((state) => state.size);
     const sizeRef = useRef(size);
@@ -305,6 +315,7 @@ const CameraMemory: FC<{ dtUid: string; slideId?: string; controlsRef: { current
                 target: ctrl.target.toArray() as [number, number, number],
                 zoom: camera.zoom,
                 viewSize,
+                model,
             };
             // that of the slide's model (each slide has its own)
             const cameras = slideId ? { ...getViewerMemory(dtUid).cameras, [slideId]: view } : getViewerMemory(dtUid).cameras;
@@ -312,7 +323,7 @@ const CameraMemory: FC<{ dtUid: string; slideId?: string; controlsRef: { current
         };
         ctrl.addEventListener("end", save);
         return () => ctrl.removeEventListener("end", save);
-    }, [camera, controlsRef, dtUid, slideId]);
+    }, [camera, controlsRef, dtUid, slideId, model]);
     return null;
 };
 
@@ -644,6 +655,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             femResultDates: femResults.femResultDates,
             femResultFileNames: femResults.femResultFileNames,
             femResultData: liveFem?.data ?? femResults.femResultData,
+            femResultModel: femResults.femResultModel,
             femSimulationGeneralInfo: liveFem?.info ?? femResults.femSimulationGeneralInfo,
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -651,6 +663,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femResults.femResultDates,
         femResults.femResultFileNames,
         femResults.femResultData,
+        femResults.femResultModel,
         femResults.femSimulationGeneralInfo,
         liveFem,
     ]);
@@ -2487,16 +2500,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         modelScopeInUse && hasNewModel(newModels[modelScopeInUse], digitalTwinGltfData.slideModels?.[modelScopeInUse]) ? (
             <NewModelNotice loading={newModelLoading} onShow={() => void showNewModel(modelScopeInUse)} />
         ) : null;
-    // The FEM results drawn: those of the model whose objects are drawn. A new model and its results come together
-    // (modelSwap.ts), and its objects one drawing later: until then the last objects keep their own results.
+    // The FEM results drawn: those of the model whose objects are drawn, never those of another (other meshes). A new
+    // model and its results come together (modelSwap.ts), and its objects one drawing later: until then the last
+    // objects keep their own results. Results that failed, or that came for another model, leave them without colours.
     const [femObjectsModel, setFemObjectsModel] = useState<string | undefined>(undefined);
-    const femResultsOfObjects = useRef<any>(null);
-    const objectsHaveTheirResults = femObjectsModel === digitalTwinGltfData.modelKey;
-    useEffect(() => {
-        if (objectsHaveTheirResults) femResultsOfObjects.current = state.femResultData;
-    }, [objectsHaveTheirResults, state.femResultData]);
-    const femResultDrawn =
-        objectsHaveTheirResults || !femResultsOfObjects.current ? state.femResultData : femResultsOfObjects.current;
+    const femResultsOfObjects = useRef<{ model?: string; data: any }>({ data: null });
+    if (state.femResultModel === femObjectsModel) {
+        femResultsOfObjects.current = { model: femObjectsModel, data: state.femResultData };
+    }
+    const femResultDrawn = femResultsOfObjects.current.model === femObjectsModel ? femResultsOfObjects.current.data : null;
     // a new scene for each model (the model of another slide, or a new upload): its objects are read again. The
     // canvas stays: a new one would be a new WebGL context, and the Viewer would blink
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;
@@ -2576,7 +2588,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             femResultLoaded={state.femResultLoaded}
                             initialView={
                                 digitalTwinGltfData.slideId
-                                    ? getViewerMemory(dtUid).cameras?.[digitalTwinGltfData.slideId]
+                                    ? cameraOfModel(
+                                          getViewerMemory(dtUid).cameras?.[digitalTwinGltfData.slideId],
+                                          digitalTwinGltfData.modelKey,
+                                      )
                                     : memory.camera
                             }
                             onBounds={handleSceneBounds}
@@ -2692,7 +2707,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onFovRequest={(fov) => setOpts((prev) => ({ ...prev, cameraFov: fov }))}
                         />
                         <OrbitControls ref={controlsRef} mouseButtons={orbitMouseButtons(presenting, presenterPan)} />
-                        <CameraMemory dtUid={dtUid} slideId={digitalTwinGltfData.slideId} controlsRef={controlsRef} />
+                        <CameraMemory
+                            dtUid={dtUid}
+                            slideId={digitalTwinGltfData.slideId}
+                            model={digitalTwinGltfData.modelKey}
+                            controlsRef={controlsRef}
+                        />
                     </Canvas>
                     </div>
                     {followStatus.active && (

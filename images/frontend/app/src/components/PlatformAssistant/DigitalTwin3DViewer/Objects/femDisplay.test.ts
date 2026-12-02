@@ -48,6 +48,15 @@ describe("what is drawn of a FEM model", () => {
         expect([ownerIndex(d, 0), ownerIndex(d, 1)]).toEqual([0, 0]);
     });
 
+    it("draws the bars as lines with a result of the shells, which they do not have", () => {
+        const d = data();
+        d.metadata.resultFields.push({ resultName: "Shell_Mx", units: "N", minValue: 0, maxValue: 1 } as any);
+        d.meshResults[0].resultFields.Shell_Mx = field("Shell_Mx", zeros(3));
+        expect(femRole(d, 0, "Shell_Mx")).toBe("line");
+        delete d.meshResults[0].rings;
+        expect(femRole(d, 0, "Shell_Mx")).toBe("coloured");
+    });
+
     it("a mesh without marks is drawn as always", () => {
         const d = data();
         delete d.meshResults[0].rings;

@@ -33,10 +33,12 @@ import { useFemResults } from "./customHooks";
 
 const results = { metadata: { resultFields: [{ resultName: "Disp_X" }] }, meshResults: [] };
 
-// a worker that answers each request with what is given
-const worker = (answer: unknown) => {
+// a worker that answers each request with what is given, and the file it is of (or another one)
+const worker = (answer: unknown, url?: string) => {
     const w: any = {
-        postMessage: vi.fn(() => setTimeout(() => w.onmessage?.({ data: answer }))),
+        postMessage: vi.fn(({ urlFemResFile }) =>
+            setTimeout(() => w.onmessage?.({ data: { urlFemResFile: url ?? urlFemResFile, femResData: answer } })),
+        ),
         onmessage: null,
         onerror: null,
     };
@@ -62,6 +64,16 @@ describe("useFemResults", () => {
         await waitFor(() => expect(result.current.femResultData).toEqual(results));
         expect(files.write).toHaveBeenCalledTimes(1);
         expect(result.current.ready).toBe("m1");
+        expect(result.current.femResultModel).toBe("m1");
+    });
+
+    it("does not take the answer to an earlier request, of another file", async () => {
+        const w = worker(results, "https://other/fem_0.json");
+        const { result } = hook(w);
+        await waitFor(() => expect(w.postMessage).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(result.current.femResultData).toBeNull();
+        expect(files.write).not.toHaveBeenCalled();
     });
 
     it("does not take an answer of error for results, nor keep it", async () => {

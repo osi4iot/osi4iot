@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -675,6 +676,62 @@ func (s *system) nodalResults(r *Result) {
 	if scale > 0 {
 		r.Summary.Equilibrium = worst / scale
 	}
+	if s.per == 6 && m.structural() {
+		r.Warnings = append(r.Warnings, s.idleSupports(react, scale)...)
+	}
+}
+
+// idleSupports tells of the supports of bars that take no force while there are loads: they fix
+// directions in which nothing pushes (a roller that fixes uy under loads along z), which is
+// usually a mistake. Only the nodes of bars: a corner of a clamped plate takes nothing.
+func (s *system) idleSupports(react []float64, scale float64) []string {
+	m := s.m
+	if scale == 0 || len(m.fixed) < 2 {
+		return nil
+	}
+	ofBars := map[int]bool{}
+	notBars := map[int]bool{}
+	for _, el := range m.elems {
+		for _, n := range el.nodes {
+			if el.typ.kind == kindSolid || el.typ.kind == kindShell {
+				notBars[n] = true
+			} else {
+				ofBars[n] = true
+			}
+		}
+	}
+	var idle []int
+	var fixes []string
+	for n, dofs := range m.fixed {
+		if !ofBars[n] || notBars[n] {
+			continue
+		}
+		biggest, names := 0.0, []string{}
+		for d, v := range dofs {
+			if s.eq[6*n+d] != -1 {
+				continue // not a degree of freedom of this model
+			}
+			if v != 0 {
+				biggest = math.Inf(1) // a prescribed movement is not idle
+			}
+			biggest = math.Max(biggest, math.Abs(react[6*n+d]))
+			names = append(names, dofNames[d])
+		}
+		if len(names) > 0 && biggest < 1e-9*scale {
+			idle = append(idle, n)
+			if fixes == nil {
+				sort.Strings(names)
+				fixes = names
+			}
+		}
+	}
+	if len(idle) == 0 {
+		return nil
+	}
+	sort.Ints(idle)
+	return []string{fmt.Sprintf("the supports at the nodes %s take no force: the loads act along directions that they do not fix "+
+		"(node %d fixes %s). If they should hold the structure, fix the direction of the loads (in 3D the vertical is z: uz)",
+		some(idle), idle[0], strings.Join(fixes, ", "))}
 }
 
 func (s *system) lineResults(r *Result) {

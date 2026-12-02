@@ -13,6 +13,7 @@ import {
     Cpu,
     Eye,
     EyeOff,
+    Grid2x2,
     Grid3x3,
     Layers,
     Lightbulb,
@@ -832,11 +833,23 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
 
     const collectionActions = (
         kind: CollectionKind,
-        state: { highlight: boolean; hide: boolean; marker?: boolean },
-        paths: { highlight: string[]; hide: string[]; marker?: string[] },
+        state: { highlight: boolean; hide: boolean; marker?: boolean; mesh?: boolean },
+        paths: { highlight: string[]; hide: string[]; marker?: string[]; mesh?: string[] },
         name: string,
     ) => (
         <>
+            {kind === "fem" && paths.mesh && (
+                <IconToggle
+                    type="button"
+                    $active={!!state.mesh}
+                    aria-pressed={!!state.mesh}
+                    aria-label={`Mesh of ${name}`}
+                    title={state.mesh ? "Hide the mesh" : "Show the mesh"}
+                    onClick={() => set(paths.mesh!, !state.mesh)}
+                >
+                    <Grid2x2 aria-hidden="true" />
+                </IconToggle>
+            )}
             <IconToggle
                 type="button"
                 $active={state.highlight}
@@ -892,7 +905,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                 checked={!!state.showDeformation}
                 onChange={(v) => set([...prefix, "showDeformation"], v)}
             />
-            <SwitchRow label="Show mesh" checked={!!state.showMesh} onChange={(v) => set([...prefix, "showMesh"], v)} />
         </>
     );
 
@@ -916,8 +928,18 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                 hidden={!!o[keys.hide]}
                 actions={collectionActions(
                     kind,
-                    { highlight: !!o[keys.highlight], hide: !!o[keys.hide], marker: keys.marker ? !!o[keys.marker] : undefined },
-                    { highlight: [keys.highlight], hide: [keys.hide], marker: keys.marker ? [keys.marker] : undefined },
+                    {
+                        highlight: !!o[keys.highlight],
+                        hide: !!o[keys.hide],
+                        marker: keys.marker ? !!o[keys.marker] : undefined,
+                        mesh: !!opts.showAllFemSimulationMeshes,
+                    },
+                    {
+                        highlight: [keys.highlight],
+                        hide: [keys.hide],
+                        marker: keys.marker ? [keys.marker] : undefined,
+                        mesh: ["showAllFemSimulationMeshes"],
+                    },
                     allName,
                 )}
             >
@@ -1012,11 +1034,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 {savingFemSizes ? "Saving…" : "Save sizes in the slide"}
                             </SecondaryButton>
                         )}
-                        <SwitchRow
-                            label="Show meshes"
-                            checked={!!opts.showAllFemSimulationMeshes}
-                            onChange={(v) => set(["showAllFemSimulationMeshes"], v)}
-                        />
                         <SelectField
                             id="assistant-panel-fem-legend"
                             label="Legend"
@@ -1061,11 +1078,17 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 hidden={!!state.hide}
                                 actions={collectionActions(
                                     kind,
-                                    { highlight: !!state.highlight, hide: !!state.hide, marker: !!state.showSensorMarker },
+                                    {
+                                        highlight: !!state.highlight,
+                                        hide: !!state.hide,
+                                        marker: !!state.showSensorMarker,
+                                        mesh: !!state.showMesh,
+                                    },
                                     {
                                         highlight: [...prefix, "highlight"],
                                         hide: [...prefix, "hide"],
                                         marker: [...prefix, "showSensorMarker"],
+                                        mesh: [...prefix, "showMesh"],
                                     },
                                     name,
                                 )}

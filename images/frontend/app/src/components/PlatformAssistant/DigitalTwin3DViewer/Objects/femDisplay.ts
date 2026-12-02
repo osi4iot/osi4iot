@@ -44,11 +44,16 @@ const isDiagramField = (data: any, field: string) => isFemResultData(data) && da
 // strip of another result
 export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
+const isShellField = (field: string) => field.startsWith("Shell_");
+
 export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
     const mesh = data?.meshResults?.[meshIndex] as FemMeshResult | undefined;
     if (mesh?.diagram) return mesh.diagram.field === result ? "diagram" : "hidden";
     if (!mesh || result === NONE_RESULT) return "plain";
     if (isDiagramField(data, result)) return mesh.rings ? "line" : "plain";
+    // a result of the shells (pipelines fem: Shell_Mx, Shell_Von_Mises…): the bars, which do not have it, are thin
+    // lines, so that they do not hide the shells they hold
+    if (mesh.rings && isShellField(result)) return "line";
     return "coloured";
 };
 

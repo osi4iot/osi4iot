@@ -432,6 +432,8 @@ The result is an object; arrays indexed by node or element use the model's indic
 }
 ```
 
+A structural model also warns of the supports of bars that take no force while there are loads: they fix only directions in which nothing pushes (a roller that fixes `uy` under loads along `z`), which is usually a mistake. The nodes of shells and solids are not told (the corner of a clamped plate takes nothing).
+
 ### 7.2 Static fields
 
 | Key | Shape | Problems |
@@ -540,7 +542,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Validate(model)` | `[{path, message}]`, empty when the model is right |
 | `fem.Beam({L, n, elemType?, direction?, origin?})` | mesh of a straight line (`FRAME2D` by default); sets `start`, `end` |
 | `fem.Frame({x, y?, z, origin?})` | mesh of a building frame: `x`, `y` are the spans of its bays and `z` the heights of its storeys (lists, or a number). `FRAME3D` with z vertical; without `y`, `FRAME2D` with y vertical. One element per column and beam, none at the base. Node sets `base`, `top`, `level1`…; element sets `columns`, `beams`, `beamsX`, `beamsY`, `columns1`, `beams1`… (by storey) |
-| `fem.Check(model, {size?, bars?, load?, points?, lines?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars, total load (static) and where the concentrated loads are (`points`, from the lower left corner), the stretches of bars with distributed loads (`lines`, `[[[x, y], [x, y]], …]`, from the same corner; a stretch may be told in parts), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one |
+| `fem.Check(model, {size?, bars?, load?, points?, lines?})` | `[{path, message}]`, empty when the model is the structure expected: overall size, number of bars, total load (static) and where the concentrated loads are (`points`, from the lower left corner), the stretches of bars with distributed loads (`lines`, `[[[x, y], [x, y]], …]`, from the same corner; a stretch may be told in parts), and no bars joined only to fixed nodes. The order and signs of the axes do not count; bars in a line may count as one, unless a support is between them (the spans of a continuous beam) |
 | `fem.Truss({nodes, bars, elemType?})` | mesh from joints and bars (trusses or frames) |
 | `fem.Rect({lx, ly, nx, ny, elemType?, origin?})` | mesh of a rectangle (`QU04` by default, also `SHELL3D`); sets `left`, `right`, `bottom`, `top`, `bl`, `br`, `tl`, `tr` |
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |
