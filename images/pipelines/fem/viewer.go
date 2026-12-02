@@ -750,8 +750,10 @@ func (x *viewerExporter) stationsOf(k int) []float64 {
 	return []float64{0, el.bar.L}
 }
 
-// motion is the displacement of a point of the section at a station.
-func (x *viewerExporter) motion(st *viewerState, k, i int, y, z float64) vec3 {
+// motion is the displacement of a point of the section at a station: offsets y
+// and z in the section, and a along the axis (the ends of the bars that are cut
+// at a joint), moved with the section as a rigid body.
+func (x *viewerExporter) motion(st *viewerState, k, i int, a, y, z float64) vec3 {
 	el := x.m.elems[k]
 	if f := x.s.frames[k]; f != nil {
 		e := st.r.Elements
@@ -762,8 +764,8 @@ func (x *viewerExporter) motion(st *viewerState, k, i int, y, z float64) vec3 {
 		}
 		// The section turns with the slopes: θz = uy', θy = −uz'.
 		d[0] -= y*st.slopeY[k][i] + z*st.slopeZ[k][i]
-		d[1] -= z * rx
-		d[2] += y * rx
+		d[1] += a*st.slopeY[k][i] - z*rx
+		d[2] += a*st.slopeZ[k][i] + y*rx
 		return el.bar.toGlobal(d)
 	}
 	n := []int{el.nodes[0], el.nodes[1]}
@@ -773,9 +775,34 @@ func (x *viewerExporter) motion(st *viewerState, k, i int, y, z float64) vec3 {
 	return x.nodeDisp(st, n[i])
 }
 
-// bars draws a prism along each bar, with a ring of points at each station.
+// bars draws a prism along each bar, with a ring of points at each station. The
+// ends of the frames that meet at a joint are cut there (joints.go), and the
+// blocks of the joints are drawn after the bars.
 func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
+	cuts, blocks := x.joints(kind)
 	section := -1
+	// value adds the fields of the next vertices, which belong to stations of
+	// bar k.
+	value := func(k int, stations ...int) {
+		for s := range x.states {
+			st := &x.states[s]
+			for _, i := range stations {
+				if x.s.per == 1 {
+					if st.r.Elements.Q != nil {
+						v.push(v.onVertex, "Heat_Flux", s, *st.r.Elements.Q[k])
+					} else {
+						v.push(v.onVertex, "Current", s, *st.r.Elements.I[k])
+					}
+					continue
+				}
+				for _, name := range diagramForces {
+					if f := forceValues(st.r, name, k); f != nil {
+						v.push(v.onVertex, forceFields[name], s, f[min(i, len(f)-1)])
+					}
+				}
+			}
+		}
+	}
 	for k, el := range x.m.elems {
 		if el.typ.kind != kind {
 			continue
@@ -784,9 +811,25 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 		ring := x.profile(el)
 		n := len(ring)
 		base := len(v.points)
-		for i, a := range at {
+		cutA, isA := cuts[[2]int{k, 0}]
+		cutB, isB := cuts[[2]int{k, 1}]
+		for i, a0 := range at {
 			section++
 			for _, c := range ring {
+				// A cut end takes the stations it passes to the cut.
+				a := a0
+				if isA {
+					t := cutA.inward(el, barEnd{k, 0, el.bar.axes[0]}, c)
+					if i == 0 || a < t {
+						a = t
+					}
+				}
+				if isB {
+					t := el.bar.L - cutB.inward(el, barEnd{k, 1, el.bar.axes[0].scale(-1)}, c)
+					if i == len(at)-1 || a > t {
+						a = t
+					}
+				}
 				p := el.bar.a.add(el.bar.toGlobal(vec3{a, c[0], c[1]}))
 				v.point(x.place(p))
 				v.rings = append(v.rings, section)
@@ -794,7 +837,7 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 					st := &x.states[s]
 					var d vec3
 					if x.s.per == 6 {
-						d = x.place(x.motion(st, k, i, c[0], c[1]))
+						d = x.place(x.motion(st, k, i, a-a0, c[0], c[1]))
 					}
 					v.displace(s, d)
 					if st.temp == nil {
@@ -805,32 +848,7 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 					if el.typ.nodes == 3 && i == 1 {
 						val = st.temp[el.nodes[2]]
 					}
-					name := "Temperature"
-					if x.m.Problem == "electrical" {
-						name = "Voltage"
-					}
-					v.push(v.onPoints, name, s, val)
-				}
-			}
-		}
-		// value adds the fields of the next vertices, which belong to stations.
-		value := func(stations ...int) {
-			for s := range x.states {
-				st := &x.states[s]
-				for _, i := range stations {
-					if x.s.per == 1 {
-						if st.r.Elements.Q != nil {
-							v.push(v.onVertex, "Heat_Flux", s, *st.r.Elements.Q[k])
-						} else {
-							v.push(v.onVertex, "Current", s, *st.r.Elements.I[k])
-						}
-						continue
-					}
-					for _, name := range diagramForces {
-						if f := forceValues(st.r, name, k); f != nil {
-							v.push(v.onVertex, forceFields[name], s, f[min(i, len(f)-1)])
-						}
-					}
+					v.push(v.onPoints, x.potential(), s, val)
 				}
 			}
 		}
@@ -843,19 +861,20 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 				a1, a2 := base+i*n+c, base+i*n+d
 				b1, b2 := a1+n, a2+n
 				v.triangle(a1, a2, b2)
-				value(i, i, i+1)
+				value(k, i, i, i+1)
 				v.triangle(a1, b2, b1)
-				value(i, i+1, i+1)
+				value(k, i, i+1, i+1)
 			}
 		}
 		last := len(at) - 1
 		for c := 1; c+1 < n; c++ {
 			v.triangle(base, base+c+1, base+c)
-			value(0, 0, 0)
+			value(k, 0, 0, 0)
 			v.triangle(base+last*n, base+last*n+c, base+last*n+c+1)
-			value(last, last, last)
+			value(k, last, last, last)
 		}
 	}
+	x.blocks(v, blocks, section, value)
 }
 
 // forceTop gives the longest of the bars that have a force, its largest value and
@@ -932,7 +951,7 @@ func (x *viewerExporter) diagram(name string) {
 				v.point(x.place(p))
 				v.offsets = append(v.offsets, x.place(side.scale(float64(edge))))
 				for s := range x.states {
-					v.displace(s, x.place(x.motion(&x.states[s], k, i, 0, 0)))
+					v.displace(s, x.place(x.motion(&x.states[s], k, i, 0, 0, 0)))
 				}
 			}
 		}

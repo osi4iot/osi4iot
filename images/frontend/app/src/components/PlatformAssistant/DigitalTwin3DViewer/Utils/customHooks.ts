@@ -638,13 +638,16 @@ export const useLegendRenderer = () => {
     return legendRenderer;
 };
 
-// The FEM results of the 3D model shown: that of a slide (each slide has its own model and results; none: no results)
+// The FEM results of the 3D model shown: that of a slide (each slide has its own model and results; none: no results).
+// A new model of the same slide (modelKey) reads them again, and keeps the last ones until they come: `ready` is the
+// model whose results are held, or that has none, so that the Viewer shows the model with them (useModelSwap).
 export const useFemResults = (
     digitalTwinSelected: Viewer3DProps["digitalTwinSelected"],
     legendRenderer: THREE.WebGLRenderer | null,
     opts: ViewerOptions,
     fetchFemResFileWorker: Worker,
     slideId?: string,
+    modelKey?: string,
 ) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
@@ -653,13 +656,21 @@ export const useFemResults = (
     const [femResultFileNames, setFemResultFileNames] = useState<string[]>([]);
     const [femResultData, setFemResultData] = useState<any>(null);
     const [femSimulationGeneralInfo, setFemSimulationGeneralInfo] = useState<any>(null);
+    const [ready, setReady] = useState<string | undefined>(undefined);
+    const modelKeyRef = useRef(modelKey);
+    modelKeyRef.current = modelKey;
+    const slideOfData = useRef<string | undefined>(undefined);
 
-    // Effect to fetch FEM result files list (another slide: those of its model)
+    // Effect to fetch FEM result files list (another slide: those of its model; another model: its own)
     useEffect(() => {
+        const wanted = modelKey;
+        if (slideOfData.current !== slideId) {
+            slideOfData.current = slideId;
+            setFemResultData(null);
+            setFemSimulationGeneralInfo(null);
+        }
         setFemResultDates([]);
         setFemResultFileNames([]);
-        setFemResultData(null);
-        setFemSimulationGeneralInfo(null);
         if (digitalTwinSelected && slideId) {
             const config = axiosAuth(accessToken);
             const groupId = digitalTwinSelected.groupId;
@@ -680,13 +691,21 @@ export const useFemResults = (
 
                     setFemResultDates(dates);
                     setFemResultFileNames(fileNames);
+                    if (dates.length === 0) {
+                        setFemResultData(null);
+                        setFemSimulationGeneralInfo(null);
+                        setReady(wanted);
+                    }
                 })
                 .catch((error: AxiosError) => {
                     const warningMessage = "This model not have FEM results file.";
                     toast.warning(warningMessage);
+                    setFemResultData(null);
+                    setFemSimulationGeneralInfo(null);
+                    setReady(wanted);
                 });
-        }
-    }, [digitalTwinSelected, slideId, accessToken, refreshToken, authDispatch]);
+        } else setReady(wanted);
+    }, [digitalTwinSelected, slideId, modelKey, accessToken, refreshToken, authDispatch]);
 
     // Effect to load FEM result data
     useEffect(() => {
@@ -694,6 +713,7 @@ export const useFemResults = (
             return;
         }
 
+        const wanted = modelKeyRef.current;
         let femResultDate = opts.femResultDate;
         // none chosen, or one of the results of another slide's model: the newest
         if (femResultDate === undefined || femResultDate === "-" || !femResultDates.includes(femResultDate)) {
@@ -722,6 +742,7 @@ export const useFemResults = (
                             femResData,
                             setFemSimulationGeneralInfo,
                         );
+                        setReady(wanted);
                     } else {
                         if (window.Worker) {
                             const message = {
@@ -738,12 +759,14 @@ export const useFemResults = (
                                     femResData,
                                     setFemSimulationGeneralInfo,
                                 );
+                                setReady(wanted);
                                 writeFemResFile(digitalTwinUid, femResultFileName, femResData, femResultDate);
                                 reloadTable("digitalTwins");
                             };
                             fetchFemResFileWorker.onerror = (event: ErrorEvent) => {
                                 const errorMessage = "FEM results file can not be downloaded";
                                 toast.warning(errorMessage);
+                                setReady(wanted);
                             };
                         } else {
                             getAxiosInstance(refreshToken, authDispatch)
@@ -756,11 +779,13 @@ export const useFemResults = (
                                         femResData,
                                         setFemSimulationGeneralInfo,
                                     );
+                                    setReady(wanted);
                                     writeFemResFile(digitalTwinUid, femResultFileName, femResData, femResultDate);
                                 })
                                 .catch((error: AxiosError) => {
                                     const errorMessage = "FEM results file can not be downloaded";
                                     toast.warning(errorMessage);
+                                    setReady(wanted);
                                 });
                         }
                     }
@@ -785,6 +810,7 @@ export const useFemResults = (
         femResultFileNames,
         femResultData,
         femSimulationGeneralInfo,
+        ready,
     };
 };
 

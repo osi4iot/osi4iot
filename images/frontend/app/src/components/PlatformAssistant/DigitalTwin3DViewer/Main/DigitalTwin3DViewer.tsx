@@ -42,6 +42,7 @@ import EmptyModelPanel from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
 import { loadSlideModel, useSlideModel } from "./slideModel";
+import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
@@ -348,7 +349,7 @@ const FEM_UPDATE_MS = 100;
 
 const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     digitalTwinSelected,
-    digitalTwinGltfData,
+    digitalTwinGltfData: incomingGltfData,
     onShownSlide,
     onShowNewModel,
     onSlideSimulatorFormat,
@@ -369,6 +370,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // Hooks
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
+    // a new model of the slide shown is shown when its FEM results are read (modelSwap.ts)
+    const [femResultsReady, setFemResultsReady] = useState<string | undefined>(undefined);
+    const digitalTwinGltfData = useModelSwap(incomingGltfData, femResultsReady);
     const dtUid = digitalTwinSelected?.digitalTwinUid ?? "";
     // Memoria del visor de este gemelo digital (vista activa, opciones, pipeline sin desplegar, logs): si el
     // visor se vuelve a montar (cambio de capa, recarga de datos) se recupera lo que tenía el usuario.
@@ -592,8 +596,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         legendRenderer,
         opts,
         fetchFemResFileWorker,
-        digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined,
+        incomingGltfData.gltfFile ? incomingGltfData.slideId : undefined,
+        incomingGltfData.gltfFile ? incomingGltfData.modelKey : undefined,
     );
+    useEffect(() => setFemResultsReady(femResults.ready), [femResults.ready]);
 
     // The FEM model that the pipeline sends (femModelUpdate), in the place of that of the files: the last one of each
     // scope, for when its model is shown again. At most one each FEM_UPDATE_MS is drawn, the last
@@ -649,12 +655,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         liveFem,
     ]);
 
+    // The pipeline status and the stored conversation are asked for when another digital twin is opened (or its
+    // pipeline or chat is turned on), not each time its data changes: a model saved by the pipeline changes the
+    // twin while a question is being answered, and the stored conversation, without that question yet, would
+    // replace the one shown.
+    const queriesRef = useRef({ queryPipelineStatus, queryChatMessages });
+    queriesRef.current = { queryPipelineStatus, queryChatMessages };
+    const queryUserName = useLoggedUserLogin();
+    const twinQueryKey = digitalTwinSelected
+        ? [
+              digitalTwinSelected.id,
+              digitalTwinSelected.pipelineFileData !== "",
+              !!digitalTwinSelected.chatAssistantEnabled,
+              sim2stateTopic,
+              queryUserName,
+          ].join("|")
+        : "";
     useEffect(() => {
-        if (digitalTwinSelected && natsClient) {
-            queryPipelineStatus();
-            queryChatMessages();
+        if (twinQueryKey && natsClient) {
+            queriesRef.current.queryPipelineStatus();
+            queriesRef.current.queryChatMessages();
         }
-    }, [queryPipelineStatus, digitalTwinSelected, queryChatMessages, natsClient]);
+    }, [twinQueryKey, natsClient]);
 
     // Create handlers
     // el panel del asistente estaba abierto al pasar del visor al pipeline (se vuelve a abrir al volver)
@@ -2466,12 +2488,22 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         modelScopeInUse && hasNewModel(newModels[modelScopeInUse], digitalTwinGltfData.slideModels?.[modelScopeInUse]) ? (
             <NewModelNotice loading={newModelLoading} onShow={() => void showNewModel(modelScopeInUse)} />
         ) : null;
-    // a new scene for each model (the model of another slide, or a new upload): its objects are read again
+    // The FEM results drawn: those of the model whose objects are drawn. A new model and its results come together
+    // (modelSwap.ts), and its objects one drawing later: until then the last objects keep their own results.
+    const [femObjectsModel, setFemObjectsModel] = useState<string | undefined>(undefined);
+    const femResultsOfObjects = useRef<any>(null);
+    const objectsHaveTheirResults = femObjectsModel === digitalTwinGltfData.modelKey;
+    useEffect(() => {
+        if (objectsHaveTheirResults) femResultsOfObjects.current = state.femResultData;
+    }, [objectsHaveTheirResults, state.femResultData]);
+    const femResultDrawn =
+        objectsHaveTheirResults || !femResultsOfObjects.current ? state.femResultData : femResultsOfObjects.current;
+    // a new scene for each model (the model of another slide, or a new upload): its objects are read again. The
+    // canvas stays: a new one would be a new WebGL context, and the Viewer would blink
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;
     const modelView = viewerHasModel ? (
                     <>
                     <div
-                        key={modelKey}
                         style={{ position: "absolute", inset: 0 }}
                         data-testid="viewer-model-canvas"
                         // presenter mode: a double click goes back to the model's first view
@@ -2516,6 +2548,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         <GlassTweaks thinGlass={!!opts.thinGlass} />
                         <ShaderPrewarm gltfData={digitalTwinGltfData} />
                         <Stage
+                            key={modelKey}
                             controls={controlsRef}
                             environment={opts.environment}
                             environmentIntensity={opts.environmentIntensity}
@@ -2552,7 +2585,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             <Model
                                 digitalTwinGltfData={digitalTwinGltfData}
                                 sensorsInfo={sensorsInfo}
-                                femResultData={state.femResultData}
+                                femResultData={femResultDrawn}
                                 sensorObjects={state.sensorObjects}
                                 initialSensorsState={state.initialSensorsState ?? {}}
                                 sensorsVisibilityState={opts.sensorsVisibilityState}
@@ -2724,9 +2757,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     setGenericObjectCollectionNames={(names) =>
                         setState((prev) => ({ ...prev, genericObjectCollectionNames: names }))
                     }
-                    setFemSimulationObjects={(objects) =>
-                        setState((prev) => ({ ...prev, femSimulationObjects: objects }))
-                    }
+                    setFemSimulationObjects={(objects) => {
+                        setState((prev) => ({ ...prev, femSimulationObjects: objects }));
+                        setFemObjectsModel(digitalTwinGltfData.modelKey);
+                    }}
                     setFemSimObjectCollectionNames={(names) =>
                         setState((prev) => ({ ...prev, femSimObjectCollectionNames: names }))
                     }

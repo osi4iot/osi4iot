@@ -1408,6 +1408,12 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         if (!isLoading) setIsStopping(false);
     }, [isLoading]);
 
+    // The stored conversation may come while a question is being answered and replace the one shown, without
+    // that question: the messages seen go back to its length, so that the answer is new and ends the wait.
+    useEffect(() => {
+        if (chatMessages.length < lastChatMessageIndex) setLastChatMessageIndex(chatMessages.length);
+    }, [chatMessages.length, lastChatMessageIndex]);
+
     useEffect(() => {
         if (!isStopping) return;
         const id = setTimeout(() => {

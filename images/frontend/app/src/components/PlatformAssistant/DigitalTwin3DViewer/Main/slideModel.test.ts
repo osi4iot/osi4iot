@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slideModelKey } from "./slideModel";
+import { modelShown, slideModelKey } from "./slideModel";
 import { slideModelCacheKey } from "../../../../tools/fileSystem";
 
 describe("the 3D model of a slide", () => {
@@ -15,5 +15,21 @@ describe("the 3D model of a slide", () => {
     it("is kept in the browser apart from the other slides' (a twin's uid has no '-')", () => {
         expect(slideModelCacheKey("Abc123xX", "s-k2")).toBe("Abc123xX--s-k2");
         expect(slideModelCacheKey("Abc123xX", "s-k2").split("--")[0]).toBe("Abc123xX");
+    });
+});
+
+describe("the model shown", () => {
+    const old = { key: "s-1|fem_a.glb|1", fileName: "fem_a.glb", model: { gltfFile: {}, url: "blob:a" } };
+    it("is the last one of the same slide while the new one is read, and not empty", () => {
+        expect(modelShown(old, "s-1|fem_b.glb|2", "s-1", "fem_b.glb")).toBe(old);
+    });
+    it("is that of the key once the state has it", () => {
+        const next = { key: "s-1|fem_b.glb|2", fileName: "fem_b.glb", model: { gltfFile: {}, url: "blob:b" } };
+        expect(modelShown(next, "s-1|fem_b.glb|2", "s-1", "fem_b.glb")).toBe(next);
+    });
+    it("is nothing for another slide until its model is there", () => {
+        expect(modelShown(old, "s-2|pump.glb|1", "s-2", "pump.glb")).toBeNull();
+        expect(modelShown(old, null, "s-1")).toBeNull();
+        expect(modelShown(null, "s-1|fem_b.glb|2", "s-1")).toBeNull();
     });
 });

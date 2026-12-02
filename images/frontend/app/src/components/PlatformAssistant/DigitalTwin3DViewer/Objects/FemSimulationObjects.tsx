@@ -16,6 +16,7 @@ import calFemResultwithSABCode from "../../../../webWorkers/calFemResultwithSABC
 import femResultCalcWorkersManager from "../../../../webWorkers/femResultCalcWorkersManager";
 import { ElemTooltip } from "../Utils/ElemTooltip";
 import { NodeTooltip } from "../Utils/NodeTooltip";
+import { FEM_PROBE, FemProbe } from "./femProbe";
 import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
 
 
@@ -322,6 +323,13 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 Math.pow(10.0, femDiagramScale),
             );
             const count = positions.length / 3;
+            // a strip keeps its values, which the pointer shows (femProbe.ts)
+            if (role === "diagram" && values) {
+                const units =
+                    femResultData.metadata?.resultFields?.find((f: { resultName: string }) => f.resultName === femSimulationResult)
+                        ?.units ?? "";
+                femSimulationObject.node.userData[FEM_PROBE] = { field: femSimulationResult, units, values } satisfies FemProbe;
+            } else delete femSimulationObject.node.userData[FEM_PROBE];
             const lut = femSimulationGeneralInfo[femSimulationResult]?.resultLut;
             const colors = new Float32Array(positions.length).fill(1);
             if (values && lut) {

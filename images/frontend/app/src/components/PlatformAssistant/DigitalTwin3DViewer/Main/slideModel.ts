@@ -108,6 +108,22 @@ export const loadSlideModel = async (
     }
 };
 
+// The model to show: that of the key, as soon as it is parsed (also in the render where the key changes, before the
+// state follows it); while it is read, the last one of the same slide, so that the Viewer does not go empty. Another
+// slide shows nothing until its model is there.
+export interface ShownModel {
+    key: string;
+    fileName: string;
+    model: LoadedModel;
+}
+export const modelShown = (last: ShownModel | null, key: string | null, slideId: string | null, fileName = ""): ShownModel | null => {
+    if (key && last?.key === key) return last;
+    const parsedNow = key ? parsed.get(key) : undefined;
+    if (key && parsedNow) return { key, fileName, model: parsedNow };
+    if (key && last && slideId && last.key.startsWith(`${slideId}|`)) return last;
+    return null;
+};
+
 export interface SlideModelState {
     // the twin's data with the model of the slide (none: gltfFile and digitalTwinGltfUrl null)
     data: IDigitalTwinGltfData;
@@ -129,8 +145,8 @@ export const useSlideModel = (
     }, [slideId]);
     const info = shown ? base.slideModels?.[shown] : undefined;
     const key = slideModelKey(shown, info);
-    const [model, setModel] = useState<{ key: string; model: LoadedModel } | null>(() =>
-        key && parsed.get(key) ? { key, model: parsed.get(key) as LoadedModel } : null,
+    const [model, setModel] = useState<ShownModel | null>(() =>
+        key && parsed.get(key) ? { key, fileName: info?.gltfFileName ?? "", model: parsed.get(key) as LoadedModel } : null,
     );
     const [loading, setLoading] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -145,7 +161,7 @@ export const useSlideModel = (
         }
         const known = parsed.get(key);
         if (known) {
-            setModel({ key, model: known });
+            setModel({ key, fileName: info.gltfFileName, model: known });
             setLoading(null);
             return;
         }
@@ -156,7 +172,7 @@ export const useSlideModel = (
         loadSlideModel(src, shown, info, (f) => !cancelled && setLoading(f))
             .then((loaded) => {
                 if (cancelled) return;
-                setModel({ key, model: loaded });
+                setModel({ key, fileName: info.gltfFileName, model: loaded });
                 setLoading(null);
             })
             .catch((e) => {
@@ -176,13 +192,14 @@ export const useSlideModel = (
     }, [key]);
 
     const data = useMemo<IDigitalTwinGltfData>(() => {
-        const current = model && model.key === key ? model.model : null;
+        const current = modelShown(model, key, shown, info?.gltfFileName);
         return {
             ...base,
             slideId: shown ?? undefined,
-            gltfFile: current ? current.gltfFile : null,
-            digitalTwinGltfUrl: current ? current.url : null,
-            gltfFileName: current ? info?.gltfFileName ?? "" : "",
+            gltfFile: current ? current.model.gltfFile : null,
+            digitalTwinGltfUrl: current ? current.model.url : null,
+            gltfFileName: current?.fileName ?? "",
+            modelKey: current?.key,
         };
     }, [base, shown, model, key, info?.gltfFileName]);
 

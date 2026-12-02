@@ -13,6 +13,8 @@ import {
     onMouseClick,
     onMouseDown,
     onMouseMove,
+    onMouseLeave,
+    hideProbe,
     onTouch,
     SensorState,
     setParameters,
@@ -347,6 +349,7 @@ const Model: FC<ModelProps> = ({
         window.addEventListener("mesh_mouse_exit", onMeshMouseExit, false);
         container?.addEventListener("click", onMouseClick, false);
         container?.addEventListener("mousemove", onMouseMove, false);
+        container?.addEventListener("mouseleave", onMouseLeave, false);
         container?.addEventListener("mousedown", onMouseDown, false);
         container?.addEventListener("touchstart", onTouch, false);
 
@@ -355,6 +358,8 @@ const Model: FC<ModelProps> = ({
             window.removeEventListener("mesh_mouse_exit", onMeshMouseExit);
             container?.removeEventListener("click", onMouseClick);
             container?.removeEventListener("mousemove", onMouseMove);
+            container?.removeEventListener("mouseleave", onMouseLeave);
+            hideProbe();
             container?.removeEventListener("mousedown", onMouseDown);
             container?.removeEventListener("touchstart", onTouch);
         };

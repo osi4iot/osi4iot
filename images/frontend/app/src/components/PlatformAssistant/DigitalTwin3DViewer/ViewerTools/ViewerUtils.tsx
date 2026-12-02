@@ -14,6 +14,7 @@ import { toast } from "react-toastify";
 import { IMeasurement } from "../../TableColumns/measurementsColumns";
 import Lut, { ILegendLabels } from "../Utils/Lut";
 import { IThreeMesh } from '../Types/threeInterfaces';
+import { femProbeLabel, femProbeOf, femProbeValue } from '../Objects/femProbe';
 
 export interface SensorState {
 	stateString: string;
@@ -110,6 +111,8 @@ export interface IDigitalTwinGltfData {
 	twinSimulationFormat?: Record<string, DigitalTwinSimulationParameter>;
 	// the slide of the Viewer whose 3D model this is (each slide has its own: slideModels)
 	slideId?: string;
+	// which model of the slide gltfFile is (slideModel.ts, slideModelKey): while a new one is read, the last one stays
+	modelKey?: string;
 	// the 3D model and FEM results of each slide that has them (admin_api digital_twin_data)
 	slideModels?: Record<string, SlideModelInfo>;
 }
@@ -1085,17 +1088,52 @@ function sendCustomEvent(eventName: string, data: any) {
 	window.dispatchEvent(event);
 }
 
-function findSelectableObject(intersects: THREE.Intersection<THREE.Object3D>[]) {
+function findSelectableHit(intersects: THREE.Intersection<THREE.Object3D>[]) {
 	for (let i = 0; i < intersects.length; i++) {
 		const obj = intersects[i].object;
 		if (obj.parent && obj.parent.userData.selectable === "false") {
 			continue
 		}
 		if (obj.userData.selectable === undefined || obj.userData.selectable === "true") {
-			return obj;
+			return intersects[i];
 		}
 	}
 }
+
+// The value of an internal force diagram under the pointer, in a tooltip by it: a strip is not an object for the
+// user, so it does not show its name nor lights up (femProbe.ts).
+let probeTip: HTMLDivElement | null = null;
+const showProbe = (text: string, clientX: number, clientY: number) => {
+	const host = container?.parentElement;
+	if (!host) return;
+	if (!probeTip || probeTip.parentElement !== host) {
+		probeTip?.remove();
+		probeTip = document.createElement("div");
+		probeTip.setAttribute("role", "tooltip");
+		probeTip.dataset.testid = "fem-probe";
+		Object.assign(probeTip.style, {
+			position: "absolute",
+			pointerEvents: "none",
+			zIndex: "20",
+			padding: "4px 8px",
+			borderRadius: "4px",
+			background: "rgba(17, 24, 39, 0.92)",
+			color: "#f9fafb",
+			font: "13px system-ui, sans-serif",
+			whiteSpace: "nowrap",
+			boxShadow: "0 2px 6px rgba(0, 0, 0, 0.4)",
+		});
+		host.appendChild(probeTip);
+	}
+	const rect = host.getBoundingClientRect();
+	probeTip.textContent = text;
+	probeTip.style.left = `${clientX - rect.left + 14}px`;
+	probeTip.style.top = `${clientY - rect.top + 14}px`;
+	probeTip.style.display = "block";
+};
+export const hideProbe = () => {
+	if (probeTip) probeTip.style.display = "none";
+};
 
 export const get_mesh_intersect = (lx: number, ly: number) => {
 	let objName = "";
@@ -1112,7 +1150,12 @@ export const get_mesh_intersect = (lx: number, ly: number) => {
 		camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 		raycaster.setFromCamera(pointer, camera);
 		const intersects = raycaster.intersectObjects(meshList);
-		const selectedObj = findSelectableObject(intersects);
+		const hit = findSelectableHit(intersects);
+		const probe = femProbeOf(hit?.object);
+		const probed = probe && hit ? femProbeValue(probe, hit) : undefined;
+		if (probe && probed !== undefined && Number.isFinite(probed)) showProbe(femProbeLabel(probe, probed), lx, ly);
+		else hideProbe();
+		const selectedObj = probe ? undefined : hit?.object;
 		if (selectedObj !== undefined) {
 			objName = selectedObj.name;
 			if (selectedObj.userData.type) {
@@ -1229,6 +1272,8 @@ export const onMouseClick = (event: any) => {
 export const onMouseMove = (event: MouseEvent) => {
 	processMouseEvent("mesh_mouse_move", event)
 }
+
+export const onMouseLeave = () => hideProbe();
 
 export const onMeshMouseEnter = (e: any) => {
 	if (container) container.style.cursor = "pointer";

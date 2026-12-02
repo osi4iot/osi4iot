@@ -68,7 +68,7 @@ func Draw(ctx context.Context, m *Model, opt Options, mode int) (*Drawing, error
 		if el.bar != nil {
 			for i, a := range x.stationsOf(k) {
 				points = append(points, el.bar.a.add(el.bar.axes[0].scale(a)))
-				disp = append(disp, x.motion(st, k, i, 0, 0))
+				disp = append(disp, x.motion(st, k, i, 0, 0, 0))
 			}
 			add(points, disp)
 			continue
