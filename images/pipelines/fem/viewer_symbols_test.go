@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 )
@@ -79,40 +80,39 @@ func parsed(t *testing.T, text string) *Model {
 	return m
 }
 
-// The local axes of the shells: three meshes of needles (one triangle each) at the centres of some elements, z along
-// the normal.
+// The local axes of the shells: the local x of each element (a triangle of the mesh each, in order), in the axes of
+// the glTF, for the viewer, which draws them (z is the normal of the triangle)
 func TestViewerLocalAxes(t *testing.T) {
-	m := parsed(t, `{"problem":"structural","mesh":{"box":{"lx":4,"ly":4,"lz":4,"cell":0.5}},"materials":{"c":{"E":30e9,"nu":0.2}},
+	m := parsed(t, `{"problem":"structural","mesh":{"box":{"lx":4,"ly":4,"lz":4,"cell":1}},"materials":{"c":{"E":30e9,"nu":0.2}},
 "sections":{"s":{"t":0.2}},"springs":[{"elements":"bottom","k":{"ux":5e7,"uy":5e7,"uz":5e7}}],
 "loads":[{"elements":"walls","hydrostatic":{"level":3,"fluid":[2,2,1]}}]}`)
 	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	byName := map[string]ViewerMesh{}
-	for _, mesh := range x.Results.MeshResults {
-		byName[mesh.Symbols] = mesh
+	shells := x.Results.MeshResults[0]
+	if len(shells.LocalX) != 3*len(m.elems) {
+		t.Fatalf("%d components for %d elements", len(shells.LocalX), len(m.elems))
 	}
-	for _, kind := range []string{"axisX", "axisY", "axisZ"} {
-		mesh, ok := byName[kind]
-		if !ok {
-			t.Fatalf("no %s", kind)
-		}
-		if n := len(mesh.ElemConnectivities.Array) / 3; n == 0 || n > maxShellSymbols {
-			t.Errorf("%s: %d needles", kind, n)
-		}
-		if len(mesh.Labels) == 0 || !strings.Contains(mesh.Labels[0], "local") {
-			t.Errorf("%s: %v", kind, mesh.Labels[:1])
+	for _, mesh := range x.Results.MeshResults[1:] {
+		if len(mesh.LocalX) != 0 {
+			t.Errorf("%s has local axes", mesh.Name)
 		}
 	}
-	// the pressures of the shells are at most maxShellSymbols arrows (of 20 triangles)
-	if n := len(byName["loads"].ElemConnectivities.Array) / 3; n > maxShellSymbols*20 {
-		t.Errorf("%d triangles of loads", n)
+	// each is a unit vector in the plane of its triangle (in the glTF)
+	for k := range m.elems {
+		ax := vec3{shells.LocalX[3*k], shells.LocalX[3*k+1], shells.LocalX[3*k+2]}
+		p := func(i int) vec3 {
+			q := m.Nodes[m.elems[k].nodes[i]]
+			return vec3{q[0], q[2], -q[1]}
+		}
+		n := p(1).sub(p(0)).cross(p(2).sub(p(0)))
+		if math.Abs(ax.norm()-1) > 1e-5 || math.Abs(ax.dot(n))/n.norm() > 1e-5 {
+			t.Fatalf("element %d: x %v, normal %v", k, ax, n)
+		}
 	}
-	// z points out of the box (its normals do): the tip of a needle of the bottom is below it
-	z := byName["axisZ"]
-	label := z.Labels[0]
-	if !strings.Contains(label, "(0.00, 0.00, -1.00)") && !strings.Contains(label, "(-0.00, -0.00, -1.00)") && !strings.Contains(label, "-1.00)") {
-		t.Errorf("the first element is of the bottom: %s", label)
+	u, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"symbols": true})
+	if err != nil || u.Meshes[0].LocalX == "" {
+		t.Fatal(err)
 	}
 }

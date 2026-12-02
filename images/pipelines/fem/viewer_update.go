@@ -38,6 +38,7 @@ type ViewerUpdateMesh struct {
 	Symbols string               `json:"symbols,omitempty"`
 	Labels  []string             `json:"labels,omitempty"`
 	LabelOf string               `json:"labelOf,omitempty"` // uint32: 1 + the label of each point
+	LocalX  string               `json:"localX,omitempty"`  // float32: the local x of each shell element
 	Diagram *ViewerUpdateDiagram `json:"diagram,omitempty"`
 }
 
@@ -91,6 +92,10 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 				u.Rings = packInts(mesh.Rings)
 			}
 			u.Symbols = mesh.Symbols
+			if len(mesh.LocalX) > 0 {
+				u.LocalX = packFloats(mesh.LocalX)
+				size += len(u.LocalX)
+			}
 			if len(mesh.Labels) > 0 {
 				u.Labels, u.LabelOf = mesh.Labels, packInts(mesh.LabelOf)
 				size += len(u.LabelOf)

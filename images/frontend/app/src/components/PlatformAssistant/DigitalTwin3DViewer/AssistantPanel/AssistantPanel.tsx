@@ -15,6 +15,7 @@ import {
     EyeOff,
     Grid2x2,
     Grid3x3,
+    Axis3d,
     Layers,
     Lightbulb,
     MapPin,
@@ -48,6 +49,7 @@ import { sendCameraCommand } from "../Utils/cameraControl";
 import { clonePlain, withOptionAt } from "./optionsUpdate";
 import {
     CollectionRow,
+    ColorField,
     GroupLabel,
     IconToggle,
     PrimaryButton,
@@ -379,8 +381,8 @@ interface AssistantPanelProps {
     femHasSymbols?: boolean;
     // whether they are seen by themselves now (the bars are lines): what the switches show until they are chosen
     femSymbolsAuto?: boolean;
-    // the model has shells: their local axes can be shown
-    femHasLocalAxes?: boolean;
+    // the FEM collections with shells: their local axes can be shown
+    femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
@@ -473,7 +475,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femBarScope,
     femHasSymbols = false,
     femSymbolsAuto = false,
-    femHasLocalAxes = false,
+    femAxesCollections = [],
     femSavedSizes,
     onSaveFemSizes,
     savingFemSizes = false,
@@ -842,8 +844,8 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
 
     const collectionActions = (
         kind: CollectionKind,
-        state: { highlight: boolean; hide: boolean; marker?: boolean; mesh?: boolean },
-        paths: { highlight: string[]; hide: string[]; marker?: string[]; mesh?: string[] },
+        state: { highlight: boolean; hide: boolean; marker?: boolean; mesh?: boolean; axes?: boolean },
+        paths: { highlight: string[]; hide: string[]; marker?: string[]; mesh?: string[]; axes?: string[] },
         name: string,
     ) => (
         <>
@@ -857,6 +859,18 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     onClick={() => set(paths.mesh!, !state.mesh)}
                 >
                     <Grid2x2 aria-hidden="true" />
+                </IconToggle>
+            )}
+            {kind === "fem" && paths.axes && (
+                <IconToggle
+                    type="button"
+                    $active={!!state.axes}
+                    aria-pressed={!!state.axes}
+                    aria-label={`Local axes of ${name}`}
+                    title={state.axes ? "Hide the local axes" : "Show the local axes (x red, y green, z blue)"}
+                    onClick={() => set(paths.axes!, !state.axes)}
+                >
+                    <Axis3d aria-hidden="true" />
                 </IconToggle>
             )}
             <IconToggle
@@ -924,6 +938,15 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
         const several = names.length > 1;
         const allName = several ? "All collections" : names[0] ?? "All";
         const allOpenKey = `${kind}:__all__`;
+        // a FEM model of one collection: its row is that of the collection (its local axes and its colour)
+        const single =
+            kind === "fem" && !several && names[0]
+                ? {
+                      name: names[0],
+                      prefix: [keys.perCollection, names[0]],
+                      state: (o[keys.perCollection]?.[names[0]] ?? {}) as Record<string, any>,
+                  }
+                : undefined;
         const query = filter.trim().toLowerCase();
         const visibleNames = several ? names.filter((name) => name.toLowerCase().includes(query)) : [];
 
@@ -943,12 +966,14 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         hide: !!o[keys.hide],
                         marker: keys.marker ? !!o[keys.marker] : undefined,
                         mesh: !!opts.showAllFemSimulationMeshes,
+                        axes: single ? !!single.state.showLocalAxes : undefined,
                     },
                     {
                         highlight: [keys.highlight],
                         hide: [keys.hide],
                         marker: keys.marker ? [keys.marker] : undefined,
                         mesh: ["showAllFemSimulationMeshes"],
+                        axes: single && femAxesCollections.includes(single.name) ? [...single.prefix, "showLocalAxes"] : undefined,
                     },
                     allName,
                 )}
@@ -962,6 +987,15 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     step={0.05}
                     onChange={(v) => set([keys.opacity], v)}
                 />
+                {single && (
+                    <ColorField
+                        id={`assistant-panel-${kind}-color`}
+                        label="Color"
+                        value={single.state.color}
+                        fallback="#cccccc"
+                        onChange={(v) => set([...single.prefix, "color"], v)}
+                    />
+                )}
                 {keys.deep && (
                     <SwitchRow label="Show deep objects" checked={!!o[keys.deep]} onChange={(v) => set([keys.deep!], v)} />
                 )}
@@ -1012,13 +1046,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 />
                             </>
                         )}
-                        {femHasLocalAxes && (
-                            <SwitchRow
-                                label="Show local axes"
-                                checked={opts.showFemLocalAxes === true}
-                                onChange={(v) => set(["showFemLocalAxes"], v)}
-                            />
-                        )}
+
                         <SliderField
                             id="assistant-panel-fem-scale"
                             label="Log deformation scale"
@@ -1114,12 +1142,14 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                         hide: !!state.hide,
                                         marker: !!state.showSensorMarker,
                                         mesh: !!state.showMesh,
+                                        axes: !!state.showLocalAxes,
                                     },
                                     {
                                         highlight: [...prefix, "highlight"],
                                         hide: [...prefix, "hide"],
                                         marker: [...prefix, "showSensorMarker"],
                                         mesh: [...prefix, "showMesh"],
+                                        axes: kind === "fem" && femAxesCollections.includes(name) ? [...prefix, "showLocalAxes"] : undefined,
                                     },
                                     name,
                                 )}
@@ -1134,6 +1164,15 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                     step={0.05}
                                     onChange={(v) => set([...prefix, "opacity"], v)}
                                 />
+                                {kind === "fem" && (
+                                    <ColorField
+                                        id={`${idBase}-color`}
+                                        label="Color"
+                                        value={state.color}
+                                        fallback="#cccccc"
+                                        onChange={(v) => set([...prefix, "color"], v)}
+                                    />
+                                )}
                                 {kind === "objects" && (
                                     <SwitchRow
                                         label="Show deep objects"

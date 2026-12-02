@@ -69,12 +69,11 @@ describe("what is drawn of a FEM model", () => {
         expect(ownerIndex(d, 2)).toBe(0);
         expect(hasSymbols(d)).toBe(true);
         expect(hasSymbols(data())).toBe(false);
-        // the local axes of the shells are symbols too, but not loads nor supports
-        const axes = data();
-        axes.meshResults.push({ name: "m_axis_x", symbols: "axisX", elemConnectivities: { array: [1, 2, 3] }, resultFields: {} } as any);
-        expect(hasLocalAxes(axes)).toBe(true);
-        expect(hasSymbols(axes)).toBe(false);
-        expect(Array.from(diagramNames(axes))).toContain("m_axis_x");
+        // a mesh of shells, with the local x of its elements, can show its local axes
+        const shells = data();
+        shells.meshResults[0].localX = [1, 0, 0];
+        expect(hasLocalAxes(shells, 0)).toBe(true);
+        expect(hasLocalAxes(shells, 1)).toBe(false);
     });
 
     it("shows the loads and the supports by themselves when the bars are lines", () => {

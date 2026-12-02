@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clipWeight } from "../Utils/clipWeight";
-import React, { FC, useCallback, useEffect, useRef, useState } from "react";
+import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { toast } from "react-toastify";
 import {
@@ -18,7 +18,8 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
-import { availableResult, drawFemMesh, femRole, isDrawnInPage, isLocalAxes, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import FemLocalAxes from "./FemLocalAxes";
 
 
 interface FemSimulationObjectProps {
@@ -47,6 +48,10 @@ interface FemSimulationObjectProps {
     numWebWorkers: number;
     logElapsedTime: boolean;
     onlyFemObjects: boolean;
+    // shells: their local axes
+    showLocalAxes?: boolean;
+    // the colour of the mesh without results; that of the model if none
+    color?: string;
 }
 
 const highlightColor = new THREE.Color(0x00ff00);
@@ -78,6 +83,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     numWebWorkers,
     logElapsedTime,
     onlyFemObjects,
+    showLocalAxes = false,
+    color,
 }) => {
     const [paramsSABMap, setParamsSABMap] = useState<Map<string, SharedArrayBuffer> | null>(null);
     const [originaGeometrySAB, setOriginaGeometrySAB] = useState<SharedArrayBuffer | null>(null);
@@ -100,10 +107,20 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     const role = femRole(femResultData, meshIndex, femSimulationResult);
     const notDrawn = hideObject || role === "hidden";
     const drawnInPage = isDrawnInPage(femResultData?.meshResults?.[meshIndex]);
-    const material =
-        role !== "coloured" && role !== "diagram"
-            ? Object.assign(femSimulationObject.originalMaterial)
-            : Object.assign(femSimulationObject.femResultMaterial);
+    // its own copy of the material of the model (the meshes of a model share it): its colour can be changed
+    const ownMaterial = useMemo(() => {
+        const original = femSimulationObject.originalMaterial as THREE.MeshStandardMaterial;
+        return original?.clone ? original.clone() : original;
+    }, [femSimulationObject.originalMaterial]);
+    useEffect(() => {
+        const m = ownMaterial as THREE.MeshStandardMaterial;
+        const original = femSimulationObject.originalMaterial as THREE.MeshStandardMaterial;
+        if (!m?.color || !original?.color) return;
+        if (color) m.color.set(color);
+        else m.color.copy(original.color);
+        m.needsUpdate = true;
+    }, [ownMaterial, color, femSimulationObject.originalMaterial]);
+    const material = role !== "coloured" && role !== "diagram" ? ownMaterial : Object.assign(femSimulationObject.femResultMaterial);
 
     material.transparent = defOpacity * opacity === 1 ? false : true;
     let lastIntervalTime = 0;
@@ -634,7 +651,11 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 receiveShadow
                 material={material}
             >
-                <primitive material={material} object={femSimulationObject.node} />
+                <primitive material={material} object={femSimulationObject.node}>
+                    {showLocalAxes && !notDrawn && meshResult?.localX && (
+                        <FemLocalAxes geometry={femSimulationObject.node.geometry} localX={meshResult.localX} drawn={workersCompleted} />
+                    )}
+                </primitive>
             </mesh>
             <primitive ref={meshRef} object={femSimulationObject.wireFrameMesh} />
             {showFemMesh && femElemLabels.length > 0 && (
@@ -684,7 +705,9 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femSimulationDefScale === nextProps.femSimulationDefScale &&
         prevProps.femResultData === nextProps.femResultData &&
         prevProps.femElemLabels === nextProps.femElemLabels &&
-        prevProps.femNodeLabels === nextProps.femNodeLabels
+        prevProps.femNodeLabels === nextProps.femNodeLabels &&
+        prevProps.showLocalAxes === nextProps.showLocalAxes &&
+        prevProps.color === nextProps.color
     );
 };
 
@@ -701,8 +724,6 @@ interface FemSimulationObjectsProps {
     // the loads and the supports: undefined, shown only when the bars are lines (an internal force is shown)
     showFemLoads?: boolean;
     showFemSupports?: boolean;
-    // the local axes of the shells: only when asked for
-    showFemLocalAxes?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -733,7 +754,6 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     hideAllFemSimulationObjects,
     showFemLoads,
     showFemSupports,
-    showFemLocalAxes = false,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -772,7 +792,6 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
-        if (isLocalAxes(kind)) return showFemLocalAxes;
         return (kind === "loads" ? showFemLoads : showFemSupports) ?? lines;
     };
     return (
@@ -804,8 +823,12 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             hideAllFemSimulationObjects || options.hide || !symbolShown(index)
                         }
                         showFemMesh={
-                            showFemAllMeshes || options.showMesh
+                            // (not the loads nor the supports)
+                            (showFemAllMeshes || options.showMesh) && !femResultData?.meshResults?.[index]?.symbols
                         }
+                        showLocalAxes={!!options.showLocalAxes}
+                        // (the loads and the supports keep theirs)
+                        color={femResultData?.meshResults?.[index]?.symbols ? undefined : options.color}
                         femSimulationResult={result}
                         showFemSimulationDeformation={
                             showFemSimulationDeformation ||

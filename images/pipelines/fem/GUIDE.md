@@ -383,7 +383,7 @@ const message = { femResultsModalValues: fem.ViewerCoordinates(x.result.modalCoo
 checkTrue(message.femResultsModalValues.length === 4);
 ```
 
-A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows by itself when the bars are lines (an internal force is shown), or with *Show loads* and *Show supports* in the FEM settings; the pointer tells what each is (`Fz = −15.0 kN`). The local axes of the shells, in which Shell_Mx… are given, are three more meshes, shown with *Show local axes*. `{symbols: false}` leaves them all out.
+A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows by itself when the bars are lines (an internal force is shown), or with *Show loads* and *Show supports* in the FEM settings; the pointer tells what each is (`Fz = −15.0 kN`). The local axes of the shells, in which Shell_Mx… are given, are drawn by the viewer with the button of local axes of their collection (FEM objects). `{symbols: false}` leaves the loads and the supports out.
 
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names):
 

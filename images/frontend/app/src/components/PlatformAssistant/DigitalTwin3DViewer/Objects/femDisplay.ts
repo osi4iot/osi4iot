@@ -27,6 +27,8 @@ export interface FemMeshResult {
     // of the symbols: what each is ("Fz = −15 kN"), and of each point 1 + its label (0 none)
     labels?: string[];
     labelOf?: ArrayLike<number>;
+    // shells: the local x of each element (a triangle each, in order), in the axes of the glTF
+    localX?: ArrayLike<number>;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
 }
@@ -74,9 +76,8 @@ export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =
 export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;
 export const hasSymbols = (data: any): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.symbols === "loads" || m.symbols === "supports");
-// the local axes of the shells (symbols axisX, axisY, axisZ)
-export const isLocalAxes = (symbols: string | undefined): boolean => !!symbols?.startsWith("axis");
-export const hasLocalAxes = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => isLocalAxes(m.symbols));
+// a mesh of shells, whose local axes can be drawn
+export const hasLocalAxes = (data: any, meshIndex: number): boolean => (data?.meshResults?.[meshIndex]?.localX?.length ?? 0) > 0;
 
 // whether some bars are drawn as lines with one of the results chosen (the whole model's, or a collection's): then the
 // loads and the supports are seen by themselves

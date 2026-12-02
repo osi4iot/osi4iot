@@ -96,6 +96,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             });
             const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, positions };
             if (typeof mesh.symbols === "string" && mesh.symbols) out.symbols = mesh.symbols;
+            if (typeof mesh.localX === "string" && mesh.localX) out.localX = floats(mesh.localX);
             if (Array.isArray(mesh.labels) && typeof mesh.labelOf === "string") {
                 const labelOf = integers(mesh.labelOf);
                 if (labelOf.length === count) {

@@ -175,8 +175,6 @@ export interface ViewerOptions {
     // internal force is the result); true or false, as the user chose
     showFemLoads?: boolean;
     showFemSupports?: boolean;
-    // the local axes of the shells (x red, y green, z blue): shown when true
-    showFemLocalAxes?: boolean;
     femSimulationDefScale: number;
     // the size of the bars next to a diagram, of the model of each scope (a slide, a frame): % of the size of the mesh
     femBarSizes: Record<string, number>;

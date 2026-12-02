@@ -62,6 +62,10 @@ export interface FemSimObjectVisibilityState {
 	highlight: boolean;
 	opacity: number;
 	femSimulationResult: string;
+	// shells: their local axes drawn
+	showLocalAxes?: boolean;
+	// the colour of the mesh without results ("#rrggbb"); that of the model if none
+	color?: string;
 }
 
 export interface FemSimulationObjectState {

@@ -59,7 +59,6 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     femSimulationObjectsOpacity: true,
     showFemLoads: true,
     showFemSupports: true,
-    showFemLocalAxes: true,
     highlightAllFemSimulationObjects: true,
     hideAllFemSimulationObjects: true,
     femSimulationObjectsVisibilityState: true,
@@ -93,6 +92,8 @@ const FEM_OBJECT_FIELDS: Record<keyof FemSimObjectVisibilityState, true> = {
     highlight: true,
     opacity: true,
     femSimulationResult: true,
+    showLocalAxes: true,
+    color: true,
 };
 
 // In the repository, admin_api is next to frontend (not in the frontend's own image: there the file is not

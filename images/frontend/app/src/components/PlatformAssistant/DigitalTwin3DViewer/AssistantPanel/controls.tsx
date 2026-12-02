@@ -480,6 +480,60 @@ export const SelectField: FC<SelectFieldProps> = ({ id, label, value, options, o
     );
 };
 
+// ---------------------------------------------------------------- Color
+
+const ColorInput = styled.input`
+    width: 40px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    ${focusRing}
+`;
+
+const ColorReset = styled.button`
+    border: 0;
+    background: transparent;
+    color: ${c.textMuted};
+    font: 12px Roboto, "Helvetica Neue", Arial, sans-serif;
+    cursor: pointer;
+    ${focusRing}
+
+    &:hover:not(:disabled) {
+        color: ${c.text};
+    }
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+`;
+
+interface ColorFieldProps {
+    id: string;
+    label: string;
+    // "#rrggbb"; undefined: the default one (shown as fallback)
+    value?: string;
+    fallback: string;
+    onChange: (value: string | undefined) => void;
+}
+
+// a colour, which can go back to the default one
+export const ColorField: FC<ColorFieldProps> = ({ id, label, value, fallback, onChange }) => (
+    <Row style={{ minHeight: 44 }}>
+        <RowLabel as="label" htmlFor={id}>
+            {label}
+        </RowLabel>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <ColorReset type="button" disabled={!value} onClick={() => onChange(undefined)} title="Back to the colour of the model">
+                Default
+            </ColorReset>
+            <ColorInput id={id} type="color" value={value ?? fallback} onChange={(event) => onChange(event.target.value)} />
+        </span>
+    </Row>
+);
+
 // ---------------------------------------------------------------- Section
 
 const SectionContainer = styled.section`

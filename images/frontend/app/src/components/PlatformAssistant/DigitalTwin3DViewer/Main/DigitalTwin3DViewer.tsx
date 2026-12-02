@@ -1954,7 +1954,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femSizeProps = {
         femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
         femHasSymbols: hasSymbols(state.femResultData),
-        femHasLocalAxes: hasLocalAxes(state.femResultData),
+        // the collections with shells, which can show their local axes
+        femAxesCollections: state.femSimulationObjects
+            .filter((obj, i) => hasLocalAxes(state.femResultData, i))
+            .map((obj) => obj.collectionName),
         femSymbolsAuto: barsAreLines(state.femResultData, [
             opts.femSimulationResult,
             ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
@@ -2662,7 +2665,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 hideAllFemSimulationObjects={opts.hideAllFemSimulationObjects}
                                 showFemLoads={opts.showFemLoads}
                                 showFemSupports={opts.showFemSupports}
-                                showFemLocalAxes={opts.showFemLocalAxes === true}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}

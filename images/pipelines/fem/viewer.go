@@ -85,6 +85,9 @@ type ViewerMesh struct {
 	// of the symbols: what each is ("Fz = −15 kN"), and of each point 1 + its label (0 none), for the pointer
 	Labels  []string `json:"labels,omitempty"`
 	LabelOf []int    `json:"labelOf,omitempty"`
+	// shells: the local x of each element, which is a triangle of the mesh (in order), in the axes of the glTF: the
+	// viewer draws the local axes, z being the normal of the triangle
+	LocalX []float64 `json:"localX,omitempty"`
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -253,6 +256,7 @@ type viewerMesh struct {
 	labels   []string // what each symbol is, for the pointer
 	labelOf  []int    // of each point: 1 + its label (0 none)
 	tag      int      // the label of the points being added
+	localX   []vec3   // shells: the local x of each element (a triangle each, in order), placed as the points
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -705,6 +709,9 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 			at[i] = index[n]
 		}
 		v.triangle(at[0], at[1], at[2])
+		if el.shell != nil {
+			v.localX = append(v.localX, x.place(el.shell.axes[0]))
+		}
 		for s := range x.states {
 			sh := x.states[s].r.Shells
 			if x.s.per == 1 {
@@ -1121,6 +1128,10 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		out.Rings = v.rings
 		out.Symbols = v.symbols
+		for _, a := range v.localX {
+			// as the points of the glTF: (x, z, −y)
+			out.LocalX = append(out.LocalX, round6(a[0]), round6(a[2]), round6(-a[1]))
+		}
 		if len(v.labels) > 0 {
 			out.Labels, out.LabelOf = v.labels, v.labelOf
 		}
@@ -1226,7 +1237,7 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			pos[j] = v.points[p]
 		}
 		p, n := write(pos, true), write(v.normals, false)
-		material := map[string]int{"": 0, "loads": 1, "supports": 2, "axisX": 3, "axisY": 4, "axisZ": 5}[v.symbols]
+		material := map[string]int{"": 0, "loads": 1, "supports": 2}[v.symbols]
 		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": material}}})
 		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
@@ -1239,10 +1250,6 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			// the loads, red, and the supports, blue (viewer_symbols.go)
 			{"name": "fem_loads", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.9, 0.15, 0.12, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 			{"name": "fem_supports", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.45, 0.95, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
-			// the local axes of the shells: x red, y green, z blue
-			{"name": "fem_axis_x", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.95, 0.2, 0.2, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
-			{"name": "fem_axis_y", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.8, 0.25, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
-			{"name": "fem_axis_z", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.25, 0.45, 1, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 		},
 	})
 	if err != nil {
