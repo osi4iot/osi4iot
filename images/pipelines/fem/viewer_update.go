@@ -35,6 +35,7 @@ type ViewerUpdateMesh struct {
 	// vertices. Empty: zeros, or what the viewer does not draw in that mesh.
 	Values  [][]string           `json:"values"`
 	Rings   string               `json:"rings,omitempty"` // uint32
+	Symbols string               `json:"symbols,omitempty"`
 	Diagram *ViewerUpdateDiagram `json:"diagram,omitempty"`
 }
 
@@ -87,6 +88,7 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 			if mesh.Rings != nil {
 				u.Rings = packInts(mesh.Rings)
 			}
+			u.Symbols = mesh.Symbols
 			if mesh.Diagram != nil {
 				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets), mesh.Diagram.Scale, mesh.Diagram.Fixed}
 				size += len(u.Diagram.Offsets)

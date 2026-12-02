@@ -119,6 +119,8 @@ type elementLoads struct {
 	body    vec3       // force per unit volume, gravity included
 	qv      float64
 	surface vec3 // shells: force per unit area, in local axes
+	// shells: a pressure along +z local at each corner (a hydrostatic load), linear over the element
+	corners [3]float64
 }
 
 type edgeLoad struct {

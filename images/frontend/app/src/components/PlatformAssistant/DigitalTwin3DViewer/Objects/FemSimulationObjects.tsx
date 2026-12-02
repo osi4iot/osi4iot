@@ -18,7 +18,7 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
-import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import { availableResult, drawFemMesh, femRole, isDrawnInPage, isSymbols, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
 
 
 interface FemSimulationObjectProps {
@@ -692,6 +692,8 @@ interface FemSimulationObjectsProps {
     femSimulationObjectsOpacity: number;
     highlightAllFemSimulationObjects: boolean;
     hideAllFemSimulationObjects: boolean;
+    // the loads and the supports (false: hidden)
+    showFemSymbols?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -720,6 +722,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     femSimulationObjectsOpacity,
     highlightAllFemSimulationObjects,
     hideAllFemSimulationObjects,
+    showFemSymbols = true,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -772,7 +775,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             options.opacity
                         }
                         hideObject={
-                            hideAllFemSimulationObjects || options.hide
+                            hideAllFemSimulationObjects || options.hide || (!showFemSymbols && isSymbols(femResultData, index))
                         }
                         showFemMesh={
                             showFemAllMeshes || options.showMesh

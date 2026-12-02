@@ -11,7 +11,7 @@ import (
 
 const maxGenerated = 500_000
 
-// Generate runs a generator by its name: beam, frame, truss or rect.
+// Generate runs a generator by its name: beam, frame, truss, rect or box.
 func Generate(name string, args any) (map[string]any, error) {
 	e := &errorList{}
 	o := newObject(name, args, e)
@@ -26,6 +26,8 @@ func Generate(name string, args any) (map[string]any, error) {
 			out = trussMesh(o)
 		case "rect":
 			out = rectMesh(o)
+		case "box":
+			out = boxMesh(o)
 		default:
 			return nil, fmt.Errorf("there is no generator %q", name)
 		}
@@ -48,7 +50,7 @@ func expandMesh(model map[string]any) (map[string]any, error) {
 	e := &errorList{}
 	m, ok := v.(map[string]any)
 	if !ok || len(m) != 1 {
-		e.add("mesh", `must be {"beam": {…}}, {"frame": {…}}, {"rect": {…}} or {"truss": {…}}`)
+		e.add("mesh", `must be {"beam": {…}}, {"frame": {…}}, {"rect": {…}}, {"box": {…}} or {"truss": {…}}`)
 		return nil, e.err()
 	}
 	out := map[string]any{}

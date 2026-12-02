@@ -29,7 +29,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
@@ -1938,6 +1938,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femPanel = modelPanelOf(draftLayout ?? shownLayout, femScope);
     const femSizeProps = {
         femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
+        femHasSymbols: hasSymbols(state.femResultData),
         femSavedSizes: femPanel?.panel,
         savingFemSizes: layoutSaving,
         onSaveFemSizes:
@@ -2639,6 +2640,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 hideAllAnimatedObjects={opts.hideAllAnimatedObjects}
                                 femSimulationObjectsOpacity={opts.femSimulationObjectsOpacity}
                                 hideAllFemSimulationObjects={opts.hideAllFemSimulationObjects}
+                                showFemSymbols={opts.showFemSymbols !== false}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}

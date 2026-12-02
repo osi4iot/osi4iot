@@ -1829,6 +1829,9 @@ interface Fem {
     /** Mesh of a rectangle (QU04 by default), with the sets left, right, bottom, top, bl, br, tl and tr */
     Rect(options: FemRectOptions): FemMesh;
 
+    /** Box of shells (SHELL3D): its faces share the nodes of their edges, their normals point out, and an opening may be centred in the top. Sets (nodes and elements) bottom, top, front, back, left, right and walls */
+    Box(options: FemBoxOptions): FemMesh;
+
     /** Response of one degree of freedom, exact for loads that are linear in each step */
     SdofDuhamel(options: FemSdofOptions): FemSdofResponse;
 
@@ -1980,6 +1983,22 @@ interface FemRectOptions {
     nx?: number;
     ny?: number;
     elemType?: string;
+    origin?: number[];
+}
+
+interface FemBoxOptions {
+    lx: number;
+    ly: number;
+    lz: number;
+    /** Size of the cells (by default an eighth of the smallest side) */
+    cell?: number;
+    nx?: number;
+    ny?: number;
+    nz?: number;
+    /** The faces: bottom, top, front (y = 0), back, left (x = 0), right; all by default */
+    faces?: string[];
+    /** [width along x, width along y] of an opening centred in the top */
+    opening?: number[];
     origin?: number[];
 }
 

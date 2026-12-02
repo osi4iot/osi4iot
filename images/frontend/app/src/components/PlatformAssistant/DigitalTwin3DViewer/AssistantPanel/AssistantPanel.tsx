@@ -375,6 +375,8 @@ interface AssistantPanelProps {
     femResultNames: string[];
     // the scope of the model, if it has internal force diagrams (its bars become lines): its size is of each model
     femBarScope?: string;
+    // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
+    femHasSymbols?: boolean;
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
@@ -465,6 +467,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femResultDates,
     femResultNames,
     femBarScope,
+    femHasSymbols = false,
     femSavedSizes,
     onSaveFemSizes,
     savingFemSizes = false,
@@ -989,6 +992,13 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             checked={!!opts.showFemSimulationDeformation}
                             onChange={(v) => set(["showFemSimulationDeformation"], v)}
                         />
+                        {femHasSymbols && (
+                            <SwitchRow
+                                label="Show loads and supports"
+                                checked={opts.showFemSymbols !== false}
+                                onChange={(v) => set(["showFemSymbols"], v)}
+                            />
+                        )}
                         <SliderField
                             id="assistant-panel-fem-scale"
                             label="Log deformation scale"

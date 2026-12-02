@@ -258,6 +258,11 @@ func (f *Fem) Rect(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return f.generate("rect", call, vm)
 }
 
+// Box generates a box of shells: fem.Box({lx, ly, lz, cell, nx, ny, nz, faces, opening, origin}).
+func (f *Fem) Box(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("box", call, vm)
+}
+
 func (f *Fem) sdof(call goja.FunctionCall, vm *goja.Runtime, run func(fem.SDOF) (*fem.SDOFResponse, error)) goja.Value {
 	s, err := fem.ParseSDOF(argument(call, vm, 0))
 	if err != nil {

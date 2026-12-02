@@ -22,6 +22,8 @@ export interface FemMeshResult {
     >;
     rings?: ArrayLike<number>;
     diagram?: FemDiagram;
+    // the loads or the supports (pipelines fem/viewer_symbols.go): drawn with their own colour, without results
+    symbols?: string;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
 }
@@ -53,7 +55,7 @@ const isShellField = (field: string) => field.startsWith("Shell_");
 export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
     const mesh = data?.meshResults?.[meshIndex] as FemMeshResult | undefined;
     if (mesh?.diagram) return mesh.diagram.field === result ? "diagram" : "hidden";
-    if (!mesh || result === NONE_RESULT) return "plain";
+    if (!mesh || result === NONE_RESULT || mesh.symbols) return "plain";
     if (isDiagramField(data, result)) return mesh.rings ? "line" : "plain";
     // a result of the shells (pipelines fem: Shell_Mx, Shell_Von_Mises…): the bars, which do not have it, are thin
     // lines, so that they do not hide the shells they hold
@@ -62,14 +64,24 @@ export const femRole = (data: any, meshIndex: number, result: string): FemRole =
 };
 
 // the meshes drawn here, and not in the workers (which only know the colours and the deformation of a fixed mesh)
-export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean => !!(mesh && (mesh.rings || mesh.diagram || mesh.positions));
+export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =>
+    !!(mesh && (mesh.rings || mesh.diagram || mesh.positions || mesh.symbols));
 
-// the names of the strips: they are not objects for the user
+// the meshes of the loads and the supports
+export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;
+export const hasSymbols = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => m.symbols);
+
+// the names of the strips, the loads and the supports: they are not objects for the user
 export const diagramNames = (data: any): Set<string> =>
-    new Set(isFemResultData(data) ? data.meshResults.filter((m) => m.diagram).map((m) => m.name) : []);
+    new Set(isFemResultData(data) ? data.meshResults.filter((m) => m.diagram || m.symbols).map((m) => m.name) : []);
 
 // the mesh whose options (visibility, opacity, deformation, result) a strip follows
 export const ownerIndex = (data: any, meshIndex: number): number => {
+    // the loads and the supports follow the first mesh of the structure
+    if (data?.meshResults?.[meshIndex]?.symbols) {
+        const first = (data.meshResults as FemMeshResult[]).findIndex((m) => !m.diagram && !m.symbols);
+        return first === -1 ? meshIndex : first;
+    }
     if (!data?.meshResults?.[meshIndex]?.diagram) return meshIndex;
     const bars = (data.meshResults as FemMeshResult[]).findIndex((m) => m.rings);
     return bars === -1 ? meshIndex : bars;

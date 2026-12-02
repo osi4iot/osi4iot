@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, or the values of the digital twin simulator. Use it whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.15"
+version: "1.16"
 tags: [viewer, output-format]
 ---
 
@@ -114,6 +114,7 @@ questions about values, counts, documents, explanations.
 |---|---|---|
 | femSimulationResult | string | result drawn on the mesh (a name from the system prompt or fem_results__results-list); "None result" draws none |
 | showFemSimulationDeformation | boolean | draw the deformed shape |
+| showFemSymbols | boolean | the loads (red arrows) and the supports (blue) of a model of fem_solver or of a pipeline; true by default: "hide the loads" is false |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10 |
 | femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
 | femDiagramScales | object | size of the internal force diagrams as a POWER OF TEN (0 → as saved, 1 → x10, -1 → x0.1): {"shown": 0.3} sets that of the model on screen (the only key to send). Range -2 to 2 |
@@ -791,7 +792,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.12"
+version: "1.13"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -905,7 +906,11 @@ Nodes and elements are numbered from 0. A beam:
   the spans of the bays along x and y and the heights of the storeys, as lists
   (without y, a plane frame: FRAME2D, y vertical). There are no beams at the
   base. Its sets: nodes base, top, level1, level2…; elements columns, beams,
-  beamsX, beamsY, and by storey columns1, beams1…; \`truss\` {nodes, bars, elemType}. Or
+  beamsX, beamsY, and by storey columns1, beams1…; \`box\`, a tank or box of
+  shells (SHELL3D, z vertical), {lx, ly, lz, cell, faces, opening}: faces
+  bottom, top, front, back, left, right (all by default; an open tank without
+  "top"), opening [ax, ay] centred in the top; sets (nodes and elements)
+  bottom, top, front, back, left, right and walls; \`truss\` {nodes, bars, elemType}. Or
   write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
 - **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
   SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
@@ -942,9 +947,37 @@ Nodes and elements are numbered from 0. A beam:
   nodes or elements. The others: {nodes, fx, fy, fz, mx, my, mz}; on bars
   {elements, qx, qy, qz} per unit length, also [start, end] and "span":
   [0.2, 0.7]; in the span {elements, at, fy}; plane elements {boundary,
-  qx, qy} or {boundary, p}; shells {elements, p}; {"gravity": [0, -9.81]};
+  qx, qy} or {boundary, p}; shells {elements, p}, or the pressure of a
+  liquid {elements, hydrostatic: {level, gamma, fluid}} (level: height z of
+  its surface; gamma 9810 by default; fluid: a point inside the liquid, which
+  it pushes away from; one entry for each set: bottom, walls);
+  {"gravity": [0, -9.81]};
   temperature {elements, dT, dTy} (nodes in plane elements).
 - **masses**: {nodes, m, J}, {elements, mPerLength}, {elements, at, m}.
+
+A water tank on the ground (cube of 4 m, walls 20 cm, a 1 m x 1 m opening in
+the lid, water 0.3 m below the lid, ground K = 50 N/cm³ = 5e7 N/m³). The
+ground holds the bottom in x, y and z (its friction too), so nothing else is
+needed:
+
+\`\`\`json
+{
+  "problem": "structural",
+  "mesh": { "box": { "lx": 4, "ly": 4, "lz": 4, "cell": 0.5, "opening": [1, 1] } },
+  "materials": { "concrete": { "E": 30e9, "nu": 0.2 } },
+  "sections": { "wall": { "t": 0.2 } },
+  "springs": [{ "elements": "bottom", "k": { "ux": 5e7, "uy": 5e7, "uz": 5e7 } }],
+  "loads": [
+    { "elements": "bottom", "hydrostatic": { "level": 3.7, "fluid": [2, 2, 1] } },
+    { "elements": "walls", "hydrostatic": { "level": 3.7, "fluid": [2, 2, 1] } }
+  ]
+}
+\`\`\`
+
+It is called with expected_size [4, 4, 4] and expected_load [0, 0, -580704]
+(the water: 9810 · 3.7 · 16). A drawing gives symbols (L4, t2, h1, E3): ask
+for their values, or say which you take. The results of shells are Shell_Mx,
+Shell_My… (moments per unit length) and the ground's pressure is k·uz.
 
 A portal frame with a brace:
 

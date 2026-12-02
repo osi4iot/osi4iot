@@ -470,6 +470,8 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 		for _, k := range sel {
 			m.elems[k].loads.body = m.elems[k].loads.body.add(b)
 		}
+	case c.has("hydrostatic"):
+		m.readHydrostatic(c, sel)
 	case c.has("p"):
 		p, _ := c.num("p")
 		for _, k := range sel {
@@ -482,6 +484,49 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 		}
 	default:
 		m.readLineLoad(c, sel)
+	}
+}
+
+// readHydrostatic reads the pressure of a liquid on shells: {elements, hydrostatic: {level, gamma, fluid}}.
+// p = gamma·(level − z) below the level (z is the vertical of 3D models) and 0 above, at each corner, linear over
+// the element; it pushes away from the point fluid, inside the liquid, whatever the normals of the elements.
+func (m *Model) readHydrostatic(c *object, sel []int) {
+	h := newObject(c.at("hydrostatic"), c.get("hydrostatic"), c.e)
+	defer h.done()
+	level, ok := h.num("level")
+	if !ok {
+		h.fail("level", "is required: the height (z) of the surface of the liquid")
+	}
+	gamma := h.numOr("gamma", 9810)
+	if gamma <= 0 {
+		h.fail("gamma", "must be positive: the weight of the liquid per unit volume (N/m³; water 9810)")
+	}
+	fluid := h.vector("fluid", 3)
+	if fluid == nil && !h.has("fluid") {
+		h.fail("fluid", "is required: a point [x, y, z] inside the liquid, which the pressure pushes away from")
+	}
+	if !ok || gamma <= 0 || fluid == nil {
+		return
+	}
+	inside := vec3{fluid[0], fluid[1], fluid[2]}
+	for _, k := range sel {
+		el := m.elems[k]
+		if el.typ.kind != kindShell {
+			c.fail("elements", "element %d is %s: only shells take a hydrostatic load", k, el.typ.name)
+			continue
+		}
+		a, b, d := m.Nodes[el.nodes[0]], m.Nodes[el.nodes[1]], m.Nodes[el.nodes[2]]
+		normal := b.sub(a).cross(d.sub(a)) // local z
+		centre := a.add(b).add(d).scale(1.0 / 3)
+		sign := 1.0
+		if centre.sub(inside).dot(normal) < 0 {
+			sign = -1 // the liquid is on the side of +z: it pushes towards −z
+		}
+		for i, n := range el.nodes[:3] {
+			if depth := level - m.Nodes[n][2]; depth > 0 {
+				el.loads.corners[i] += sign * gamma * depth
+			}
+		}
 	}
 }
 

@@ -375,14 +375,15 @@ const x = fem.ToViewer(
     },
     { diagrams: ["Mz"], normalize: "max" },
 );
-checkTrue(x.glb.length > 1000 && x.results.meshResults.length === 2);
+// the beam, the strip of Mz, and the loads and the supports
+checkTrue(x.glb.length > 1000 && x.results.meshResults.length === 4);
 
 // In the node that animates it: the coordinates of an instant, with the layout (kept in kvStore).
 const message = { femResultsModalValues: fem.ViewerCoordinates(x.result.modalCoordinates[100], x.layout) };
-checkTrue(message.femResultsModalValues.length === 2);
+checkTrue(message.femResultsModalValues.length === 4);
 ```
 
-A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them.
+A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows or hides with *Show loads and supports* in the FEM settings; `{symbols: false}` leaves them out.
 
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names):
 
@@ -398,7 +399,7 @@ const update = fem.ViewerUpdate({
     loads: [{ elements: 0, at: 0.3, fy: -10000 }],
 });
 const payload = { femModelUpdate: update }; // to dtm2sim
-checkTrue(payload.femModelUpdate.meshes.length === 4);
+checkTrue(payload.femModelUpdate.meshes.length === 6); // the beam, N, Vy, Mz, the loads and the supports
 ```
 
 The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that show the slide load the new model by themselves. A slide is saved up to 10 times in a row and then once a minute, and nothing is done if it already has that model:

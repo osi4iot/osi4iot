@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, drawFemMesh, femRole, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 
@@ -55,6 +55,18 @@ describe("what is drawn of a FEM model", () => {
         expect(femRole(d, 0, "Shell_Mx")).toBe("line");
         delete d.meshResults[0].rings;
         expect(femRole(d, 0, "Shell_Mx")).toBe("coloured");
+    });
+
+    it("draws the loads and the supports with their own colour, in the page, and does not list them", () => {
+        const d = data();
+        d.meshResults.push({ name: "m_loads", symbols: "loads", elemConnectivities: { array: [1, 2, 3] }, resultFields: { S: field("S", zeros(3)) } } as any);
+        expect(femRole(d, 2, "S")).toBe("plain");
+        expect(femRole(d, 2, "M")).toBe("plain");
+        expect(isDrawnInPage(d.meshResults[2])).toBe(true);
+        expect(Array.from(diagramNames(d))).toEqual(["m_Mz", "m_loads"]);
+        expect(ownerIndex(d, 2)).toBe(0);
+        expect(hasSymbols(d)).toBe(true);
+        expect(hasSymbols(data())).toBe(false);
     });
 
     it("a mesh without marks is drawn as always", () => {

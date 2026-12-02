@@ -294,10 +294,13 @@ func (m *Model) shellPiece(el *element) *piece {
 	}
 	// Surface and body loads, as nodal forces.
 	w := g.toLocal(el.loads.body.scale(t)).add(el.loads.surface).scale(g.area / 3)
+	pc := el.loads.corners
 	for n := 0; n < 3; n++ {
 		for c := range w {
 			f[6*n+c] += w[c]
 		}
+		// a pressure linear over the element: A/12·(2p_n + p_others) to each corner
+		f[6*n+2] += g.area / 12 * (pc[n] + pc[0] + pc[1] + pc[2])
 	}
 	p := newPiece(18)
 	for i := 0; i < 18; i++ {

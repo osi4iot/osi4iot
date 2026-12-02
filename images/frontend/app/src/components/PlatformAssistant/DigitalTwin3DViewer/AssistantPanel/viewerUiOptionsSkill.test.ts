@@ -57,6 +57,7 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     hideAllGenericObjects: true,
     genericObjectsVisibilityState: true,
     femSimulationObjectsOpacity: true,
+    showFemSymbols: true,
     highlightAllFemSimulationObjects: true,
     hideAllFemSimulationObjects: true,
     femSimulationObjectsVisibilityState: true,

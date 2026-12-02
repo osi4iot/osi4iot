@@ -121,6 +121,7 @@ interface ModelProps {
     hideAllAnimatedObjects: boolean;
     femSimulationObjectsOpacity: number;
     hideAllFemSimulationObjects: boolean;
+    showFemSymbols?: boolean;
     highlightAllFemSimulationObjects: boolean;
     showAllFemSimulationMeshes: boolean;
     genericObjectsOpacity: number;
@@ -190,6 +191,7 @@ const Model: FC<ModelProps> = ({
     hideAllAssets,
     femSimulationObjectsOpacity,
     hideAllFemSimulationObjects,
+    showFemSymbols,
     highlightAllFemSimulationObjects,
     showAllFemSimulationMeshes,
     genericObjectsOpacity,
@@ -414,6 +416,7 @@ const Model: FC<ModelProps> = ({
                     femSimulationObjectsOpacity={femSimulationObjectsOpacity}
                     highlightAllFemSimulationObjects={highlightAllFemSimulationObjects}
                     hideAllFemSimulationObjects={hideAllFemSimulationObjects}
+                    showFemSymbols={showFemSymbols}
                     femSimulationObjectsState={femSimulationObjectsState}
                     femSimulationResult={femSimulationResult}
                     showFemAllMeshes={showAllFemSimulationMeshes}

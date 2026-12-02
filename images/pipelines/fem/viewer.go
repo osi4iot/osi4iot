@@ -80,6 +80,8 @@ type ViewerMesh struct {
 	Rings []int `json:"rings,omitempty"`
 	// Strips: what the viewer draws only when its field is the one shown.
 	Diagram *ViewerDiagram `json:"diagram,omitempty"`
+	// "loads" or "supports": symbols, drawn with their own colour and without results
+	Symbols string `json:"symbols,omitempty"`
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -130,9 +132,14 @@ type viewerOptions struct {
 	scale       float64
 	scales      map[string]float64
 	compression bool
+	symbols     bool // the loads and the supports (viewer_symbols.go)
 }
 
 var diagramForces = []string{"N", "Vy", "Vz", "T", "My", "Mz"}
+
+// symbolsByDefault: the loads and supports are drawn unless options.symbols is false (the tests of the other
+// meshes leave them out)
+var symbolsByDefault = true
 
 func readViewerOptions(v any) (*viewerOptions, error) {
 	e := &errorList{}
@@ -165,6 +172,14 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 	p.time, p.hasTime = o.num("time")
 	p.normalize = o.oneOf("normalize", "mass", "mass", "max")
 	p.compression = o.oneOf("momentSide", "tension", "tension", "compression") == "compression"
+	p.symbols = symbolsByDefault
+	if o.has("symbols") {
+		b, ok := o.get("symbols").(bool)
+		if !ok {
+			o.fail("symbols", "must be true or false")
+		}
+		p.symbols = b
+	}
 	p.scale = 0.2
 	if o.has("diagramScale") {
 		p.scale = positive(o, "diagramScale")
@@ -231,6 +246,7 @@ type viewerMesh struct {
 	force    string // of a strip
 	offsets  []vec3 // of each point of a strip: its direction
 	scale    float64
+	symbols  string // "loads" or "supports" (viewer_symbols.go)
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -535,6 +551,7 @@ func (x *viewerExporter) build() {
 	for _, d := range x.p.diagrams {
 		x.diagram(d)
 	}
+	x.symbols()
 }
 
 func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
@@ -1097,6 +1114,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			out.ElemConnectivities.Array = append(out.ElemConnectivities.Array, p+1)
 		}
 		out.Rings = v.rings
+		out.Symbols = v.symbols
 		if v.force != "" {
 			out.Diagram = &ViewerDiagram{Field: forceFields[v.force], Scale: v.scale, Fixed: x.p.scales[v.force] > 0}
 			for _, d := range v.offsets {
@@ -1199,14 +1217,20 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			pos[j] = v.points[p]
 		}
 		p, n := write(pos, true), write(v.normals, false)
-		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": 0}}})
+		material := map[string]int{"": 0, "loads": 1, "supports": 2}[v.symbols]
+		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": material}}})
 		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
 	}
 	doc, err := json.Marshal(object{
 		"asset": object{"version": "2.0", "generator": "osi4iot fem"}, "scene": 0, "scenes": []object{{"name": "Scene", "nodes": order}},
 		"nodes": nodes, "meshes": meshes, "accessors": accessors, "bufferViews": views, "buffers": []object{{"byteLength": bin.Len()}},
-		"materials": []object{{"name": "fem", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.8, 0.8, 0.8, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.8}}},
+		"materials": []object{
+			{"name": "fem", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.8, 0.8, 0.8, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.8}},
+			// the loads, red, and the supports, blue (viewer_symbols.go)
+			{"name": "fem_loads", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.9, 0.15, 0.12, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			{"name": "fem_supports", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.45, 0.95, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+		},
 	})
 	if err != nil {
 		return nil, err

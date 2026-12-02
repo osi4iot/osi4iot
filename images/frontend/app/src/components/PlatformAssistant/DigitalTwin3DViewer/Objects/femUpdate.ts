@@ -43,6 +43,8 @@ export const fitsModel = (base: FemResultData | null | undefined, update: any): 
     if (!data || !base) return false;
     return data.meshResults.every((mesh, m) => {
         const before = base.meshResults[m];
+        // (the arrows of the loads change with them)
+        if (mesh.symbols) return true;
         if (!mesh.diagram) return mesh.elemConnectivities.array.length === before.elemConnectivities.array.length;
         const [a, b] = [before.diagram?.scale ?? 0, update.meshes[m].diagram.scale];
         return mesh.diagram.fixed || !a || !b || (a / b <= MAX_SCALE_CHANGE && b / a <= MAX_SCALE_CHANGE);
@@ -93,6 +95,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                 };
             });
             const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, positions };
+            if (typeof mesh.symbols === "string" && mesh.symbols) out.symbols = mesh.symbols;
             if (mesh.rings) {
                 out.rings = integers(mesh.rings);
                 if (out.rings.length !== count) throw new Error("wrong rings");
