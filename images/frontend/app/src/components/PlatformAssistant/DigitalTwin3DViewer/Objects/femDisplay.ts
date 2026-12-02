@@ -31,7 +31,8 @@ export interface FemResultData {
     meshResults: FemMeshResult[];
 }
 
-const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
+// whether some data are FEM results (not, e.g., the JSON of an error of the server)
+export const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
 
 // The result chosen, if the model shown has it: the choice outlives the model (another slide, another model)
 export const availableResult = (data: any, result: string | undefined): string =>

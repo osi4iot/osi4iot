@@ -1,0 +1,83 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const files = vi.hoisted(() => ({
+    exists: vi.fn(),
+    read: vi.fn(),
+    write: vi.fn(),
+}));
+const toastWarning = vi.hoisted(() => vi.fn());
+const dispatch = vi.hoisted(() => () => {});
+
+vi.mock("../../../../contexts/authContext/authContext", () => ({
+    useAuthState: () => ({ accessToken: "a", refreshToken: "r" }),
+    useAuthDispatch: () => dispatch,
+    useLoggedUserLogin: () => "tester",
+}));
+vi.mock("../../../../tools/fileSystem", () => ({
+    existFemResFileLocallyStored: files.exists,
+    readFemResFile: files.read,
+    writeFemResFile: files.write,
+    slideModelCacheKey: (uid: string, slide: string) => `${uid}/${slide}`,
+}));
+vi.mock("../../../../tools/axiosIntance", () => ({
+    getAxiosInstance: () => ({
+        get: () => Promise.resolve({ data: [{ fileName: "fem_1.json", lastModified: "2026-12-02T10:00:00Z" }] }),
+    }),
+}));
+vi.mock("../ViewerTools/ViewerUtils", () => ({ readFemSimulationInfo: vi.fn() }));
+vi.mock("../../../../state", () => ({ reloadTable: vi.fn() }));
+vi.mock("react-toastify", () => ({ toast: { warning: toastWarning, success: vi.fn(), error: vi.fn() } }));
+
+import { useFemResults } from "./customHooks";
+
+const results = { metadata: { resultFields: [{ resultName: "Disp_X" }] }, meshResults: [] };
+
+// a worker that answers each request with what is given
+const worker = (answer: unknown) => {
+    const w: any = {
+        postMessage: vi.fn(() => setTimeout(() => w.onmessage?.({ data: answer }))),
+        onmessage: null,
+        onerror: null,
+    };
+    return w as Worker;
+};
+
+// the same objects in every render, as the viewer gives them
+const twin = { groupId: 1, id: 2, digitalTwinUid: "dt" } as any;
+const renderer = {} as any;
+const opts = {} as any;
+const hook = (w: Worker) => renderHook(() => useFemResults(twin, renderer, opts, w, "chat", "m1"));
+
+describe("useFemResults", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        // jsdom has no workers: the hook downloads with the one it is given
+        vi.stubGlobal("Worker", class {});
+        files.exists.mockResolvedValue(false);
+    });
+
+    it("shows and keeps the results downloaded", async () => {
+        const { result } = hook(worker(results));
+        await waitFor(() => expect(result.current.femResultData).toEqual(results));
+        expect(files.write).toHaveBeenCalledTimes(1);
+        expect(result.current.ready).toBe("m1");
+    });
+
+    it("does not take an answer of error for results, nor keep it", async () => {
+        const { result } = hook(worker({ femResFileError: 404 }));
+        await waitFor(() => expect(result.current.ready).toBe("m1"));
+        expect(result.current.femResultData).toBeNull();
+        expect(files.write).not.toHaveBeenCalled();
+        expect(toastWarning).toHaveBeenCalled();
+    });
+
+    it("downloads again a copy in the browser that is not results", async () => {
+        files.exists.mockResolvedValue(true);
+        files.read.mockResolvedValue({ message: "Not found" });
+        const w = worker(results);
+        const { result } = hook(w);
+        await waitFor(() => expect(result.current.femResultData).toEqual(results));
+        expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+});

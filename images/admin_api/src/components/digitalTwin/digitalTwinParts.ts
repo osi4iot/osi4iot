@@ -70,13 +70,21 @@ export const registerModel = async (
 };
 
 // A slide without its 3D model (its FEM results stay: they can be removed apart, or replaced with the next model's)
+// The model of a slide goes with its FEM results (they are of its mesh). The pipelines are told: they forget the
+// results and what they saved last in the slide (fem.SaveToSlide saves it again, even if it is the same model).
 export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): Promise<void> => {
 	await removeFilesFromBucketFolder(`${modelKeyBase(digitalTwin, slideId)}/gltfFile`);
+	await removeFilesFromBucketFolder(`${modelKeyBase(digitalTwin, slideId)}/femResJson`);
 	await pool.query("DELETE FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = $2", [
 		digitalTwin.id,
 		slideId,
 	]);
 	await refreshTwinFromModels(digitalTwin);
+	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, {
+		groupId: digitalTwin.groupId,
+		digitalTwinId: digitalTwin.id,
+		slideId,
+	});
 };
 
 // what is wrong in a simulator format (null: nothing): an object whose fields are objects (label, units...)

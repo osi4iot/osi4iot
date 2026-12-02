@@ -62,7 +62,7 @@ const useNatsSubscription = (
     onFemModelUpdate?: (update: any) => void,
 ) => {
     let femResultNames: string[] = [];
-    if (femSimulationObjects.length && femResultData && Object.keys(femResultData).length !== 0) {
+    if (femSimulationObjects.length && Array.isArray(femResultData?.metadata?.resultFields)) {
         femResultNames = femResultData.metadata.resultFields.map(
             (resultField: { resultName: string }) => resultField.resultName,
         );

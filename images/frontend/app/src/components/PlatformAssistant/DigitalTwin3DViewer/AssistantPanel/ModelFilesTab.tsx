@@ -208,7 +208,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                 </div>
                 {confirmRemove && (
                     <p className="confirm" role="status">
-                        Click again to remove the 3D model. Its FEM results are kept.
+                        Click again to remove the 3D model and its FEM results.
                     </p>
                 )}
                 {pipelineModel && <PipelineModelOption {...pipelineModel} disabled={waiting || pipelineModel.disabled} />}

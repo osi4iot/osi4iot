@@ -442,10 +442,7 @@ export const generateInitialFemSimObjectsState = (
 	const customAnimationObjNamesDtm2pdb = getCustomAnimationObjNames(lastDtm2pdbMessage);
 	const objectOnOffObjNamesDtm2pdb = getObjectOnOffObjNames(lastDtm2pdbMessage);
 	const payloadObject = lastMeasurement?.payload as any;
-	let resultFields = [];
-	if (femResultData && Object.keys(femResultData).length !== 0) {
-		resultFields = femResultData.metadata.resultFields;
-	}
+	const resultFields: any[] = femResultData?.metadata?.resultFields ?? [];
 	for (let imesh = 0; imesh < femSimulationObjects.length; imesh++) {
 		const obj = femSimulationObjects[imesh];
 		const resultFieldModalValues: Record<string, number[]> = {};
@@ -1347,10 +1344,7 @@ export const createFemSimulationInfo = (legendRenderer: THREE.WebGLRenderer, fem
 	if (legendRenderer.domElement.style.width !== "180px") legendRenderer.setSize(180, 360);
 
 	const femSimulationGeneralInfo: Record<string, IResultRenderInfo> = {};
-	let resultFields = [];
-	if (femResultData && Object.keys(femResultData).length !== 0) {
-		resultFields = femResultData.metadata.resultFields;
-	}
+	const resultFields: any[] = femResultData?.metadata?.resultFields ?? [];
 
 	for (let ires = 0; ires < resultFields.length; ires++) {
 		const legendCamera = new THREE.PerspectiveCamera(20, 0.5, 1, 10000);

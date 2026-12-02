@@ -357,3 +357,37 @@ func TestSaveToSlideUpdate(t *testing.T) {
 		t.Error(len(m.msg), err)
 	}
 }
+
+// When the model of a slide is removed (admin_api tells the pipelines), the same
+// model is saved again, not taken as unchanged; the saves left stay.
+func TestSaveToSlideAfterTheModelIsRemoved(t *testing.T) {
+	vm, k := slideVM(t)
+	if got := run(t, vm, "[save(x), save(x)].join()"); got != "saved,unchanged" {
+		t.Fatal(got)
+	}
+	next := k.state("slide-1").Next
+	forgotten, write, err := common.ForgetFemSlideVersion(k.states["slide-1"])
+	if !write || err != nil {
+		t.Fatal(write, err)
+	}
+	k.states["slide-1"] = forgotten
+	if s := k.state("slide-1"); s.Version != "" || s.Next != next {
+		t.Errorf("%+v", s)
+	}
+	if got := run(t, vm, "save(x)"); got != "saved" || len(k.told) != 2 {
+		t.Error(got, k.told)
+	}
+	// a state without a version is not written again
+	if _, write, _ := common.ForgetFemSlideVersion([]byte(`{"next":5}`)); write {
+		t.Error("written")
+	}
+	if _, write, _ := common.ForgetFemSlideVersion(nil); write {
+		t.Error("written")
+	}
+}
+
+func TestFemSlideKey(t *testing.T) {
+	if got := common.FemSlideKey("h", "dt1", "slide-1:f_2"); got != "org_h.dt_dt1.femslide.slide-1/f_2" {
+		t.Error(got)
+	}
+}

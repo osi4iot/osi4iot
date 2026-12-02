@@ -799,8 +799,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     useEffect(() => {
         if (
             state.femSimulationObjects.length !== 0 &&
-            state.femResultData &&
-            Object.keys(state.femResultData).length !== 0
+            Array.isArray(state.femResultData?.metadata?.resultFields)
         ) {
             const femResultNames = state.femResultData.metadata.resultFields.map(
                 (resultField: { resultName: string }) => resultField.resultName,
@@ -860,7 +859,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
 
             if (femMinValuesFiltered.length !== 0) {
                 const sortedFemMinValues = femMinValuesFiltered.slice().sort((a, b) => a - b);
-                const resultFields = state.femResultData.metadata.resultFields;
+                const resultFields: any[] = state.femResultData?.metadata?.resultFields ?? [];
                 const resultFieldFiltered = resultFields.filter(
                     (result: { resultName: string }) => result.resultName === femResultShown,
                 )[0];
@@ -905,7 +904,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
 
             if (femMaxValuesFiltered.length !== 0) {
                 const sortedFemMaxValues = femMaxValuesFiltered.slice().sort((a, b) => b - a);
-                const resultFields = state.femResultData.metadata.resultFields;
+                const resultFields: any[] = state.femResultData?.metadata?.resultFields ?? [];
                 const resultFieldFiltered = resultFields.filter(
                     (result: { resultName: string }) => result.resultName === femResultShown,
                 )[0];

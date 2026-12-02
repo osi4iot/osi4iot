@@ -194,7 +194,25 @@ func (fm *FlowsManager) DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId
 	if digitalTwin == nil {
 		return common.ErrNotFound
 	}
-	return fm.deleteFemResultsParquet(context.Background(), digitalTwin, slideId)
+	ctx := context.Background()
+	fm.forgetSlideModel(ctx, digitalTwin, slideId)
+	return fm.deleteFemResultsParquet(ctx, digitalTwin, slideId)
+}
+
+// forgetSlideModel forgets the version that fem.SaveToSlide saved last in a slide whose model was removed: the
+// same model is saved again, and not taken as unchanged. The saves left are kept.
+func (fm *FlowsManager) forgetSlideModel(ctx context.Context, dt *common.DigitalTwin, slideId string) {
+	org := fm.GetOrg(dt.OrgId)
+	if dt.KvStore == nil || org == nil || slideId == "" {
+		return
+	}
+	key := common.FemSlideKey(org.OrgHash, dt.DigitalTwinUid, slideId)
+	_, err := dt.KvStore.Modify(ctx, key, func(current []byte) ([]byte, bool, error) {
+		return common.ForgetFemSlideVersion(current)
+	})
+	if err != nil {
+		fm.log.Errorf("Error forgetting the 3D model of the slide %s of the digital twin %d: %v", slideId, dt.Id, err)
+	}
 }
 
 func (fm *FlowsManager) deleteFemResultsParquet(ctx context.Context, dt *common.DigitalTwin, slideId string) error {

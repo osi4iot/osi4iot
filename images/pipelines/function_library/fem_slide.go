@@ -9,11 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/dop251/goja"
 
+	"pipelines/common"
 	"pipelines/utils"
 )
 
@@ -56,7 +56,7 @@ func (f *Fem) modifySlideState(ctx context.Context, scope string, change func(*s
 	if kv == nil {
 		return errors.New("the state of the digital twin is not available")
 	}
-	key := fmt.Sprintf("org_%s.dt_%s.femslide.%s", f.node.GetOrgHash(), f.node.GetDigitalTwinUid(), strings.ReplaceAll(scope, ":", "/"))
+	key := common.FemSlideKey(f.node.GetOrgHash(), f.node.GetDigitalTwinUid(), scope)
 	_, err := kv.Modify(ctx, key, func(current []byte) ([]byte, bool, error) {
 		return changeSlideState(current, change)
 	})

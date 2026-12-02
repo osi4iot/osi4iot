@@ -38,6 +38,7 @@ import { PipelineLog } from "../Pipeline/PipelineLogs";
 import { appendCapped, capLogs } from "../Pipeline/pipelineLogsModel";
 import { axiosAuth, openWindowTab } from "../../../../tools/tools";
 import { existFemResFileLocallyStored, readFemResFile, slideModelCacheKey, writeFemResFile } from "../../../../tools/fileSystem";
+import { isFemResultData } from "../Objects/femDisplay";
 import { readFemSimulationInfo } from "../ViewerTools/ViewerUtils";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
 import { AxiosError, AxiosResponse } from "axios";
@@ -732,63 +733,46 @@ export const useFemResults = (
             // kept in the browser with the slide's model
             const digitalTwinUid = slideModelCacheKey(digitalTwinSelected.digitalTwinUid, slideId);
 
+            // what comes is shown only if it is FEM results: an answer of error (a file removed meanwhile, a session
+            // that expired) is not, and it is not kept in the browser either
+            const show = (femResData: any): boolean => {
+                if (!isFemResultData(femResData)) return false;
+                setFemResultData(femResData);
+                readFemSimulationInfo(legendRenderer as THREE.WebGLRenderer, femResData, setFemSimulationGeneralInfo);
+                setReady(wanted);
+                return true;
+            };
+            const failed = () => {
+                toast.warning("FEM results file can not be downloaded");
+                setFemResultData(null);
+                setFemSimulationGeneralInfo(null);
+                setReady(wanted);
+            };
+            const downloaded = (femResData: any) => {
+                if (!show(femResData)) return failed();
+                writeFemResFile(digitalTwinUid, femResultFileName, femResData, femResultDate as string);
+            };
+            const download = () => {
+                if (window.Worker) {
+                    fetchFemResFileWorker.postMessage({ urlFemResFile, accessToken, digitalTwinUid });
+                    fetchFemResFileWorker.onmessage = (e: MessageEvent<string>) => {
+                        downloaded(e.data as any);
+                        reloadTable("digitalTwins");
+                    };
+                    fetchFemResFileWorker.onerror = () => failed();
+                } else {
+                    getAxiosInstance(refreshToken, authDispatch)
+                        .get(urlFemResFile, config)
+                        .then((response: AxiosResponse<any, any>) => downloaded(response.data))
+                        .catch(() => failed());
+                }
+            };
+
             existFemResFileLocallyStored(digitalTwinUid, femResultFileName, femResultDates, femResultFileNames).then(
                 async (exists: boolean) => {
-                    if (exists) {
-                        const femResData = await readFemResFile(digitalTwinUid, femResultFileName);
-                        setFemResultData(femResData);
-                        readFemSimulationInfo(
-                            legendRenderer as THREE.WebGLRenderer,
-                            femResData,
-                            setFemSimulationGeneralInfo,
-                        );
-                        setReady(wanted);
-                    } else {
-                        if (window.Worker) {
-                            const message = {
-                                urlFemResFile,
-                                accessToken,
-                                digitalTwinUid,
-                            };
-                            fetchFemResFileWorker.postMessage(message);
-                            fetchFemResFileWorker.onmessage = (e: MessageEvent<string>) => {
-                                const femResData = e.data as any;
-                                setFemResultData(femResData);
-                                readFemSimulationInfo(
-                                    legendRenderer as THREE.WebGLRenderer,
-                                    femResData,
-                                    setFemSimulationGeneralInfo,
-                                );
-                                setReady(wanted);
-                                writeFemResFile(digitalTwinUid, femResultFileName, femResData, femResultDate);
-                                reloadTable("digitalTwins");
-                            };
-                            fetchFemResFileWorker.onerror = (event: ErrorEvent) => {
-                                const errorMessage = "FEM results file can not be downloaded";
-                                toast.warning(errorMessage);
-                                setReady(wanted);
-                            };
-                        } else {
-                            getAxiosInstance(refreshToken, authDispatch)
-                                .get(urlFemResFile, config)
-                                .then((response: AxiosResponse<any, any>) => {
-                                    const femResData = response.data;
-                                    setFemResultData(femResData);
-                                    readFemSimulationInfo(
-                                        legendRenderer as THREE.WebGLRenderer,
-                                        femResData,
-                                        setFemSimulationGeneralInfo,
-                                    );
-                                    setReady(wanted);
-                                    writeFemResFile(digitalTwinUid, femResultFileName, femResData, femResultDate);
-                                })
-                                .catch((error: AxiosError) => {
-                                    const errorMessage = "FEM results file can not be downloaded";
-                                    toast.warning(errorMessage);
-                                    setReady(wanted);
-                                });
-                        }
-                    }
+                    // a copy that is not results (kept by an earlier version) is downloaded again
+                    if (exists && show(await readFemResFile(digitalTwinUid, femResultFileName))) return;
+                    download();
                 },
             );
         }

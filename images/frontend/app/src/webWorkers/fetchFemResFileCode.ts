@@ -13,13 +13,14 @@ const fetchFemResFile = () => {
             headers: new Headers(headers)
         });
 
+        // an answer that is not the file (404, 401...) is not results: the page is told, and does not keep it
         fetch(request)
-            .then((resp) => resp.json())
+            .then((resp) => (resp.ok ? resp.json() : { femResFileError: resp.status }))
             .then(femResData => {
                 postMessage(femResData);
             })
-            .catch(error => {
-                throw new Error('Something went wrong in the Web Worker');
+            .catch(() => {
+                postMessage({ femResFileError: "the file could not be read" });
             });
     };
 };
