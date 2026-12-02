@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, or the values of the digital twin simulator. Use it whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.16"
+version: "1.17"
 tags: [viewer, output-format]
 ---
 
@@ -114,7 +114,8 @@ questions about values, counts, documents, explanations.
 |---|---|---|
 | femSimulationResult | string | result drawn on the mesh (a name from the system prompt or fem_results__results-list); "None result" draws none |
 | showFemSimulationDeformation | boolean | draw the deformed shape |
-| showFemSymbols | boolean | the loads (red arrows) and the supports (blue) of a model of fem_solver or of a pipeline; true by default: "hide the loads" is false |
+| showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline. Without it they are seen only when the bars are lines (an internal force is shown): "show the loads" is true, "hide them" false |
+| showFemSupports | boolean | the supports (blue: a pyramid where a node is held, a cube where it is fixed, springs), as showFemLoads |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10 |
 | femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
 | femDiagramScales | object | size of the internal force diagrams as a POWER OF TEN (0 → as saved, 1 → x10, -1 → x0.1): {"shown": 0.3} sets that of the model on screen (the only key to send). Range -2 to 2 |

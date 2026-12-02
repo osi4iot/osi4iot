@@ -96,6 +96,13 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             });
             const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, positions };
             if (typeof mesh.symbols === "string" && mesh.symbols) out.symbols = mesh.symbols;
+            if (Array.isArray(mesh.labels) && typeof mesh.labelOf === "string") {
+                const labelOf = integers(mesh.labelOf);
+                if (labelOf.length === count) {
+                    out.labels = mesh.labels.filter((l: unknown): l is string => typeof l === "string");
+                    out.labelOf = labelOf;
+                }
+            }
             if (mesh.rings) {
                 out.rings = integers(mesh.rings);
                 if (out.rings.length !== count) throw new Error("wrong rings");

@@ -35,6 +35,8 @@ export interface ViewerMemory {
     // the range of time and refresh chosen on the page (not saved)
     workspaceTime?: unknown;
     opts?: unknown;
+    // the FEM settings of each 3D model (Utils/femScopeOptions.ts), and the scope the options are of
+    femOptions?: { kept: Record<string, unknown>; scope?: string };
     pipeline?: { nodes: any[]; edges: any[]; changed: boolean };
     logMessages?: unknown[];
     camera?: CameraView;

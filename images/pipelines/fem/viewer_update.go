@@ -36,6 +36,8 @@ type ViewerUpdateMesh struct {
 	Values  [][]string           `json:"values"`
 	Rings   string               `json:"rings,omitempty"` // uint32
 	Symbols string               `json:"symbols,omitempty"`
+	Labels  []string             `json:"labels,omitempty"`
+	LabelOf string               `json:"labelOf,omitempty"` // uint32: 1 + the label of each point
 	Diagram *ViewerUpdateDiagram `json:"diagram,omitempty"`
 }
 
@@ -89,6 +91,10 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 				u.Rings = packInts(mesh.Rings)
 			}
 			u.Symbols = mesh.Symbols
+			if len(mesh.Labels) > 0 {
+				u.Labels, u.LabelOf = mesh.Labels, packInts(mesh.LabelOf)
+				size += len(u.LabelOf)
+			}
 			if mesh.Diagram != nil {
 				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets), mesh.Diagram.Scale, mesh.Diagram.Fixed}
 				size += len(u.Diagram.Offsets)

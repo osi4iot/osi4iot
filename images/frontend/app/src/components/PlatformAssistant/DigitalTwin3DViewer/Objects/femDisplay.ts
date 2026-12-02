@@ -24,6 +24,9 @@ export interface FemMeshResult {
     diagram?: FemDiagram;
     // the loads or the supports (pipelines fem/viewer_symbols.go): drawn with their own colour, without results
     symbols?: string;
+    // of the symbols: what each is ("Fz = −15 kN"), and of each point 1 + its label (0 none)
+    labels?: string[];
+    labelOf?: ArrayLike<number>;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
 }
@@ -70,6 +73,15 @@ export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =
 // the meshes of the loads and the supports
 export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;
 export const hasSymbols = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => m.symbols);
+
+// whether some bars are drawn as lines with one of the results chosen (the whole model's, or a collection's): then the
+// loads and the supports are seen by themselves
+export const barsAreLines = (data: any, results: (string | undefined)[]): boolean =>
+    isFemResultData(data) &&
+    results.some((result) => {
+        const chosen = availableResult(data, result);
+        return chosen !== NONE_RESULT && data.meshResults.some((_, i) => femRole(data, i, chosen) === "line");
+    });
 
 // the names of the strips, the loads and the supports: they are not objects for the user
 export const diagramNames = (data: any): Set<string> =>

@@ -171,8 +171,10 @@ export interface ViewerOptions {
     femSimulationResult: string;
     femResultDate: string;
     showFemSimulationDeformation: boolean;
-    // the loads and the supports of a FEM model (pipelines fem): shown unless false
-    showFemSymbols?: boolean;
+    // the loads and the supports of a FEM model (pipelines fem): undefined, shown only when the bars are lines (an
+    // internal force is the result); true or false, as the user chose
+    showFemLoads?: boolean;
+    showFemSupports?: boolean;
     femSimulationDefScale: number;
     // the size of the bars next to a diagram, of the model of each scope (a slide, a frame): % of the size of the mesh
     femBarSizes: Record<string, number>;

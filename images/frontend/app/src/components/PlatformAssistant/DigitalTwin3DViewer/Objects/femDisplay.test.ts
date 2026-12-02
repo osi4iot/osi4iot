@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, hasDiagrams, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
+import * as THREE from "three";
+import { femProbeLabel, femProbeValue } from "./femProbe";
 
 const field = (name: string, list: number[], location = "OnNodes") => ({
     numberOfModes: 1,
@@ -67,6 +69,25 @@ describe("what is drawn of a FEM model", () => {
         expect(ownerIndex(d, 2)).toBe(0);
         expect(hasSymbols(d)).toBe(true);
         expect(hasSymbols(data())).toBe(false);
+    });
+
+    it("shows the loads and the supports by themselves when the bars are lines", () => {
+        const d = data();
+        expect(barsAreLines(d, ["M"])).toBe(true);
+        expect(barsAreLines(d, ["S", undefined])).toBe(false);
+        expect(barsAreLines(d, [NONE_RESULT, "M"])).toBe(true);
+        expect(barsAreLines(null, ["M"])).toBe(false);
+    });
+
+    it("tells under the pointer what a load or a support is", () => {
+        const probe = { field: "", units: "", values: [1, 1, 1, 2, 2, 2, 0, 0, 0], labels: ["Fz = −15.0 kN", "Fixed (node 4)"] };
+        expect(femProbeLabel(probe, 2)).toBe("Fixed (node 4)");
+        const position = new THREE.BufferAttribute(new Float32Array(27), 3);
+        const object = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", position));
+        const hit = (a: number) => ({ face: { a, b: a + 1, c: a + 2 }, object, point: new THREE.Vector3() }) as any;
+        expect(femProbeValue(probe, hit(0))).toBe(1);
+        expect(femProbeValue(probe, hit(3))).toBe(2);
+        expect(femProbeValue(probe, hit(6))).toBeUndefined();
     });
 
     it("a mesh without marks is drawn as always", () => {

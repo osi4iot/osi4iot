@@ -82,6 +82,9 @@ type ViewerMesh struct {
 	Diagram *ViewerDiagram `json:"diagram,omitempty"`
 	// "loads" or "supports": symbols, drawn with their own colour and without results
 	Symbols string `json:"symbols,omitempty"`
+	// of the symbols: what each is ("Fz = −15 kN"), and of each point 1 + its label (0 none), for the pointer
+	Labels  []string `json:"labels,omitempty"`
+	LabelOf []int    `json:"labelOf,omitempty"`
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -246,7 +249,10 @@ type viewerMesh struct {
 	force    string // of a strip
 	offsets  []vec3 // of each point of a strip: its direction
 	scale    float64
-	symbols  string // "loads" or "supports" (viewer_symbols.go)
+	symbols  string   // "loads" or "supports" (viewer_symbols.go)
+	labels   []string // what each symbol is, for the pointer
+	labelOf  []int    // of each point: 1 + its label (0 none)
+	tag      int      // the label of the points being added
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -1115,6 +1121,9 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		out.Rings = v.rings
 		out.Symbols = v.symbols
+		if len(v.labels) > 0 {
+			out.Labels, out.LabelOf = v.labels, v.labelOf
+		}
 		if v.force != "" {
 			out.Diagram = &ViewerDiagram{Field: forceFields[v.force], Scale: v.scale, Fixed: x.p.scales[v.force] > 0}
 			for _, d := range v.offsets {

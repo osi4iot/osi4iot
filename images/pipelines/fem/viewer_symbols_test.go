@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -28,9 +29,17 @@ func TestViewerSymbols(t *testing.T) {
 		t.Fatalf("meshes %v", names)
 	}
 	loads, supports := x.Results.MeshResults[1], x.Results.MeshResults[2]
-	// a point load and 5 arrows on each of the 4 bars, of 16 triangles each; a pin with a plate, a cube and a spring
-	if n := len(loads.ElemConnectivities.Array) / 3; n != (1+4*5)*(8+12) {
+	// a point load, and on each of the 4 bars 7 arrows joined by 6 prisms (an arrow: 8 + 12 triangles; a prism 8)
+	if n := len(loads.ElemConnectivities.Array) / 3; n != (1+4*7)*(8+12)+4*6*8 {
 		t.Errorf("%d triangles of arrows", n)
+	}
+	// what each is, for the pointer: a label for each point
+	labels := strings.Join(loads.Labels, " | ")
+	if !strings.Contains(labels, "Fz = −15.0 kN") || !strings.Contains(labels, "qz = −5.00 kN/m") || len(loads.LabelOf) != len(loads.ResultFields["Disp_Z"].ModalValues["Disp_Z__1"].Array) {
+		t.Errorf("labels %q, %d points", labels, len(loads.LabelOf))
+	}
+	if s := strings.Join(supports.Labels, " | "); !strings.Contains(s, "Fixed (node 4)") || !strings.Contains(s, "Support (node 0): ux, uy, uz, rx") || !strings.Contains(s, "Spring kz = 10.0 MN/m") {
+		t.Errorf("supports %q", s)
 	}
 	if len(supports.ElemConnectivities.Array) == 0 {
 		t.Error("no supports")

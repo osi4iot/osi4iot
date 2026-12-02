@@ -5,8 +5,10 @@ import * as THREE from "three";
 export interface FemProbe {
     field: string;
     units: string;
-    // of each vertex of the geometry, as drawn
+    // of each vertex of the geometry, as drawn; with labels, 1 + the label of the vertex (0 none)
     values: ArrayLike<number>;
+    // the loads and the supports: what each symbol is (pipelines fem/viewer_symbols.go)
+    labels?: string[];
 }
 
 export const FEM_PROBE = "femProbe";
@@ -48,8 +50,10 @@ export const formatFemValue = (value: number, units: string): string => {
     return `${text.replace(/^-/, "−")}${unit ? ` ${unit}` : ""}`;
 };
 
-export const femProbeLabel = (probe: Pick<FemProbe, "field" | "units">, value: number): string =>
-    `${SHORT_NAMES[probe.field] ?? probe.field.replace(/_/g, " ")} = ${formatFemValue(value, probe.units)}`;
+export const femProbeLabel = (probe: Pick<FemProbe, "field" | "units" | "labels">, value: number): string =>
+    probe.labels
+        ? (probe.labels[Math.round(value) - 1] ?? "")
+        : `${SHORT_NAMES[probe.field] ?? probe.field.replace(/_/g, " ")} = ${formatFemValue(value, probe.units)}`;
 
 const triangle = new THREE.Triangle();
 const local = new THREE.Vector3();
@@ -62,6 +66,8 @@ export const femProbeValue = (probe: FemProbe, hit: THREE.Intersection): number 
     if (!face || !position) return undefined;
     const corners = [face.a, face.b, face.c];
     if (corners.some((i) => i >= probe.values.length)) return undefined;
+    // a symbol: the label of the triangle (not between two)
+    if (probe.labels) return probe.values[face.a] > 0 ? probe.values[face.a] : undefined;
     triangle.setFromAttributeAndIndices(position, face.a, face.b, face.c);
     hit.object.worldToLocal(local.copy(hit.point));
     if (triangle.getBarycoord(local, weights) === null) return probe.values[face.a];

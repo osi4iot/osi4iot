@@ -1,8 +1,10 @@
 package fem
 
 import (
+	"fmt"
 	"math"
 	"sort"
+	"strings"
 )
 
 // The loads and the supports in the viewer: two meshes, <name>_loads (arrows) and <name>_supports (a pyramid
@@ -19,9 +21,16 @@ type symbolMesh struct {
 	v *viewerMesh
 }
 
+// label names the symbol whose points come next: the pointer shows it.
+func (s symbolMesh) label(text string) {
+	s.v.labels = append(s.v.labels, text)
+	s.v.tag = len(s.v.labels)
+}
+
 // at adds a point of the model, which moves as the given nodes (their mean).
 func (s symbolMesh) at(p vec3, nodes []int) int {
 	i := s.v.point(s.x.place(p))
+	s.v.labelOf = append(s.v.labelOf, s.v.tag)
 	for k := range s.x.states {
 		st := &s.x.states[k]
 		var d vec3
@@ -185,6 +194,43 @@ type arrowAt struct {
 	tip, f vec3
 	nodes  []int
 	kind   int // 0 force, 1 per unit length, 2 per unit area
+	label  string
+	group  int // the arrows of a distributed load on a bar (> 0): a line joins their tails
+}
+
+// siValue writes a value with three significant digits, in k, M or G of its unit when it is large.
+func siValue(v float64, unit string) string {
+	shown, prefix := v, ""
+	for _, p := range []struct {
+		size float64
+		name string
+	}{{1e9, "G"}, {1e6, "M"}, {1e3, "k"}} {
+		if math.Abs(v) >= p.size {
+			shown, prefix = v/p.size, p.name
+			break
+		}
+	}
+	digits := 2
+	if math.Abs(shown) >= 100 || shown == 0 {
+		digits = 0
+	} else if math.Abs(shown) >= 10 {
+		digits = 1
+	}
+	text := strings.Replace(fmt.Sprintf("%.*f", digits, shown), "-", "−", 1)
+	return text + " " + prefix + unit
+}
+
+// components names the components of a vector that are not zero: "Fz = −15 kN", or "Fx = 2 kN, Fz = −15 kN".
+func components(name string, v vec3, unit string, dim int) string {
+	axes := []string{"x", "y", "z"}
+	var parts []string
+	for a := 0; a < 3; a++ {
+		if math.Abs(v[a]) > 1e-9*v.norm() {
+			parts = append(parts, fmt.Sprintf("%s%s = %s", name, axes[a], siValue(v[a], unit)))
+		}
+	}
+	_ = dim
+	return strings.Join(parts, ", ")
 }
 
 func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
@@ -193,11 +239,12 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	current := m.current
 	defer m.loadCase(current)
 	var shells, bars []arrowAt
+	group := 0
 	for c := range m.cases {
 		m.loadCase(c)
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
-				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0})
+				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0})
 			}
 		}
 		for k, el := range m.elems {
@@ -207,18 +254,22 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				for _, p := range el.loads.point {
 					g := el.bar.toGlobal(vec3{p.f[0], p.f[1], p.f[2]})
 					if g.norm() > 0 {
-						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0})
+						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0})
 					}
 				}
 				for _, q := range el.loads.dist {
-					for i := 0; i <= 4; i++ {
-						t := float64(i) / 4
-						var v vec3
-						for a := 0; a < 3; a++ {
-							v[a] = q.q0[a] + t*(q.q1[a]-q.q0[a])
-						}
-						if g := el.bar.toGlobal(v); g.norm() > 0 {
-							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1})
+					// a rectangle (or a trapezium) of small arrows, joined at their tails
+					group++
+					g0, g1 := el.bar.toGlobal(vec3{q.q0[0], q.q0[1], q.q0[2]}), el.bar.toGlobal(vec3{q.q1[0], q.q1[1], q.q1[2]})
+					text := components("q", g0, "N/m", m.Dim)
+					if g0 != g1 {
+						text = components("q", g0, "N/m", m.Dim) + " … " + components("q", g1, "N/m", m.Dim)
+					}
+					for i := 0; i <= 6; i++ {
+						t := float64(i) / 6
+						g := g0.add(g1.sub(g0).scale(t))
+						if g.norm() > 0 {
+							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group})
 						}
 					}
 				}
@@ -228,7 +279,11 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				local := el.loads.surface.add(vec3{0, 0, (pc[0] + pc[1] + pc[2]) / 3})
 				if g := el.shell.toGlobal(local); g.norm() > 0 {
 					c := m.Nodes[el.nodes[0]].add(m.Nodes[el.nodes[1]]).add(m.Nodes[el.nodes[2]]).scale(1.0 / 3)
-					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2})
+					text := "p = " + siValue(math.Abs(local[2]), "Pa")
+					if local[0] != 0 || local[1] != 0 {
+						text = components("q", g, "Pa", m.Dim)
+					}
+					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0})
 				}
 			}
 		}
@@ -239,13 +294,20 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	for _, a := range list {
 		top[a.kind] = math.Max(top[a.kind], a.f.norm())
 	}
-	for _, a := range list {
+	tails := make([]vec3, len(list))
+	for i, a := range list {
 		l := 0.08 * size
 		if a.kind != 0 {
 			l *= 0.6
 		}
 		l *= 0.35 + 0.65*a.f.norm()/top[a.kind]
+		s.label(a.label)
 		s.arrow(a.tip, a.f, l, a.nodes)
+		tails[i] = a.tip.sub(a.f.scale(l / a.f.norm()))
+		// the line along the tails of the arrows of a distributed load
+		if a.group > 0 && i > 0 && list[i-1].group == a.group {
+			s.prism(tails[i-1], tails[i], 0.012*size, append(append([]int{}, list[i-1].nodes...), a.nodes...))
+		}
 	}
 }
 
@@ -281,6 +343,17 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		t, r := held(translations), held(rotations)
 		p := m.Nodes[n]
+		var names []string
+		for d := 0; d < 6; d++ {
+			if _, ok := dofs[d]; ok {
+				names = append(names, dofNames[d])
+			}
+		}
+		if t == len(translations) && r == len(rotations) {
+			s.label(fmt.Sprintf("Fixed (node %d)", n))
+		} else {
+			s.label(fmt.Sprintf("Support (node %d): %s", n, strings.Join(names, ", ")))
+		}
 		switch {
 		case t == len(translations) && r == len(rotations):
 			s.box(p, h, []int{n})
@@ -300,6 +373,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		var d vec3
 		d[sp.dof] = 1
 		p := m.Nodes[sp.node]
+		s.label(fmt.Sprintf("Spring k%s = %s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), sp.node))
 		s.prism(p, p.sub(d.scale(3*h)), 0.3*h, []int{sp.node})
 	}
 	// the ground: a spring under some nodes of the elements on it
@@ -317,6 +391,31 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 	step := max(1, (len(ground)+maxSymbols-1)/maxSymbols)
 	for i := 0; i < len(ground); i += step {
 		p := m.Nodes[ground[i]]
+		s.label(x.groundLabel(ground[i]))
 		s.prism(p, p.add(down.scale(2*h)), 0.25*h, []int{ground[i]})
 	}
+}
+
+// groundLabel tells the stiffness of the ground under a node (that of the first element on it).
+func (x *viewerExporter) groundLabel(node int) string {
+	for k, f := range x.m.foundations {
+		el := x.m.elems[k]
+		for _, n := range el.nodes {
+			if n != node {
+				continue
+			}
+			unit := "N/m³"
+			if el.bar != nil {
+				unit = "N/m²"
+			}
+			var parts []string
+			for a, name := range []string{"x", "y", "z"} {
+				if f[a][a] != 0 {
+					parts = append(parts, fmt.Sprintf("k%s = %s", name, siValue(f[a][a], unit)))
+				}
+			}
+			return "Ground: " + strings.Join(parts, ", ")
+		}
+	}
+	return "Ground"
 }

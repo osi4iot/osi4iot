@@ -18,7 +18,7 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
-import { availableResult, drawFemMesh, femRole, isDrawnInPage, isSymbols, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
 
 
 interface FemSimulationObjectProps {
@@ -338,6 +338,12 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                     femResultData.metadata?.resultFields?.find((f: { resultName: string }) => f.resultName === femSimulationResult)
                         ?.units ?? "";
                 femSimulationObject.node.userData[FEM_PROBE] = { field: femSimulationResult, units, values } satisfies FemProbe;
+            } else if (meshResult?.labels && meshResult.labelOf) {
+                // the loads and the supports: what each is, under the pointer
+                const index = meshResult.elemConnectivities.array;
+                const labelOf = new Float32Array(index.length);
+                for (let i = 0; i < index.length; i++) labelOf[i] = meshResult.labelOf[index[i] - 1] ?? 0;
+                femSimulationObject.node.userData[FEM_PROBE] = { field: "", units: "", values: labelOf, labels: meshResult.labels } satisfies FemProbe;
             } else delete femSimulationObject.node.userData[FEM_PROBE];
             const lut = femSimulationGeneralInfo[femSimulationResult]?.resultLut;
             const colors = new Float32Array(positions.length).fill(1);
@@ -692,8 +698,9 @@ interface FemSimulationObjectsProps {
     femSimulationObjectsOpacity: number;
     highlightAllFemSimulationObjects: boolean;
     hideAllFemSimulationObjects: boolean;
-    // the loads and the supports (false: hidden)
-    showFemSymbols?: boolean;
+    // the loads and the supports: undefined, shown only when the bars are lines (an internal force is shown)
+    showFemLoads?: boolean;
+    showFemSupports?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -722,7 +729,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     femSimulationObjectsOpacity,
     highlightAllFemSimulationObjects,
     hideAllFemSimulationObjects,
-    showFemSymbols = true,
+    showFemLoads,
+    showFemSupports,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -742,19 +750,33 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     logElapsedTime,
     onlyFemObjects = false,
 }) => {
+    // the options and the result of each mesh
+    const shown = femSimulationObjects.map((obj, index) => {
+        // (a new model: its options come a moment after its objects)
+        const own = femSimulationObjectsVisibilityState[obj.collectionName];
+        // the strips of the diagrams, the loads and the supports follow the options of the structure
+        const owner = femSimulationObjects[ownerIndex(femResultData, index)]?.collectionName;
+        const options = femSimulationObjectsVisibilityState[owner] ?? own;
+        if (!options) return null;
+        const all = availableResult(femResultData, femSimulationResult);
+        const chosen = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
+        // what is not a bar does not show the diagrams
+        const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
+        return { options, result };
+    });
+    // the loads and the supports are seen by themselves when the bars are lines: with the solid bars they are hidden
+    const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
+    const symbolShown = (index: number) => {
+        const kind = femResultData?.meshResults?.[index]?.symbols;
+        if (!kind) return true;
+        return (kind === "loads" ? showFemLoads : showFemSupports) ?? lines;
+    };
     return (
         <>
             {femSimulationObjects.map((obj, index) => {
-                // (a new model: its options come a moment after its objects)
-                const own = femSimulationObjectsVisibilityState[obj.collectionName];
-                // the strips of the diagrams follow the options of the bars
-                const owner = femSimulationObjects[ownerIndex(femResultData, index)]?.collectionName;
-                const options = femSimulationObjectsVisibilityState[owner] ?? own;
-                if (!options) return null;
-                const all = availableResult(femResultData, femSimulationResult);
-                const chosen = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
-                // what is not a bar does not show the diagrams
-                const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
+                const s = shown[index];
+                if (!s) return null;
+                const { options, result } = s;
                 return (
                     <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>
                     <FemSimulationObject
@@ -775,7 +797,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             options.opacity
                         }
                         hideObject={
-                            hideAllFemSimulationObjects || options.hide || (!showFemSymbols && isSymbols(femResultData, index))
+                            hideAllFemSimulationObjects || options.hide || !symbolShown(index)
                         }
                         showFemMesh={
                             showFemAllMeshes || options.showMesh

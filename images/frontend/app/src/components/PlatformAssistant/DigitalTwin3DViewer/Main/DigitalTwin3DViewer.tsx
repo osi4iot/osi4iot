@@ -29,8 +29,9 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
+import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
@@ -618,6 +619,20 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femUpdateTimer = useRef<number | undefined>(undefined);
     const [femUpdate, setFemUpdate] = useState<any>(null);
     const femScope = digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined;
+    // The FEM settings of each 3D model are its own (femScopeOptions.ts): when another model is shown, those of the one
+    // left are kept and those of the new one come back. The first model keeps the options there were (the remembered
+    // ones, coming back to the viewer)
+    const femOptionsKept = useRef(
+        new Map<string, FemScopeOptions>(Object.entries((memory.femOptions?.kept ?? {}) as Record<string, FemScopeOptions>)),
+    );
+    const femOptionsScope = useRef<string | undefined>(memory.femOptions?.scope);
+    useLayoutEffect(() => {
+        if (!femScope || femScope === femOptionsScope.current) return;
+        const from = femOptionsScope.current;
+        femOptionsScope.current = femScope;
+        if (from) setOpts((prev) => switchFemScope(prev, from, femScope, femOptionsKept.current));
+        rememberViewer(dtUid, { femOptions: { kept: Object.fromEntries(femOptionsKept.current), scope: femScope } });
+    }, [femScope, setOpts, dtUid]);
     const femBase = femResults.femResultData;
     const femScopeRef = useRef(femScope);
     femScopeRef.current = femScope;
@@ -1939,6 +1954,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femSizeProps = {
         femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
         femHasSymbols: hasSymbols(state.femResultData),
+        femSymbolsAuto: barsAreLines(state.femResultData, [
+            opts.femSimulationResult,
+            ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
+        ]),
         femSavedSizes: femPanel?.panel,
         savingFemSizes: layoutSaving,
         onSaveFemSizes:
@@ -2640,7 +2659,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 hideAllAnimatedObjects={opts.hideAllAnimatedObjects}
                                 femSimulationObjectsOpacity={opts.femSimulationObjectsOpacity}
                                 hideAllFemSimulationObjects={opts.hideAllFemSimulationObjects}
-                                showFemSymbols={opts.showFemSymbols !== false}
+                                showFemLoads={opts.showFemLoads}
+                                showFemSupports={opts.showFemSupports}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}

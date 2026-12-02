@@ -121,7 +121,8 @@ interface ModelProps {
     hideAllAnimatedObjects: boolean;
     femSimulationObjectsOpacity: number;
     hideAllFemSimulationObjects: boolean;
-    showFemSymbols?: boolean;
+    showFemLoads?: boolean;
+    showFemSupports?: boolean;
     highlightAllFemSimulationObjects: boolean;
     showAllFemSimulationMeshes: boolean;
     genericObjectsOpacity: number;
@@ -191,7 +192,8 @@ const Model: FC<ModelProps> = ({
     hideAllAssets,
     femSimulationObjectsOpacity,
     hideAllFemSimulationObjects,
-    showFemSymbols,
+    showFemLoads,
+    showFemSupports,
     highlightAllFemSimulationObjects,
     showAllFemSimulationMeshes,
     genericObjectsOpacity,
@@ -321,7 +323,8 @@ const Model: FC<ModelProps> = ({
             setFemSimulationObjectsState((prevFemSimulationObjectState) => {
                 const newFemSimulationObjectsState = [...prevFemSimulationObjectState];
                 for (let imesh = 0; imesh < newFemSimulationObjectsState.length; imesh++) {
-                    if (objType === "femObject" && femSimulationObjects[imesh].node.name === objName) {
+                    // (the state can still be that of the model shown before, with other meshes)
+                    if (objType === "femObject" && femSimulationObjects[imesh]?.node.name === objName) {
                         newFemSimulationObjectsState[imesh] = {
                             ...newFemSimulationObjectsState[imesh],
                             highlight: highlightFemSimulationObject,
@@ -407,7 +410,8 @@ const Model: FC<ModelProps> = ({
                     genericObjectsVisibilityState={genericObjectsVisibilityState}
                 />
             )}
-            {femSimulationObjects.length !== 0 && femSimulationObjectsState.length !== 0 && femResultData && (
+            {/* only with the state of these objects (that of the model shown before has other meshes) */}
+            {femSimulationObjects.length !== 0 && femSimulationObjectsState.length === femSimulationObjects.length && femResultData && (
                 <FemSimulationObjects
                     femSimulationGeneralInfo={femSimulationGeneralInfo}
                     digitalTwinGltfData={digitalTwinGltfData}
@@ -416,7 +420,8 @@ const Model: FC<ModelProps> = ({
                     femSimulationObjectsOpacity={femSimulationObjectsOpacity}
                     highlightAllFemSimulationObjects={highlightAllFemSimulationObjects}
                     hideAllFemSimulationObjects={hideAllFemSimulationObjects}
-                    showFemSymbols={showFemSymbols}
+                    showFemLoads={showFemLoads}
+                    showFemSupports={showFemSupports}
                     femSimulationObjectsState={femSimulationObjectsState}
                     femSimulationResult={femSimulationResult}
                     showFemAllMeshes={showAllFemSimulationMeshes}

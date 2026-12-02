@@ -377,6 +377,8 @@ interface AssistantPanelProps {
     femBarScope?: string;
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
+    // whether they are seen by themselves now (the bars are lines): what the switches show until they are chosen
+    femSymbolsAuto?: boolean;
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
@@ -468,6 +470,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femResultNames,
     femBarScope,
     femHasSymbols = false,
+    femSymbolsAuto = false,
     femSavedSizes,
     onSaveFemSizes,
     savingFemSizes = false,
@@ -993,11 +996,18 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             onChange={(v) => set(["showFemSimulationDeformation"], v)}
                         />
                         {femHasSymbols && (
-                            <SwitchRow
-                                label="Show loads and supports"
-                                checked={opts.showFemSymbols !== false}
-                                onChange={(v) => set(["showFemSymbols"], v)}
-                            />
+                            <>
+                                <SwitchRow
+                                    label="Show loads"
+                                    checked={opts.showFemLoads ?? femSymbolsAuto}
+                                    onChange={(v) => set(["showFemLoads"], v)}
+                                />
+                                <SwitchRow
+                                    label="Show supports"
+                                    checked={opts.showFemSupports ?? femSymbolsAuto}
+                                    onChange={(v) => set(["showFemSupports"], v)}
+                                />
+                            </>
                         )}
                         <SliderField
                             id="assistant-panel-fem-scale"

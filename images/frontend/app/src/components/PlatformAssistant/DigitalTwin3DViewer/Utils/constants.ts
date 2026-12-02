@@ -56,7 +56,6 @@ export const DEFAULT_VIEWER_OPTIONS = {
     hideFemSimulationLegend: false,
     femSimulationResult: "None result",
     showFemSimulationDeformation: false,
-    showFemSymbols: true,
     femSimulationDefScale: 0,
     femBarSizes: {},
     femDiagramScales: {},
