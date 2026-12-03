@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { toast } from "react-toastify";
 import { IFemSimulationObject } from "../components/PlatformAssistant/DigitalTwin3DViewer/Main/Model";
 import { modalValuesOf } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femDisplay";
+import { setFemValues } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femCurved";
 import { FemSimulationObjectState } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
 const femResultCalcWorkersManager = (
@@ -32,7 +33,6 @@ const femResultCalcWorkersManager = (
     let startTime: number = 0;
     if (logElapsedTime) startTime = Date.now();
     const paramsBuffer = paramsSABMap.get(femSimulationResult);
-    const lutRgbBuffer = lutRgbArraySABMap.get(femSimulationResult);
     const originalGeometryBuffer = originaGeometrySAB;
     const elemConnectivitiesBuffer = elemConnectivitiesSAB;
     const resultFieldModalValuesBuffer = femResultModalValueSABMap.get(femSimulationResult);
@@ -48,7 +48,8 @@ const femResultCalcWorkersManager = (
     const interval = Math.round(count / numWorkers);
     const MinValuesArray: number[] = [];
     const MaxValuesArray: number[] = [];
-    const resultColors = new Float32Array(count * 3);
+    // the value of each vertex normalised to the colour scale (Objects/femResultMaterial.ts)
+    const resultValues = new Float32Array(count);
     const originalGeometry = new Float32Array(originalGeometryBuffer);
     let currentPositions = new Float32Array(originalGeometry);
     let resultType = 1;
@@ -94,7 +95,6 @@ const femResultCalcWorkersManager = (
         const message = {
             generalData,
             paramsBuffer,
-            lutRgbBuffer,
             originalGeometryBuffer,
             elemConnectivitiesBuffer,
             resultFieldModalValuesBuffer,
@@ -124,8 +124,8 @@ const femResultCalcWorkersManager = (
                 const MinMaxValues = new Float32Array(buffer1);
                 MinValuesArray.push(MinMaxValues[0]);
                 MaxValuesArray.push(MinMaxValues[1]);
-                const resultColors_i = new Float32Array(buffer2);
-                resultColors.set(resultColors_i, initialIndex * 3);
+                const resultValues_i = new Float32Array(buffer2);
+                resultValues.set(resultValues_i, initialIndex);
                 if (numWorkerCompleted === numWorkers) {
                     let minValue = MinValuesArray[0];
                     let maxValue = MaxValuesArray[0];
@@ -144,7 +144,7 @@ const femResultCalcWorkersManager = (
                         newFemMaxValues[meshIndex] = maxValue;
                         return newFemMaxValues;
                     });
-                    femSimulationObject.node.geometry.setAttribute("color", new THREE.BufferAttribute(resultColors, 3));
+                    setFemValues(femSimulationObject.node.geometry, resultValues, femSimulationObject.originalGeometry);
                 }
             }
 

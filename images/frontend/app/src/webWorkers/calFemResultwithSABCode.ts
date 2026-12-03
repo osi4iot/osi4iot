@@ -1,19 +1,12 @@
 declare function postMessage(message: any, transfer?: Transferable[] | undefined): void;
 
 const calFemResultwithSAB = () => {
-    const getColorRGB = (alpha: number, minV: number, maxV: number, n: number, rgbArray: Float32Array) => {
-        if (alpha <= minV) {
-            alpha = minV;
-        } else if (alpha >= maxV) {
-            alpha = maxV;
-        }
-        alpha = (alpha - minV) / (maxV - minV);
-        var colorPosition = Math.round(alpha * n);
-        if (colorPosition === n) colorPosition -= 1;
-        const r = rgbArray[3 * colorPosition];
-        const g = rgbArray[3 * colorPosition + 1];
-        const b = rgbArray[3 * colorPosition + 2];
-        return { r, g, b };
+    // the value normalised to the colour scale (0 at its minimum, 1 at its maximum): the GPU looks up its colour in
+    // each pixel (Objects/femResultMaterial.ts, femNormalized)
+    const normalized = (value: number, minV: number, maxV: number) => {
+        if (!(maxV > minV)) return 0;
+        const a = (value - minV) / (maxV - minV);
+        return a <= 0 || a !== a ? 0 : a >= 1 ? 1 : a;
     };
     let currentJobId = 0;
     let cancelPrevious = false;
@@ -23,7 +16,6 @@ const calFemResultwithSAB = () => {
         const {
             generalData,
             paramsBuffer,
-            lutRgbBuffer,
             originalGeometryBuffer,
             elemConnectivitiesBuffer,
             resultFieldModalValuesBuffer,
@@ -48,9 +40,7 @@ const calFemResultwithSAB = () => {
         const resultLocation: number = paramsArray[0]; //0:  "OnNodes", 1: "OnGaussPoints"
         const minV: number = paramsArray[1];
         const maxV: number = paramsArray[2];
-        const n: number = paramsArray[3];
 
-        const rgbArray = new Float32Array(lutRgbBuffer);
         const originalGeometry = new Float32Array(originalGeometryBuffer);
         const elemConnectivities = new Float32Array(elemConnectivitiesBuffer);
         const resultFieldModalValues = new Float32Array(resultFieldModalValuesBuffer);
@@ -63,11 +53,11 @@ const calFemResultwithSAB = () => {
         const dispZNodalValues = new Float32Array(dispZNodalValuesBuffer);
 
         let currentJobArray: Float32Array;
-        let resultColors: Float32Array;
+        let resultValues: Float32Array;
         let currentPositions = new Float32Array((finalIndex - initialIndex) * 3);
         let MinMaxValues: Float32Array;
 
-        let lutColors: number[] = [];
+        const values: number[] = [];
         let femMinValue: any;
         let femMaxValue: any;
         let numberOfModes = resultFieldModalValues.length;
@@ -108,14 +98,7 @@ const calFemResultwithSAB = () => {
                 if (femMaxValue === undefined) femMaxValue = totalcolorValue;
                 if (totalcolorValue > femMaxValue) femMaxValue = totalcolorValue;
 
-                const { r, g, b } = getColorRGB(totalcolorValue, minV, maxV, n, rgbArray);
-                if (r === undefined || g === undefined || b === undefined) {
-                    console.log("ERROR: " + totalcolorValue);
-                } else {
-                    lutColors[3 * ipos] = r;
-                    lutColors[3 * ipos + 1] = g;
-                    lutColors[3 * ipos + 2] = b;
-                }
+                values[ipos] = normalized(totalcolorValue, minV, maxV);
             }
 
             if (resultType === 2 || resultType === 3) {
@@ -149,19 +132,19 @@ const calFemResultwithSAB = () => {
 
         currentJobArray = new Float32Array([currentJobId]);
         MinMaxValues = new Float32Array([femMinValue, femMaxValue]);
-        resultColors = new Float32Array(lutColors);
+        resultValues = new Float32Array(values);
 
         const result = {
             buffer0: currentJobArray.buffer,
             buffer1: MinMaxValues.buffer,
-            buffer2: resultColors.buffer,
+            buffer2: resultValues.buffer,
             buffer3: currentPositions.buffer,
         };
         
         postMessage(result, [
             currentJobArray.buffer,
             MinMaxValues.buffer,
-            resultColors.buffer,
+            resultValues.buffer,
             currentPositions.buffer,
         ]);
         currentJobId++;

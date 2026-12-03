@@ -134,9 +134,23 @@ export function Stage({
     const positionedRef = useRef(false);
     const lastMinSizeRef = useRef(0);
     const lastFemResultLoadedRef = useRef(femResultLoaded);
+    // The meshes of a model may arrive after the stage (those of FEM are made when its results are read): until
+    // there is something to measure, it is measured again at each frame, and the camera is not placed (it was put
+    // at the origin, inside the model, with the orientation of the previous slide)
+    const [measures, setMeasures] = useState(0);
+    const measuredRef = useRef(false);
+    useFrame(() => {
+        if (measuredRef.current || !childrenGroup.current) return;
+        if (!new THREE.Box3().setFromObject(childrenGroup.current).isEmpty()) {
+            measuredRef.current = true;
+            setMeasures((n) => n + 1);
+        }
+    });
 
     useLayoutEffect(() => {
         const box3 = new THREE.Box3().setFromObject(childrenGroup.current);
+        if (box3.isEmpty()) return;
+        measuredRef.current = true;
         const center = new THREE.Vector3();
         const sphere = new THREE.Sphere();
         const width = box3.max.x - box3.min.x;
@@ -172,7 +186,7 @@ export function Stage({
         lastMinSizeRef.current = minSize;
         camera.updateProjectionMatrix();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [femResultLoaded, sceneWidth, sceneHeigth]);
+    }, [femResultLoaded, sceneWidth, sceneHeigth, measures]);
 
     useLayoutEffect(() => {
         setAxisLength(radius / 3.0);
@@ -193,8 +207,10 @@ export function Stage({
     useEffect(() => () => axes.forEach((arrow) => arrow.dispose()), [axes]);
 
     useLayoutEffect(() => {
+        // not measured yet: nothing to frame
+        if (!(radius > 0)) return;
         const saved = savedViewRef.current;
-        if (saved && !positionedRef.current && radius > 0) {
+        if (saved && !positionedRef.current) {
             // the camera the user left, once the model is measured
             positionedRef.current = true;
             camera.position.set(...saved.position);

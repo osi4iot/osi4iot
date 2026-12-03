@@ -18,6 +18,8 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
+import { FEM_VALUE, femNormalized } from "./femResultMaterial";
+import { setFemValues } from "./femCurved";
 import {
     availableResult,
     drawFemMesh,
@@ -312,6 +314,11 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         const size = femSimulationObject.node.geometry.attributes.position.count * 3;
         const resultColors = new Float32Array(size).fill(255);
         femSimulationObject.node.geometry.setAttribute("color", new THREE.BufferAttribute(resultColors, 3));
+        // the values of the result, normalised (femResultMaterial.ts): until they are computed
+        const count = femSimulationObject.node.geometry.attributes.position.count;
+        if (!femSimulationObject.node.geometry.getAttribute(FEM_VALUE)) {
+            femSimulationObject.node.geometry.setAttribute(FEM_VALUE, new THREE.BufferAttribute(new Float32Array(count), 1));
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -403,12 +410,12 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 femSimulationObject.node.userData[FEM_PROBE] = { field: "", units: "", values: labelOf, labels: meshResult.labels } satisfies FemProbe;
             } else delete femSimulationObject.node.userData[FEM_PROBE];
             const lut = femSimulationGeneralInfo[femSimulationResult]?.resultLut;
+            // (white, for a material of the model with the colours of its vertices)
             const colors = new Float32Array(positions.length).fill(1);
+            // the values normalised to the colour scale: the GPU looks up their colours (femResultMaterial.ts)
+            const normalized = new Float32Array(count);
             if (values && lut) {
-                for (let i = 0; i < count; i++) {
-                    const color = lut.getColor(values[i]);
-                    if (color) colors.set([color.r, color.g, color.b], 3 * i);
-                }
+                for (let i = 0; i < count; i++) normalized[i] = femNormalized(values[i], lut.minV, lut.maxV);
             }
             const [minValue, maxValue] = values ? rangeOf(values) : [NaN, NaN];
             const setAt = (value: number) => (prev: number[]) => {
@@ -426,6 +433,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             }
             geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
             geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+            setFemValues(geometry, normalized, positions);
             geometry.computeVertexNormals();
             geometry.computeBoundingBox();
             geometry.computeBoundingSphere();
@@ -514,8 +522,6 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             if (logElapsedTime) {
                 startTime = Date.now();
             }
-            let color: THREE.Color;
-            let resultColors: Float32Array;
             let currentPositions: Float32Array;
             if (onlyFemObjects && meshResult) {
                 setFemResultLoaded(true);
@@ -524,7 +530,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 currentPositions = femSimulationObject.originalGeometry;
             } else {
                 const numberOfModes = meshResult.resultFields[femSimulationResult].numberOfModes;
-                let lutColors = [];
+                const lut = femSimulationGeneralInfo[femSimulationResult].resultLut;
+                const normalized = new Float32Array(femSimulationObject.node.geometry.attributes.position.count);
                 let femMinValue: any;
                 let femMaxValue: any;
 
@@ -557,14 +564,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                     if (femMaxValue === undefined) femMaxValue = totalcolorValue;
                     if (totalcolorValue > femMaxValue) femMaxValue = totalcolorValue;
 
-                    color = femSimulationGeneralInfo[femSimulationResult].resultLut.getColor(totalcolorValue);
-                    if (color === undefined) {
-                        console.log("ERROR: " + totalcolorValue);
-                    } else {
-                        lutColors[3 * i] = color.r;
-                        lutColors[3 * i + 1] = color.g;
-                        lutColors[3 * i + 2] = color.b;
-                    }
+                    normalized[i] = femNormalized(totalcolorValue, lut.minV, lut.maxV);
                 }
 
                 setFemMinValues((prevFemMinValues: number[]) => {
@@ -578,11 +578,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                     newFemMaxValues[meshIndex] = femMaxValue;
                     return newFemMaxValues;
                 });
-                resultColors = new Float32Array(lutColors);
-                femSimulationObject.node.geometry.setAttribute(
-                    "color",
-                    new THREE.BufferAttribute(new Float32Array(resultColors), 3),
-                );
+                setFemValues(femSimulationObject.node.geometry, normalized, femSimulationObject.originalGeometry);
             }
 
             if (

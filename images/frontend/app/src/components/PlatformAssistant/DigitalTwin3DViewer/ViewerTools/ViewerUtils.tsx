@@ -15,6 +15,7 @@ import { IMeasurement } from "../../TableColumns/measurementsColumns";
 import Lut, { ILegendLabels } from "../Utils/Lut";
 import { IThreeMesh } from '../Types/threeInterfaces';
 import { femProbeLabel, femProbeOf, femProbeValue } from '../Objects/femProbe';
+import { FemResultMaterial } from '../Objects/femResultMaterial';
 
 export interface SensorState {
 	stateString: string;
@@ -880,15 +881,9 @@ export const sortObjects: (
 					wireFrameMesh.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);
 					wireFrameMesh.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
 					wireFrameMesh.position.set(obj.position.x, obj.position.y, obj.position.z);
-					const materialColor = new THREE.Color("#F5F5F5");
 					const originalMaterial = Object.assign(obj.material);
-					const femResultMaterial = new THREE.MeshLambertMaterial({
-						side: THREE.DoubleSide,
-						color: materialColor,
-						vertexColors: true,
-						transparent: true,
-						opacity: 1.0
-					});
+					// the colours of the results, looked up in the table of the legend at each pixel (femResultMaterial.ts)
+					const femResultMaterial = new FemResultMaterial(new Lut("rainbow", 256).lut);
 					const femSimulationObject: IFemSimulationObject = {
 						node: obj,
 						originalGeometry,

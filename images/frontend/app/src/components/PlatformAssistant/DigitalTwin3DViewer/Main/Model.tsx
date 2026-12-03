@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FemResultMaterial } from "../Objects/femResultMaterial";
 import React, { FC, useRef, useLayoutEffect, useCallback } from "react";
 import { useThree } from "@react-three/fiber";
 import {
@@ -59,7 +60,7 @@ export interface IFemSimulationObject {
     originalGeometry: Float32Array;
     wireFrameMesh: THREE.LineSegments;
     collectionName: string;
-    femResultMaterial: THREE.MeshLambertMaterial;
+    femResultMaterial: FemResultMaterial;
     originalMaterial: THREE.MeshStandardMaterial;
 }
 
