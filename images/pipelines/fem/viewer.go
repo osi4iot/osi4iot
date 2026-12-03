@@ -90,6 +90,9 @@ type ViewerMesh struct {
 	// shells: the local x of each element, which is a triangle of the mesh (in order), in the axes of the glTF: the
 	// viewer draws the local axes, z being the normal of the triangle
 	LocalX []float64 `json:"localX,omitempty"`
+	// of the symbols: how far each point was moved to the surface of the solids of the bars (x, y, z in the axes of
+	// the glTF); the viewer moves them back, to the axis, when it draws the bars as lines
+	Lifts []float64 `json:"lifts,omitempty"`
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -260,6 +263,8 @@ type viewerMesh struct {
 	labels   []string // what each symbol is, for the pointer
 	labelOf  []int    // of each point: 1 + its label (0 none)
 	tag      int      // the label of the points being added
+	lift     vec3     // how far the symbol being added is moved, out of the solids of the bars (viewer_symbols.go)
+	lifts    []vec3   // of each point of the symbols, placed: the viewer takes it back when the bars are lines
 	localX   []vec3   // shells: the local x of each element (a triangle each, in order), placed as the points
 }
 
@@ -392,6 +397,8 @@ type viewerExporter struct {
 	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
 	shots     bool
 	animation *ViewerAnimation
+	// the bars on each node, for the symbols (viewer_symbols.go)
+	barsAt map[int][]int
 }
 
 // setStates collects the modes of the file. What the analysis leaves in the
@@ -1172,6 +1179,14 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		if len(v.labels) > 0 {
 			out.Labels, out.LabelOf = v.labels, v.labelOf
+		}
+		for _, d := range v.lifts {
+			if d != (vec3{}) {
+				for _, d := range v.lifts {
+					out.Lifts = append(out.Lifts, round6(d[0]), round6(d[2]), round6(-d[1]))
+				}
+				break
+			}
 		}
 		if v.force != "" {
 			out.Diagram = &ViewerDiagram{Field: forceFields[v.force], Scale: v.scale, Fixed: x.p.scales[v.force] > 0}

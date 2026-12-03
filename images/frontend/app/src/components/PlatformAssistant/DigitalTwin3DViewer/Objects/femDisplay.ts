@@ -29,6 +29,9 @@ export interface FemMeshResult {
     labelOf?: ArrayLike<number>;
     // shells: the local x of each element (a triangle each, in order), in the axes of the glTF
     localX?: ArrayLike<number>;
+    // of the symbols: how far each point was moved to the surface of the solids of the bars (x, y, z of each point);
+    // moved back, to the axis, when the bars are lines
+    lifts?: ArrayLike<number>;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
 }
@@ -289,6 +292,8 @@ export const drawFemMesh = (
     deformationScale: number,
     barSize = DEFAULT_BAR_SIZE,
     diagramFactor = 1,
+    // the bars are drawn as lines (the loads and the supports, which show no result, do not know it by theirs)
+    barsLines = barsAreLines(data, [result]),
 ): FemDrawing => {
     const mesh = data.meshResults[meshIndex];
     // (results of another model: the mesh as it is in the file)
@@ -298,6 +303,13 @@ export const drawFemMesh = (
     // a strip that is not shown is flat: it is not seen, nor found with the mouse
     if (role === "hidden") return { positions, values: null };
     const index = mesh.elemConnectivities.array;
+    // the loads and the supports on the axis of the bars when these are lines (on the surface of their solids if not)
+    const lifts = mesh.lifts;
+    if (mesh.symbols && lifts && lifts.length > 0 && barsLines) {
+        for (let i = 0; i < index.length; i++) {
+            for (let a = 0; a < 3; a++) positions[3 * i + a] -= lifts[3 * (index[i] - 1) + a] ?? 0;
+        }
+    }
     const deformation = data.metadata.deformationFields ?? [];
     if (deformationScale !== 0 && deformation.length === 3) {
         // the second field moves z, and the third y (pipelines fem/FORMAT.md, "Axes")

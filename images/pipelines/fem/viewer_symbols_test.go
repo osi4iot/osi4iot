@@ -116,3 +116,62 @@ func TestViewerLocalAxes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The symbols on the bars are on the surface of their solids: the arrows of loads that go down end on the top face,
+// the supports are under the bottom face
+func TestViewerSymbolsOnTheSurface(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"beam":{"L":6,"n":3,"elemType":"FRAME3D"}},"materials":{"m":{"E":3e10,"nu":0.2}},
+"sections":{"s":{"A":0.24,"Iy":7.2e-3,"Iz":1.8e-3,"J":5e-3,"hy":0.8,"hz":0.3}},
+"supports":[{"nodes":"start","fix":["ux","uy","uz","rx"]},{"nodes":"end","fix":"fixed"}],
+"loads":[{"nodes":{"x":2},"fz":-15000},{"elements":"all","qz":-5000}]}`)
+	err := buildViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}, func(x *viewerExporter, _ *Result) error {
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, p := range x.meshes[0].points {
+			lo, hi = math.Min(lo, p[2]), math.Max(hi, p[2])
+		}
+		if hi-lo < 0.79 {
+			t.Fatalf("the solid of the beam goes from z = %g to %g", lo, hi)
+		}
+		for _, v := range x.meshes {
+			for _, p := range v.points {
+				if v.symbols == "loads" && p[2] < hi-1e-9 || v.symbols == "supports" && p[2] > lo+1e-9 {
+					t.Fatalf("a point of the %s at z = %g, the solid from %g to %g", v.symbols, p[2], lo, hi)
+				}
+			}
+			// moved back (the bars as lines), the arrows end on the axis
+			if v.symbols == "loads" {
+				low := math.Inf(1)
+				for i, p := range v.points {
+					low = math.Min(low, p[2]-v.lifts[i][2])
+				}
+				if len(v.lifts) != len(v.points) || math.Abs(low) > 1e-9 {
+					t.Errorf("%d lifts of %d points, the arrows back down to z = %g", len(v.lifts), len(v.points), low)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// in the file and in the live update, in the axes of the glTF
+	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loads := x.Results.MeshResults[1]
+	if loads.Symbols != "loads" || len(loads.Lifts) != 3*len(loads.LabelOf) || x.Results.MeshResults[0].Lifts != nil {
+		t.Errorf("%d lifts for %d points", len(loads.Lifts), len(loads.LabelOf))
+	}
+	up := 0.0
+	for i := 1; i < len(loads.Lifts); i += 3 {
+		up = math.Max(up, loads.Lifts[i])
+	}
+	if math.Abs(up-0.4) > 1e-6 {
+		t.Errorf("the arrows lifted %g, not half the depth", up)
+	}
+	u, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}})
+	if err != nil || u.Meshes[1].Lifts == "" || u.Meshes[0].Lifts != "" {
+		t.Fatal("no lifts in the update", err)
+	}
+}

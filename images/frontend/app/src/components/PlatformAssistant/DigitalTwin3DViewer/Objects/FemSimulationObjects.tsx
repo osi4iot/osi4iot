@@ -51,6 +51,8 @@ interface FemSimulationObjectProps {
     showFemSimulationDeformation: boolean;
     femSimulationDefScale: number;
     femBarSize: number;
+    // the bars are drawn as lines: the loads and the supports go back to their axis
+    femBarsAreLines?: boolean;
     femDiagramScale: number;
     setFemMinValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemMaxValues: React.Dispatch<React.SetStateAction<number[]>>;
@@ -86,6 +88,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     showFemSimulationDeformation,
     femSimulationDefScale,
     femBarSize,
+    femBarsAreLines = false,
     femDiagramScale,
     setFemMinValues,
     setFemMaxValues,
@@ -391,6 +394,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 showFemSimulationDeformation ? Math.pow(10.0, femSimulationDefScale) : 0,
                 femBarSize,
                 Math.pow(10.0, femDiagramScale),
+                femBarsAreLines,
             );
             const count = positions.length / 3;
             // a strip keeps its values, which the pointer shows (femProbe.ts)
@@ -658,6 +662,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         // (the meshes that are not bars are not drawn again)
         role === "line" ? femBarSize : 0,
         role === "diagram" ? femDiagramScale : 0,
+        femBarsAreLines,
         showFemMesh,
         workers,
         paramsSABMap,
@@ -737,6 +742,7 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femSimulationStateString === nextProps.femSimulationStateString &&
         prevProps.showFemSimulationDeformation === nextProps.showFemSimulationDeformation &&
         prevProps.femBarSize === nextProps.femBarSize &&
+        prevProps.femBarsAreLines === nextProps.femBarsAreLines &&
         prevProps.femDiagramScale === nextProps.femDiagramScale &&
         prevProps.femSimulationDefScale === nextProps.femSimulationDefScale &&
         prevProps.femResultData === nextProps.femResultData &&
@@ -872,6 +878,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         }
                         femSimulationDefScale={femSimulationDefScale}
                         femBarSize={femBarSize}
+                        femBarsAreLines={!!femResultData?.meshResults?.[index]?.symbols && lines}
                         femDiagramScale={femDiagramScale}
                         setFemMinValues={setFemMinValues}
                         setFemMaxValues={setFemMaxValues}

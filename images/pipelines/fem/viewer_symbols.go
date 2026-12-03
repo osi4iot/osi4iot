@@ -10,7 +10,10 @@ import (
 // The loads and the supports in the viewer: two meshes, <name>_loads (arrows) and <name>_supports (a pyramid
 // under a node held in some direction, a cube at one held in all, a spring at an elastic support or on the ground),
 // which the viewer draws with their own colours, without results, and moves with the deformation. Only in
-// structural models; options.symbols: false leaves them out.
+// structural models; options.symbols: false leaves them out. The bars are drawn as solids of their sections: the
+// symbols on them are moved to their surface (an arrow ends on the face where its load comes in, a support is under
+// the bottom face), so that the solid does not hide them; the viewer moves them back when it draws the bars as lines
+// (lifts).
 
 // maxSymbols bounds the arrows of the distributed loads and the springs of the ground, which are spread over the
 // elements: the live updates must fit in a message. The pressures on the shells are fewer: they are many elements.
@@ -34,6 +37,7 @@ func (s symbolMesh) label(text string) {
 func (s symbolMesh) at(p vec3, nodes []int) int {
 	i := s.v.point(s.x.place(p))
 	s.v.labelOf = append(s.v.labelOf, s.v.tag)
+	s.v.lifts = append(s.v.lifts, s.x.place(s.v.lift))
 	for k := range s.x.states {
 		st := &s.x.states[k]
 		var d vec3
@@ -156,6 +160,33 @@ func (s symbolMesh) filled(at vec3) {
 	s.v.triangle(p, p, p)
 }
 
+// surface tells how far the solids of the bars given reach from p in the direction u (a unit vector): from the
+// point of the axis of each that is nearest to p, as far as its section goes that way (0 without bars).
+func (x *viewerExporter) surface(p, u vec3, bars []int) float64 {
+	reach := 0.0
+	for _, k := range bars {
+		el := x.m.elems[k]
+		if el.bar == nil {
+			continue
+		}
+		t := math.Max(0, math.Min(el.bar.L, p.sub(el.bar.a).dot(el.bar.axes[0])))
+		q := el.bar.a.add(el.bar.axes[0].scale(t)).sub(p)
+		for _, c := range x.profile(el) {
+			reach = math.Max(reach, q.add(el.bar.toGlobal(vec3{0, c[0], c[1]})).dot(u))
+		}
+	}
+	return reach
+}
+
+// onSurface moves a point of a symbol from p to the surface of the bars, in the direction u (any length).
+func (x *viewerExporter) onSurface(p, u vec3, bars []int) vec3 {
+	if u.norm() == 0 || len(bars) == 0 {
+		return p
+	}
+	u = u.scale(1 / u.norm())
+	return p.add(u.scale(x.surface(p, u, bars)))
+}
+
 // symbolSize is the size of the symbols: a part of the size of the model.
 func (x *viewerExporter) symbolSize() (size float64, centre vec3) {
 	lo, hi := x.m.Nodes[0], x.m.Nodes[0]
@@ -183,6 +214,14 @@ func (x *viewerExporter) symbols() {
 	if size == 0 {
 		size = 1
 	}
+	x.barsAt = map[int][]int{}
+	for k, el := range x.m.elems {
+		if el.bar != nil {
+			for _, n := range el.nodes {
+				x.barsAt[n] = append(x.barsAt[n], k)
+			}
+		}
+	}
 	loads := symbolMesh{x, x.mesh("_loads")}
 	loads.v.symbols = "loads"
 	supports := symbolMesh{x, x.mesh("_supports")}
@@ -198,7 +237,8 @@ type arrowAt struct {
 	nodes  []int
 	kind   int // 0 force, 1 per unit length, 2 per unit area
 	label  string
-	group  int // the arrows of a distributed load on a bar (> 0): a line joins their tails
+	group  int   // the arrows of a distributed load on a bar (> 0): a line joins their tails
+	bars   []int // the bars whose surface the tip goes to
 }
 
 // siValue writes a value with three significant digits, in k, M or G of its unit when it is large.
@@ -247,7 +287,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		m.loadCase(c)
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
-				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0})
+				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0, x.barsAt[n]})
 			}
 		}
 		for k, el := range m.elems {
@@ -257,7 +297,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				for _, p := range el.loads.point {
 					g := el.bar.toGlobal(vec3{p.f[0], p.f[1], p.f[2]})
 					if g.norm() > 0 {
-						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0})
+						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0, []int{k}})
 					}
 				}
 				for _, q := range el.loads.dist {
@@ -272,7 +312,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 						t := float64(i) / 6
 						g := g0.add(g1.sub(g0).scale(t))
 						if g.norm() > 0 {
-							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group})
+							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group, []int{k}})
 						}
 					}
 				}
@@ -286,7 +326,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 					if local[0] != 0 || local[1] != 0 {
 						text = components("q", g, "Pa", m.Dim)
 					}
-					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0})
+					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0, nil})
 				}
 			}
 		}
@@ -305,13 +345,17 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		}
 		l *= 0.35 + 0.65*a.f.norm()/top[a.kind]
 		s.label(a.label)
-		s.arrow(a.tip, a.f, l, a.nodes)
-		tails[i] = a.tip.sub(a.f.scale(l / a.f.norm()))
+		// the tip on the face where the load comes in
+		tip := x.onSurface(a.tip, a.f.scale(-1), a.bars)
+		s.v.lift = tip.sub(a.tip)
+		s.arrow(tip, a.f, l, a.nodes)
+		tails[i] = tip.sub(a.f.scale(l / a.f.norm()))
 		// the line along the tails of the arrows of a distributed load
 		if a.group > 0 && i > 0 && list[i-1].group == a.group {
 			s.prism(tails[i-1], tails[i], 0.002*size, append(append([]int{}, list[i-1].nodes...), a.nodes...))
 		}
 	}
+	s.v.lift = vec3{}
 }
 
 // thin keeps at most most of a list, evenly.
@@ -344,7 +388,10 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			return
 		}
 		t, r := held(translations), held(rotations)
-		p := m.Nodes[n]
+		// under the bottom face of the bars on the node
+		p := x.onSurface(m.Nodes[n], down, x.barsAt[n])
+		under := p != m.Nodes[n]
+		s.v.lift = p.sub(m.Nodes[n])
 		var names []string
 		for d := 0; d < 6; d++ {
 			if _, ok := dofs[d]; ok {
@@ -358,7 +405,12 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		switch {
 		case t == len(translations) && r == len(rotations):
-			s.box(p, h, []int{n})
+			c := p
+			if under {
+				c = p.add(down.scale(h))
+			}
+			s.v.lift = c.sub(m.Nodes[n])
+			s.box(c, h, []int{n})
 		case t > 0:
 			base := p.add(down.scale(2 * h))
 			s.pyramid(p, base, 1.2*h, []int{n})
@@ -374,7 +426,8 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		var d vec3
 		d[sp.dof] = 1
-		p := m.Nodes[sp.node]
+		p := x.onSurface(m.Nodes[sp.node], d.scale(-1), x.barsAt[sp.node])
+		s.v.lift = p.sub(m.Nodes[sp.node])
 		s.label(fmt.Sprintf("Spring k%s = %s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), sp.node))
 		s.prism(p, p.sub(d.scale(3*h)), 0.3*h, []int{sp.node})
 	}
@@ -392,10 +445,12 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 	sort.Ints(ground)
 	step := max(1, (len(ground)+maxSymbols-1)/maxSymbols)
 	for i := 0; i < len(ground); i += step {
-		p := m.Nodes[ground[i]]
+		p := x.onSurface(m.Nodes[ground[i]], down, x.barsAt[ground[i]])
+		s.v.lift = p.sub(m.Nodes[ground[i]])
 		s.label(x.groundLabel(ground[i]))
 		s.prism(p, p.add(down.scale(2*h)), 0.25*h, []int{ground[i]})
 	}
+	s.v.lift = vec3{}
 }
 
 // groundLabel tells the stiffness of the ground under a node (that of the first element on it).

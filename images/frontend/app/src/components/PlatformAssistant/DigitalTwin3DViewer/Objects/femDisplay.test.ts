@@ -98,6 +98,23 @@ describe("what is drawn of a FEM model", () => {
         expect(barsAreLines(null, ["M"])).toBe(false);
     });
 
+    it("draws the loads and the supports on the surface of the bars, and on their axis when they are lines", () => {
+        const d = data();
+        // an arrow of one triangle, lifted 0.5 up (y of the glTF) to the top face of the bar
+        d.meshResults.push({ name: "m_loads", symbols: "loads", elemConnectivities: { array: [1, 2, 3] }, lifts: [0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0], resultFields: { S: field("S", zeros(3)) } } as any);
+        const arrow = new Float32Array([0, 0.5, 0, 0, 1.5, 0, 1, 1.5, 0]);
+        expect(list(drawFemMesh(d, 2, arrow, undefined, "S", 0).positions)).toEqual(list(arrow));
+        expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0).positions)).toEqual(list(arrow));
+        expect(list(drawFemMesh(d, 2, arrow, undefined, "M", 0).positions)).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);
+        // as the viewer draws them: without a result, told that the bars are lines
+        expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0, undefined, undefined, true).positions)).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);
+        expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0, undefined, undefined, false).positions)).toEqual(list(arrow));
+        // also in a live update
+        const u = update();
+        u.meshes[0].lifts = F([0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0]);
+        expect(list(applyFemModelUpdate(data(), u)!.meshResults[0].lifts!)).toEqual([0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0]);
+    });
+
     it("tells under the pointer what a load or a support is", () => {
         const probe = { field: "", units: "", values: [1, 1, 1, 2, 2, 2, 0, 0, 0], labels: ["Fz = −15.0 kN", "Fixed (node 4)"] };
         expect(femProbeLabel(probe, 2)).toBe("Fixed (node 4)");
@@ -297,6 +314,7 @@ describe("a FEM model in a message", () => {
             (u) => (u.meshes[0].points = "%"),
             (u) => (u.meshes[1].diagram.offsets = F([1])),
             (u) => (u.meshes[0].rings = U([0])),
+            (u) => (u.meshes[0].lifts = F([0, 1, 0])),
             (u) => delete u.meshes[1].diagram.scale,
         ];
         for (const change of wrong) {
