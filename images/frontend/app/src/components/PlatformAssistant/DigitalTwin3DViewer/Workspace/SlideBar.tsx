@@ -160,6 +160,13 @@ const Scroll = styled.div<{ $fadeLeft: boolean; $fadeRight: boolean }>`
     &::-webkit-scrollbar {
         height: 6px;
     }
+    /* room after the last tab: at the end of the scroll its border is not cut by the edge (the padding of a
+       scrolling flex box is not kept at its end) */
+    &::after {
+        content: "";
+        flex: none;
+        width: 0;
+    }
 `;
 
 const Tab = styled.button<{ $on: boolean }>`

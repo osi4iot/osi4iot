@@ -17,12 +17,14 @@ const maxUpdateBytes = 700_000
 // model that it shows, whose meshes must have the same names. Its arrays are
 // little endian, in base64.
 type ViewerUpdate struct {
-	Version           int                `json:"version"`
-	Fields            []ViewerField      `json:"fields"`
-	DeformationFields []string           `json:"deformationFields"`
-	ModeScales        []float64          `json:"modeScales"`
-	Coefs             []float64          `json:"coefs"`
-	Meshes            []ViewerUpdateMesh `json:"meshes"`
+	Version           int           `json:"version"`
+	Fields            []ViewerField `json:"fields"`
+	DeformationFields []string      `json:"deformationFields"`
+	ModeScales        []float64     `json:"modeScales"`
+	Coefs             []float64     `json:"coefs"`
+	// the frames that the viewer plays (options.animation)
+	Animation *ViewerAnimation   `json:"animation,omitempty"`
+	Meshes    []ViewerUpdateMesh `json:"meshes"`
 	// the model (ShownModel)
 	Model json.RawMessage `json:"model,omitempty"`
 }
@@ -80,7 +82,7 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 			return err
 		}
 		out = &ViewerUpdate{Version: 1, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
-			ModeScales: x.scales, Coefs: x.coefs}
+			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}
 		size := 0
 		for i, mesh := range res.MeshResults {
 			var points []float64

@@ -842,6 +842,7 @@ func (r *response) snapshot(t float64, u, v, a []float64, ray *Rayleigh) {
 	if heat != nil {
 		s.temps = heat.temp
 	}
+	s.shots = append(s.shots, viewerShot{u: s.shot, loads: s.shotLoads, temps: s.temps})
 	x := s.result()
 	s.extra = nil
 	shot := Snapshot{Time: t, Nodes: x.Nodes, Reactions: x.Reactions, Elements: x.Elements, Gauss: x.Gauss, Shells: x.Shells}

@@ -385,6 +385,25 @@ checkTrue(message.femResultsModalValues.length === 4);
 
 A diagram is seen when its force is the result chosen in the viewer: the bars become lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows by itself when the bars are lines (an internal force is shown), or with *Show loads* and *Show supports* in the FEM settings; the pointer tells what each is (`Fz = −15.0 kN`). The local axes of the shells, in which Shell_Mx… are given, are drawn by the viewer with the button of local axes of their collection (FEM objects). `{symbols: false}` leaves the loads and the supports out.
 
+**Animations.** `{animation: true}` (or `{frames, duration, mode, loop}`) in the options of `ToViewer` gives the viewer frames that it plays by itself, with a bar over the 3D model, without messages: a vibration mode (`modal`, `mode: 2`), the response of a transient by modal superposition, or the full fields of a direct or thermal transient at some instants (`frames`, 40 by default, at most 100: they make the file larger). The colours keep the range of the whole animation.
+
+```js
+const { fem } = Go().All();
+
+const x = fem.ToViewer(
+    {
+        ...fem.Beam({ L: 1, n: 20, elemType: "BAR02" }),
+        problem: "thermal",
+        materials: { m: { k: 50, rho: 7850, c: 450 } },
+        sections: { s: { A: 1e-4 } },
+        temperatures: [{ nodes: "start", T: 100 }],
+        analysis: { type: "thermalTransient", dt: 10, steps: 360, T0: 20 },
+    },
+    { animation: { frames: 37, duration: 6 } },
+);
+checkTrue(x.results.metadata.animation.frames.length === 37);
+```
+
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names):
 
 ```js

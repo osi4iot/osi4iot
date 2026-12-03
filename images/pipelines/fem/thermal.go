@@ -396,6 +396,7 @@ func (s *system) thermalTransient(ctx context.Context) (*Result, error) {
 			s.shot = append([]float64(nil), s.u...)
 			keep := *r
 			s.shotLoads = func() { keep.set() }
+			s.shots = append(s.shots, viewerShot{u: s.shot, loads: s.shotLoads})
 			next++
 		}
 	}

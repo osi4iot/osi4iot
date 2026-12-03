@@ -44,6 +44,7 @@ type system struct {
 	shot        []float64         // displacements of the last snapshot
 	temps       []float64         // temperatures of the nodes, in a thermomechanical analysis
 	shotLoads   func()            // sets the loads of the last snapshot
+	shots       []viewerShot      // every snapshot, for an animation in the viewer (viewer_animation.go)
 	release     func()            // gives back the memory reserved
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
 	denseMax    int               // up to these equations the modes come from a dense solution

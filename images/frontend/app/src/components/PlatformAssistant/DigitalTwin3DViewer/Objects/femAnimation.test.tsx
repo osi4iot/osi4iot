@@ -1,0 +1,99 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationOf } from "./femAnimation";
+import FemAnimationBar from "./FemAnimationBar";
+
+const transient = () =>
+    femAnimationOf({
+        metadata: {
+            animation: { kind: "transient", times: [0, 1, 2], frames: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], duration: 4, loop: true },
+        },
+    })!;
+
+describe("an animation of FEM results", () => {
+    it("is read only when it is valid", () => {
+        expect(transient().duration).toBe(4);
+        expect(femAnimationOf({ metadata: {} })).toBeNull();
+        expect(femAnimationOf({ metadata: { animation: { times: [0], frames: [[1]] } } })).toBeNull();
+        expect(femAnimationOf({ metadata: { animation: { times: [0, 1], frames: [[1], [1, 2]] } } })).toBeNull();
+        expect(femAnimationOf({ metadata: { animation: { times: [0, 1], frames: [[1], [NaN]] } } })).toBeNull();
+        // without a duration: 8 s
+        expect(femAnimationOf({ metadata: { animation: { times: [0, 1], frames: [[1], [2]] } } })?.duration).toBe(8);
+    });
+
+    it("mixes the two frames around an instant", () => {
+        const a = transient();
+        expect(femAnimationFrame(a, -1)).toEqual([1, 0, 0]);
+        expect(femAnimationFrame(a, 0.25)).toEqual([0.75, 0.25, 0]);
+        expect(femAnimationFrame(a, 1.5)).toEqual([0, 0.5, 0.5]);
+        expect(femAnimationFrame(a, 5)).toEqual([0, 0, 1]);
+    });
+
+    it("advances with the speed, starting again in a loop or stopping at the end", () => {
+        const a = transient();
+        // 4 s of playback for 2 s of analysis
+        expect(femAnimationAdvance(a, 0, 1, 1, true)).toEqual({ time: 0.5, ended: false });
+        expect(femAnimationAdvance(a, 0, 1, 2, true)).toEqual({ time: 1, ended: false });
+        expect(femAnimationAdvance(a, 1.5, 2, 1, true).time).toBeCloseTo(0.5);
+        expect(femAnimationAdvance(a, 1.5, 2, 1, false)).toEqual({ time: 2, ended: true });
+    });
+
+    it("tells the instant, or the phase of a mode", () => {
+        expect(femAnimationLabel(transient(), 1.2345)).toBe("t = 1.23 s");
+        const hours = femAnimationOf({ metadata: { animation: { times: [0, 43200], frames: [[1], [0]] } } })!;
+        expect(femAnimationLabel(hours, 9000)).toBe("t = 2.5 h");
+        const minutes = femAnimationOf({ metadata: { animation: { times: [0, 1800], frames: [[1], [0]] } } })!;
+        expect(femAnimationLabel(minutes, 900)).toBe("t = 15.0 min");
+        const mode = femAnimationOf({
+            metadata: { animation: { kind: "mode", mode: 2, frequency: 3.2104, times: [0, 0.5], frames: [[0], [0]], duration: 2 } },
+        })!;
+        expect(femAnimationLabel(mode, 0.125)).toBe("Mode 2 · 3.21 Hz · 90°");
+    });
+});
+
+describe("the bar of the FEM animation", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("shows an instant chosen, and plays the frames until it is paused", () => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+        const onFrame = vi.fn();
+        render(<FemAnimationBar animation={transient()} onFrame={onFrame} />);
+        // before playing, the last instant
+        expect(screen.getByText("t = 2.00 s")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Instant"), { target: { value: "0.5" } });
+        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0]);
+        expect(screen.getByText("t = 0.50 s")).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Play" }));
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        const calls = onFrame.mock.calls.length;
+        expect(calls).toBeGreaterThan(5);
+        // 1 s of playback is 0.5 s of analysis
+        const label = screen.getByText(/^t = /).textContent!;
+        expect(Number(label.slice(4, -2))).toBeCloseTo(1, 1);
+        fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(onFrame.mock.calls.length).toBe(calls);
+    });
+
+    it("stops at the end without the loop, and plays again from the start", () => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+        const onFrame = vi.fn();
+        render(<FemAnimationBar animation={transient()} onFrame={onFrame} />);
+        fireEvent.click(screen.getByRole("button", { name: "Loop" }));
+        expect(screen.getByRole("button", { name: "Loop" })).toHaveAttribute("aria-pressed", "false");
+        fireEvent.change(screen.getByLabelText("Speed"), { target: { value: "4" } });
+        // at the end: from the start
+        fireEvent.click(screen.getByRole("button", { name: "Play" }));
+        expect(onFrame).toHaveBeenCalledWith([1, 0, 0]);
+        act(() => {
+            vi.advanceTimersByTime(2000);
+        });
+        expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+        expect(onFrame).toHaveBeenLastCalledWith([0, 0, 1]);
+    });
+});

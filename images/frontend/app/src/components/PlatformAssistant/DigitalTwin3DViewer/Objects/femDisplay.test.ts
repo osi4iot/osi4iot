@@ -241,6 +241,14 @@ describe("a FEM model in a message", () => {
         expect(shownFemModel({ metadata: { model: [1] } })).toBeNull();
     });
 
+    it("brings its animation, or none", () => {
+        const animation = { kind: "transient", times: [0, 1], frames: [[1], [0]], duration: 2, loop: true };
+        const base = data();
+        (base.metadata as any).animation = { kind: "mode", times: [0, 1], frames: [[0], [1]] };
+        expect((applyFemModelUpdate(base, { ...update(), animation })!.metadata as any).animation).toEqual(animation);
+        expect((applyFemModelUpdate(base, update())!.metadata as any).animation).toBeUndefined();
+    });
+
     it("changes the geometry, the values, the diagrams and the ranges", () => {
         const d = applyFemModelUpdate(data(), update())!;
         expect(d.metadata.resultFields[3].maxValue).toBe(2);

@@ -45,6 +45,8 @@ type ViewerMetadata struct {
 	DeformationFields []string      `json:"deformationFields"`
 	Normalization     string        `json:"normalization"`
 	ModeScales        []float64     `json:"modeScales"`
+	// the frames that the viewer plays (options.animation, viewer_animation.go)
+	Animation *ViewerAnimation `json:"animation,omitempty"`
 	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
 	// solves it again to answer about what the user sees
 	Model json.RawMessage `json:"model,omitempty"`
@@ -139,6 +141,7 @@ type viewerOptions struct {
 	scales      map[string]float64
 	compression bool
 	symbols     bool // the loads and the supports (viewer_symbols.go)
+	animation   *viewerAnimationOptions
 }
 
 var diagramForces = []string{"N", "Vy", "Vz", "T", "My", "Mz"}
@@ -186,6 +189,7 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		}
 		p.symbols = b
 	}
+	readAnimation(o, p)
 	p.scale = 0.2
 	if o.has("diagramScale") {
 		p.scale = positive(o, "diagramScale")
@@ -321,7 +325,20 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	if err != nil {
 		return err
 	}
-	if m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal" {
+	direct := m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal"
+	if direct && p.animation != nil {
+		// The full fields at the instants of the frames.
+		if p.hasTime {
+			return &ValidationError{[]FieldError{{"options.time", "is not used with options.animation, which shows all the analysis"}}}
+		}
+		times, err := animationTimes(m, p.animation)
+		if err != nil {
+			return err
+		}
+		saved, fields := m.dyn.times, m.dyn.fields
+		m.dyn.times, m.dyn.fields = times, "times"
+		defer func() { m.dyn.times, m.dyn.fields = saved, fields }()
+	} else if direct {
 		// The full fields at the time asked for.
 		t := m.dyn.dt * float64(m.dyn.steps)
 		if p.hasTime {
@@ -353,7 +370,10 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	if err := x.checkSize(); err != nil {
 		return err
 	}
-	x.setCoefficients(r)
+	largest := x.setCoefficients(r)
+	if err := x.animate(r, largest); err != nil {
+		return err
+	}
 	x.build()
 	m.loadCase(0)
 	return done(x, r)
@@ -369,6 +389,9 @@ type viewerExporter struct {
 	combos [][]float64 // the combinations that give the ranges
 	meshes []*viewerMesh
 	plain  bool // one state, which is the response itself
+	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
+	shots     bool
+	animation *ViewerAnimation
 }
 
 // setStates collects the modes of the file. What the analysis leaves in the
@@ -386,6 +409,9 @@ func (x *viewerExporter) setStates(r *Result) {
 			}
 			x.addState(x.s.result())
 		}
+	case x.m.varies() && x.p.animation != nil:
+		x.shots = true
+		x.setShotStates()
 	case x.m.varies():
 		x.plain = true
 		copy(x.s.u, x.s.shot)
@@ -461,7 +487,7 @@ func (x *viewerExporter) checkSize() error {
 
 // setCoefficients chooses the normalisation, the coefficients shown by default
 // and the combinations that the response goes through.
-func (x *viewerExporter) setCoefficients(r *Result) {
+func (x *viewerExporter) setCoefficients(r *Result) []float64 {
 	n := len(x.states)
 	x.scales = make([]float64, n)
 	largest := make([]float64, n)
@@ -480,7 +506,18 @@ func (x *viewerExporter) setCoefficients(r *Result) {
 	if x.plain {
 		x.coefs[0] = 1
 		x.combos = [][]float64{{1}}
-		return
+		return largest
+	}
+	if x.shots {
+		// each frame is one of the states: what is shown first is the last
+		x.combos = nil
+		for i := range n {
+			q := make([]float64, n)
+			q[i] = 1
+			x.combos = append(x.combos, q)
+		}
+		x.coefs[n-1] = 1
+		return largest
 	}
 	lo, hi := x.m.bounds()
 	size := hi.sub(lo).norm()
@@ -502,7 +539,7 @@ func (x *viewerExporter) setCoefficients(r *Result) {
 				x.coefs = q
 			}
 		}
-		return
+		return largest
 	}
 	for i, p := range x.s.pairs {
 		if !p.rigid && largest[i] > 0 {
@@ -511,6 +548,7 @@ func (x *viewerExporter) setCoefficients(r *Result) {
 		}
 	}
 	x.combos = [][]float64{x.coefs}
+	return largest
 }
 
 // place takes a point or a displacement of the model to the axes where z is up.
@@ -1107,7 +1145,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	}
 	modes := len(x.states)
 	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation,
-		Normalization: x.p.normalize, ModeScales: x.scales}}
+		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))
 	for _, v := range x.meshes {

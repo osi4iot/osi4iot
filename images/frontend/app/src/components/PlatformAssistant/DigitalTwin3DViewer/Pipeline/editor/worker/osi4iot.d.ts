@@ -2053,6 +2053,21 @@ interface FemViewerOptions {
     diagramScales?: any;
     /** "tension" (default) or "compression" */
     momentSide?: string;
+    /** The loads and the supports, as two meshes (true by default) */
+    symbols?: boolean;
+    /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), the response of a transient, a thermal transient */
+    animation?: boolean | FemAnimationOptions;
+}
+
+interface FemAnimationOptions {
+    /** Number of frames: 48 per period of a mode; all the kept steps of a modal transient (up to 200); 40 of a direct or thermal transient (at most 100, each the whole fields) */
+    frames?: number;
+    /** Seconds of a playback at speed 1 (2 for a mode, 8 otherwise) */
+    duration?: number;
+    /** Modal analysis: the mode that vibrates, from 1 (the first elastic one by default) */
+    mode?: number;
+    /** Starts again at the end (true by default) */
+    loop?: boolean;
 }
 
 interface FemViewerLayout {

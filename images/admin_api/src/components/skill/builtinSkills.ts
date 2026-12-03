@@ -792,7 +792,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.13"
+version: "1.14"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -873,7 +873,9 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
    {"materials": {"m": "concrete"}}.
 5. If the result has "viewer", the model is already in the 3D viewer with all
    its results (forces, displacements…): do not ask the user to load it, and
-   do not draw charts in the chat unless they ask for one. Without "viewer",
+   do not draw charts in the chat unless they ask for one. A modal or transient
+   analysis (thermal too) may be animated there: a bar over the 3D model plays
+   it (Play, the instant, the speed); tell the user so. Without "viewer",
    draw what helps with fem_solver__chart. Give the results with their units
    and say that they are linear elastic. Safety factors and codes are the
    user's decision: do not certify a structure.

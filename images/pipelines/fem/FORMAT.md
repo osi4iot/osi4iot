@@ -621,6 +621,7 @@ Differences from sopy_fem:
 | `range` | — | Colour range of some fields: `{"Disp_Z": [-0.1, 0.1]}` |
 | `diagrams`, `diagramScale`, `diagramScales`, `momentSide` | — | Internal force diagrams (below) |
 | `symbols` | `true` | The loads and the supports, as two meshes (below) |
+| `animation` | — | `true` or `{frames, duration, mode, loop}`: frames that the viewer plays by itself (below) |
 
 **Geometry.** 2D continuum: its faces (`TR06` four triangles, `QU08` and `QU09` eight), and its sides with `thickness`. Shells: the mid-surface. Bars, trusses and frames: a prism with the section (`hy` × `hz`, or 12 sides when it is round, unknown or `radius` is given), with a ring of points at each station of the frames (§7.2). The points of a ring also turn with the section. Where frames meet, the joint is closed: two bars of the same section at an angle are cut as a mitre, by the plane that halves it; three or more, or two of different sections (a mitre would leave their faces apart), end in a block, a box centred at the node in the axes of the largest bar, which moves with that bar's end as a rigid body and has its values. A cut takes at most 45 % of a bar; bars in a line, joints sharper than 15°, nodes with an offset and trusses are not cut. A mixed mesh has one object per kind (`_shells`, `_frames`, `_trusses`).
 
@@ -636,6 +637,12 @@ Differences from sopy_fem:
 - Coordinates whose number of modes is not that of the model are ignored.
 - **Ranges** of colour: those of the combined field, over the response (at most 200 of the kept steps); in `modal`, symmetric. A live twin should set them with `range`.
 - With modal superposition the forces are those of the modal displacements: loads applied inside the spans add a part that the combination does not show. Prescribed displacements are not shown either.
+
+**Animation (`animation`).** The viewer plays the results by itself, with a bar over the 3D model (play, pause, the instant, the speed, loop). `metadata.animation` (and `animation` in the updates) is `{kind, times, frames, duration, loop, mode, frequency}`: `frames[i]` are the coefficients of the modes of the file at `times[i]` (seconds), as `defaultModalValues`, the same for every mesh and field; between two frames the viewer mixes them linearly. `duration` is the seconds of a playback at speed 1.
+- `modal`: the mode `mode` (from 1; by default the first elastic one) vibrates, sin over one period, with the amplitude it is shown with (10 % of the size of the model); `frames` (48 by default) per period, the last one being the first. `kind: "mode"`, `frequency` in Hz, `times` within the period; 2 s per period by default. A rigid body mode is an error.
+- `transient` by modal superposition: the modal coordinates of the kept steps (`output.every`), at most `frames` of them evenly spread (by default all, up to 200; at most 400). Small: only the coefficients.
+- direct `transient` and `thermalTransient`: the full fields at `frames` instants (40 by default, at most 100) evenly spread over the analysis, on its steps; each is a mode of the file and each frame is one of them alone (`[0, …, 1, …, 0]`). The file grows with them: few frames or a coarse mesh in a live update (700 kB). Not with `time`.
+- The colour ranges are those of the whole animation, so that the instants can be compared; before playing, the viewer shows the last instant (in a mode, its largest). 8 s by default. Other analyses: an error.
 
 **Internal force diagrams (`diagrams`).** The viewer cannot draw diagrams, so they are meshes: for each force, a flat strip along each bar, with one edge on its axis and the other at a distance proportional to the force.
 
@@ -663,7 +670,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 - The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it.
 - It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
 - At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
-- Format: `{version: 1, fields, deformationFields, modeScales, coefs, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets, scale, fixed}, symbols}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
+- Format: `{version: 1, fields, deformationFields, modeScales, coefs, animation, meshes: [{name, points, index, values[field][mode], rings, diagram: {field, offsets, scale, fixed}, symbols}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.
 - **The model goes with it.** `ToViewer` writes the model in `results.metadata.model`, and `ViewerUpdate` in `model` (when the message still fits; at most 200 kB of JSON). The viewer sends the model it draws with each question to the AI agent, which solves it again with `fem_solver__solve` and `model_id: "shown"`: it answers about what is on the screen, also when it was not saved.
 
 **Saving in a slide.** `fem.SaveToSlide(export, {slide: "slide-1"})` replaces the 3D model and the FEM results of a slide of the node's own digital twin with what `fem.ToViewer` returned. In a canvas the slide is `"<slide>:<frame>"`.

@@ -1,0 +1,181 @@
+// The bar that plays an animation of FEM results over the 3D model (femAnimation.ts): play and pause, the instant,
+// the speed and the loop. Each frame gives the coefficients of the modes, which onFrame applies to every mesh.
+import { FC, useEffect, useRef, useState } from "react";
+import styled from "styled-components";
+import { Pause, Play, Repeat } from "lucide-react";
+import { FemAnimation, femAnimationAdvance, femAnimationFrame, femAnimationLabel } from "./femAnimation";
+
+// the viewer redraws the meshes with each frame: at most this many a second
+const FRAMES_PER_SECOND = 24;
+export const SPEEDS = [0.25, 0.5, 1, 2, 4];
+
+const Bar = styled.div`
+    position: absolute;
+    left: 50%;
+    bottom: 58px;
+    transform: translateX(-50%);
+    width: min(560px, calc(100% - 24px));
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background-color: rgba(20, 22, 26, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    color: #e6e8eb;
+    font-size: 12px;
+    z-index: 900;
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        flex: none;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        background: transparent;
+        color: #c7cbd1;
+        cursor: pointer;
+
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.06);
+            color: #ffffff;
+        }
+
+        &[aria-pressed="true"] {
+            color: #3d82f0;
+            border-color: #3d82f0;
+        }
+
+        &:focus-visible {
+            outline: 2px solid #3d82f0;
+            outline-offset: 2px;
+        }
+
+        svg {
+            width: 15px;
+            height: 15px;
+        }
+    }
+
+    input[type="range"] {
+        flex: 1;
+        min-width: 60px;
+        accent-color: #3d82f0;
+    }
+
+    select {
+        height: 28px;
+        flex: none;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 7px;
+        background: #1b1e23;
+        color: #c7cbd1;
+        font-size: 12px;
+    }
+`;
+
+const Instant = styled.span`
+    min-width: 92px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+`;
+
+interface Props {
+    animation: FemAnimation;
+    // the coefficients of the modes of the frame shown
+    onFrame: (coefs: number[]) => void;
+}
+
+const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
+    const start = animation.times[0];
+    const end = animation.times[animation.times.length - 1];
+    // before playing, the last instant (what the file shows; in a mode, its largest)
+    const [time, setTime] = useState(animation.kind === "mode" ? start + (end - start) / 4 : end);
+    const [playing, setPlaying] = useState(false);
+    const [speed, setSpeed] = useState(1);
+    const [loop, setLoop] = useState(animation.loop);
+    const timeRef = useRef(time);
+    const onFrameRef = useRef(onFrame);
+    onFrameRef.current = onFrame;
+
+    // another animation: from its start, stopped
+    useEffect(() => {
+        const first = animation.kind === "mode" ? start + (end - start) / 4 : end;
+        timeRef.current = first;
+        setTime(first);
+        setPlaying(false);
+        setLoop(animation.loop);
+    }, [animation, start, end]);
+
+    const show = (t: number) => {
+        timeRef.current = t;
+        setTime(t);
+        onFrameRef.current(femAnimationFrame(animation, t));
+    };
+
+    useEffect(() => {
+        if (!playing) return;
+        let last = performance.now();
+        let drawn = 0;
+        let id = 0;
+        const tick = (now: number) => {
+            const seconds = (now - last) / 1000;
+            if (now - drawn >= 1000 / FRAMES_PER_SECOND) {
+                last = now;
+                drawn = now;
+                const next = femAnimationAdvance(animation, timeRef.current, seconds, speed, loop);
+                show(next.time);
+                if (next.ended) {
+                    setPlaying(false);
+                    return;
+                }
+            }
+            id = requestAnimationFrame(tick);
+        };
+        id = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [playing, speed, loop, animation]);
+
+    const play = () => {
+        // at the end of an animation without loop: again from the start
+        if (!playing && !loop && timeRef.current >= end) show(start);
+        setPlaying(!playing);
+    };
+
+    const step = (end - start) / Math.max(1, (animation.times.length - 1) * 10);
+    return (
+        <Bar role="group" aria-label="FEM animation">
+            <button type="button" onClick={play} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"}>
+                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+            </button>
+            <input
+                type="range"
+                aria-label="Instant"
+                min={start}
+                max={end}
+                step={step}
+                value={time}
+                onChange={(e) => show(Number(e.target.value))}
+            />
+            <Instant aria-live="off">{femAnimationLabel(animation, time)}</Instant>
+            <select aria-label="Speed" title="Speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+                {SPEEDS.map((s) => (
+                    <option key={s} value={s}>
+                        {s}×
+                    </option>
+                ))}
+            </select>
+            <button type="button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={() => setLoop(!loop)}>
+                <Repeat aria-hidden="true" />
+            </button>
+        </Bar>
+    );
+};
+
+export default FemAnimationBar;

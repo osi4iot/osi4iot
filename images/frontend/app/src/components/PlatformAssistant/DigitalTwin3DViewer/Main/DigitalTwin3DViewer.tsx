@@ -104,6 +104,8 @@ import Flow, { processInitialPipelineData } from "../Pipeline/Flow";
 import { ReactFlowProvider } from "@xyflow/react";
 import { toast } from "react-toastify";
 import { Download, Pencil, SlidersHorizontal, Upload, Video } from "lucide-react";
+import FemAnimationBar from "../Objects/FemAnimationBar";
+import { FemAnimation, femAnimationOf } from "../Objects/femAnimation";
 import { ImageFrame } from "../PhotoFrame/PhotoFrame";
 import ViewerWorkspace, { PanelAction, StageControls } from "../Workspace/ViewerWorkspace";
 import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
@@ -857,6 +859,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const programmaticSimulatorValues = useRef<Record<string, number | string> | null>(null);
     // the result and the legend chosen, if this model has them
     const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
+    // the animation of the FEM results, played by the bar over the model: the same while a live update brings the
+    // same frames (the bar does not stop with each message)
+    const femAnimationKey = useMemo(() => {
+        const a = femAnimationOf(state.femResultData);
+        return a ? JSON.stringify(a) : "";
+    }, [state.femResultData]);
+    const femAnimation = useMemo(() => (femAnimationKey ? (JSON.parse(femAnimationKey) as FemAnimation) : null), [femAnimationKey]);
     // the strips of the diagrams are not objects for the user
     const femObjectsListed = useMemo(() => {
         const strips = diagramNames(state.femResultData);
@@ -1023,6 +1032,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     useEffect(() => keepPart("assets", currentAssetsState), [currentAssetsState]);
     useEffect(() => keepPart("generic", currentGenericObjectsState), [currentGenericObjectsState]);
     useEffect(() => keepPart("fem", currentFemSimulationObjectsState), [currentFemSimulationObjectsState]);
+    // a frame of the FEM animation: the same coefficients for every mesh and field (pipelines fem/viewer_animation.go)
+    const playFemFrame = useCallback(
+        (coefs: number[]) => {
+            const fields: string[] = (state.femResultData?.metadata?.resultFields ?? []).map((f: { resultName: string }) => f.resultName);
+            setCurrentFemSimulationObjectsState((prev) =>
+                prev.map((obj) => ({
+                    ...obj,
+                    resultFieldModalValues: { ...obj.resultFieldModalValues, ...Object.fromEntries(fields.map((name) => [name, coefs])) },
+                })),
+            );
+        },
+        [state.femResultData],
+    );
 
     // Sync initial states with current states when they change
     useEffect(() => {
@@ -2755,6 +2777,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 {followReleased ? "Follow" : "Release"}
                             </button>
                         </FollowCameraBar>
+                    )}
+                    {state.activeViewer === "3D" && femAnimation && state.femSimulationObjects.length !== 0 && (
+                        <FemAnimationBar animation={femAnimation} onFrame={playFemFrame} />
                     )}
                     {/* the object under the mouse */}
                     <SelectedObjectInfoContainer $right={12} $bottom={12}>
