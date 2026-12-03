@@ -674,7 +674,7 @@ two charts per answer at most.
 const ATTACHMENTS_SKILL_MD = `---
 name: attachments
 description: "How to handle the files the user attaches to the chat or sends to Telegram: photos and images (of a sheet, a whiteboard, a screen, a drawing, a plate, an equipment), documents (PDF, Word, text, Markdown) and tables (CSV, Excel). Use it whenever a question comes with an attachment, refers to one sent earlier, or an attachment could not be read."
-version: "1.1"
+version: "1.2"
 tags: [attachments, chat]
 ---
 
@@ -731,11 +731,15 @@ request.
   structure, a circuit, a machine): first say what you have read in a
   short list (parts, how they are joined, dimensions with their units,
   supports, each load with WHERE it acts) separating what is written in it
-  and what is missing. Ask whether it is right and for ALL that is missing,
-  in one message, and WAIT: never calculate with it in the same answer,
-  however clear it seems. If the answer leaves something out (they give the
-  material and not the supports), ask for it again: do not assume it. A
-  photo without dimensions has no scale: do not estimate lengths.
+  and what is missing. Its dimensions are data: a symbol (t2, L) whose
+  value is written in the drawing (a dimension line, a figure next to a
+  wall) takes that value without asking; say which you took. If the drawing
+  (with the request) has ALL the data and nothing was read with doubt,
+  calculate in the same answer, after that list. If something is missing
+  or doubtful, ask for ALL of it in one message and WAIT: do not calculate.
+  If the answer leaves something out (they give the material and not the
+  supports), ask for it again: do not assume it. A photo without dimensions
+  has no scale: do not estimate lengths.
 - A screen, a plate or a display: copy the values exactly, with their
   units. A value read in a photo is of when it was taken: for the present
   one use the sensors' tools.
@@ -792,7 +796,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.14"
+version: "1.15"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -810,8 +814,9 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
 ## How to work
 
 1. Write the model, in SI units (N, m, kg, s). The dimensions, sections,
-   material, supports and loads come from the user (or an attachment they
-   have confirmed): if one is missing, ask for it and WAIT, without
+   material, supports and loads come from the user (or an attachment: a
+   drawing with all of them needs no confirmation, see the skill
+   attachments): if one is missing, ask for it and WAIT, without
    calculating. Never calculate with a support or a material that you have
    assumed, not even to ask afterwards. A material named without its
    properties ("steel", "S275", "HA-30", "timber C30") is enough: write its
@@ -821,7 +826,14 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
    request tells of it: a beam of timber C30 is "timber C30", not "C30". If
    the tool says that a name may be several materials, ask the user. If
    they gave E, use theirs. nu and, without gravity or modes, rho may be
-   usual values.
+   usual values. "Concrete" (hormigón) alone is HA-25: write "concrete" and
+   say so. The pressure of a liquid (hydrostatic) needs no question for its
+   weight: without one given, it is water, 9.81 kN/m³ (leave gamma out: the
+   tool takes 9810 N/m³); say so in the answer.
+   A load "on the beams", without saying which, is on ALL the beams of every
+   storey, in both directions, the inner ones too: do not ask it. If the
+   tool then says that a load is where the description has none, your
+   expected_lines left those beams out: complete them, do not ask the user.
    Model the WHOLE structure described: every column, beam, storey and bay,
    never one representative bar. If it is in space (columns at the corners of
    a square, frames in two directions, slabs on columns), it is a 3D model,
@@ -977,9 +989,12 @@ needed:
 \`\`\`
 
 It is called with expected_size [4, 4, 4] and expected_load [0, 0, -580704]
-(the water: 9810 · 3.7 · 16). A drawing gives symbols (L4, t2, h1, E3): ask
-for their values, or say which you take. The results of shells are Shell_Mx,
-Shell_My… (moments per unit length) and the ground's pressure is k·uz.
+(the water: 9810 · 3.7 · 16). A drawing may name a dimension with a symbol
+(L4, t2, h1): if the drawing has its value (a dimension line, 0.25 m next to
+the wall for its thickness), take it without asking and say so ("t2 = 0.25 m,
+from the plan"); ask only for those the drawing does not give. The results of
+shells are Shell_Mx, Shell_My… (moments per unit length) and the ground's
+pressure is k·uz.
 
 A portal frame with a brace:
 
