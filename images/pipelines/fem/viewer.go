@@ -265,6 +265,7 @@ type viewerMesh struct {
 	tag      int      // the label of the points being added
 	lift     vec3     // how far the symbol being added is moved, out of the solids of the bars (viewer_symbols.go)
 	lifts    []vec3   // of each point of the symbols, placed: the viewer takes it back when the bars are lines
+	onBar    int      // 1 + the bar whose deformed axis the symbol being added moves with (0: with its nodes)
 	localX   []vec3   // shells: the local x of each element (a triangle each, in order), placed as the points
 }
 

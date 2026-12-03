@@ -829,12 +829,12 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
         return { options, result };
     });
-    // the loads and the supports are seen by themselves when the bars are lines: with the solid bars they are hidden
+    // the bars drawn as lines: the loads and the supports go back to their axis (on the solid bars, on their surface)
     const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
-        return (kind === "loads" ? showFemLoads : showFemSupports) ?? lines;
+        return (kind === "loads" ? showFemLoads : showFemSupports) ?? true;
     };
     return (
         <>

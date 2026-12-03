@@ -29,7 +29,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasLocalAxes, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasLocalAxes, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -1979,10 +1979,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femAxesCollections: state.femSimulationObjects
             .filter((obj, i) => hasLocalAxes(state.femResultData, i))
             .map((obj) => obj.collectionName),
-        femSymbolsAuto: barsAreLines(state.femResultData, [
-            opts.femSimulationResult,
-            ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
-        ]),
         femSavedSizes: femPanel?.panel,
         savingFemSizes: layoutSaving,
         onSaveFemSizes:

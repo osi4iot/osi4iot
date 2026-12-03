@@ -379,8 +379,6 @@ interface AssistantPanelProps {
     femBarScope?: string;
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
-    // whether they are seen by themselves now (the bars are lines): what the switches show until they are chosen
-    femSymbolsAuto?: boolean;
     // the FEM collections with shells: their local axes can be shown
     femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
@@ -474,7 +472,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femResultNames,
     femBarScope,
     femHasSymbols = false,
-    femSymbolsAuto = false,
     femAxesCollections = [],
     femSavedSizes,
     onSaveFemSizes,
@@ -1054,12 +1051,12 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             <>
                                 <SwitchRow
                                     label="Show loads"
-                                    checked={opts.showFemLoads ?? femSymbolsAuto}
+                                    checked={opts.showFemLoads ?? true}
                                     onChange={(v) => set(["showFemLoads"], v)}
                                 />
                                 <SwitchRow
                                     label="Show supports"
-                                    checked={opts.showFemSupports ?? femSymbolsAuto}
+                                    checked={opts.showFemSupports ?? true}
                                     onChange={(v) => set(["showFemSupports"], v)}
                                 />
                             </>

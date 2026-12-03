@@ -175,3 +175,31 @@ func TestViewerSymbolsOnTheSurface(t *testing.T) {
 		t.Fatal("no lifts in the update", err)
 	}
 }
+
+// The arrows on a bar move with its deformed axis, also in a span of one element between two supports, whose nodes do
+// not move
+func TestViewerSymbolsFollowTheBar(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"beam":{"L":10,"n":2,"elemType":"FRAME3D"}},"materials":{"m":{"E":3e10,"nu":0.2}},
+"sections":{"s":{"A":0.24,"Iy":7.2e-3,"Iz":1.8e-3,"J":5e-3,"hy":0.8,"hz":0.3}},
+"supports":[{"nodes":[0,1,2],"fix":["ux","uy","uz","rx"]}],"loads":[{"elements":"all","qz":-50000}]}`)
+	err := buildViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}, func(x *viewerExporter, _ *Result) error {
+		// the largest deflection of the beam drawn, and of the arrows (their points over the middle of the first span)
+		bar, arrows := 0.0, 0.0
+		for _, z := range x.meshes[0].onPoints["Disp_Z"][0] {
+			bar = math.Min(bar, z)
+		}
+		v := x.meshes[1]
+		for i, p := range v.points {
+			if p[0] > 2 && p[0] < 3 {
+				arrows = math.Min(arrows, v.onPoints["Disp_Z"][0][i])
+			}
+		}
+		if !(bar < 0) || arrows > 0.5*bar {
+			t.Errorf("the beam goes down %g, the arrows in the middle of the span %g", bar, arrows)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

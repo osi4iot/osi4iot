@@ -33,7 +33,7 @@ func (s symbolMesh) label(text string) {
 	s.v.tag = len(s.v.labels)
 }
 
-// at adds a point of the model, which moves as the given nodes (their mean).
+// at adds a point of the model, which moves as the given nodes (their mean), or, on a bar, as its deformed axis.
 func (s symbolMesh) at(p vec3, nodes []int) int {
 	i := s.v.point(s.x.place(p))
 	s.v.labelOf = append(s.v.labelOf, s.v.tag)
@@ -41,15 +41,37 @@ func (s symbolMesh) at(p vec3, nodes []int) int {
 	for k := range s.x.states {
 		st := &s.x.states[k]
 		var d vec3
-		for _, n := range nodes {
-			d = d.add(s.x.nodeDisp(st, n))
-		}
-		if len(nodes) > 0 {
-			d = d.scale(1 / float64(len(nodes)))
+		if s.v.onBar > 0 && s.x.s.per == 6 {
+			d = s.x.barDisp(st, s.v.onBar-1, p)
+		} else {
+			for _, n := range nodes {
+				d = d.add(s.x.nodeDisp(st, n))
+			}
+			if len(nodes) > 0 {
+				d = d.scale(1 / float64(len(nodes)))
+			}
 		}
 		s.v.displace(k, s.x.place(d))
 	}
 	return i
+}
+
+// barDisp is the displacement of the axis of the bar k at the point nearest to p: between those of the stations
+// around it, as the deformed bar is drawn (a bar of one element between two supports bends between them).
+func (x *viewerExporter) barDisp(st *viewerState, k int, p vec3) vec3 {
+	el := x.m.elems[k]
+	at := x.stationsOf(k)
+	s := math.Max(0, math.Min(el.bar.L, p.sub(el.bar.a).dot(el.bar.axes[0])))
+	i := 0
+	for i+2 < len(at) && s > at[i+1] {
+		i++
+	}
+	a, b := x.motion(st, k, i, 0, 0, 0), x.motion(st, k, i+1, 0, 0, 0)
+	if !(at[i+1] > at[i]) {
+		return a
+	}
+	t := math.Max(0, math.Min(1, (s-at[i])/(at[i+1]-at[i])))
+	return a.add(b.sub(a).scale(t))
 }
 
 // across gives two unit vectors perpendicular to d and to each other.
@@ -239,6 +261,7 @@ type arrowAt struct {
 	label  string
 	group  int   // the arrows of a distributed load on a bar (> 0): a line joins their tails
 	bars   []int // the bars whose surface the tip goes to
+	bar    int   // 1 + the bar it is on, whose deformed axis it moves with (0: it moves with its nodes)
 }
 
 // siValue writes a value with three significant digits, in k, M or G of its unit when it is large.
@@ -287,7 +310,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		m.loadCase(c)
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
-				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0, x.barsAt[n]})
+				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0, x.barsAt[n], 0})
 			}
 		}
 		for k, el := range m.elems {
@@ -297,7 +320,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				for _, p := range el.loads.point {
 					g := el.bar.toGlobal(vec3{p.f[0], p.f[1], p.f[2]})
 					if g.norm() > 0 {
-						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0, []int{k}})
+						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0, []int{k}, k + 1})
 					}
 				}
 				for _, q := range el.loads.dist {
@@ -312,7 +335,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 						t := float64(i) / 6
 						g := g0.add(g1.sub(g0).scale(t))
 						if g.norm() > 0 {
-							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group, []int{k}})
+							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group, []int{k}, k + 1})
 						}
 					}
 				}
@@ -326,7 +349,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 					if local[0] != 0 || local[1] != 0 {
 						text = components("q", g, "Pa", m.Dim)
 					}
-					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0, nil})
+					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0, nil, 0})
 				}
 			}
 		}
@@ -348,6 +371,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		// the tip on the face where the load comes in
 		tip := x.onSurface(a.tip, a.f.scale(-1), a.bars)
 		s.v.lift = tip.sub(a.tip)
+		s.v.onBar = a.bar
 		s.arrow(tip, a.f, l, a.nodes)
 		tails[i] = tip.sub(a.f.scale(l / a.f.norm()))
 		// the line along the tails of the arrows of a distributed load
@@ -356,6 +380,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		}
 	}
 	s.v.lift = vec3{}
+	s.v.onBar = 0
 }
 
 // thin keeps at most most of a list, evenly.
