@@ -36,6 +36,9 @@ declare global {
 if (typeof window !== "undefined") window.EXCALIDRAW_ASSET_PATH = "/excalidraw-assets/";
 
 // What the slide's controls ask the board to do
+// the names of the frames ("1 Idea"; "" without one)
+const frameNames = (frames: readonly CanvasElement[]): string[] => frames.map((f) => (typeof f.name === "string" ? f.name : ""));
+
 export interface CanvasBoardControl {
     // shows a frame (its index among framesInOrder), or the whole drawing (-1)
     show: (index: number, animate?: boolean) => void;
@@ -68,7 +71,8 @@ export interface CanvasBoardProps {
     // the scene as it is being edited
     onChange?: (scene: CanvasScene) => void;
     // the frames of the scene (their ids, in the order of the steps), once it is drawn
-    onFrames?: (ids: string[]) => void;
+    // (and their names, as the steps are told to the AI agent)
+    onFrames?: (ids: string[], names: string[]) => void;
     // editing: the frame each panel is in (panelFrames), when it changes
     onPanelFrames?: (frames: Record<string, string>) => void;
     onControl?: (control: CanvasBoardControl | null) => void;
@@ -196,7 +200,7 @@ const CanvasBoard: FC<CanvasBoardProps> = ({
                 const frame = newFrame(all.filter((e) => !e.isDeleted));
                 api.updateScene({ elements: [...all, frame] as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
                 const frames = framesInOrder(api.getSceneElements() as unknown as CanvasElement[]);
-                onFrames?.(frames.map((f) => String(f.id)));
+                onFrames?.(frames.map((f) => String(f.id)), frameNames(frames));
                 show(frames.findIndex((f) => f.id === frame.id));
             },
             frameInView: () => {
@@ -317,8 +321,8 @@ const CanvasBoard: FC<CanvasBoardProps> = ({
             placedOnce.current = true;
             const frames = framesInOrder(api.getSceneElements() as unknown as CanvasElement[]);
             const count = frames.length;
-            onFrames?.(frames.map((f) => String(f.id)));
-            frameIds.current = frames.map((f) => String(f.id)).join("|");
+            onFrames?.(frames.map((f) => String(f.id)), frameNames(frames));
+            frameIds.current = [...frames.map((f) => String(f.id)), ...frameNames(frames)].join("|");
             if (editing && onPanelFrames) {
                 const placed = panelFrames(api.getSceneElements() as unknown as CanvasElement[]);
                 panelFramesKey.current = JSON.stringify(Object.entries(placed).sort());
@@ -413,10 +417,12 @@ const CanvasBoard: FC<CanvasBoardProps> = ({
             }
         }
         // frames drawn, removed or renamed (their order): the steps
-        const ids = framesInOrder(elements as CanvasElement[]).map((f) => String(f.id));
-        if (placedOnce.current && ids.join("|") !== frameIds.current) {
-            frameIds.current = ids.join("|");
-            onFrames?.(ids);
+        const ordered = framesInOrder(elements as CanvasElement[]);
+        const ids = ordered.map((f) => String(f.id));
+        const names = frameNames(ordered);
+        if (placedOnce.current && [...ids, ...names].join("|") !== frameIds.current) {
+            frameIds.current = [...ids, ...names].join("|");
+            onFrames?.(ids, names);
         }
         // the frame of each panel (a 3D model, a simulator: that of their frame)
         if (placedOnce.current && onPanelFrames) {

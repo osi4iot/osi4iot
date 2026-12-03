@@ -13,6 +13,7 @@ import { StringCodec } from "../../../../tools/natsCodec";
 import { IPipelineEdge, IPipelineNode, Viewer3DProps, ViewerOptions } from "../Types/types";
 import { LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
 import { type NamedView, sendCameraCommand } from "../Utils/cameraControl";
+import { resolveStep, subscribeViewerCommands, type StepItem, type StepRef, type ViewerCommand } from "../Utils/viewerCommands";
 
 // Components
 import { Stage } from "../Utils/Stage";
@@ -88,7 +89,7 @@ import { useAuthDispatch, useAuthState } from "../../../../contexts/authContext"
 import { useLoggedUserLogin } from "../../../../contexts/authContext/authContext";
 import { natsUserChatSubject } from "../../../../tools/natsInbox";
 import { useMediaQuery } from "../../../../tools/useMediaQuery";
-import { viewerContents } from "../Utils/viewerContents";
+import { animationContext, viewerContents, workspaceContext as whereTheUserIs, type WorkspaceContext } from "../Utils/viewerContents";
 import PipelineErrorBoundary from "../Pipeline/PipelineErrorBoundary";
 import { type CameraView, forgetViewer, getViewerMemory, rememberViewer } from "../../../../state/viewerMemoryStore";
 import { layoutHasSlides, openingViewer } from "./openingViewer";
@@ -1133,6 +1134,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femModelShownRef = useRef<unknown>(null);
     // Lo que contiene el visor, para el AI Agent (en una ref: si cambia no se reenvía la última pregunta)
     const viewerContentsRef = useRef(viewerContents({}));
+    // the slides, the frames and the panels (set below, where the slide shown is known)
+    const workspaceContextRef = useRef<WorkspaceContext>({});
     viewerContentsRef.current = viewerContents({
         sensorCollectionNames: state.sensorCollectionNames,
         assetCollectionNames: state.assetCollectionNames,
@@ -1176,7 +1179,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         userName: chatMessages[chatMessages.length - 1].userName,
                         message: chatMessages[chatMessages.length - 1].message,
                         timeZone: userTimeZone,
-                        viewer: viewerContentsRef.current,
+                        // (and where the user is: the slides and frames, the panels, the simulator, the animation)
+                        viewer: { ...viewerContentsRef.current, ...workspaceContextRef.current, ...animationContext() },
                         ...(femModelShownRef.current ? { femModel: femModelShownRef.current } : {}),
                         ...(lastMessage.attachments?.length ? { attachments: lastMessage.attachments } : {}),
                     });
@@ -1758,6 +1762,42 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         goToSlide(stepSlide(workspaceLayout, currentSlide.id, delta, hiddenSlides));
         if (delta < 0) setCanvasStartAtEnd(true);
     };
+    // the frames of the canvas shown (SlideCanvas), and the frame the AI agent asked to go to (once its slide is shown)
+    const [canvasFrames, setCanvasFrames] = useState<{ slide: string; frames: StepItem[] } | null>(null);
+    const [frameRequest, setFrameRequest] = useState<{ slide: string; ref: StepRef; key: number } | null>(null);
+    const shownSlides = visibleSlides(workspaceLayout, hiddenSlides);
+    const shownFrames = currentSlide.canvas && canvasFrames?.slide === currentSlide.id ? canvasFrames.frames : [];
+    const simulating = state.lockReadingButtomLabel === BUTTON_LABELS.UNLOCK_READ_MEASUREMENTS;
+    workspaceContextRef.current = whereTheUserIs({
+        slides: shownSlides,
+        current: currentSlide,
+        frames: shownFrames,
+        frame: shownFrame,
+        simulator: Object.keys(simulatorFormat).length > 0 ? simulating : undefined,
+    });
+    // the commands of the AI agent (uiOpts.goTo, uiOpts.simulator: Utils/viewerCommands.ts)
+    const viewerCommandRef = useRef<(command: ViewerCommand) => void>(() => {});
+    viewerCommandRef.current = (command) => {
+        if (command.goTo) {
+            let slide = currentSlide;
+            if (command.goTo.slide !== undefined) {
+                const index = resolveStep(shownSlides, shownSlides.indexOf(currentSlide), command.goTo.slide);
+                if (index !== null) slide = shownSlides[index];
+            }
+            if (slide.id !== currentSlide.id) {
+                if (editingLayout) {
+                    toast.info("The slide is not changed while the layout is being edited.");
+                    return;
+                }
+                goToSlide(slide.id);
+            }
+            if (command.goTo.frame !== undefined && slide.canvas) setFrameRequest({ slide: slide.id, ref: command.goTo.frame, key: Date.now() });
+        }
+        if (command.simulatorRunning !== undefined && Object.keys(simulatorFormat).length > 0 && command.simulatorRunning !== simulating) {
+            handlers.handleLockReadMeasurementsButtonClick();
+        }
+    };
+    useEffect(() => subscribeViewerCommands((command) => viewerCommandRef.current(command)), []);
     // the slide whose 3D model is shown: its files (each slide has its own model and FEM results)
     const modelSlideId = viewerHasModel ? digitalTwinGltfData.slideId : undefined;
     const slideRef = twinRef && modelSlideId ? { ...twinRef, slideId: modelSlideId } : null;
@@ -2287,6 +2327,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             store={shownLiveStore}
             startAtEnd={canvasStartAtEnd}
             onShownFrame={(frame) => setCanvasFrame({ slide: currentSlide.id, frame })}
+            onFrames={(frames) => setCanvasFrames({ slide: currentSlide.id, frames })}
+            frameRequest={frameRequest?.slide === currentSlide.id ? frameRequest : null}
             onPanelFrames={(frames) => {
                 // the 3D model and the simulator of each frame: the layout knows which frame each panel is in
                 if (!editingLayout) return;

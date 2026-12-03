@@ -19,6 +19,7 @@ import { FormulaDialog } from "./FormulaDialog";
 import { CANVAS_STYLE_LABELS, CanvasScene, nextCanvasStep } from "./canvasScene";
 import { LaserPointer } from "./LaserPointer";
 import { keyName, presenterKeyAction } from "./presenterMode";
+import { resolveStep, StepItem, StepRef } from "../../Utils/viewerCommands";
 
 const CanvasBoard = lazy(() => import("./CanvasBoard"));
 
@@ -151,6 +152,10 @@ export interface SlideCanvasProps {
     onInsertPanel?: (frame: string | null) => void;
     // the frame of the step shown (its id; null: none), whose 3D model and simulator are the ones in use
     onShownFrame?: (frame: string | null) => void;
+    // the frames (the steps), with their names, for the AI agent
+    onFrames?: (frames: StepItem[]) => void;
+    // a frame the AI agent goes to (uiOpts.goTo.frame: viewerCommands resolveStep), once (a new key: again)
+    frameRequest?: { ref: StepRef; key: number } | null;
     // editing: the frame each panel is in (canvasPanels panelFrames)
     onPanelFrames?: (frames: Record<string, string>) => void;
     // presenter mode (presenterMode.ts; its button is shown with onPresenterMode), and whether the right button
@@ -184,6 +189,8 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     onPanelsRemoved,
     onInsertPanel,
     onShownFrame,
+    onFrames,
+    frameRequest = null,
     onPanelFrames,
     presenterMode = false,
     onPresenterMode,
@@ -196,6 +203,9 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     const [formulaDialog, setFormulaDialog] = useState<{ id: string | null; formula: CanvasFormula } | null>(null);
     // the frames of the drawing (their ids), in the order of the steps
     const [frameIds, setFrameIds] = useState<string[]>([]);
+    const [frameNames, setFrameNames] = useState<string[]>([]);
+    // the board whose frames they are (those of the slide before, until the board of a new one draws them)
+    const [framesOf, setFramesOf] = useState("");
     const frames = frameIds.length;
     const [step, setStep] = useState(0);
     const [removeArmed, setRemoveArmed] = useState(false);
@@ -262,6 +272,31 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
     useEffect(() => {
         shownFrameRef.current?.(shownFrame);
     }, [shownFrame]);
+
+    // the frames for the agent
+    const onFramesRef = useRef(onFrames);
+    onFramesRef.current = onFrames;
+    const framesKey = JSON.stringify([frameIds, frameNames]);
+    useEffect(() => {
+        onFramesRef.current?.(frameIds.map((id, i) => ({ id, title: frameNames[i] ?? "" })));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [framesKey]);
+    // the frame the agent asked for: when the frames are known (the board of a slide just gone to draws them later)
+    const doneRequest = useRef<number | null>(null);
+    useEffect(() => {
+        if (!frameRequest || doneRequest.current === frameRequest.key || editing || frames === 0) return;
+        if (framesOf !== `${slideId}|${sceneKey}`) return;
+        doneRequest.current = frameRequest.key;
+        const index = resolveStep(
+            frameIds.map((id, i) => ({ id, title: frameNames[i] ?? "" })),
+            shownStep,
+            frameRequest.ref,
+        );
+        if (index === null || index === shownStep) return;
+        setStep(index);
+        control.current?.show(index);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [frameRequest, framesKey, framesOf, editing]);
 
     const go = (delta: 1 | -1) => {
         const next = nextCanvasStep(shownStep, frames, delta);
@@ -335,7 +370,11 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
                             store={store}
                             startAt={boardStart}
                             onChange={onSceneChange}
-                            onFrames={setFrameIds}
+                            onFrames={(ids, names) => {
+                                setFrameIds(ids);
+                                setFrameNames(names);
+                                setFramesOf(`${slideId}|${sceneKey}`);
+                            }}
                             onPanelFrames={onPanelFrames}
                             onControl={(c) => (control.current = c)}
                             page={page}

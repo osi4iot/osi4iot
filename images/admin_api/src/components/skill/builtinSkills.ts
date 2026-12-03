@@ -26,8 +26,8 @@ export interface IBuiltinSkill {
 
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
-description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, or the values of the digital twin simulator. Use it whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.20"
+description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, the values of the digital twin simulator or start and stop it, go to a slide or a frame, and play or pause the animation of the FEM results. Use it whenever the user asks to go to, open or move to a slide or frame (next, previous, by its title), to play, pause or stop an animation, to start or stop the simulator, and whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
+version: "1.21"
 tags: [viewer, output-format]
 ---
 
@@ -52,6 +52,10 @@ user for an image. The 3D model already has them.
 | "show the displacements in x", "muéstrame las tensiones", a FEM result name | {"message": "...", "uiOpts": {"femSimulationResult": "<FEM result, e.g. Disp_X>"}} |
 | "show the deformed shape (x100)" | {"message": "...", "uiOpts": {"showFemSimulationDeformation": true, "femSimulationDefScale": 2}} |
 | "raise the wind of the simulator to 25 m/s", "simula 10 kN" | {"message": "...", "uiOpts": {"digitalTwinSimulatorState": {"<field>": 25}}} |
+| "next slide", "siguiente diapositiva", "go to the slab", "ve a la losa" | {"message": "...", "uiOpts": {"goTo": {"slide": "next"}}} (or the title / position of the slide) |
+| "next frame", "el paso 2", "go to Results" | {"message": "...", "uiOpts": {"goTo": {"frame": "next"}}} (or the name / position of the frame) |
+| "play the animation", "pausa", "más despacio" | {"message": "...", "uiOpts": {"femAnimation": {"action": "play"}}} ("pause", "stop"; "speed": 0.5) |
+| "start the simulator", "para el simulador" | {"message": "...", "uiOpts": {"simulator": {"running": true}}} (false to stop it) |
 
 FEM results (displacements, stresses, strains of the finite element model)
 are drawn on the 3D model: they are not sensor data. When the user asks for
@@ -114,7 +118,7 @@ questions about values, counts, documents, explanations.
 |---|---|---|
 | femSimulationResult | string | result drawn on the mesh (a name from the system prompt or fem_results__results-list); "None result" draws none |
 | showFemSimulationDeformation | boolean | draw the deformed shape |
-| showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline. Without it they are seen only when the bars are lines (an internal force is shown): "show the loads" is true, "hide them" false |
+| showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline, on the surface of the bars. Shown unless hidden: "hide the loads" is false, "show them" true |
 | showFemSupports | boolean | the supports (blue: a pyramid where a node is held, a cube where it is fixed, springs), as showFemLoads |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10 |
 | femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
@@ -241,6 +245,31 @@ Send it:
   shows FEM results, with the current values), so that what the viewer
   draws, the values it displays and your calculations are the same.
 
+### Slides, frames, simulator and animation (where the user is)
+The viewer has slides (pages of panels: the 3D model, charts, texts…);
+a slide with a drawing (a canvas) has frames, its steps, each with its own
+panels (and its own 3D model and simulator). The "[Viewer: ...]" note says
+the slides and the frames of the slide shown, by position and title, which
+ones are shown now, the panels in sight, whether the simulator is running
+and the state of the animation of the FEM results. Answer "where am I?",
+"what is on the screen?" from it.
+
+| key | type | meaning |
+|---|---|---|
+| goTo | object | goes once to a slide and / or a frame (not kept as an option): {"slide": <ref>, "frame": <ref>}. A ref is the position (1 the first), "next", "previous", "first", "last", or the title of the slide or the name of the frame as the note writes it (or the only one that starts with or contains the words). A frame alone is one of the slide shown; with a slide, of that slide |
+| simulator | object | {"running": true} starts the simulator (its values are sent to the digital twin, the live measurements are not read: the "Start simulation" of its panel), false stops it. Changing digitalTwinSimulatorState already starts it |
+| femAnimation | object | the animation of the FEM results (modes, transients: its bar over the 3D model): {"action": "play" / "pause" / "stop"} (stop: back to its start), "speed" (0.25, 0.5, 1, 2 or 4: the nearest), "time" (the instant, between the start and the end of the note), "loop" (boolean) |
+
+- "Next" past the last slide (or frame) does nothing: say it is the last.
+  Past the last frame of a slide, "next" is usually the next slide:
+  {"goTo": {"slide": "next"}}.
+- With goTo and femAnimation in the same answer, the animation played is
+  that of the slide gone to.
+- Without an animation in the note, there is none to play on that slide:
+  say so (a dynamic analysis, a mode or a transient, makes one).
+- Use only the slides and frames of the note; if the user names one that
+  is not there, or several could be meant, say which there are.
+
 ## Combining with tools
 
 When the answer needs data first (the node with the maximum value, an
@@ -269,6 +298,12 @@ Show only the markers of the collection "Strain gauges":
 
 Make the object "Frame" transparent and hide all sensors:
 {"message": "Frame at 40 % opacity, sensors hidden", "uiOpts": {"genericObjectsVisibilityState": {"Frame": {"opacity": 0.4}}, "hideAllSensors": true}}
+
+Go to the slide "Losa sobre pilares" and play its animation:
+{"message": "Abriendo la losa sobre pilares y reproduciendo su animación", "uiOpts": {"goTo": {"slide": "Losa sobre pilares"}, "femAnimation": {"action": "play"}}}
+
+Go to the second frame of the slide shown:
+{"message": "Paso 2 de la diapositiva", "uiOpts": {"goTo": {"frame": 2}}}
 
 Reset the view: send the "reset view" values the system prompt gives, and
 empty label arrays.

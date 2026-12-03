@@ -1,13 +1,17 @@
 // The bar that plays an animation of FEM results over the 3D model (femAnimation.ts): play and pause, the instant,
-// the speed and the loop. Each frame gives the coefficients of the modes, which onFrame applies to every mesh.
+// the speed and the loop. Each frame gives the coefficients of the modes, which onFrame applies to every mesh. The AI
+// agent plays it too (uiOpts.femAnimation, Utils/viewerCommands.ts), and is told what it shows.
 import { FC, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Pause, Play, Repeat } from "lucide-react";
 import { FemAnimation, femAnimationAdvance, femAnimationFrame, femAnimationLabel } from "./femAnimation";
+import { AnimationCommand, setAnimationStatus, subscribeAnimationCommands, takePendingAnimationCommand } from "../Utils/viewerCommands";
 
 // the viewer redraws the meshes with each frame: at most this many a second
 const FRAMES_PER_SECOND = 24;
 export const SPEEDS = [0.25, 0.5, 1, 2, 4];
+// the speed of the bar nearest to the one asked
+export const nearestSpeed = (speed: number) => SPEEDS.reduce((best, s) => (Math.abs(Math.log(s / speed)) < Math.abs(Math.log(best / speed)) ? s : best), 1);
 
 const Bar = styled.div`
     position: absolute;
@@ -147,6 +151,35 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
         if (!playing && !loop && timeRef.current >= end) show(start);
         setPlaying(!playing);
     };
+
+    // the commands of the AI agent
+    const command = (c: AnimationCommand) => {
+        if (c.speed !== undefined) setSpeed(nearestSpeed(c.speed));
+        if (c.loop !== undefined) setLoop(c.loop);
+        if (c.time !== undefined) show(Math.min(end, Math.max(start, c.time)));
+        if (c.action === "stop") {
+            setPlaying(false);
+            show(start);
+        } else if (c.action === "pause") setPlaying(false);
+        else if (c.action === "play") {
+            const looping = c.loop ?? loop;
+            if (c.time === undefined && !looping && timeRef.current >= end) show(start);
+            setPlaying(true);
+        }
+    };
+    const commandRef = useRef(command);
+    commandRef.current = command;
+    useEffect(() => subscribeAnimationCommands((c) => commandRef.current(c)), []);
+    // one that came before this animation (the agent went to its slide)
+    useEffect(() => {
+        const c = takePendingAnimationCommand();
+        if (c) commandRef.current(c);
+    }, [animation]);
+    // what it shows, for the agent
+    useEffect(() => {
+        setAnimationStatus({ kind: animation.kind, playing, instant: femAnimationLabel(animation, time), time, start, end, speed, loop });
+    }, [animation, playing, time, start, end, speed, loop]);
+    useEffect(() => () => setAnimationStatus(null), []);
 
     const step = (end - start) / Math.max(1, (animation.times.length - 1) * 10);
     return (

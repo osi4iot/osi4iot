@@ -12,7 +12,7 @@ vi.mock("./CanvasBoard", () => ({
     default: ({ editing, startAt, onFrames, onControl, onFormulaSelected }: any) => {
         selectFormula = onFormulaSelected;
         useEffect(() => {
-            onFrames(["f1", "f2", "f3"]);
+            onFrames(["f1", "f2", "f3"], ["1 Idea", "2 Cálculo", "3 Results"]);
             onControl({
                 show: (i: number) => shown.push(i),
                 restyleAll: (s: string) => restyled.push(s),
@@ -56,6 +56,35 @@ describe("Canvas of a slide", () => {
         await waitFor(() => expect(onShownFrame).toHaveBeenLastCalledWith("f1"));
         fireEvent.click(screen.getByRole("button", { name: "Next step" }));
         expect(onShownFrame).toHaveBeenLastCalledWith("f2");
+        shown.length = 0;
+    });
+
+    it("tells its frames by name, and goes to the one the AI agent asks for, once", async () => {
+        const onFrames = vi.fn();
+        const onShownFrame = vi.fn();
+        const { rerender } = render(<SlideCanvas {...props({ onFrames, onShownFrame })} />);
+        await waitFor(() =>
+            expect(onFrames).toHaveBeenLastCalledWith([
+                { id: "f1", title: "1 Idea" },
+                { id: "f2", title: "2 Cálculo" },
+                { id: "f3", title: "3 Results" },
+            ]),
+        );
+        shown.length = 0;
+        // by its name, without the accent
+        rerender(<SlideCanvas {...props({ onFrames, onShownFrame, frameRequest: { ref: "calculo", key: 1 } })} />);
+        await waitFor(() => expect(onShownFrame).toHaveBeenLastCalledWith("f2"));
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("2 / 3");
+        // the same request again: nothing (the user may have moved on)
+        fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
+        rerender(<SlideCanvas {...props({ onFrames, onShownFrame, frameRequest: { ref: "calculo", key: 1 } })} />);
+        expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("1 / 3");
+        // "next", and a position
+        rerender(<SlideCanvas {...props({ onFrames, onShownFrame, frameRequest: { ref: "next", key: 2 } })} />);
+        await waitFor(() => expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("2 / 3"));
+        rerender(<SlideCanvas {...props({ onFrames, onShownFrame, frameRequest: { ref: 3, key: 3 } })} />);
+        await waitFor(() => expect(screen.getByRole("group", { name: "Steps of the canvas" })).toHaveTextContent("3 / 3"));
+        expect(shown).toEqual([1, 0, 1, 2]);
         shown.length = 0;
     });
 

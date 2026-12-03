@@ -3,6 +3,8 @@
 // "sea"). And, if the agent still writes a name with other capitals or spaces, the viewer takes the
 // collection it means (resolveCollectionKeys).
 
+import { AnimationStatus, animationStatus } from "./viewerCommands";
+
 export interface SimulatorField {
     field: string;
     label: string;
@@ -147,3 +149,52 @@ export const resolveCollectionKeys = (
 };
 
 export const isCollectionMapKey = (key: string) => key.endsWith("VisibilityState");
+// ---- where the user is ----
+
+// The slides shown, the frames of the slide shown (the steps of its canvas) and the panels in sight, the simulator and
+// the animation of the FEM results: the AI agent knows where the user is, and goes to a slide or a frame with
+// uiOpts.goTo (Utils/viewerCommands.ts)
+export interface WorkspaceContext {
+    // the titles of the slides shown, in order (uiOpts.goTo.slide: a title or a position, 1 the first)
+    slides?: string[];
+    currentSlide?: { position: number; title: string };
+    frames?: string[];
+    currentFrame?: { position: number; name: string };
+    panels?: { type: string; title?: string }[];
+    // the simulator sends its values to the digital twin (uiOpts.simulator.running)
+    simulatorRunning?: boolean;
+}
+
+interface ContextSlide {
+    id: string;
+    title: string;
+    canvas?: unknown;
+    panels: { type: string; title?: string; frame?: string }[];
+}
+
+export const workspaceContext = (source: {
+    slides: readonly ContextSlide[];
+    current: ContextSlide;
+    frames: readonly { id: string; title: string }[];
+    frame: string | null;
+    simulator?: boolean;
+}): WorkspaceContext => {
+    const out: WorkspaceContext = {
+        slides: source.slides.slice(0, MAX_NAMES).map((s) => s.title),
+        currentSlide: { position: source.slides.indexOf(source.current) + 1, title: source.current.title },
+    };
+    if (source.current.canvas && source.frames.length > 0) {
+        out.frames = source.frames.slice(0, MAX_NAMES).map((f) => f.title);
+        const at = source.frames.findIndex((f) => f.id === source.frame);
+        if (at !== -1) out.currentFrame = { position: at + 1, name: source.frames[at].title };
+    }
+    // on a canvas presented, the panels of the frame shown
+    const inSight = source.current.canvas && source.frame ? source.current.panels.filter((p) => p.frame === source.frame) : source.current.panels;
+    out.panels = inSight.slice(0, MAX_NAMES).map((p) => (p.title ? { type: p.type, title: p.title } : { type: p.type }));
+    if (source.simulator !== undefined) out.simulatorRunning = source.simulator;
+    return out;
+};
+
+// The animation of the FEM results shown (its bar), for the AI agent: uiOpts.femAnimation plays it
+export const animationContext = (status: AnimationStatus | null = animationStatus()): { femAnimation?: AnimationStatus } =>
+    status ? { femAnimation: status } : {};

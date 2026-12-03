@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationOf } from "./femAnimation";
-import FemAnimationBar from "./FemAnimationBar";
+import FemAnimationBar, { nearestSpeed } from "./FemAnimationBar";
+import { animationStatus, sendAnimationCommand } from "../Utils/viewerCommands";
 
 const transient = () =>
     femAnimationOf({
@@ -95,5 +96,43 @@ describe("the bar of the FEM animation", () => {
         });
         expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
         expect(onFrame).toHaveBeenLastCalledWith([0, 0, 1]);
+    });
+
+    it("is played by the AI agent, and tells it what it shows", () => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+        const onFrame = vi.fn();
+        const { unmount } = render(<FemAnimationBar animation={transient()} onFrame={onFrame} />);
+        expect(animationStatus()).toMatchObject({ kind: "transient", playing: false, instant: "t = 2.00 s", speed: 1, loop: true });
+        // at the end, with the loop: it plays on
+        act(() => {
+            sendAnimationCommand({ action: "play", speed: 3 });
+        });
+        expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+        expect(screen.getByLabelText("Speed")).toHaveValue("4");
+        expect(animationStatus()?.playing).toBe(true);
+        act(() => {
+            sendAnimationCommand({ action: "pause", time: 0.5 });
+        });
+        expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+        expect(screen.getByText("t = 0.50 s")).toBeInTheDocument();
+        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0]);
+        act(() => {
+            sendAnimationCommand({ action: "stop", loop: false });
+        });
+        expect(screen.getByText("t = 0.00 s")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Loop" })).toHaveAttribute("aria-pressed", "false");
+        unmount();
+        expect(animationStatus()).toBeNull();
+    });
+
+    it("takes a command that came before it (the agent went to its slide)", () => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+        expect(sendAnimationCommand({ action: "play" })).toBe(false);
+        render(<FemAnimationBar animation={transient()} onFrame={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    });
+
+    it("plays at the speed of the bar nearest to the one asked", () => {
+        expect([0.1, 0.4, 1.2, 3, 10].map(nearestSpeed)).toEqual([0.25, 0.5, 1, 4, 4]);
     });
 });

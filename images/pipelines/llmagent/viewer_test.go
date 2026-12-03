@@ -37,3 +37,29 @@ func TestViewerContext(t *testing.T) {
 		}
 	}
 }
+
+// Where the user is: the slides and the frames (the one shown of each), the panels in sight, the simulator and the
+// animation of the FEM results
+func TestViewerContextWhereTheUserIs(t *testing.T) {
+	var viewer any
+	_ = json.Unmarshal([]byte(`{"slides":["Viga","Losa \"A\""],"currentSlide":{"position":2,"title":"Losa \"A\""},
+"frames":["1 Idea","2 Results"],"currentFrame":{"position":1,"name":"1 Idea"},
+"panels":[{"type":"model"},{"type":"chart","title":"Deflection"}],"simulatorRunning":false,
+"femAnimation":{"kind":"mode","playing":true,"instant":"Mode 1 · 3.21 Hz · 90°","time":0.1,"start":0,"end":0.4,"speed":2,"loop":true}}`), &viewer)
+	got := ViewerContext(viewer)
+	for _, want := range []string{
+		`slides (uiOpts.goTo.slide, by position or title): 1 "Viga", 2 "Losa \"A\""; shown now: 2 "Losa \"A\""`,
+		`frames of the slide shown (uiOpts.goTo.frame, by position or name): 1 "1 Idea", 2 "2 Results"; shown now: 1 "1 Idea"`,
+		`panels in sight: model, chart "Deflection"`,
+		`simulator (uiOpts.simulator.running): stopped`,
+		`animation of the FEM results (uiOpts.femAnimation): a mode, playing at "Mode 1 · 3.21 Hz · 90°", time from 0 to 0.4, speed 2×, in a loop`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	// without them, as before
+	if got := ViewerContext(map[string]any{"sensors": []any{"S"}}); strings.Contains(got, "slides") || strings.Contains(got, "simulator (") {
+		t.Errorf("%s", got)
+	}
+}

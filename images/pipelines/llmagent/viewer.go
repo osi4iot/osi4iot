@@ -11,7 +11,10 @@ import (
 // "viewer" of the message): the names of the collections of sensors,
 // assets, animated, generic and FEM objects, and the FEM results. The
 // viewer options take them by their exact name, so the model gets them
-// with the question.
+// with the question. And where the user is: the slides and the frames of the
+// slide shown (uiOpts.goTo), the panels in sight, whether the simulator is
+// running (uiOpts.simulator) and the animation of the FEM results shown
+// (uiOpts.femAnimation).
 
 // viewerKinds are the lists of the "viewer" field, in the order they are
 // told, with the uiOpts map their names are keys of.
@@ -53,6 +56,7 @@ func ViewerContext(viewer any) string {
 	if sim := simulatorFields(m["simulator"]); sim != "" {
 		parts = append(parts, "simulator inputs (digitalTwinSimulatorState; sending them locks the reading of the live measurements): "+sim)
 	}
+	parts = append(parts, whereTheUserIs(m)...)
 	if len(parts) == 0 {
 		return ""
 	}
@@ -147,4 +151,97 @@ func viewerNames(v any) []string {
 		}
 	}
 	return out
+}
+
+// whereTheUserIs tells the slides and the frames, the one shown of each, the
+// panels in sight, the simulator and the animation.
+func whereTheUserIs(m map[string]any) []string {
+	var parts []string
+	numbered := func(names []string) string {
+		out := make([]string, len(names))
+		for i, n := range names {
+			b, _ := json.Marshal(n)
+			out[i] = fmt.Sprintf("%d %s", i+1, b)
+		}
+		return strings.Join(out, ", ")
+	}
+	shown := func(v any, key string) string {
+		c, ok := v.(map[string]any)
+		if !ok {
+			return ""
+		}
+		pos, _ := c["position"].(float64)
+		name := viewerNames([]any{c[key]})
+		if pos < 1 || len(name) == 0 {
+			return ""
+		}
+		b, _ := json.Marshal(name[0])
+		return fmt.Sprintf("; shown now: %d %s", int(pos), b)
+	}
+	if slides := viewerNames(m["slides"]); len(slides) > 0 {
+		parts = append(parts, "slides (uiOpts.goTo.slide, by position or title): "+numbered(slides)+shown(m["currentSlide"], "title"))
+	}
+	if frames := viewerNames(m["frames"]); len(frames) > 0 {
+		parts = append(parts, "frames of the slide shown (uiOpts.goTo.frame, by position or name): "+numbered(frames)+shown(m["currentFrame"], "name"))
+	}
+	if list, ok := m["panels"].([]any); ok && len(list) > 0 {
+		var panels []string
+		for _, item := range list {
+			p, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			kind := viewerNames([]any{p["type"]})
+			if len(kind) == 0 {
+				continue
+			}
+			entry := kind[0]
+			if title := viewerNames([]any{p["title"]}); len(title) == 1 {
+				b, _ := json.Marshal(title[0])
+				entry += " " + string(b)
+			}
+			panels = append(panels, entry)
+			if len(panels) == maxViewerNames {
+				break
+			}
+		}
+		if len(panels) > 0 {
+			parts = append(parts, "panels in sight: "+strings.Join(panels, ", "))
+		}
+	}
+	if running, ok := m["simulatorRunning"].(bool); ok {
+		state := "stopped (the viewer reads the live measurements)"
+		if running {
+			state = "running (its values are sent to the digital twin)"
+		}
+		parts = append(parts, "simulator (uiOpts.simulator.running): "+state)
+	}
+	if a, ok := m["femAnimation"].(map[string]any); ok {
+		kind := viewerNames([]any{a["kind"]})
+		instant := viewerNames([]any{a["instant"]})
+		if len(kind) == 1 {
+			state := "paused"
+			if playing, _ := a["playing"].(bool); playing {
+				state = "playing"
+			}
+			desc := fmt.Sprintf("animation of the FEM results (uiOpts.femAnimation): a %s, %s", kind[0], state)
+			if len(instant) == 1 {
+				b, _ := json.Marshal(instant[0])
+				desc += " at " + string(b)
+			}
+			start, okS := a["start"].(float64)
+			end, okE := a["end"].(float64)
+			if okS && okE {
+				desc += fmt.Sprintf(", time from %g to %g", start, end)
+			}
+			if speed, ok := a["speed"].(float64); ok {
+				desc += fmt.Sprintf(", speed %g×", speed)
+			}
+			if loop, ok := a["loop"].(bool); ok {
+				desc += map[bool]string{true: ", in a loop", false: ", without loop"}[loop]
+			}
+			parts = append(parts, desc)
+		}
+	}
+	return parts
 }

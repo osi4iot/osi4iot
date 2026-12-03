@@ -33,6 +33,7 @@ import {
 } from "../Utils/constants";
 import { expandLightingUpdate } from "./lighting";
 import { sendCameraCommand } from "./cameraControl";
+import { sanitizeAnimationCommand, sanitizeViewerCommand, sendAnimationCommand, sendViewerCommand } from "./viewerCommands";
 import { useAuthDispatch, useAuthState, useLoggedUserLogin } from "../../../../contexts/authContext/authContext";
 import { PipelineLog } from "../Pipeline/PipelineLogs";
 import { appendCapped, capLogs } from "../Pipeline/pipelineLogsModel";
@@ -357,6 +358,16 @@ export const useChatMessages = (
                 sendCameraCommand(rawUiOpts.camera);
                 delete rawUiOpts.camera;
             }
+            // so are going to a slide or a frame, starting or stopping the simulator and playing the animation of the
+            // FEM results (Utils/viewerCommands.ts)
+            const viewerCommand = sanitizeViewerCommand(rawUiOpts.goTo, rawUiOpts.simulator);
+            if (viewerCommand) sendViewerCommand(viewerCommand);
+            const animationCommand = sanitizeAnimationCommand(rawUiOpts.femAnimation);
+            // (after going to a slide: its animation)
+            if (animationCommand) sendAnimationCommand(animationCommand, viewerCommand?.goTo !== undefined);
+            delete rawUiOpts.goTo;
+            delete rawUiOpts.simulator;
+            delete rawUiOpts.femAnimation;
             // a lighting preset brings all its options (Utils/lighting.ts)
             const uiOpts: Record<string, any> = expandLightingUpdate(rawUiOpts);
             const simulator = simulatorRef?.current;
