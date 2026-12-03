@@ -1852,7 +1852,10 @@ interface FemMesh {
     elemType: string;
     nodes: number[][];
     elements: number[][];
+    /** Named node selections */
     sets: any;
+    /** Named element selections (fem.Box: bottom, top, walls…) */
+    elementSets?: any;
 }
 
 interface FemModel {

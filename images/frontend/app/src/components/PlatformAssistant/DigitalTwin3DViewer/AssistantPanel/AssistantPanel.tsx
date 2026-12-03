@@ -1027,6 +1027,13 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             options={["None result", ...listed]}
                             onChange={(v) => set(["femSimulationResult"], v)}
                         />
+                        {offered(opts.femSimulationResult) !== "None result" && (
+                            <SwitchRow
+                                label="Hide legend"
+                                checked={!!opts.hideFemSimulationLegend}
+                                onChange={(v) => set(["hideFemSimulationLegend"], v)}
+                            />
+                        )}
                         <SwitchRow
                             label="Deformation"
                             checked={!!opts.showFemSimulationDeformation}
@@ -1095,11 +1102,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 {savingFemSizes ? "Saving…" : "Save sizes in the slide"}
                             </SecondaryButton>
                         )}
-                        <SwitchRow
-                            label="Hide legend"
-                            checked={!!opts.hideFemSimulationLegend}
-                            onChange={(v) => set(["hideFemSimulationLegend"], v)}
-                        />
                     </Section>
                 )}
                 {names.length > 6 && (

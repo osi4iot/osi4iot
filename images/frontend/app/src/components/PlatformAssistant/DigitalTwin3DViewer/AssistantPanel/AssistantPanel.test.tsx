@@ -415,4 +415,16 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         showFem();
         expect(screen.queryByLabelText("Bar size in diagrams")).toBeNull();
     });
+    it("offers Hide legend under the result, only with a result, and the deformation scale only with the deformation", () => {
+        render(<Fem />);
+        showFem();
+        expect(screen.queryByRole("switch", { name: "Hide legend" })).toBeNull();
+        expect(screen.queryByLabelText("Log deformation scale")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Result"), { target: { value: "Bending_Moment_Z" } });
+        expect(latest.femSimulationResult).toBe("Bending_Moment_Z");
+        fireEvent.click(screen.getByRole("switch", { name: "Hide legend" }));
+        expect(latest.hideFemSimulationLegend).toBe(true);
+        fireEvent.click(screen.getByRole("switch", { name: "Deformation" }));
+        expect(screen.getByLabelText("Log deformation scale")).toBeInTheDocument();
+    });
 });

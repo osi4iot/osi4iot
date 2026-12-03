@@ -353,7 +353,9 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                     lastIntervalTime = clock.elapsedTime;
                 }
             } else {
-                if (femSimulationObjectState !== undefined && femSimulationObjectState.highlight) {
+                // lit under the pointer only without a result: its light would change the colours of the result, whose
+                // value the pointer shows
+                if (femSimulationObjectState !== undefined && femSimulationObjectState.highlight && femSimulationResult === NONE_RESULT) {
                     if (objectRef.current) objectRef.current.visible = true;
                     material.opacity = 1;
                     material.emissive = highlightColor;
