@@ -18,7 +18,17 @@ import { ElemTooltip } from "../Utils/ElemTooltip";
 import FemErrorBoundary from "./FemErrorBoundary";
 import { NodeTooltip } from "../Utils/NodeTooltip";
 import { FEM_PROBE, FemProbe } from "./femProbe";
-import { availableResult, drawFemMesh, femRole, isDrawnInPage, NONE_RESULT, ownerIndex, rangeOf } from "./femDisplay";
+import {
+    availableResult,
+    drawFemMesh,
+    femResultUnits,
+    femRole,
+    femVertexValues,
+    isDrawnInPage,
+    NONE_RESULT,
+    ownerIndex,
+    rangeOf,
+} from "./femDisplay";
 import FemLocalAxes from "./FemLocalAxes";
 
 
@@ -235,6 +245,31 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         }
     }, [femResultNames, femSimulationGeneralInfo, femSimulationObject, femSimulationObjectState, meshResult, drawnInPage]);
 
+    // the value under the pointer of a mesh the workers colour: computed when the pointer first needs it
+    const resultModalValues = femSimulationObjectState?.resultFieldModalValues?.[femSimulationResult];
+    useEffect(() => {
+        if (drawnInPage) return;
+        const node = femSimulationObject.node;
+        if (!meshResult || role !== "coloured") {
+            delete node.userData[FEM_PROBE];
+            return;
+        }
+        let values: Float32Array | null = null;
+        node.userData[FEM_PROBE] = {
+            field: femSimulationResult,
+            units: femResultUnits(femResultData, femSimulationResult),
+            get values() {
+                if (!values) values = femVertexValues(femResultData, meshIndex, femSimulationObjectState, femSimulationResult) ?? new Float32Array(0);
+                return values;
+            },
+            selectable: true,
+        } satisfies FemProbe;
+        return () => {
+            if (node.userData[FEM_PROBE]) delete node.userData[FEM_PROBE];
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [drawnInPage, femSimulationObject, meshResult, role, femResultData, meshIndex, femSimulationResult, resultModalValues]);
+
     useEffect(() => {
         if (drawnInPage) return;
         const workers: Worker[] = [];
@@ -350,11 +385,14 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             );
             const count = positions.length / 3;
             // a strip keeps its values, which the pointer shows (femProbe.ts)
-            if (role === "diagram" && values) {
-                const units =
-                    femResultData.metadata?.resultFields?.find((f: { resultName: string }) => f.resultName === femSimulationResult)
-                        ?.units ?? "";
-                femSimulationObject.node.userData[FEM_PROBE] = { field: femSimulationResult, units, values } satisfies FemProbe;
+            if ((role === "diagram" || role === "coloured") && values) {
+                const units = femResultUnits(femResultData, femSimulationResult);
+                femSimulationObject.node.userData[FEM_PROBE] = {
+                    field: femSimulationResult,
+                    units,
+                    values,
+                    selectable: role === "coloured",
+                } satisfies FemProbe;
             } else if (meshResult?.labels && meshResult.labelOf) {
                 // the loads and the supports: what each is, under the pointer
                 const index = meshResult.elemConnectivities.array;

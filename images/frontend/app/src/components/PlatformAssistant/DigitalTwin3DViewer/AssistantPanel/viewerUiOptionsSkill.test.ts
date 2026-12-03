@@ -72,7 +72,6 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     showAllFemSimulationMeshes: true,
     femElemLabels: true,
     femNodeLabels: true,
-    legendToShow: true,
     digitalTwinSimulatorState: true,
     numWebWorkers: true,
     enableWebWorkes: true,

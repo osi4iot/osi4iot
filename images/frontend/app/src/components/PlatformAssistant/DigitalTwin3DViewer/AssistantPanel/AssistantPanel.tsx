@@ -1032,6 +1032,17 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             checked={!!opts.showFemSimulationDeformation}
                             onChange={(v) => set(["showFemSimulationDeformation"], v)}
                         />
+                        {!!opts.showFemSimulationDeformation && (
+                            <SliderField
+                                id="assistant-panel-fem-scale"
+                                label="Log deformation scale"
+                                value={opts.femSimulationDefScale}
+                                min={-2}
+                                max={10}
+                                step={0.01}
+                                onChange={(v) => set(["femSimulationDefScale"], v)}
+                            />
+                        )}
                         {femHasSymbols && (
                             <>
                                 <SwitchRow
@@ -1047,15 +1058,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             </>
                         )}
 
-                        <SliderField
-                            id="assistant-panel-fem-scale"
-                            label="Log deformation scale"
-                            value={opts.femSimulationDefScale}
-                            min={-2}
-                            max={10}
-                            step={0.01}
-                            onChange={(v) => set(["femSimulationDefScale"], v)}
-                        />
                         {femBarScope && (
                             <SliderField
                                 id="assistant-panel-fem-bar-size"
@@ -1093,13 +1095,6 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 {savingFemSizes ? "Saving…" : "Save sizes in the slide"}
                             </SecondaryButton>
                         )}
-                        <SelectField
-                            id="assistant-panel-fem-legend"
-                            label="Legend"
-                            value={offered(opts.legendToShow)}
-                            options={["None result", ...listed]}
-                            onChange={(v) => set(["legendToShow"], v)}
-                        />
                         <SwitchRow
                             label="Hide legend"
                             checked={!!opts.hideFemSimulationLegend}

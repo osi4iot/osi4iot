@@ -62,7 +62,6 @@ export const DEFAULT_VIEWER_OPTIONS = {
     showAllFemSimulationMeshes: false,
     femElemLabels: [],
     femNodeLabels: [],
-    legendToShow: "None result",
     numWebWorkers: giveDefaultNumWebWorkers(),
     enableWebWorkes: true,
     logElapsedTime: false,

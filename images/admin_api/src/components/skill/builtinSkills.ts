@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, or the values of the digital twin simulator. Use it whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.19"
+version: "1.20"
 tags: [viewer, output-format]
 ---
 
@@ -122,7 +122,6 @@ questions about values, counts, documents, explanations.
 | showAllFemSimulationMeshes | boolean | draw the mesh edges (needed to read node or element labels) |
 | femNodeLabels | number[] | node numbers whose labels are shown |
 | femElemLabels | number[] | element numbers whose labels are shown |
-| legendToShow | string | result whose legend is shown when femSimulationResult is "None result" |
 | hideFemSimulationLegend | boolean | hide the colour legend |
 | femResultDate | string | which uploaded set of FEM results (by date) is shown; leave it out unless the user asks for another date |
 

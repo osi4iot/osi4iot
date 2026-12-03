@@ -1153,7 +1153,7 @@ export const get_mesh_intersect = (lx: number, ly: number) => {
 		const probed = probe && hit ? femProbeValue(probe, hit) : undefined;
 		if (probe && probed !== undefined && Number.isFinite(probed)) showProbe(femProbeLabel(probe, probed), lx, ly);
 		else hideProbe();
-		const selectedObj = probe ? undefined : hit?.object;
+		const selectedObj = probe && !probe.selectable ? undefined : hit?.object;
 		if (selectedObj !== undefined) {
 			objName = selectedObj.name;
 			if (selectedObj.userData.type) {

@@ -183,7 +183,6 @@ export interface ViewerOptions {
     showAllFemSimulationMeshes: boolean;
     femElemLabels: number[];
     femNodeLabels: number[];
-    legendToShow: string;
     digitalTwinSimulatorState: Record<string, number | string>;
     numWebWorkers: number;
     enableWebWorkes: boolean;

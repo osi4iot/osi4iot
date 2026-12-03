@@ -383,7 +383,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
     };
     const showFem = () => {
         fireEvent.click(screen.getByRole("tab", { name: /FEM/ }));
-        if (!screen.queryByLabelText("Log deformation scale")) fireEvent.click(screen.getByRole("button", { name: /Results/ }));
+        if (!screen.queryByText("Deformation")) fireEvent.click(screen.getByRole("button", { name: /Results/ }));
     };
 
     it("changes only that of the model shown", () => {

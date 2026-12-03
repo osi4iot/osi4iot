@@ -1,4 +1,4 @@
-// The value of an internal force diagram under the pointer. A strip that is shown keeps in its object
+// The value of a result under the pointer: an internal force diagram, or a mesh coloured by a result. The object keeps
 // (userData.femProbe) the value of each vertex, as it is drawn: the pointer reads it in the triangle it is on.
 import * as THREE from "three";
 
@@ -9,6 +9,8 @@ export interface FemProbe {
     values: ArrayLike<number>;
     // the loads and the supports: what each symbol is (pipelines fem/viewer_symbols.go)
     labels?: string[];
+    // a mesh of the model (not a strip nor a symbol): it is still selected as an object
+    selectable?: boolean;
 }
 
 export const FEM_PROBE = "femProbe";

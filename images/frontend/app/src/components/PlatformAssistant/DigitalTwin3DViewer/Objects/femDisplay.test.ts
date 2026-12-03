@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasSymbols, drawFemMesh, femRole, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -48,6 +48,20 @@ describe("what is drawn of a FEM model", () => {
         ]);
         expect(Array.from(diagramNames(d))).toEqual(["m_Mz"]);
         expect([ownerIndex(d, 0), ownerIndex(d, 1)]).toEqual([0, 0]);
+    });
+
+    it("gives the values under the pointer of a coloured mesh, with its modes combined", () => {
+        const d = data();
+        d.metadata.resultFields[4].units = "m";
+        expect(list(femVertexValues(d, 0, undefined, "S")!)).toEqual([1, 2, 3]);
+        expect(list(femVertexValues(d, 0, { resultFieldModalValues: { S: [2] } }, "S")!)).toEqual([2, 4, 6]);
+        expect(femResultUnits(d, "S")).toBe("m");
+        // not coloured: the strip, a force of the bars, no result
+        expect(femVertexValues(d, 1, undefined, "M")).toBeNull();
+        expect(femVertexValues(d, 0, undefined, "M")).toBeNull();
+        expect(femVertexValues(d, 0, undefined, NONE_RESULT)).toBeNull();
+        const probe = { field: "Disp_X", units: "m", values: [0, 0, 0] };
+        expect(femProbeLabel(probe, 3.4387e-5)).toBe("Disp X = 3.44e-5 m");
     });
 
     it("draws the bars as lines with a result of the shells, which they do not have", () => {

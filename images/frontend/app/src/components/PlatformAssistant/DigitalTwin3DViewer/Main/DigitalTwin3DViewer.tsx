@@ -857,7 +857,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const programmaticSimulatorValues = useRef<Record<string, number | string> | null>(null);
     // the result and the legend chosen, if this model has them
     const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
-    const femLegendShown = availableResult(state.femResultData, opts.legendToShow);
     // the strips of the diagrams are not objects for the user
     const femObjectsListed = useMemo(() => {
         const strips = diagramNames(state.femResultData);
@@ -2770,14 +2769,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     {state.activeViewer === "3D" &&
                         state.femSimulationObjects.length !== 0 &&
                         state.femSimulationGeneralInfo &&
-                        (femResultShown !== "None result" || femLegendShown !== "None result") &&
+                        femResultShown !== "None result" &&
                         !opts.hideFemSimulationLegend && (
                             <>
                                 <SimulationLegend
                                     resultRenderInfo={
-                                        state.femSimulationGeneralInfo[
-                                            femResultShown === "None result" ? femLegendShown : femResultShown
-                                        ]
+                                        state.femSimulationGeneralInfo[femResultShown]
                                     }
                                     canvasContainerRef={canvasContainerRef}
                                 />

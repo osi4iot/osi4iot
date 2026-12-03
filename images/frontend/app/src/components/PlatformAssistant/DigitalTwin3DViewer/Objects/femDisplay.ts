@@ -131,6 +131,23 @@ const combined = (mesh: FemMeshResult, field: string, coefs: number[]): Float32A
     return out;
 };
 
+// The value of the result at each vertex of a coloured mesh (its modes combined), which the pointer shows; null when
+// the mesh is not coloured by it
+export const femVertexValues = (
+    data: FemResultData,
+    meshIndex: number,
+    state: { resultFieldModalValues?: Record<string, unknown> } | undefined,
+    result: string,
+): Float32Array | null => {
+    const mesh = data?.meshResults?.[meshIndex];
+    if (!mesh?.elemConnectivities || !mesh.resultFields?.[result] || femRole(data, meshIndex, result) !== "coloured") return null;
+    return combined(mesh, result, modalValuesOf(state, mesh, result));
+};
+
+// the units of a result
+export const femResultUnits = (data: any, result: string): string =>
+    data?.metadata?.resultFields?.find((f: { resultName: string }) => f.resultName === result)?.units ?? "";
+
 // the radius of a bar drawn as a line, in % of the size of the mesh: what each model has if its settings do not change it
 export const DEFAULT_BAR_SIZE = 0.15;
 export const MIN_BAR_SIZE = 0.01;
