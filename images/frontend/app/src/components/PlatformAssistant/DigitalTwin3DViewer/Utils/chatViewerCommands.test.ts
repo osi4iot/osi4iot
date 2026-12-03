@@ -9,7 +9,7 @@ describe("an answer of the AI agent that moves the viewer", () => {
         takePendingAnimationCommand();
     });
 
-    it("goes to a slide, starts the simulator and plays the animation, which are not viewer options", () => {
+    it("goes to a slide, starts the simulator, shows a panel, sets the range of time and plays the animation, which are not viewer options", () => {
         const setOpts = vi.fn();
         const viewer = vi.fn();
         const animation = vi.fn();
@@ -21,10 +21,22 @@ describe("an answer of the AI agent that moves the viewer", () => {
             result.current.handleUpdateChatAssistantMessages({
                 sender: "assistant",
                 message: "Done",
-                uiOpts: { goTo: { slide: "Losa", frame: 2 }, simulator: { running: true }, femAnimation: { action: "pause" }, showFemLoads: false },
+                uiOpts: {
+                    goTo: { slide: "Losa", frame: 2 },
+                    simulator: { running: true },
+                    femAnimation: { action: "pause" },
+                    panel: { view: "fullscreen", panel: "Deflection" },
+                    timeRange: { from: "now-6h", to: "now" },
+                    showFemLoads: false,
+                },
             }),
         );
-        expect(viewer).toHaveBeenCalledWith({ goTo: { slide: "Losa", frame: 2 }, simulatorRunning: true });
+        expect(viewer).toHaveBeenCalledWith({
+            goTo: { slide: "Losa", frame: 2 },
+            simulatorRunning: true,
+            panel: { view: "fullscreen", panel: "Deflection" },
+            timeRange: { from: "now-6h", to: "now" },
+        });
         // after going to a slide: for the bar of that slide
         expect(animation).not.toHaveBeenCalled();
         expect(takePendingAnimationCommand()).toEqual({ action: "pause" });

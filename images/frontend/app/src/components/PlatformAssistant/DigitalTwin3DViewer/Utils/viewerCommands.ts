@@ -58,16 +58,63 @@ export interface GoToCommand {
     frame?: StepRef;
 }
 
+// How a panel is seen: maximized (full page), in full screen, or back in its place (normal). On a slide with a canvas
+// the full screen is the slide's (its panels have no full page)
+export const PANEL_VIEWS = ["maximized", "fullscreen", "normal"] as const;
+export type PanelView = (typeof PANEL_VIEWS)[number];
+
+export interface PanelCommand {
+    view: PanelView;
+    // the panel: its position among those in sight (1 the first), its title or its type
+    panel?: StepRef;
+}
+
+// The range of time of the page (the chart panels) and its refresh, as the time picker's: relative times
+// ("now-6h", "now/d") or dates; refresh "" (off), "5s", "1m"…
+export interface TimeRangeCommand {
+    from?: string;
+    to?: string;
+    refresh?: string;
+}
+
 export interface ViewerCommand {
     goTo?: GoToCommand;
     // start (true) or stop (false) the simulator: its values are sent to the digital twin while it runs
     simulatorRunning?: boolean;
+    panel?: PanelCommand;
+    timeRange?: TimeRangeCommand;
 }
 
 const isRef = (v: unknown): v is StepRef => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "");
 
-// A command of the agent (uiOpts.goTo, uiOpts.simulator), checked: null when nothing is left
-export const sanitizeViewerCommand = (goTo: unknown, simulator: unknown): ViewerCommand | null => {
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+// uiOpts.panel: { view, panel } (or only the view, as a text)
+const sanitizePanel = (raw: unknown): PanelCommand | null => {
+    if (typeof raw === "string") raw = { view: raw };
+    if (!isRecord(raw)) return null;
+    const view = typeof raw.view === "string" ? raw.view.trim().toLowerCase() : "";
+    if (!(PANEL_VIEWS as readonly string[]).includes(view)) return null;
+    const out: PanelCommand = { view: view as PanelView };
+    if (isRef(raw.panel)) out.panel = raw.panel;
+    return out;
+};
+
+// uiOpts.timeRange: { from, to, refresh } (the times and the refresh checked by the viewer, timeRange.ts)
+const sanitizeTimeRange = (raw: unknown): TimeRangeCommand | null => {
+    if (!isRecord(raw)) return null;
+    const out: TimeRangeCommand = {};
+    const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" && v.length <= 40 ? v.trim() : undefined);
+    if (text(raw.from)) out.from = text(raw.from);
+    if (text(raw.to)) out.to = text(raw.to);
+    if (typeof raw.refresh === "string" && raw.refresh.length <= 10) out.refresh = ["off", "none"].includes(raw.refresh.trim().toLowerCase()) ? "" : raw.refresh.trim();
+    else if (raw.refresh === false || raw.refresh === null) out.refresh = "";
+    return Object.keys(out).length > 0 ? out : null;
+};
+
+// A command of the agent (uiOpts.goTo, uiOpts.simulator, uiOpts.panel, uiOpts.timeRange), checked: null when nothing
+// is left
+export const sanitizeViewerCommand = (goTo: unknown, simulator: unknown, panel?: unknown, timeRange?: unknown): ViewerCommand | null => {
     const out: ViewerCommand = {};
     if (isRef(goTo)) out.goTo = { slide: goTo };
     else if (goTo && typeof goTo === "object" && !Array.isArray(goTo)) {
@@ -81,7 +128,25 @@ export const sanitizeViewerCommand = (goTo: unknown, simulator: unknown): Viewer
     else if (simulator && typeof simulator === "object" && typeof (simulator as Record<string, unknown>).running === "boolean") {
         out.simulatorRunning = (simulator as { running: boolean }).running;
     }
+    const panelCommand = sanitizePanel(panel);
+    if (panelCommand) out.panel = panelCommand;
+    const range = sanitizeTimeRange(timeRange);
+    if (range) out.timeRange = range;
     return Object.keys(out).length > 0 ? out : null;
+};
+
+// The panel named by the agent among those in sight: by position, title (as resolveStep) or type (the only one of it)
+export const resolvePanel = (panels: readonly { id: string; type: string; title?: string }[], ref: unknown): number | null => {
+    const byName = resolveStep(
+        panels.map((p) => ({ id: p.id, title: p.title ?? p.type })),
+        -1,
+        ref,
+    );
+    if (byName !== null) return byName;
+    if (typeof ref !== "string") return null;
+    const kind = plain(ref);
+    const ofType = panels.flatMap((p, i) => (plain(p.type) === kind ? [i] : []));
+    return ofType.length === 1 ? ofType[0] : null;
 };
 
 type ViewerListener = (command: ViewerCommand) => void;

@@ -1166,6 +1166,13 @@ export interface ViewerWorkspaceProps {
     canvasEditing?: boolean;
     // gives the slide a canvas (Add panel › Canvas)
     onAddCanvas?: () => void;
+    // asked by the AI agent (uiOpts.panel): a panel in full screen (on a slide with a canvas, the slide), or out of
+    // it; once per key
+    fullscreenRequest?: { on: boolean; panelId?: string; key: number } | null;
+    // what is in full screen: a panel's id, "slide" (a slide with a canvas) or nothing
+    onFullscreenChange?: (shown: string | null) => void;
+    // the browser did not let the request fill the screen (it covers the page): retry, after a click of the user, does
+    onFullscreenRefused?: (retry: () => void) => void;
 }
 
 const panelIcon = (panel: WorkspacePanel) =>
@@ -1252,6 +1259,9 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
     canvasLayer,
     canvasEditing = false,
     onAddCanvas,
+    fullscreenRequest = null,
+    onFullscreenChange,
+    onFullscreenRefused,
 }) => {
     const grid = gridOf(layout);
     const scrollerRef = useRef<HTMLDivElement>(null);
@@ -1285,11 +1295,15 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
     const [fullscreen, setFullscreen] = useState<{ id: string; native: boolean } | null>(null);
     const [, setFullscreenTick] = useState(0);
     const panelElements = useRef(new Map<string, HTMLElement>());
-    const enterFullscreen = (id: string) => {
+    // refused: called when the browser does not let the panel fill the screen (asked without a click: by the chat)
+    const enterFullscreen = (id: string, refused?: () => void) => {
         const el = panelElements.current.get(id);
         if (el && document.fullscreenEnabled && typeof el.requestFullscreen === "function") {
             setFullscreen({ id, native: true });
-            el.requestFullscreen({ navigationUI: "hide" }).catch(() => setFullscreen({ id, native: false }));
+            el.requestFullscreen({ navigationUI: "hide" }).catch(() => {
+                setFullscreen({ id, native: false });
+                refused?.();
+            });
         } else {
             setFullscreen({ id, native: false });
         }
@@ -1374,7 +1388,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
     // The slide in full screen (a slide with a canvas): its canvas and its panels fill the screen in the same
     // proportions (the grid follows the size of its area). With the Fullscreen API, else covering the page.
     const [stageFull, setStageFull] = useState<{ native: boolean } | null>(null);
-    const toggleStageFullscreen = () => {
+    const toggleStageFullscreen = (refused?: () => void) => {
         if (stageFull) {
             if (stageFull.native && document.fullscreenElement) document.exitFullscreen().catch(() => {});
             setStageFull(null);
@@ -1383,7 +1397,10 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
         const el = stageRef.current;
         if (el && document.fullscreenEnabled && typeof el.requestFullscreen === "function") {
             setStageFull({ native: true });
-            el.requestFullscreen({ navigationUI: "hide" }).catch(() => setStageFull({ native: false }));
+            el.requestFullscreen({ navigationUI: "hide" }).catch(() => {
+                setStageFull({ native: false });
+                refused?.();
+            });
         } else setStageFull({ native: false });
     };
     useEffect(() => {
@@ -1406,6 +1423,36 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
         if (stageFull && (!layout.canvas || editing)) toggleStageFullscreen();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [layout.id, layout.canvas, editing]);
+    // the full screen asked by the AI agent: the browser lets a page fill the screen only right after a click or a key,
+    // and the answer of the agent comes later; then the panel (or the slide) covers the page, and Esc takes it back
+    useEffect(() => {
+        if (!fullscreenRequest) return;
+        if (fullscreenRequest.on) {
+            if (panelsInCanvas) {
+                if (!stageFull && !editing)
+                    toggleStageFullscreen(() =>
+                        onFullscreenRefused?.(() => {
+                            stageRef.current?.requestFullscreen({ navigationUI: "hide" }).then(() => setStageFull({ native: true }), () => {});
+                        }),
+                    );
+            } else if (fullscreenRequest.panelId && fullscreen?.id !== fullscreenRequest.panelId) {
+                const id = fullscreenRequest.panelId;
+                enterFullscreen(id, () =>
+                    onFullscreenRefused?.(() => {
+                        panelElements.current.get(id)?.requestFullscreen({ navigationUI: "hide" }).then(() => setFullscreen({ id, native: true }), () => {});
+                    }),
+                );
+            }
+        } else {
+            if (stageFull) toggleStageFullscreen();
+            if (fullscreen) exitFullscreen();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fullscreenRequest?.key]);
+    const fullscreenShown = stageFull ? "slide" : fullscreen?.id ?? null;
+    useEffect(() => {
+        onFullscreenChange?.(fullscreenShown);
+    }, [fullscreenShown, onFullscreenChange]);
     const editOf = (panel: WorkspacePanel) =>
         (panel.type === "chart" || panel.type === "markdown" || panel.type === "picture" || panel.type === "dataChart" || panel.type === "assetState" || panel.type === "orgOverview") && onEditPanel && !phone
             ? () => onEditPanel(panel.id)
@@ -1433,7 +1480,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
     const shownCanvas =
         layout.canvas && canvasLayer
             ? typeof canvasLayer === "function"
-                ? canvasLayer({ fullscreen: !!stageFull, toggleFullscreen: toggleStageFullscreen, renderPanel: renderCanvasPanel })
+                ? canvasLayer({ fullscreen: !!stageFull, toggleFullscreen: () => toggleStageFullscreen(), renderPanel: renderCanvasPanel })
                 : canvasLayer
             : null;
 

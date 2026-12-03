@@ -26,8 +26,8 @@ export interface IBuiltinSkill {
 
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
-description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, the values of the digital twin simulator or start and stop it, go to a slide or a frame, and play or pause the animation of the FEM results. Use it whenever the user asks to go to, open or move to a slide or frame (next, previous, by its title), to play, pause or stop an animation, to start or stop the simulator, and whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.21"
+description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, the values of the digital twin simulator or start and stop it, go to a slide or a frame, maximize a panel or show it in full screen, change the range of time of the charts, and play or pause the animation of the FEM results. Use it whenever the user asks to go to, open or move to a slide or frame (next, previous, by its title), to maximize, enlarge, restore or show a panel or the slide in full screen, to change the period or the refresh of the charts ('last 6 hours', 'yesterday'), to play, pause or stop an animation, to start or stop the simulator, and whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
+version: "1.22"
 tags: [viewer, output-format]
 ---
 
@@ -56,6 +56,9 @@ user for an image. The 3D model already has them.
 | "next frame", "el paso 2", "go to Results" | {"message": "...", "uiOpts": {"goTo": {"frame": "next"}}} (or the name / position of the frame) |
 | "play the animation", "pausa", "más despacio" | {"message": "...", "uiOpts": {"femAnimation": {"action": "play"}}} ("pause", "stop"; "speed": 0.5) |
 | "start the simulator", "para el simulador" | {"message": "...", "uiOpts": {"simulator": {"running": true}}} (false to stop it) |
+| "maximize the deflection chart", "pon el modelo en grande" | {"message": "...", "uiOpts": {"panel": {"view": "maximized", "panel": "Deflection"}}} ("fullscreen"; "normal" restores) |
+| "full screen", "pantalla completa", "back to normal" | {"message": "...", "uiOpts": {"panel": {"view": "fullscreen"}}} ("normal" leaves it) |
+| "the last 6 hours", "ayer", "refresca cada 5 s" | {"message": "...", "uiOpts": {"timeRange": {"from": "now-6h", "to": "now"}}} ("refresh": "5s") |
 
 FEM results (displacements, stresses, strains of the finite element model)
 are drawn on the 3D model: they are not sensor data. When the user asks for
@@ -245,20 +248,24 @@ Send it:
   shows FEM results, with the current values), so that what the viewer
   draws, the values it displays and your calculations are the same.
 
-### Slides, frames, simulator and animation (where the user is)
+### Slides, frames, panels, simulator and animation (where the user is)
 The viewer has slides (pages of panels: the 3D model, charts, texts…);
 a slide with a drawing (a canvas) has frames, its steps, each with its own
 panels (and its own 3D model and simulator). The "[Viewer: ...]" note says
 the slides and the frames of the slide shown, by position and title, which
-ones are shown now, the panels in sight, whether the simulator is running
-and the state of the animation of the FEM results. Answer "where am I?",
-"what is on the screen?" from it.
+ones are shown now, the panels in sight (by position, type and title), the
+panel maximized and what is in full screen, the range of time of the
+charts, whether the simulator is running and the state of the animation of
+the FEM results. Answer "where am I?", "what is on the screen?", "what
+period am I looking at?" from it.
 
 | key | type | meaning |
 |---|---|---|
 | goTo | object | goes once to a slide and / or a frame (not kept as an option): {"slide": <ref>, "frame": <ref>}. A ref is the position (1 the first), "next", "previous", "first", "last", or the title of the slide or the name of the frame as the note writes it (or the only one that starts with or contains the words). A frame alone is one of the slide shown; with a slide, of that slide |
 | simulator | object | {"running": true} starts the simulator (its values are sent to the digital twin, the live measurements are not read: the "Start simulation" of its panel), false stops it. Changing digitalTwinSimulatorState already starts it |
 | femAnimation | object | the animation of the FEM results (modes, transients: its bar over the 3D model): {"action": "play" / "pause" / "stop"} (stop: back to its start), "speed" (0.25, 0.5, 1, 2 or 4: the nearest), "time" (the instant, between the start and the end of the note), "loop" (boolean) |
+| panel | object | how a panel in sight is seen, once (the layout is not changed): {"view": "maximized" / "fullscreen" / "normal", "panel": <ref>}. maximized: the panel fills the slide (full page); fullscreen: it fills the screen; normal: back in its place (out of full page and full screen). The ref is its position in the note, its title, or its type when there is only one of it ("model"); without it, the only panel in sight or the one maximized. On a slide with a canvas the panels are not maximized: "fullscreen" shows the whole slide in full screen |
+| timeRange | object | the range of time of the charts of the page and their refresh, as the time picker's (not saved): {"from": <time>, "to": <time>, "refresh": <interval>}. A time is relative to now as in Grafana ("now-6h", "now-7d", "now"; "now/d" the start of today as from, its end as to; "now-1d/d" yesterday; "now/w" this week) or a date "2026-11-09 10:00:00". refresh: "" (off), "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h". Send from and to together |
 
 - "Next" past the last slide (or frame) does nothing: say it is the last.
   Past the last frame of a slide, "next" is usually the next slide:
@@ -267,8 +274,12 @@ and the state of the animation of the FEM results. Answer "where am I?",
   that of the slide gone to.
 - Without an animation in the note, there is none to play on that slide:
   say so (a dynamic analysis, a mode or a transient, makes one).
-- Use only the slides and frames of the note; if the user names one that
-  is not there, or several could be meant, say which there are.
+- Use only the slides, frames and panels of the note; if the user names one
+  that is not there, or several could be meant, say which there are.
+- The browser lets a page fill the screen only right after a click: from
+  the chat the panel may cover the page instead, with a "Full screen"
+  button to fill it. Esc leaves it.
+- Without a range of time in the note there are no charts that use it.
 
 ## Combining with tools
 
@@ -304,6 +315,12 @@ Go to the slide "Losa sobre pilares" and play its animation:
 
 Go to the second frame of the slide shown:
 {"message": "Paso 2 de la diapositiva", "uiOpts": {"goTo": {"frame": 2}}}
+
+Maximize the chart "Deflection", showing yesterday:
+{"message": "Gráfica de flecha a toda la página, con el día de ayer", "uiOpts": {"panel": {"view": "maximized", "panel": "Deflection"}, "timeRange": {"from": "now-1d/d", "to": "now-1d/d"}}}
+
+Back to the slide as it was:
+{"message": "Vista normal", "uiOpts": {"panel": {"view": "normal"}}}
 
 Reset the view: send the "reset view" values the system prompt gives, and
 empty label arrays.

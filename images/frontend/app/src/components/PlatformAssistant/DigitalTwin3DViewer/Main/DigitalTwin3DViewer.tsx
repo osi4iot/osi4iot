@@ -13,7 +13,7 @@ import { StringCodec } from "../../../../tools/natsCodec";
 import { IPipelineEdge, IPipelineNode, Viewer3DProps, ViewerOptions } from "../Types/types";
 import { LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
 import { type NamedView, sendCameraCommand } from "../Utils/cameraControl";
-import { resolveStep, subscribeViewerCommands, type StepItem, type StepRef, type ViewerCommand } from "../Utils/viewerCommands";
+import { resolvePanel, resolveStep, subscribeViewerCommands, type PanelCommand, type StepItem, type StepRef, type ViewerCommand } from "../Utils/viewerCommands";
 
 // Components
 import { Stage } from "../Utils/Stage";
@@ -1768,13 +1768,39 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const shownSlides = visibleSlides(workspaceLayout, hiddenSlides);
     const shownFrames = currentSlide.canvas && canvasFrames?.slide === currentSlide.id ? canvasFrames.frames : [];
     const simulating = state.lockReadingButtomLabel === BUTTON_LABELS.UNLOCK_READ_MEASUREMENTS;
-    workspaceContextRef.current = whereTheUserIs({
-        slides: shownSlides,
-        current: currentSlide,
-        frames: shownFrames,
-        frame: shownFrame,
-        simulator: Object.keys(simulatorFormat).length > 0 ? simulating : undefined,
-    });
+    // the panels in sight: those of the slide, or of the frame of its canvas shown
+    const panelsInSight = currentSlide.canvas && shownFrame ? currentSlide.panels.filter((panel) => panel.frame === shownFrame) : currentSlide.panels;
+    // what is in full screen (ViewerWorkspace): a panel's id or "slide"; and the full screen asked by the AI agent
+    const [fullscreenShown, setFullscreenShown] = useState<string | null>(null);
+    const [fullscreenRequest, setFullscreenRequest] = useState<{ on: boolean; panelId?: string; key: number } | null>(null);
+    // the view of a panel asked by the AI agent (uiOpts.panel): applied once the slide asked with it is shown
+    const [panelRequest, setPanelRequest] = useState<{ command: PanelCommand; key: number } | null>(null);
+    useEffect(() => {
+        if (!panelRequest) return;
+        const { view, panel: ref } = panelRequest.command;
+        const key = panelRequest.key;
+        const named = ref !== undefined ? resolvePanel(panelsInSight, ref) : null;
+        // (on a slide with a canvas only the slide goes full screen: the panel named does not matter)
+        if (ref !== undefined && named === null && !(currentSlide.canvas && view !== "maximized")) {
+            toast.info(`There is no panel "${ref}" in sight.`);
+            return;
+        }
+        // without a name: the only panel in sight, or the one maximized
+        const target =
+            named !== null ? panelsInSight[named] : panelsInSight.length === 1 ? panelsInSight[0] : panelsInSight.find((panel) => panel.id === maximizedPanel);
+        if (view === "normal") {
+            setMaximizedPanel(null);
+            setFullscreenRequest({ on: false, key });
+        } else if (view === "maximized") {
+            if (currentSlide.canvas) toast.info("The panels of a slide with a canvas are not shown full page: the slide can be shown in full screen.");
+            else if (target) {
+                if (fullscreenShown) setFullscreenRequest({ on: false, key });
+                setMaximizedPanel(target.id);
+            }
+        } else if (currentSlide.canvas) setFullscreenRequest({ on: true, key });
+        else if (target) setFullscreenRequest({ on: true, panelId: target.id, key });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [panelRequest?.key]);
     // the commands of the AI agent (uiOpts.goTo, uiOpts.simulator: Utils/viewerCommands.ts)
     const viewerCommandRef = useRef<(command: ViewerCommand) => void>(() => {});
     viewerCommandRef.current = (command) => {
@@ -1795,6 +1821,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         if (command.simulatorRunning !== undefined && Object.keys(simulatorFormat).length > 0 && command.simulatorRunning !== simulating) {
             handlers.handleLockReadMeasurementsButtonClick();
+        }
+        if (command.panel) setPanelRequest({ command: command.panel, key: Date.now() });
+        if (command.timeRange) {
+            const next: PageTime = { ...pageTime, ...command.timeRange };
+            const refreshValid = next.refresh === "" || refreshMs(next.refresh) !== null;
+            if (resolveRange(next, Date.now()) && refreshValid) changePageTime(next);
+            else toast.info(`The range of time asked for is not valid: ${next.from} to ${next.to}${next.refresh ? `, refreshed every ${next.refresh}` : ""}.`);
         }
     };
     useEffect(() => subscribeViewerCommands((command) => viewerCommandRef.current(command)), []);
@@ -2202,6 +2235,21 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         return () => window.clearInterval(timer);
     }, [pageTime.refresh, pageTime.from, pageTime.to, inViewer]); // eslint-disable-line react-hooks/exhaustive-deps
     const hasCharts = workspaceLayout.slides.some((slide) => slide.panels.some((panel) => panel.type === "chart"));
+    // where the user is, for the AI agent (sent with each question)
+    const panelLabel = (id: string | null) => {
+        const panel = id ? currentSlide.panels.find((p) => p.id === id) : undefined;
+        return panel ? panel.title || panel.type : undefined;
+    };
+    workspaceContextRef.current = whereTheUserIs({
+        slides: shownSlides,
+        current: currentSlide,
+        frames: shownFrames,
+        frame: shownFrame,
+        simulator: Object.keys(simulatorFormat).length > 0 ? simulating : undefined,
+        maximized: currentSlide.canvas ? undefined : panelLabel(maximizedPanel),
+        fullscreen: fullscreenShown === "slide" ? "the slide" : panelLabel(fullscreenShown),
+        time: hasCharts ? pageTime : undefined,
+    });
     // the chart panel open in the editor (full page)
     const [editingPanelId, setEditingPanelId] = useState<string | null>(null);
     const editingPanel = editingPanelId ? currentSlide.panels.find((panel) => panel.id === editingPanelId) ?? null : null;
@@ -2926,6 +2974,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     onLayoutChange={(slide) => setDraftLayout(replaceSlide(draftLayout ?? shownLayout, slide))}
                     canvasLayer={canvasLayer}
                     canvasEditing={canvasEditing}
+                    fullscreenRequest={fullscreenRequest}
+                    onFullscreenChange={setFullscreenShown}
+                    onFullscreenRefused={(retry) =>
+                        toast.info(
+                            <span>
+                                The browser lets a page fill the screen only after a click: it covers the page (Esc to leave).{" "}
+                                <button type="button" onClick={retry}>
+                                    Full screen
+                                </button>
+                            </span>,
+                            { autoClose: 8000 },
+                        )
+                    }
                     onAddCanvas={
                         dtScope === "group" || dtScope === "organization"
                             ? undefined

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     animationStatus,
     PENDING_DELIVERY_MS,
+    resolvePanel,
     resolveStep,
     sanitizeAnimationCommand,
     sanitizeViewerCommand,
@@ -47,6 +48,31 @@ describe("a slide or a frame named by the AI agent", () => {
         expect(sanitizeViewerCommand(undefined, false)).toEqual({ simulatorRunning: false });
         expect(sanitizeViewerCommand({ slide: "" }, { running: "yes" })).toBeNull();
         expect(sanitizeViewerCommand(undefined, undefined)).toBeNull();
+    });
+
+    it("comes in uiOpts.panel and uiOpts.timeRange, checked", () => {
+        expect(sanitizeViewerCommand(undefined, undefined, { view: "Maximized", panel: "Deflection" }, undefined)).toEqual({
+            panel: { view: "maximized", panel: "Deflection" },
+        });
+        expect(sanitizeViewerCommand(undefined, undefined, "normal", { from: "now-6h", to: "now", refresh: "off" })).toEqual({
+            panel: { view: "normal" },
+            timeRange: { from: "now-6h", to: "now", refresh: "" },
+        });
+        expect(sanitizeViewerCommand(undefined, undefined, { view: "huge" }, { from: "" })).toBeNull();
+    });
+
+    it("names a panel in sight by its position, its title or its type (the only one of it)", () => {
+        const panels = [
+            { id: "m", type: "model" },
+            { id: "c1", type: "chart", title: "Deflection" },
+            { id: "c2", type: "chart", title: "Temperatures" },
+        ];
+        expect(resolvePanel(panels, 1)).toBe(0);
+        expect(resolvePanel(panels, "deflection")).toBe(1);
+        expect(resolvePanel(panels, "temp")).toBe(2);
+        expect(resolvePanel(panels, "Model")).toBe(0);
+        expect(resolvePanel(panels, "chart")).toBeNull();
+        expect(resolvePanel(panels, "video")).toBeNull();
     });
 });
 
@@ -132,5 +158,20 @@ describe("where the user is, told to the AI agent", () => {
         expect(out.panels).toEqual([{ type: "chart", title: "Deflection" }, { type: "simulator" }]);
         // without a simulator: not said
         expect(out.simulatorRunning).toBeUndefined();
+    });
+
+    it("with the panel maximized or in full screen, and the range of time of the charts", () => {
+        const out = workspaceContext({
+            slides: [canvasSlide],
+            current: canvasSlide,
+            frames: [],
+            frame: null,
+            maximized: "Deflection",
+            fullscreen: "the slide",
+            time: { from: "now-6h", to: "now", refresh: "5s" },
+        });
+        expect(out.maximizedPanel).toBe("Deflection");
+        expect(out.fullscreen).toBe("the slide");
+        expect(out.timeRange).toEqual({ from: "now-6h", to: "now", refresh: "5s", display: "Last 6 hours" });
     });
 });

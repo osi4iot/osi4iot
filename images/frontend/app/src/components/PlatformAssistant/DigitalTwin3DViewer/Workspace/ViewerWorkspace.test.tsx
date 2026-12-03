@@ -200,6 +200,69 @@ describe("Viewer workspace full screen", () => {
     });
 });
 
+describe("Viewer workspace full screen asked by the AI agent", () => {
+    const workspace = (props: Partial<ViewerWorkspaceProps>) => (
+        <ViewerWorkspace
+            layout={defaultWorkspaceLayout({ hasModel: true, hasCamera: true }).slides[0]}
+            origin="automatic"
+            editing={false}
+            canSave
+            hasModel
+            imageSources={imageSourceOptions(["dtm2sim"], ["dtm2sim"])}
+            maximizedId={null}
+            renderPanel={(panel) => <div data-testid={`content-${panel.id}`} />}
+            onLayoutChange={vi.fn()}
+            onMaximize={vi.fn()}
+            onStartEdit={vi.fn()}
+            onCancelEdit={vi.fn()}
+            onSave={vi.fn()}
+            onDone={vi.fn()}
+            onRestore={vi.fn()}
+            {...props}
+        />
+    );
+
+    it("puts the panel in full screen, says so, and leaves it", () => {
+        width = 1200;
+        Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+        const original = HTMLElement.prototype.requestFullscreen;
+        const requestFullscreen = vi.fn(() => Promise.resolve());
+        HTMLElement.prototype.requestFullscreen = requestFullscreen as any;
+        const onFullscreenChange = vi.fn();
+        try {
+            const { rerender } = render(workspace({ onFullscreenChange }));
+            expect(onFullscreenChange).toHaveBeenLastCalledWith(null);
+            rerender(workspace({ onFullscreenChange, fullscreenRequest: { on: true, panelId: "image", key: 1 } }));
+            expect(requestFullscreen).toHaveBeenCalledTimes(1);
+            expect(requestFullscreen.mock.instances[0]).toBe(screen.getByRole("region", { name: "Video" }));
+            expect(onFullscreenChange).toHaveBeenLastCalledWith("image");
+            rerender(workspace({ onFullscreenChange, fullscreenRequest: { on: false, key: 2 } }));
+            expect(onFullscreenChange).toHaveBeenLastCalledWith(null);
+        } finally {
+            HTMLElement.prototype.requestFullscreen = original;
+        }
+    });
+
+    it("covers the page when the browser refuses (no click), and offers to retry", async () => {
+        width = 1200;
+        Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+        const original = HTMLElement.prototype.requestFullscreen;
+        const requestFullscreen = vi.fn().mockRejectedValueOnce(new Error("no user gesture")).mockResolvedValue(undefined);
+        HTMLElement.prototype.requestFullscreen = requestFullscreen as any;
+        const onFullscreenRefused = vi.fn();
+        try {
+            const { container, rerender } = render(workspace({ onFullscreenRefused }));
+            rerender(workspace({ onFullscreenRefused, fullscreenRequest: { on: true, panelId: "model", key: 1 } }));
+            await vi.waitFor(() => expect(onFullscreenRefused).toHaveBeenCalledTimes(1));
+            expect(container.querySelector(".ws-fs")).toContainElement(screen.getByTestId("content-model"));
+            onFullscreenRefused.mock.calls[0][0]();
+            expect(requestFullscreen).toHaveBeenCalledTimes(2);
+        } finally {
+            HTMLElement.prototype.requestFullscreen = original;
+        }
+    });
+});
+
 describe("Viewer workspace: floating panels (the simulator)", () => {
     const simSlide = (floating: boolean) => ({
         panels: [

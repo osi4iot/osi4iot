@@ -358,9 +358,9 @@ export const useChatMessages = (
                 sendCameraCommand(rawUiOpts.camera);
                 delete rawUiOpts.camera;
             }
-            // so are going to a slide or a frame, starting or stopping the simulator and playing the animation of the
-            // FEM results (Utils/viewerCommands.ts)
-            const viewerCommand = sanitizeViewerCommand(rawUiOpts.goTo, rawUiOpts.simulator);
+            // so are going to a slide or a frame, starting or stopping the simulator, the view of a panel, the range of
+            // time of the charts and playing the animation of the FEM results (Utils/viewerCommands.ts)
+            const viewerCommand = sanitizeViewerCommand(rawUiOpts.goTo, rawUiOpts.simulator, rawUiOpts.panel, rawUiOpts.timeRange);
             if (viewerCommand) sendViewerCommand(viewerCommand);
             const animationCommand = sanitizeAnimationCommand(rawUiOpts.femAnimation);
             // (after going to a slide: its animation)
@@ -368,6 +368,8 @@ export const useChatMessages = (
             delete rawUiOpts.goTo;
             delete rawUiOpts.simulator;
             delete rawUiOpts.femAnimation;
+            delete rawUiOpts.panel;
+            delete rawUiOpts.timeRange;
             // a lighting preset brings all its options (Utils/lighting.ts)
             const uiOpts: Record<string, any> = expandLightingUpdate(rawUiOpts);
             const simulator = simulatorRef?.current;

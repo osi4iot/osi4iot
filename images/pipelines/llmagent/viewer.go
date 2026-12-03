@@ -195,7 +195,7 @@ func whereTheUserIs(m map[string]any) []string {
 			if len(kind) == 0 {
 				continue
 			}
-			entry := kind[0]
+			entry := fmt.Sprintf("%d %s", len(panels)+1, kind[0])
 			if title := viewerNames([]any{p["title"]}); len(title) == 1 {
 				b, _ := json.Marshal(title[0])
 				entry += " " + string(b)
@@ -206,7 +206,36 @@ func whereTheUserIs(m map[string]any) []string {
 			}
 		}
 		if len(panels) > 0 {
-			parts = append(parts, "panels in sight: "+strings.Join(panels, ", "))
+			parts = append(parts, "panels in sight (uiOpts.panel.panel, by position, title or type): "+strings.Join(panels, ", "))
+		}
+	}
+	quoted := func(v any) string {
+		name := viewerNames([]any{v})
+		if len(name) == 0 {
+			return ""
+		}
+		b, _ := json.Marshal(name[0])
+		return string(b)
+	}
+	if name := quoted(m["maximizedPanel"]); name != "" {
+		parts = append(parts, "panel maximized (full page): "+name)
+	}
+	if name := quoted(m["fullscreen"]); name != "" {
+		parts = append(parts, "in full screen: "+name)
+	}
+	if t, ok := m["timeRange"].(map[string]any); ok {
+		from, to := quoted(t["from"]), quoted(t["to"])
+		if from != "" && to != "" {
+			desc := "range of time of the charts (uiOpts.timeRange): from " + from + " to " + to
+			if display := quoted(t["display"]); display != "" {
+				desc += " (" + strings.Trim(display, `"`) + ")"
+			}
+			if refresh := quoted(t["refresh"]); refresh != "" {
+				desc += ", refreshed every " + strings.Trim(refresh, `"`)
+			} else {
+				desc += ", not refreshed"
+			}
+			parts = append(parts, desc)
 		}
 	}
 	if running, ok := m["simulatorRunning"].(bool); ok {

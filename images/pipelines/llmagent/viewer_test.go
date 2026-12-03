@@ -45,12 +45,16 @@ func TestViewerContextWhereTheUserIs(t *testing.T) {
 	_ = json.Unmarshal([]byte(`{"slides":["Viga","Losa \"A\""],"currentSlide":{"position":2,"title":"Losa \"A\""},
 "frames":["1 Idea","2 Results"],"currentFrame":{"position":1,"name":"1 Idea"},
 "panels":[{"type":"model"},{"type":"chart","title":"Deflection"}],"simulatorRunning":false,
+"maximizedPanel":"Deflection","fullscreen":"the slide","timeRange":{"from":"now-6h","to":"now","refresh":"","display":"Last 6 hours"},
 "femAnimation":{"kind":"mode","playing":true,"instant":"Mode 1 · 3.21 Hz · 90°","time":0.1,"start":0,"end":0.4,"speed":2,"loop":true}}`), &viewer)
 	got := ViewerContext(viewer)
 	for _, want := range []string{
 		`slides (uiOpts.goTo.slide, by position or title): 1 "Viga", 2 "Losa \"A\""; shown now: 2 "Losa \"A\""`,
 		`frames of the slide shown (uiOpts.goTo.frame, by position or name): 1 "1 Idea", 2 "2 Results"; shown now: 1 "1 Idea"`,
-		`panels in sight: model, chart "Deflection"`,
+		`panels in sight (uiOpts.panel.panel, by position, title or type): 1 model, 2 chart "Deflection"`,
+		`panel maximized (full page): "Deflection"`,
+		`in full screen: "the slide"`,
+		`range of time of the charts (uiOpts.timeRange): from "now-6h" to "now" (Last 6 hours), not refreshed`,
 		`simulator (uiOpts.simulator.running): stopped`,
 		`animation of the FEM results (uiOpts.femAnimation): a mode, playing at "Mode 1 · 3.21 Hz · 90°", time from 0 to 0.4, speed 2×, in a loop`,
 	} {

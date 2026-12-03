@@ -4,6 +4,7 @@
 // collection it means (resolveCollectionKeys).
 
 import { AnimationStatus, animationStatus } from "./viewerCommands";
+import { describeRange, type PageTime } from "../Workspace/charts/timeRange";
 
 export interface SimulatorField {
     field: string;
@@ -163,6 +164,11 @@ export interface WorkspaceContext {
     panels?: { type: string; title?: string }[];
     // the simulator sends its values to the digital twin (uiOpts.simulator.running)
     simulatorRunning?: boolean;
+    // the panel shown full page, and what is in full screen (a panel, or "the slide"): their title or type (uiOpts.panel)
+    maximizedPanel?: string;
+    fullscreen?: string;
+    // the range of time of the chart panels and its refresh (uiOpts.timeRange), and how the time picker says it
+    timeRange?: { from: string; to: string; refresh: string; display: string };
 }
 
 interface ContextSlide {
@@ -178,6 +184,9 @@ export const workspaceContext = (source: {
     frames: readonly { id: string; title: string }[];
     frame: string | null;
     simulator?: boolean;
+    maximized?: string;
+    fullscreen?: string;
+    time?: PageTime;
 }): WorkspaceContext => {
     const out: WorkspaceContext = {
         slides: source.slides.slice(0, MAX_NAMES).map((s) => s.title),
@@ -192,6 +201,12 @@ export const workspaceContext = (source: {
     const inSight = source.current.canvas && source.frame ? source.current.panels.filter((p) => p.frame === source.frame) : source.current.panels;
     out.panels = inSight.slice(0, MAX_NAMES).map((p) => (p.title ? { type: p.type, title: p.title } : { type: p.type }));
     if (source.simulator !== undefined) out.simulatorRunning = source.simulator;
+    if (source.maximized) out.maximizedPanel = source.maximized;
+    if (source.fullscreen) out.fullscreen = source.fullscreen;
+    if (source.time) {
+        const { from, to, refresh } = source.time;
+        out.timeRange = { from, to, refresh, display: describeRange(source.time) };
+    }
     return out;
 };
 
