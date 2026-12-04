@@ -30,6 +30,14 @@ describe("background mode: what Vosk hears", () => {
         expect(parseWakeResult("oye asistente siguiente [unk]", "es")).toMatchObject({ shortcut: null, question: true });
     });
 
+    it("the wake phrase and the listening mode, or a first or last step", () => {
+        expect(parseWakeResult("oye asistente modo escucha", "es").shortcut?.voice).toBe("on");
+        expect(parseWakeResult("hey assistant listening mode", "en").shortcut?.voice).toBe("on");
+        expect(parseWakeResult("deja de escuchar", "es", true).shortcut?.voice).toBe("off");
+        expect(parseWakeResult("oye asistente último paso", "es").shortcut?.viewer).toEqual({ goTo: { frame: "last" } });
+        expect(JSON.parse(grammarOf("es"))).toEqual(expect.arrayContaining(["modo escucha", "deja de escuchar", "primer paso", "diapositiva previa"]));
+    });
+
     it("without the wake phrase nothing is done", () => {
         expect(parseWakeResult("siguiente", "es").wake).toBe(false);
         expect(parseWakeResult("[unk] asistente", "es").wake).toBe(false);

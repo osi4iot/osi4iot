@@ -14,6 +14,8 @@ export interface ChatShortcut {
     label: string;
     viewer?: ViewerCommand;
     animation?: AnimationCommand;
+    // the voice mode of the chat (its microphone): done by the chat, or by the background mode that opens it
+    voice?: "on" | "off";
 }
 
 const plain = (text: string) =>
@@ -46,13 +48,13 @@ const exact = (...words: string[]) => new RegExp(`^(${words.join("|")})$`);
 const RULES: { pattern: RegExp; make: (m: RegExpExecArray) => ChatShortcut | null }[] = [
     // as the arrows of the viewer: the next frame of a canvas, past its last one the next slide
     { pattern: exact("siguiente", "adelante", "avanza", "next"), make: () => ({ label: "Next", viewer: { step: 1 } }) },
-    { pattern: exact("anterior", "atras", "retrocede", "previous", "back"), make: () => ({ label: "Previous", viewer: { step: -1 } }) },
+    { pattern: exact("anterior", "previo", "previa", "atras", "retrocede", "previous", "back"), make: () => ({ label: "Previous", viewer: { step: -1 } }) },
     {
         pattern: new RegExp(`^(${GO}(la )?(siguiente|proxima) ${SLIDE}|${GO}${SLIDE} siguiente|next slide)$`),
         make: () => ({ label: "Next slide", viewer: { goTo: { slide: "next" } } }),
     },
     {
-        pattern: new RegExp(`^(${GO}(la )?${SLIDE} anterior|previous slide)$`),
+        pattern: new RegExp(`^(${GO}(la )?${SLIDE} (anterior|previa)|previous slide)$`),
         make: () => ({ label: "Previous slide", viewer: { goTo: { slide: "previous" } } }),
     },
     {
@@ -60,8 +62,16 @@ const RULES: { pattern: RegExp; make: (m: RegExpExecArray) => ChatShortcut | nul
         make: () => ({ label: "Next step", viewer: { goTo: { frame: "next" } } }),
     },
     {
-        pattern: new RegExp(`^(${GO}(el )?${FRAME} anterior|previous (step|frame))$`),
+        pattern: new RegExp(`^(${GO}(el )?${FRAME} (anterior|previo)|previous (step|frame))$`),
         make: () => ({ label: "Previous step", viewer: { goTo: { frame: "previous" } } }),
+    },
+    {
+        pattern: new RegExp(`^${GO}(el )?(primer|first) ${FRAME}$`),
+        make: () => ({ label: "First step", viewer: { goTo: { frame: "first" } } }),
+    },
+    {
+        pattern: new RegExp(`^${GO}(el )?(ultimo|last) ${FRAME}$`),
+        make: () => ({ label: "Last step", viewer: { goTo: { frame: "last" } } }),
     },
     {
         pattern: new RegExp(`^${GO}(la )?(primera|first)( ${SLIDE})?$`),
@@ -110,6 +120,15 @@ const RULES: { pattern: RegExp; make: (m: RegExpExecArray) => ChatShortcut | nul
         pattern: exact("vista normal", "normal view", "restaura", "restaurar", "restore", "sal de pantalla completa", "salir de pantalla completa", "exit full ?screen", "sal de pagina completa", "salir de pagina completa", "exit full ?page"),
         make: () => ({ label: "Normal view", viewer: { panel: { view: "normal" } } }),
     },
+    // the voice mode of the chat: on, it listens after each answer until it is turned off
+    {
+        pattern: exact("(el )?modo (de )?escucha", "(activa|activar|enciende|encender) (el )?modo (de )?escucha", "(activa|activar) la escucha", "escuchame", "listening mode", "listen to me", "start listening"),
+        make: () => ({ label: "Listening mode", voice: "on" }),
+    },
+    {
+        pattern: exact("deja de escuchar", "(sal|salir) del modo (de )?escucha", "(desactiva|desactivar|apaga|apagar) (el )?modo (de )?escucha", "(desactiva|desactivar) la escucha", "stop listening", "exit listening mode"),
+        make: () => ({ label: "Listening mode off", voice: "off" }),
+    },
     {
         pattern: new RegExp(`^(inicia|iniciar|arranca|arrancar|empieza|start)${SIMULATOR}$`),
         make: () => ({ label: "Start the simulator", viewer: { simulatorRunning: true } }),
@@ -148,14 +167,16 @@ export interface ShortcutHelp {
 
 export const SHORTCUT_HELP: ShortcutHelp[] = [
     { label: "Next", es: ["siguiente", "adelante", "avanza"], en: ["next"] },
-    { label: "Previous", es: ["anterior", "atrás", "retrocede"], en: ["previous", "back"] },
+    { label: "Previous", es: ["anterior", "previo", "atrás", "retrocede"], en: ["previous", "back"] },
     { label: "Next slide", es: ["siguiente diapositiva", "diapositiva siguiente"], en: ["next slide"] },
-    { label: "Previous slide", es: ["diapositiva anterior"], en: ["previous slide"] },
+    { label: "Previous slide", es: ["diapositiva anterior", "diapositiva previa"], en: ["previous slide"] },
     { label: "Slide 3", es: ["diapositiva 3", "ve a la diapositiva tres"], en: ["slide 3", "go to slide three"] },
     { label: "First slide", es: ["primera", "primera diapositiva"], en: ["first slide"] },
     { label: "Last slide", es: ["última", "última diapositiva"], en: ["last slide"] },
-    { label: "Next step", es: ["siguiente paso", "paso siguiente"], en: ["next step", "next frame"] },
-    { label: "Previous step", es: ["paso anterior"], en: ["previous step", "previous frame"] },
+    { label: "Next step", es: ["siguiente paso", "paso siguiente", "frame siguiente"], en: ["next step", "next frame"] },
+    { label: "Previous step", es: ["paso anterior", "paso previo", "frame previo"], en: ["previous step", "previous frame"] },
+    { label: "First step", es: ["primer paso", "primer frame"], en: ["first step", "first frame"] },
+    { label: "Last step", es: ["último paso", "último frame"], en: ["last step", "last frame"] },
     { label: "Step 2", es: ["paso 2", "paso dos"], en: ["step 2", "frame two"] },
     { label: "Play the animation", es: ["reproduce", "reproduce la animación"], en: ["play", "play the animation"] },
     { label: "Pause the animation", es: ["pausa", "pausa la animación"], en: ["pause", "pause the animation"] },
@@ -163,6 +184,8 @@ export const SHORTCUT_HELP: ShortcutHelp[] = [
     { label: "Full page", es: ["página completa", "a toda la página", "maximiza"], en: ["full page", "maximize"] },
     { label: "Full screen", es: ["pantalla completa"], en: ["full screen"] },
     { label: "Normal view", es: ["vista normal", "restaura", "sal de pantalla completa"], en: ["normal view", "restore", "exit full screen"] },
+    { label: "Listening mode", es: ["modo escucha", "activa el modo escucha", "escúchame"], en: ["listening mode", "listen to me"] },
+    { label: "Listening mode off", es: ["deja de escuchar", "sal del modo escucha"], en: ["stop listening", "exit listening mode"] },
     { label: "Start the simulator", es: ["inicia el simulador", "arranca el simulador"], en: ["start the simulator"] },
     { label: "Stop the simulator", es: ["para el simulador", "detén el simulador"], en: ["stop the simulator"] },
 ];

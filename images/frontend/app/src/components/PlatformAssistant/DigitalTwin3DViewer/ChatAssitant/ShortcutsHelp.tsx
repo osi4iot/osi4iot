@@ -70,7 +70,9 @@ const ShortcutsHelp: FC<ShortcutsHelpProps> = ({ chatLanguage, wakePhrase }) => 
             </p>
             {wakePhrase && (
                 <p>
-                    In background mode, say it after “{wakePhrase}”: “{wakePhrase}, {english ? "next" : "siguiente"}”.
+                    In background mode, say it after “{wakePhrase}”: “{wakePhrase}, {english ? "next" : "siguiente"}”. “
+                    {wakePhrase}, {english ? "listening mode" : "modo escucha"}” keeps the chat listening after each answer, without
+                    the wake phrase, until you say “{english ? "stop listening" : "deja de escuchar"}”.
                 </p>
             )}
             <table>

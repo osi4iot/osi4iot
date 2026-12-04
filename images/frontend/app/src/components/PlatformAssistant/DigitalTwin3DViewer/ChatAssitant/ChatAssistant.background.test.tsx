@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../../contexts/authContext/authContext", () => ({ useLoggedUserLogin: () => "tester" }));
@@ -70,6 +70,26 @@ describe("ChatAssistant: turns of the background mode", () => {
         await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("waiting"));
         act(() => useBackgroundListeningStore.getState().cancelWakeTurn());
         await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("off"));
+    });
+
+    it("the wake phrase and the listening mode: the chat listens until it is told to stop", async () => {
+        render(<Chat voiceService={{ transcribe: vi.fn(), synthesize: vi.fn() }} />);
+        act(() => useBackgroundListeningStore.getState().requestWakeTurn(null, "es", true));
+        // its voice mode, as if turned on by hand: not a wake turn, Vosk pauses
+        await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("busy"));
+        expect(messages.at(-1)).toMatchObject({ sender: "system", message: "⚡ Listening mode" });
+        fireEvent.change(screen.getByPlaceholderText(/Type your question|Listening/i), { target: { value: "Deja de escuchar" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("off"));
+        expect(messages.at(-1)).toMatchObject({ sender: "system", message: "⚡ Listening mode off" });
+    });
+
+    it("the listening mode said while a wake turn waits for its question keeps the chat listening", async () => {
+        render(<Chat voiceService={{ transcribe: vi.fn(), synthesize: vi.fn() }} />);
+        act(() => useBackgroundListeningStore.getState().requestWakeTurn(null, "es"));
+        await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("waiting"));
+        act(() => useBackgroundListeningStore.getState().requestWakeTurn(null, "es", true));
+        await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("busy"));
     });
 
     it("is turned on from the voice settings", () => {

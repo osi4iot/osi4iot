@@ -13,6 +13,29 @@ describe("shortcuts of the chat", () => {
         expect(matchShortcut("first slide")?.viewer).toEqual({ goTo: { slide: "first" } });
     });
 
+    it("go to the first or last step, and back with previo / previa", () => {
+        expect(matchShortcut("Primer paso")).toEqual({ label: "First step", viewer: { goTo: { frame: "first" } } });
+        expect(matchShortcut("ve al último frame")?.viewer).toEqual({ goTo: { frame: "last" } });
+        expect(matchShortcut("last step")?.viewer).toEqual({ goTo: { frame: "last" } });
+        expect(matchShortcut("first frame")?.viewer).toEqual({ goTo: { frame: "first" } });
+        // "primera" / "última" alone are still slides
+        expect(matchShortcut("primera")?.viewer).toEqual({ goTo: { slide: "first" } });
+        expect(matchShortcut("Diapositiva previa")?.viewer).toEqual({ goTo: { slide: "previous" } });
+        expect(matchShortcut("ve a la diapositiva previa")?.viewer).toEqual({ goTo: { slide: "previous" } });
+        expect(matchShortcut("frame previo")?.viewer).toEqual({ goTo: { frame: "previous" } });
+        expect(matchShortcut("el paso previo")?.viewer).toEqual({ goTo: { frame: "previous" } });
+        expect(matchShortcut("previo")?.viewer).toEqual({ step: -1 });
+    });
+
+    it("turn the voice mode of the chat on and off", () => {
+        for (const on of ["modo escucha", "Activa el modo de escucha", "Escúchame", "listening mode", "listen to me"]) {
+            expect(matchShortcut(on), on).toEqual({ label: "Listening mode", voice: "on" });
+        }
+        for (const off of ["Deja de escuchar", "sal del modo escucha", "apaga el modo escucha", "stop listening", "exit listening mode"]) {
+            expect(matchShortcut(off), off).toEqual({ label: "Listening mode off", voice: "off" });
+        }
+    });
+
     it("go to a slide or a step by its number, in figures or words", () => {
         expect(matchShortcut("diapositiva 3")).toEqual({ label: "Slide 3", viewer: { goTo: { slide: 3 } } });
         expect(matchShortcut("Ve a la diapositiva tres")?.viewer).toEqual({ goTo: { slide: 3 } });

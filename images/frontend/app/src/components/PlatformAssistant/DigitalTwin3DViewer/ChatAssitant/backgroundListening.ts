@@ -23,6 +23,8 @@ export interface WakeTurn {
     // the question said in the same breath as the wake phrase (WAV), for the pipeline's speech to text
     audio: Blob | null;
     lang: WakeLanguage;
+    // "modo escucha": the chat turns on its voice mode, which goes on after the answers until it is turned off
+    listen?: boolean;
 }
 
 interface BackgroundState {
@@ -38,7 +40,7 @@ interface BackgroundState {
     setOn: (on: boolean) => void;
     setStatus: (status: BackgroundStatus, error?: string) => void;
     setChatVoice: (state: ChatVoiceState) => void;
-    requestWakeTurn: (audio: Blob | null, lang: WakeLanguage) => void;
+    requestWakeTurn: (audio: Blob | null, lang: WakeLanguage, listen?: boolean) => void;
     takeWakeTurn: (key: number) => void;
     cancelWakeTurn: () => void;
 }
@@ -54,7 +56,8 @@ export const useBackgroundListeningStore = create<BackgroundState>()((set) => ({
     setOn: (on) => set(on ? { on, error: "" } : { on, status: "off", wakeTurn: null }),
     setStatus: (status, error = "") => set({ status, error }),
     setChatVoice: (chatVoice) => set((s) => (s.chatVoice === chatVoice ? s : { chatVoice })),
-    requestWakeTurn: (audio, lang) => set((s) => ({ wakeTurn: { key: (s.wakeTurn?.key ?? 0) + 1, audio, lang } })),
+    requestWakeTurn: (audio, lang, listen) =>
+        set((s) => ({ wakeTurn: { key: (s.wakeTurn?.key ?? 0) + 1, audio, lang, ...(listen ? { listen } : {}) } })),
     takeWakeTurn: (key) => set({ wakeTurnTaken: key }),
     cancelWakeTurn: () => set((s) => ({ cancelTurnKey: s.cancelTurnKey + 1 })),
 }));
@@ -170,9 +173,12 @@ export const useBackgroundListening = ({
                 return;
             }
             if (state.chatVoice === "waiting") {
-                // the chat is waiting for the question of a wake turn: a shortcut is done here, at once
+                // the chat is waiting for the question of a wake turn: a shortcut is done here, at once ("modo
+                // escucha" keeps the chat listening)
                 const result = parseWakeResult(text, lang, true);
-                if (result.shortcut) {
+                if (result.shortcut?.voice === "on") {
+                    state.requestWakeTurn(null, lang, true);
+                } else if (result.shortcut) {
                     state.cancelWakeTurn();
                     doShortcut(said, result.shortcut);
                 }
@@ -181,7 +187,15 @@ export const useBackgroundListening = ({
             if (state.chatVoice === "busy") return;
             const result = parseWakeResult(text, lang);
             if (!result.wake) return;
+            if (result.shortcut?.voice === "on") {
+                // "oye asistente, modo escucha": the chat opens and listens until it is told to stop
+                playWakeTone();
+                optionsRef.current.openChat();
+                state.requestWakeTurn(null, lang, true);
+                return;
+            }
             if (result.shortcut) {
+                // ("deja de escuchar" with the chat not listening: nothing to turn off, it is only said)
                 doShortcut(said.slice(result.restFrom), result.shortcut);
                 return;
             }

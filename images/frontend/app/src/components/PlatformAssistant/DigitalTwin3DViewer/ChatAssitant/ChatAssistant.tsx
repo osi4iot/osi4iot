@@ -845,6 +845,9 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     const wakeTurn = useBackgroundListeningStore((s) => s.wakeTurn);
     const cancelTurnKey = useBackgroundListeningStore((s) => s.cancelTurnKey);
     const wakeTurnRef = useRef<WakeTurn | null>(null);
+    // stopListening and startListening, for what is declared before them
+    const endWakeTurnRef = useRef<() => void>(() => {});
+    const startListeningRef = useRef<() => void>(() => {});
     const [countdown, setCountdown] = useState<number | null>(null);
     // grabación para el pipeline: ya se ha oído voz / se ha pedido descartarla
     const [pipelineHeardSpeech, setPipelineHeardSpeech] = useState(false);
@@ -939,6 +942,13 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             const shortcut = !hasAttachments && voiceSettingsRef.current.shortcuts ? matchShortcut(messageToSend) : null;
             if (shortcut) {
                 runShortcut(shortcut);
+                // the voice mode: "deja de escuchar" turns it off; "modo escucha" turns it on, or keeps on the turn of
+                // the wake phrase being heard (it no longer ends after the answer)
+                if (shortcut.voice === "off" && voiceEnabledRef.current) endWakeTurnRef.current();
+                if (shortcut.voice === "on") {
+                    if (wakeTurnRef.current) wakeTurnRef.current = null;
+                    else if (!voiceEnabledRef.current) startListeningRef.current();
+                }
                 const now = new Date().toISOString();
                 setChatMessages((prev: ChatMessage[]) => [
                     ...prev,
@@ -1151,8 +1161,9 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         }
     }, [voice, nativeStt, pipelineStt, listenWithPipeline, addSystemMessage, resetTranscript]);
 
+    startListeningRef.current = startListening;
+
     // al terminar de hablar el asistente se vuelve a escuchar (o, en un turno de la palabra clave, a Vosk)
-    const endWakeTurnRef = useRef<() => void>(() => {});
     const handleSpeechEnd = useCallback(() => {
         if (isMounted.current && voiceEnabledRef.current) {
             setIsSpeaking(false);
@@ -1581,6 +1592,19 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     useEffect(() => {
         if (!wakeTurn || wakeTurn.key <= wakeTurnTaken || !voice) return;
         useBackgroundListeningStore.getState().takeWakeTurn(wakeTurn.key);
+        // "oye asistente, modo escucha": the voice mode, as if turned on by hand (it does not end after the answer)
+        if (wakeTurn.listen) {
+            const now = new Date().toISOString();
+            setChatMessages((prev: ChatMessage[]) => [
+                ...prev,
+                { userName: "Assistant", message: "⚡ Listening mode", sender: "system", time: now, mcpToolCalls: [], shortcut: true },
+            ]);
+            if (wakeTurnRef.current) {
+                wakeTurnRef.current = null;
+                useBackgroundListeningStore.getState().setChatVoice("busy");
+            } else if (!voiceEnabledRef.current) startListening();
+            return;
+        }
         // the microphone of the chat was already on (turned on by hand): the turn is that one
         if (voiceEnabledRef.current) return;
         wakeTurnRef.current = wakeTurn;
