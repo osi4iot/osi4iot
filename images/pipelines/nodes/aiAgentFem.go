@@ -61,9 +61,10 @@ type femTools struct {
 	last   map[string]string // the last model solved of each user
 	// the model of the 3D viewer of each user, sent with the prompt (fem.ShownModel): model_id "shown"
 	shown map[string]map[string]any
-	// the cross sections whose stresses each user asked for: computed (and drawn) with each model solved, until other
-	// ones are asked for or a new model is written whole
+	// the cross sections whose stresses each user asked for: computed with each model solved, until other ones are
+	// asked for or a new model is written whole; drawn in the 3D viewer only for the users in drawn (draw_sections)
 	sections map[string][]any
+	drawn    map[string]bool
 }
 
 // femKept is a model of a user: nobody else can use it.
@@ -88,7 +89,7 @@ func (f *femTools) currentUser() string {
 }
 
 func newFemTools(draw func(common.XYChart) (string, error)) *femTools {
-	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}, shown: map[string]map[string]any{}, sections: map[string][]any{}}
+	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}, shown: map[string]map[string]any{}, sections: map[string][]any{}, drawn: map[string]bool{}}
 }
 
 func (f *femTools) tools() []interfaces.Tool {
@@ -109,7 +110,8 @@ func (f *femTools) tools() []interfaces.Tool {
 			"expected_load":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads [fx, fy, fz], from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
 			"nodes":           {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
 			"elements":        {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
-			"sections":        {Type: "string", Description: `Static: cross sections to draw with their stresses, JSON text [{"point":[x,y]}] (on a bar); kept until changed, "[]" removes.`},
+			"sections":        {Type: "string", Description: `Static: cross sections for their stresses, JSON [{"point":[x,y]}]; kept, "[]" removes.`},
+			"draw_sections":   {Type: "boolean", Description: "true: draw the sections in 3D, only if the user asks."},
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane problems, heat conduction; " +
 			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
 			"For the format of the models, load the skill fem-modelling first. Errors name the wrong field. " +
@@ -468,7 +470,11 @@ func (f *femTools) sectionsNote(user string) string {
 		return ""
 	}
 	b, _ := json.Marshal(list)
-	return fmt.Sprintf(" The stresses of the cross sections %s are computed and drawn with each solve; give sections to change them, or \"[]\" to remove them.", b)
+	drawn := "not drawn (draw_sections true draws them, if the user asks to see them)"
+	if f.drawn[user] {
+		drawn = "drawn in the 3D viewer"
+	}
+	return fmt.Sprintf(" The stresses of the cross sections %s are computed with each solve, %s; give sections to change them, or \"[]\" to remove them.", b, drawn)
 }
 
 // expandModels puts the models in the place of their model_id, in the arguments for a
@@ -700,14 +706,20 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	}
 	f.solved(id, m)
 	user := f.currentUser()
+	draw, drawGiven := args["draw_sections"].(bool)
 	f.mu.Lock()
 	if hasSections || wholeModel(args) {
-		f.sections[user] = asked
-		if len(asked) == 0 {
-			delete(f.sections, user)
-		}
+		// other sections: drawn only if asked again
+		f.sections[user], f.drawn[user] = asked, false
 	}
-	sections := f.sections[user]
+	if drawGiven {
+		f.drawn[user] = draw
+	}
+	if len(f.sections[user]) == 0 {
+		delete(f.sections, user)
+		delete(f.drawn, user)
+	}
+	sections, drawSections := f.sections[user], f.drawn[user]
 	f.mu.Unlock()
 	out := map[string]any{"model_id": id, "nodes": len(m.Nodes), "elements": m.Elements(), "free_dofs": r.FreeDOFs, "summary": r.Summary}
 	if len(r.Warnings) > 0 {
@@ -818,13 +830,13 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if len(sections) > 0 {
 		if x, err := fem.ExportSectionStresses(ctx, m, femOptions(), sections, nil); err != nil {
 			out["sections_error"] = "The stresses in the sections could not be computed, and they are not drawn: " + err.Error() + `. Correct them (sections), or remove them with sections "[]".`
-		} else {
-			out["sections"], drawn = x.Sections, sections
+		} else if out["sections"] = x.Sections; drawSections {
+			drawn = sections
 		}
 	}
 	// the model of the viewer (or a variant of it) is not put in the viewer: it would take the place of the slide's;
-	// unless sections are asked for it, which are drawn over it
-	if f.show != nil && (!f.isShown(id) || hasSections) {
+	// unless its sections change or are drawn or taken away, over it
+	if f.show != nil && (!f.isShown(id) || hasSections || drawGiven) {
 		f.showModel(ctx, id, out, drawn)
 	}
 	return rounded(out)

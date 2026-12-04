@@ -330,8 +330,8 @@ func TestFemToolsAreChosen(t *testing.T) {
 		size += len(x.Name()) + len(x.Description()) + len(p)
 	}
 	t.Logf("the tools take up about %d characters of context", size)
-	// (4000 before the sections of fem.SectionStresses)
-	if size > 4250 {
+	// (4000 before the sections of fem.SectionStresses and draw_sections)
+	if size > 4400 {
 		t.Errorf("the tools take up too much context: %d characters", size)
 	}
 }
@@ -746,7 +746,8 @@ func TestFemShowArguments(t *testing.T) {
 }
 
 // The stresses in cross sections: computed with each solve of the user until other ones are asked for or a model is
-// written whole, and given to the flow that shows the models; also for the model of the viewer.
+// written whole, and given to the flow that shows the models only when the agent asks to draw them; also for the
+// model of the viewer.
 func TestFemToolSections(t *testing.T) {
 	f, _, call := femTest(t)
 	var given [][]any
@@ -754,15 +755,23 @@ func TestFemToolSections(t *testing.T) {
 		given = append(given, sections)
 		return `{"ok":true}`, true, nil
 	}
+	// computed, not drawn
 	r, err := call("solve", map[string]any{"model": femFrameModel, "sections": `[{"element": 0, "at": 0, "name": "base"}]`})
 	if err != nil {
 		t.Fatal(err)
 	}
 	list, _ := r["sections"].([]any)
-	if len(list) != 1 || dig(list[0], "name") != "base" || dig(list[0], "N").(float64) >= 0 || len(given) != 1 || len(given[0]) != 1 ||
-		!strings.Contains(r["viewer"].(string), "sections are drawn") {
+	if len(list) != 1 || dig(list[0], "name") != "base" || dig(list[0], "N").(float64) >= 0 || len(given) != 1 || len(given[0]) != 0 ||
+		strings.Contains(r["viewer"].(string), "sections are drawn") || !strings.Contains(f.context(""), "not drawn (draw_sections") {
 		t.Fatal(r, given)
 	}
+	// drawn when asked ("show them in the 3D model")
+	r, err = call("solve", map[string]any{"model_id": "last", "draw_sections": true})
+	if err != nil || len(given) != 2 || len(given[1]) != 1 || !strings.Contains(r["viewer"].(string), "sections are drawn") ||
+		!strings.Contains(f.context(""), "drawn in the 3D viewer") {
+		t.Fatal(r, err, given)
+	}
+	given = given[:1]
 	// the flow drew the model but not the sections: the agent is told
 	answer := `{"ok":true,"sections_error":"the slide already has 20 FEM models"}`
 	f.show = func(_ context.Context, _ map[string]any, sections []any) (string, bool, error) {
@@ -789,7 +798,7 @@ func TestFemToolSections(t *testing.T) {
 	if _, err = call("solve", map[string]any{"model_id": "last", "sections": "[]"}); err != nil || len(given[3]) != 0 || strings.Contains(f.context(""), "cross sections") {
 		t.Fatal(err, given)
 	}
-	_, _ = call("solve", map[string]any{"model_id": "last", "sections": `[{"element": 0}]`})
+	_, _ = call("solve", map[string]any{"model_id": "last", "sections": `[{"element": 0}]`, "draw_sections": true})
 	if r, err = call("solve", map[string]any{"model": femFrameModel}); err != nil || r["sections"] != nil || len(given[5]) != 0 {
 		t.Fatal(r, err, given)
 	}
@@ -804,8 +813,12 @@ func TestFemToolSections(t *testing.T) {
 	if _, err := call("solve", map[string]any{"model_id": "shown"}); err != nil || len(given) != n {
 		t.Fatal(err, len(given))
 	}
-	if r, err := call("solve", map[string]any{"model_id": "shown", "sections": `[{"element": 0}]`}); err != nil || len(given) != n+1 || r["sections"] == nil {
+	if r, err := call("solve", map[string]any{"model_id": "shown", "sections": `[{"element": 0}]`, "draw_sections": true}); err != nil || len(given) != n+1 || len(given[n]) != 1 || r["sections"] == nil {
 		t.Fatal(r, err, len(given))
+	}
+	// other sections are not drawn until asked again: those drawn are taken away
+	if r, err := call("solve", map[string]any{"model_id": "shown", "sections": `[{"element": 1}]`}); err != nil || len(given) != n+2 || len(given[n+1]) != 0 || r["sections"] == nil {
+		t.Fatal(r, err, given)
 	}
 }
 
