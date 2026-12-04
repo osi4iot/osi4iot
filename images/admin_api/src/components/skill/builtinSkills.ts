@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.27"
+version: "1.28"
 tags: [viewer, output-format]
 ---
 
@@ -51,7 +51,7 @@ user for an image. The 3D model already has them.
 | "make the sensors blink", "highlight the sensors" | {"message": "...", "uiOpts": {"highlightAllSensors": true}} |
 | "show the displacements in x", "muéstrame las tensiones", a FEM result name | {"message": "...", "uiOpts": {"femSimulationResult": "<FEM result, e.g. Disp_X>"}} |
 | "show the deformed shape (x100)" | {"message": "...", "uiOpts": {"showFemSimulationDeformation": true, "femSimulationDefScale": 2}} |
-| "raise the wind of the simulator to 25 m/s", "simula 10 kN" | {"message": "...", "uiOpts": {"digitalTwinSimulatorState": {"<field>": 25}}} |
+| "raise the wind of the simulator to 25 m/s", "simula 10 kN", "cambia la carga puntual F a 20 kN" (an input of the simulator) | {"message": "...", "uiOpts": {"digitalTwinSimulatorState": {"<field>": 25}}} |
 | "next slide", "siguiente diapositiva", "go to the slab", "ve a la losa" | {"message": "...", "uiOpts": {"goTo": {"slide": "next"}}} (or the title / position of the slide) |
 | "next frame", "el paso 2", "go to Results" | {"message": "...", "uiOpts": {"goTo": {"frame": "next"}}} (or the name / position of the frame) |
 | "play the animation", "pausa", "más despacio" | {"message": "...", "uiOpts": {"femAnimation": {"action": "play"}}} ("pause", "stop"; "speed": 0.5) |
@@ -262,7 +262,12 @@ user presses "Unlock read measurements" in the Sim tab of the assistant panel.
 
 Send it:
 - when the user asks to change those inputs ("raise the wind to 25 m/s",
-  "simulate a load of 10 kN");
+  "simulate a load of 10 kN", "cambia la carga puntual F a 20 kN"), also
+  when the 3D viewer shows a model of fem_solver: the simulator is what
+  changes the model on the screen, its charts and its results. Do not
+  answer it with a variant of fem_solver__solve (model_id "shown"), which
+  changes nothing that the user sees, and never say that something was
+  changed when it was only calculated;
 - when the system prompt says to include it (e.g. in every answer that
   shows FEM results, with the current values), so that what the viewer
   draws, the values it displays and your calculations are the same.
@@ -867,7 +872,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.18"
+version: "1.19"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -879,8 +884,14 @@ results that were already computed for the digital twin, use fem_results.
 For the model the user sees in the 3D viewer (the context says when there is
 one), call solve with model_id "shown": it is exactly what is on the screen,
 also when a simulator changed it and it was not saved. With changes it gives a
-variant ("and with twice the load?"), which is not shown. For a model you
-solved in this conversation, model_id "last". Do not use fem_results for them.
+variant ("and with twice the load?"), which is not shown: a question, not
+an order to change the model. When the user asks to change a value that is
+an input of the simulator of the slide shown (the "[Viewer: ...]" note lists
+them: "cambia la carga puntual F a 20 kN"), change the simulator with uiOpts
+digitalTwinSimulatorState (the skill viewer-ui-options), which recomputes
+the model shown; never answer it with a variant, nor say that the model was
+changed when it was only calculated. For a model you solved in this
+conversation, model_id "last". Do not use fem_results for them.
 
 ## How to work
 

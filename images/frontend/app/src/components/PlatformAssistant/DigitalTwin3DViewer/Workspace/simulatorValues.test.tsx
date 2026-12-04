@@ -154,6 +154,26 @@ describe("the simulator of each slide", () => {
         expect(current).toEqual({ L: 5, H: 3 });
     });
 
+    it("keeps the values set when the scene gives the same initial values and format again (its model loaded again)", () => {
+        let reload: () => void = () => {};
+        const Reloading = () => {
+            const [n, setN] = useState(0);
+            reload = () => setN((k) => k + 1);
+            // a new object with the same format, in each load
+            return <Scene scope="beam" slideFormat={beam} sceneFormat={formatOf({ L: 4, F: 10 + 0 * n })} on onFormat={() => {}} />;
+        };
+        render(<Reloading />);
+        act(() => setInitial({ L: 4, F: 10 }, beam));
+        act(() => setValue({ F: 20 }));
+        act(() => setInitial({ L: 4, F: 10 }, beam));
+        act(() => reload());
+        expect(current).toEqual({ L: 4, F: 20 });
+        expect(sent[sent.length - 1]).toEqual({ L: 4, F: 20, $slide: "beam" });
+        // other initial values (the last measurements) do come
+        act(() => setInitial({ L: 6, F: 10 }, beam));
+        expect(current).toEqual({ L: 6, F: 10 });
+    });
+
     it("sends nothing until the simulation starts", () => {
         const { rerender } = render(<Viewer scope="beam" on={false} />);
         rerender(<Viewer scope="frame" on={false} />);

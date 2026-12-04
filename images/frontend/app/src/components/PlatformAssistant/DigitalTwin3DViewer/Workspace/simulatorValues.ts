@@ -104,13 +104,16 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
         if (message !== null) params.send(message);
     };
 
-    // the format of the scene, or the initial values, changed
+    // the format of the scene, or the initial values, changed. By what they hold: the scene gives them again, as new
+    // objects, each time its 3D model is loaded again (a model saved by the pipeline), and that is no change; else
+    // the values set meanwhile (from the chat, by hand) went back to the initial ones, and were sent so
+    const initialKey = JSON.stringify(initial ?? {});
     useEffect(() => {
         if (Object.keys(sceneFormat).length === 0 || key !== sceneKey) return;
         const kept = scopeRef.current ? memory.current.get(scopeRef.current)?.values : undefined;
         setValues(firstValues(sceneFormat, kept, initialOf()));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [initial, sceneFormat, setValues]);
+    }, [initialKey, sceneKey, setValues]);
 
     return { press };
 };
