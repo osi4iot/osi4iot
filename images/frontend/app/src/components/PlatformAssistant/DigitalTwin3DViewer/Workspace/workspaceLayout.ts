@@ -115,7 +115,7 @@ export type ChartRange = (typeof CHART_RANGES)[number];
 export const DEFAULT_CHART_RANGE: ChartRange = "1h";
 export const CHART_MAX_SERIES = 8;
 
-// Where the FEM model of a slide goes in its scene, in the axes of the scene (glTF: y up): moved to position, turned by
+// Where a FEM model of a slide goes in its scene, in the axes of the scene (glTF: y up): moved to position, turned by
 // rotation (degrees about x, then y, then z) and scaled by scale (admin_api viewerLayoutValidation.ts says the same)
 export interface FemPlacement {
     position: [number, number, number];
@@ -134,6 +134,20 @@ export const sanitizeFemPlacement = (value: unknown): FemPlacement | undefined =
     if (!triple(v.position, FEM_PLACEMENT_MAX_DISTANCE) || !triple(v.rotation, 360)) return undefined;
     if (typeof v.scale !== "number" || !(v.scale >= FEM_PLACEMENT_SCALE[0] && v.scale <= FEM_PLACEMENT_SCALE[1])) return undefined;
     return { position: [...v.position], rotation: [...v.rotation], scale: v.scale };
+};
+
+// those of each FEM model, by name (Main/femModels.ts); the femPlacement of before several FEM models is that of "fem"
+export const FEM_PLACEMENTS_MAX = 20;
+const FEM_MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+export const sanitizeFemPlacements = (value: unknown, legacy?: unknown): Record<string, FemPlacement> | undefined => {
+    const source = value !== undefined ? value : legacy !== undefined ? { fem: legacy } : undefined;
+    if (!source || typeof source !== "object" || Array.isArray(source)) return undefined;
+    const out: Record<string, FemPlacement> = {};
+    for (const [name, p] of Object.entries(source as Record<string, unknown>)) {
+        const placement = sanitizeFemPlacement(p);
+        if (placement && FEM_MODEL_NAME.test(name) && Object.keys(out).length < FEM_PLACEMENTS_MAX) out[name] = placement;
+    }
+    return Object.keys(out).length ? out : undefined;
 };
 
 export interface WorkspacePanel {
@@ -174,8 +188,8 @@ export interface WorkspacePanel {
     frame?: string;
     // 3D model: the pipeline may replace it (pipelineModel.ts)
     modelFromPipeline?: boolean;
-    // 3D model: where its FEM model goes in the scene (Main/femScene.ts)
-    femPlacement?: FemPlacement;
+    // 3D model: where each of its FEM models goes in the scene, by name (Main/femScene.ts)
+    femPlacements?: Record<string, FemPlacement>;
     // 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
     femBarSize?: number;
     femDiagramScale?: number;
@@ -733,8 +747,8 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
         if (p.translucent === true && type !== "model") panel.translucent = true;
         if (p.modelFromPipeline === true && type === "model") panel.modelFromPipeline = true;
         if (type === "model") {
-            const placement = sanitizeFemPlacement(p.femPlacement);
-            if (placement) panel.femPlacement = placement;
+            const placements = sanitizeFemPlacements(p.femPlacements, p.femPlacement);
+            if (placements) panel.femPlacements = placements;
         }
         if (type === "model") {
             const number = (v: unknown, low: number, high: number): v is number => typeof v === "number" && v >= low && v <= high;

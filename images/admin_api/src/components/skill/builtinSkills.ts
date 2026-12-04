@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.24"
+version: "1.25"
 tags: [viewer, output-format]
 ---
 
@@ -133,6 +133,7 @@ questions about values, counts, documents, explanations.
 | femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
 | femDiagramScales | object | size of the internal force diagrams as a POWER OF TEN (0 → as saved, 1 → x10, -1 → x0.1): {"shown": 0.3} sets that of the model on screen (the only key to send). Range -2 to 2 |
 | showAllFemSimulationMeshes | boolean | draw the mesh edges (needed to read node or element labels) |
+| femModelOptions | object | a slide can have several FEM models (the system prompt and fem_results tools name them); the keys above are those of its main one. The others, by name: {"<model>": {"femSimulationResult": "<result>", "showFemSimulationDeformation": true, "femSimulationDefScale": 1, "hideFemSimulationLegend": false, "hide": false, "showMesh": false, "femResultDate": "-"}}; send only the keys to change. Each one has its own legend |
 | femNodeLabels | number[] | node numbers whose labels are shown |
 | femElemLabels | number[] | element numbers whose labels are shown |
 | hideFemSimulationLegend | boolean | hide the colour legend |

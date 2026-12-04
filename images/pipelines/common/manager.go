@@ -140,18 +140,20 @@ type Manager interface {
 	GetPipelinesDataPath() string
 	GetMaxChatMessagesPerUser() int
 
-	GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId string) []*S3FolderFileInfo
+	GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId, fem string) []*S3FolderFileInfo
 	GetFemResultsPath(orgId int, groupId int, digitalTwinId int) string
 	// FEM results of the 3D model of a slide of the digital twin's Viewer
-	// (slideId ""): the first slide that has them)
-	FemResultsS3URI(ctx context.Context, orgId, groupId, digitalTwinId int, slideId string) (uri string, version string, err error)
+	// (slideId "": the first slide that has them): those of the FEM objects
+	// of its scene and of each of its FEM models
+	FemResultsSets(ctx context.Context, orgId, groupId, digitalTwinId int, slideId string) ([]FemResultsSet, error)
 	GetDigitalTwinFolder(orgId int, groupId int, digitalTwinId int) string
 	AddFemResultsInDigitalTwins(ctx context.Context) error
-	AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId string) error
-	// SaveSlideFemModel replaces the 3D model and FEM results of a slide of the
+	// fem: the FEM model of the slide whose results they are ("": the scene's)
+	AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId, fem string) error
+	// SaveSlideFemModel replaces a FEM model and its FEM results in a slide of the
 	// digital twin's Viewer (fem.SaveToSlide); false: it already had them.
-	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error)
-	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId string) error
+	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error)
+	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId, fem string) error
 
 	KnowledgeS3Prefix(orgId, groupId int) string
 	// KnowledgeAccess is what a digital twin's doc_info server needs to

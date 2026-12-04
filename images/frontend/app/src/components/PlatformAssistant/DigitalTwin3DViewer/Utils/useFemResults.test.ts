@@ -33,14 +33,16 @@ import { useFemResults } from "./customHooks";
 
 const results = { metadata: { resultFields: [{ resultName: "Disp_X" }] }, meshResults: [] };
 
-// a worker that answers each request with what is given, and the file it is of (or another one)
+// a worker that answers each request with what is given, and the file it is of (or another one); several hooks
+// listen to it (the results of each FEM model)
 const worker = (answer: unknown, url?: string) => {
+    const listeners = new Set<(e: { data: unknown }) => void>();
     const w: any = {
         postMessage: vi.fn(({ urlFemResFile }) =>
-            setTimeout(() => w.onmessage?.({ data: { urlFemResFile: url ?? urlFemResFile, femResData: answer } })),
+            setTimeout(() => listeners.forEach((l) => l({ data: { urlFemResFile: url ?? urlFemResFile, femResData: answer } }))),
         ),
-        onmessage: null,
-        onerror: null,
+        addEventListener: vi.fn((type: string, l: (e: { data: unknown }) => void) => type === "message" && listeners.add(l)),
+        removeEventListener: vi.fn((type: string, l: (e: { data: unknown }) => void) => type === "message" && listeners.delete(l)),
     };
     return w as Worker;
 };

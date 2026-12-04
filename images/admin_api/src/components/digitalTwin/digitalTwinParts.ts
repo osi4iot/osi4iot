@@ -20,7 +20,7 @@ import {
 	verifyAndCorrectDigitalTwinReferences,
 } from "./digitalTwinDAL";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
-import { getSlideModels, listObjects, modelKeyBase, refreshTwinFromModels, setSlideModelRow } from "./slideModels";
+import { copyPrefix, femModelKeyBase, getSlideModels, modelKeyBase, refreshTwinFromModels, removePrefix, setSlideModelRow } from "./slideModels";
 
 export const NO_MODEL_TYPE = "Grafana dashboard";
 export const MODEL_FILE_NAME = /^[^/\\]{1,200}\.(glb|gltf)$/i;
@@ -69,14 +69,13 @@ export const registerModel = async (
 	return { type, fileName };
 };
 
-// A slide without its 3D model, the scene. Its FEM results go with it (they are of its mesh), unless the slide has a FEM
-// model over the scene (femGltfFile): they are that one's, and stay. The pipelines are told: they forget the results
-// and what they saved last in the slide (fem.SaveToSlide saves it again, even if it is the same model).
+// A slide without its 3D model, the scene, and the FEM results of the FEM objects in it (they are of its meshes); its
+// FEM models (femModels) stay. The pipelines are told: they forget the results.
 export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): Promise<void> => {
 	const base = modelKeyBase(digitalTwin, slideId);
 	await removeFilesFromBucketFolder(`${base}/gltfFile`);
-	const femModel = (await listObjects(`${base}/femGltfFile`)).length > 0;
-	if (!femModel) await removeFilesFromBucketFolder(`${base}/femResJson`);
+	await removeFilesFromBucketFolder(`${base}/femResJson`);
+	await removePrefix(`${base}/femResParquet`);
 	await pool.query("DELETE FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = $2", [
 		digitalTwin.id,
 		slideId,
@@ -89,17 +88,34 @@ export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): P
 	});
 };
 
-// A slide without its FEM model over the scene (femGltfFile), and its FEM results (they are of its meshes); the
-// scene stays. The pipelines forget them, as with removeModel.
-export const removeFemModel = async (digitalTwin: IDigitalTwin, slideId: string): Promise<void> => {
-	const base = modelKeyBase(digitalTwin, slideId);
-	await removeFilesFromBucketFolder(`${base}/femGltfFile`);
-	await removeFilesFromBucketFolder(`${base}/femResJson`);
+// A slide without one of its FEM models (slideModels.ts), with its FEM results (they are of its meshes); the scene and
+// the other FEM models stay. The pipelines forget its results, and what they saved last in it (fem.SaveToSlide saves it
+// again, even if it is the same model).
+export const removeFemModel = async (digitalTwin: IDigitalTwin, slideId: string, fem: string): Promise<void> => {
+	await removePrefix(femModelKeyBase(digitalTwin, slideId, fem));
 	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, {
 		groupId: digitalTwin.groupId,
 		digitalTwinId: digitalTwin.id,
 		slideId,
+		femModel: fem,
 	});
+};
+
+// The FEM results of the FEM objects of a slide's scene become those of one of its FEM models (the Viewer's "Separate the
+// FEM from the scene": it uploads the FEM objects as that FEM model, and the scene without them). The model's own results
+// are replaced; the scene keeps none.
+export const moveSceneFemResults = async (digitalTwin: IDigitalTwin, slideId: string, fem: string): Promise<number> => {
+	const slide = modelKeyBase(digitalTwin, slideId);
+	const target = femModelKeyBase(digitalTwin, slideId, fem);
+	await removePrefix(`${target}/femResJson`);
+	await removePrefix(`${target}/femResParquet`);
+	const moved = await copyPrefix(`${slide}/femResJson`, `${target}/femResJson`);
+	await removePrefix(`${slide}/femResJson`);
+	await removePrefix(`${slide}/femResParquet`);
+	const context = { groupId: digitalTwin.groupId, digitalTwinId: digitalTwin.id, slideId };
+	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, context);
+	if (moved > 0) await natsClient.jsPublish("femResults", "create", digitalTwin.id, { ...context, femModel: fem });
+	return moved;
 };
 
 // what is wrong in a simulator format (null: nothing): an object whose fields are objects (label, units...)
@@ -130,10 +146,13 @@ export const setSimulatorFormat = async (
 	await publishUpdate(digitalTwin);
 };
 
-// how many FEM result files each slide's model keeps (the newest); the older ones are removed
+// how many FEM result files each model keeps (the newest: those of a slide's scene and of each of its FEM models); the
+// older ones are removed
 export const setMaxFemResultFiles = async (digitalTwin: IDigitalTwin, max: number): Promise<void> => {
 	await pool.query("UPDATE grafanadb.digital_twin SET max_num_resfem_files = $1, updated = NOW() WHERE id = $2", [max, digitalTwin.id]);
-	for (const slideId of Object.keys(await getSlideModels(digitalTwin))) {
-		await checkMaxNumberOfFemResFiles({ ...digitalTwin, maxNumResFemFiles: max }, slideId);
+	for (const [slideId, info] of Object.entries(await getSlideModels(digitalTwin))) {
+		for (const fem of ["", ...info.femModels.map((m) => m.name)]) {
+			await checkMaxNumberOfFemResFiles({ ...digitalTwin, maxNumResFemFiles: max }, slideId, fem);
+		}
 	}
 };

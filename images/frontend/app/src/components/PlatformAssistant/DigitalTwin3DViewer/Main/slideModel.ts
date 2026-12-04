@@ -2,7 +2,7 @@
 // digitalTwin_<id>/slides/<slideId>/gltfFile), listed with the twin (slideModels). The Viewer shows the model of the
 // slide it shows: it is read from the browser's storage when it is there and current (slideModelCacheKey), else
 // downloaded, and parsed; the last ones parsed are kept in memory, so going back to a slide is immediate. A slide may
-// also have a FEM model over its scene (femGltfFile), read the same way and put in the scene (femScene.ts).
+// also have FEM models over its scene (femModels/<name>), read the same way and put in the scene (femScene.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
 import { existGltfDataLocallyStored, read3DModelFile, slideModelCacheKey, write3DModelFile } from "../../../../tools/fileSystem";
@@ -13,26 +13,30 @@ import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import { IDigitalTwinGltfData, SlideModelInfo, createUrl } from "../ViewerTools/ViewerUtils";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { composeFemScene } from "./femScene";
+import { DEFAULT_FEM_MODEL, femModelsOf, keepsSceneFem } from "./femModels";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
 
 export interface LoadedModel {
     gltfFile: unknown;
     url: string;
-    // the other address made for it (the FEM model's, with a scene)
+    // the other addresses made for it (those of the FEM models, with a scene)
     urls?: string[];
 }
 
-// the slide has a model: a scene, a FEM model, or both
-export const hasSlideModel = (info: SlideModelInfo | undefined): boolean => !!(info?.gltfFileName || info?.femGltfFileName);
+// the slide has a model: a scene, FEM models, or both
+export const hasSlideModel = (info: SlideModelInfo | undefined): boolean => !!info?.gltfFileName || femModelsOf(info).length > 0;
 
-// what identifies a slide's model: its slide, its files and their dates (a new upload is another model)
+// what identifies a slide's model: its slide, its files and their dates (a new upload is another model). Whether the
+// scene keeps its FEM objects is part of it (they are drawn as other objects)
 export const slideModelKey = (slideId: string | null, info: SlideModelInfo | undefined): string | null =>
     slideId && info && hasSlideModel(info)
-        ? `${slideId}|${info.gltfFileName}|${info.gltfFileDate}${info.femGltfFileName ? `|${info.femGltfFileName}|${info.femGltfFileDate}` : ""}`
+        ? `${slideId}|${info.gltfFileName}|${info.gltfFileDate}${femModelsOf(info)
+              .map((m) => `|${m.name}:${m.gltfFileName}|${m.gltfFileDate}`)
+              .join("")}${femModelsOf(info).length > 0 && keepsSceneFem(info) ? "|sceneFem" : ""}`
         : null;
 
 // the name shown of a slide's model
-const modelNameOf = (info: SlideModelInfo | undefined): string => info?.gltfFileName || info?.femGltfFileName || "";
+const modelNameOf = (info: SlideModelInfo | undefined): string => info?.gltfFileName || femModelsOf(info)[0]?.gltfFileName || "";
 
 // the models parsed, by key: the newest MODELS_IN_MEMORY
 const MODELS_IN_MEMORY = 4;
@@ -60,15 +64,16 @@ export interface SlideModelSource {
     auth: ApiAuth;
 }
 
-// the file of a slide's model (the scene, or the FEM model over it): from the browser's storage, or downloaded (and kept
-// there)
+// the file of a slide's model (the scene, or a FEM model over it: fem its name): from the browser's storage, or
+// downloaded (and kept there)
 const readModelFile = async (
     source: SlideModelSource,
     slideId: string,
-    file: { name: string; date: string; size: number; fem: boolean },
+    file: { name: string; date: string; size: number; fem?: string },
     onProgress: (fraction: number) => void,
 ): Promise<Blob | string> => {
-    const cacheKey = `${slideModelCacheKey(source.digitalTwinUid, slideId)}${file.fem ? "--fem" : ""}`;
+    const femKey = file.fem === undefined ? "" : file.fem === DEFAULT_FEM_MODEL ? "--fem" : `--fem-${file.fem}`;
+    const cacheKey = `${slideModelCacheKey(source.digitalTwinUid, slideId)}${femKey}`;
     const date = formatDateString(file.date);
     const glb = isGlb(file.name);
     try {
@@ -82,8 +87,8 @@ const readModelFile = async (
     }
     const twin = `${source.groupId}/${source.digitalTwinId}`;
     const slide = `slide=${encodeURIComponent(slideId)}`;
-    const address = file.fem
-        ? `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_download_file/${twin}/femGltfFile/${encodeURIComponent(file.name)}?${slide}`
+    const address = file.fem !== undefined
+        ? `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_download_file/${twin}/femGltfFile/${encodeURIComponent(file.name)}?${slide}&fem=${encodeURIComponent(file.fem)}`
         : `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${glb ? "glbfile" : "gltffile"}/${twin}?${slide}`;
     const response = await getAxiosInstance(source.auth.refreshToken, source.auth.authDispatch).get(address, {
         ...(axiosAuth(source.auth.accessToken) as object),
@@ -121,32 +126,39 @@ export const loadSlideModel = async (
     const key = slideModelKey(slideId, info) as string;
     const known = parsed.get(key);
     if (known) return known;
-    const scene = info.gltfFileName ? { name: info.gltfFileName, date: info.gltfFileDate, size: info.gltfFileSize, fem: false } : null;
-    const fem = info.femGltfFileName
-        ? { name: info.femGltfFileName, date: info.femGltfFileDate ?? "", size: info.femGltfFileSize ?? 0, fem: true }
-        : null;
-    // the progress of both downloads, by their sizes
-    const total = (scene?.size ?? 0) + (fem?.size ?? 0) || 1;
-    const done: number[] = [0, 0];
+    const scene = info.gltfFileName ? { name: info.gltfFileName, date: info.gltfFileDate, size: info.gltfFileSize } : null;
+    const fems = femModelsOf(info).map((m) => ({ name: m.gltfFileName, date: m.gltfFileDate, size: m.gltfFileSize, fem: m.name }));
+    const files = [...(scene ? [scene] : []), ...fems];
+    // the progress of the downloads, by their sizes
+    const total = files.reduce((sum, f) => sum + (f.size || 0), 0) || 1;
+    const done = files.map(() => 0);
     const progress = (i: number, size: number) => (f: number) => {
         done[i] = f * size;
-        onProgress(Math.min(1, (done[0] + done[1]) / total));
+        onProgress(Math.min(1, done.reduce((a, b) => a + b, 0) / total));
     };
-    const [sceneData, femData] = await Promise.all([
-        scene ? readModelFile(source, slideId, scene, progress(0, scene.size)) : null,
-        fem ? readModelFile(source, slideId, fem, progress(1, fem.size)) : null,
-    ]);
-    const parsedScene = sceneData !== null ? await parseModelFile(sceneData) : null;
-    let parsedFem: { map: ObjectMap; url: string } | null = null;
+    const data = await Promise.all(files.map((f, i) => readModelFile(source, slideId, f, progress(i, f.size || 0))));
+    const parsedFiles: { map: ObjectMap; url: string }[] = [];
     try {
-        parsedFem = femData !== null ? await parseModelFile(femData) : null;
+        for (let i = 0; i < files.length; i++) {
+            try {
+                parsedFiles.push(await parseModelFile(data[i]));
+            } catch (error) {
+                const fem = (files[i] as { fem?: string }).fem;
+                throw fem === undefined ? error : new Error(`the FEM model ${fem} (${files[i].name}): ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
     } catch (error) {
-        if (parsedScene) URL.revokeObjectURL(parsedScene.url);
-        throw new Error(`the FEM model ${fem?.name}: ${error instanceof Error ? error.message : String(error)}`);
+        for (const p of parsedFiles) URL.revokeObjectURL(p.url);
+        throw error;
     }
-    const gltfFile = parsedFem ? composeFemScene(parsedScene?.map ?? null, parsedFem.map) : (parsedScene as { map: ObjectMap }).map;
-    const url = (parsedScene ?? parsedFem)!.url;
-    const model: LoadedModel = { gltfFile, url, urls: parsedScene && parsedFem ? [parsedFem.url] : [] };
+    const parsedScene = scene ? parsedFiles[0] : null;
+    const parsedFems = parsedFiles.slice(scene ? 1 : 0);
+    const gltfFile =
+        fems.length > 0
+            ? composeFemScene(parsedScene?.map ?? null, fems.map((f, i) => ({ name: f.fem, map: parsedFems[i].map })), keepsSceneFem(info))
+            : (parsedScene as { map: ObjectMap }).map;
+    const [first, ...others] = parsedFiles;
+    const model: LoadedModel = { gltfFile, url: first.url, urls: others.map((p) => p.url) };
     remember(key, model);
     return model;
 };

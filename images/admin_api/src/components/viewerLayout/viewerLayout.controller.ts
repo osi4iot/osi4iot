@@ -17,7 +17,8 @@ import IRequestWithDigitalTwinAndGroup from "../group/interfaces/requestWithDigi
 import HttpException from "../../exceptions/HttpException";
 import { deleteViewerLayout, getViewerLayout, saveViewerLayout } from "./viewerLayoutDAL";
 import { IViewerLayout } from "./viewerLayoutValidation";
-import { getSlideModels, movedModels, moveModels, removedModelSlides, removeSlideFiles } from "../digitalTwin/slideModels";
+import { femResultSources,
+	getSlideModels, movedModels, moveModels, removedModelSlides, removeSlideFiles } from "../digitalTwin/slideModels";
 import { getCanvasSlides, removedCanvasSlides, removeSlideCanvas } from "../digitalTwin/slideCanvas";
 import { refreshTopicsMessageSchema, topicIdsOfDigitalTwin } from "../topic/messageSchema";
 import { validateViewerLayout } from "./viewerLayoutValidation";
@@ -51,15 +52,22 @@ class ViewerLayoutController implements IController {
 	// The files of the slides' 3D models that the layout no longer has (a slide removed, or its 3D Model panel;
 	// slideModels.ts, removedModelSlides): removed once the layout is saved. The slides removed.
 	private removeModelsOfLayout = async (req: Req, previous: IViewerLayout | null, next: IViewerLayout | null): Promise<string[]> => {
-		const stored = Object.keys(await getSlideModels(req.digitalTwin));
-		// a 3D Model panel moved to another frame of its canvas takes its files (movedModels); the scope it left goes
-		const filled = await moveModels(req.digitalTwin, movedModels(previous, next), stored);
+		const models = await getSlideModels(req.digitalTwin);
+		const stored = Object.keys(models);
+		// a 3D Model panel moved to another frame of its canvas takes its files (movedModels); the scope it left goes.
+		// The FEM results it took (those of its scene and of each of its FEM models) are converted again there
+		const moves = movedModels(previous, next);
+		const filled = await moveModels(req.digitalTwin, moves, stored);
 		for (const scope of filled) {
-			await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, {
-				groupId: req.digitalTwin.groupId,
-				digitalTwinId: req.digitalTwin.id,
-				slideId: scope,
-			});
+			const from = moves.find((m) => m.to === scope)?.from;
+			for (const femModel of femResultSources(from ? models[from] : undefined)) {
+				await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, {
+					groupId: req.digitalTwin.groupId,
+					digitalTwinId: req.digitalTwin.id,
+					slideId: scope,
+					femModel,
+				});
+			}
 		}
 		const removed = removedModelSlides(previous, next, stored);
 		await removeSlideFiles(req.digitalTwin, removed);

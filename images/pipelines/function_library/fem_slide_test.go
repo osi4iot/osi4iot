@@ -23,6 +23,7 @@ type slideFake struct {
 	puts   []map[string]any
 	scopes []string
 	told   []string
+	fems   []string
 	update map[string]any
 	saved  bool
 	err    error
@@ -34,7 +35,12 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 	t.Helper()
 	vm, f := femVM(t)
 	k := &slideFake{states: map[string][]byte{}, saved: true}
-	f.slideState = func(_ context.Context, scope string, change func(*slideModelState) bool) error {
+	f.slideState = func(_ context.Context, target slideTarget, change func(*slideModelState) bool) error {
+		// the states of the FEM model "fem" by their scope alone, those of the others with their name
+		scope := target.Scope
+		if target.Fem != common.DefaultFemModel {
+			scope += "|" + target.Fem
+		}
 		if c := k.conflict; c != nil {
 			k.conflict = nil
 			_, _, _ = changeSlideState(k.states[scope], change)
@@ -46,16 +52,17 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 		}
 		return err
 	}
-	f.putSlide = func(_ context.Context, scope string, body map[string]any) (bool, error) {
+	f.putSlide = func(_ context.Context, target slideTarget, body map[string]any) (bool, error) {
 		if k.err != nil {
 			return false, k.err
 		}
-		k.puts, k.scopes = append(k.puts, body), append(k.scopes, scope)
+		k.puts, k.scopes = append(k.puts, body), append(k.scopes, target.Scope)
+		k.fems = append(k.fems, target.Fem)
 		return k.saved, nil
 	}
-	f.notifySlide = func(scope, version string, update map[string]any) error {
+	f.notifySlide = func(target slideTarget, version string, update map[string]any) error {
 		k.update = update
-		k.told = append(k.told, scope+" "+version)
+		k.told = append(k.told, target.Scope+" "+version)
 		return nil
 	}
 	if _, err := vm.RunString(femCantilever + `
@@ -218,7 +225,7 @@ type slideManager struct {
 	common.Manager
 	subject, msg string
 	ids          []int
-	slide        string
+	slide, fem   string
 }
 
 func (*slideManager) GetFunctionsTimeout() int { return 5000 }
@@ -232,8 +239,8 @@ func (m *slideManager) NatsPublish(subject string, msg []byte) error {
 	m.subject, m.msg = subject, string(msg)
 	return nil
 }
-func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, slide string, _ map[string]any) (bool, error) {
-	m.ids, m.slide = []int{group, twin}, slide
+func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, slide, fem string, _ map[string]any) (bool, error) {
+	m.ids, m.slide, m.fem = []int{group, twin}, slide, fem
 	return true, nil
 }
 
@@ -241,13 +248,13 @@ func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, sli
 func TestSaveToSlideTwin(t *testing.T) {
 	m := &slideManager{}
 	f := NewFem(slideNode{}, m)
-	if err := f.notifySlide("a:b", "v", nil); err != nil {
+	if err := f.notifySlide(slideTarget{"a:b", "portico"}, "v", nil); err != nil {
 		t.Fatal(err)
 	}
-	if m.subject != "dtm2sim.Group_g.Topic_t" || m.msg != `{"newSlideModel":{"slide":"a:b","version":"v"}}` {
+	if m.subject != "dtm2sim.Group_g.Topic_t" || m.msg != `{"newSlideModel":{"fem":"portico","slide":"a:b","version":"v"}}` {
 		t.Errorf("%s %s", m.subject, m.msg)
 	}
-	if ok, err := f.putSlide(context.Background(), "a:b", nil); !ok || err != nil || m.ids[0] != 2 || m.ids[1] != 7 || m.slide != "a:b" {
+	if ok, err := f.putSlide(context.Background(), slideTarget{"a:b", "portico"}, nil); !ok || err != nil || m.ids[0] != 2 || m.ids[1] != 7 || m.slide != "a:b" || m.fem != "portico" {
 		t.Errorf("%v %v %v", ok, err, m)
 	}
 }
@@ -308,7 +315,7 @@ func TestSaveToSlideLate(t *testing.T) {
 	vm, k := slideVM(t)
 	other, _ := json.Marshal(slideModelState{Next: time.Now().Add(2 * time.Minute).UnixMilli(), Version: "other"})
 	f := vm.Get("fem").Export().(*Fem)
-	f.putSlide = func(context.Context, string, map[string]any) (bool, error) {
+	f.putSlide = func(context.Context, slideTarget, map[string]any) (bool, error) {
 		k.states["slide-1"] = other
 		return true, nil
 	}
@@ -350,10 +357,10 @@ func TestSaveToSlideUpdate(t *testing.T) {
 	}
 	m := &slideManager{}
 	f := NewFem(slideNode{}, m)
-	if err := f.notifySlide("a", "v", map[string]any{"version": 1}); err != nil || m.msg != `{"femModelUpdate":{"version":1},"newSlideModel":{"slide":"a","version":"v"}}` {
+	if err := f.notifySlide(slideTarget{"a", "fem"}, "v", map[string]any{"version": 1}); err != nil || m.msg != `{"femModelUpdate":{"version":1},"newSlideModel":{"fem":"fem","slide":"a","version":"v"}}` {
 		t.Error(m.msg, err)
 	}
-	if err := f.notifySlide("a", "v", map[string]any{"meshes": strings.Repeat("x", slideUpdateMaxBytes)}); err != nil || m.msg != `{"newSlideModel":{"slide":"a","version":"v"}}` {
+	if err := f.notifySlide(slideTarget{"a", "fem"}, "v", map[string]any{"meshes": strings.Repeat("x", slideUpdateMaxBytes)}); err != nil || m.msg != `{"newSlideModel":{"fem":"fem","slide":"a","version":"v"}}` {
 		t.Error(len(m.msg), err)
 	}
 }
@@ -387,7 +394,28 @@ func TestSaveToSlideAfterTheModelIsRemoved(t *testing.T) {
 }
 
 func TestFemSlideKey(t *testing.T) {
-	if got := common.FemSlideKey("h", "dt1", "slide-1:f_2"); got != "org_h.dt_dt1.femslide.slide-1/f_2" {
+	// the FEM model "fem" keeps the key of before several FEM models
+	if got := common.FemSlideKey("h", "dt1", "slide-1:f_2", "fem"); got != "org_h.dt_dt1.femslide.slide-1/f_2" {
 		t.Error(got)
+	}
+	if got := common.FemSlideKey("h", "dt1", "slide-1", "seccion_A"); got != "org_h.dt_dt1.femslide.slide-1.seccion_A" {
+		t.Error(got)
+	}
+}
+
+// Each FEM model of a slide is saved apart, with its own saves and version; "fem" by default.
+func TestSaveToSlideFemModels(t *testing.T) {
+	vm, k := slideVM(t)
+	got := run(t, vm, `[save(x), save(x, {slide: "slide-1", fem: "seccion_A"}), save(x), save(x, {slide: "slide-1", fem: "seccion_A"})].join()`)
+	if got != "saved,saved,unchanged,unchanged" {
+		t.Error(got)
+	}
+	if strings.Join(k.fems, ",") != "fem,seccion_A" || k.state("slide-1").Version == "" || k.state("slide-1|seccion_A").Version == "" {
+		t.Errorf("%v %v", k.fems, k.states)
+	}
+	for _, bad := range []string{`"a b"`, `""`, `3`, `"` + strings.Repeat("x", 41) + `"`} {
+		if got := run(t, vm, `try { save(x, {slide: "slide-1", fem: `+bad+`}) } catch (e) { e.message }`); !strings.Contains(got, "name of the FEM model") {
+			t.Error(bad, got)
+		}
 	}
 }

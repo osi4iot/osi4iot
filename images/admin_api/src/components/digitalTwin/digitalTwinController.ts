@@ -78,12 +78,27 @@ import {
 	missingSensorsRef,
 	registerModel,
 	removeFemModel,
+	moveSceneFemResults,
 	removeModel,
 	setMaxFemResultFiles,
 	setSimulatorFormat,
 	simulatorFormatProblem,
 } from "./digitalTwinParts";
-import { copySlideFiles, FEM_MODEL_FILE_NAME, getSlideModels, modelKeyBase, scopeOfQuery, slideOfQuery, slideOfScope, slidesInOrder, twinKeyBase } from "./slideModels";
+import {
+	copySlideFiles,
+	DEFAULT_FEM_MODEL,
+	FEM_MODEL_FILE_NAME,
+	femOfQuery,
+	femResultSources,
+	getSlideModels,
+	MAX_FEM_MODELS,
+	scopeOfQuery,
+	slideFolderKey,
+	slideOfQuery,
+	slideOfScope,
+	slidesInOrder,
+	twinKeyBase,
+} from "./slideModels";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel } from "./slideFemModel";
@@ -103,9 +118,8 @@ const uploadDigitalTwinFile = multer({
 			const group = req.group;
 			const { groupId, digitalTwinId, folder, fileName } = req.params;
 			const twin = { orgId: group.orgId, groupId: Number(groupId), id: Number(digitalTwinId) };
-			// a model and its FEM results go to their slide (validDigitalTwinUploadFolder checked it)
-			const keyBase = folderKeyBase(twin, folder, scopeOfQuery(req.query.slide) ?? "");
-			cb(null, `${keyBase}/${folder}/${fileName}`);
+			// a model and its FEM results go to their slide, and to its FEM model (validDigitalTwinUploadFolder checked them)
+			cb(null, `${folderKey(twin, folder, scopeOfQuery(req.query.slide) ?? "", femOfQuery(req.query.fem) ?? "")}/${fileName}`);
 		},
 	}),
 });
@@ -114,7 +128,7 @@ const uploadDigitalTwinFile = multer({
 // the AI agents read are no longer per digital twin (docInfoFiles): they
 // are the group's knowledge base (group_knowledge_upload_file).
 // viewerImages: the pictures of the Picture panels of the Viewer page (JPEG, PNG, WebP, GIF and SVG).
-// femGltfFile: a FEM model over a slide's scene (slideModels.ts)
+// femGltfFile: the file of a FEM model over a slide's scene (?fem=<name>, slideModels.ts)
 const DIGITAL_TWIN_UPLOAD_FOLDERS = ["gltfFile", "femGltfFile", "femResJson", "viewerImages"];
 
 export const VIEWER_IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\.(png|jpe?g|webp|gif|svg)$/i;
@@ -127,16 +141,23 @@ export const viewerImageContentType = (fileName: string): string => {
 	return `image/${ext}`;
 };
 
-// the folders of a slide's 3D model (slideModels.ts); the others are the twin's
+// the folders of a slide's 3D model (slideModels.ts); the others are the twin's. femGltfFile and femResJson take the FEM
+// model (?fem=<name>; femResJson without it: the results of the FEM objects of the scene)
 const SLIDE_FOLDERS = ["gltfFile", "femGltfFile", "femResJson"];
-const folderKeyBase = (twin: { orgId: number; groupId: number; id?: number }, folder: string, slideId: string): string =>
-	SLIDE_FOLDERS.includes(folder) ? modelKeyBase(twin, slideId) : twinKeyBase(twin);
+const FEM_FOLDERS = ["femGltfFile", "femResJson"];
+const folderKey = (twin: { orgId: number; groupId: number; id?: number }, folder: string, slideId: string, fem: string): string =>
+	SLIDE_FOLDERS.includes(folder) ? slideFolderKey(twin, slideId, folder, FEM_FOLDERS.includes(folder) ? fem : "") : `${twinKeyBase(twin)}/${folder}`;
+// the FEM model of a request's femGltfFile or femResJson ("" the scene's results)
+const femOfRequest = (folder: string, fem: string): string => (folder === "femGltfFile" ? fem || DEFAULT_FEM_MODEL : folder === "femResJson" ? fem : "");
 
 const validDigitalTwinUploadFolder = (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): void => {
 	const { folder } = req.params;
 	const slideId = scopeOfQuery(req.query.slide);
 	if (SLIDE_FOLDERS.includes(folder) && !slideId) {
 		return next(new HttpException(req, res, 400, "A 3D model and its FEM results go to a slide: ?slide=<slide id>"));
+	}
+	if (femOfQuery(req.query.fem) === null) {
+		return next(new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40"));
 	}
 	if (!DIGITAL_TWIN_UPLOAD_FOLDERS.includes(folder)) {
 		const hint = folder === "docInfoFiles" ? " Documents for the AI agents go to the group's knowledge base." : "";
@@ -275,6 +296,8 @@ class DigitalTwinController implements IController {
 			.put(`${this.path}_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.registerModel)
 			.delete(`${this.path}_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.removeModel)
 			.delete(`${this.path}_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.removeFemModel)
+			// the FEM results of the scene's FEM objects become those of a FEM model ("Separate the FEM from the scene")
+			.post(`${this.path}_scene_fem_results_to_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.moveSceneFemResults)
 			.put(`${this.path}_simulator_format/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.setSimulatorFormat)
 			.put(`${this.path}_fem_settings/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.setFemSettings)
 			// the 3D models of the slides (slideModels.ts): those there are, in the order of the layout; a copy for a
@@ -348,8 +371,23 @@ class DigitalTwinController implements IController {
 		try {
 			const slideId = scopeOfQuery(req.query.slide);
 			if (!slideId) throw new HttpException(req, res, 400, "The slide of the FEM model is missing: ?slide=<slide id>");
-			await removeFemModel(req.digitalTwin, slideId);
+			const fem = femOfQuery(req.query.fem);
+			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name");
+			await removeFemModel(req.digitalTwin, slideId, fem || DEFAULT_FEM_MODEL);
 			res.status(200).json({ message: "The FEM model has been removed" });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private moveSceneFemResults = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const slideId = scopeOfQuery(req.query.slide);
+			if (!slideId) throw new HttpException(req, res, 400, "The slide is missing: ?slide=<slide id>");
+			const fem = femOfQuery(req.query.fem);
+			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name");
+			const moved = await moveSceneFemResults(req.digitalTwin, slideId, fem || DEFAULT_FEM_MODEL);
+			res.status(200).json({ message: `${moved} FEM result files moved to the FEM model`, moved });
 		} catch (error) {
 			next(error);
 		}
@@ -385,12 +423,14 @@ class DigitalTwinController implements IController {
 		try {
 			const scope = scopeOfQuery(req.query.slide);
 			if (!scope) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
+			const fem = femOfQuery(req.query.fem);
+			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
 			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
 			const refused = pipelineModelProblem(layout, scope);
 			if (refused) throw new HttpException(req, res, 403, refused);
 			const model = readSlideFemModel(req.body);
 			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
-			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, model);
+			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL, model);
 			res.status(200).json({ saved });
 		} catch (error) {
 			next(error);
@@ -409,14 +449,18 @@ class DigitalTwinController implements IController {
 				throw new HttpException(req, res, 400, `The slide ${to} already has files`);
 			}
 			// its model and those of the frames of its canvas
-			const { copied, scopes } = await copySlideFiles(req.digitalTwin, from, to);
-			for (const scope of scopes) {
-				if (!models[`${from}${scope.slice(to.length)}`]?.femResults) continue;
-				await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, {
-					groupId: req.digitalTwin.groupId,
-					digitalTwinId: req.digitalTwin.id,
-					slideId: scope,
-				});
+			const { copied } = await copySlideFiles(req.digitalTwin, from, to);
+			// the FEM results of the copies, those of the scene and of each FEM model, are converted again
+			for (const [scope, info] of Object.entries(models)) {
+				if (slideOfScope(scope) !== from) continue;
+				for (const femModel of femResultSources(info)) {
+					await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, {
+						groupId: req.digitalTwin.groupId,
+						digitalTwinId: req.digitalTwin.id,
+						slideId: `${to}${scope.slice(from.length)}`,
+						femModel,
+					});
+				}
 			}
 			res.status(200).json({ message: `${copied} files copied`, copied });
 		} catch (error) {
@@ -775,20 +819,30 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		const { fileName, folder } = req.params;
 		const slideId = scopeOfQuery(req.query.slide) ?? "";
+		const fem = femOfRequest(folder, femOfQuery(req.query.fem) ?? "");
 		try {
 			const message = {
 				message: `The file ${fileName} has been successfully uploaded in the S3 bucket`,
 			};
+			if (folder === "femGltfFile" || (folder === "femResJson" && fem)) {
+				// a new FEM model: at most MAX_FEM_MODELS in a slide (the file uploaded is removed again)
+				const models = (await getSlideModels(req.digitalTwin))[slideId]?.femModels ?? [];
+				if (models.length > MAX_FEM_MODELS) {
+					await deleteBucketFile(`${folderKey(req.digitalTwin, folder, slideId, fem)}/${fileName}`);
+					throw new HttpException(req, res, 400, `A slide can have at most ${MAX_FEM_MODELS} FEM models.`);
+				}
+			}
 			if (folder === "femResJson") {
-				await checkMaxNumberOfFemResFiles(req.digitalTwin, slideId);
+				await checkMaxNumberOfFemResFiles(req.digitalTwin, slideId, fem);
 				const context = {
 					groupId: req.digitalTwin.groupId,
 					digitalTwinId: req.digitalTwin.id,
 					slideId,
+					femModel: fem,
 				};
 				await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, context);
 			} else if (folder === "gltfFile" || folder === "femGltfFile") {
-				await checkNumberOfGltfFiles(req.digitalTwin, slideId, folder);
+				await checkNumberOfGltfFiles(req.digitalTwin, slideId, folder, fem);
 			} else if (folder === "viewerImages") {
 				// too big, or too many: the file uploaded is removed again
 				const file = (req as unknown as { file?: { size?: number; key?: string } }).file;
@@ -822,7 +876,9 @@ class DigitalTwinController implements IController {
 		const { folder, fileName } = req.params;
 		const slideId = scopeOfQuery(req.query.slide);
 		if (slideId === null) return next(new HttpException(req, res, 400, "Invalid slide"));
-		const fileKey = `${folderKeyBase(req.digitalTwin, folder, slideId)}/${folder}/${fileName}`;
+		const fem = femOfQuery(req.query.fem);
+		if (fem === null) return next(new HttpException(req, res, 400, "Invalid FEM model"));
+		const fileKey = `${folderKey(req.digitalTwin, folder, slideId, fem)}/${fileName}`;
 		const bucketParams = {
 			Bucket: process_env.S3_BUCKET_NAME,
 			Key: fileKey,
@@ -851,7 +907,9 @@ class DigitalTwinController implements IController {
 		const { folder } = req.params;
 		const slideId = scopeOfQuery(req.query.slide);
 		if (slideId === null) return next(new HttpException(req, res, 400, "Invalid slide"));
-		const folderPath = `${folderKeyBase(req.digitalTwin, folder, slideId)}/${folder}`;
+		const fem = femOfQuery(req.query.fem);
+		if (fem === null) return next(new HttpException(req, res, 400, "Invalid FEM model"));
+		const folderPath = folderKey(req.digitalTwin, folder, slideId, fem);
 		try {
 			const fileInfoList = await getBucketFolderInfoFileList(folderPath);
 			res.status(200).send(fileInfoList);
@@ -868,7 +926,9 @@ class DigitalTwinController implements IController {
 		const { folder, fileName } = req.params;
 		const slideId = scopeOfQuery(req.query.slide);
 		if (slideId === null) return next(new HttpException(req, res, 400, "Invalid slide"));
-		const fileKey = `${folderKeyBase(req.digitalTwin, folder, slideId)}/${folder}/${fileName}`;
+		const fem = femOfQuery(req.query.fem);
+		if (fem === null) return next(new HttpException(req, res, 400, "Invalid FEM model"));
+		const fileKey = `${folderKey(req.digitalTwin, folder, slideId, fem)}/${fileName}`;
 		try {
 			await deleteBucketFile(fileKey);
 			if (folder === "femResJson") {
@@ -876,6 +936,7 @@ class DigitalTwinController implements IController {
 					groupId: req.digitalTwin.groupId,
 					digitalTwinId: req.digitalTwin.id,
 					slideId,
+					femModel: fem,
 				};
 				await natsClient.jsPublish("femResults", "delete", req.digitalTwin.id, context);
 			}

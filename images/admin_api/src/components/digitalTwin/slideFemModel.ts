@@ -1,10 +1,12 @@
 // The FEM model and results that a pipeline saves in a slide (fem.SaveToSlide of the Function nodes), over its scene:
 //
-//   PUT /digital_twin_slide_fem_model/:groupId/:digitalTwinId?slide=<scope>   body { version, glb (base64), results }
+//   PUT /digital_twin_slide_fem_model/:groupId/:digitalTwinId?slide=<scope>&fem=<name>   body { version, glb (base64), results }
 //
 // Both arrive together, because the results are of the vertices of that model. Only the pipelines' service account
-// calls it, and only for the slides whose 3D Model panel an Editor marked (modelFromPipeline): the FEM model of the
-// slide is replaced, and its scene stays. The files carry the version in their names, so that the new ones are written before the old ones go.
+// calls it, and only for the slides whose 3D Model panel an Editor marked (modelFromPipeline): that FEM model of the
+// slide (slideModels.ts femModels/<name>; without a name DEFAULT_FEM_MODEL) is replaced, or created, and the scene and
+// the other FEM models stay. The files carry the version in their names, so that the new ones are written before the
+// old ones go.
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import process_env from "../../config/api_config";
 import natsClient from "../../config/natsConfig";
@@ -14,7 +16,16 @@ import { IViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 import IDigitalTwin from "./digitalTwin.interface";
 import { deleteBucketFile, verifyAndCorrectDigitalTwinReferences } from "./digitalTwinDAL";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
-import { getSlideModelRows, listObjects, modelKeyBase, refreshTwinFromModels, setSlideModelRow } from "./slideModels";
+import {
+	MAX_FEM_MODELS,
+	femModelKeyBase,
+	getSlideModelRows,
+	getSlideModels,
+	listObjects,
+	modelKeyBase,
+	refreshTwinFromModels,
+	setSlideModelRow,
+} from "./slideModels";
 import { slideFemModelProblem } from "./slideFemModelValidation";
 
 export interface ISlideFemModel {
@@ -50,25 +61,31 @@ export const pipelineModelProblem = (layout: IViewerLayout | null, scope: string
 const put = (Key: string, Body: Buffer | string, ContentType: string) =>
 	s3Client.send(new PutObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key, Body, ContentType }));
 
-// a model saved by the pipeline as the slide's scene, before FEM models went over the scene (femGltfFile)
+// a model saved by the pipeline as the slide's scene, before FEM models went over the scene
 export const PIPELINE_SCENE_FILE = /^fem_[0-9a-f]{16}\.glb$/;
 
-// Saves them, as the FEM model over the slide's scene (femGltfFile) and its results: the scene is not touched. A model
-// that an earlier version saved as the scene itself (fem_<version>.glb in gltfFile) is moved out of it: the slide
-// then has the FEM model alone. false: the slide already has this version, and nothing else.
+// Saves them, as the FEM model fem over the slide's scene and its results: the scene is not touched. A model that an
+// earlier version saved as the scene itself (fem_<version>.glb in gltfFile) is removed from it: the slide then has the
+// FEM model alone. false: the FEM model already has this version, and nothing else. A slide has at most
+// MAX_FEM_MODELS FEM models.
 export const saveSlideFemModel = async (
 	group: IGroup,
 	digitalTwin: IDigitalTwin,
 	scope: string,
+	fem: string,
 	model: ISlideFemModel
 ): Promise<boolean> => {
-	const base = modelKeyBase(digitalTwin, scope);
+	const base = femModelKeyBase(digitalTwin, scope, fem);
 	const fileName = `fem_${model.version}.glb`;
-	const modelKey = `${base}/femGltfFile/${fileName}`;
+	const modelKey = `${base}/gltfFile/${fileName}`;
 	const resultsKey = `${base}/femResJson/fem_${model.version}.json`;
 	const row = (await getSlideModelRows(digitalTwin.id)).find((r) => r.slideId === scope);
-	const stored = [...(await listObjects(`${base}/femGltfFile`)), ...(await listObjects(`${base}/femResJson`))].map((o) => o.key);
-	const scene = (await listObjects(`${base}/gltfFile`)).map((o) => o.key);
+	const stored = [...(await listObjects(`${base}/gltfFile`)), ...(await listObjects(`${base}/femResJson`))].map((o) => o.key);
+	if (stored.length === 0) {
+		const others = (await getSlideModels(digitalTwin))[scope]?.femModels ?? [];
+		if (others.length >= MAX_FEM_MODELS) throw new Error(`The slide ${scope} already has ${MAX_FEM_MODELS} FEM models`);
+	}
+	const scene = (await listObjects(`${modelKeyBase(digitalTwin, scope)}/gltfFile`)).map((o) => o.key);
 	const oldScene = scene.filter((key) => PIPELINE_SCENE_FILE.test(key.split("/").pop() ?? ""));
 	const current = [modelKey, resultsKey].every((key) => stored.includes(key));
 	if (current && stored.length === 2 && oldScene.length === 0) return false;
@@ -102,6 +119,7 @@ export const saveSlideFemModel = async (
 		groupId: digitalTwin.groupId,
 		digitalTwinId: digitalTwin.id,
 		slideId: scope,
+		femModel: fem,
 	});
 	return true;
 };

@@ -1,6 +1,6 @@
 /* istanbul ignore file */
 import "reflect-metadata";
-import { ensureSlideModelTable, migrateRootModels } from "./components/digitalTwin/slideModels";
+import { ensureSlideModelTable, migrateFemGltfFiles, migrateRootModels } from "./components/digitalTwin/slideModels";
 import App from "./app";
 import HealthCheckController from "./utils/healthCheck/healthCheck.controller";
 import AuthenticationController from "./components/Authentication/authentication.controller";
@@ -122,6 +122,16 @@ const main = async (): Promise<void> => {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The 3D models of the digital twins could not be moved to their slides: %s", message);
+			}
+		}
+		// slides of before several FEM models: their FEM model (femGltfFile) becomes the FEM model "fem"
+		if (process_env.REPLICA === "1") {
+			try {
+				const moved = await migrateFemGltfFiles((message) => logger.log("info", message));
+				if (moved > 0) logger.log("info", `The FEM models of ${moved} slides were moved to their FEM model "fem"`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The FEM models of the slides could not be moved: %s", message);
 			}
 		}
 		// device topics of the assets named by their type (dev2dtm_n, dtm2dev_n; the mobile asset had dev2pdb_5..7)

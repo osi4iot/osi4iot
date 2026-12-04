@@ -21,6 +21,7 @@ export const FEM_SCOPE_KEYS = [
     "showAllFemSimulationMeshes",
     "femElemLabels",
     "femNodeLabels",
+    "femModelOptions",
 ] as const satisfies readonly (keyof ViewerOptions)[];
 
 export type FemScopeOptions = Pick<ViewerOptions, (typeof FEM_SCOPE_KEYS)[number]>;

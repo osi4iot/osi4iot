@@ -46,7 +46,7 @@ import {
 import PipelineDto from "./pipeline.dto";
 import { setDigitalTwinKnowledgeDocuments } from "../group/knowledgeDAL";
 import { refreshTopicsMessageSchema, topicIdsOfDigitalTwin } from "../topic/messageSchema";
-import { FIRST_SLIDE_ID, ensureSlideModelTable, getSlideModels, modelKeyBase, setSlideModelRow } from "./slideModels";
+import { FIRST_SLIDE_ID, ensureSlideModelTable, getSlideModels, modelKeyBase, setSlideModelRow, slideFolderKey } from "./slideModels";
 
 export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>): Promise<IDigitalTwin> => {
 	const queryString = `INSERT INTO grafanadb.digital_twin (group_id, asset_id,
@@ -1342,10 +1342,10 @@ export const getBucketFolderInfoFileList = async (folderPath: string): Promise<I
 };
 
 // the newest maxNumResFemFiles FEM result files of a slide's model ("": the root, before slides had models)
-export const checkMaxNumberOfFemResFiles = async (digitalTwin: IDigitalTwin, slideId = "") => {
+// the newest maxNumResFemFiles FEM result files of a model: the scene's (fem "") or a FEM model's
+export const checkMaxNumberOfFemResFiles = async (digitalTwin: IDigitalTwin, slideId = "", fem = "") => {
 	const maxNumResFemFiles = digitalTwin.maxNumResFemFiles;
-	const keyBase = modelKeyBase(digitalTwin, slideId);
-	const folderPath = `${keyBase}/femResJson`;
+	const folderPath = slideFolderKey(digitalTwin, slideId, "femResJson", fem);
 
 	const femResFileInfoList = await getBucketFolderInfoFileList(folderPath);
 	if (femResFileInfoList.length > maxNumResFemFiles) {
@@ -1355,10 +1355,9 @@ export const checkMaxNumberOfFemResFiles = async (digitalTwin: IDigitalTwin, sli
 	}
 };
 
-// one model in the folder (gltfFile, the scene, or femGltfFile, the FEM model over it): the newest
-export const checkNumberOfGltfFiles = async (digitalTwin: IDigitalTwin, slideId = "", folder = "gltfFile") => {
-	const keyBase = modelKeyBase(digitalTwin, slideId);
-	const folderPath = `${keyBase}/${folder}`;
+// one model in the folder (gltfFile, the scene, or femGltfFile, the file of the FEM model fem): the newest
+export const checkNumberOfGltfFiles = async (digitalTwin: IDigitalTwin, slideId = "", folder = "gltfFile", fem = "") => {
+	const folderPath = slideFolderKey(digitalTwin, slideId, folder, fem);
 
 	const gltfFileInfoList = await getBucketFolderInfoFileList(folderPath);
 	if (gltfFileInfoList.length > 1) {

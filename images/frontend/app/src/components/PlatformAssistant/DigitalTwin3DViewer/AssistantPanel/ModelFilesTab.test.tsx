@@ -53,18 +53,63 @@ describe("3D model settings: Files", () => {
         expect(screen.getByRole("button", { name: "Download the 3D model" })).toBeDisabled();
     });
 
-    it("the FEM model over the 3D model: loaded, downloaded and removed apart", () => {
-        const p = { ...props(), femModel: "fem_0123456789abcdef.glb", onLoadFemModel: vi.fn(), onDownloadFemModel: vi.fn(), onRemoveFemModel: vi.fn() };
+    it("each FEM model over the 3D model: loaded, its results, downloaded and removed apart", () => {
+        const p = {
+            ...props(),
+            femModels: [
+                { name: "fem", file: "fem_0123456789abcdef.glb", results: 2 },
+                { name: "seccion_A", file: "sec.glb", results: 0 },
+            ],
+            onLoadFemModel: vi.fn(),
+            onDownloadFemModel: vi.fn(),
+            onRemoveFemModel: vi.fn(),
+            onLoadFemResults: vi.fn(),
+            onDownloadFemResults: vi.fn(),
+        };
         render(<ModelFilesTab {...p} />);
-        expect(screen.getByText("fem_0123456789abcdef.glb (saved by the pipeline)")).toBeInTheDocument();
+        expect(screen.getByText(/fem_0123456789abcdef\.glb \(saved by the pipeline\) · 2 FEM results files/)).toBeInTheDocument();
+        const file = new File(["x"], "beam.glb");
+        fireEvent.change(screen.getByTestId("fem-model-file-seccion_A"), { target: { files: [file] } });
+        expect(p.onLoadFemModel).toHaveBeenCalledWith("seccion_A", file);
+        const results = new File(["{}"], "r.json");
+        fireEvent.change(screen.getByTestId("fem-results-files-fem"), { target: { files: [results] } });
+        expect(p.onLoadFemResults).toHaveBeenCalledWith("fem", [results]);
+        fireEvent.click(screen.getByRole("button", { name: "Download the FEM model fem" }));
+        expect(p.onDownloadFemModel).toHaveBeenCalledWith("fem");
+        expect(screen.getByRole("button", { name: "Download the FEM results of seccion_A" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: "Download the FEM results of fem" }));
+        expect(p.onDownloadFemResults).toHaveBeenCalledWith("fem");
+        fireEvent.click(screen.getByRole("button", { name: "Remove the FEM model seccion_A" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm: remove the FEM model seccion_A" }));
+        expect(p.onRemoveFemModel).toHaveBeenCalledWith("seccion_A");
+        expect(p.onRemoveModel).not.toHaveBeenCalled();
+    });
+
+    it("a new FEM model needs a name of its own (the first one is fem)", () => {
+        const onLoadFemModel = vi.fn();
+        const { rerender } = render(<ModelFilesTab {...props()} onLoadFemModel={onLoadFemModel} />);
         const file = new File(["x"], "beam.glb");
         fireEvent.change(screen.getByTestId("fem-model-file"), { target: { files: [file] } });
-        expect(p.onLoadFemModel).toHaveBeenCalledWith(file);
-        fireEvent.click(screen.getByRole("button", { name: "Download the FEM model" }));
-        expect(p.onDownloadFemModel).toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "Remove the FEM model" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm: remove the FEM model" }));
-        expect(p.onRemoveFemModel).toHaveBeenCalled();
-        expect(p.onRemoveModel).not.toHaveBeenCalled();
+        expect(onLoadFemModel).toHaveBeenCalledWith("fem", file);
+        rerender(<ModelFilesTab {...props()} onLoadFemModel={onLoadFemModel} femModels={[{ name: "fem", file: "a.glb", results: 0 }]} />);
+        const load = () => screen.getByRole("button", { name: "Load the new FEM model" });
+        expect(load()).toBeDisabled();
+        fireEvent.change(screen.getByLabelText("Name of the new FEM model"), { target: { value: "fem" } });
+        expect(load()).toBeDisabled();
+        fireEvent.change(screen.getByLabelText("Name of the new FEM model"), { target: { value: "a b" } });
+        expect(load()).toBeDisabled();
+        fireEvent.change(screen.getByLabelText("Name of the new FEM model"), { target: { value: "seccion_A" } });
+        expect(load()).toBeEnabled();
+        fireEvent.change(screen.getByTestId("fem-model-file"), { target: { files: [file] } });
+        expect(onLoadFemModel).toHaveBeenLastCalledWith("seccion_A", file);
+    });
+
+    it("separates the FEM objects of the scene after confirming", () => {
+        const onSeparateFem = vi.fn();
+        render(<ModelFilesTab {...props()} onSeparateFem={onSeparateFem} />);
+        fireEvent.click(screen.getByRole("button", { name: "Separate the FEM from the scene" }));
+        expect(onSeparateFem).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Confirm: separate the FEM from the scene" }));
+        expect(onSeparateFem).toHaveBeenCalled();
     });
 });

@@ -73,7 +73,9 @@ export const lostModels = (
             const id = slideOfScope(slideId);
             const slide = shown.slides.find((s) => s.id === id) ?? previous?.slides.find((s) => s.id === id);
             const title = slide?.title ?? id;
-            return { slideId, title: id === slideId ? title : `${title} (a frame of its canvas)`, fileName: [info?.gltfFileName, info?.femGltfFileName].filter(Boolean).join(" and "), femResults: info?.femResults ?? 0 };
+            return { slideId, title: id === slideId ? title : `${title} (a frame of its canvas)`, fileName: [info?.gltfFileName, ...(info?.femModels ?? []).map((m) => m.gltfFileName)].filter(Boolean).join(" and "),
+                femResults: (info?.femResults ?? 0) + (info?.femModels ?? []).reduce((sum, m) => sum + m.femResults, 0),
+            };
         });
 
 export const describeLostModel = (lost: LostModel): string => {

@@ -14,8 +14,9 @@ const label = "The pipeline can replace this 3D model";
 describe("the notice of a model saved by the pipeline", () => {
     it("is read from its message, and nothing else is", () => {
         const of = (m: unknown) => newSlideModelOf(JSON.stringify({ newSlideModel: m }));
-        expect(of({ slide: "slide-1", version: v })).toEqual({ slide: "slide-1", version: v });
-        expect(of({ slide: "s:f_1", version: v })).toEqual({ slide: "s:f_1", version: v });
+        expect(of({ slide: "slide-1", version: v })).toEqual({ slide: "slide-1", version: v, fem: "fem" });
+        expect(of({ slide: "s:f_1", version: v, fem: "seccion_A" })).toEqual({ slide: "s:f_1", version: v, fem: "seccion_A" });
+        expect(of({ slide: "s", version: v, fem: "a/b" })).toBeNull();
         for (const bad of [null, 3, {}, { slide: "a" }, { slide: "../a", version: v }, { slide: "a:b:c", version: v }, { slide: "a", version: "../x" }]) {
             expect(of(bad)).toBeNull();
         }
@@ -28,6 +29,10 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(hasNewModel(v, undefined)).toBe(true);
         expect(hasNewModel(v, info("a.glb"))).toBe(true);
         expect(hasNewModel(v, info(`fem_${v}.glb`))).toBe(false);
+        // saved as a FEM model of the slide, whatever its name
+        const withFem = (file: string) => ({ ...info("a.glb"), femModels: [{ name: "seccion_A", gltfFileName: file, gltfFileDate: "d", gltfFileSize: 1, femResults: 0 }] });
+        expect(hasNewModel(v, withFem(`fem_${v}.glb`))).toBe(false);
+        expect(hasNewModel(v, withFem("other.glb"))).toBe(true);
         expect(isPipelineModelFile(`fem_${v}.glb`)).toBe(true);
         expect(isPipelineModelFile("fem_pump.glb")).toBe(false);
         expect(isPipelineModelFile(null)).toBe(false);

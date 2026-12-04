@@ -25,6 +25,8 @@ export interface AdminMsgContext {
 	updatedField?: string;
 	// the slide of a digital twin's Viewer whose 3D model the message is about (femResults)
 	slideId?: string;
+	// and its FEM model whose results they are (femResults; "": those of the FEM objects of the scene)
+	femModel?: string;
 }
 
 export interface Nats {

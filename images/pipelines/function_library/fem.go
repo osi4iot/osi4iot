@@ -21,9 +21,9 @@ type Fem struct {
 	timeout time.Duration
 
 	// what SaveToSlide (fem_slide.go) does out of here
-	slideState  func(ctx context.Context, scope string, change func(*slideModelState) bool) error
-	putSlide    func(ctx context.Context, scope string, body map[string]any) (bool, error)
-	notifySlide func(scope, version string, update map[string]any) error
+	slideState  func(ctx context.Context, t slideTarget, change func(*slideModelState) bool) error
+	putSlide    func(ctx context.Context, t slideTarget, body map[string]any) (bool, error)
+	notifySlide func(t slideTarget, version string, update map[string]any) error
 }
 
 const (

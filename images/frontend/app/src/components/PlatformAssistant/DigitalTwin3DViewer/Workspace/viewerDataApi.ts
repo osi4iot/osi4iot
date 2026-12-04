@@ -11,6 +11,7 @@ import { parseGltf } from "../../../../tools/gltfLoader";
 import { getSensorsRef, getSensorsRefFromDigitalTwinGltfData } from "../../../../tools/modelSensorsRef";
 import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
+import { DEFAULT_FEM_MODEL } from "../Main/femModels";
 import { ApiAuth } from "./viewerLayoutApi";
 import { applyViewerConfig } from "./viewerConfigApi";
 import { parseViewerConfig } from "./viewerConfig";
@@ -27,8 +28,10 @@ export interface TwinRef {
 // a slide of the twin's Viewer: each one has its own 3D model and FEM results (admin_api slideModels.ts)
 export interface SlideRef extends TwinRef {
     slideId: string;
+    // a FEM model of the slide (Main/femModels.ts): its file and its FEM results (none: those of the scene)
+    fem?: string;
 }
-const slideQuery = (ref: SlideRef) => `?slide=${encodeURIComponent(ref.slideId)}`;
+const slideQuery = (ref: SlideRef) => `?slide=${encodeURIComponent(ref.slideId)}${ref.fem ? `&fem=${encodeURIComponent(ref.fem)}` : ""}`;
 
 const url = (op: string, { groupId, digitalTwinId }: TwinRef) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${op}/${groupId}/${digitalTwinId}`;
@@ -262,8 +265,9 @@ export const applyViewerData = async (ref: TwinRef, items: ViewerDataItem[], ctx
             toast.error(`${item.file.name}: load it in a 3D Model panel`);
             ok = false;
         } else if (item.part === "model") ok = await loadModel({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
-        else if (item.part === "femModel") ok = await loadFemModel({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
-        else if (item.part === "fem") ok = await loadFemResults({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
+        else if (item.part === "femModel") {
+            ok = await loadFemModel({ ...ref, slideId: slideId as string, fem: item.fem ?? DEFAULT_FEM_MODEL }, item.file, ctx.auth, progress);
+        } else if (item.part === "fem") ok = await loadFemResults({ ...ref, slideId: slideId as string, fem: item.fem }, item.file, ctx.auth, progress);
         else if (item.part === "simulator") ok = await loadSimulatorFormat(ref, item.file, ctx.auth);
         else if (item.part === "config") ok = await loadConfig(ref, item.file, ctx.viewerSettings, ctx.auth);
         else if (item.part === "pipeline") ok = await loadPipeline(ref, item.file, ctx.auth);
@@ -336,8 +340,8 @@ export const fetchModel = async (ref: SlideRef, fileName: string, auth: ApiAuth,
     }
 };
 
-// The FEM model over a slide's scene (femGltfFile, Main/femScene.ts): a .glb whose top-level objects are FEM objects (what
-// fem.ToViewer gives). It replaces the one the slide had; its FEM results are loaded apart.
+// A FEM model over a slide's scene (ref.fem, by default "fem": Main/femModels.ts, femScene.ts): a .glb whose top-level
+// objects are FEM objects (what fem.ToViewer gives). It replaces the one of that name; its FEM results are loaded apart.
 export const loadFemModel = async (ref: SlideRef, file: DataFile, auth: ApiAuth, onProgress?: Progress): Promise<boolean> => {
     if (!/\.glb$/i.test(file.name)) {
         toast.error(`${file.name}: a FEM model must be a .glb file`);
@@ -362,7 +366,18 @@ export const loadFemModel = async (ref: SlideRef, file: DataFile, auth: ApiAuth,
     }
 };
 
-// the FEM model over the scene, with its FEM results (the scene stays)
+// The FEM results of the FEM objects of the scene become those of a FEM model (ref.fem): "Separate the FEM from the scene"
+export const moveSceneFemResults = async (ref: SlideRef, auth: ApiAuth): Promise<boolean> => {
+    try {
+        await axiosOf(auth).post(`${url("scene_fem_results_to_model", ref)}${slideQuery(ref)}`, {}, axiosAuth(auth.accessToken) as any);
+        return true;
+    } catch (error) {
+        toast.error(`The FEM results were not moved to the FEM model: ${messageOf(error)}`);
+        return false;
+    }
+};
+
+// a FEM model over the scene (ref.fem), with its FEM results (the scene stays)
 export const removeFemModel = async (ref: SlideRef, auth: ApiAuth): Promise<boolean> => {
     try {
         await axiosOf(auth).delete(`${url("fem_model", ref)}${slideQuery(ref)}`, axiosAuth(auth.accessToken) as any);

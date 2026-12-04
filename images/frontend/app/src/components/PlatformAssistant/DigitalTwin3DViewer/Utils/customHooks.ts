@@ -652,17 +652,21 @@ export const useLegendRenderer = () => {
     return legendRenderer;
 };
 
-// The FEM results of the 3D model shown: that of a slide (each slide has its own model and results; none: no results).
+// The FEM results of the 3D model shown: that of a slide (each slide has its own model and results; none: no results),
+// those of one of its FEM models (fem: its name; "" those of the FEM objects of the scene: Main/femModels.ts).
 // A new model of the same slide (modelKey) reads them again, and keeps the last ones until they come: `ready` is the
 // model whose results are held, or that has none, so that the Viewer shows the model with them (useModelSwap).
 export const useFemResults = (
     digitalTwinSelected: Viewer3DProps["digitalTwinSelected"],
     legendRenderer: THREE.WebGLRenderer | null,
-    opts: ViewerOptions,
+    opts: Pick<ViewerOptions, "femResultDate">,
     fetchFemResFileWorker: Worker,
     slideId?: string,
     modelKey?: string,
+    fem = "",
 ) => {
+    // the FEM model of the slide (none: the scene)
+    const femQuery = fem ? `&fem=${encodeURIComponent(fem)}` : "";
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
 
@@ -693,7 +697,7 @@ export const useFemResults = (
             const digitalTwinId = digitalTwinSelected.id;
             let urlBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_file_list`;
             const urlFemResFolderBase = `${urlBase}/${groupId}/${digitalTwinId}`;
-            const urlFemResFolder = `${urlFemResFolderBase}/femResJson?slide=${encodeURIComponent(slideId)}`;
+            const urlFemResFolder = `${urlFemResFolderBase}/femResJson?slide=${encodeURIComponent(slideId)}${femQuery}`;
 
             getAxiosInstance(refreshToken, authDispatch)
                 .get(urlFemResFolder, config)
@@ -723,7 +727,7 @@ export const useFemResults = (
                     setReady(wanted);
                 });
         } else setReady(wanted);
-    }, [digitalTwinSelected, slideId, modelKey, accessToken, refreshToken, authDispatch]);
+    }, [digitalTwinSelected, slideId, modelKey, femQuery, accessToken, refreshToken, authDispatch]);
 
     // Effect to load FEM result data
     useEffect(() => {
@@ -734,6 +738,7 @@ export const useFemResults = (
         const wanted = modelKeyRef.current;
         // what comes after another slide or file was asked for is not shown
         let live = true;
+        let stopWorker = () => undefined as void;
         let femResultDate = opts.femResultDate;
         // none chosen, or one of the results of another slide's model: the newest
         if (femResultDate === undefined || femResultDate === "-" || !femResultDates.includes(femResultDate)) {
@@ -747,10 +752,10 @@ export const useFemResults = (
             const digitalTwinId = digitalTwinSelected.id;
             let urlBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_download_file`;
             const urlFemResFileBase = `${urlBase}/${groupId}/${digitalTwinId}`;
-            const urlFemResFile = `${urlFemResFileBase}/femResJson/${encodeURIComponent(femResultFileName)}?slide=${encodeURIComponent(slideId)}`;
+            const urlFemResFile = `${urlFemResFileBase}/femResJson/${encodeURIComponent(femResultFileName)}?slide=${encodeURIComponent(slideId)}${femQuery}`;
             const config = axiosAuth(accessToken);
-            // kept in the browser with the slide's model
-            const digitalTwinUid = slideModelCacheKey(digitalTwinSelected.digitalTwinUid, slideId);
+            // kept in the browser with the slide's model (those of each FEM model apart)
+            const digitalTwinUid = `${slideModelCacheKey(digitalTwinSelected.digitalTwinUid, slideId)}${fem ? `--femres-${fem}` : ""}`;
 
             // what comes is shown only if it is FEM results: an answer of error (a file removed meanwhile, a session
             // that expired) is not, and it is not kept in the browser either
@@ -777,14 +782,26 @@ export const useFemResults = (
             };
             const download = () => {
                 if (window.Worker) {
-                    fetchFemResFileWorker.postMessage({ urlFemResFile, accessToken, digitalTwinUid });
-                    fetchFemResFileWorker.onmessage = (e: MessageEvent<any>) => {
-                        // the answer to an earlier request (another slide): not this file
+                    // (the worker is shared by the results of every FEM model shown: each one takes its own answer)
+                    const onMessage = (e: MessageEvent<any>) => {
+                        // the answer to another request (another slide, another FEM model): not this file
                         if (e.data?.urlFemResFile !== urlFemResFile) return;
+                        stopListening();
                         downloaded(e.data.femResData);
                         reloadTable("digitalTwins");
                     };
-                    fetchFemResFileWorker.onerror = () => failed();
+                    const onError = () => {
+                        stopListening();
+                        failed();
+                    };
+                    const stopListening = () => {
+                        fetchFemResFileWorker.removeEventListener("message", onMessage);
+                        fetchFemResFileWorker.removeEventListener("error", onError);
+                    };
+                    stopWorker = stopListening;
+                    fetchFemResFileWorker.addEventListener("message", onMessage);
+                    fetchFemResFileWorker.addEventListener("error", onError);
+                    fetchFemResFileWorker.postMessage({ urlFemResFile, accessToken, digitalTwinUid });
                 } else {
                     getAxiosInstance(refreshToken, authDispatch)
                         .get(urlFemResFile, config)
@@ -803,11 +820,13 @@ export const useFemResults = (
         }
         return () => {
             live = false;
+            stopWorker();
         };
     }, [
         legendRenderer,
         digitalTwinSelected,
         slideId,
+        femQuery,
         femResultDates,
         femResultFileNames,
         opts.femResultDate,

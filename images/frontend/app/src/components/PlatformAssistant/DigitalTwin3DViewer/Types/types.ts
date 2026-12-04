@@ -181,12 +181,26 @@ export interface ViewerOptions {
     // and that of its diagrams: a power of ten
     femDiagramScales: Record<string, number>;
     showAllFemSimulationMeshes: boolean;
+    // how each FEM model of the slide besides the main one is shown, by name (Main/femModels.ts, FemModelsExtra.tsx)
+    femModelOptions?: Record<string, Partial<FemModelView>>;
     femElemLabels: number[];
     femNodeLabels: number[];
     digitalTwinSimulatorState: Record<string, number | string>;
     numWebWorkers: number;
     enableWebWorkes: boolean;
     logElapsedTime: boolean;
+}
+
+// How a FEM model of a slide besides its main one is shown: its own result, results file, deformation and legend
+export interface FemModelView {
+    femSimulationResult: string;
+    // "-": the newest
+    femResultDate: string;
+    showFemSimulationDeformation: boolean;
+    femSimulationDefScale: number;
+    hideFemSimulationLegend: boolean;
+    hide: boolean;
+    showMesh: boolean;
 }
 
 export interface INatsClientOptions {

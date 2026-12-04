@@ -105,6 +105,8 @@ func GetFemResultsInstance() *FemResults {
 		var resultsPath string
 		flag.StringVar(&resultsPath, "results_path", "./data",
 			"FEM results: s3://bucket/prefix (bucket settings from the MCP_S3_* environment) or a local directory")
+		flag.StringVar(&modelLabel, "model", "",
+			"What the results are of, said in the description of each tool (a slide can have several FEM models, each with its own server)")
 		flag.Parse()
 
 		meshFilePath := joinResultsPath(resultsPath, "mesh_0.parquet")
@@ -226,6 +228,18 @@ func (f *FemResults) FormatValue(resultName string, value float64) (string, erro
 	return "", fmt.Errorf("result field not found")
 }
 
+// modelLabel says what the results are of ("the FEM model portico of the slide"): the agent starts a server for each
+// FEM model of a slide, and tells them apart by it
+var modelLabel string
+
+// forModel puts modelLabel before the description of a tool
+func forModel(t mcp.Tool) mcp.Tool {
+	if modelLabel != "" {
+		t.Description = "Results of " + modelLabel + ". " + t.Description
+	}
+	return t
+}
+
 const paramsDescription = "Optional: the factor of each load case (or mode), in order; the value is sum(factor_i * result_i). " +
 	"Leave it out for the results as the model was computed."
 
@@ -249,7 +263,7 @@ func main() {
 			"Get the list of available results",
 		),
 	)
-	mcpServer.AddTool(resultsListTool, handleResultsList)
+	mcpServer.AddTool(forModel(resultsListTool), handleResultsList)
 
 	// Create and add the num-elements tool
 	numElementsTool := mcp.NewTool(
@@ -258,7 +272,7 @@ func main() {
 			"Get the number of elements in the mesh",
 		),
 	)
-	mcpServer.AddTool(numElementsTool, handleNumElements)
+	mcpServer.AddTool(forModel(numElementsTool), handleNumElements)
 
 	// Create and add the num-nodes tool
 	numNodesTool := mcp.NewTool(
@@ -267,7 +281,7 @@ func main() {
 			"Get the number of nodes of the mesh",
 		),
 	)
-	mcpServer.AddTool(numNodesTool, handleNumNodes)
+	mcpServer.AddTool(forModel(numNodesTool), handleNumNodes)
 
 	// Create and add the max-value tool
 	maxValueTool := mcp.NewTool(
@@ -285,7 +299,7 @@ func main() {
 			mcp.Description(paramsDescription),
 		),
 	)
-	mcpServer.AddTool(maxValueTool, handleMaxValue)
+	mcpServer.AddTool(forModel(maxValueTool), handleMaxValue)
 
 	// Create and add the min-value tool
 	minValueTool := mcp.NewTool(
@@ -303,7 +317,7 @@ func main() {
 			mcp.Description(paramsDescription),
 		),
 	)
-	mcpServer.AddTool(minValueTool, handleMinValue)
+	mcpServer.AddTool(forModel(minValueTool), handleMinValue)
 
 	// Create and add the critical-value tool
 	criticalValueTool := mcp.NewTool(
@@ -323,7 +337,7 @@ func main() {
 			mcp.Description(paramsDescription),
 		),
 	)
-	mcpServer.AddTool(criticalValueTool, handleCriticalValue)
+	mcpServer.AddTool(forModel(criticalValueTool), handleCriticalValue)
 
 	// Create and add the nodal-value tool
 	nodalValueTool := mcp.NewTool(
@@ -345,7 +359,7 @@ func main() {
 			mcp.Description(paramsDescription),
 		),
 	)
-	mcpServer.AddTool(nodalValueTool, handleNodalValue)
+	mcpServer.AddTool(forModel(nodalValueTool), handleNodalValue)
 
 	// Create and add the elem-value tool
 	elemValueTool := mcp.NewTool(
@@ -367,7 +381,7 @@ func main() {
 			mcp.Description(paramsDescription),
 		),
 	)
-	mcpServer.AddTool(elemValueTool, handleElemValue)
+	mcpServer.AddTool(forModel(elemValueTool), handleElemValue)
 
 	// Run server
 	if err := server.ServeStdio(mcpServer); err != nil {

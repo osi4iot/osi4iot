@@ -33,7 +33,8 @@ import {
 } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 
-import { ViewerOptions } from "../Types/types";
+import type { FemModelView, ViewerOptions } from "../Types/types";
+import { femModelViewOf, femSourceLabel } from "../Main/femModels";
 import { DEFAULT_VIEWER_OPTIONS, ENVIRONMENT_OPTIONS } from "../Utils/constants";
 import {
     ENVIRONMENTS,
@@ -384,8 +385,12 @@ interface AssistantPanelProps {
     femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
-    // where the FEM model goes in the scene (only with a FEM model over a scene: Main/femScene.ts)
+    // where the FEM models go in the scene (only with FEM models over a scene: Main/femScene.ts)
     femPlacement?: FemPlacementProps;
+    // the main FEM model of the slide (Main/femModels.ts), named when there are others
+    femMainModel?: string;
+    // the other FEM models of the slide, each shown with its own options (opts.femModelOptions: Main/FemModelsExtra.tsx)
+    femOtherModels?: { name: string; dates: string[]; resultNames: string[] }[];
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
     savingFemSizes?: boolean;
     digitalTwinSimulationFormat: Record<string, any>;
@@ -478,6 +483,8 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femAxesCollections = [],
     femSavedSizes,
     femPlacement,
+    femMainModel,
+    femOtherModels = [],
     onSaveFemSizes,
     savingFemSizes = false,
     digitalTwinSimulationFormat,
@@ -1018,7 +1025,11 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     </Section>
                 )}
                 {kind === "fem" && (
-                    <Section title="Results" open={isOpen("femResults")} onToggle={() => toggle("femResults")}>
+                    <Section
+                        title={femOtherModels.length && femMainModel !== undefined ? `Results of ${femSourceLabel(femMainModel)}` : "Results"}
+                        open={isOpen("femResults")}
+                        onToggle={() => toggle("femResults")}
+                    >
                         <SelectField
                             id="assistant-panel-fem-date"
                             label="Date"
@@ -1108,6 +1119,55 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 {savingFemSizes ? "Saving…" : "Save sizes in the slide"}
                             </SecondaryButton>
                         )}
+                    </Section>
+                )}
+                {kind === "fem" && femOtherModels.length > 0 && (
+                    <Section title="Other FEM models" open={isOpen("femOtherModels", true)} onToggle={() => toggle("femOtherModels")}>
+                        {femOtherModels.map(({ name, dates, resultNames }) => {
+                            const view = femModelViewOf(opts, name);
+                            const path = (key: keyof FemModelView) => ["femModelOptions", name, key];
+                            const result = resultNames.includes(view.femSimulationResult) ? view.femSimulationResult : "None result";
+                            return (
+                                <div key={name} role="group" aria-label={`FEM model ${name}`}>
+                                    <GroupLabel>{name}</GroupLabel>
+                                    <SelectField
+                                        id={`assistant-panel-fem-${name}-date`}
+                                        label="Date"
+                                        value={dates.includes(view.femResultDate) ? view.femResultDate : dates[0] ?? "-"}
+                                        options={dates.length ? dates : ["-"]}
+                                        onChange={(v) => set(path("femResultDate"), v)}
+                                    />
+                                    <SelectField
+                                        id={`assistant-panel-fem-${name}-result`}
+                                        label="Result"
+                                        value={result}
+                                        options={["None result", ...resultNames]}
+                                        onChange={(v) => set(path("femSimulationResult"), v)}
+                                    />
+                                    {result !== "None result" && (
+                                        <SwitchRow label="Hide legend" checked={view.hideFemSimulationLegend} onChange={(v) => set(path("hideFemSimulationLegend"), v)} />
+                                    )}
+                                    <SwitchRow
+                                        label="Deformation"
+                                        checked={view.showFemSimulationDeformation}
+                                        onChange={(v) => set(path("showFemSimulationDeformation"), v)}
+                                    />
+                                    {view.showFemSimulationDeformation && (
+                                        <SliderField
+                                            id={`assistant-panel-fem-${name}-scale`}
+                                            label="Log deformation scale"
+                                            value={view.femSimulationDefScale}
+                                            min={-2}
+                                            max={10}
+                                            step={0.01}
+                                            onChange={(v) => set(path("femSimulationDefScale"), v)}
+                                        />
+                                    )}
+                                    <SwitchRow label="Show mesh" checked={view.showMesh} onChange={(v) => set(path("showMesh"), v)} />
+                                    <SwitchRow label="Hide" checked={view.hide} onChange={(v) => set(path("hide"), v)} />
+                                </div>
+                            );
+                        })}
                     </Section>
                 )}
                 {names.length > 6 && (

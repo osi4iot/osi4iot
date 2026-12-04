@@ -558,19 +558,25 @@ func (a *Admin) GetWire(ctx context.Context, groupId int, wireId int) *common.Wi
 }
 
 // slideSuffix is the query of a slide's 3D model (gltfFile, femResJson
-// are a slide's): "" for the digital twin's own folders.
-func slideSuffix(slideId string) string {
+// are a slide's): "" for the digital twin's own folders. fem: the FEM
+// model of the slide whose files they are ("": the scene's).
+func slideSuffix(slideId, fem string) string {
 	if slideId == "" {
 		return ""
 	}
-	return "?slide=" + neturl.QueryEscape(slideId)
+	q := "?slide=" + neturl.QueryEscape(slideId)
+	if fem != "" {
+		q += "&fem=" + neturl.QueryEscape(fem)
+	}
+	return q
 }
 
 // GetS3DigitalTwinFolderInfo lists a folder of a digital twin; slideId:
-// the slide whose 3D model the folder is (gltfFile, femResJson).
-func (a *Admin) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId string) []*common.S3FolderFileInfo {
+// the slide whose 3D model the folder is (gltfFile, femResJson), fem its
+// FEM model ("": the scene's).
+func (a *Admin) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId, fem string) []*common.S3FolderFileInfo {
 	var folderInfo []*common.S3FolderFileInfo
-	url := fmt.Sprintf("%s/digital_twin_file_list/%d/%d/%s%s", a.baseUrl, groupId, digitalTwinId, folder, slideSuffix(slideId))
+	url := fmt.Sprintf("%s/digital_twin_file_list/%d/%d/%s%s", a.baseUrl, groupId, digitalTwinId, folder, slideSuffix(slideId, fem))
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		a.log.Errorf("failed to get s3 folder info: %v", err)
@@ -607,19 +613,19 @@ func (a *Admin) GetS3MlModelFolderInfo(ctx context.Context, groupId int, mlModel
 // DownloadDigitalTwinFile downloads one file of a digital twin's S3
 // folder (gltfFile, femResJson of a slide's 3D model) through the admin
 // API.
-func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId int, digitalTwinId int, folder string, fileName string, slideId string) ([]byte, error) {
+func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId int, digitalTwinId int, folder string, fileName string, slideId, fem string) ([]byte, error) {
 	url := fmt.Sprintf("%s/digital_twin_download_file/%d/%d/%s/%s%s", a.baseUrl, groupId, digitalTwinId, folder,
-		neturl.PathEscape(fileName), slideSuffix(slideId))
+		neturl.PathEscape(fileName), slideSuffix(slideId, fem))
 	return utils.HttpGetWithJwt(ctx, url, a.accessToken)
 }
 
-// SaveSlideFemModel replaces the 3D model and FEM results of a slide
+// SaveSlideFemModel replaces a FEM model of a slide and its FEM results
 // (admin_api slideFemModel.ts); false: it already had that version.
-func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId))
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem))
 	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
 	if err != nil {
 		return false, err

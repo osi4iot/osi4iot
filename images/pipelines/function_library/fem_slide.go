@@ -17,10 +17,11 @@ import (
 	"pipelines/utils"
 )
 
-// fem.SaveToSlide: the model of the node's digital twin that its pipeline
-// replaces in a slide of the Viewer (admin_api slideFemModel.ts). Only in slides
-// whose 3D Model panel an Editor marked. The Viewer is told with a dtm2sim
-// message, and loads the new model if it shows that slide.
+// fem.SaveToSlide: a FEM model of the node's digital twin that its pipeline
+// replaces in a slide of the Viewer, over its scene (admin_api slideFemModel.ts):
+// {fem: "<name>"}, by default common.DefaultFemModel. Only in slides whose 3D
+// Model panel an Editor marked. The Viewer is told with a dtm2sim message, and
+// loads the new model if it shows that slide.
 
 const (
 	slideModelMaxBytes = 20 << 20
@@ -37,6 +38,12 @@ const (
 // the scope of a model: a slide, or a frame of its canvas
 var slideScope = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}(:[A-Za-z0-9_-]{1,40})?$`)
 
+// slideTarget is where SaveToSlide saves: a FEM model of a scope.
+type slideTarget struct {
+	Scope string
+	Fem   string
+}
+
 // slideModelState is what the KV of the digital twin keeps of a slide.
 type slideModelState struct {
 	// when all the saves in a row are available again (Unix ms): each save takes one slideModelInterval of it
@@ -47,8 +54,8 @@ type slideModelState struct {
 	Saved int64 `json:"saved,omitempty"`
 }
 
-// modifySlideState changes it atomically: pipelines has several replicas.
-func (f *Fem) modifySlideState(ctx context.Context, scope string, change func(*slideModelState) bool) error {
+// modifySlideState changes it atomically: pipelines has several replicas. Each FEM model of a slide has its own.
+func (f *Fem) modifySlideState(ctx context.Context, t slideTarget, change func(*slideModelState) bool) error {
 	if f.fm == nil || f.node == nil {
 		return errors.New("fem.SaveToSlide is only for the nodes of a digital twin")
 	}
@@ -56,7 +63,7 @@ func (f *Fem) modifySlideState(ctx context.Context, scope string, change func(*s
 	if kv == nil {
 		return errors.New("the state of the digital twin is not available")
 	}
-	key := common.FemSlideKey(f.node.GetOrgHash(), f.node.GetDigitalTwinUid(), scope)
+	key := common.FemSlideKey(f.node.GetOrgHash(), f.node.GetDigitalTwinUid(), t.Scope, t.Fem)
 	_, err := kv.Modify(ctx, key, func(current []byte) ([]byte, bool, error) {
 		return changeSlideState(current, change)
 	})
@@ -87,12 +94,20 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 	if !slideScope.MatchString(scope) {
 		return "", "", errors.New(`fem.SaveToSlide needs the slide: {slide: "<slide id>"}, or "<slide id>:<frame id>" in a canvas`)
 	}
+	target := slideTarget{Scope: scope, Fem: common.DefaultFemModel}
+	if o["fem"] != nil {
+		name, _ := o["fem"].(string)
+		if !common.FemModelName.MatchString(name) {
+			return "", "", errors.New(`fem.SaveToSlide: fem is the name of the FEM model of the slide: letters, digits, _ and -, at most 40 ("fem" by default)`)
+		}
+		target.Fem = name
+	}
 	update, _ := o["update"].(map[string]any)
 	if o["update"] != nil && update == nil {
 		return "", "", errors.New("fem.SaveToSlide: update must be what fem.ViewerUpdate returns")
 	}
 	for name := range o {
-		if name != "slide" && name != "update" {
+		if name != "slide" && name != "update" && name != "fem" {
 			return "", "", fmt.Errorf("fem.SaveToSlide has no option %q", name)
 		}
 	}
@@ -114,7 +129,7 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 
 	now := time.Now().UnixMilli()
 	var claim int64
-	if err := f.slideState(ctx, scope, func(s *slideModelState) bool {
+	if err := f.slideState(ctx, target, func(s *slideModelState) bool {
 		// it may be computed again: the key changed meanwhile
 		reason = ""
 		if s.Version == version && now-s.Saved < slideModelInterval.Milliseconds() {
@@ -138,7 +153,7 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 		// also when the script was stopped meanwhile
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
-		return f.slideState(c, scope, func(s *slideModelState) bool {
+		return f.slideState(c, target, func(s *slideModelState) bool {
 			if s.Next != claim {
 				return false // another save came after this one
 			}
@@ -148,7 +163,7 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 	}
 
 	body := map[string]any{"version": version, "glb": glb64, "results": json.RawMessage(data)}
-	saved, err := f.putSlide(ctx, scope, body)
+	saved, err := f.putSlide(ctx, target, body)
 	if err != nil {
 		_ = settle(func(s *slideModelState) {
 			// a failure takes less
@@ -163,23 +178,23 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 	if !saved {
 		return version, "unchanged", nil
 	}
-	if err := f.notifySlide(scope, version, update); err != nil && f.node != nil {
+	if err := f.notifySlide(target, version, update); err != nil && f.node != nil {
 		f.node.HandleWarn("fem.SaveToSlide: the model is saved, but the Viewer was not told: " + err.Error())
 	}
 	return version, "", nil
 }
 
-func (f *Fem) putSlideModel(ctx context.Context, scope string, body map[string]any) (bool, error) {
-	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), scope, body)
+func (f *Fem) putSlideModel(ctx context.Context, t slideTarget, body map[string]any) (bool, error) {
+	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), t.Scope, t.Fem, body)
 }
 
-// notifySlideModel tells the viewers that are open.
-func (f *Fem) notifySlideModel(scope, version string, update map[string]any) error {
+// notifySlideModel tells the viewers that are open: {"newSlideModel": {slide, fem, version}}.
+func (f *Fem) notifySlideModel(t slideTarget, version string, update map[string]any) error {
 	topic := f.fm.GetTopicByTopicRef(f.node.GetAssetId(), f.node.GetDigitalTwinId(), "dtm2sim")
 	if topic == nil {
 		return errors.New("the digital twin has no topic dtm2sim")
 	}
-	content := map[string]any{"newSlideModel": map[string]string{"slide": scope, "version": version}}
+	content := map[string]any{"newSlideModel": map[string]string{"slide": t.Scope, "fem": t.Fem, "version": version}}
 	msg, err := json.Marshal(content)
 	if err != nil {
 		return err
@@ -193,8 +208,8 @@ func (f *Fem) notifySlideModel(scope, version string, update map[string]any) err
 	return f.fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
 }
 
-// SaveToSlide saves what ToViewer returns as the 3D model, with its results, of a
-// slide of the Viewer of this digital twin: fem.SaveToSlide(export, {slide, update}) returns
+// SaveToSlide saves what ToViewer returns as a FEM model, with its results, of a
+// slide of the Viewer of this digital twin: fem.SaveToSlide(export, {slide, fem, update}) returns
 // {saved: true, version} or {saved: false, reason: "unchanged" or "too soon", version}. With update (what
 // ViewerUpdate returns), the viewers that show a model like it change without loading it.
 func (f *Fem) SaveToSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {

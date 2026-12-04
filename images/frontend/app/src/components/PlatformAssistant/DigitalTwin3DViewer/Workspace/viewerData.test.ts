@@ -58,7 +58,10 @@ describe("Viewer data", () => {
                     {
                         slideId: "slide-1",
                         model: text("pump.glb", "binary model"),
-                        femModel: text("fem_0123456789abcdef.glb", "fem model"),
+                        femModels: [
+                            { name: "fem", model: text("fem_0123456789abcdef.glb", "fem model"), fem: [json("t1.json", fem)] },
+                            { name: "seccion_A", model: text("sec.glb", "section"), fem: [] },
+                        ],
                         fem: [json("r1.json", fem), json("r2.json", fem)],
                     },
                     { slideId: "s-tank", model: text("tank.glb", "tank model"), fem: [] },
@@ -75,7 +78,9 @@ describe("Viewer data", () => {
                 "slides/slide-1/fem/r1.json",
                 "slides/slide-1/fem/r2.json",
                 "slides/slide-1/models/pump.glb",
-                "slides/slide-1/femModel/fem_0123456789abcdef.glb",
+                "slides/slide-1/femModels/fem/model/fem_0123456789abcdef.glb",
+                "slides/slide-1/femModels/fem/fem/t1.json",
+                "slides/slide-1/femModels/seccion_A/model/sec.glb",
                 "slides/s-tank/models/tank.glb",
                 "slides/s-idea/canvas/scene.json",
                 "manifest.json",
@@ -87,27 +92,56 @@ describe("Viewer data", () => {
         const manifest = JSON.parse(strFromU8(entries["manifest.json"]));
         expect(manifest).toMatchObject({
             format: VIEWER_DATA_FORMAT,
-            version: 2,
+            version: 3,
             digitalTwinUid: "abc",
-            parts: { slides: { "slide-1": { model: "pump.glb", femModel: "fem_0123456789abcdef.glb", fem: ["r1.json", "r2.json"] }, "s-tank": { model: "tank.glb" }, "s-idea": { canvas: "scene.json" } } },
+            parts: {
+                slides: {
+                    "slide-1": {
+                        model: "pump.glb",
+                        femModels: { fem: { model: "fem_0123456789abcdef.glb", fem: ["t1.json"] }, seccion_A: { model: "sec.glb" } },
+                        fem: ["r1.json", "r2.json"],
+                    },
+                    "s-tank": { model: "tank.glb" },
+                    "s-idea": { canvas: "scene.json" },
+                },
+            },
         });
 
         const set = await readViewerDataFiles([{ name: "viewer_data.zip", data: zip }], { loosePipeline: false, looseModel: false });
-        expect(set.items.map((i) => `${i.part}:${i.slideId ?? ""}`)).toEqual([
-            "model:s-tank",
-            "model:slide-1",
-            "femModel:slide-1",
-            "fem:slide-1",
-            "fem:slide-1",
-            "canvas:s-idea",
-            "simulator:",
-            "config:",
-            "pipeline:",
+        expect(set.items.map((i) => `${i.part}:${i.slideId ?? ""}:${i.fem ?? ""}`)).toEqual([
+            "model:s-tank:",
+            "model:slide-1:",
+            "femModel:slide-1:fem",
+            "femModel:slide-1:seccion_A",
+            "fem:slide-1:",
+            "fem:slide-1:",
+            "fem:slide-1:fem",
+            "canvas:s-idea:",
+            "simulator::",
+            "config::",
+            "pipeline::",
         ]);
         expect(set.ignored).toEqual([]);
         // the model is stored in the zip: what is loaded is exactly its bytes
         const pump = set.items.find((i) => i.file.name === "pump.glb");
         expect(await pump?.file.data.text()).toBe("binary model");
+    });
+
+    it("still reads a zip of version 2: its FEM model is the FEM model fem, with the results of the slide", async () => {
+        const v2 = zipSync({
+            "slides/s1/models/plant.glb": strToU8("scene"),
+            "slides/s1/femModel/losa.glb": strToU8("fem model"),
+            "slides/s1/fem/r1.json": strToU8(JSON.stringify(fem)),
+            "slides/s2/fem/r2.json": strToU8(JSON.stringify(fem)),
+            "manifest.json": strToU8(JSON.stringify({ format: VIEWER_DATA_FORMAT, version: 2 })),
+        });
+        const set = await readViewerDataFiles([{ name: "v2.zip", data: new Blob([v2]) }], { looseModel: false });
+        expect(set.items.map((i) => `${i.part}:${i.slideId ?? ""}:${i.fem ?? ""}`)).toEqual([
+            "model:s1:",
+            "femModel:s1:fem",
+            "fem:s1:fem",
+            "fem:s2:",
+        ]);
     });
 
     it("still reads a zip of version 1 (one model, in models/ and fem/), without a slide", async () => {

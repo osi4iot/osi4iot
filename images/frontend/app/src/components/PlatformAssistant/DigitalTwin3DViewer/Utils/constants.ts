@@ -60,6 +60,7 @@ export const DEFAULT_VIEWER_OPTIONS = {
     femBarSizes: {},
     femDiagramScales: {},
     showAllFemSimulationMeshes: false,
+    femModelOptions: {},
     femElemLabels: [],
     femNodeLabels: [],
     numWebWorkers: giveDefaultNumWebWorkers(),

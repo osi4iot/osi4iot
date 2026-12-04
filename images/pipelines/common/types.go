@@ -370,13 +370,30 @@ type PipelineLog struct {
 // its own files: digitalTwin_<id>/slides/<slideId>/gltfFile, femResJson,
 // femResParquet.
 // SlideModel is the 3D model of a slide (or of a frame of its canvas): its
-// scene (gltfFile, "" if none) and, apart, the FEM model the viewer puts in
-// it (femGltfFile, written by fem.SaveToSlide), with its FEM results.
+// scene (gltfFile, "" if none), with the FEM results of the FEM objects in
+// it, and, apart, the FEM models the viewer puts in it (femModels/<name>,
+// written by fem.SaveToSlide), each with its FEM results.
 type SlideModel struct {
-	SlideId         string `json:"slideId"`
-	GltfFileName    string `json:"gltfFileName"`
-	FemGltfFileName string `json:"femGltfFileName"`
-	FemResults      int    `json:"femResults"`
+	SlideId      string         `json:"slideId"`
+	GltfFileName string         `json:"gltfFileName"`
+	FemResults   int            `json:"femResults"`
+	FemModels    []FemModelInfo `json:"femModels"`
+}
+
+// FemResultsSet is the Parquet FEM results of a model of a slide, for the AI
+// agents: Model is the FEM model ("" the FEM objects of the scene), URI its
+// s3:// folder and Version that of its metadata.json.
+type FemResultsSet struct {
+	Model   string
+	URI     string
+	Version string
+}
+
+// FemModelInfo is a FEM model of a slide.
+type FemModelInfo struct {
+	Name         string `json:"name"`
+	GltfFileName string `json:"gltfFileName"`
+	FemResults   int    `json:"femResults"`
 }
 
 type S3FolderFileInfo struct {

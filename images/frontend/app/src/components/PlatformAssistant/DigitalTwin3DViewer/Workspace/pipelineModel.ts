@@ -8,6 +8,8 @@ export interface NewSlideModel {
     // the scope: the slide, or the frame of its canvas
     slide: string;
     version: string;
+    // the FEM model of the slide saved ("fem" when the message does not say it)
+    fem: string;
 }
 
 const VERSION = /^[0-9a-f]{16}$/;
@@ -17,8 +19,15 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
     // most messages are not: they are not parsed twice
     if (!message.includes('"newSlideModel"')) return null;
     try {
-        const { slide, version } = JSON.parse(message)?.newSlideModel ?? {};
-        return typeof slide === "string" && SCOPE_ID.test(slide) && typeof version === "string" && VERSION.test(version) ? { slide, version } : null;
+        const { slide, version, fem = "fem" } = JSON.parse(message)?.newSlideModel ?? {};
+        return typeof slide === "string" &&
+            SCOPE_ID.test(slide) &&
+            typeof version === "string" &&
+            VERSION.test(version) &&
+            typeof fem === "string" &&
+            /^[A-Za-z0-9_-]{1,40}$/.test(fem)
+            ? { slide, version, fem }
+            : null;
     } catch {
         return null;
     }
@@ -27,9 +36,12 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
 export const pipelineModelFile = (version: string) => `fem_${version}.glb`;
 export const isPipelineModelFile = (fileName: string | null | undefined): boolean => /^fem_[0-9a-f]{16}\.glb$/.test(fileName ?? "");
 
-// there is a model newer than the one listed (the pipeline saves it as the FEM model over the scene; before, in its place)
+// there is a model newer than the one listed (the pipeline saves it as a FEM model over the scene, each version a file
+// of its own; before, in the place of the scene)
 export const hasNewModel = (version: string | undefined, info: SlideModelInfo | undefined): boolean =>
-    !!version && info?.femGltfFileName !== pipelineModelFile(version) && info?.gltfFileName !== pipelineModelFile(version);
+    !!version &&
+    info?.gltfFileName !== pipelineModelFile(version) &&
+    !(info?.femModels ?? []).some((m) => m.gltfFileName === pipelineModelFile(version));
 
 // whether the new model of a scope is loaded by itself: not while the layout is edited, nor one that could not be loaded
 // (its button tries again)
@@ -61,12 +73,14 @@ export const setFemSizes = <T extends WorkspacePage>(slide: T, panelId: string, 
     panels: slide.panels.map((p) => (p.id === panelId && p.type === "model" ? { ...p, ...sizes } : p)),
 });
 
-// where the FEM model of a 3D Model panel goes in its scene, for everyone (null: where it is, unmoved)
-export const setFemPlacement = <T extends WorkspacePage>(slide: T, panelId: string, placement: FemPlacement | null): T => ({
+// where a FEM model of a 3D Model panel goes in its scene, for everyone (null: where it is, unmoved)
+export const setFemPlacement = <T extends WorkspacePage>(slide: T, panelId: string, fem: string, placement: FemPlacement | null): T => ({
     ...slide,
     panels: slide.panels.map((p) => {
         if (p.id !== panelId || p.type !== "model") return p;
-        const { femPlacement: _, ...rest } = p;
-        return placement ? { ...rest, femPlacement: placement } : rest;
+        const { femPlacements, ...rest } = p;
+        const { [fem]: _, ...others } = femPlacements ?? {};
+        const next = placement ? { ...others, [fem]: placement } : others;
+        return Object.keys(next).length ? { ...rest, femPlacements: next } : rest;
     }),
 });

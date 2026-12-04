@@ -564,11 +564,11 @@ func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId int, login 
 }
 
 // SaveSlideFemModel: see common.Manager.
-func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
-	return fm.Admin.SaveSlideFemModel(ctx, groupId, digitalTwinId, slideId, body)
+	return fm.Admin.SaveSlideFemModel(ctx, groupId, digitalTwinId, slideId, fem, body)
 }
 
 func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {

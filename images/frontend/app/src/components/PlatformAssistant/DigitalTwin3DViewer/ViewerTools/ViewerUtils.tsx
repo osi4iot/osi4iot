@@ -122,16 +122,24 @@ export interface IDigitalTwinGltfData {
 	slideModels?: Record<string, SlideModelInfo>;
 }
 
+// A FEM model over the scene of a slide, with its own results (admin_api slideModels.ts, Main/femScene.ts)
+export interface FemModelInfo {
+	name: string;
+	gltfFileName: string;
+	gltfFileDate: string;
+	gltfFileSize: number;
+	femResults: number;
+}
+
 export interface SlideModelInfo {
 	// the scene ("": none)
 	gltfFileName: string;
 	gltfFileDate: string;
 	gltfFileSize: number;
-	// the FEM model over the scene ("" or missing: none; admin_api slideModels.ts, Main/femScene.ts)
-	femGltfFileName?: string;
-	femGltfFileDate?: string;
-	femGltfFileSize?: number;
+	// the results of the FEM objects of the scene (only for compatibility: the FEM models have their own)
 	femResults: number;
+	// the FEM models over the scene, "fem" first (missing: none)
+	femModels?: FemModelInfo[];
 }
 
 

@@ -4,10 +4,18 @@
 //
 //   org_data/org_<org>/group_<group>/digitalTwin_<dt>/slides/<slideId>/
 //       gltfFile/<model>.glb|.gltf     the model, the scene (one)
-//       femGltfFile/<fem>.glb          a FEM model over the scene (one; optional): the viewer puts it in the scene where
-//                                      the panel says (femPlacement), and the FEM results are its, not the scene's
-//       femResJson/<results>.json      the FEM results (the newest maxNumResFemFiles)
+//       femResJson/<results>.json      the FEM results of the FEM objects inside the scene (the newest
+//                                      maxNumResFemFiles): only for compatibility, the FEM models below are the way
 //       femResParquet/…                the same, converted by pipelines for the AI agents
+//       femModels/<name>/              each FEM model over the scene (optional, at most MAX_FEM_MODELS), by its name:
+//           gltfFile/<fem>.glb         its meshes (one file): the viewer puts them in the scene where the panel says
+//                                      (femPlacements[name])
+//           femResJson/, femResParquet/   its FEM results, as those of the scene
+//
+// fem.SaveToSlide writes a FEM model (by default "fem"), never the scene: a scene is a file of its own, that a person
+// (or a tool that builds scenes) owns, and the FEM results are of the vertices of their meshes, in order. Before
+// several FEM models, a slide had one in femGltfFile/ with its results in femResJson/: migrateFemGltfFiles moves them
+// to femModels/fem.
 //
 // A slide with a canvas can have a 3D Model panel in each frame of its drawing: the scope of such a model is
 // "<slideId>:<frameId>" (MODEL_SCOPE), its files under slides/<slideId>/frames/<frameId>/ (the same folders). The
@@ -35,9 +43,15 @@ export const SLIDE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // the slide of the automatic layout (the frontend's defaultWorkspaceLayout), and of the twins of older versions
 export const FIRST_SLIDE_ID = "slide-1";
 // the folders of a slide's model
-export const MODEL_FOLDERS = ["gltfFile", "femGltfFile", "femResJson", "femResParquet"];
-// the FEM model over the scene: a binary glTF (what fem.ToViewer gives)
+export const FEM_MODELS_FOLDER = "femModels";
+export const MODEL_FOLDERS = ["gltfFile", "femGltfFile", "femResJson", "femResParquet", FEM_MODELS_FOLDER];
+// the file of a FEM model over the scene: a binary glTF (what fem.ToViewer gives)
 export const FEM_MODEL_FILE_NAME = /^[^/\\]{1,200}\.glb$/i;
+// the name of a FEM model (fem.SaveToSlide's fem, ?fem=, femPlacements)
+export const FEM_MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+// the FEM model of fem.SaveToSlide without a name, and of the slides of before several FEM models
+export const DEFAULT_FEM_MODEL = "fem";
+export const MAX_FEM_MODELS = 20;
 // the scope of a model: a slide, or a frame of its canvas (slide:frame)
 export const MODEL_SCOPE = /^[A-Za-z0-9_-]{1,40}(?::[A-Za-z0-9_-]{1,40})?$/;
 // the folder of a slide's frames (slides/<slideId>/frames/<frameId>/…)
@@ -57,6 +71,29 @@ export const modelKeyBase = (digitalTwin: Pick<IDigitalTwin, "orgId" | "groupId"
 	if (!scope) return twinKeyBase(digitalTwin);
 	const [slideId, frame] = scope.split(":");
 	return `${twinKeyBase(digitalTwin)}/slides/${slideId}${frame ? `/${FRAMES_FOLDER}/${frame}` : ""}`;
+};
+
+// the files of a FEM model of a scope
+export const femModelKeyBase = (digitalTwin: Pick<IDigitalTwin, "orgId" | "groupId" | "id">, scope: string, fem: string): string =>
+	`${modelKeyBase(digitalTwin, scope)}/${FEM_MODELS_FOLDER}/${fem}`;
+
+// The S3 folder of a folder of a scope's model, as the API names it: gltfFile (the scene), femGltfFile (the file of a
+// FEM model: fem, or DEFAULT_FEM_MODEL), femResJson and femResParquet (those of the FEM model fem; "": of the scene)
+export const slideFolderKey = (
+	digitalTwin: Pick<IDigitalTwin, "orgId" | "groupId" | "id">,
+	scope: string,
+	folder: string,
+	fem = ""
+): string => {
+	if (folder === "femGltfFile") return `${femModelKeyBase(digitalTwin, scope, fem || DEFAULT_FEM_MODEL)}/gltfFile`;
+	if (fem && (folder === "femResJson" || folder === "femResParquet")) return `${femModelKeyBase(digitalTwin, scope, fem)}/${folder}`;
+	return `${modelKeyBase(digitalTwin, scope)}/${folder}`;
+};
+
+// the FEM model of a request (?fem=…): "" when none; null when it is not a name
+export const femOfQuery = (value: unknown): string | null => {
+	if (value === undefined || value === "") return "";
+	return typeof value === "string" && FEM_MODEL_NAME.test(value) ? value : null;
 };
 
 // the slide of a request (?slide=…): "" when none; null when it is not a slide's id
@@ -155,77 +192,91 @@ export const copyPrefix = async (from: string, to: string, folders?: string[]): 
 // ---------------------------------------------------------------------------------------------------------
 // What each slide has
 
-export interface ISlideModelInfo {
-	// the model's file ("": none) with its date and size
+// a FEM model over the scene
+export interface IFemModelInfo {
+	name: string;
+	// its file ("": none yet, only results) with its date and size
 	gltfFileName: string;
 	gltfFileDate: string;
 	gltfFileSize: number;
-	// the FEM model over the scene ("": none), with its date and size
-	femGltfFileName: string;
-	femGltfFileDate: string;
-	femGltfFileSize: number;
-	// how many FEM result files it has
 	femResults: number;
 }
 
-const emptyInfo = (): ISlideModelInfo => ({
-	gltfFileName: "",
-	gltfFileDate: "",
-	gltfFileSize: 0,
-	femGltfFileName: "",
-	femGltfFileDate: "",
-	femGltfFileSize: 0,
-	femResults: 0,
-});
+export interface ISlideModelInfo {
+	// the model's file, the scene ("": none) with its date and size
+	gltfFileName: string;
+	gltfFileDate: string;
+	gltfFileSize: number;
+	// how many FEM result files the FEM objects of the scene have
+	femResults: number;
+	// the FEM models over the scene, by name
+	femModels: IFemModelInfo[];
+}
 
-// the scope, folder and file of a key under <twin>/slides/: slides/<slideId>/<folder>/<file> or
-// slides/<slideId>/frames/<frameId>/<folder>/<file>; null for anything else (a canvas, files being moved…)
-export const modelFileOfKey = (rest: string): { scope: string; folder: string; file: string } | null => {
+const emptyInfo = (): ISlideModelInfo => ({ gltfFileName: "", gltfFileDate: "", gltfFileSize: 0, femResults: 0, femModels: [] });
+const emptyFemInfo = (name: string): IFemModelInfo => ({ name, gltfFileName: "", gltfFileDate: "", gltfFileSize: 0, femResults: 0 });
+
+// The scope, FEM model ("": the scene's), folder and file of a key under <twin>/slides/: <slideId>/<folder>/<file>,
+// <slideId>/femModels/<name>/<folder>/<file>, and the same under <slideId>/frames/<frameId>/; null for anything else
+// (a canvas, files being moved…)
+export const modelFileOfKey = (rest: string): { scope: string; fem: string; folder: string; file: string } | null => {
 	const parts = rest.split("/");
-	if (parts.length === 3 && SLIDE_ID.test(parts[0]) && parts[1] !== FRAMES_FOLDER && parts[2]) {
-		return { scope: parts[0], folder: parts[1], file: parts[2] };
+	if (!SLIDE_ID.test(parts[0] ?? "")) return null;
+	let scope = parts[0];
+	let tail = parts.slice(1);
+	if (tail[0] === FRAMES_FOLDER) {
+		if (!SLIDE_ID.test(tail[1] ?? "")) return null;
+		scope = scopeOf(parts[0], tail[1]);
+		tail = tail.slice(2);
 	}
-	if (parts.length === 5 && SLIDE_ID.test(parts[0]) && parts[1] === FRAMES_FOLDER && SLIDE_ID.test(parts[2]) && parts[4]) {
-		return { scope: scopeOf(parts[0], parts[2]), folder: parts[3], file: parts[4] };
+	if (tail.length === 2 && tail[0] !== FRAMES_FOLDER && tail[0] !== FEM_MODELS_FOLDER && tail[1]) {
+		return { scope, fem: "", folder: tail[0], file: tail[1] };
+	}
+	if (tail.length === 4 && tail[0] === FEM_MODELS_FOLDER && FEM_MODEL_NAME.test(tail[1]) && tail[3]) {
+		return { scope, fem: tail[1], folder: tail[2], file: tail[3] };
 	}
 	return null;
+};
+
+// the newest of the files of a model's folder (an upload may leave two for a moment)
+const newer = (time: Record<string, number>, key: string, lastModified: string): boolean => {
+	const t = new Date(lastModified).getTime() || 0;
+	if (time[key] !== undefined && t <= time[key]) return false;
+	time[key] = t;
+	return true;
 };
 
 // the files under <twin>/slides/, by scope (a slide, or a frame of its canvas: modelFileOfKey)
 export const slideModelsFromKeys = (keyBase: string, objects: IS3Object[]): Record<string, ISlideModelInfo> => {
 	const prefix = `${keyBase}/slides/`;
 	const bySlide: Record<string, ISlideModelInfo> = {};
+	const fems: Record<string, Record<string, IFemModelInfo>> = {};
 	const newest: Record<string, number> = {};
-	const newestFem: Record<string, number> = {};
 	for (const o of objects) {
 		if (!o.key.startsWith(prefix)) continue;
 		const found = modelFileOfKey(o.key.slice(prefix.length));
 		if (!found) continue;
-		const { scope: slideId, folder } = found;
-		const rest = [found.file];
-		const info = (bySlide[slideId] ??= emptyInfo());
-		if (folder === "gltfFile") {
-			const time = new Date(o.lastModified).getTime() || 0;
-			// the newest model, if an upload left two
-			if (newest[slideId] === undefined || time > newest[slideId]) {
-				newest[slideId] = time;
-				info.gltfFileName = rest[0];
-				info.gltfFileDate = o.lastModified;
-				info.gltfFileSize = o.size;
-			}
-		} else if (folder === "femGltfFile") {
-			const time = new Date(o.lastModified).getTime() || 0;
-			if (newestFem[slideId] === undefined || time > newestFem[slideId]) {
-				newestFem[slideId] = time;
-				info.femGltfFileName = rest[0];
-				info.femGltfFileDate = o.lastModified;
-				info.femGltfFileSize = o.size;
-			}
+		const { scope, fem, folder, file } = found;
+		const info = (bySlide[scope] ??= emptyInfo());
+		if (fem) {
+			const model = ((fems[scope] ??= {})[fem] ??= emptyFemInfo(fem));
+			if (folder === "gltfFile" && newer(newest, `${scope}|${fem}`, o.lastModified)) {
+				model.gltfFileName = file;
+				model.gltfFileDate = o.lastModified;
+				model.gltfFileSize = o.size;
+			} else if (folder === "femResJson") model.femResults++;
+		} else if (folder === "gltfFile" && newer(newest, scope, o.lastModified)) {
+			info.gltfFileName = file;
+			info.gltfFileDate = o.lastModified;
+			info.gltfFileSize = o.size;
 		} else if (folder === "femResJson") info.femResults++;
 	}
 	const out: Record<string, ISlideModelInfo> = {};
-	for (const [slideId, info] of Object.entries(bySlide)) {
-		if (info.gltfFileName || info.femGltfFileName || info.femResults > 0) out[slideId] = info;
+	for (const [scope, info] of Object.entries(bySlide)) {
+		info.femModels = Object.values(fems[scope] ?? {})
+			.filter((m) => m.gltfFileName || m.femResults > 0)
+			.sort((a, b) => (a.name === DEFAULT_FEM_MODEL ? -1 : b.name === DEFAULT_FEM_MODEL ? 1 : a.name.localeCompare(b.name)));
+		if (info.gltfFileName || info.femResults > 0 || info.femModels.length > 0) out[scope] = info;
 	}
 	return out;
 };
@@ -474,3 +525,54 @@ export const migrateRootModels = async (log: (message: string) => void): Promise
 	}
 	return moved;
 };
+
+// ---------------------------------------------------------------------------------------------------------
+// Slides of before several FEM models: their FEM model in femGltfFile
+
+// Moves the FEM model of each slide (femGltfFile) and its results (the slide's femResJson: they were that model's)
+// to the FEM model DEFAULT_FEM_MODEL; the Parquet is removed (pipelines converts it again). Replica 1, at start;
+// nothing to do once moved. A layout's femPlacement is read as femPlacements.fem (viewerLayoutValidation, and the
+// frontend's workspaceLayout.ts).
+export const migrateFemGltfFiles = async (log: (message: string) => void): Promise<number> => {
+	const twins = (
+		await readQuery<IDigitalTwin>(
+			`SELECT grafanadb.digital_twin.id, grafanadb.digital_twin.group_id AS "groupId", grafanadb.group.org_id AS "orgId"
+			FROM grafanadb.digital_twin INNER JOIN grafanadb.group ON grafanadb.group.id = grafanadb.digital_twin.group_id`,
+			[]
+		)
+	).rows;
+	let moved = 0;
+	for (const twin of twins) {
+		const base = twinKeyBase(twin);
+		const objects = await listObjects(`${base}/slides`);
+		const scopes = new Set<string>();
+		for (const o of objects) {
+			const found = modelFileOfKey(o.key.slice(`${base}/slides/`.length));
+			if (found && !found.fem && found.folder === "femGltfFile") scopes.add(found.scope);
+		}
+		for (const scope of scopes) {
+			const slide = modelKeyBase(twin, scope);
+			const target = femModelKeyBase(twin, scope, DEFAULT_FEM_MODEL);
+			await copyPrefix(`${slide}/femGltfFile`, `${target}/gltfFile`);
+			await copyPrefix(`${slide}/femResJson`, `${target}/femResJson`);
+			await removePrefix(`${slide}/femGltfFile`);
+			await removePrefix(`${slide}/femResJson`);
+			await removePrefix(`${slide}/femResParquet`);
+			await natsClient.jsPublish("femResults", "create", twin.id, {
+				groupId: twin.groupId,
+				digitalTwinId: twin.id,
+				slideId: scope,
+				femModel: DEFAULT_FEM_MODEL,
+			});
+			log(`Digital twin ${twin.id}: the FEM model of ${scope} moved to its FEM model "${DEFAULT_FEM_MODEL}"`);
+			moved++;
+		}
+	}
+	return moved;
+};
+
+// the FEM models of a scope that have results (to convert them again when they are copied or moved), "" the scene's
+export const femResultSources = (info: ISlideModelInfo | undefined): string[] => [
+	...(info?.femResults ? [""] : []),
+	...(info?.femModels ?? []).filter((m) => m.femResults > 0).map((m) => m.name),
+];

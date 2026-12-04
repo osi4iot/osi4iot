@@ -3,15 +3,29 @@ package common
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
 // FemSlideKey is the key, in the KV of a digital twin, of what fem.SaveToSlide
 // keeps of a slide (or a frame of its canvas, "slide:frame"): the version saved
 // last and the saves left.
-func FemSlideKey(orgHash, digitalTwinUid, scope string) string {
-	return fmt.Sprintf("org_%s.dt_%s.femslide.%s", orgHash, digitalTwinUid, strings.ReplaceAll(scope, ":", "/"))
+// (fem: the FEM model of the slide, admin_api slideModels.ts; that of DefaultFemModel keeps the key of before several
+// FEM models)
+func FemSlideKey(orgHash, digitalTwinUid, scope, fem string) string {
+	key := fmt.Sprintf("org_%s.dt_%s.femslide.%s", orgHash, digitalTwinUid, strings.ReplaceAll(scope, ":", "/"))
+	if fem != "" && fem != DefaultFemModel {
+		key += "." + fem
+	}
+	return key
 }
+
+// DefaultFemModel is the FEM model of a slide that fem.SaveToSlide writes without a name (admin_api slideModels.ts
+// DEFAULT_FEM_MODEL).
+const DefaultFemModel = "fem"
+
+// FemModelName is the pattern of the name of a FEM model.
+var FemModelName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 // ForgetFemSlideVersion takes the version saved last out of the state of a slide
 // (when its model is removed, the same model is saved again), and keeps the saves

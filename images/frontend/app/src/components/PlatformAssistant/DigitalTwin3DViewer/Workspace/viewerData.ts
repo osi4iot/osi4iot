@@ -26,8 +26,10 @@ import { listZipEntries, readZipEntry, writeZip, ZipInput } from "./zipStream";
 
 export const VIEWER_DATA_FORMAT = "osi4iot-viewer-data";
 // 2: a model and FEM results for each slide (slides/<slideId>/…) and for each frame of its canvas that has one
-// (slides/<slideId>/frames/<frameId>/…); 1 had one (models/, fem/), still read
-export const VIEWER_DATA_VERSION = 2;
+// (slides/<slideId>/frames/<frameId>/…); 1 had one (models/, fem/), still read. 3: the FEM models of each one, by name
+// (…/femModels/<name>/model/<file>.glb and …/femModels/<name>/fem/<file>.json); 2 had one, in …/femModel/, whose
+// results were those of the slide (…/fem/): read as the FEM model "fem"
+export const VIEWER_DATA_VERSION = 3;
 // a .zip of viewer data is checked before anything is decompressed (the sizes its directory gives)
 export const VIEWER_DATA_MAX_FILES = 300;
 export const VIEWER_DATA_MAX_BYTES = 2000 * 1024 * 1024;
@@ -75,6 +77,8 @@ export interface ViewerDataItem {
     // a model or FEM results: the slide whose 3D Model panel they belong to (from the .zip of all the viewer data;
     // none: the slide they are loaded in)
     slideId?: string;
+    // a FEM model, or FEM results of one: its name (Main/femModels.ts; FEM results without it are those of the scene)
+    fem?: string;
     // a short description: "binary glTF · 12.4 MB", "5 parameters"...
     summary: string;
 }
@@ -121,10 +125,12 @@ const isManifestText = (text: string) => {
 
 // The folder of the .zip of viewer data a file came from: what it is, without reading it. The model and FEM results
 // of each slide are in slides/<slideId>/models and slides/<slideId>/fem (version 2; version 1 had one model, in models
-// and fem); the FEM model over its scene, if it has one, in slides/<slideId>/femModel.
+// and fem); its FEM models in slides/<slideId>/femModels/<name>/{model,fem} (version 3; version 2 had one, in
+// slides/<slideId>/femModel).
 export type DataFolder = "models" | "femModel" | "fem" | "canvas" | "simulator" | "pipeline";
 const DATA_FOLDERS: DataFolder[] = ["models", "fem", "simulator", "pipeline"];
 const SLIDE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const FEM_MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 // the scope of a model: a slide, or a frame of its canvas (slide:frame, workspaceLayout scopeOf)
 const MODEL_SCOPE = /^[A-Za-z0-9_-]{1,40}(?::[A-Za-z0-9_-]{1,40})?$/;
 // the folder of the files of a scope in the .zip: slides/<slideId> or slides/<slideId>/frames/<frameId>
@@ -133,13 +139,24 @@ const scopePath = (scope: string) => {
     return frame ? `slides/${slide}/frames/${frame}` : `slides/${slide}`;
 };
 // the scope and folder of a file of slides/: slides/<slideId>/<folder>/<file> or
-// slides/<slideId>/frames/<frameId>/<folder>/<file> (a model of a frame: no canvas there)
-const slidePathOf = (path: string): { scope: string; folder: DataFolder } | undefined => {
+// slides/<slideId>/frames/<frameId>/<folder>/<file> (a model of a frame: no canvas there), and those of its FEM models,
+// …/femModels/<name>/{model,fem}/<file>. legacy: the FEM model of version 2 (…/femModel/<file>)
+const slidePathOf = (path: string): { scope: string; folder: DataFolder; fem?: string; legacy?: boolean } | undefined => {
     const parts = path.split("/");
     if (parts[0] !== "slides" || !SLIDE_ID.test(parts[1] ?? "")) return undefined;
-    if (parts.length === 4 && ["models", "femModel", "fem", "canvas"].includes(parts[2])) return { scope: parts[1], folder: parts[2] as DataFolder };
-    if (parts.length === 6 && parts[2] === "frames" && SLIDE_ID.test(parts[3]) && ["models", "femModel", "fem"].includes(parts[4])) {
-        return { scope: `${parts[1]}:${parts[3]}`, folder: parts[4] as DataFolder };
+    let scope = parts[1];
+    let rest = parts.slice(2);
+    if (rest[0] === "frames") {
+        if (!SLIDE_ID.test(rest[1] ?? "")) return undefined;
+        scope = `${parts[1]}:${rest[1]}`;
+        rest = rest.slice(2);
+    }
+    const folders = scope.includes(":") ? ["models", "femModel", "fem"] : ["models", "femModel", "fem", "canvas"];
+    if (rest.length === 2 && folders.includes(rest[0])) {
+        return rest[0] === "femModel" ? { scope, folder: "femModel", fem: "fem", legacy: true } : { scope, folder: rest[0] as DataFolder };
+    }
+    if (rest.length === 4 && rest[0] === "femModels" && FEM_MODEL_NAME.test(rest[1]) && (rest[2] === "model" || rest[2] === "fem")) {
+        return { scope, folder: rest[2] === "model" ? "femModel" : "fem", fem: rest[1] };
     }
     return undefined;
 };
@@ -258,10 +275,13 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
     const looseModel = options.looseModel ?? true;
     const items: ViewerDataItem[] = [];
     const ignored: string[] = [];
-    const take = async (file: DataFile, folder?: DataFolder, loose = true, slideId?: string) => {
+    // the scopes whose FEM model is that of version 2: their FEM results are its own
+    const legacyFem = new Set<string>();
+    const take = async (file: DataFile, folder?: DataFolder, loose = true, slideId?: string, fem?: string) => {
         const result = await classifyFile(file, folder);
         if (!result) return;
         if (slideId && "item" in result) result.item.slideId = slideId;
+        if (fem && "item" in result) result.item.fem = fem;
         if ("ignored" in result) ignored.push(result.ignored);
         else if (loose && !looseModel && (result.item.part === "model" || result.item.part === "femModel" || result.item.part === "fem")) {
             ignored.push(`${file.name}: load a 3D model and its FEM results in the 3D Model panel of their slide (or with the .zip of all the viewer data)`);
@@ -283,21 +303,28 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
                 continue;
             }
             if (await isViewerDataZip(inner)) {
-                for (const f of inner) await take(f, folderOf(f.path), false, slideOfPath(f.path));
+                for (const f of inner) {
+                    const where = slidePathOf(f.path);
+                    if (where?.legacy) legacyFem.add(where.scope);
+                    await take(f, folderOf(f.path), false, slideOfPath(f.path), where?.fem);
+                }
                 continue;
             }
         }
         await take(file);
     }
+    for (const item of items) {
+        if (item.part === "fem" && !item.fem && item.slideId && legacyFem.has(item.slideId)) item.fem = "fem";
+    }
     const chosen: ViewerDataItem[] = [];
     for (const item of items) {
-        // a model for each slide
-        const first = chosen.find((c) => c.part === item.part && c.slideId === item.slideId);
+        // a model for each slide (and each FEM model of it)
+        const first = chosen.find((c) => c.part === item.part && c.slideId === item.slideId && c.fem === item.fem);
         if (item.part !== "fem" && first) {
             ignored.push(`${item.file.name}: ${PART_LABELS[item.part].toLowerCase()} already given by ${first.file.name}`);
             continue;
         }
-        if (item.part === "fem" && chosen.some((c) => c.part === "fem" && c.slideId === item.slideId && c.file.name === item.file.name)) {
+        if (item.part === "fem" && chosen.some((c) => c.part === "fem" && c.slideId === item.slideId && c.fem === item.fem && c.file.name === item.file.name)) {
             ignored.push(`${item.file.name}: another FEM results file has the same name`);
             continue;
         }
@@ -311,8 +338,9 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
 export interface SlideFiles {
     slideId: string;
     model?: DataFile | null;
-    // the FEM model over the scene (femGltfFile)
-    femModel?: DataFile | null;
+    // its FEM models over the scene, each with its FEM results
+    femModels?: { name: string; model?: DataFile | null; fem?: DataFile[] }[];
+    // the FEM results of the scene
     fem?: DataFile[];
     // the scene of its canvas (JSON)
     canvas?: DataFile | null;
@@ -342,10 +370,12 @@ export const buildViewerDataZip = async (
         add(contents.config.name, contents.config.data);
         parts.config = contents.config.name;
     }
-    const slides: Record<string, { model?: string; femModel?: string; fem?: string[]; canvas?: string }> = {};
+    type FemEntry = { model?: string; fem?: string[] };
+    type SlideEntry = { model?: string; femModels?: Record<string, FemEntry>; fem?: string[]; canvas?: string };
+    const slides: Record<string, SlideEntry> = {};
     for (const slide of contents.slides ?? []) {
         if (!MODEL_SCOPE.test(slide.slideId)) continue;
-        const entry: { model?: string; femModel?: string; fem?: string[]; canvas?: string } = {};
+        const entry: SlideEntry = {};
         const base = scopePath(slide.slideId);
         if (slide.canvas && SLIDE_ID.test(slide.slideId)) {
             add(`${base}/canvas/scene.json`, slide.canvas.data);
@@ -355,15 +385,24 @@ export const buildViewerDataZip = async (
             add(`${base}/models/${slide.model.name}`, slide.model.data);
             entry.model = slide.model.name;
         }
-        if (slide.femModel) {
-            add(`${base}/femModel/${slide.femModel.name}`, slide.femModel.data);
-            entry.femModel = slide.femModel.name;
+        for (const fem of slide.femModels ?? []) {
+            if (!FEM_MODEL_NAME.test(fem.name)) continue;
+            const femEntry: FemEntry = {};
+            if (fem.model) {
+                add(`${base}/femModels/${fem.name}/model/${fem.model.name}`, fem.model.data);
+                femEntry.model = fem.model.name;
+            }
+            if (fem.fem && fem.fem.length > 0) {
+                for (const f of fem.fem) add(`${base}/femModels/${fem.name}/fem/${f.name}`, f.data);
+                femEntry.fem = fem.fem.map((f) => f.name);
+            }
+            if (femEntry.model || femEntry.fem) entry.femModels = { ...entry.femModels, [fem.name]: femEntry };
         }
         if (slide.fem && slide.fem.length > 0) {
             for (const f of slide.fem) add(`${base}/fem/${f.name}`, f.data);
             entry.fem = slide.fem.map((f) => f.name);
         }
-        if (entry.model || entry.femModel || entry.fem || entry.canvas) slides[slide.slideId] = entry;
+        if (entry.model || entry.femModels || entry.fem || entry.canvas) slides[slide.slideId] = entry;
     }
     if (Object.keys(slides).length > 0) parts.slides = slides;
     if (contents.simulator && Object.keys(contents.simulator).length > 0) {

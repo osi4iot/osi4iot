@@ -4,7 +4,7 @@
 import { FC, useEffect, useState } from "react";
 import styled from "styled-components";
 import { Move3d, RotateCw, Scaling } from "lucide-react";
-import { IconToggle, SecondaryButton, panelColors } from "./controls";
+import { IconToggle, SecondaryButton, SelectField, panelColors } from "./controls";
 import { FEM_PLACEMENT_MAX_DISTANCE, FEM_PLACEMENT_SCALE, type FemPlacement } from "../Workspace/workspaceLayout";
 import type { FemGizmoMode } from "../Main/FemPlacementGizmo";
 
@@ -50,6 +50,10 @@ const Row = styled.div`
 `;
 
 export interface FemPlacementProps {
+    // the FEM models of the slide, and the one whose placement is shown (each has its own)
+    models?: string[];
+    model?: string;
+    onModel?: (model: string) => void;
     // the placement shown (the one saved, or the one being changed)
     placement: FemPlacement;
     // the one saved in the slide
@@ -75,7 +79,7 @@ const numberOf = (text: string, min: number, max: number): number | null => {
     return Number.isFinite(v) && v >= min && v <= max ? v : null;
 };
 
-const FemPlacementFields: FC<FemPlacementProps> = ({ placement, saved, onChange, gizmo, onGizmo, onSave, saving = false }) => {
+const FemPlacementFields: FC<FemPlacementProps> = ({ placement, saved, onChange, gizmo, onGizmo, onSave, saving = false, models = [], model, onModel }) => {
     // the texts typed (a number being typed may not be valid yet)
     const texts = (p: FemPlacement) => ({
         position: p.position.map(String),
@@ -121,6 +125,9 @@ const FemPlacementFields: FC<FemPlacementProps> = ({ placement, saved, onChange,
 
     return (
         <>
+            {models.length > 1 && model !== undefined && onModel && (
+                <SelectField id="fem-placement-model" label="FEM model" value={model} options={models} onChange={onModel} />
+            )}
             <Grid role="group" aria-label="Placement of the FEM model in the scene">
                 <span />
                 <span className="axis">X</span>

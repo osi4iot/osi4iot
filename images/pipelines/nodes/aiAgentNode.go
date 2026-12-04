@@ -157,12 +157,42 @@ type aiAgentServer struct {
 }
 
 // agentTools is what decides the agent's optional MCP servers:
-// fem_results when the digital twin has FEM results, documents when it
-// may read documents of its group's knowledge base.
+// fem_results when the digital twin has FEM results (a server for each
+// model of the slide with results: femServerName), documents when it may
+// read documents of its group's knowledge base.
 type agentTools struct {
-	femURI      string // of the slide of the last prompt (femSlide)
+	femSets     string // the FEM results of the slide of the last prompt (femSlide): []common.FemResultsSet in JSON
 	femVersion  string // "" no FEM results
 	docsVersion string // "" no documents
+}
+
+// femServerName is the name of the fem_results server of a model's FEM
+// results (tools <name>__<tool>): fem_results for the FEM model
+// common.DefaultFemModel, or for the FEM objects of the scene when that one
+// is not there (the names of before several FEM models), femres_<name> for
+// the others and fem_results_scene for those of the scene beside it. At
+// most 64 characters with the tool's name.
+func femServerName(model string, sets []common.FemResultsSet) string {
+	switch model {
+	case common.DefaultFemModel:
+		return "fem_results"
+	case "":
+		for _, s := range sets {
+			if s.Model == common.DefaultFemModel {
+				return "fem_results_scene"
+			}
+		}
+		return "fem_results"
+	}
+	return "femres_" + model
+}
+
+// femModelLabel is what the tools of a model's server say it is
+func femModelLabel(model string) string {
+	if model == "" {
+		return "the FEM objects of the 3D scene of the slide"
+	}
+	return fmt.Sprintf("the FEM model %q of the slide", model)
 }
 
 // aiAgentDebug logs the agents' tool calls, arguments and results, and
@@ -436,12 +466,20 @@ func (n *AiAgentNode) currentTools(ctx context.Context, log *logger.Logger, prev
 	// Not checked for a server the node did not choose.
 	if n.mcpChosen("fem_results") {
 		femCtx, cancel := context.WithTimeout(ctx, toolsCheckTimeout)
-		uri, version, err := n.Fm.FemResultsS3URI(femCtx, p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId(), n.femSlideOf())
+		sets, err := n.Fm.FemResultsSets(femCtx, p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId(), n.femSlideOf())
 		cancel()
 		if err != nil {
 			log.Warnf("AiAgentNode %s: could not check the FEM results: %v", n.NodeUid, err)
 		} else {
-			t.femURI, t.femVersion = uri, version
+			t.femSets, t.femVersion = "", ""
+			if len(sets) > 0 {
+				encoded, _ := json.Marshal(sets)
+				versions := make([]string, len(sets))
+				for i, s := range sets {
+					versions[i] = s.Model + "@" + s.Version
+				}
+				t.femSets, t.femVersion = string(encoded), strings.Join(versions, ";")
+			}
 		}
 	}
 
@@ -474,9 +512,13 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 		cfg.MCPServers[name] = srv
 	}
 	if tools.femVersion != "" && len(n.femResultsServer.command) > 0 {
-		srv := n.femResultsServer
-		srv.args = []string{"--results_path", tools.femURI}
-		cfg.MCPServers["fem_results"] = srv.config()
+		var sets []common.FemResultsSet
+		_ = json.Unmarshal([]byte(tools.femSets), &sets)
+		for _, set := range sets {
+			srv := n.femResultsServer
+			srv.args = []string{"--results_path", set.URI, "--model", femModelLabel(set.Model)}
+			cfg.MCPServers[femServerName(set.Model, sets)] = srv.config()
+		}
 	}
 	// The documents of the knowledge base this digital twin may read:
 	// listed and searched through pipelines' loopback endpoint, with a

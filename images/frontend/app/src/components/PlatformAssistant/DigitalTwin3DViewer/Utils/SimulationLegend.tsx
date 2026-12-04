@@ -5,6 +5,8 @@ import { IResultRenderInfo } from '../Main/Model';
 interface SimulationLegendProps {
     resultRenderInfo: IResultRenderInfo;
     canvasContainerRef: any;
+    // the FEM model it is of, when the slide has several
+    title?: string;
 }
 
 interface SimulationLegendContainerProps {
@@ -28,9 +30,18 @@ const SimulationLegendDiv = styled.div`
   z-index: 900;
 `;
 
+const LegendTitle = styled.div`
+    text-align: center;
+    color: #e0e0e0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding-top: 6px;
+`;
+
 const SimulationLegend: FC<SimulationLegendProps> = ({
     resultRenderInfo,
     canvasContainerRef,
+    title,
 }) => {
     const mountRef = useRef(null);
     
@@ -64,7 +75,7 @@ const SimulationLegend: FC<SimulationLegendProps> = ({
 
     return (
         <SimulationLegendContainer containerHeight={canvasContainerRef.current.getBoundingClientRect().height} >
-            <SimulationLegendDiv ref={mountRef} />
+            <SimulationLegendDiv ref={mountRef}>{title && <LegendTitle>{title}</LegendTitle>}</SimulationLegendDiv>
         </SimulationLegendContainer >
     )
 

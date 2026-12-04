@@ -26,15 +26,16 @@ func TestFemGuide(t *testing.T) {
 		vm := goja.New()
 		f := NewFem(femNode{}, nil)
 		states := map[string][]byte{}
-		f.slideState = func(_ context.Context, scope string, change func(*slideModelState) bool) error {
-			next, write, err := changeSlideState(states[scope], change)
+		f.slideState = func(_ context.Context, target slideTarget, change func(*slideModelState) bool) error {
+			key := target.Scope + "|" + target.Fem
+			next, write, err := changeSlideState(states[key], change)
 			if write {
-				states[scope] = next
+				states[key] = next
 			}
 			return err
 		}
-		f.putSlide = func(context.Context, string, map[string]any) (bool, error) { return true, nil }
-		f.notifySlide = func(string, string, map[string]any) error { return nil }
+		f.putSlide = func(context.Context, slideTarget, map[string]any) (bool, error) { return true, nil }
+		f.notifySlide = func(slideTarget, string, map[string]any) error { return nil }
 		_ = vm.Set("Go", func() map[string]any {
 			return map[string]any{"All": func() map[string]any { return map[string]any{"fem": f} }}
 		})

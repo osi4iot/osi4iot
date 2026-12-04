@@ -1,45 +1,79 @@
-// A slide's 3D model can be a scene (gltfFile) with a FEM model over it (femGltfFile: what fem.ToViewer gives, or a
-// .glb loaded by hand), each a file of its own (admin_api slideModels.ts). The viewer puts the FEM model's objects in
-// the scene as objects of its top level, where the 3D Model panel says (femPlacement): so the FEM model can be saved
-// again (fem.SaveToSlide) without touching the scene, and moved in it without saving it again. The FEM results are
-// those of the FEM model: the objects of the scene that were FEM objects are shown as generic ones.
+// A slide's 3D model can be a scene (gltfFile) with FEM models over it (femModels/<name>: what fem.ToViewer gives, or
+// a .glb loaded by hand), each a file of its own (admin_api slideModels.ts, femModels.ts). The viewer puts the FEM
+// models' objects in the scene as objects of its top level, each model where the 3D Model panel says (femPlacements):
+// so a FEM model can be saved again (fem.SaveToSlide) without touching the scene, and moved in it without saving it
+// again. Each FEM model has its own results.
 import * as THREE from "three";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
 import { DEFAULT_FEM_PLACEMENT, type FemPlacement } from "../Workspace/workspaceLayout";
+import { SCENE_FEM } from "./femModels";
 
 interface FemOverlayData {
-    // the FEM model's objects put in the scene (the scene loses its children when they are drawn: they are kept here)
-    femOverlay?: THREE.Object3D[];
+    // the FEM models' objects put in the scene, by FEM model (the scene loses its children when they are drawn: they
+    // are kept here)
+    femOverlay?: Record<string, THREE.Object3D[]>;
 }
 
-const overlayOf = (scene: THREE.Object3D): THREE.Object3D[] => (scene.userData as FemOverlayData).femOverlay ?? [];
+const overlayOf = (scene: THREE.Object3D): Record<string, THREE.Object3D[]> => (scene.userData as FemOverlayData).femOverlay ?? {};
 
-// the FEM model's objects in a model (none: it has no FEM model over a scene)
-export const femOverlayObjects = (model: ObjectMap | null | undefined): THREE.Object3D[] => (model?.scene ? overlayOf(model.scene) : []);
+// the objects of a FEM model put in a model (no name: those of all of them; none: it has no FEM model over a scene)
+export const femOverlayObjects = (model: ObjectMap | null | undefined, name?: string): THREE.Object3D[] => {
+    if (!model?.scene) return [];
+    const overlay = overlayOf(model.scene);
+    return name === undefined ? Object.values(overlay).flat() : overlay[name] ?? [];
+};
 
 const emptyModel = (): ObjectMap => ({ nodes: {}, materials: {}, animations: [], scene: new THREE.Group() });
 
-// The scene (none: the FEM model alone) with the FEM model's objects at its top level, unplaced (placeFemModel)
-export const composeFemScene = (scene: ObjectMap | null, fem: ObjectMap): ObjectMap => {
+const tag = (obj: THREE.Object3D, source: string) =>
+    obj.traverse((o) => {
+        o.userData = { ...o.userData, femModel: source };
+    });
+
+// The scene (none: the FEM models alone) with the FEM models' objects at its top level, in their order, unplaced
+// (placeFemModels). Each object says its FEM model (userData.femModel: femModels.ts); those of the scene are of the
+// "Scene FEM" when it keeps them (keepSceneFem), else they are generic objects.
+export const composeFemScene = (scene: ObjectMap | null, fems: { name: string; map: ObjectMap }[], keepSceneFem = false): ObjectMap => {
     const out = scene ?? emptyModel();
     for (const obj of out.scene.children) {
-        if (obj.userData?.type === "femObject") obj.userData.type = "generic";
+        if (keepSceneFem) tag(obj, SCENE_FEM);
+        else if (obj.userData?.type === "femObject") obj.userData = { ...obj.userData, type: "generic", sceneFemObject: true };
     }
-    const added: THREE.Object3D[] = [];
-    for (const obj of [...fem.scene.children]) {
-        obj.updateMatrix();
-        obj.userData = { ...obj.userData, femOverlay: true, femLocal: obj.matrix.clone() };
-        out.scene.add(obj);
-        added.push(obj);
+    const overlay: Record<string, THREE.Object3D[]> = {};
+    for (const { name, map } of fems) {
+        const added: THREE.Object3D[] = [];
+        for (const obj of [...map.scene.children]) {
+            obj.updateMatrix();
+            tag(obj, name);
+            obj.userData = { ...obj.userData, femOverlay: true, femLocal: obj.matrix.clone() };
+            out.scene.add(obj);
+            added.push(obj);
+        }
+        overlay[name] = added;
+        for (const [nodeName, node] of Object.entries(map.nodes)) {
+            out.nodes[out.nodes[nodeName] ? `${nodeName}#${name}` : nodeName] = node;
+        }
+        for (const [key, material] of Object.entries(map.materials)) {
+            out.materials[out.materials[key] ? `${key}#${material.uuid}` : key] = material;
+        }
     }
-    (out.scene.userData as FemOverlayData).femOverlay = added;
-    for (const [name, node] of Object.entries(fem.nodes)) {
-        out.nodes[out.nodes[name] ? `${name}#fem` : name] = node;
-    }
-    for (const [key, material] of Object.entries(fem.materials)) {
-        out.materials[out.materials[key] ? `${key}#${material.uuid}` : key] = material;
-    }
+    (out.scene.userData as FemOverlayData).femOverlay = overlay;
     return out;
+};
+
+// the scene has FEM objects of its own (FEM objects, or drawn as generic ones beside FEM models): they can be separated
+// from it (femSplit.ts)
+export const hasSceneFemObjects = (model: ObjectMap | null | undefined): boolean => {
+    let found = false;
+    model?.scene?.traverse((o) => {
+        if (!found && (o.userData?.sceneFemObject || (o.userData?.type === "femObject" && !inFemModel(o)))) found = true;
+    });
+    return found;
+};
+// (the objects of the FEM models say it with femOverlay true; the scene's userData.femOverlay is their list)
+const inFemModel = (o: THREE.Object3D): boolean => {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.userData?.femOverlay === true) return true;
+    return false;
 };
 
 // the matrix of a placement: scale, then the rotation (degrees about x, y and z, in that order), then the position
@@ -64,20 +98,24 @@ export const femPlacementOf = (matrix: THREE.Matrix4): FemPlacement => {
     };
 };
 
-// Puts the FEM model's objects where the placement says (none: where the FEM model has them). Idempotent: each one
-// keeps its own matrix in the FEM model (femLocal). true: some object moved.
-export const placeFemModel = (model: ObjectMap | null | undefined, placement: FemPlacement | undefined): boolean => {
-    const objects = femOverlayObjects(model);
-    if (objects.length === 0) return false;
-    const p = femPlacementMatrix(placement ?? DEFAULT_FEM_PLACEMENT);
+// Puts the objects of each FEM model where its placement says (none: where the FEM model has them). Idempotent: each
+// one keeps its own matrix in the FEM model (femLocal). true: some object moved.
+export const placeFemModels = (
+    model: ObjectMap | null | undefined,
+    placementOf: (name: string) => FemPlacement | undefined,
+): boolean => {
+    if (!model?.scene) return false;
     let moved = false;
-    for (const obj of objects) {
-        const local = obj.userData.femLocal as THREE.Matrix4 | undefined;
-        const m = local ? p.clone().multiply(local) : p;
-        const before = obj.matrix.clone();
-        m.decompose(obj.position, obj.quaternion, obj.scale);
-        obj.updateMatrix();
-        if (!before.equals(obj.matrix)) moved = true;
+    for (const [name, objects] of Object.entries(overlayOf(model.scene))) {
+        const p = femPlacementMatrix(placementOf(name) ?? DEFAULT_FEM_PLACEMENT);
+        for (const obj of objects) {
+            const local = obj.userData.femLocal as THREE.Matrix4 | undefined;
+            const m = local ? p.clone().multiply(local) : p;
+            const before = obj.matrix.clone();
+            m.decompose(obj.position, obj.quaternion, obj.scale);
+            obj.updateMatrix();
+            if (!before.equals(obj.matrix)) moved = true;
+        }
     }
     return moved;
 };

@@ -440,6 +440,8 @@ if (!r.saved && r.reason === "too soon") {
 }
 checkTrue(r.saved);
 checkTrue(fem.SaveToSlide(x, { slide: "slide-1" }).reason === "unchanged");
+// another FEM model of the same slide, beside the first one (a cross section, another field...)
+checkTrue(fem.SaveToSlide(x, { slide: "slide-1", fem: "seccion_A" }).saved);
 ```
 
 ## Calculating in a twin

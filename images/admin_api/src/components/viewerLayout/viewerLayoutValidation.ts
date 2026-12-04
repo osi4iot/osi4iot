@@ -39,9 +39,9 @@
 // on their first slide when the twin has a simulator format (the frontend adds it: the simulator of older versions
 // was a floating window).
 
-// Where the FEM model of a slide (femGltfFile) goes in its scene, in the axes of the scene (glTF: y up): it is moved
-// to position, turned by rotation (degrees about x, then y, then z) and scaled by scale. The frontend's
-// workspaceLayout.ts says the same.
+// Where each FEM model of a slide (digitalTwin/slideModels.ts femModels/<name>) goes in its scene, in the axes of the
+// scene (glTF: y up): it is moved to position, turned by rotation (degrees about x, then y, then z) and scaled by
+// scale. The frontend's workspaceLayout.ts says the same.
 export interface IFemPlacement {
 	position: [number, number, number];
 	rotation: [number, number, number];
@@ -49,6 +49,9 @@ export interface IFemPlacement {
 }
 export const FEM_PLACEMENT_MAX_DISTANCE = 1e6;
 export const FEM_PLACEMENT_SCALE = [1e-6, 1e6] as const;
+// the name of a FEM model (slideModels.ts FEM_MODEL_NAME: not imported, slideModels imports this file)
+const FEM_MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+const MAX_FEM_PLACEMENTS = 20;
 
 const femPlacementOf = (value: unknown): IFemPlacement | string => {
 	const v = value as Partial<Record<keyof IFemPlacement, unknown>> | null;
@@ -656,8 +659,9 @@ export interface IViewerPanel {
 	float?: IFloatRect;
 	// 3D model: the pipeline may replace it (digitalTwin/slideFemModel.ts)
 	modelFromPipeline?: boolean;
-	// 3D model: where its FEM model goes in the scene (femGltfFile, digitalTwin/slideModels.ts)
-	femPlacement?: IFemPlacement;
+	// 3D model: where each of its FEM models goes in the scene, by name (digitalTwin/slideModels.ts). A layout of before
+	// several FEM models had femPlacement, that of the FEM model "fem": it is read as femPlacements.fem
+	femPlacements?: Record<string, IFemPlacement>;
 	// 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
 	femBarSize?: number;
 	femDiagramScale?: number;
@@ -992,11 +996,23 @@ const validatePanels = (
 			if (typeof p.modelFromPipeline !== "boolean") return `${where}: modelFromPipeline must be true or false`;
 			if (p.modelFromPipeline) panel.modelFromPipeline = true;
 		}
-		if (p.femPlacement !== undefined) {
-			if (type !== "model") return `${where}: only a 3D model panel has femPlacement`;
-			const placement = femPlacementOf(p.femPlacement);
-			if (typeof placement === "string") return `${where}: ${placement}`;
-			panel.femPlacement = placement;
+		const placements: unknown =
+			p.femPlacements !== undefined ? p.femPlacements : p.femPlacement !== undefined ? { fem: p.femPlacement } : undefined;
+		if (placements !== undefined) {
+			if (type !== "model") return `${where}: only a 3D model panel has femPlacements`;
+			if (!placements || typeof placements !== "object" || Array.isArray(placements)) {
+				return `${where}: femPlacements must be an object {<FEM model>: {position, rotation, scale}}`;
+			}
+			const entries = Object.entries(placements as Record<string, unknown>);
+			if (entries.length > MAX_FEM_PLACEMENTS) return `${where}: at most ${MAX_FEM_PLACEMENTS} femPlacements`;
+			const out: Record<string, IFemPlacement> = {};
+			for (const [name, value] of entries) {
+				if (!FEM_MODEL_NAME.test(name)) return `${where}: invalid FEM model name in femPlacements: ${name.slice(0, 40)}`;
+				const placement = femPlacementOf(value);
+				if (typeof placement === "string") return `${where}: ${name}: ${placement}`;
+				out[name] = placement;
+			}
+			if (entries.length > 0) panel.femPlacements = out;
 		}
 		for (const [key, low, high] of [["femBarSize", 0.01, 2], ["femDiagramScale", -2, 2]] as const) {
 			const value: unknown = p[key];

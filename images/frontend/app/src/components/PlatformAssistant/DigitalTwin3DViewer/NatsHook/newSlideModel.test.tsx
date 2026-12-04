@@ -33,8 +33,8 @@ describe("a model saved by the pipeline", () => {
     it("is told by a dtm2sim message, of any slide", async () => {
         const notice = (slide: string) => ({ newSlideModel: { slide, version: v } });
         expect(await listen([[topics[0].natsSubject, notice("s")], [topics[0].natsSubject, notice("other:f")]])).toEqual([
-            { slide: "s", version: v },
-            { slide: "other:f", version: v },
+            { slide: "s", version: v, fem: "fem" },
+            { slide: "other:f", version: v, fem: "fem" },
         ]);
     });
 
