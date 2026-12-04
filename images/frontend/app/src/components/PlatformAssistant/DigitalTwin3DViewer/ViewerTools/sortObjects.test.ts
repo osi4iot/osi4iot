@@ -74,4 +74,21 @@ describe("sortObjects", () => {
         ((partA.material as THREE.MeshStandardMaterial).emissive as THREE.Color).set(0x00ff00);
         expect((partB.material as THREE.MeshStandardMaterial).emissive.getHex()).toBe(0);
     });
+
+    it("lee la geometría original de una malla FEM una vez: el modelo que vuelve de memoria con la deformada no la cambia", () => {
+        const scene = new THREE.Group();
+        const fem = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+        fem.name = "fem_mesh_1";
+        fem.userData = { type: "femObject" };
+        scene.add(fem);
+        const nodes = { [fem.name]: fem };
+        const first = sortObjects(nodes, {} as any, [], scene).femSimulationObjects[0];
+        const original = Array.from(first.originalGeometry);
+        // el visor dibuja la deformada sobre la geometría de la malla
+        const deformed = new Float32Array(first.originalGeometry).map((v) => v * 100);
+        fem.geometry.setAttribute("position", new THREE.BufferAttribute(deformed, 3));
+        // se vuelve a la diapositiva: el mismo modelo, ya parseado
+        const again = sortObjects(nodes, {} as any, [], scene).femSimulationObjects[0];
+        expect(Array.from(again.originalGeometry)).toEqual(original);
+    });
 });

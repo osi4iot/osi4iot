@@ -786,6 +786,24 @@ const cloneDescendantMaterials = (obj: THREE.Object3D) => {
 // userData con JSON y estos objetos tienen referencias circulares.
 const topLevelObjectsByRoot = new WeakMap<THREE.Object3D, THREE.Object3D[]>();
 
+// The positions of a FEM mesh as the file has them, read once and kept on the mesh: the viewer draws the results
+// (the deformed shape, the bars) on its geometry, and a model parsed earlier comes back from memory (slideModel.ts)
+// with the last ones drawn; read again, the deformed shape would be taken for the mesh
+export const FEM_ORIGINAL_POSITIONS = "femOriginalPositions";
+export const femOriginalGeometry = (obj: THREE.Mesh): Float32Array => {
+	const kept = obj.userData[FEM_ORIGINAL_POSITIONS];
+	if (kept instanceof Float32Array) return kept;
+	const position = obj.geometry.attributes.position;
+	const original = new Float32Array(3 * position.count);
+	for (let i = 0; i < position.count; i++) {
+		original[3 * i] = position.getX(i);
+		original[3 * i + 1] = position.getY(i);
+		original[3 * i + 2] = position.getZ(i);
+	}
+	obj.userData[FEM_ORIGINAL_POSITIONS] = original;
+	return original;
+};
+
 export const sortObjects: (
 	nodes: any,
 	materials: Record<string, THREE.MeshStandardMaterial>,
@@ -863,14 +881,7 @@ export const sortObjects: (
 			case "femObject":
 				{
 					const collectionName = obj.name;
-					const originalGeometryArray = [];
-					for (let i = 0, n = obj.geometry.attributes.position.count; i < n; ++i) {
-						const coordX = obj.geometry.attributes.position.array[i * 3];
-						const coordY = obj.geometry.attributes.position.array[i * 3 + 1];
-						const coordZ = obj.geometry.attributes.position.array[i * 3 + 2];
-						originalGeometryArray.push(coordX, coordY, coordZ);
-					}
-					const originalGeometry = new Float32Array(originalGeometryArray);
+					const originalGeometry = femOriginalGeometry(obj);
 					const wireframeGeometry = new THREE.WireframeGeometry(obj.geometry);
 
 					const wireFrameMaterial = new THREE.LineBasicMaterial({
