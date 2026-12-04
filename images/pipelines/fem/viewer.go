@@ -482,7 +482,7 @@ func (x *viewerExporter) checkSize() error {
 		case el.typ.kind == kindShell:
 			vertices += 3
 		case x.s.frames[k] != nil:
-			vertices += (x.m.Stations + 2*len(el.cuts)) * (72 + 6*len(x.p.diagrams))
+			vertices += (x.m.Stations + 2*len(el.cuts)) * (72 + 8*len(x.p.diagrams)) // (and the zeros of the strips)
 		default:
 			vertices += 90
 		}
@@ -1040,41 +1040,85 @@ func (x *viewerExporter) diagram(name string) {
 		if x.p.compression && (name == "Mz" || name == "My") {
 			side = side.scale(-1)
 		}
+		// Where the force changes sign between two stations the strip has a point at its zero, so that it goes to
+		// the axis and changes side there: with only its two ends, it would cross the axis aslant. (The viewer takes
+		// a live update of a strip with other points: fitsModel.) With several states, the zeros of the first one.
+		own := forceValues(x.states[0].r, name, k)
+		exact := x.exactForces(k, at)
+		value := func(force string, f []float64, i int, t float64) float64 {
+			if exact != nil && t > 0 {
+				return exact(force, lerp(at[i], at[min(i+1, len(at)-1)], t))
+			}
+			return lerp(f[min(i, len(f)-1)], f[min(i+1, len(f)-1)], t)
+		}
+		type sample struct {
+			i int
+			t float64 // from station i to i+1
+		}
+		var samples []sample
+		for i := range at {
+			samples = append(samples, sample{i, 0})
+			if i+1 == len(at) || at[i+1] == at[i] {
+				continue
+			}
+			a, b := own[min(i, len(own)-1)], own[min(i+1, len(own)-1)]
+			if a*b >= 0 {
+				continue
+			}
+			t := a / (a - b)
+			{
+				if exact != nil { // the zero of the force itself, not of its chord
+					lo, hi := 0.0, 1.0
+					for range 40 {
+						mid := (lo + hi) / 2
+						if (value(name, own, i, mid) < 0) == (a < 0) {
+							lo = mid
+						} else {
+							hi = mid
+						}
+					}
+					t = (lo + hi) / 2
+				}
+			}
+			samples = append(samples, sample{i, t})
+		}
 		base := len(v.points)
-		for i, a := range at {
-			p := el.bar.a.add(el.bar.axes[0].scale(a))
+		for _, smp := range samples {
+			i, t := smp.i, smp.t
+			next := min(i+1, len(at)-1)
+			p := el.bar.a.add(el.bar.axes[0].scale(lerp(at[i], at[next], t)))
 			for edge := 0; edge < 2; edge++ {
 				v.point(x.place(p))
 				v.offsets = append(v.offsets, x.place(side.scale(float64(edge))))
 				for s := range x.states {
-					v.displace(s, x.place(x.motion(&x.states[s], k, i, 0, 0, 0)))
-				}
-			}
-		}
-		for i := 0; i+1 < len(at); i++ {
-			if at[i+1] == at[i] {
-				continue
-			}
-			a, b := base+2*i, base+2*i+2
-			for _, t := range [][3]int{{a, b, b + 1}, {a, b + 1, a + 1}} {
-				v.triangle(t[0], t[1], t[2])
-				for _, pt := range t {
-					j := (pt - base) / 2
-					for s := range x.states {
-						for _, other := range diagramForces {
-							// The strips of trusses and frames are in the same mesh: what a
-							// truss does not have is zero.
-							val := 0.0
-							if f := forceValues(x.states[s].r, other, k); f != nil {
-								val = f[min(j, len(f)-1)]
-							} else if !x.hasForce(other) {
-								continue
-							}
-							v.push(v.onVertex, forceFields[other], s, val)
+					d := x.motion(&x.states[s], k, i, 0, 0, 0)
+					if t > 0 {
+						d = d.add(x.motion(&x.states[s], k, next, 0, 0, 0).sub(d).scale(t))
+					}
+					v.displace(s, x.place(d))
+					// the forces are on the points: each point is at one place of the bar
+					for _, other := range diagramForces {
+						// The strips of trusses and frames are in the same mesh: what a
+						// truss does not have is zero.
+						val := 0.0
+						if f := forceValues(x.states[s].r, other, k); f != nil {
+							val = value(other, f, i, t)
+						} else if !x.hasForce(other) {
+							continue
 						}
+						v.push(v.onPoints, forceFields[other], s, val)
 					}
 				}
 			}
+		}
+		for n := 0; n+1 < len(samples); n++ {
+			from, to := samples[n], samples[n+1]
+			if to.t == 0 && at[to.i] == at[from.i] {
+				continue // two stations at the same place
+			}
+			a, b := base+2*n, base+2*n+2
+			v.triangle(a, b, b+1)
+			v.triangle(a, b+1, a+1)
 		}
 		normal := x.place(el.bar.axes[0].cross(side))
 		for j := range v.normals {
@@ -1083,6 +1127,35 @@ func (x *viewerExporter) diagram(name string) {
 			}
 		}
 	}
+}
+
+func lerp(a, b, t float64) float64 { return a + (b-a)*t }
+
+// exactForces gives the forces of frame k at any point of it, from the polynomials of its sub-elements, when the
+// model has one state and they are those of its results at the stations (nil: they are not, and the points between
+// stations are interpolated).
+func (x *viewerExporter) exactForces(k int, at []float64) func(force string, pos float64) float64 {
+	f := x.s.frames[k]
+	if f == nil || len(x.states) != 1 {
+		return nil
+	}
+	of := func(force string, pos float64) float64 {
+		v := f.forcesAt(pos)
+		return map[string]float64{"N": v.N, "Vy": v.Vy, "Vz": v.Vz, "T": v.T, "My": v.My, "Mz": v.Mz}[force]
+	}
+	for _, force := range diagramForces {
+		list := forceValues(x.states[0].r, force, k)
+		for i := 0; list != nil && i < len(at) && i < len(list); i++ {
+			// at a point load the stations are two, before and after it: only one of them can agree
+			if i+1 < len(at) && at[i+1] == at[i] || i > 0 && at[i-1] == at[i] {
+				continue
+			}
+			if d := math.Abs(of(force, at[i]) - list[i]); d > 1e-6*(1+math.Abs(list[i])) {
+				return nil
+			}
+		}
+	}
+	return of
 }
 
 // fieldOrder is the order of the fields in the file, with their units in SI.

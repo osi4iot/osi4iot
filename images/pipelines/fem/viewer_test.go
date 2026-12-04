@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -651,5 +652,108 @@ func TestViewerStripsAndRanges(t *testing.T) {
 		if fb := b.Results.Metadata.ResultFields[i]; fa != fb {
 			t.Errorf("%v, with the diagram %v", fa, fb)
 		}
+	}
+}
+
+// Where a force changes sign between two stations, its strip goes to the axis at the zero and changes side there:
+// no triangle has values of both signs.
+func TestViewerDiagramChangesSideAtItsZero(t *testing.T) {
+	model := func(loads string) string {
+		return `{"problem":"structural","mesh":{"beam":{"L":6,"n":1}},"materials":{"m":{"E":1e9}},"sections":{"s":{"shape":{"rect":[0.3,0.5]}}},
+			"supports":[{"nodes":"all","fix":"fixed"}],"loads":` + loads + `}`
+	}
+	strip := func(loads string) (*fakeViewer, int) {
+		f := view(t, model(loads), `{"diagrams":["Mz"]}`)
+		for i, m := range f.Results.MeshResults {
+			if strings.HasSuffix(m.Name, "_Mz") {
+				return f, i
+			}
+		}
+		t.Fatal("no strip of Mz")
+		return nil, 0
+	}
+	f, mesh := strip(`[{"elements":0,"qy":-10}]`)
+	zero, top := false, 0.0
+	for v := range f.pos[mesh] {
+		top = math.Max(top, math.Abs(f.field(mesh, v, "Bending_Moment_Z", nil)))
+	}
+	for v := range f.pos[mesh] {
+		x, m := f.pos[mesh][v][0], f.field(mesh, v, "Bending_Moment_Z", nil)
+		// M = q/12·(6Lx − 6x² − L²): the forces of the points between stations are exact too
+		if want := 10.0 / 12 * (6*6*x - 6*x*x - 36); math.Abs(m-want) > 1e-5*top {
+			t.Errorf("M(%g) = %g, want %g", x, m, want)
+		}
+		if math.Abs(m) < 1e-6*top && math.Abs(x-6*(0.5-0.5/math.Sqrt(3))) < 1e-6 {
+			zero = true
+		}
+	}
+	if !zero {
+		t.Error("no point at the zero of the moment, x = 0.2113 L")
+	}
+	connectivity := f.Results.MeshResults[mesh].ElemConnectivities.Array
+	for tri := 0; tri+2 < len(connectivity); tri += 3 {
+		var lo, hi float64
+		for c := range 3 {
+			m := f.field(mesh, tri+c, "Bending_Moment_Z", nil)
+			lo, hi = math.Min(lo, m), math.Max(hi, m)
+		}
+		if lo < -1e-6*top && hi > 1e-6*top {
+			t.Fatalf("triangle %d goes from %g to %g: it crosses the axis", tri/3, lo, hi)
+		}
+	}
+
+}
+
+// With several states (modes, instants) the strips change side at the zeros of the first one, and the other states
+// are on their chords there.
+func TestViewerDiagramOfModes(t *testing.T) {
+	f := view(t, `{"problem":"structural","mesh":{"beam":{"L":6,"n":1}},"materials":{"m":{"E":1e9,"rho":2500}},"sections":{"s":{"shape":{"rect":[0.3,0.5]}}},
+		"supports":[{"nodes":"all","fix":"fixed"}],"analysis":{"type":"modal","modes":3}}`, `{"diagrams":["Mz"]}`)
+	mesh := -1
+	for i, m := range f.Results.MeshResults {
+		if strings.HasSuffix(m.Name, "_Mz") {
+			mesh = i
+		}
+	}
+	modes := f.Results.MeshResults[mesh].ResultFields["Bending_Moment_Z"].NumberOfModes
+	if modes < 2 {
+		t.Fatalf("%d modes", modes)
+	}
+	values := func(mode int) (map[float64]float64, []float64, float64) {
+		coefs := make([]float64, modes)
+		coefs[mode] = 1
+		at := map[float64]float64{}
+		for v := range f.pos[mesh] {
+			at[f.pos[mesh][v][0]] = f.field(mesh, v, "Bending_Moment_Z", coefs)
+		}
+		var xs []float64
+		top := 0.0
+		for x, m := range at {
+			xs = append(xs, x)
+			top = math.Max(top, math.Abs(m))
+		}
+		sort.Float64s(xs)
+		return at, xs, top
+	}
+	first, xs, top := values(0)
+	zeros := 0
+	for i := 1; i+1 < len(xs); i++ {
+		a, m, b := first[xs[i-1]], first[xs[i]], first[xs[i+1]]
+		if a*b >= 0 || math.Abs(m) > 1e-9*top {
+			if a*m < -1e-9*top*top {
+				t.Errorf("the first mode changes sign at x = %g without a point at its zero", xs[i])
+			}
+			continue
+		}
+		zeros++
+		for mode := 1; mode < modes; mode++ {
+			at, _, top := values(mode)
+			if want := lerp(at[xs[i-1]], at[xs[i+1]], (xs[i]-xs[i-1])/(xs[i+1]-xs[i-1])); math.Abs(at[xs[i]]-want) > 1e-4*top {
+				t.Errorf("mode %d, x = %g: %g, not on its chord (%g)", mode+1, xs[i], at[xs[i]], want)
+			}
+		}
+	}
+	if zeros == 0 {
+		t.Error("the moment of the first mode has no zero")
 	}
 }
