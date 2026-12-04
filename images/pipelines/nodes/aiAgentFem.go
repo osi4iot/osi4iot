@@ -50,8 +50,9 @@ type femTools struct {
 	draw func(common.XYChart) (string, error)
 
 	user func() string // who asked the prompt being answered
-	// show puts a model just solved in the 3D viewer, with a flow of the pipeline; nil: the node has none
-	show   func(ctx context.Context, model map[string]any) (string, error)
+	// show puts a model just solved in the 3D viewer, with a flow of the pipeline, and the cross sections whose
+	// stresses are drawn (fem.SectionStresses; none: empty); nil: the node has none. taken: the flow takes them
+	show   func(ctx context.Context, model map[string]any, sections []any) (answer string, taken bool, err error)
 	asText bool // the models are given as text: the LLM does not take free objects
 
 	mu     sync.Mutex
@@ -60,6 +61,9 @@ type femTools struct {
 	last   map[string]string // the last model solved of each user
 	// the model of the 3D viewer of each user, sent with the prompt (fem.ShownModel): model_id "shown"
 	shown map[string]map[string]any
+	// the cross sections whose stresses each user asked for: computed (and drawn) with each model solved, until other
+	// ones are asked for or a new model is written whole
+	sections map[string][]any
 }
 
 // femKept is a model of a user: nobody else can use it.
@@ -84,7 +88,7 @@ func (f *femTools) currentUser() string {
 }
 
 func newFemTools(draw func(common.XYChart) (string, error)) *femTools {
-	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}, shown: map[string]map[string]any{}}
+	return &femTools{draw: draw, models: map[string]femKept{}, last: map[string]string{}, shown: map[string]map[string]any{}, sections: map[string][]any{}}
 }
 
 func (f *femTools) tools() []interfaces.Tool {
@@ -105,6 +109,7 @@ func (f *femTools) tools() []interfaces.Tool {
 			"expected_load":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Static analyses: total of the loads [fx, fy, fz], from the request: 50 kN/m on 4 beams of 3 m: [0, 0, -600000]."},
 			"nodes":           {Type: "string", Description: `Nodes whose values are wanted, as a JSON selection: 3, [0,4], {"x":0}, "end".`},
 			"elements":        {Type: "string", Description: "Elements whose values are wanted, as a JSON selection."},
+			"sections":        {Type: "string", Description: `Static: cross sections to draw with their stresses, JSON text [{"point":[x,y]}] (on a bar); kept until changed, "[]" removes.`},
 		}, description: "Finite element analysis of a model you write: trusses, beams, frames, shells, plane problems, heat conduction; " +
 			"static, modal, harmonic, transient, thermal and thermomechanical. Returns summary.structure (compare it with the request), maxima, reactions, modes or peaks, and a model_id. " +
 			"For the format of the models, load the skill fem-modelling first. Errors name the wrong field. " +
@@ -453,7 +458,17 @@ func (f *femTools) context(user string) string {
 		return shown
 	}
 	return shown + fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To change something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
-		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.]\n\n", id, f.models[id].about)
+		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.%s]\n\n", id, f.models[id].about, f.sectionsNote(user))
+}
+
+// sectionsNote tells the agent the sections kept for a user. Called with mu held.
+func (f *femTools) sectionsNote(user string) string {
+	list := f.sections[user]
+	if len(list) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(list)
+	return fmt.Sprintf(" The stresses of the cross sections %s are computed and drawn with each solve; give sections to change them, or \"[]\" to remove them.", b)
 }
 
 // expandModels puts the models in the place of their model_id, in the arguments for a
@@ -613,7 +628,38 @@ func rounded(v any) (any, error) {
 	return walk(x), nil
 }
 
+// sectionsAsked reads the sections of a call: asked is false when the call does not give them.
+func sectionsAsked(args map[string]any) (list []any, asked bool, err error) {
+	if _, ok := args["sections"]; !ok {
+		return nil, false, nil
+	}
+	v, err := femJSON(args, "sections")
+	if err != nil {
+		return nil, false, err
+	}
+	switch x := v.(type) {
+	case nil:
+		return nil, true, nil
+	case []any:
+		return x, true, nil
+	case map[string]any:
+		return []any{x}, true, nil
+	}
+	return nil, false, errors.New(`sections must be a JSON list of {"element", "at", "name"}`)
+}
+
+// wholeModel tells whether the call writes a model whole (not a model_id)
+func wholeModel(args map[string]any) bool {
+	v, _ := femJSON(args, "model")
+	m, ok := v.(map[string]any)
+	return ok && len(m) > 0
+}
+
 func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) {
+	asked, hasSections, err := sectionsAsked(args)
+	if err != nil {
+		return nil, err
+	}
 	m, id, err := f.model(args)
 	if err != nil {
 		return nil, err
@@ -653,6 +699,16 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		return nil, err
 	}
 	f.solved(id, m)
+	user := f.currentUser()
+	f.mu.Lock()
+	if hasSections || wholeModel(args) {
+		f.sections[user] = asked
+		if len(asked) == 0 {
+			delete(f.sections, user)
+		}
+	}
+	sections := f.sections[user]
+	f.mu.Unlock()
 	out := map[string]any{"model_id": id, "nodes": len(m.Nodes), "elements": m.Elements(), "free_dofs": r.FreeDOFs, "summary": r.Summary}
 	if len(r.Warnings) > 0 {
 		out["warnings"] = r.Warnings
@@ -758,17 +814,29 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if s := m.Structure(); len(s.UsualMaterials) > 0 {
 		out["materials"] = "Tell the user which material was taken for each name, its E and its E_range if it has one (summary.structure.usualMaterials), and that they can give other values."
 	}
-	// the model of the viewer (or a variant of it) is not put in the viewer: it would take the place of the slide's
-	if f.show != nil && !f.isShown(id) {
-		f.showModel(ctx, id, out)
+	var drawn []any
+	if len(sections) > 0 {
+		if x, err := fem.ExportSectionStresses(ctx, m, femOptions(), sections, nil); err != nil {
+			out["sections_error"] = "The stresses in the sections could not be computed, and they are not drawn: " + err.Error() + `. Correct them (sections), or remove them with sections "[]".`
+		} else {
+			out["sections"], drawn = x.Sections, sections
+		}
+	}
+	// the model of the viewer (or a variant of it) is not put in the viewer: it would take the place of the slide's;
+	// unless sections are asked for it, which are drawn over it
+	if f.show != nil && (!f.isShown(id) || hasSections) {
+		f.showModel(ctx, id, out, drawn)
 	}
 	return rounded(out)
 }
 
 // showModel puts the model in the 3D viewer. It does not depend on the LLM: what is seen is
 // always the last model solved, as it was checked, with all its results.
-func (f *femTools) showModel(ctx context.Context, id string, out map[string]any) {
-	answer, err := f.show(ctx, f.modelOf(id))
+func (f *femTools) showModel(ctx context.Context, id string, out map[string]any, sections []any) {
+	if sections == nil {
+		sections = []any{}
+	}
+	answer, taken, err := f.show(ctx, f.modelOf(id), sections)
 	var reply map[string]any
 	if err == nil && json.Unmarshal([]byte(answer), &reply) == nil {
 		if ok, is := reply["ok"].(bool); is && !ok {
@@ -780,6 +848,15 @@ func (f *femTools) showModel(ctx context.Context, id string, out map[string]any)
 		return
 	}
 	note := "The model is already in the 3D viewer, with all its results: the viewer shows it by itself. Do not tell the user to load it or to press anything."
+	sectionsError, _ := reply["sections_error"].(string)
+	switch {
+	case len(sections) > 0 && sectionsError != "":
+		note += " But the sections could not be drawn: " + sectionsError + ". Tell the user."
+	case len(sections) > 0 && taken:
+		note += " The sections are drawn there too, each at its point of its bar, with Normal_Stress, Shear_Stress and Von_Mises (Other FEM models, in the FEM settings of the 3D model)."
+	case len(sections) > 0:
+		note += " The sections are not drawn: the flow that shows the models takes no sections (it needs an optional text parameter for them). Tell the user."
+	}
 	if text := strings.TrimSpace(answer); text != "" && len(text) <= 2000 {
 		note += " " + text
 	}

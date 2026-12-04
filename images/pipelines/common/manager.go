@@ -153,6 +153,9 @@ type Manager interface {
 	// SaveSlideFemModel replaces a FEM model and its FEM results in a slide of the
 	// digital twin's Viewer (fem.SaveToSlide); false: it already had them.
 	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error)
+	// RemoveSlideFemModel removes a FEM model and its FEM results from a slide (fem.RemoveFromSlide); false: it had
+	// none of that name.
+	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)
 	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId, fem string) error
 
 	KnowledgeS3Prefix(orgId, groupId int) string

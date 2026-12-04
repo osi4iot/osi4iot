@@ -188,13 +188,22 @@ func (f *Fem) putSlideModel(ctx context.Context, t slideTarget, body map[string]
 	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), t.Scope, t.Fem, body)
 }
 
-// notifySlideModel tells the viewers that are open: {"newSlideModel": {slide, fem, version}}.
+func (f *Fem) removeSlideModel(ctx context.Context, t slideTarget) (bool, error) {
+	return f.fm.RemoveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), t.Scope, t.Fem)
+}
+
+// notifySlideModel tells the viewers that are open: {"newSlideModel": {slide, fem, version}}, or
+// {"newSlideModel": {slide, fem, removed: true}} when version is "".
 func (f *Fem) notifySlideModel(t slideTarget, version string, update map[string]any) error {
 	topic := f.fm.GetTopicByTopicRef(f.node.GetAssetId(), f.node.GetDigitalTwinId(), "dtm2sim")
 	if topic == nil {
 		return errors.New("the digital twin has no topic dtm2sim")
 	}
-	content := map[string]any{"newSlideModel": map[string]string{"slide": t.Scope, "fem": t.Fem, "version": version}}
+	notice := map[string]any{"slide": t.Scope, "fem": t.Fem, "version": version}
+	if version == "" {
+		notice = map[string]any{"slide": t.Scope, "fem": t.Fem, "removed": true}
+	}
+	content := map[string]any{"newSlideModel": notice}
 	msg, err := json.Marshal(content)
 	if err != nil {
 		return err
@@ -206,6 +215,56 @@ func (f *Fem) notifySlideModel(t slideTarget, version string, update map[string]
 		}
 	}
 	return f.fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
+}
+
+// removeFromSlide removes a FEM model of a slide, which the pipeline saved: false if it had none of that name.
+func (f *Fem) removeFromSlide(ctx context.Context, options any) (bool, error) {
+	o, _ := options.(map[string]any)
+	scope, _ := o["slide"].(string)
+	if !slideScope.MatchString(scope) {
+		return false, errors.New(`fem.RemoveFromSlide needs the slide: {slide: "<slide id>", fem: "<name>"}`)
+	}
+	name, _ := o["fem"].(string)
+	if !common.FemModelName.MatchString(name) {
+		return false, errors.New(`fem.RemoveFromSlide needs the name of the FEM model: {slide, fem: "<name>"} (letters, digits, _ and -, at most 40)`)
+	}
+	for k := range o {
+		if k != "slide" && k != "fem" {
+			return false, fmt.Errorf("fem.RemoveFromSlide has no option %q", k)
+		}
+	}
+	target := slideTarget{Scope: scope, Fem: name}
+	removed, err := f.removeSlide(ctx, target)
+	if err != nil || !removed {
+		return false, err
+	}
+	// the same model can be saved again at once; the saves in a row are not given back
+	if err := f.slideState(ctx, target, func(s *slideModelState) bool {
+		if s.Version == "" {
+			return false
+		}
+		s.Version, s.Saved = "", 0
+		return true
+	}); err != nil && f.node != nil {
+		f.node.HandleWarn("fem.RemoveFromSlide: " + err.Error())
+	}
+	if err := f.notifySlide(target, "", nil); err != nil && f.node != nil {
+		f.node.HandleWarn("fem.RemoveFromSlide: the model is removed, but the Viewer was not told: " + err.Error())
+	}
+	return true, nil
+}
+
+// RemoveFromSlide removes a FEM model, with its results, from a slide of the Viewer of this digital twin, with the
+// same permission as SaveToSlide: fem.RemoveFromSlide({slide, fem}) returns {removed}, false when the slide had no FEM
+// model of that name. The viewers that show the slide take it away by themselves.
+func (f *Fem) RemoveFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	removed, err := f.removeFromSlide(ctx, argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, map[string]any{"removed": removed})
 }
 
 // SaveToSlide saves what ToViewer returns as a FEM model, with its results, of a

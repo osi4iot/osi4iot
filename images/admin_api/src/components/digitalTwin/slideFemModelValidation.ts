@@ -96,8 +96,13 @@ export const slideFemModelProblem = (glb: Buffer, results: unknown): string | nu
 		fields.push(f.resultName);
 	}
 	if (fields.length === 0) return "the results have no fields";
-	if (!Array.isArray(deformationFields) || deformationFields.length !== 3 || !deformationFields.every((f) => fields.includes(f))) {
-		return "deformationFields must have three fields of the results";
+	// none: a model that does not move (the stresses in cross sections)
+	if (
+		!Array.isArray(deformationFields) ||
+		(deformationFields.length !== 3 && deformationFields.length !== 0) ||
+		!deformationFields.every((f) => fields.includes(f))
+	) {
+		return "deformationFields must have three fields of the results, or none";
 	}
 	if (!Array.isArray(results.meshResults) || results.meshResults.length !== meshes.length) return "the results do not have the meshes of the glb";
 	const modes = { n: 0 };

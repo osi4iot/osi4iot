@@ -15,6 +15,7 @@ How to use the finite element package of the Function nodes, with examples. Ever
 - [Heat](#heat)
 - [Thermal stresses](#thermal-stresses)
 - [The 3D viewer](#the-3d-viewer)
+- [Stresses in cross sections](#stresses-in-cross-sections)
 - [Calculating in a twin](#calculating-in-a-twin)
 - [Models of sopy_fem](#models-of-sopy_fem)
 - [Agents](#agents)
@@ -443,6 +444,42 @@ checkTrue(fem.SaveToSlide(x, { slide: "slide-1" }).reason === "unchanged");
 // another FEM model of the same slide, beside the first one (a cross section, another field...)
 checkTrue(fem.SaveToSlide(x, { slide: "slide-1", fem: "seccion_A" }).saved);
 ```
+
+## Stresses in cross sections
+
+`fem.SectionStresses` draws the stresses inside some cross sections of the frames and trusses of a static model: the normal stress (`Normal_Stress`, σ = N/A − Mz·y/Iz + My·z/Iy), the shear stresses of the shear forces and the torsion (`Shear_Stress`, and its components `Shear_Stress_Y` and `Shear_Stress_Z` in the local axes of the bar) and `Von_Mises`. The section needs a `shape` (`rect`, `circle` or `tube`). Each section is at its point of the bar, in the axes of `ToViewer` with the same `plane`; in a 2D model it is turned onto the plane of the structure, in front of the bar, so that it is seen from the front. Saved as another FEM model of the slide, it goes over the structure without placing it, with its own legend.
+
+```js
+const { fem } = Go().All();
+
+const portal = {
+    problem: "structural",
+    elemType: "FRAME2D",
+    nodes: [[0, 0], [0, 3], [5, 3], [5, 0]],
+    elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { m: { E: 210e9, nu: 0.3 } },
+    sections: { s: { shape: { rect: [0.3, 0.5] } } }, // [width (local z), depth (local y)]
+    supports: [{ nodes: { y: 0 }, fix: "fixed" }],
+    loads: [{ elements: 1, qy: -20000 }, { nodes: 1, fx: 15000 }],
+};
+const cuts = fem.SectionStresses(
+    portal,
+    [
+        { element: 0, at: 0, name: "A" }, // the base of the left column
+        { element: 1, at: 0.5, name: "B" }, // the middle of the beam
+    ],
+    { name: "cuts", scale: 2 },
+);
+const B = cuts.sections[1];
+check(B.sigmaMax, B.N / 0.15 + (B.Mz * 0.25) / 0.003125); // the bottom of the beam, in tension
+checkTrue(B.Mz > 0 && cuts.results.meshResults.length === 2);
+
+// the frame and its sections, two FEM models of the same slide
+fem.SaveToSlide(fem.ToViewer(portal, { diagrams: ["Mz"] }), { slide: "slide-1" });
+checkTrue(fem.SaveToSlide(cuts, { slide: "slide-1", fem: "sections" }).saved);
+```
+
+`sections` has, for each one, its forces (`N`, `Vy`, `Vz`, `T`, `My`, `Mz`) and `sigmaMin`, `sigmaMax`, `tauMax` and `vonMisesMax`. `at` is the fraction of the length (0.5 by default); at a point load, the forces are those just before it. Instead of `element` and `at`, `point` gives a point of the bar: `{ point: [2.5, 3] }` is the middle of that beam. `scale` enlarges the sections about their point, `offset` moves them (in the axes of the nodes) and `flat: false` leaves them across the bar, as they are (by default in 3D).
 
 ## Calculating in a twin
 

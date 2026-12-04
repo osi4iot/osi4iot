@@ -305,6 +305,7 @@ class DigitalTwinController implements IController {
 			.get(`${this.path}_slide_models/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideModels)
 			// the 3D model and FEM results that the pipeline saves in a slide (slideFemModel.ts): its service account
 			.put(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideFemModel)
+			.delete(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.deleteSlideFemModel)
 			.post(`${this.path}_slide_copy/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.copySlide)
 			// the Canvas of a slide (slideCanvas.ts): its scene, ?slide=<slide id>
 			.get(`${this.path}_slide_canvas/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideCanvas)
@@ -432,6 +433,23 @@ class DigitalTwinController implements IController {
 			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
 			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL, model);
 			res.status(200).json({ saved });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// a FEM model that the pipeline removes from a slide (fem.RemoveFromSlide), with the same permission as to save it
+	private deleteSlideFemModel = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const scope = scopeOfQuery(req.query.slide);
+			if (!scope) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
+			const fem = femOfQuery(req.query.fem);
+			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
+			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const refused = pipelineModelProblem(layout, scope);
+			if (refused) throw new HttpException(req, res, 403, refused);
+			const removed = await removeFemModel(req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL);
+			res.status(200).json({ removed });
 		} catch (error) {
 			next(error);
 		}

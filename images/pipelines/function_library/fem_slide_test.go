@@ -27,6 +27,9 @@ type slideFake struct {
 	update map[string]any
 	saved  bool
 	err    error
+	// RemoveFromSlide: the FEM models the slide has ("slide|fem"), and those asked to be removed
+	has     map[string]bool
+	removed []string
 	// another replica changes the key in the first attempt
 	conflict func()
 }
@@ -34,7 +37,7 @@ type slideFake struct {
 func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 	t.Helper()
 	vm, f := femVM(t)
-	k := &slideFake{states: map[string][]byte{}, saved: true}
+	k := &slideFake{states: map[string][]byte{}, saved: true, has: map[string]bool{}}
 	f.slideState = func(_ context.Context, target slideTarget, change func(*slideModelState) bool) error {
 		// the states of the FEM model "fem" by their scope alone, those of the others with their name
 		scope := target.Scope
@@ -59,6 +62,10 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 		k.puts, k.scopes = append(k.puts, body), append(k.scopes, target.Scope)
 		k.fems = append(k.fems, target.Fem)
 		return k.saved, nil
+	}
+	f.removeSlide = func(_ context.Context, target slideTarget) (bool, error) {
+		k.removed = append(k.removed, target.Scope+"|"+target.Fem)
+		return k.has[target.Scope+"|"+target.Fem], nil
 	}
 	f.notifySlide = func(target slideTarget, version string, update map[string]any) error {
 		k.update = update
@@ -417,5 +424,44 @@ func TestSaveToSlideFemModels(t *testing.T) {
 		if got := run(t, vm, `try { save(x, {slide: "slide-1", fem: `+bad+`}) } catch (e) { e.message }`); !strings.Contains(got, "name of the FEM model") {
 			t.Error(bad, got)
 		}
+	}
+}
+
+// A FEM model saved by the pipeline is removed: the viewers are told, and it can be saved again at once.
+func TestRemoveFromSlide(t *testing.T) {
+	vm, k := slideVM(t)
+	if got := run(t, vm, `save(x, {slide: "slide-1", fem: "sections"})`); got != "saved" {
+		t.Fatal(got)
+	}
+	k.has["slide-1|sections"] = true
+	if got := run(t, vm, `fem.RemoveFromSlide({slide: "slide-1", fem: "sections"}).removed`); got != "true" {
+		t.Fatal(got)
+	}
+	if k.state("slide-1|sections").Version != "" || k.told[len(k.told)-1] != "slide-1 " {
+		t.Errorf("%+v %v", k.state("slide-1|sections"), k.told)
+	}
+	if got := run(t, vm, `save(x, {slide: "slide-1", fem: "sections"})`); got != "saved" {
+		t.Error("saved again:", got)
+	}
+	// none of that name: nothing is told
+	told := len(k.told)
+	if got := run(t, vm, `fem.RemoveFromSlide({slide: "slide-1", fem: "other"}).removed`); got != "false" || len(k.told) != told {
+		t.Error(got, k.told)
+	}
+	for _, bad := range []string{`{slide: "slide-1"}`, `{fem: "a"}`, `{slide: "a/b", fem: "a"}`, `{slide: "s", fem: "a", update: 1}`} {
+		if got := run(t, vm, `try { fem.RemoveFromSlide(`+bad+`); "" } catch (e) { e.message }`); !strings.Contains(got, "RemoveFromSlide") {
+			t.Error(bad, got)
+		}
+	}
+}
+
+func TestRemoveFromSlideNotice(t *testing.T) {
+	m := &slideManager{}
+	f := NewFem(slideNode{}, m)
+	if err := f.notifySlide(slideTarget{"a:b", "sections"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m.msg != `{"newSlideModel":{"fem":"sections","removed":true,"slide":"a:b"}}` {
+		t.Error(m.msg)
 	}
 }

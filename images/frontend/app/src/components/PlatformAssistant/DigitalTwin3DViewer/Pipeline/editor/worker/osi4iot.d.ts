@@ -1799,8 +1799,14 @@ interface Fem {
     /** Analyses a model and writes its files for the 3D viewer */
     ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
 
-    /** Saves what ToViewer returns as the 3D model of a slide of this digital twin: only in the slides whose 3D Model panel allows it, up to 10 times in a row and then once a minute. The viewers that show the slide load it by themselves */
-    SaveToSlide(viewerExport: FemViewerExport, options: FemSlideOptions): FemSlideSave;
+    /** Saves what ToViewer (or SectionStresses) returns as a FEM model of a slide of this digital twin, over its scene ("fem" unless options.fem names another): only in the slides whose 3D Model panel allows it, up to 10 times in a row and then once a minute. The viewers that show the slide load it by themselves */
+    SaveToSlide(viewerExport: FemViewerExport | FemSectionExport, options: FemSlideOptions): FemSlideSave;
+
+    /** Removes a FEM model, with its results, from a slide of this digital twin, with the permission of SaveToSlide: {removed: false} when the slide has none of that name. The viewers that show the slide take it away by themselves */
+    RemoveFromSlide(options: { slide: string; fem: string }): { removed: boolean };
+
+    /** Analyses a static model and draws the stresses inside some cross sections of its frames and trusses (whose section has a shape): normal (Navier), shear (Jourawski and Saint-Venant torsion) and Von Mises. Save it with SaveToSlide as a FEM model of its own: it goes over that of ToViewer without placing it */
+    SectionStresses(model: FemModel, sections: FemSectionRequest | FemSectionRequest[], options?: FemSectionOptions): FemSectionExport;
 
     /** Analyses a model and returns what shows it in the 3D viewer, live, in the place of the saved one: the femModelUpdate of a dtm2sim message. Its options must be those of the ToViewer that was saved */
     ViewerUpdate(model: FemModel, options?: FemViewerOptions): any;
@@ -2088,8 +2094,66 @@ interface FemViewerExport {
 interface FemSlideOptions {
     /** Id of the slide, or "<slide>:<frame>" in a canvas: the Files tab of the 3D model settings says it */
     slide: string;
+    /** Name of the FEM model of the slide ("fem" by default): letters, digits, _ and -, at most 40. A slide has up to 20, each with its results, placement and legend */
+    fem?: string;
     /** What fem.ViewerUpdate returns of the same model and options: the viewers that show a model like it change without loading it */
     update?: any;
+}
+
+interface FemSectionRequest {
+    /** Number of the bar (a frame or a truss), from 0; or point */
+    element?: number;
+    /** Instead of element and at: a point of the bar, with the coordinates of the nodes */
+    point?: number[];
+    /** Fraction of its length (0.5 by default); at a point load, the forces just before it */
+    at?: number;
+    /** Name of its mesh: <options.name>_<name> */
+    name?: string;
+}
+
+interface FemSectionOptions {
+    /** Name of the meshes ("section") */
+    name?: string;
+    /** Plane of a 2D model, as in ToViewer ("xz") */
+    plane?: string;
+    /** Points along the larger side, or rings of a circle (24, from 4 to 100) */
+    divisions?: number;
+    /** Turned onto the plane of the bar, in front of it (true in 2D models), or across it (false, the default in 3D) */
+    flat?: boolean;
+    /** Enlarges the sections about their point (1) */
+    scale?: number;
+    /** Moves them, in the axes of the nodes */
+    offset?: number[];
+    /** Colour range of some fields: {Normal_Stress: [-2e6, 2e6]} */
+    range?: Record<string, [number, number]>;
+}
+
+interface FemSectionValues {
+    name: string;
+    element: number;
+    at: number;
+    /** Distance from the start of the bar */
+    x: number;
+    N: number;
+    Vy: number;
+    Vz: number;
+    T: number;
+    My: number;
+    Mz: number;
+    sigmaMin: number;
+    sigmaMax: number;
+    tauMax: number;
+    vonMisesMax: number;
+}
+
+interface FemSectionExport {
+    /** Binary glTF, in base64 */
+    glb: string;
+    /** Contents of the FEM results file: Normal_Stress, Shear_Stress, Shear_Stress_Y, Shear_Stress_Z and Von_Mises (Pa) */
+    results: any;
+    layout: FemViewerLayout;
+    /** The forces and the extremes of the stresses of each section */
+    sections: FemSectionValues[];
 }
 
 interface FemSlideSave {

@@ -50,7 +50,7 @@ import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
-import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, setFemPlacement, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
+import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, removedModelMark, setFemPlacement, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
 import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes } from "./femScene";
 import { DEFAULT_FEM_MODEL, femModelViewOf, femSourceLabel, femSourceOfObject, femSourcesOf, mainFemSource } from "./femModels";
 import { FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
@@ -1389,7 +1389,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const newModelLoadingRef = useRef(false);
     const [failedModels, setFailedModels] = useState<Record<string, string>>({});
     const onNewSlideModel = useCallback(
-        ({ slide, version, fem }: NewSlideModel, update: any) => {
+        ({ slide, version, fem, removed }: NewSlideModel, update: any) => {
+            // a FEM model that the pipeline removed: the slide is loaded again without it
+            if (removed) {
+                setNewModels((prev) => ({ ...prev, [slide]: removedModelMark(fem) }));
+                return;
+            }
             // the same structure with other data: the model shown changes, and it is not loaded (only the main FEM model
             // of the slide is changed so: the others are loaded again)
             if (

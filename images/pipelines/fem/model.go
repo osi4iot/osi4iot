@@ -60,6 +60,10 @@ type Material struct{ E, Nu, G, Rho, Alpha, K, C, Sigma float64 }
 type Section struct {
 	A, Iz, Iy, J, Hy, Hz, P, T float64
 	round                      bool // a circle or a tube
+	// the shape it was given with (rect, circle or tube) and its sizes, as in shape: the stresses in the section
+	// (section_stresses.go)
+	shape string
+	dims  []float64
 }
 
 type element struct {
@@ -696,11 +700,13 @@ func readSection(c *object) *Section {
 		}
 		j := hi * lo * lo * lo * (1.0/3 - 64*lo/(math.Pow(math.Pi, 5)*hi)*sum)
 		f = Section{A: b * h, Iz: b * h * h * h / 12, Iy: h * b * b * b / 12, J: j, Hy: h, Hz: b, P: 2 * (b + h)}
+		s.shape, s.dims = "rect", []float64{b, h}
 	case sh.has("circle"):
 		s.round = true
 		d := positive(sh, "circle")
 		i := math.Pi * math.Pow(d, 4) / 64
 		f = Section{A: math.Pi * d * d / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d}
+		s.shape, s.dims = "circle", []float64{d}
 	case sh.has("tube"):
 		s.round = true
 		v := sh.vector("tube", 2)
@@ -711,6 +717,7 @@ func readSection(c *object) *Section {
 		d, in := v[0], v[0]-2*v[1]
 		i := math.Pi * (math.Pow(d, 4) - math.Pow(in, 4)) / 64
 		f = Section{A: math.Pi * (d*d - in*in) / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d}
+		s.shape, s.dims = "tube", []float64{d, v[1]}
 	default:
 		sh.e.add(sh.path, "must be {rect: [b, h]}, {circle: d} or {tube: [d, t]}")
 	}

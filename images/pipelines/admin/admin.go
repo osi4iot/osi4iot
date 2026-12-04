@@ -639,6 +639,26 @@ func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinI
 	return answer.Saved, nil
 }
 
+// RemoveSlideFemModel removes a FEM model of a slide and its FEM results (admin_api, the same permission as to save
+// it); false: there was none of that name.
+func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem))
+	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Removed bool `json:"removed"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Removed, nil
+}
+
 // GetSlideModels lists the slides of a digital twin's Viewer that have a
 // 3D model or FEM results, in the order of its layout.
 func (a *Admin) GetSlideModels(ctx context.Context, groupId int, digitalTwinId int) ([]common.SlideModel, error) {

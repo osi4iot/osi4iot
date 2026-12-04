@@ -4,7 +4,7 @@ import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import EmptyModelPanel from "./EmptyModelPanel";
 import NewModelNotice from "./NewModelNotice";
 import PipelineModelOption from "./PipelineModelOption";
-import { hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, setFemSizes, setModelFromPipeline } from "./pipelineModel";
+import { hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, removedModelMark, setFemSizes, setModelFromPipeline } from "./pipelineModel";
 import { sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const v = "0123456789abcdef";
@@ -17,6 +17,10 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(of({ slide: "slide-1", version: v })).toEqual({ slide: "slide-1", version: v, fem: "fem" });
         expect(of({ slide: "s:f_1", version: v, fem: "seccion_A" })).toEqual({ slide: "s:f_1", version: v, fem: "seccion_A" });
         expect(of({ slide: "s", version: v, fem: "a/b" })).toBeNull();
+        // a FEM model that the pipeline removed
+        expect(of({ slide: "chat", fem: "sections", removed: true })).toEqual({ slide: "chat", version: "", fem: "sections", removed: true });
+        expect(of({ slide: "chat", fem: "a/b", removed: true })).toBeNull();
+        expect(of({ slide: "chat", fem: "sections", removed: "yes" })).toBeNull();
         for (const bad of [null, 3, {}, { slide: "a" }, { slide: "../a", version: v }, { slide: "a:b:c", version: v }, { slide: "a", version: "../x" }]) {
             expect(of(bad)).toBeNull();
         }
@@ -33,6 +37,10 @@ describe("the notice of a model saved by the pipeline", () => {
         const withFem = (file: string) => ({ ...info("a.glb"), femModels: [{ name: "seccion_A", gltfFileName: file, gltfFileDate: "d", gltfFileSize: 1, femResults: 0 }] });
         expect(hasNewModel(v, withFem(`fem_${v}.glb`))).toBe(false);
         expect(hasNewModel(v, withFem("other.glb"))).toBe(true);
+        // removed: while the slide still lists it
+        expect(hasNewModel(removedModelMark("seccion_A"), withFem("x.glb"))).toBe(true);
+        expect(hasNewModel(removedModelMark("other"), withFem("x.glb"))).toBe(false);
+        expect(hasNewModel(removedModelMark("seccion_A"), undefined)).toBe(false);
         expect(isPipelineModelFile(`fem_${v}.glb`)).toBe(true);
         expect(isPipelineModelFile("fem_pump.glb")).toBe(false);
         expect(isPipelineModelFile(null)).toBe(false);

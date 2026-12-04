@@ -23,6 +23,8 @@ type Fem struct {
 	// what SaveToSlide (fem_slide.go) does out of here
 	slideState  func(ctx context.Context, t slideTarget, change func(*slideModelState) bool) error
 	putSlide    func(ctx context.Context, t slideTarget, body map[string]any) (bool, error)
+	removeSlide func(ctx context.Context, t slideTarget) (bool, error)
+	// version "": the FEM model was removed (RemoveFromSlide)
 	notifySlide func(t slideTarget, version string, update map[string]any) error
 }
 
@@ -38,7 +40,7 @@ var femBudget = fem.SharedBudget
 
 func NewFem(node common.Node, fm common.Manager) *Fem {
 	f := &Fem{node: node, fm: fm, timeout: femTimeout}
-	f.slideState, f.putSlide, f.notifySlide = f.modifySlideState, f.putSlideModel, f.notifySlideModel
+	f.slideState, f.putSlide, f.removeSlide, f.notifySlide = f.modifySlideState, f.putSlideModel, f.removeSlideModel, f.notifySlideModel
 	// The script is interrupted at the timeout of the functions: a calculation
 	// that goes on after it would be lost.
 	if fm != nil {
@@ -152,6 +154,26 @@ func (f *Fem) ToViewer(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	}
 	// the AI agent answers about the model the viewer shows (nodes/aiAgentFem.go, model_id "shown")
 	x.Results.Metadata.Model = fem.ShownModel(raw)
+	return plainValue(vm, x)
+}
+
+// SectionStresses analyses a static model and writes the stresses in some cross sections of its frames and trusses
+// for the 3D viewer: fem.SectionStresses(model, sections, options), with sections {element, at, name} or a list of
+// them, returns {glb (base64), results, layout, sections}, which SaveToSlide takes as a FEM model of its own.
+func (f *Fem) SectionStresses(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	if goja.IsUndefined(call.Argument(1)) || goja.IsNull(call.Argument(1)) {
+		throwFem(vm, errors.New("fem.SectionStresses needs the sections: {element, at, name} or a list of them"))
+	}
+	x, err := fem.ExportSectionStresses(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 1), argument(call, vm, 2))
+	if err != nil {
+		throwFem(vm, err)
+	}
 	return plainValue(vm, x)
 }
 

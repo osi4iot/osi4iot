@@ -552,8 +552,10 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
 | `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
 | `fem.SaveToSlide(export, {slide, fem?, update?})` | `{saved, reason, version}` (§11): only in the Function nodes |
+| `fem.RemoveFromSlide({slide, fem})` | `{removed}`: removes a FEM model of a slide, with the permission of `SaveToSlide` (§11) |
 | `fem.ViewerUpdate(model, options)` | the `femModelUpdate` of a message (§11) |
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
+| `fem.SectionStresses(model, sections, options?)` | `{glb, results, layout, sections}`: the stresses in cross sections of the bars, for the viewer (§11.1) |
 | `fem.FromSopy(json)` | the compact model (§10) |
 
 A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets` and, in `fem.Frame`, `elementSets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. A model may also have the options of the generator in `mesh` (§2), which suits models that are kept or sent as JSON: scripts and agents write them in the same way. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
@@ -687,7 +689,24 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 - Before, the model saved by the pipeline replaced the scene (`fem_<version>.glb` in its place): such a slide is moved over to the FEM model at its next `SaveToSlide`, and its old model removed.
 - The viewers are told with a `dtm2sim` message, `{"newSlideModel": {"slide", "fem", "version"}}`, and those that show the slide load the model by themselves (with a button, if the layout is being edited or it could not be loaded). With `{slide, update: fem.ViewerUpdate(model, options)}` the message has the model too (`femModelUpdate`, if it fits): a viewer whose model has the same meshes and triangles changes without loading it.
 - It counts in the time of the function. Messages (`femResultsModalValues`) animate a model without saving it again: save only when the geometry or the modes change.
+- `fem.RemoveFromSlide({slide, fem})` removes a FEM model and its results from a slide, with the same permission; `{removed: false}` when it had none of that name. The viewers are told (`{"newSlideModel": {"slide", "fem", "removed": true}}`) and load the slide again without it, and the same model can be saved again at once.
 - The agents' `fem_solver` does not save. Their `fem_results` servers read the results of every FEM model of the slide (one server each: see the README).
+
+### 11.1 Stresses in cross sections
+
+`fem.SectionStresses(model, sections, options)` analyses a static structural model and draws the stresses inside some cross sections of its frames and trusses: a FEM model of its own (each section a mesh, `<name>_<section>`, or `<name>` when there is one without a name), which `SaveToSlide` saves beside that of the structure, with its own legend.
+
+- `sections`: `{element, at, name}` or a list of up to 50. `element` is the number of the bar, from 0; `at`, the fraction of its length (0.5 by default); at a point load the forces are those just before it. Instead of both, `point`: a point of a bar (with the coordinates of the nodes), as the loads are placed; at a node between bars in a line, the end of the one that comes to it; at a joint of other bars, an error. `name`: letters, digits, `_` and `-`.
+- The section needs `shape`: `rect` (`[b, h]`: b along the local z, h along the local y), `circle` or `tube`. Its geometry gives A and the inertias of the stresses, even when the section also gives `A` or `Iz`.
+- **Fields** (Pa), with values at the points:
+  - `Normal_Stress`: σ = N/A − Mz·y/Iz + My·z/Iy (Navier), with y and z local from the centroid. A moment Mz that sags the bar (positive, §7.2) stretches −y.
+  - `Shear_Stress_Y`, `Shear_Stress_Z`: τxy and τxz of the face whose normal is the local x, so that they add up to −Vy and −Vz (Vy and Vz are those of the other face: dMz/dx = Vy, dMy/dx = −Vz) and to the torsion T. Of the shear forces, by Jourawski, V·Q/(I·b), along the force: in a rectangle parabolic in its depth; in a circle and a tube, at each chord (the vertical component of the stresses of a tube, on average across its two walls). Of the torsion, Saint-Venant: Prandtl's stress function of the rectangle (its series), τ = T·r/J in a circle and a tube.
+  - `Shear_Stress`: |τ| = √(τxy² + τxz²).
+  - `Von_Mises`: √(σ² + 3τ²).
+- **Place.** Each section is at its point of the bar, in the axes of `ToViewer` with the same `plane`, so that the FEM model of the sections goes over that of the structure without moving it. `flat` (by default in 2D models) turns it about its local y onto the local x–y plane of the bar (the plane of a 2D structure), with its z along the bar, and puts it in front of the bar (+z local, by half its width and 2 % of its size): a 2D frame is seen from the front, where the sections would be seen edgewise. `flat: false` (by default in 3D) leaves it across the bar, inside its solid.
+- **Options**: `name` (`section`), `plane` (`xz`, as in `ToViewer`), `divisions` (24, from 4 to 100: the points along the larger side, or the rings of a circle), `flat`, `scale` (1: about its point of the bar), `offset` (in the axes of the nodes), `range` (as in `ToViewer`).
+- It returns `glb` and `results` (as `ToViewer`, without displacements: a section does not move), `layout`, and `sections`: for each one `{name, element, at, x, N, Vy, Vz, T, My, Mz, sigmaMin, sigmaMax, tauMax, vonMisesMax}`.
+- Thermal loads (`dT`, `dTy`, `dTz`) are linear across the section, so σ is that of N and the moments. Other shapes, shear deformation and warping of open sections are out of scope.
 
 ## 12. Out of scope
 

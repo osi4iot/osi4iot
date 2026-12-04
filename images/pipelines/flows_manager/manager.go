@@ -571,6 +571,14 @@ func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalT
 	return fm.Admin.SaveSlideFemModel(ctx, groupId, digitalTwinId, slideId, fem, body)
 }
 
+// RemoveSlideFemModel: see common.Manager.
+func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error) {
+	if fm.Admin == nil {
+		return false, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.RemoveSlideFemModel(ctx, groupId, digitalTwinId, slideId, fem)
+}
+
 func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
 	if fm.Admin == nil {
 		return "", fmt.Errorf("the platform administration is not available")

@@ -10,7 +10,12 @@ export interface NewSlideModel {
     version: string;
     // the FEM model of the slide saved ("fem" when the message does not say it)
     fem: string;
+    // the pipeline removed it (fem.RemoveFromSlide): version is ""
+    removed?: boolean;
 }
+
+// what the viewer keeps of a FEM model removed by the pipeline, in the place of a version (hasNewModel)
+export const removedModelMark = (fem: string) => `-${fem}`;
 
 const VERSION = /^[0-9a-f]{16}$/;
 
@@ -19,7 +24,12 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
     // most messages are not: they are not parsed twice
     if (!message.includes('"newSlideModel"')) return null;
     try {
-        const { slide, version, fem = "fem" } = JSON.parse(message)?.newSlideModel ?? {};
+        const { slide, version, fem = "fem", removed } = JSON.parse(message)?.newSlideModel ?? {};
+        if (removed === true) {
+            return typeof slide === "string" && SCOPE_ID.test(slide) && typeof fem === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(fem)
+                ? { slide, version: "", fem, removed: true }
+                : null;
+        }
         return typeof slide === "string" &&
             SCOPE_ID.test(slide) &&
             typeof version === "string" &&
@@ -39,7 +49,10 @@ export const isPipelineModelFile = (fileName: string | null | undefined): boolea
 // there is a model newer than the one listed (the pipeline saves it as a FEM model over the scene, each version a file
 // of its own; before, in the place of the scene)
 export const hasNewModel = (version: string | undefined, info: SlideModelInfo | undefined): boolean =>
-    !!version &&
+    version?.startsWith("-")
+        ? // a FEM model removed: while the slide still lists it
+          (info?.femModels ?? []).some((m) => m.name === version.slice(1))
+        : !!version &&
     info?.gltfFileName !== pipelineModelFile(version) &&
     !(info?.femModels ?? []).some((m) => m.gltfFileName === pipelineModelFile(version));
 

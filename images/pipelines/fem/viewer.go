@@ -1090,6 +1090,10 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Disp_X", Units: "m"}, {ResultName: "Disp_Y", Units: "m"}, {ResultName: "Disp_Z", Units: "m"},
 	{ResultName: "Deform_Y", Units: "m", Description: "-Disp_Y: the viewer moves the mesh with it"},
 	{ResultName: "Temperature", Units: "°C"}, {ResultName: "Voltage", Units: "V"},
+	// the stresses in cross sections (section_stresses.go): τ of the face whose normal is the local x of the bar
+	{ResultName: "Normal_Stress", Units: "Pa"}, {ResultName: "Shear_Stress", Units: "Pa", Description: "|τ|"},
+	{ResultName: "Shear_Stress_Y", Units: "Pa", Description: "τxy, along the local y of the bar"},
+	{ResultName: "Shear_Stress_Z", Units: "Pa", Description: "τxz, along the local z of the bar"},
 	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
 	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Von_Mises", Units: "Pa"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"},

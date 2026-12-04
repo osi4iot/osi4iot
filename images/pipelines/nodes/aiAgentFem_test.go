@@ -330,7 +330,8 @@ func TestFemToolsAreChosen(t *testing.T) {
 		size += len(x.Name()) + len(x.Description()) + len(p)
 	}
 	t.Logf("the tools take up about %d characters of context", size)
-	if size > 4000 {
+	// (4000 before the sections of fem.SectionStresses)
+	if size > 4250 {
 		t.Errorf("the tools take up too much context: %d characters", size)
 	}
 }
@@ -656,9 +657,9 @@ func TestFemToolShows(t *testing.T) {
 	f, _, call := femTest(t)
 	var shown []map[string]any
 	answer, fail := `{"ok":true,"guardado":true}`, error(nil)
-	f.show = func(_ context.Context, m map[string]any) (string, error) {
+	f.show = func(_ context.Context, m map[string]any, _ []any) (string, bool, error) {
 		shown = append(shown, m)
-		return answer, fail
+		return answer, true, fail
 	}
 	r, err := call("solve", map[string]any{"model": femFrameModel})
 	if err != nil || len(shown) != 1 || !strings.Contains(r["viewer"].(string), "already in the 3D viewer") || !strings.Contains(r["viewer"].(string), "guardado") {
@@ -728,10 +729,83 @@ func TestFemShowArguments(t *testing.T) {
 		" ":      {text, {Name: "otro", Type: "string", Required: true}},
 		"  ":     {{Name: "n", Type: "number", Required: true}},
 	} {
-		args, err := femShowArguments(&AiToolNode{Parameters: list}, map[string]any{"a": 1})
-		if ok := strings.TrimSpace(want) != ""; (err == nil) != ok || ok && (len(args) != 1 || args[want] != `{"a":1}`) {
+		args, taken, err := femShowArguments(&AiToolNode{Parameters: list}, map[string]any{"a": 1}, nil)
+		if ok := strings.TrimSpace(want) != ""; (err == nil) != ok || ok && (len(args) != 2 || args[want] != `{"a":1}` || args["plano"] != "[]" || !taken) {
 			t.Errorf("%q: %v %v", want, args, err)
 		}
+	}
+	// the sections, in the first optional text; without one they are not taken
+	args, taken, err := femShowArguments(&AiToolNode{Parameters: []AiToolParameter{text, {Name: "n", Type: "number"}, {Name: "secciones", Type: "string"}, {Name: "b", Type: "string"}}},
+		map[string]any{}, []any{map[string]any{"element": 1.0}})
+	if err != nil || !taken || args["secciones"] != `[{"element":1}]` || args["b"] != nil {
+		t.Error(args, err)
+	}
+	if args, taken, err := femShowArguments(&AiToolNode{Parameters: []AiToolParameter{text}}, map[string]any{}, []any{1}); err != nil || taken || len(args) != 1 {
+		t.Error(args, taken, err)
+	}
+}
+
+// The stresses in cross sections: computed with each solve of the user until other ones are asked for or a model is
+// written whole, and given to the flow that shows the models; also for the model of the viewer.
+func TestFemToolSections(t *testing.T) {
+	f, _, call := femTest(t)
+	var given [][]any
+	f.show = func(_ context.Context, _ map[string]any, sections []any) (string, bool, error) {
+		given = append(given, sections)
+		return `{"ok":true}`, true, nil
+	}
+	r, err := call("solve", map[string]any{"model": femFrameModel, "sections": `[{"element": 0, "at": 0, "name": "base"}]`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := r["sections"].([]any)
+	if len(list) != 1 || dig(list[0], "name") != "base" || dig(list[0], "N").(float64) >= 0 || len(given) != 1 || len(given[0]) != 1 ||
+		!strings.Contains(r["viewer"].(string), "sections are drawn") {
+		t.Fatal(r, given)
+	}
+	// the flow drew the model but not the sections: the agent is told
+	answer := `{"ok":true,"sections_error":"the slide already has 20 FEM models"}`
+	f.show = func(_ context.Context, _ map[string]any, sections []any) (string, bool, error) {
+		given = append(given, sections)
+		return answer, true, nil
+	}
+	r, _ = call("solve", map[string]any{"model_id": "last"})
+	if v := r["viewer"].(string); !strings.Contains(v, "already in the 3D viewer") || !strings.Contains(v, "sections could not be drawn: the slide already has 20") {
+		t.Fatal(v)
+	}
+	answer = `{"ok":true}`
+	given = given[:1]
+	// kept in a variant
+	r, err = call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 30e9}}}})
+	if err != nil || r["sections"] == nil || len(given[1]) != 1 || !strings.Contains(f.context(""), `"name":"base"`) {
+		t.Fatal(r, err, given)
+	}
+	// wrong ones are told, and not drawn
+	r, err = call("solve", map[string]any{"model_id": "last", "sections": `{"element": 99}`})
+	if err != nil || !strings.Contains(fmt.Sprint(r["sections_error"]), "there is no bar 99") || len(given[2]) != 0 {
+		t.Fatal(r, err, given)
+	}
+	// "[]" removes them; and a model written whole has none
+	if _, err = call("solve", map[string]any{"model_id": "last", "sections": "[]"}); err != nil || len(given[3]) != 0 || strings.Contains(f.context(""), "cross sections") {
+		t.Fatal(err, given)
+	}
+	_, _ = call("solve", map[string]any{"model_id": "last", "sections": `[{"element": 0}]`})
+	if r, err = call("solve", map[string]any{"model": femFrameModel}); err != nil || r["sections"] != nil || len(given[5]) != 0 {
+		t.Fatal(r, err, given)
+	}
+	if _, err := call("solve", map[string]any{"model_id": "last", "sections": `"x"`}); err == nil {
+		t.Error("sections must be a list")
+	}
+	// the model of the viewer is not shown again, unless sections are asked for it
+	var model map[string]any
+	_ = json.Unmarshal([]byte(femFrameModel), &model)
+	f.setShown("", model)
+	n := len(given)
+	if _, err := call("solve", map[string]any{"model_id": "shown"}); err != nil || len(given) != n {
+		t.Fatal(err, len(given))
+	}
+	if r, err := call("solve", map[string]any{"model_id": "shown", "sections": `[{"element": 0}]`}); err != nil || len(given) != n+1 || r["sections"] == nil {
+		t.Fatal(r, err, len(given))
 	}
 }
 
@@ -742,9 +816,9 @@ func TestFemToolShownModel(t *testing.T) {
 	user := "ana"
 	f.user = func() string { return user }
 	shown := 0
-	f.show = func(context.Context, map[string]any) (string, error) {
+	f.show = func(context.Context, map[string]any, []any) (string, bool, error) {
 		shown++
-		return `{"ok":true}`, nil
+		return `{"ok":true}`, true, nil
 	}
 	if _, err := call("solve", map[string]any{"model_id": "shown"}); err == nil || !strings.Contains(err.Error(), "fem_results") {
 		t.Fatal("without a model in the viewer:", err)

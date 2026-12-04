@@ -91,14 +91,17 @@ export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): P
 // A slide without one of its FEM models (slideModels.ts), with its FEM results (they are of its meshes); the scene and
 // the other FEM models stay. The pipelines forget its results, and what they saved last in it (fem.SaveToSlide saves it
 // again, even if it is the same model).
-export const removeFemModel = async (digitalTwin: IDigitalTwin, slideId: string, fem: string): Promise<void> => {
-	await removePrefix(femModelKeyBase(digitalTwin, slideId, fem));
+// true if it had files
+export const removeFemModel = async (digitalTwin: IDigitalTwin, slideId: string, fem: string): Promise<boolean> => {
+	const removed = await removePrefix(femModelKeyBase(digitalTwin, slideId, fem));
+	if (removed === 0) return false;
 	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, {
 		groupId: digitalTwin.groupId,
 		digitalTwinId: digitalTwin.id,
 		slideId,
 		femModel: fem,
 	});
+	return true;
 };
 
 // The FEM results of the FEM objects of a slide's scene become those of one of its FEM models (the Viewer's "Separate the

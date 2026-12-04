@@ -503,7 +503,9 @@ func (t *flowTool) Execute(ctx context.Context, args string) (string, error) {
 
 // showFemModel gives a model just solved to the flow chosen to show it (the setting femShowTool), in the
 // parameter of its AI Tool node: the first text that it requires.
-func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any) (string, error) {
+// The sections go, as JSON text, in its first optional text parameter, if it has one ("[]": none, so that the flow
+// removes those of an earlier model).
+func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any, sections []any) (string, bool, error) {
 	var tool *AiToolNode
 	for _, node := range n.Pipeline.GetNodes() {
 		t, ok := node.(*AiToolNode)
@@ -512,35 +514,51 @@ func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any) (s
 		}
 	}
 	if tool == nil {
-		return "", fmt.Errorf("there is no AI Tool node named %s in the pipeline", n.femShowTool)
+		return "", false, fmt.Errorf("there is no AI Tool node named %s in the pipeline", n.femShowTool)
 	}
-	args, err := femShowArguments(tool, model)
+	args, taken, err := femShowArguments(tool, model, sections)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	user, sender := n.currentPromptUser()
-	return tool.Call(ctx, args, user, sender, n.Fm.Log())
+	answer, err := tool.Call(ctx, args, user, sender, n.Fm.Log())
+	return answer, taken, err
 }
 
-func femShowArguments(tool *AiToolNode, model map[string]any) (map[string]any, error) {
-	name := ""
+func femShowArguments(tool *AiToolNode, model map[string]any, sections []any) (map[string]any, bool, error) {
+	name, optional := "", ""
 	for _, p := range tool.Parameters {
 		switch {
 		case !p.Required:
+			if optional == "" && p.Type == "string" {
+				optional = p.Name
+			}
 		case name == "" && p.Type == "string":
 			name = p.Name
 		default:
-			return nil, fmt.Errorf("the AI Tool node %s must require only one parameter, a text: the model", tool.ToolName)
+			return nil, false, fmt.Errorf("the AI Tool node %s must require only one parameter, a text: the model", tool.ToolName)
 		}
 	}
 	if name == "" {
-		return nil, fmt.Errorf("the AI Tool node %s must require one parameter, a text: the model", tool.ToolName)
+		return nil, false, fmt.Errorf("the AI Tool node %s must require one parameter, a text: the model", tool.ToolName)
 	}
 	data, err := json.Marshal(model)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return map[string]any{name: string(data)}, nil
+	args := map[string]any{name: string(data)}
+	if optional == "" {
+		return args, false, nil
+	}
+	if sections == nil {
+		sections = []any{}
+	}
+	list, err := json.Marshal(sections)
+	if err != nil {
+		return nil, false, err
+	}
+	args[optional] = string(list)
+	return args, true, nil
 }
 
 // parseAiAgentFlowTools reads the "flowTools" setting of an AI Agent node: the names of the AI Tool

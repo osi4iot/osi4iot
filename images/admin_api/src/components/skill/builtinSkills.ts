@@ -855,7 +855,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.15"
+version: "1.16"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -957,6 +957,20 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
    largest in magnitude. The displacements are along the bars too, as the
    viewer draws them. The moments of a 3D beam may be My or Mz: the one that
    is not zero (the viewer's Bending_Moment_Y or Bending_Moment_Z).
+7. Stresses inside a cross section ("the stresses in the section at the
+   middle of the beam", "how is the base of the column stressed", "draw the
+   distribution of stresses of the section"): in a static analysis, give
+   sections to solve, with a point of each bar, as expected_points:
+   [{"point": [2.5, 3], "name": "middle"}] (a point at a joint of bars that
+   are not in a line is refused: move it a little into the bar you mean). The
+   bars need a section with shape (rect, circle or tube). The result has
+   sections: for each one its forces and sigmaMin, sigmaMax, tauMax and
+   vonMisesMax (Pa), and with "viewer" they are drawn in the 3D viewer, each
+   at its point of its bar, with its own legend (Normal_Stress, Shear_Stress,
+   Von_Mises): tell the user to choose the result of the sections in Other FEM
+   models (FEM settings) if they want another. They are kept for the next
+   solves (a variant shows them again); sections "[]" removes them. Normal
+   stress: N/A − Mz·y/Iz + My·z/Iy; shear: Jourawski and Saint-Venant torsion.
 
 ## The model
 

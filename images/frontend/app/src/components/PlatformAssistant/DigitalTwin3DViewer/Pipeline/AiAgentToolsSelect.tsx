@@ -287,7 +287,10 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
                     <Label htmlFor="fem-show-tool">Show the models solved</Label>
                     <Hint>
                         The flow that puts each model solved by fem_solver in the 3D viewer. The platform calls it by itself, with the model in
-                        the only parameter it requires (a text), and the agent does not see it among its tools.
+                        the only parameter it requires (a text), and the agent does not see it among its tools. If it has an optional text
+                        parameter, it gets there the cross sections whose stresses the user asked for, as JSON (&quot;[]&quot;: none), for
+                        fem.SectionStresses and fem.RemoveFromSlide. Its reply has ok and error, of the model, and sections_error if the
+                        sections could not be drawn.
                     </Hint>
                     <select id="fem-show-tool" value={femShowTool} onChange={(e) => onChangeFemShowTool?.(e.target.value)}>
                         <option value="">None</option>
