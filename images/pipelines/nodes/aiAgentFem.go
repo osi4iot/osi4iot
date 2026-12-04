@@ -444,8 +444,9 @@ func (f *femTools) solved(id string, m *fem.Model) {
 }
 
 // context tells the agent, with a question, the last model of who asks: the conversation
-// only keeps the texts, not what the tools returned.
-func (f *femTools) context(user string) string {
+// only keeps the texts, not what the tools returned. simulator: the slide the question comes from has a simulator,
+// whose inputs change the model on the screen (they are not changed with fem_solver).
+func (f *femTools) context(user string, simulator bool) string {
 	if f == nil || user == anonymousChatUser {
 		return ""
 	}
@@ -456,11 +457,19 @@ func (f *femTools) context(user string) string {
 	if f.shown[user] != nil {
 		shown = "[Finite elements: the 3D viewer shows a model of fem_solver: to answer about it (maxima, reactions, values at nodes or elements, what changes if a load changes) call fem_solver__solve with model_id \"shown\" (and changes for a variant, which is not shown); use its results, not fem_results.]\n\n"
 	}
-	if id == "" {
-		return shown
+	sim := ""
+	if simulator {
+		sim = "[Finite elements: the slide shown has a simulator (its inputs are in the \"[Viewer: ...]\" note). A request to change one of them (a load, a length, a section… of what the slide shows: \"cambia la longitud a 5 m\", \"aumenta a cincuenta\") is uiOpts digitalTwinSimulatorState, which recomputes the model on the screen: do not call fem_solver__solve for it, neither with \"shown\" nor with the last model solved, which is not the one of the slide.]\n\n"
 	}
-	return shown + fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). To change something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
-		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.%s]\n\n", id, f.models[id].about, f.sectionsNote(user))
+	if id == "" {
+		return sim + shown
+	}
+	change := "To change"
+	if simulator {
+		change = "Only when the user speaks of that model and not of what the slide shows: to change"
+	}
+	return sim + shown + fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). %s something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
+		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.%s]\n\n", id, f.models[id].about, change, f.sectionsNote(user))
 }
 
 // sectionsNote tells the agent the sections kept for a user. Called with mu held.

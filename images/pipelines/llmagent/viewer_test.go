@@ -32,9 +32,13 @@ func TestViewerContext(t *testing.T) {
 		t.Errorf("context must end the line: %q", ctx)
 	}
 	for _, none := range []any{nil, "x", map[string]any{}, map[string]any{"sensors": []any{1, ""}}} {
-		if got := ViewerContext(none); got != "" {
+		if got := ViewerContext(none); got != "" || ViewerHasSimulator(none) {
 			t.Errorf("%v: %q", none, got)
 		}
+	}
+	// a change of an input is done with the simulator, not with fem_solver
+	if !ViewerHasSimulator(payload["viewer"]) || !strings.Contains(ctx, "is done by sending it") || !strings.Contains(ctx, "not with fem_solver") {
+		t.Errorf("the simulator: %q", ctx)
 	}
 }
 

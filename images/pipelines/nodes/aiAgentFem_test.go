@@ -458,7 +458,7 @@ func TestFemToolLastModel(t *testing.T) {
 	f, d, call := femTest(t)
 	user := "ana"
 	f.user = func() string { return user }
-	if _, err := call("solve", map[string]any{"model_id": "last"}); err == nil || f.context(user) != "" {
+	if _, err := call("solve", map[string]any{"model_id": "last"}); err == nil || f.context(user, false) != "" {
 		t.Error("there was no model")
 	}
 	var object any
@@ -468,7 +468,13 @@ func TestFemToolLastModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := r["model_id"].(string)
-	if note := f.context(user); !strings.Contains(note, id) || !strings.Contains(note, "8 FRAME3D") || f.context("eva") != "" || f.context(anonymousChatUser) != "" {
+	if note := f.context(user, false); !strings.Contains(note, id) || !strings.Contains(note, "8 FRAME3D") || f.context("eva", false) != "" || f.context(anonymousChatUser, false) != "" {
+		t.Error(note)
+	}
+	// on a slide with a simulator: its inputs are changed with it, and the last model only when the user speaks of it
+	if note := f.context(user, true); !strings.HasPrefix(note, "[Finite elements: the slide shown has a simulator") ||
+		!strings.Contains(note, "do not call fem_solver__solve for it") || !strings.Contains(note, "Only when the user speaks of that model") ||
+		!strings.Contains(note, id) || strings.Contains(f.context(user, false), "simulator") {
 		t.Error(note)
 	}
 	for _, args := range []map[string]any{{"model_id": "last"}, {"model_id": id, "model": map[string]any{}}, {"model_id": "last", "model": "", "changes": ""}} {
@@ -762,13 +768,13 @@ func TestFemToolSections(t *testing.T) {
 	}
 	list, _ := r["sections"].([]any)
 	if len(list) != 1 || dig(list[0], "name") != "base" || dig(list[0], "N").(float64) >= 0 || len(given) != 1 || len(given[0]) != 0 ||
-		strings.Contains(r["viewer"].(string), "sections are drawn") || !strings.Contains(f.context(""), "draw_sections true (uiOpts cannot") {
+		strings.Contains(r["viewer"].(string), "sections are drawn") || !strings.Contains(f.context("", false), "draw_sections true (uiOpts cannot") {
 		t.Fatal(r, given)
 	}
 	// drawn when asked ("show them in the 3D model")
 	r, err = call("solve", map[string]any{"model_id": "last", "draw_sections": true})
 	if err != nil || len(given) != 2 || len(given[1]) != 1 || !strings.Contains(r["viewer"].(string), "sections are drawn") ||
-		!strings.Contains(f.context(""), "drawn in the 3D viewer") {
+		!strings.Contains(f.context("", false), "drawn in the 3D viewer") {
 		t.Fatal(r, err, given)
 	}
 	given = given[:1]
@@ -786,7 +792,7 @@ func TestFemToolSections(t *testing.T) {
 	given = given[:1]
 	// kept in a variant
 	r, err = call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 30e9}}}})
-	if err != nil || r["sections"] == nil || len(given[1]) != 1 || !strings.Contains(f.context(""), `"name":"base"`) {
+	if err != nil || r["sections"] == nil || len(given[1]) != 1 || !strings.Contains(f.context("", false), `"name":"base"`) {
 		t.Fatal(r, err, given)
 	}
 	// wrong ones are told, and not drawn
@@ -795,7 +801,7 @@ func TestFemToolSections(t *testing.T) {
 		t.Fatal(r, err, given)
 	}
 	// "[]" removes them; and a model written whole has none
-	if _, err = call("solve", map[string]any{"model_id": "last", "sections": "[]"}); err != nil || len(given[3]) != 0 || strings.Contains(f.context(""), "cross sections") {
+	if _, err = call("solve", map[string]any{"model_id": "last", "sections": "[]"}); err != nil || len(given[3]) != 0 || strings.Contains(f.context("", false), "cross sections") {
 		t.Fatal(err, given)
 	}
 	_, _ = call("solve", map[string]any{"model_id": "last", "sections": `[{"element": 0}]`, "draw_sections": true})
@@ -841,8 +847,8 @@ func TestFemToolShownModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.setShown(user, model)
-	if !strings.Contains(f.context(user), `model_id \"shown\"`) && !strings.Contains(f.context(user), `model_id "shown"`) {
-		t.Errorf("the agent is not told: %q", f.context(user))
+	if !strings.Contains(f.context(user, false), `model_id \"shown\"`) && !strings.Contains(f.context(user, false), `model_id "shown"`) {
+		t.Errorf("the agent is not told: %q", f.context(user, false))
 	}
 	r, err := call("solve", map[string]any{"model_id": "shown"})
 	if err != nil || r["summary"] == nil || r["viewer"] != nil {

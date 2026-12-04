@@ -54,7 +54,9 @@ func ViewerContext(viewer any) string {
 		parts = append(parts, k.label+" ("+k.uiOpts+"): "+strings.Join(quoted, ", "))
 	}
 	if sim := simulatorFields(m["simulator"]); sim != "" {
-		parts = append(parts, "simulator inputs (digitalTwinSimulatorState; sending them locks the reading of the live measurements): "+sim)
+		parts = append(parts, "simulator inputs (digitalTwinSimulatorState; sending them locks the reading of the live measurements; "+
+			"a request to change one of them, by its label or by what it is, as \"cambia la longitud a 5 m\", is done by sending it, "+
+			"which recomputes what the slide shows, not with fem_solver): "+sim)
 	}
 	parts = append(parts, whereTheUserIs(m)...)
 	if len(parts) == 0 {
@@ -63,6 +65,12 @@ func ViewerContext(viewer any) string {
 	return "[Viewer: the 3D viewer next to the chat holds these, by their exact names. In uiOpts use these " +
 		"names exactly as written, matching what the user says to them whatever its capitals. " +
 		strings.Join(parts, "; ") + ".]\n\n"
+}
+
+// ViewerHasSimulator tells whether the viewer of the message has a simulator with inputs (the slide shown).
+func ViewerHasSimulator(viewer any) bool {
+	m, ok := viewer.(map[string]any)
+	return ok && simulatorFields(m["simulator"]) != ""
 }
 
 // simulatorFields tells the inputs of the digital twin simulator: field,
