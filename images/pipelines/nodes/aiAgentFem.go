@@ -470,7 +470,7 @@ func (f *femTools) sectionsNote(user string) string {
 		return ""
 	}
 	b, _ := json.Marshal(list)
-	drawn := "not drawn (draw_sections true draws them, if the user asks to see them)"
+	drawn := "not drawn: if the user asks to see them in the 3D model, call fem_solver__solve with model_id \"last\" and draw_sections true (uiOpts cannot show them, and no other result is them)"
 	if f.drawn[user] {
 		drawn = "drawn in the 3D viewer"
 	}

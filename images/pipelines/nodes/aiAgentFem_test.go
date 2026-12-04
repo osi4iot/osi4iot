@@ -762,7 +762,7 @@ func TestFemToolSections(t *testing.T) {
 	}
 	list, _ := r["sections"].([]any)
 	if len(list) != 1 || dig(list[0], "name") != "base" || dig(list[0], "N").(float64) >= 0 || len(given) != 1 || len(given[0]) != 0 ||
-		strings.Contains(r["viewer"].(string), "sections are drawn") || !strings.Contains(f.context(""), "not drawn (draw_sections") {
+		strings.Contains(r["viewer"].(string), "sections are drawn") || !strings.Contains(f.context(""), "draw_sections true (uiOpts cannot") {
 		t.Fatal(r, given)
 	}
 	// drawn when asked ("show them in the 3D model")

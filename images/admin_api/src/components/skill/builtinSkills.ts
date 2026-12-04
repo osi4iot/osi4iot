@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.25"
+version: "1.26"
 tags: [viewer, output-format]
 ---
 
@@ -72,6 +72,15 @@ a displacement, stress or strain "in x" or the like, look for the FEM
 result in the "[Viewer: ...]" note (FEM results), in the system prompt or
 with fem_results__results-list, and show it: "displacement in x" is
 usually Disp_X. Never answer that no sensor measures it.
+
+The stresses inside cross sections that fem_solver computed (the user asked
+how a section works and you gave sigmaMin, sigmaMax… of sections) are not a
+result of the model on the screen: uiOpts cannot show them, and the nearest
+result (Bending_Moment_Z…) is not them. When the user asks to see them in the
+3D model ("muéstramelas en el modelo 3D", "show the sections", "el mapa de
+colores de las secciones"), call fem_solver__solve with model_id "last" and
+draw_sections true (skill fem-modelling): they are drawn as another FEM model
+of the slide, and its result is then chosen with femModelOptions.
 
 ### Views of the system prompt
 
