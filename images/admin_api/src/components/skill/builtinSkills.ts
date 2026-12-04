@@ -26,8 +26,8 @@ export interface IBuiltinSkill {
 
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
-description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; maximize a panel, show it full screen or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to maximize, enlarge, restore or put in full screen a panel or the slide; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.23"
+description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
+version: "1.24"
 tags: [viewer, output-format]
 ---
 
@@ -56,8 +56,14 @@ user for an image. The 3D model already has them.
 | "next frame", "el paso 2", "go to Results" | {"message": "...", "uiOpts": {"goTo": {"frame": "next"}}} (or the name / position of the frame) |
 | "play the animation", "pausa", "más despacio" | {"message": "...", "uiOpts": {"femAnimation": {"action": "play"}}} ("pause", "stop"; "speed": 0.5) |
 | "start the simulator", "para el simulador" | {"message": "...", "uiOpts": {"simulator": {"running": true}}} (false to stop it) |
-| "maximize the deflection chart", "pon el modelo en grande" | {"message": "...", "uiOpts": {"panel": {"view": "maximized", "panel": "Deflection"}}} ("fullscreen"; "normal" restores) |
+| "full page", "página completa", "a toda la página", "maximize the deflection chart", "pon el modelo en grande" | {"message": "...", "uiOpts": {"panel": {"view": "maximized", "panel": "Deflection"}}} ("normal" restores) |
 | "full screen", "pantalla completa", "back to normal" | {"message": "...", "uiOpts": {"panel": {"view": "fullscreen"}}} ("normal" leaves it) |
+
+Full page and full screen are different: full page ("maximized") fills the
+page of the viewer with the panel; full screen ("fullscreen") fills the
+whole screen. "Full page", "página completa", "a toda la página",
+"maximiza", "en grande" are "maximized"; only "full screen" and
+"pantalla completa" are "fullscreen".
 | "the last 6 hours", "ayer", "refresca cada 5 s" | {"message": "...", "uiOpts": {"timeRange": {"from": "now-6h", "to": "now"}}} ("refresh": "5s") |
 
 FEM results (displacements, stresses, strains of the finite element model)

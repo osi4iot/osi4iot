@@ -97,12 +97,17 @@ const RULES: { pattern: RegExp; make: (m: RegExpExecArray) => ChatShortcut | nul
         pattern: new RegExp(`^(para|parar|deten|detener|stop)${ANIMATION}$`),
         make: () => ({ label: "Stop the animation", animation: { action: "stop" } }),
     },
+    // full page (the panel fills the slide) is not full screen (it fills the screen)
+    {
+        pattern: exact("(en |a )?pagina completa", "(a )?toda la pagina", "maximiza", "maximizar", "full ?page", "maximi[sz]e"),
+        make: () => ({ label: "Full page", viewer: { panel: { view: "maximized" } } }),
+    },
     {
         pattern: exact("pantalla completa", "(en |a )?pantalla completa", "full ?screen"),
         make: () => ({ label: "Full screen", viewer: { panel: { view: "fullscreen" } } }),
     },
     {
-        pattern: exact("vista normal", "normal view", "restaura", "restaurar", "restore", "sal de pantalla completa", "salir de pantalla completa", "exit full ?screen"),
+        pattern: exact("vista normal", "normal view", "restaura", "restaurar", "restore", "sal de pantalla completa", "salir de pantalla completa", "exit full ?screen", "sal de pagina completa", "salir de pagina completa", "exit full ?page"),
         make: () => ({ label: "Normal view", viewer: { panel: { view: "normal" } } }),
     },
     {
@@ -134,4 +139,4 @@ export const runShortcut = (shortcut: ChatShortcut) => {
 
 // Some of them, for the settings of the chat
 export const SHORTCUT_EXAMPLES =
-    "siguiente / next, anterior / previous, diapositiva 3 / slide 3, paso 2 / step 2, primera / última, reproduce / play, pausa / pause, para / stop, pantalla completa / full screen, vista normal / normal view, inicia el simulador / start the simulator, para el simulador / stop the simulator";
+    "siguiente / next, anterior / previous, diapositiva 3 / slide 3, paso 2 / step 2, primera / última, reproduce / play, pausa / pause, para / stop, página completa / full page, pantalla completa / full screen, vista normal / normal view, inicia el simulador / start the simulator, para el simulador / stop the simulator";

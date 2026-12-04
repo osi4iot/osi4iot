@@ -1797,7 +1797,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                             checked={voiceSettings.shortcuts}
                             onChange={(e) => updateVoiceSettings({ shortcuts: e.target.checked })}
                         />
-                        Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, pantalla completa…)
+                        Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, página completa, pantalla completa…)
                     </label>
                     {backgroundModeAvailable(chatAssistantLanguage) && (
                         <label title="Recognized in the browser (Vosk): nothing is sent until the phrase is heard. The icon of the chat in the bar of the viewer turns it off.">

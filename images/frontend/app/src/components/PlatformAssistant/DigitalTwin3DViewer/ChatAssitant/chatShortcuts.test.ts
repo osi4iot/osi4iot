@@ -39,6 +39,17 @@ describe("shortcuts of the chat", () => {
         expect(matchShortcut("exit fullscreen")?.viewer).toEqual({ panel: { view: "normal" } });
     });
 
+    it("full page (the panel fills the slide) is not full screen", () => {
+        expect(matchShortcut("Página completa")).toEqual({ label: "Full page", viewer: { panel: { view: "maximized" } } });
+        expect(matchShortcut("a toda la página")?.viewer).toEqual({ panel: { view: "maximized" } });
+        expect(matchShortcut("Maximiza")?.viewer).toEqual({ panel: { view: "maximized" } });
+        expect(matchShortcut("full page")?.viewer).toEqual({ panel: { view: "maximized" } });
+        expect(matchShortcut("maximize")?.viewer).toEqual({ panel: { view: "maximized" } });
+        expect(matchShortcut("en pantalla completa")?.viewer).toEqual({ panel: { view: "fullscreen" } });
+        expect(matchShortcut("sal de página completa")?.viewer).toEqual({ panel: { view: "normal" } });
+        expect(matchShortcut("exit full page")?.viewer).toEqual({ panel: { view: "normal" } });
+    });
+
     it("are not questions, nor longer phrases: those go to the AI agent", () => {
         expect(matchShortcut("Pasa a la siguiente diapositiva y muéstrame el momento")).toBeNull();
         expect(matchShortcut("¿Qué es lo siguiente?")).toBeNull();
