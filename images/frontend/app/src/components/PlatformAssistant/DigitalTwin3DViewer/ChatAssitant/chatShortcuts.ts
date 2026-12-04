@@ -137,6 +137,32 @@ export const runShortcut = (shortcut: ChatShortcut) => {
     if (shortcut.animation) sendAnimationCommand(shortcut.animation);
 };
 
-// Some of them, for the settings of the chat
-export const SHORTCUT_EXAMPLES =
-    "siguiente / next, anterior / previous, diapositiva 3 / slide 3, paso 2 / step 2, primera / última, reproduce / play, pausa / pause, para / stop, página completa / full page, pantalla completa / full screen, vista normal / normal view, inicia el simulador / start the simulator, para el simulador / stop the simulator";
+// The help of the settings of the chat: what each shortcut does and how it is said (a few ways of each; in Spanish or
+// in English whatever the language of the chat). chatShortcuts.test.ts checks that every phrase is that shortcut.
+export interface ShortcutHelp {
+    // what it does, as the chat says it when it is done (the label of the shortcut)
+    label: string;
+    es: string[];
+    en: string[];
+}
+
+export const SHORTCUT_HELP: ShortcutHelp[] = [
+    { label: "Next", es: ["siguiente", "adelante", "avanza"], en: ["next"] },
+    { label: "Previous", es: ["anterior", "atrás", "retrocede"], en: ["previous", "back"] },
+    { label: "Next slide", es: ["siguiente diapositiva", "diapositiva siguiente"], en: ["next slide"] },
+    { label: "Previous slide", es: ["diapositiva anterior"], en: ["previous slide"] },
+    { label: "Slide 3", es: ["diapositiva 3", "ve a la diapositiva tres"], en: ["slide 3", "go to slide three"] },
+    { label: "First slide", es: ["primera", "primera diapositiva"], en: ["first slide"] },
+    { label: "Last slide", es: ["última", "última diapositiva"], en: ["last slide"] },
+    { label: "Next step", es: ["siguiente paso", "paso siguiente"], en: ["next step", "next frame"] },
+    { label: "Previous step", es: ["paso anterior"], en: ["previous step", "previous frame"] },
+    { label: "Step 2", es: ["paso 2", "paso dos"], en: ["step 2", "frame two"] },
+    { label: "Play the animation", es: ["reproduce", "reproduce la animación"], en: ["play", "play the animation"] },
+    { label: "Pause the animation", es: ["pausa", "pausa la animación"], en: ["pause", "pause the animation"] },
+    { label: "Stop the animation", es: ["para", "para la animación", "detén la animación"], en: ["stop", "stop the animation"] },
+    { label: "Full page", es: ["página completa", "a toda la página", "maximiza"], en: ["full page", "maximize"] },
+    { label: "Full screen", es: ["pantalla completa"], en: ["full screen"] },
+    { label: "Normal view", es: ["vista normal", "restaura", "sal de pantalla completa"], en: ["normal view", "restore", "exit full screen"] },
+    { label: "Start the simulator", es: ["inicia el simulador", "arranca el simulador"], en: ["start the simulator"] },
+    { label: "Stop the simulator", es: ["para el simulador", "detén el simulador"], en: ["stop the simulator"] },
+];

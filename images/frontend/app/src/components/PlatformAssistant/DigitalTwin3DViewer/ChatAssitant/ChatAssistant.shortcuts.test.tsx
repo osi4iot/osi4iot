@@ -76,3 +76,16 @@ describe("shortcuts typed in the chat", () => {
         stop();
     });
 });
+
+describe("help of the shortcuts", () => {
+    it("lists them in the voice settings", () => {
+        render(<Chat />);
+        fireEvent.click(screen.getByTitle(/voice mode settings/i));
+        fireEvent.click(screen.getByRole("button", { name: "Which shortcuts there are" }));
+        const help = screen.getByRole("region", { name: "Voice shortcuts" });
+        expect(help).toHaveTextContent("“página completa”");
+        expect(help).toHaveTextContent("Full screen");
+        // a Spanish chat: Spanish first
+        expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Does", "Español", "English"]);
+    });
+});

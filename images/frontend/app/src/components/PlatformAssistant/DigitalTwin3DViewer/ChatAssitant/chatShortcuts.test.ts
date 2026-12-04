@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchShortcut } from "./chatShortcuts";
+import { matchShortcut, SHORTCUT_HELP } from "./chatShortcuts";
 
 describe("shortcuts of the chat", () => {
     it("are the whole phrase, whatever its capitals, accents and punctuation, in Spanish or English", () => {
@@ -57,5 +57,11 @@ describe("shortcuts of the chat", () => {
         expect(matchShortcut("pausa larga")).toBeNull();
         expect(matchShortcut("diapositiva")).toBeNull();
         expect(matchShortcut("")).toBeNull();
+    });
+
+    it("the help of the settings says what each phrase does", () => {
+        for (const entry of SHORTCUT_HELP) {
+            for (const phrase of [...entry.es, ...entry.en]) expect(matchShortcut(phrase)?.label, phrase).toBe(entry.label);
+        }
     });
 });

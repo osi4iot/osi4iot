@@ -1,7 +1,8 @@
 import React, { useState, KeyboardEvent, ChangeEvent, useRef, useEffect, useCallback } from "react";
 import styled from "styled-components";
 import SpeechRecognition, { useSpeechRecognition } from "react-speech-recognition";
-import { matchShortcut, runShortcut, SHORTCUT_EXAMPLES } from "./chatShortcuts";
+import { matchShortcut, runShortcut } from "./chatShortcuts";
+import ShortcutsHelp from "./ShortcutsHelp";
 import { backgroundMicrophone, backgroundModeAvailable, useBackgroundListeningStore, type WakeTurn } from "./backgroundListening";
 import { wakePhraseOf, withoutWakePhrase } from "./wakeWord";
 import { FaMicrophone, FaMicrophoneSlash, FaWrench, FaTrashAlt, FaSlidersH, FaTimes } from "react-icons/fa";
@@ -535,6 +536,37 @@ const SmallButton = styled.button<{ active?: boolean }>`
     }
 `;
 
+// a setting with a button beside it (the help of the shortcuts)
+const SettingRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    label {
+        flex: 1;
+    }
+`;
+
+const HelpButton = styled.button`
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid #555;
+    background: #2b2b2b;
+    color: #ddd;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover,
+    &[aria-expanded="true"] {
+        border-color: #3274d9;
+        color: #fff;
+    }
+`;
+
 const VoiceSettingsPanel = styled.div`
     border-top: 1px solid #444;
     background-color: #1f1f1f;
@@ -805,6 +837,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     const voiceSettingsRef = useRef(voiceSettings);
     voiceSettingsRef.current = voiceSettings;
     const [showVoiceSettings, setShowVoiceSettings] = useState(false);
+    const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     // Background mode (backgroundListening.ts): the turn asked by the wake phrase being heard or answered (after its
     // answer the chat leaves voice mode and Vosk listens again)
     const backgroundOn = useBackgroundListeningStore((s) => s.on);
@@ -1791,14 +1824,32 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                         />
                         Push to talk: tap the microphone to start and again to send
                     </label>
-                    <label title={SHORTCUT_EXAMPLES}>
-                        <input
-                            type="checkbox"
-                            checked={voiceSettings.shortcuts}
-                            onChange={(e) => updateVoiceSettings({ shortcuts: e.target.checked })}
+                    <SettingRow>
+                        <label>
+                            <input
+                                type="checkbox"
+                                checked={voiceSettings.shortcuts}
+                                onChange={(e) => updateVoiceSettings({ shortcuts: e.target.checked })}
+                            />
+                            Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, página completa…)
+                        </label>
+                        <HelpButton
+                            type="button"
+                            aria-label="Which shortcuts there are"
+                            title="Which shortcuts there are"
+                            aria-expanded={showShortcutsHelp}
+                            aria-controls="chat-shortcuts-help"
+                            onClick={() => setShowShortcutsHelp((v) => !v)}
+                        >
+                            ?
+                        </HelpButton>
+                    </SettingRow>
+                    {showShortcutsHelp && (
+                        <ShortcutsHelp
+                            chatLanguage={chatAssistantLanguage}
+                            wakePhrase={backgroundModeAvailable(chatAssistantLanguage) ? wakePhraseOf(chatAssistantLanguage) : null}
                         />
-                        Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, página completa, pantalla completa…)
-                    </label>
+                    )}
                     {backgroundModeAvailable(chatAssistantLanguage) && (
                         <label title="Recognized in the browser (Vosk): nothing is sent until the phrase is heard. The icon of the chat in the bar of the viewer turns it off.">
                             <input
