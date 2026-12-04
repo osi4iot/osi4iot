@@ -64,6 +64,15 @@ describe("ChatAssistant: the listening mode with the pipeline's speech to text",
         expect(useBackgroundListeningStore.getState().chatVoice).toBe("busy");
     });
 
+    it("from the wake phrase with the chat closed: it opens listening", async () => {
+        act(() => useBackgroundListeningStore.getState().requestWakeTurn(null, "es", true));
+        render(<Chat />);
+        await waitFor(() => expect(messages.at(-1)).toMatchObject({ message: "⚡ Listening mode" }));
+        await act(() => new Promise((r) => setTimeout(r, 1500)));
+        expect(recordings.length).toBe(1);
+        expect(micOn()).toBe(true);
+    });
+
     it("typed, and turned off by its shortcut", async () => {
         render(<Chat />);
         await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeTruthy());
