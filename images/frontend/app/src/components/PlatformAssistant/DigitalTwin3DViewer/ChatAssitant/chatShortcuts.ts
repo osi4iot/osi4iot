@@ -1,0 +1,137 @@
+// Shortcuts of the chat: short phrases, spoken or written, that the viewer does at once, without asking the AI agent
+// ("siguiente", "pausa", "pantalla completa"…). Only the whole phrase is a shortcut (whatever its capitals, accents
+// and punctuation): "pasa a la siguiente diapositiva, por favor" goes to the agent. They give the same commands as
+// the agent's uiOpts (Utils/viewerCommands.ts), in Spanish or in English whatever the language of the chat.
+import {
+    sendAnimationCommand,
+    sendViewerCommand,
+    type AnimationCommand,
+    type ViewerCommand,
+} from "../Utils/viewerCommands";
+
+export interface ChatShortcut {
+    // what is done, as the chat says it
+    label: string;
+    viewer?: ViewerCommand;
+    animation?: AnimationCommand;
+}
+
+const plain = (text: string) =>
+    text
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        // a courtesy before or after it
+        .replace(/^(osi|por favor|please) /, "")
+        .replace(/ (por favor|please)$/, "");
+
+const NUMBER_WORDS: Record<string, number> = {
+    uno: 1, una: 1, one: 1, dos: 2, two: 2, tres: 3, three: 3, cuatro: 4, four: 4, cinco: 5, five: 5, seis: 6,
+    six: 6, siete: 7, seven: 7, ocho: 8, eight: 8, nueve: 9, nine: 9, diez: 10, ten: 10,
+};
+const NUMBER = `(\\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
+const numberOf = (word: string) => (/^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word]);
+
+const SLIDE = "(diapositiva|transparencia|slide)";
+const FRAME = "(paso|frame|step)";
+const ANIMATION = "( (la|the) animacion| (the )?animation)?";
+const SIMULATOR = "( (el|la|the))? (simulador|simulacion|simulator|simulation)";
+const GO = "((ve|ir|vamos|pasa) (a|al)( la)? |go to( the)? )?";
+
+const exact = (...words: string[]) => new RegExp(`^(${words.join("|")})$`);
+
+const RULES: { pattern: RegExp; make: (m: RegExpExecArray) => ChatShortcut | null }[] = [
+    // as the arrows of the viewer: the next frame of a canvas, past its last one the next slide
+    { pattern: exact("siguiente", "adelante", "avanza", "next"), make: () => ({ label: "Next", viewer: { step: 1 } }) },
+    { pattern: exact("anterior", "atras", "retrocede", "previous", "back"), make: () => ({ label: "Previous", viewer: { step: -1 } }) },
+    {
+        pattern: new RegExp(`^(${GO}(la )?(siguiente|proxima) ${SLIDE}|${GO}${SLIDE} siguiente|next slide)$`),
+        make: () => ({ label: "Next slide", viewer: { goTo: { slide: "next" } } }),
+    },
+    {
+        pattern: new RegExp(`^(${GO}(la )?${SLIDE} anterior|previous slide)$`),
+        make: () => ({ label: "Previous slide", viewer: { goTo: { slide: "previous" } } }),
+    },
+    {
+        pattern: new RegExp(`^(${GO}(el )?(siguiente|proximo) ${FRAME}|${FRAME} siguiente|next (step|frame))$`),
+        make: () => ({ label: "Next step", viewer: { goTo: { frame: "next" } } }),
+    },
+    {
+        pattern: new RegExp(`^(${GO}(el )?${FRAME} anterior|previous (step|frame))$`),
+        make: () => ({ label: "Previous step", viewer: { goTo: { frame: "previous" } } }),
+    },
+    {
+        pattern: new RegExp(`^${GO}(la )?(primera|first)( ${SLIDE})?$`),
+        make: () => ({ label: "First slide", viewer: { goTo: { slide: "first" } } }),
+    },
+    {
+        pattern: new RegExp(`^${GO}(la )?(ultima|last)( ${SLIDE})?$`),
+        make: () => ({ label: "Last slide", viewer: { goTo: { slide: "last" } } }),
+    },
+    {
+        pattern: new RegExp(`^${GO}(la )?${SLIDE} (numero |number )?${NUMBER}$`),
+        make: (m) => {
+            const n = numberOf(m[m.length - 1]);
+            return n ? { label: `Slide ${n}`, viewer: { goTo: { slide: n } } } : null;
+        },
+    },
+    {
+        pattern: new RegExp(`^${GO}(el )?${FRAME} (numero |number )?${NUMBER}$`),
+        make: (m) => {
+            const n = numberOf(m[m.length - 1]);
+            return n ? { label: `Step ${n}`, viewer: { goTo: { frame: n } } } : null;
+        },
+    },
+    {
+        pattern: new RegExp(`^(reproduce|reproducir|reanuda|play|resume)${ANIMATION}$`),
+        make: () => ({ label: "Play the animation", animation: { action: "play" } }),
+    },
+    {
+        pattern: new RegExp(`^(pausa|pausar|pause)${ANIMATION}$`),
+        make: () => ({ label: "Pause the animation", animation: { action: "pause" } }),
+    },
+    {
+        pattern: new RegExp(`^(para|parar|deten|detener|stop)${ANIMATION}$`),
+        make: () => ({ label: "Stop the animation", animation: { action: "stop" } }),
+    },
+    {
+        pattern: exact("pantalla completa", "(en |a )?pantalla completa", "full ?screen"),
+        make: () => ({ label: "Full screen", viewer: { panel: { view: "fullscreen" } } }),
+    },
+    {
+        pattern: exact("vista normal", "normal view", "restaura", "restaurar", "restore", "sal de pantalla completa", "salir de pantalla completa", "exit full ?screen"),
+        make: () => ({ label: "Normal view", viewer: { panel: { view: "normal" } } }),
+    },
+    {
+        pattern: new RegExp(`^(inicia|iniciar|arranca|arrancar|empieza|start)${SIMULATOR}$`),
+        make: () => ({ label: "Start the simulator", viewer: { simulatorRunning: true } }),
+    },
+    {
+        pattern: new RegExp(`^(para|parar|deten|detener|stop)${SIMULATOR}$`),
+        make: () => ({ label: "Stop the simulator", viewer: { simulatorRunning: false } }),
+    },
+];
+
+// The shortcut a phrase is, or null (then it goes to the agent)
+export const matchShortcut = (text: string): ChatShortcut | null => {
+    const phrase = plain(text);
+    if (!phrase || phrase.split(" ").length > 8) return null;
+    for (const rule of RULES) {
+        const m = rule.pattern.exec(phrase);
+        if (m) return rule.make(m);
+    }
+    return null;
+};
+
+// Does it in the viewer
+export const runShortcut = (shortcut: ChatShortcut) => {
+    if (shortcut.viewer) sendViewerCommand(shortcut.viewer);
+    if (shortcut.animation) sendAnimationCommand(shortcut.animation);
+};
+
+// Some of them, for the settings of the chat
+export const SHORTCUT_EXAMPLES =
+    "siguiente / next, anterior / previous, diapositiva 3 / slide 3, paso 2 / step 2, primera / última, reproduce / play, pausa / pause, para / stop, pantalla completa / full screen, vista normal / normal view, inicia el simulador / start the simulator, para el simulador / stop the simulator";

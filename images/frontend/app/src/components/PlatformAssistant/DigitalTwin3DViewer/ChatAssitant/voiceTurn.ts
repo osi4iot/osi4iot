@@ -19,6 +19,8 @@ export interface VoiceTurnSettings {
     // quién hace la voz a texto y el texto a voz (voiceSource.ts)
     speechToText: VoiceSource;
     textToSpeech: VoiceSource;
+    // los atajos ("siguiente", "pausa"…: chatShortcuts.ts), dichos o escritos, los hace el visor sin el AI Agent
+    shortcuts: boolean;
 }
 
 export const DEFAULT_VOICE_TURN_SETTINGS: VoiceTurnSettings = {
@@ -27,6 +29,7 @@ export const DEFAULT_VOICE_TURN_SETTINGS: VoiceTurnSettings = {
     pushToTalk: false,
     speechToText: "auto",
     textToSpeech: "auto",
+    shortcuts: true,
 };
 export const MIN_PAUSE_MS = 800;
 export const MAX_PAUSE_MS = 5000;
@@ -99,6 +102,7 @@ const readSettings = (): VoiceTurnSettings => {
             pushToTalk: typeof stored.pushToTalk === "boolean" ? stored.pushToTalk : DEFAULT_VOICE_TURN_SETTINGS.pushToTalk,
             speechToText: isVoiceSource(stored.speechToText) ? stored.speechToText : DEFAULT_VOICE_TURN_SETTINGS.speechToText,
             textToSpeech: isVoiceSource(stored.textToSpeech) ? stored.textToSpeech : DEFAULT_VOICE_TURN_SETTINGS.textToSpeech,
+            shortcuts: typeof stored.shortcuts === "boolean" ? stored.shortcuts : DEFAULT_VOICE_TURN_SETTINGS.shortcuts,
         };
     } catch {
         return DEFAULT_VOICE_TURN_SETTINGS;

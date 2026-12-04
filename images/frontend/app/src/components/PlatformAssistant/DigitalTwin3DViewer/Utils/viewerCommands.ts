@@ -83,6 +83,9 @@ export interface ViewerCommand {
     simulatorRunning?: boolean;
     panel?: PanelCommand;
     timeRange?: TimeRangeCommand;
+    // one step forward (1) or back (-1), as the arrows of the viewer: a frame of the canvas shown, past its first or
+    // last one a slide (the shortcuts of the chat: ChatAssitant/chatShortcuts.ts)
+    step?: 1 | -1;
 }
 
 const isRef = (v: unknown): v is StepRef => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "");

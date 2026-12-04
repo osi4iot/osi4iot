@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { matchShortcut } from "./chatShortcuts";
+
+describe("shortcuts of the chat", () => {
+    it("are the whole phrase, whatever its capitals, accents and punctuation, in Spanish or English", () => {
+        expect(matchShortcut("Siguiente.")?.viewer).toEqual({ step: 1 });
+        expect(matchShortcut("next, please")?.viewer).toEqual({ step: 1 });
+        expect(matchShortcut("Atrás")?.viewer).toEqual({ step: -1 });
+        expect(matchShortcut("siguiente diapositiva")?.viewer).toEqual({ goTo: { slide: "next" } });
+        expect(matchShortcut("Ve a la diapositiva anterior")?.viewer).toEqual({ goTo: { slide: "previous" } });
+        expect(matchShortcut("siguiente paso")?.viewer).toEqual({ goTo: { frame: "next" } });
+        expect(matchShortcut("Última")?.viewer).toEqual({ goTo: { slide: "last" } });
+        expect(matchShortcut("first slide")?.viewer).toEqual({ goTo: { slide: "first" } });
+    });
+
+    it("go to a slide or a step by its number, in figures or words", () => {
+        expect(matchShortcut("diapositiva 3")).toEqual({ label: "Slide 3", viewer: { goTo: { slide: 3 } } });
+        expect(matchShortcut("Ve a la diapositiva tres")?.viewer).toEqual({ goTo: { slide: 3 } });
+        expect(matchShortcut("go to slide 12")?.viewer).toEqual({ goTo: { slide: 12 } });
+        expect(matchShortcut("paso dos")?.viewer).toEqual({ goTo: { frame: 2 } });
+        expect(matchShortcut("step 4")?.viewer).toEqual({ goTo: { frame: 4 } });
+    });
+
+    it("play, pause or stop the animation, and start or stop the simulator", () => {
+        expect(matchShortcut("Reproduce")?.animation).toEqual({ action: "play" });
+        expect(matchShortcut("reproduce la animación")?.animation).toEqual({ action: "play" });
+        expect(matchShortcut("Pausa")?.animation).toEqual({ action: "pause" });
+        expect(matchShortcut("stop the animation")?.animation).toEqual({ action: "stop" });
+        expect(matchShortcut("Para")?.animation).toEqual({ action: "stop" });
+        expect(matchShortcut("Inicia el simulador")?.viewer).toEqual({ simulatorRunning: true });
+        expect(matchShortcut("para la simulación")?.viewer).toEqual({ simulatorRunning: false });
+        expect(matchShortcut("stop the simulator")?.viewer).toEqual({ simulatorRunning: false });
+    });
+
+    it("put the panel or the slide in full screen, or back to normal", () => {
+        expect(matchShortcut("Pantalla completa")?.viewer).toEqual({ panel: { view: "fullscreen" } });
+        expect(matchShortcut("full screen")?.viewer).toEqual({ panel: { view: "fullscreen" } });
+        expect(matchShortcut("Vista normal")?.viewer).toEqual({ panel: { view: "normal" } });
+        expect(matchShortcut("exit fullscreen")?.viewer).toEqual({ panel: { view: "normal" } });
+    });
+
+    it("are not questions, nor longer phrases: those go to the AI agent", () => {
+        expect(matchShortcut("Pasa a la siguiente diapositiva y muéstrame el momento")).toBeNull();
+        expect(matchShortcut("¿Qué es lo siguiente?")).toBeNull();
+        expect(matchShortcut("siguiente paso del cálculo de la viga")).toBeNull();
+        expect(matchShortcut("pausa larga")).toBeNull();
+        expect(matchShortcut("diapositiva")).toBeNull();
+        expect(matchShortcut("")).toBeNull();
+    });
+});

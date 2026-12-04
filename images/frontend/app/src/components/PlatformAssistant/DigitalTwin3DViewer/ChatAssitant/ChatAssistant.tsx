@@ -1,6 +1,7 @@
 import React, { useState, KeyboardEvent, ChangeEvent, useRef, useEffect, useCallback } from "react";
 import styled from "styled-components";
 import SpeechRecognition, { useSpeechRecognition } from "react-speech-recognition";
+import { matchShortcut, runShortcut, SHORTCUT_EXAMPLES } from "./chatShortcuts";
 import { FaMicrophone, FaMicrophoneSlash, FaWrench, FaTrashAlt, FaSlidersH, FaTimes } from "react-icons/fa";
 import { useSpeechSynthesis } from "./useSpeechSynthesis";
 import { useLoggedUserLogin } from "../../../../contexts/authContext/authContext";
@@ -126,6 +127,8 @@ export interface ChatMessage {
     via?: string;
     // imágenes adjuntas a la pregunta (en el bucket; chatAttachments.ts)
     attachments?: ChatAttachmentRef[];
+    // un atajo (chatShortcuts.ts) y lo que ha hecho el visor: no van al AI Agent
+    shortcut?: boolean;
 }
 
 export interface IChatVoice {
@@ -880,6 +883,23 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             // las imágenes ya subidas van con la pregunta (que puede ser solo la imagen)
             const hasAttachments = attachmentsPendingRef.current.some((p) => p.ref);
             if (messageToSend === "" && !hasAttachments) return;
+            // un atajo ("siguiente", "pausa"…): lo hace el visor ya, sin preguntar al AI Agent
+            const shortcut = !hasAttachments && voiceSettingsRef.current.shortcuts ? matchShortcut(messageToSend) : null;
+            if (shortcut) {
+                runShortcut(shortcut);
+                const now = new Date().toISOString();
+                setChatMessages((prev: ChatMessage[]) => [
+                    ...prev,
+                    { userName, message: messageToSend, sender: "user", time: now, mcpToolCalls: [], shortcut: true },
+                    { userName: "Assistant", message: `⚡ ${shortcut.label}`, sender: "system", time: now, mcpToolCalls: [], shortcut: true },
+                ]);
+                setIsLoading(false);
+                setInput("");
+                setCountdown(null);
+                resetTranscript();
+                lastTranscriptRef.current = "";
+                return;
+            }
             const sentAttachments = hasAttachments ? takeAttachments() : [];
 
             setIsLoading(true);
@@ -1369,8 +1389,8 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             } else {
                 // Actualizar el índice incluso si no vamos a hablar
                 setLastChatMessageIndex(chatMessages.length);
-                // parada en modo voz: no hay nada que leer y se vuelve a escuchar
-                if (lastMessage.stopped && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
+                // parada en modo voz, o un atajo: no hay nada que leer y se vuelve a escuchar
+                if ((lastMessage.stopped || lastMessage.shortcut) && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
             }
 
             // Desactivar spinner cuando llega una respuesta del asistente
@@ -1670,6 +1690,14 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                             onChange={(e) => updateVoiceSettings({ pushToTalk: e.target.checked })}
                         />
                         Push to talk: tap the microphone to start and again to send
+                    </label>
+                    <label title={SHORTCUT_EXAMPLES}>
+                        <input
+                            type="checkbox"
+                            checked={voiceSettings.shortcuts}
+                            onChange={(e) => updateVoiceSettings({ shortcuts: e.target.checked })}
+                        />
+                        Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, pantalla completa…)
                     </label>
                     <label>
                         Speech to text

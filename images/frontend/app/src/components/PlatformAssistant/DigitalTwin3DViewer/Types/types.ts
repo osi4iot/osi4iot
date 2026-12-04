@@ -213,6 +213,8 @@ export interface ChatMessage {
     via?: string;
     // imágenes adjuntas a la pregunta (en el bucket; ChatAssitant/chatAttachments.ts)
     attachments?: { file: string; name: string; mimeType: string; size: number }[];
+    // un atajo del chat (ChatAssitant/chatShortcuts.ts) y lo que ha hecho el visor: no van al AI Agent
+    shortcut?: boolean;
 }
 
 export interface IPipelineNode {

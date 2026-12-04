@@ -1169,7 +1169,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     chatMessages.length === prevLength + 1 &&
                     (Number.isNaN(sentAt) || Date.now() - sentAt < 60_000);
                 // las preguntas de voz transcritas en el pipeline ya las ha enviado él al AI Agent
-                if (isNewQuestion && lastMessage.sender === "user" && lastMessage.source !== "pipeline") {
+                if (isNewQuestion && lastMessage.sender === "user" && lastMessage.source !== "pipeline" && !lastMessage.shortcut) {
                     lastSentMessageRef.current = lastMessage;
                     // timeZone: the AI agent writes the times in the user's zone (the
                     // group's when the question comes without it, e.g. from Telegram)
@@ -1785,9 +1785,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             toast.info(`There is no panel "${ref}" in sight.`);
             return;
         }
-        // without a name: the only panel in sight, or the one maximized
+        // without a name: the only panel in sight, the one maximized, or the 3D model
         const target =
-            named !== null ? panelsInSight[named] : panelsInSight.length === 1 ? panelsInSight[0] : panelsInSight.find((panel) => panel.id === maximizedPanel);
+            named !== null
+                ? panelsInSight[named]
+                : panelsInSight.length === 1
+                  ? panelsInSight[0]
+                  : panelsInSight.find((panel) => panel.id === maximizedPanel) ?? panelsInSight.find((panel) => panel.type === "model");
         if (view === "normal") {
             setMaximizedPanel(null);
             setFullscreenRequest({ on: false, key });
@@ -1821,6 +1825,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         if (command.simulatorRunning !== undefined && Object.keys(simulatorFormat).length > 0 && command.simulatorRunning !== simulating) {
             handlers.handleLockReadMeasurementsButtonClick();
+        }
+        if (command.step) {
+            // as the arrows: the next or previous frame of the canvas shown, else the slide
+            const at = shownFrames.findIndex((frame) => frame.id === shownFrame);
+            const next = at + command.step;
+            if (currentSlide.canvas && at !== -1 && next >= 0 && next < shownFrames.length) {
+                setFrameRequest({ slide: currentSlide.id, ref: next + 1, key: Date.now() });
+            } else if (editingLayout) toast.info("The slide is not changed while the layout is being edited.");
+            else stepSlideBy(command.step);
         }
         if (command.panel) setPanelRequest({ command: command.panel, key: Date.now() });
         if (command.timeRange) {
