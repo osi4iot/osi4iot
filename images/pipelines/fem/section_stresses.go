@@ -535,16 +535,19 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 			offset = besideBar(el, origin, f.Mz, topMz, longest, centre, sh, p.scale)
 		}
 		pts, tris := sh.mesh(p.divisions)
+		point := func(c [2]float64) vec3 {
+			y, z := c[0]*p.scale, c[1]*p.scale
+			local := vec3{0, y, z}
+			if flat {
+				local = vec3{z, y, front}
+			}
+			return origin.add(el.bar.toGlobal(local)).add(offset)
+		}
 		mesh := func(x *viewerExporter, record bool) {
 			v := newViewerMesh(p.name+meshName, 1)
 			x.meshes = append(x.meshes, v)
 			for _, c := range pts {
-				y, z := c[0]*p.scale, c[1]*p.scale
-				local := vec3{0, y, z}
-				if flat {
-					local = vec3{z, y, front}
-				}
-				v.point(x.place(origin.add(el.bar.toGlobal(local)).add(offset)))
+				v.point(x.place(point(c)))
 				sigma, ty, tz := sh.stresses(f, c[0], c[1])
 				tau := math.Hypot(ty, tz)
 				vm := math.Sqrt(sigma*sigma + 3*tau*tau)
@@ -565,24 +568,32 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 		mesh(all, true)
 		out.Sections = append(out.Sections, vals)
 
-		// the section alone, with its legend beside it: along the bar, past the section, as tall as it
+		// the section alone, with its legend beside it (never on it): past the side of the section that is away
+		// from its bar, as seen from the front (x across, z up), and a little taller than the section
 		one := exporter()
 		mesh(one, false)
-		size := math.Max(sh.hy, sh.hz) * p.scale
-		along := sh.hz * p.scale / 2
-		if !flat {
-			along = sh.hy * p.scale / 2
+		lo, hi := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+		for _, c := range pts {
+			q := one.place(point(c))
+			for i := range q {
+				lo[i], hi[i] = math.Min(lo[i], q[i]), math.Max(hi[i], q[i])
+			}
 		}
-		at := origin.add(offset).add(el.bar.axes[0].scale(along + 0.15*size))
-		if flat { // as far in front as the section
-			at = at.add(el.bar.axes[2].scale(front))
+		size := 1.25 * math.Max(sh.hy, sh.hz) * p.scale
+		mid := lo.add(hi).scale(0.5)
+		side := 1.0
+		if mid[0] < one.place(origin)[0]-1e-9*(1+math.Abs(mid[0])) {
+			side = -1
 		}
-		at = one.place(at)
+		at := vec3{hi[0] + 0.15*size, mid[1], mid[2]}
+		if side < 0 {
+			at[0] = lo[0] - 0.15*size
+		}
 		glb, res, layout, err := files(one)
 		if err != nil {
 			return nil, err
 		}
-		res.Metadata.Legend = &ViewerLegend{At: [3]float64{round6(at[0]), round6(at[2]), round6(-at[1])}, Size: round6(size)}
+		res.Metadata.Legend = &ViewerLegend{At: [3]float64{round6(at[0]), round6(at[2]), round6(-at[1])}, Size: round6(size), Side: side}
 		out.Parts = append(out.Parts, SectionPart{Name: name, GLB: glb, Results: res, Layout: layout})
 	}
 	var err2 error

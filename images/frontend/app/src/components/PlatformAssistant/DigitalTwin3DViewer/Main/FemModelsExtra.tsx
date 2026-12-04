@@ -255,17 +255,19 @@ export const FemModelLegends: FC<{ legends: FemModelLegend[] }> = ({ legends }) 
     );
 
 // The legend of a FEM model drawn in 3D next to it (pipelines: metadata.legend of a cross section, fem.SectionStresses):
-// the middle of its left side and its height, in the axes of the model; null when it has none
+// the middle of the side of it next to the model, its height, and towards where it goes from there (1: +x, −1: −x), in
+// the axes of the model; null when it has none
 export interface FemInlineLegendPlace {
     at: [number, number, number];
     size: number;
+    side: 1 | -1;
 }
 export const femInlineLegendOf = (data: any): FemInlineLegendPlace | null => {
     const legend = data?.metadata?.legend;
     const at = legend?.at;
     const size = legend?.size;
     return Array.isArray(at) && at.length === 3 && at.every(Number.isFinite) && Number.isFinite(size) && size > 0
-        ? { at: [at[0], at[1], at[2]], size }
+        ? { at: [at[0], at[1], at[2]], size, side: legend.side === -1 ? -1 : 1 }
         : null;
 };
 
@@ -304,7 +306,7 @@ export const FemInlineLegend: FC<{ info: IResultRenderInfo; place: FemInlineLege
     return (
         <group matrix={matrix} matrixAutoUpdate={false}>
             <Billboard>
-                <mesh position={[width / 2, 0, 0]} renderOrder={10}>
+                <mesh position={[(place.side * width) / 2, 0, 0]} renderOrder={10}>
                     <planeGeometry args={[width, height]} />
                     <meshBasicMaterial map={texture} transparent toneMapped={false} />
                 </mesh>

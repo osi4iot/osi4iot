@@ -209,12 +209,18 @@ func TestSectionStressesPortal(t *testing.T) {
 		if !reflect.DeepEqual(r.MeshResults[0].ResultFields, x.Results.MeshResults[i].ResultFields) {
 			t.Errorf("part %s: other values than in the model of all the sections", part.Name)
 		}
-		if l := r.Metadata.Legend; l == nil || !closeTo(l.Size, 0.5, 1e-9) {
+		if l := r.Metadata.Legend; l == nil || !closeTo(l.Size, 1.25*0.5, 1e-9) {
 			t.Errorf("part %s: legend %+v", part.Name, l)
 		}
 	}
-	if l := x.Parts[1].Results.Metadata.Legend; !closeTo(l.At[0], 2.5+0.15+0.075, 1e-6) || !closeTo(l.At[1], 4.1, 1e-6) {
-		t.Errorf("the legend of B at %v: beside it, along the beam", l.At)
+	// the legend never on its section: past the side of it away from its bar, as seen from the front
+	if l := x.Parts[1].Results.Metadata.Legend; l.Side != 1 || !closeTo(l.At[0], 2.5+0.15+0.15*0.625, 1e-6) || !closeTo(l.At[1], 4.1, 1e-6) {
+		t.Errorf("the legend of B at %v, side %g: right of it", l.At, l.Side)
+	}
+	ax := -math.Copysign(1.1, x.Sections[0].Mz)
+	if l := x.Parts[0].Results.Metadata.Legend; l.Side != -math.Copysign(1, x.Sections[0].Mz) ||
+		!closeTo(l.At[0], ax+l.Side*(0.25+0.15*0.625), 1e-6) || !closeTo(l.At[1], 0, 1e-6) {
+		t.Errorf("the legend of A at %v, side %g: beyond it, away from the column", l.At, l.Side)
 	}
 	if x.Results.Metadata.Legend != nil {
 		t.Error("the model of all the sections has the legend of the viewer")

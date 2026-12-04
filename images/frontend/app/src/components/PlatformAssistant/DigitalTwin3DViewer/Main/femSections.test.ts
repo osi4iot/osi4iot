@@ -10,7 +10,9 @@ describe("the cross sections saved as FEM models of their own", () => {
     });
 
     it("have their legend in 3D, where the results say", () => {
-        expect(femInlineLegendOf({ metadata: { legend: { at: [2.7, 4.1, 0.2], size: 0.5 } } })).toEqual({ at: [2.7, 4.1, 0.2], size: 0.5 });
+        expect(femInlineLegendOf({ metadata: { legend: { at: [2.7, 4.1, 0.2], size: 0.5 } } })).toEqual({ at: [2.7, 4.1, 0.2], size: 0.5, side: 1 });
+        // on the left of its section: it goes towards −x from there
+        expect(femInlineLegendOf({ metadata: { legend: { at: [-1.4, 0, 0.2], size: 0.5, side: -1 } } })?.side).toBe(-1);
         for (const legend of [undefined, null, {}, { at: [1, 2], size: 1 }, { at: [1, 2, "x"], size: 1 }, { at: [1, 2, 3], size: 0 }, { at: [1, 2, 3] }]) {
             expect(femInlineLegendOf({ metadata: { legend } })).toBeNull();
         }
