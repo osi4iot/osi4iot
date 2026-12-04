@@ -26,8 +26,8 @@ export interface IBuiltinSkill {
 
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
-description: "Change the digital twin's 3D viewer from the chat: show or hide objects, highlight them, change their opacity, show or hide the sensor markers, show FEM results, deformation, mesh, node or element labels, the legend, the lights and environment, the values of the digital twin simulator or start and stop it, go to a slide or a frame, maximize a panel or show it in full screen, change the range of time of the charts, and play or pause the animation of the FEM results. Use it whenever the user asks to go to, open or move to a slide or frame (next, previous, by its title), to maximize, enlarge, restore or show a panel or the slide in full screen, to change the period or the refresh of the charts ('last 6 hours', 'yesterday'), to play, pause or stop an animation, to start or stop the simulator, and whenever the user asks to show, display, visualize, hide, mark, locate, point out or highlight something, and whenever they ask where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'): the viewer shows it."
-version: "1.22"
+description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; maximize a panel, show it full screen or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to maximize, enlarge, restore or put in full screen a panel or the slide; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
+version: "1.23"
 tags: [viewer, output-format]
 ---
 
