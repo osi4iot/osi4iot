@@ -411,8 +411,9 @@ const Model: FC<ModelProps> = ({
                     genericObjectsVisibilityState={genericObjectsVisibilityState}
                 />
             )}
-            {/* only with the state of these objects (that of the model shown before has other meshes) */}
-            {femSimulationObjects.length !== 0 && femSimulationObjectsState.length === femSimulationObjects.length && femResultData && (
+            {/* only with the state of these objects (that of the model shown before has other meshes); without results
+                too: the FEM mesh is seen with its own material until they come */}
+            {femSimulationObjects.length !== 0 && femSimulationObjectsState.length === femSimulationObjects.length && (
                 <FemSimulationObjects
                     femSimulationGeneralInfo={femSimulationGeneralInfo}
                     digitalTwinGltfData={digitalTwinGltfData}
