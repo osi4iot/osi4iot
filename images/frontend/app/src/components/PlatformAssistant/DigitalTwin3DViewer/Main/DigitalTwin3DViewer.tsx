@@ -53,7 +53,7 @@ import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
 import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, removedModelMark, setFemPlacement, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
 import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes } from "./femScene";
 import { DEFAULT_FEM_MODEL, femModelViewOf, femSourceLabel, femSourceOfObject, femSourcesOf, mainFemSource } from "./femModels";
-import { FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
+import { FemInlineLegend, femInlineLegendOf, FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
 import FemPlacementGizmo, { type FemGizmoMode } from "./FemPlacementGizmo";
 import type { FemPlacementProps } from "../AssistantPanel/FemPlacementFields";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
@@ -2939,7 +2939,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     femModelShownRef.current = shownFemModel(femResultDrawn);
     // the main FEM model of the slide shown, and the legends of the others
     const mainFemShown = mainFemSource(slideModelInfo);
-    const otherFemLegends: FemModelLegend[] = Object.keys(otherFemObjects).flatMap((name) => {
+    const allOtherFemLegends: FemModelLegend[] = Object.keys(otherFemObjects).flatMap((name) => {
         const results = otherFemResults[name];
         const view = femModelViewOf(opts, name);
         if (!results?.info || results.model !== femObjectsModel || view.hide || view.hideFemSimulationLegend || opts.hideAllFemSimulationObjects) {
@@ -2951,6 +2951,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const units = (results.data?.metadata?.resultFields ?? []).find((f: { resultName: string }) => f.resultName === result)?.units ?? "";
         return [{ name, info, units, ...rangeOfMeshes(otherFemRanges[name]?.min, otherFemRanges[name]?.max) }];
     });
+    // those drawn in 3D next to their model (a cross section: femInlineLegendOf), and those at the right
+    const inlineFemLegends = allOtherFemLegends.flatMap((l) => {
+        const place = femInlineLegendOf(otherFemResults[l.name]?.data);
+        return place ? [{ ...l, place }] : [];
+    });
+    const otherFemLegends = allOtherFemLegends.filter((l) => !inlineFemLegends.some((i) => i.name === l.name));
     // a new scene for each model (the model of another slide, or a new upload): its objects are read again. The
     // canvas stays: a new one would be a new WebGL context, and the Viewer would blink
     const modelKey = `${digitalTwinGltfData.slideId ?? ""}|${digitalTwinGltfData.digitalTwinGltfUrl ?? ""}`;
@@ -3162,6 +3168,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     />
                                 );
                             })}
+                            {inlineFemLegends.map((l) => (
+                                <FemInlineLegend key={l.name} info={l.info} place={l.place} placement={femPlacementOfModel(l.name)} />
+                            ))}
                         </Stage>
                         {femPlacementProps?.gizmo && (
                             <FemPlacementGizmo

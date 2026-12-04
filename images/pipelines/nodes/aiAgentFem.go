@@ -865,7 +865,7 @@ func (f *femTools) showModel(ctx context.Context, id string, out map[string]any,
 	case len(sections) > 0 && sectionsError != "":
 		note += " But the sections could not be drawn: " + sectionsError + ". Tell the user."
 	case len(sections) > 0 && taken:
-		note += " The sections are drawn there too, each at its point of its bar, with Normal_Stress, Shear_Stress and Von_Mises (Other FEM models, in the FEM settings of the 3D model)."
+		note += " The sections are drawn there too, each one a FEM model of its own beside its bar, with its small legend next to it, and Normal_Stress, Shear_Stress and Von_Mises (Other FEM models, in the FEM settings of the 3D model, where each one can be moved: Placement in the scene)."
 	case len(sections) > 0:
 		note += " The sections are not drawn: the flow that shows the models takes no sections (it needs an optional text parameter for them). Tell the user."
 	}

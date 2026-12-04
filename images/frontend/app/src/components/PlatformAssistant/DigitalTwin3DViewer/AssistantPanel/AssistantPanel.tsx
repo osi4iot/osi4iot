@@ -1129,7 +1129,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                             const result = resultNames.includes(view.femSimulationResult) ? view.femSimulationResult : "None result";
                             return (
                                 <div key={name} role="group" aria-label={`FEM model ${name}`}>
-                                    <GroupLabel>{name}</GroupLabel>
+                                    <GroupLabel>{femSourceLabel(name)}</GroupLabel>
                                     <SelectField
                                         id={`assistant-panel-fem-${name}-date`}
                                         label="Date"

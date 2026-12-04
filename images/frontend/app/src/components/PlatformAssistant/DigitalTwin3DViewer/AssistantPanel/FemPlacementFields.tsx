@@ -1,6 +1,7 @@
 // Where the FEM model goes in the scene of its slide (Main/femScene.ts), in the settings of the 3D model: its position,
 // rotation (degrees) and scale in the axes of the scene, typed or dragged with the handles over the model. What is
 // changed is seen at once; "Save placement" keeps it in the slide's 3D Model panel, for everyone.
+import { femSourceLabel } from "../Main/femModels";
 import { FC, useEffect, useState } from "react";
 import styled from "styled-components";
 import { Move3d, RotateCw, Scaling } from "lucide-react";
@@ -126,7 +127,7 @@ const FemPlacementFields: FC<FemPlacementProps> = ({ placement, saved, onChange,
     return (
         <>
             {models.length > 1 && model !== undefined && onModel && (
-                <SelectField id="fem-placement-model" label="FEM model" value={model} options={models} onChange={onModel} />
+                <SelectField id="fem-placement-model" label="FEM model" value={model} options={models} optionLabel={femSourceLabel} onChange={onModel} />
             )}
             <Grid role="group" aria-label="Placement of the FEM model in the scene">
                 <span />

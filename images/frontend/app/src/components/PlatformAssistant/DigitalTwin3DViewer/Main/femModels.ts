@@ -30,7 +30,8 @@ export const femSourcesOf = (info: SlideModelInfo | undefined): string[] => [
 
 export const mainFemSource = (info: SlideModelInfo | undefined): string => femSourcesOf(info)[0] ?? SCENE_FEM;
 
-export const femSourceLabel = (source: string): string => (source === SCENE_FEM ? "Scene FEM" : source);
+// a cross section saved as a FEM model of its own is <model>--<section> (pipelines fem.SaveToSlide): shown "model · section"
+export const femSourceLabel = (source: string): string => (source === SCENE_FEM ? "Scene FEM" : source.replace("--", " · "));
 
 // the FEM model of an object of the 3D model ("" those of the scene)
 export const femSourceOfObject = (node: THREE.Object3D | null | undefined): string => {

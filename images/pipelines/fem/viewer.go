@@ -50,6 +50,15 @@ type ViewerMetadata struct {
 	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
 	// solves it again to answer about what the user sees
 	Model json.RawMessage `json:"model,omitempty"`
+	// the legend of a FEM model drawn next to it, in 3D (a cross section, SectionStresses): the middle of its left
+	// side, in the axes of the glTF, and its height
+	Legend *ViewerLegend `json:"legend,omitempty"`
+}
+
+// ViewerLegend is a legend in 3D, beside its FEM model.
+type ViewerLegend struct {
+	At   [3]float64 `json:"at"`
+	Size float64    `json:"size"`
 }
 
 // MaxShownModelBytes is the largest model that goes with the files and the messages of the viewer.

@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.26"
+version: "1.27"
 tags: [viewer, output-format]
 ---
 
@@ -79,8 +79,11 @@ result of the model on the screen: uiOpts cannot show them, and the nearest
 result (Bending_Moment_Z…) is not them. When the user asks to see them in the
 3D model ("muéstramelas en el modelo 3D", "show the sections", "el mapa de
 colores de las secciones"), call fem_solver__solve with model_id "last" and
-draw_sections true (skill fem-modelling): they are drawn as another FEM model
-of the slide, and its result is then chosen with femModelOptions.
+draw_sections true (skill fem-modelling): each section is drawn as a FEM
+model of its own, beside its bar, named <model>--<section> (or <model> when
+there is one), with a small legend next to it; the result of each one is then
+chosen with femModelOptions, by its name (to show Von_Mises in all of them,
+give it to each one).
 
 ### Views of the system prompt
 
@@ -864,7 +867,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.17"
+version: "1.18"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -978,9 +981,10 @@ solved in this conversation, model_id "last". Do not use fem_results for them.
    ("show them in the 3D model", "draw the section", "the colour map of the
    section"); if they ask after the values, call solve with model_id "last"
    and draw_sections true, without the sections again. Then they are drawn in
-   the 3D viewer, each at its point of its bar, with its own legend
-   (Normal_Stress, Shear_Stress, Von_Mises): the user chooses another result in
-   Other FEM models (FEM settings). Do not say they are drawn unless the
+   the 3D viewer, each one a FEM model of its own beside its bar (on the side
+   opposite to the diagram of the moment), with a small legend next to it
+   (Normal_Stress, Shear_Stress, Von_Mises): the user chooses another result,
+   or moves it (Placement in the scene), in Other FEM models (FEM settings). Do not say they are drawn unless the
    result's viewer says so. The sections are kept for the next solves (a
    variant computes them again, and draws them if they were drawn); other
    sections are not drawn until asked again; sections "[]" removes them.

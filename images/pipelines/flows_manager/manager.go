@@ -579,6 +579,26 @@ func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digita
 	return fm.Admin.RemoveSlideFemModel(ctx, groupId, digitalTwinId, slideId, fem)
 }
 
+// SlideFemModels: see common.Manager.
+func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwinId int, slideId string) ([]string, error) {
+	if fm.Admin == nil {
+		return nil, fmt.Errorf("the platform administration is not available")
+	}
+	models, err := fm.Admin.GetSlideModels(ctx, groupId, digitalTwinId)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, m := range models {
+		if m.SlideId == slideId {
+			for _, f := range m.FemModels {
+				names = append(names, f.Name)
+			}
+		}
+	}
+	return names, nil
+}
+
 func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
 	if fm.Admin == nil {
 		return "", fmt.Errorf("the platform administration is not available")

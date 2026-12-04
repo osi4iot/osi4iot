@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/dop251/goja"
@@ -217,6 +219,75 @@ func (f *Fem) notifySlideModel(t slideTarget, version string, update map[string]
 	return f.fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
 }
 
+// saveParts saves the sections of SectionStresses, each one as a FEM model of its own: <fem>--<section> when there are
+// several, <fem> when there is one. The sections of <fem> saved before that are not among them are removed.
+func (f *Fem) saveParts(ctx context.Context, parts []any, options any) (map[string]any, error) {
+	o, _ := options.(map[string]any)
+	if o["update"] != nil {
+		return nil, errors.New("fem.SaveToSlide: the sections of fem.SectionStresses go without update")
+	}
+	base, _ := o["fem"].(string)
+	if base == "" {
+		base = common.DefaultFemModel
+	}
+	if !common.FemModelName.MatchString(base) {
+		return nil, errors.New(`fem.SaveToSlide: fem is the name of the FEM model of the slide: letters, digits, _ and -, at most 40 ("fem" by default)`)
+	}
+	var names []string
+	for i, item := range parts {
+		part, _ := item.(map[string]any)
+		name := base
+		if len(parts) > 1 {
+			section, _ := part["name"].(string)
+			if section == "" {
+				section = fmt.Sprint(i + 1)
+			}
+			name = common.SectionModelName(base, section)
+			if !common.FemModelName.MatchString(name) {
+				return nil, fmt.Errorf("fem.SaveToSlide: the FEM model of the section %q would be %q, longer than 40 characters: give the sections or fem shorter names", section, name)
+			}
+		}
+		names = append(names, name)
+	}
+	models := []any{}
+	saved := false
+	for i, item := range parts {
+		opts := map[string]any{"slide": o["slide"], "fem": names[i]}
+		version, reason, err := f.saveToSlide(ctx, item, opts)
+		if err != nil {
+			return nil, fmt.Errorf("the section %s: %w", names[i], err)
+		}
+		saved = saved || reason == ""
+		m := map[string]any{"fem": names[i], "saved": reason == "", "version": version}
+		if reason != "" {
+			m["reason"] = reason
+		}
+		models = append(models, m)
+	}
+	// the sections that are no longer asked for go, and the model of all the sections of before
+	scope, _ := o["slide"].(string)
+	existing, err := f.listSlide(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	removed := []any{}
+	for _, name := range existing {
+		if slices.Contains(names, name) || name != base && !strings.HasPrefix(name, base+common.SectionSeparator) {
+			continue
+		}
+		if ok, err := f.removeFromSlide(ctx, map[string]any{"slide": scope, "fem": name}); err != nil {
+			return nil, err
+		} else if ok {
+			removed = append(removed, name)
+		}
+	}
+	return map[string]any{"saved": saved, "models": models, "removed": removed}, nil
+}
+
+func (f *Fem) slideFemModels(ctx context.Context, scope string) ([]string, error) {
+	return f.fm.SlideFemModels(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), scope)
+}
+
 // removeFromSlide removes a FEM model of a slide, which the pipeline saved: false if it had none of that name.
 func (f *Fem) removeFromSlide(ctx context.Context, options any) (bool, error) {
 	o, _ := options.(map[string]any)
@@ -260,9 +331,27 @@ func (f *Fem) removeFromSlide(ctx context.Context, options any) (bool, error) {
 func (f *Fem) RemoveFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
-	removed, err := f.removeFromSlide(ctx, argument(call, vm, 0))
+	o := argument(call, vm, 0)
+	removed, err := f.removeFromSlide(ctx, o)
 	if err != nil {
 		throwFem(vm, err)
+	}
+	// and its sections, saved as FEM models of their own (saveParts)
+	opts, _ := o.(map[string]any)
+	scope, _ := opts["slide"].(string)
+	base, _ := opts["fem"].(string)
+	existing, err := f.listSlide(ctx, scope)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	for _, name := range existing {
+		if strings.HasPrefix(name, base+common.SectionSeparator) {
+			ok, err := f.removeFromSlide(ctx, map[string]any{"slide": scope, "fem": name})
+			if err != nil {
+				throwFem(vm, err)
+			}
+			removed = removed || ok
+		}
 	}
 	return plainValue(vm, map[string]any{"removed": removed})
 }
@@ -274,7 +363,18 @@ func (f *Fem) RemoveFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Val
 func (f *Fem) SaveToSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
-	version, reason, err := f.saveToSlide(ctx, argument(call, vm, 0), argument(call, vm, 1))
+	export, options := argument(call, vm, 0), argument(call, vm, 1)
+	// the sections of SectionStresses: each one a FEM model
+	if x, _ := export.(map[string]any); x != nil {
+		if parts, _ := x["parts"].([]any); len(parts) > 0 {
+			out, err := f.saveParts(ctx, parts, options)
+			if err != nil {
+				throwFem(vm, err)
+			}
+			return plainValue(vm, out)
+		}
+	}
+	version, reason, err := f.saveToSlide(ctx, export, options)
 	if err != nil {
 		throwFem(vm, err)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -152,7 +153,8 @@ func fieldNames(r *ViewerResults) []string {
 }
 
 // The portal of the example of the guide: the beam sags in the middle, so its bottom is in tension; the section is
-// turned onto the plane of the frame, in front of the beam, at its point.
+// turned onto the plane of the frame, in front of the beam, beside its point: on the side opposite to the diagram of
+// the moment, past the loads drawn on the bar (0.12 of the longest bar).
 func TestSectionStressesPortal(t *testing.T) {
 	model := `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[0,3],[5,3],[5,0]],"elements":[[0,1],[1,2],[2,3]],
 		"materials":{"m":{"E":210e9,"nu":0.3}},"sections":{"s":{"shape":{"rect":[0.3,0.5]}}},
@@ -172,7 +174,8 @@ func TestSectionStressesPortal(t *testing.T) {
 	lowest := 0
 	for v := range f.pos[1] {
 		p, _ := f.deformed(1, v, nil)
-		if p[0] < 2.5-0.15-1e-6 || p[0] > 2.5+0.15+1e-6 || p[2] < 3-0.25-1e-6 || p[2] > 3+0.25+1e-6 {
+		// the moment sags the beam: its diagram is below it, and B above, 0.25 + 0.12·5 + 0.25 from its axis
+		if p[0] < 2.5-0.15-1e-6 || p[0] > 2.5+0.15+1e-6 || p[2] < 4.1-0.25-1e-6 || p[2] > 4.1+0.25+1e-6 {
 			t.Fatalf("B out of its place: %v", p)
 		}
 		if math.Abs(p[1]+0.15+0.01) > 1e-6 { // in front of the beam: +z of the model is −y here
@@ -184,6 +187,37 @@ func TestSectionStressesPortal(t *testing.T) {
 	}
 	if got := f.field(1, lowest, "Normal_Stress", nil); !closeTo(got, b.SigmaMax, 1e-6) {
 		t.Errorf("the bottom of B: %g, want %g (tension)", got, b.SigmaMax)
+	}
+	// A, at the foot of the left column (bar from (0, 0) up: its local y is −x), on the side of the column opposite to
+	// its diagram
+	sum := 0.0
+	for v := range f.pos[0] {
+		sum += mustPosOf(f, 0, v)[0]
+	}
+	if want := -math.Copysign(1.1, x.Sections[0].Mz); !closeTo(sum/float64(len(f.pos[0])), want, 1e-6) {
+		t.Errorf("A at x = %g, want %g", sum/float64(len(f.pos[0])), want)
+	}
+	// each section is also a FEM model of its own, with its legend beside it, along the bar
+	if len(x.Parts) != 2 || x.Parts[0].Name != "A" || x.Parts[1].Name != "B" {
+		t.Fatalf("parts %+v", x.Parts)
+	}
+	for i, part := range x.Parts {
+		r := part.Results
+		if len(r.MeshResults) != 1 || r.MeshResults[0].Name != f.names[i] || part.Layout.Meshes != 1 || part.GLB == "" {
+			t.Errorf("part %s: %d meshes", part.Name, len(r.MeshResults))
+		}
+		if !reflect.DeepEqual(r.MeshResults[0].ResultFields, x.Results.MeshResults[i].ResultFields) {
+			t.Errorf("part %s: other values than in the model of all the sections", part.Name)
+		}
+		if l := r.Metadata.Legend; l == nil || !closeTo(l.Size, 0.5, 1e-9) {
+			t.Errorf("part %s: legend %+v", part.Name, l)
+		}
+	}
+	if l := x.Parts[1].Results.Metadata.Legend; !closeTo(l.At[0], 2.5+0.15+0.075, 1e-6) || !closeTo(l.At[1], 4.1, 1e-6) {
+		t.Errorf("the legend of B at %v: beside it, along the beam", l.At)
+	}
+	if x.Results.Metadata.Legend != nil {
+		t.Error("the model of all the sections has the legend of the viewer")
 	}
 	// at its place and size, in the plane of the beam: scale and offset
 	_, g := sections(t, model, map[string]any{"element": 1.0}, map[string]any{"scale": 2.0, "offset": []any{0.0, 1.0}, "flat": false})

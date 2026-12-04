@@ -37,12 +37,22 @@ type SectionValues struct {
 }
 
 // SectionExport are the files of a FEM model with the sections, as those of ToViewer (SaveToSlide takes them), and
-// the values of each section.
+// the values of each section. Parts are the same sections as FEM models of their own, one each, with their legend
+// next to them: SaveToSlide saves them so when there are several.
 type SectionExport struct {
 	GLB      string          `json:"glb"` // base64
 	Results  *ViewerResults  `json:"results"`
 	Layout   ViewerLayout    `json:"layout"`
 	Sections []SectionValues `json:"sections"`
+	Parts    []SectionPart   `json:"parts"`
+}
+
+// SectionPart is one section as a FEM model of its own.
+type SectionPart struct {
+	Name    string         `json:"name"`
+	GLB     string         `json:"glb"` // base64
+	Results *ViewerResults `json:"results"`
+	Layout  ViewerLayout   `json:"layout"`
 }
 
 type sectionRequest struct {
@@ -454,14 +464,46 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 		return nil, err
 	}
 	defer s.release()
-
 	flat := p.flat
 	if !p.hasFlat {
 		flat = m.Dim == 2
 	}
-	// write needs only what the meshes have: one state, without displacements
-	x := &viewerExporter{m: m, s: &system{per: 1}, p: &viewerOptions{name: p.name, plane: p.plane, normalize: "mass", ranges: p.ranges},
-		states: []viewerState{{r: r}}, scales: []float64{1}, coefs: []float64{1}, combos: [][]float64{{1}}, plain: true}
+	// where the sections go by themselves: beside their bars (place)
+	longest, topMz := 0.0, 0.0
+	var centre vec3
+	for _, el := range m.elems {
+		if el.bar != nil {
+			longest = math.Max(longest, el.bar.L)
+		}
+	}
+	for _, n := range m.Nodes {
+		centre = centre.add(n.scale(1 / float64(len(m.Nodes))))
+	}
+	if r.Elements != nil {
+		for _, list := range r.Elements.Mz {
+			for _, v := range list {
+				topMz = math.Max(topMz, math.Abs(v))
+			}
+		}
+	}
+	// one exporter per FEM model: that of all the sections, and that of each one
+	exporter := func() *viewerExporter {
+		// write needs only what the meshes have: one state, without displacements
+		return &viewerExporter{m: m, s: &system{per: 1}, p: &viewerOptions{name: p.name, plane: p.plane, normalize: "mass", ranges: p.ranges},
+			states: []viewerState{{r: r}}, scales: []float64{1}, coefs: []float64{1}, combos: [][]float64{{1}}, plain: true}
+	}
+	files := func(x *viewerExporter) (string, *ViewerResults, ViewerLayout, error) {
+		res, err := x.write()
+		if err != nil {
+			return "", nil, ViewerLayout{}, err
+		}
+		glb, err := x.glb()
+		if err != nil {
+			return "", nil, ViewerLayout{}, err
+		}
+		return base64.StdEncoding.EncodeToString(glb), res, ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}, nil
+	}
+	all := exporter()
 	out := &SectionExport{}
 	for i, q := range reqs {
 		el, sh := m.elems[q.element], shapes[i]
@@ -480,8 +522,6 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 		if name != "" {
 			meshName = "_" + name
 		}
-		v := newViewerMesh(p.name+meshName, 1)
-		x.meshes = append(x.meshes, v)
 		vals := SectionValues{Name: name, Element: q.element, At: q.at, X: pos, N: f.N, Vy: f.Vy, Vz: f.Vz, T: f.T, My: f.My, Mz: f.Mz,
 			SigmaMin: math.Inf(1), SigmaMax: math.Inf(-1)}
 
@@ -489,40 +529,82 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 		// turned about its local y onto the local x–y plane, in front of the bar (+z)
 		front := sh.hz/2 + 0.02*math.Max(sh.hy, sh.hz)
 		var offset vec3
-		copy(offset[:], p.offset)
+		if p.offset != nil {
+			copy(offset[:], p.offset)
+		} else if flat {
+			offset = besideBar(el, origin, f.Mz, topMz, longest, centre, sh, p.scale)
+		}
 		pts, tris := sh.mesh(p.divisions)
-		for _, c := range pts {
-			y, z := c[0]*p.scale, c[1]*p.scale
-			local := vec3{0, y, z}
-			if flat {
-				local = vec3{z, y, front}
+		mesh := func(x *viewerExporter, record bool) {
+			v := newViewerMesh(p.name+meshName, 1)
+			x.meshes = append(x.meshes, v)
+			for _, c := range pts {
+				y, z := c[0]*p.scale, c[1]*p.scale
+				local := vec3{0, y, z}
+				if flat {
+					local = vec3{z, y, front}
+				}
+				v.point(x.place(origin.add(el.bar.toGlobal(local)).add(offset)))
+				sigma, ty, tz := sh.stresses(f, c[0], c[1])
+				tau := math.Hypot(ty, tz)
+				vm := math.Sqrt(sigma*sigma + 3*tau*tau)
+				v.push(v.onPoints, "Normal_Stress", 0, sigma)
+				v.push(v.onPoints, "Shear_Stress", 0, tau)
+				v.push(v.onPoints, "Shear_Stress_Y", 0, ty)
+				v.push(v.onPoints, "Shear_Stress_Z", 0, tz)
+				v.push(v.onPoints, "Von_Mises", 0, vm)
+				if record {
+					vals.SigmaMin, vals.SigmaMax = math.Min(vals.SigmaMin, sigma), math.Max(vals.SigmaMax, sigma)
+					vals.TauMax, vals.VonMisesMax = math.Max(vals.TauMax, tau), math.Max(vals.VonMisesMax, vm)
+				}
 			}
-			v.point(x.place(origin.add(el.bar.toGlobal(local)).add(offset)))
-			sigma, ty, tz := sh.stresses(f, c[0], c[1])
-			tau := math.Hypot(ty, tz)
-			vm := math.Sqrt(sigma*sigma + 3*tau*tau)
-			v.push(v.onPoints, "Normal_Stress", 0, sigma)
-			v.push(v.onPoints, "Shear_Stress", 0, tau)
-			v.push(v.onPoints, "Shear_Stress_Y", 0, ty)
-			v.push(v.onPoints, "Shear_Stress_Z", 0, tz)
-			v.push(v.onPoints, "Von_Mises", 0, vm)
-			vals.SigmaMin, vals.SigmaMax = math.Min(vals.SigmaMin, sigma), math.Max(vals.SigmaMax, sigma)
-			vals.TauMax, vals.VonMisesMax = math.Max(vals.TauMax, tau), math.Max(vals.VonMisesMax, vm)
+			for _, t := range tris {
+				v.triangle(t[0], t[1], t[2])
+			}
 		}
-		for _, t := range tris {
-			v.triangle(t[0], t[1], t[2])
-		}
+		mesh(all, true)
 		out.Sections = append(out.Sections, vals)
+
+		// the section alone, with its legend beside it: along the bar, past the section, as tall as it
+		one := exporter()
+		mesh(one, false)
+		size := math.Max(sh.hy, sh.hz) * p.scale
+		along := sh.hz * p.scale / 2
+		if !flat {
+			along = sh.hy * p.scale / 2
+		}
+		at := origin.add(offset).add(el.bar.axes[0].scale(along + 0.15*size))
+		if flat { // as far in front as the section
+			at = at.add(el.bar.axes[2].scale(front))
+		}
+		at = one.place(at)
+		glb, res, layout, err := files(one)
+		if err != nil {
+			return nil, err
+		}
+		res.Metadata.Legend = &ViewerLegend{At: [3]float64{round6(at[0]), round6(at[2]), round6(-at[1])}, Size: round6(size)}
+		out.Parts = append(out.Parts, SectionPart{Name: name, GLB: glb, Results: res, Layout: layout})
 	}
-	res, err := x.write()
-	if err != nil {
-		return nil, err
+	var err2 error
+	out.GLB, out.Results, out.Layout, err2 = files(all)
+	if err2 != nil {
+		return nil, err2
 	}
-	glb, err := x.glb()
-	if err != nil {
-		return nil, err
-	}
-	out.GLB, out.Results = base64.StdEncoding.EncodeToString(glb), res
-	out.Layout = ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}
 	return out, nil
+}
+
+// besideBar is where a section goes by itself in a 2D structure: beside its bar, on the side opposite to the
+// diagram of the bending moment (drawn on the side of the fibre in tension, as ToViewer does), past the loads drawn
+// on the bar; with no moment, away from the middle of the structure.
+func besideBar(el *element, origin vec3, mz, topMz, longest float64, centre vec3, sh *sectionShape, scale float64) vec3 {
+	side := el.bar.axes[1]
+	sign := 1.0
+	switch {
+	case topMz > 0 && math.Abs(mz) > 1e-6*topMz:
+		// a positive moment is drawn towards −y: the section goes to +y
+		sign = math.Copysign(1, mz)
+	case side.dot(origin.sub(centre)) < 0:
+		sign = -1
+	}
+	return side.scale(sign * (sh.hy/2 + 0.12*longest + sh.hy*scale/2))
 }

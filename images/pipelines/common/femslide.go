@@ -24,6 +24,12 @@ func FemSlideKey(orgHash, digitalTwinUid, scope, fem string) string {
 // DEFAULT_FEM_MODEL).
 const DefaultFemModel = "fem"
 
+// SectionModelName is the FEM model of a cross section saved with others (fem.SectionStresses): <fem>--<section>,
+// which RemoveFromSlide of <fem> also removes.
+func SectionModelName(fem, section string) string { return fem + SectionSeparator + section }
+
+const SectionSeparator = "--"
+
 // FemModelName is the pattern of the name of a FEM model.
 var FemModelName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 

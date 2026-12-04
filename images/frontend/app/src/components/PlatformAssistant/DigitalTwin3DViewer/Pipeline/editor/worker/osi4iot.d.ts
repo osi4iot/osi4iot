@@ -2154,13 +2154,34 @@ interface FemSectionExport {
     layout: FemViewerLayout;
     /** The forces and the extremes of the stresses of each section */
     sections: FemSectionValues[];
+    /** Each section as a FEM model of its own, with its legend in 3D: what SaveToSlide saves as <fem>--<section> */
+    parts: FemSectionPart[];
+}
+
+interface FemSectionPart {
+    name: string;
+    glb: string;
+    results: any;
+    layout: FemViewerLayout;
+}
+
+interface FemSlideSaveModel {
+    /** The FEM model of the section: <fem>--<section> */
+    fem: string;
+    saved: boolean;
+    reason?: string;
+    version: string;
 }
 
 interface FemSlideSave {
     saved: boolean;
     /** Why it was not saved: "unchanged" or "too soon" */
     reason?: string;
-    version: string;
+    version?: string;
+    /** The sections of SectionStresses, each one a FEM model: how each one went */
+    models?: FemSlideSaveModel[];
+    /** The FEM models of the sections of before, removed */
+    removed?: string[];
 }
 
 interface FemAmplification {

@@ -447,7 +447,7 @@ checkTrue(fem.SaveToSlide(x, { slide: "slide-1", fem: "seccion_A" }).saved);
 
 ## Stresses in cross sections
 
-`fem.SectionStresses` draws the stresses inside some cross sections of the frames and trusses of a static model: the normal stress (`Normal_Stress`, σ = N/A − Mz·y/Iz + My·z/Iy), the shear stresses of the shear forces and the torsion (`Shear_Stress`, and its components `Shear_Stress_Y` and `Shear_Stress_Z` in the local axes of the bar) and `Von_Mises`. The section needs a `shape` (`rect`, `circle` or `tube`). Each section is at its point of the bar, in the axes of `ToViewer` with the same `plane`; in a 2D model it is turned onto the plane of the structure, in front of the bar, so that it is seen from the front. Saved as another FEM model of the slide, it goes over the structure without placing it, with its own legend.
+`fem.SectionStresses` draws the stresses inside some cross sections of the frames and trusses of a static model: the normal stress (`Normal_Stress`, σ = N/A − Mz·y/Iz + My·z/Iy), the shear stresses of the shear forces and the torsion (`Shear_Stress`, and its components `Shear_Stress_Y` and `Shear_Stress_Z` in the local axes of the bar) and `Von_Mises`. The section needs a `shape` (`rect`, `circle` or `tube`). In a 2D model each section is turned onto the plane of the structure, so that it is seen from the front, and goes beside its bar, on the side opposite to the diagram of the moment (past the loads drawn on the bar), where it does not hide the diagram. `SaveToSlide` saves each section as a FEM model of its own, `<fem>--<section>` (one alone: `<fem>`), with a small legend drawn in 3D next to it: each one has its result, and its placement, which moves its legend too.
 
 ```js
 const { fem } = Go().All();
@@ -474,12 +474,13 @@ const B = cuts.sections[1];
 check(B.sigmaMax, B.N / 0.15 + (B.Mz * 0.25) / 0.003125); // the bottom of the beam, in tension
 checkTrue(B.Mz > 0 && cuts.results.meshResults.length === 2);
 
-// the frame and its sections, two FEM models of the same slide
 fem.SaveToSlide(fem.ToViewer(portal, { diagrams: ["Mz"] }), { slide: "slide-1" });
-checkTrue(fem.SaveToSlide(cuts, { slide: "slide-1", fem: "sections" }).saved);
+// the frame and its sections, each one a FEM model of the slide: sections--A and sections--B
+const saved = fem.SaveToSlide(cuts, { slide: "slide-1", fem: "sections" });
+checkTrue(saved.saved && saved.models[1].fem === "sections--B");
 ```
 
-`sections` has, for each one, its forces (`N`, `Vy`, `Vz`, `T`, `My`, `Mz`) and `sigmaMin`, `sigmaMax`, `tauMax` and `vonMisesMax`. `at` is the fraction of the length (0.5 by default); at a point load, the forces are those just before it. Instead of `element` and `at`, `point` gives a point of the bar: `{ point: [2.5, 3] }` is the middle of that beam. `scale` enlarges the sections about their point, `offset` moves them (in the axes of the nodes) and `flat: false` leaves them across the bar, as they are (by default in 3D).
+`sections` has, for each one, its forces (`N`, `Vy`, `Vz`, `T`, `My`, `Mz`) and `sigmaMin`, `sigmaMax`, `tauMax` and `vonMisesMax`. `at` is the fraction of the length (0.5 by default); at a point load, the forces are those just before it. Instead of `element` and `at`, `point` gives a point of the bar: `{ point: [2.5, 3] }` is the middle of that beam. `scale` enlarges the sections, `offset` places them (in the axes of the nodes, from their point of the bar, instead of beside it) and `flat: false` leaves them across the bar, as they are (by default in 3D). The sections of before that are not saved again go (`fem.RemoveFromSlide` of `sections` removes them all).
 
 ## Calculating in a twin
 

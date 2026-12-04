@@ -156,6 +156,8 @@ type Manager interface {
 	// RemoveSlideFemModel removes a FEM model and its FEM results from a slide (fem.RemoveFromSlide); false: it had
 	// none of that name.
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)
+	// SlideFemModels are the names of the FEM models of a slide (its scope).
+	SlideFemModels(ctx context.Context, groupId, digitalTwinId int, slideId string) ([]string, error)
 	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId, fem string) error
 
 	KnowledgeS3Prefix(orgId, groupId int) string

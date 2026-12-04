@@ -26,6 +26,7 @@ type Fem struct {
 	removeSlide func(ctx context.Context, t slideTarget) (bool, error)
 	// version "": the FEM model was removed (RemoveFromSlide)
 	notifySlide func(t slideTarget, version string, update map[string]any) error
+	listSlide   func(ctx context.Context, scope string) ([]string, error)
 }
 
 const (
@@ -41,6 +42,7 @@ var femBudget = fem.SharedBudget
 func NewFem(node common.Node, fm common.Manager) *Fem {
 	f := &Fem{node: node, fm: fm, timeout: femTimeout}
 	f.slideState, f.putSlide, f.removeSlide, f.notifySlide = f.modifySlideState, f.putSlideModel, f.removeSlideModel, f.notifySlideModel
+	f.listSlide = f.slideFemModels
 	// The script is interrupted at the timeout of the functions: a calculation
 	// that goes on after it would be lost.
 	if fm != nil {

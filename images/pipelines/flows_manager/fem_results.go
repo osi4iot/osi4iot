@@ -112,7 +112,9 @@ func femSources(m common.SlideModel) []string {
 		out = append(out, "")
 	}
 	for _, f := range m.FemModels {
-		if f.FemResults > 0 && common.FemModelName.MatchString(f.Name) {
+		// (the cross sections saved as models of their own, <fem>--<section>: the agents have their values from
+		// fem_solver, and a server for each one would cost them context)
+		if f.FemResults > 0 && common.FemModelName.MatchString(f.Name) && !strings.Contains(f.Name, common.SectionSeparator) {
 			out = append(out, f.Name)
 		}
 	}

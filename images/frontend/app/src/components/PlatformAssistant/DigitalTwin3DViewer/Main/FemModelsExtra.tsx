@@ -4,7 +4,11 @@
 // messages of the pipeline; these have theirs in femModelOptions, by name, in the FEM settings of the 3D model.
 import { FC, useEffect, useMemo, useRef } from "react";
 import styled from "styled-components";
-import type * as THREE from "three";
+import * as THREE from "three";
+import { Billboard } from "@react-three/drei";
+import { femPlacementMatrix } from "./femScene";
+import { femSourceLabel } from "./femModels";
+import type { FemPlacement } from "../Workspace/workspaceLayout";
 import FemSimulationObjects from "../Objects/FemSimulationObjects";
 import { availableResult, NONE_RESULT } from "../Objects/femDisplay";
 export { DEFAULT_FEM_MODEL_VIEW, femModelViewOf } from "./femModels";
@@ -241,7 +245,7 @@ export const FemModelLegends: FC<{ legends: FemModelLegend[] }> = ({ legends }) 
         <Legends data-testid="fem-model-legends">
             {legends.map((l) => (
                 <LegendBox key={l.name} aria-label={`Legend of the FEM model ${l.name}`}>
-                    <span className="name">{l.name}</span>
+                    <span className="name">{femSourceLabel(l.name)}</span>
                     <LegendPicture info={l.info} />
                     <span>Min: {valueText(l.min, l.units)}</span>
                     <span>Max: {valueText(l.max, l.units)}</span>
@@ -249,3 +253,62 @@ export const FemModelLegends: FC<{ legends: FemModelLegend[] }> = ({ legends }) 
             ))}
         </Legends>
     );
+
+// The legend of a FEM model drawn in 3D next to it (pipelines: metadata.legend of a cross section, fem.SectionStresses):
+// the middle of its left side and its height, in the axes of the model; null when it has none
+export interface FemInlineLegendPlace {
+    at: [number, number, number];
+    size: number;
+}
+export const femInlineLegendOf = (data: any): FemInlineLegendPlace | null => {
+    const legend = data?.metadata?.legend;
+    const at = legend?.at;
+    const size = legend?.size;
+    return Array.isArray(at) && at.length === 3 && at.every(Number.isFinite) && Number.isFinite(size) && size > 0
+        ? { at: [at[0], at[1], at[2]], size }
+        : null;
+};
+
+// the picture of a legend on a dark card, as a texture
+const legendTexture = (info: IResultRenderInfo): THREE.CanvasTexture | null => {
+    const renderer = info.legendRenderer;
+    renderer.clear();
+    renderer.render(info.legendScene, info.legendCamera);
+    const source = renderer.domElement;
+    if (!source.width || !source.height) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.fillStyle = "rgba(33, 33, 33, 0.85)";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+};
+
+// A small legend in the scene, beside its FEM model: it goes with the model's placement (and its handles), and faces
+// the camera
+export const FemInlineLegend: FC<{ info: IResultRenderInfo; place: FemInlineLegendPlace; placement?: FemPlacement }> = ({ info, place, placement }) => {
+    const texture = useMemo(() => legendTexture(info), [info]);
+    useEffect(() => () => texture?.dispose(), [texture]);
+    const matrix = useMemo(() => {
+        const m = placement ? femPlacementMatrix(placement) : new THREE.Matrix4();
+        return m.multiply(new THREE.Matrix4().makeTranslation(...place.at));
+    }, [placement, place.at]);
+    if (!texture) return null;
+    const height = place.size;
+    const width = (height * texture.image.width) / texture.image.height;
+    return (
+        <group matrix={matrix} matrixAutoUpdate={false}>
+            <Billboard>
+                <mesh position={[width / 2, 0, 0]} renderOrder={10}>
+                    <planeGeometry args={[width, height]} />
+                    <meshBasicMaterial map={texture} transparent toneMapped={false} />
+                </mesh>
+            </Billboard>
+        </group>
+    );
+};

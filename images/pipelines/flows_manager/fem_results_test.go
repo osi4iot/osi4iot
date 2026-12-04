@@ -26,7 +26,7 @@ func TestFemResultsParquetPrefix(t *testing.T) {
 
 func TestFemSources(t *testing.T) {
 	m := common.SlideModel{SlideId: "s1", FemResults: 2, FemModels: []common.FemModelInfo{
-		{Name: "fem", FemResults: 1}, {Name: "seccion_A", FemResults: 0}, {Name: "portico", FemResults: 3}, {Name: "../x", FemResults: 1},
+		{Name: "fem", FemResults: 1}, {Name: "seccion_A", FemResults: 0}, {Name: "portico", FemResults: 3}, {Name: "../x", FemResults: 1}, {Name: "secciones--A", FemResults: 1},
 	}}
 	if got := strings.Join(femSources(m), ","); got != ",fem,portico" {
 		t.Errorf("%q", got)

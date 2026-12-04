@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/dop251/goja"
 
 	"pipelines/common"
+	"pipelines/fem"
 	"pipelines/utils"
 )
 
@@ -30,6 +33,8 @@ type slideFake struct {
 	// RemoveFromSlide: the FEM models the slide has ("slide|fem"), and those asked to be removed
 	has     map[string]bool
 	removed []string
+	// the FEM models saved ("slide|fem"), which the slide lists
+	saves map[string]bool
 	// another replica changes the key in the first attempt
 	conflict func()
 }
@@ -37,7 +42,7 @@ type slideFake struct {
 func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 	t.Helper()
 	vm, f := femVM(t)
-	k := &slideFake{states: map[string][]byte{}, saved: true, has: map[string]bool{}}
+	k := &slideFake{states: map[string][]byte{}, saved: true, has: map[string]bool{}, saves: map[string]bool{}}
 	f.slideState = func(_ context.Context, target slideTarget, change func(*slideModelState) bool) error {
 		// the states of the FEM model "fem" by their scope alone, those of the others with their name
 		scope := target.Scope
@@ -61,11 +66,25 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 		}
 		k.puts, k.scopes = append(k.puts, body), append(k.scopes, target.Scope)
 		k.fems = append(k.fems, target.Fem)
+		k.saves[target.Scope+"|"+target.Fem] = true
 		return k.saved, nil
 	}
+	f.listSlide = func(_ context.Context, scope string) ([]string, error) {
+		var names []string
+		for key := range k.saves {
+			if s, name, _ := strings.Cut(key, "|"); s == scope {
+				names = append(names, name)
+			}
+		}
+		sort.Strings(names)
+		return names, nil
+	}
 	f.removeSlide = func(_ context.Context, target slideTarget) (bool, error) {
-		k.removed = append(k.removed, target.Scope+"|"+target.Fem)
-		return k.has[target.Scope+"|"+target.Fem], nil
+		key := target.Scope + "|" + target.Fem
+		k.removed = append(k.removed, key)
+		had := k.has[key] || k.saves[key]
+		delete(k.saves, key)
+		return had, nil
 	}
 	f.notifySlide = func(target slideTarget, version string, update map[string]any) error {
 		k.update = update
@@ -463,5 +482,69 @@ func TestRemoveFromSlideNotice(t *testing.T) {
 	}
 	if m.msg != `{"newSlideModel":{"fem":"sections","removed":true,"slide":"a:b"}}` {
 		t.Error(m.msg)
+	}
+}
+
+// The sections of SectionStresses: each one a FEM model of its own, <fem>--<section> (one alone: <fem>), and those of
+// before that are no longer asked for go, with the model of all the sections of before.
+func TestSaveSectionsToSlide(t *testing.T) {
+	vm, k := slideVM(t)
+	k.saves["slide-1|cuts"], k.saves["slide-1|cuts_other"], k.saves["slide-1|fem"] = true, true, true
+	run(t, vm, `const portal = {problem: "structural", elemType: "FRAME2D", nodes: [[0, 0], [0, 3], [5, 3], [5, 0]], elements: [[0, 1], [1, 2], [2, 3]],
+		materials: {m: {E: 210e9}}, sections: {s: {shape: {rect: [0.3, 0.5]}}}, supports: [{nodes: {y: 0}, fix: "fixed"}], loads: [{elements: 1, qy: -20000}]};
+	const both = fem.SectionStresses(portal, [{element: 0, at: 0, name: "A"}, {element: 1, name: "B"}], {name: "cuts"});`)
+	got := run(t, vm, `JSON.stringify(fem.SaveToSlide(both, {slide: "slide-1", fem: "cuts"}))`)
+	var out struct {
+		Saved   bool
+		Models  []struct{ Fem string }
+		Removed []string
+	}
+	if err := json.Unmarshal([]byte(got), &out); err != nil || !out.Saved || len(out.Models) != 2 {
+		t.Fatalf("%s: %v", got, err)
+	}
+	if out.Models[0].Fem != "cuts--A" || out.Models[1].Fem != "cuts--B" || !reflect.DeepEqual(out.Removed, []string{"cuts"}) {
+		t.Errorf("%s", got)
+	}
+	// each one is a model with its legend; another model, and one that only begins as them, stay
+	for i, body := range k.puts {
+		var results fem.ViewerResults
+		data, _ := json.Marshal(body["results"])
+		if err := json.Unmarshal(data, &results); err != nil || len(results.MeshResults) != 1 || results.Metadata.Legend == nil {
+			t.Errorf("model %s: %v", k.fems[i], err)
+		}
+	}
+	if !k.saves["slide-1|fem"] || !k.saves["slide-1|cuts_other"] {
+		t.Error("another FEM model was removed")
+	}
+	// one section less: the other goes; one alone keeps the name of the model
+	run(t, vm, `fem.SaveToSlide(fem.SectionStresses(portal, [{element: 1, name: "B"}, {element: 2, name: "C"}], {name: "cuts"}), {slide: "slide-1", fem: "cuts"})`)
+	if k.saves["slide-1|cuts--A"] || !k.saves["slide-1|cuts--C"] {
+		t.Errorf("sections saved: %v", k.saves)
+	}
+	run(t, vm, `fem.SaveToSlide(fem.SectionStresses(portal, {element: 1}, {name: "cuts"}), {slide: "slide-1", fem: "cuts"})`)
+	if !k.saves["slide-1|cuts"] || k.saves["slide-1|cuts--B"] || k.saves["slide-1|cuts--C"] {
+		t.Errorf("one section: %v", k.saves)
+	}
+	// RemoveFromSlide of the model takes its sections too
+	run(t, vm, `fem.SaveToSlide(both, {slide: "slide-1", fem: "cuts"})`)
+	if got := run(t, vm, `fem.RemoveFromSlide({slide: "slide-1", fem: "cuts"}).removed`); got != "true" {
+		t.Error(got)
+	}
+	for key := range k.saves {
+		if strings.HasPrefix(key, "slide-1|cuts") && key != "slide-1|cuts_other" {
+			t.Errorf("%s stays", key)
+		}
+	}
+	if !k.saves["slide-1|cuts_other"] {
+		t.Error("RemoveFromSlide took a model whose name only begins as it")
+	}
+	for script, want := range map[string]string{
+		`fem.SaveToSlide(both, {slide: "slide-1", fem: "a_name_of_thirty_eight_characters_xxxx"})`: "longer than 40",
+		`fem.SaveToSlide(both, {slide: "slide-1", update: {}})`:                                    "without update",
+		`fem.SaveToSlide(both, {slide: "slide-1", fem: "a b"})`:                                    "letters, digits",
+	} {
+		if got := run(t, vm, "try { "+script+`; "no error" } catch (e) { e.message }`); !strings.Contains(got, want) {
+			t.Errorf("%s: %s", script, got)
+		}
 	}
 }
