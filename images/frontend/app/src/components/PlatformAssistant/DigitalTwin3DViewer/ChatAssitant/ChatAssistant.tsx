@@ -855,6 +855,10 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     const discardRecordingRef = useRef(false);
     // grabación en curso para el pipeline (las transcripciones parciales de una anterior se descartan)
     const pipelineSessionRef = useRef(0);
+    // each listening with the pipeline: one that a newer one replaced (its recording cancelled) changes nothing
+    const pipelineListenRef = useRef(0);
+    // the listening mode ("modo escucha"): it goes on listening until "deja de escuchar", also after a silence
+    const listeningModeRef = useRef(false);
 
     // La voz (idioma) se carga siempre, también cuando el chat ya tiene historial: antes solo se cargaba
     // con el chat vacío y, con historial, el micrófono avisaba "voice not loaded" y no hacía nada.
@@ -946,6 +950,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                 // the wake phrase being heard (it no longer ends after the answer)
                 if (shortcut.voice === "off" && voiceEnabledRef.current) endWakeTurnRef.current();
                 if (shortcut.voice === "on") {
+                    listeningModeRef.current = true;
                     if (wakeTurnRef.current) wakeTurnRef.current = null;
                     else if (!voiceEnabledRef.current) startListeningRef.current();
                 }
@@ -1000,6 +1005,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         const settings = voiceSettingsRef.current;
         const lang = pipelineSttLangRef.current;
         const session = ++pipelineSessionRef.current;
+        const listen = ++pipelineListenRef.current;
         const partial = { text: "", audioAt: 0, requestedAt: 0, pending: false };
         let lastVoiceAt = 0;
         let stopRequested = false;
@@ -1079,6 +1085,9 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         recordingRef.current = recording;
         const audio = await recording.finished;
         if (recordingRef.current === recording) recordingRef.current = null;
+        // another listening started meanwhile (it cancelled this recording): it is the one that counts; and the chat
+        // closed cancels it too
+        if (pipelineListenRef.current !== listen || !isMounted.current) return;
         setCountdown(null);
         pipelineHeardSpeechRef.current = false;
         setPipelineHeardSpeech(false);
@@ -1092,6 +1101,11 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             return;
         }
 
+        if (!audio && listeningModeRef.current) {
+            // modo escucha: un silencio no lo apaga
+            void listenWithPipeline();
+            return;
+        }
         if (!audio) {
             // nadie habló: se apaga el micrófono
             voiceEnabledRef.current = false;
@@ -1462,7 +1476,8 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                 // parada en modo voz, o un atajo: no hay nada que leer y se vuelve a escuchar; una respuesta que no se lee
                 // (o un error) acaba el turno de la palabra clave
                 const turnAnswered = wakeTurnRef.current && lastMessage.sender !== "user";
-                if ((lastMessage.stopped || lastMessage.shortcut || turnAnswered) && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
+                const stillListening = lastMessage.shortcut && systemStatus === "listening" && !wakeTurnRef.current;
+                if ((lastMessage.stopped || lastMessage.shortcut || turnAnswered) && isVoiceEnabled && !isSpeaking && !stillListening) handleSpeechEnd();
             }
 
             // Desactivar spinner cuando llega una respuesta del asistente
@@ -1561,6 +1576,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
 
     const stopListening = useCallback(() => {
         wakeTurnRef.current = null;
+        listeningModeRef.current = false;
         try {
             SpeechRecognition.stopListening();
             voiceEnabledRef.current = false;
@@ -1594,6 +1610,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         useBackgroundListeningStore.getState().takeWakeTurn(wakeTurn.key);
         // "oye asistente, modo escucha": the voice mode, as if turned on by hand (it does not end after the answer)
         if (wakeTurn.listen) {
+            listeningModeRef.current = true;
             const now = new Date().toISOString();
             setChatMessages((prev: ChatMessage[]) => [
                 ...prev,
