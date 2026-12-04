@@ -9,3 +9,4 @@
 ./app_r18_old/node_modules
 ./app_r18_old/build
 ./app_r18_old/public/env-config.js
+./app/public/vosk/models

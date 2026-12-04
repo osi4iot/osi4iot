@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
 // Decodificadores de geometría/texturas comprimidas (Draco, KTX2/Basis) que usa GLTFLoader.
@@ -89,8 +89,40 @@ function mathliveFonts(): Plugin {
   }
 }
 
+// Vosk (background mode of the chat: ChatAssitant/voskListener.ts): its worker and its WebAssembly, served at /vosk/
+// from node_modules, as the decoders above. Its models are in public/vosk/models (fetch_vosk_models.sh).
+const voskDir = fileURLToPath(new URL('./node_modules/@lichess-org/vosk-browser/dist/', import.meta.url))
+function voskAssets(): Plugin {
+  const files = ['vosk.worker.js', 'vosk.wasm'].map((name) => ({ publicPath: `vosk/${name}`, absPath: voskDir + name }))
+  return {
+    name: 'vosk-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url || '').split('?')[0].replace(/^\//, '')
+        // the models as they are: Vite would send a .tar.gz with "Content-Encoding: gzip" and the browser would
+        // uncompress it before the worker extracts it
+        const model = url.match(/^vosk\/models\/([\w.-]+\.tar\.gz)$/)
+        if (model) {
+          const path = fileURLToPath(new URL(`./public/vosk/models/${model[1]}`, import.meta.url))
+          if (!existsSync(path)) return next()
+          res.setHeader('Content-Type', 'application/octet-stream')
+          res.end(readFileSync(path))
+          return
+        }
+        const file = files.find((f) => f.publicPath === url)
+        if (!file) return next()
+        res.setHeader('Content-Type', file.publicPath.endsWith('.wasm') ? 'application/wasm' : 'text/javascript')
+        res.end(readFileSync(file.absPath))
+      })
+    },
+    generateBundle() {
+      for (const f of files) this.emitFile({ type: 'asset', fileName: f.publicPath, source: readFileSync(f.absPath) })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), threeDecoders(), excalidrawFonts(), mathliveFonts()],
+  plugins: [react(), threeDecoders(), excalidrawFonts(), mathliveFonts(), voskAssets()],
   resolve: {
     alias: [
       // ECharts GL (paneles 3D Surface) importa archivos internos de ECharts y zrender sin ".js"

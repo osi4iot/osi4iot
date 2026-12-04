@@ -8,6 +8,7 @@ import {
     Columns2,
     CircleStop,
     Download,
+    Ear,
     Logs,
     MessageSquare,
     Play,
@@ -292,6 +293,21 @@ const pulse = keyframes`
     50% { opacity: 0.45; }
 `;
 
+// background mode of the chat: the ear listens (it waves slowly) or has heard its name (lit)
+const earWave = keyframes`
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.88); opacity: 0.6; }
+`;
+
+const ListeningEar = styled(Ear)<{ $state: string }>`
+    color: ${({ $state }) => ($state === "awake" ? "#62f700" : $state === "loading" ? "#9aa4b5" : "#7fb2ff")};
+    animation: ${({ $state }) => ($state === "listening" || $state === "loading" ? css`${earWave} 2.4s ease-in-out infinite` : "none")};
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+`;
+
 type ChipTone = "ok" | "info" | "danger" | "muted";
 
 const chipColors: Record<ChipTone, { bg: string; fg: string; dot: string }> = {
@@ -378,6 +394,11 @@ interface HeaderProps {
     chatEnabled?: boolean;
     // respuesta del asistente sin leer (punto en el botón del panel lateral)
     chatUnread?: boolean;
+    // the background mode of the chat is on (its state): the chat button is an ear that turns it off
+    backgroundListening?: "off" | "loading" | "listening" | "awake" | "error" | null;
+    onStopBackgroundListening?: () => void;
+    // what wakes it ("Oye asistente")
+    backgroundWakePhrase?: string;
     // ancho del panel del asistente a la derecha (0 si no se ve): la barra ocupa el ancho libre a su izquierda
     assistantPanelWidth?: number;
     // width of the pipeline logs docked on the right (0 when hidden)
@@ -461,6 +482,9 @@ export const Header: FC<HeaderProps> = ({
     workspaceControls,
     chatEnabled = false,
     chatUnread = false,
+    backgroundListening = null,
+    onStopBackgroundListening,
+    backgroundWakePhrase = "Hey assistant",
     assistantPanelWidth = 0,
     logsWidth = 0,
     pipelineErrors = 0,
@@ -501,6 +525,12 @@ export const Header: FC<HeaderProps> = ({
     const panelOpen = assistantPanelWidth > 0;
     const showPanelButton = chatEnabled && (activeViewer === "3D" || showOnlyPipelineViewer);
     const panelLabel = panelOpen ? "Close the chat" : "Chat with assistant";
+    const earLabel =
+        backgroundListening === "loading"
+            ? "Background mode: loading the speech recognition… Click to turn it off"
+            : backgroundListening === "awake"
+              ? "Background mode: the assistant is listening to you. Click to turn it off"
+              : `Background mode: say “${backgroundWakePhrase}”. Click to turn it off`;
     // The logs come from the pipeline nodes: their button is only in the pipeline view
     const errorsText = `${pipelineErrors} new pipeline ${pipelineErrors === 1 ? "error" : "errors"}`;
     const logsButton = (
@@ -664,7 +694,21 @@ export const Header: FC<HeaderProps> = ({
                 </Chip>
             </Group>
 
-            {showPanelButton && (
+            {showPanelButton && backgroundListening && (
+                <ToolButton
+                    type="button"
+                    aria-label={earLabel}
+                    data-tooltip={earLabel}
+                    data-tooltip-align="end"
+                    aria-pressed={true}
+                    $active
+                    onClick={onStopBackgroundListening}
+                >
+                    <ListeningEar aria-hidden="true" $state={backgroundListening} />
+                    {chatUnread && <AttentionDot aria-label="New answer from the assistant" />}
+                </ToolButton>
+            )}
+            {showPanelButton && !backgroundListening && (
                 <ToolButton
                     type="button"
                     aria-label={panelLabel}

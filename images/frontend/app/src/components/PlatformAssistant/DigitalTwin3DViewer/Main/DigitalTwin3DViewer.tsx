@@ -36,6 +36,8 @@ import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
+import { useBackgroundListening, useBackgroundListeningStore } from "../ChatAssitant/backgroundListening";
+import { wakePhraseOf } from "../ChatAssitant/wakeWord";
 import PipelineLogs, { PIPELINE_LOGS_WIDTH, PipelineLog, clampLogsWidth } from "../Pipeline/PipelineLogs";
 import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
@@ -1240,6 +1242,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const loggedUserName = useLoggedUserLogin();
     const loggedUserNameRef = useRef(loggedUserName);
     loggedUserNameRef.current = loggedUserName;
+    // Background mode of the chat (ChatAssitant/backgroundListening.ts): Vosk listens for "oye asistente" here, with
+    // the chat closed too; a shortcut said after it is done at once and written in the chat (not sent to the agent)
+    useBackgroundListening({
+        enabled: chatEnabled,
+        chatLanguage: digitalTwinSelected?.chatAssistantLanguage,
+        canTranscribeAudio: !!chatVoiceService,
+        openChat: () => openChatTabRef.current(),
+        onShortcut: (said, shortcut) => {
+            const now = new Date().toISOString();
+            setChatMessages((prev) => [
+                ...prev,
+                { userName: loggedUserNameRef.current, message: said, sender: "user", time: now, mcpToolCalls: [], shortcut: true },
+                { userName: "Assistant", message: `⚡ ${shortcut.label}`, sender: "system", time: now, mcpToolCalls: [], shortcut: true },
+            ]);
+        },
+        onError: (message) => toast.warn(message),
+    });
+    const backgroundStatus = useBackgroundListeningStore((s) => s.status);
+    const backgroundOn = useBackgroundListeningStore((s) => s.on);
+    const setBackgroundOn = useBackgroundListeningStore((s) => s.setOn);
+    // the background mode ends with the viewer
+    useEffect(() => () => useBackgroundListeningStore.getState().setOn(false), []);
     const handleChatNatsMessage = useCallback(
         (newMessage: LlmMessage) => {
             if (newMessage.sender !== "user") {
@@ -3331,6 +3355,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     }
                     chatEnabled={chatEnabled}
                     chatUnread={chatUnread}
+                    backgroundListening={backgroundOn && chatEnabled ? backgroundStatus : null}
+                    onStopBackgroundListening={() => setBackgroundOn(false)}
+                    backgroundWakePhrase={wakePhraseOf(digitalTwinSelected?.chatAssistantLanguage)}
                     assistantPanelWidth={assistantPanelShown ? assistantPanelWidth : 0}
                     logsWidth={logsShown ? pipelineLogsWidth : 0}
                     pipelineErrors={unseenPipelineErrors}

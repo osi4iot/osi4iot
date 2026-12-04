@@ -5,6 +5,10 @@ RUN npm install -g pnpm@12.11.2
 WORKDIR /app
 COPY ./app/package.json ./app/pnpm-lock.yaml ./app/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
+# the models of Vosk (background mode of the chat), in their own layer: downloaded again only when the script changes
+RUN apk add --no-cache curl
+COPY ./app/fetch_vosk_models.sh ./
+RUN sh fetch_vosk_models.sh
 COPY ./app/. .
 RUN pnpm build
 

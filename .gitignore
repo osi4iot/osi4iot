@@ -39,6 +39,7 @@ images/frontend/app/node_modules
 images/frontend/app/build
 images/frontend/app/dist
 images/frontend/app/public/env-config.js
+images/frontend/app/public/vosk/models
 images/frontend/app_r18/.env
 images/frontend/app_r18/node_modules
 images/frontend/app_r18/build

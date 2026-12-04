@@ -2,6 +2,8 @@ import React, { useState, KeyboardEvent, ChangeEvent, useRef, useEffect, useCall
 import styled from "styled-components";
 import SpeechRecognition, { useSpeechRecognition } from "react-speech-recognition";
 import { matchShortcut, runShortcut, SHORTCUT_EXAMPLES } from "./chatShortcuts";
+import { backgroundMicrophone, backgroundModeAvailable, useBackgroundListeningStore, type WakeTurn } from "./backgroundListening";
+import { wakePhraseOf, withoutWakePhrase } from "./wakeWord";
 import { FaMicrophone, FaMicrophoneSlash, FaWrench, FaTrashAlt, FaSlidersH, FaTimes } from "react-icons/fa";
 import { useSpeechSynthesis } from "./useSpeechSynthesis";
 import { useLoggedUserLogin } from "../../../../contexts/authContext/authContext";
@@ -803,6 +805,13 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     const voiceSettingsRef = useRef(voiceSettings);
     voiceSettingsRef.current = voiceSettings;
     const [showVoiceSettings, setShowVoiceSettings] = useState(false);
+    // Background mode (backgroundListening.ts): the turn asked by the wake phrase being heard or answered (after its
+    // answer the chat leaves voice mode and Vosk listens again)
+    const backgroundOn = useBackgroundListeningStore((s) => s.on);
+    const setBackgroundOn = useBackgroundListeningStore((s) => s.setOn);
+    const wakeTurn = useBackgroundListeningStore((s) => s.wakeTurn);
+    const cancelTurnKey = useBackgroundListeningStore((s) => s.cancelTurnKey);
+    const wakeTurnRef = useRef<WakeTurn | null>(null);
     const [countdown, setCountdown] = useState<number | null>(null);
     // grabación para el pipeline: ya se ha oído voz / se ha pedido descartarla
     const [pipelineHeardSpeech, setPipelineHeardSpeech] = useState(false);
@@ -879,9 +888,19 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     // envía un texto como pregunta del usuario (escrito o dictado)
     const sendText = useCallback(
         (text: string) => {
-            const messageToSend = text.trim();
+            // a question of a wake turn may begin with the end of the wake phrase
+            const turn = wakeTurnRef.current;
+            const messageToSend = turn ? withoutWakePhrase(text, turn.lang) : text.trim();
             // las imágenes ya subidas van con la pregunta (que puede ser solo la imagen)
             const hasAttachments = attachmentsPendingRef.current.some((p) => p.ref);
+            if (turn && messageToSend === "" && text.trim() !== "") {
+                // only the wake phrase was heard: the question is still to come
+                resetTranscript();
+                lastTranscriptRef.current = "";
+                setInput("");
+                setSystemStatus("listening");
+                return;
+            }
             if (messageToSend === "" && !hasAttachments) return;
             // un atajo ("siguiente", "pausa"…): lo hace el visor ya, sin preguntar al AI Agent
             const shortcut = !hasAttachments && voiceSettingsRef.current.shortcuts ? matchShortcut(messageToSend) : null;
@@ -968,6 +987,8 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         let recording: Recording;
         try {
             recording = await startRecording({
+                // the microphone of the background mode, already open: nothing said is lost while another opens
+                stream: backgroundMicrophone() ?? undefined,
                 stopAfterSilenceMs: 0,
                 noSpeechTimeoutMs: settings.pushToTalk ? 0 : 15000,
                 maxDurationMs: settings.pushToTalk ? 120000 : 60000,
@@ -1097,11 +1118,16 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         }
     }, [voice, nativeStt, pipelineStt, listenWithPipeline, addSystemMessage, resetTranscript]);
 
-    // al terminar de hablar el asistente se vuelve a escuchar
+    // al terminar de hablar el asistente se vuelve a escuchar (o, en un turno de la palabra clave, a Vosk)
+    const endWakeTurnRef = useRef<() => void>(() => {});
     const handleSpeechEnd = useCallback(() => {
         if (isMounted.current && voiceEnabledRef.current) {
             setIsSpeaking(false);
             setSystemStatus("idle");
+            if (wakeTurnRef.current) {
+                endWakeTurnRef.current();
+                return;
+            }
             // con "pulsar para hablar" se espera a que se toque el micrófono
             if (voiceSettingsRef.current.pushToTalk) return;
 
@@ -1389,8 +1415,10 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             } else {
                 // Actualizar el índice incluso si no vamos a hablar
                 setLastChatMessageIndex(chatMessages.length);
-                // parada en modo voz, o un atajo: no hay nada que leer y se vuelve a escuchar
-                if ((lastMessage.stopped || lastMessage.shortcut) && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
+                // parada en modo voz, o un atajo: no hay nada que leer y se vuelve a escuchar; una respuesta que no se lee
+                // (o un error) acaba el turno de la palabra clave
+                const turnAnswered = wakeTurnRef.current && lastMessage.sender !== "user";
+                if ((lastMessage.stopped || lastMessage.shortcut || turnAnswered) && isVoiceEnabled && !isSpeaking) handleSpeechEnd();
             }
 
             // Desactivar spinner cuando llega una respuesta del asistente
@@ -1488,6 +1516,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     }, []);
 
     const stopListening = useCallback(() => {
+        wakeTurnRef.current = null;
         try {
             SpeechRecognition.stopListening();
             voiceEnabledRef.current = false;
@@ -1510,6 +1539,77 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             console.error("Error stopping speech recognition:", error);
         }
     }, [cancel, chatMessages.length, resetTranscript]);
+
+    endWakeTurnRef.current = stopListening;
+
+    // A turn asked by the wake phrase: the question said in the same breath (its audio) to the pipeline's speech to
+    // text, or listen for it with the speech to text of the settings
+    const wakeTurnTaken = useBackgroundListeningStore((s) => s.wakeTurnTaken);
+    useEffect(() => {
+        if (!wakeTurn || wakeTurn.key <= wakeTurnTaken || !voice) return;
+        useBackgroundListeningStore.getState().takeWakeTurn(wakeTurn.key);
+        // the microphone of the chat was already on (turned on by hand): the turn is that one
+        if (voiceEnabledRef.current) return;
+        wakeTurnRef.current = wakeTurn;
+        if (!wakeTurn.audio || !voiceService) {
+            startListening();
+            return;
+        }
+        voiceEnabledRef.current = true;
+        setIsVoiceEnabled(true);
+        setSystemStatus("processing");
+        setIsLoading(true);
+        voiceService
+            .transcribe(wakeTurn.audio, pipelineSttLangRef.current)
+            .then((text) => {
+                if (wakeTurnRef.current !== wakeTurn) return;
+                if (withoutWakePhrase(text, wakeTurn.lang)) {
+                    setInput(text);
+                    sendText(text);
+                    return;
+                }
+                // nothing understood: the question is listened for again
+                setIsLoading(false);
+                startListening();
+            })
+            .catch((error) => {
+                console.error(error);
+                if (wakeTurnRef.current !== wakeTurn) return;
+                setIsLoading(false);
+                addSystemMessage(error instanceof Error ? error.message : String(error));
+                stopListening();
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wakeTurn, wakeTurnTaken, voice]);
+
+    // a shortcut heard by Vosk ended the turn: what was being listened for is dropped
+    const cancelTurnKeyRef = useRef(cancelTurnKey);
+    useEffect(() => {
+        if (cancelTurnKey === cancelTurnKeyRef.current) return;
+        cancelTurnKeyRef.current = cancelTurnKey;
+        if (!wakeTurnRef.current) return;
+        SpeechRecognition.abortListening();
+        discardRecordingRef.current = false;
+        stopListening();
+        setInput("");
+    }, [cancelTurnKey, stopListening]);
+
+    // a turn of the wake phrase in which nothing is said ends (the browser would go on listening)
+    useEffect(() => {
+        if (!wakeTurnRef.current || !isVoiceEnabled || systemStatus !== "listening" || input.trim() !== "" || pipelineHeardSpeech) return;
+        const id = setTimeout(() => {
+            if (wakeTurnRef.current) stopListening();
+        }, 10_000);
+        return () => clearTimeout(id);
+    }, [isVoiceEnabled, systemStatus, input, pipelineHeardSpeech, stopListening]);
+
+    // the voice of the chat, for Vosk: it listens for shortcuts while a wake turn waits for its question, and pauses
+    // while the chat hears (by hand), answers or reads
+    useEffect(() => {
+        const state = !isVoiceEnabled ? "off" : wakeTurnRef.current && systemStatus === "listening" ? "waiting" : "busy";
+        useBackgroundListeningStore.getState().setChatVoice(state);
+    }, [isVoiceEnabled, systemStatus]);
+    useEffect(() => () => useBackgroundListeningStore.getState().setChatVoice("off"), []);
 
     // ¿hay algo dicho pendiente de enviar?
     const pendingSpeech =
@@ -1699,6 +1799,16 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                         />
                         Shortcuts done by the viewer at once, spoken or typed (siguiente, pausa, pantalla completa…)
                     </label>
+                    {backgroundModeAvailable(chatAssistantLanguage) && (
+                        <label title="Recognized in the browser (Vosk): nothing is sent until the phrase is heard. The icon of the chat in the bar of the viewer turns it off.">
+                            <input
+                                type="checkbox"
+                                checked={backgroundOn}
+                                onChange={(e) => setBackgroundOn(e.target.checked)}
+                            />
+                            Background mode: say “{wakePhraseOf(chatAssistantLanguage)}” to talk to the assistant without touching anything
+                        </label>
+                    )}
                     <label>
                         Speech to text
                         <VoiceSourceSelect
