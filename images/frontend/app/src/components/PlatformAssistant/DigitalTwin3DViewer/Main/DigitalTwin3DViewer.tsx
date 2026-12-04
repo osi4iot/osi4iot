@@ -45,12 +45,16 @@ import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
 import EmptyModelPanel from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
-import { loadSlideModel, useSlideModel } from "./slideModel";
+import { hasSlideModel, loadSlideModel, slideModelKey, useSlideModel } from "./slideModel";
 import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
-import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
+import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, setFemPlacement, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
+import { femOverlayObjects, placeFemModel, syncFemWireframes } from "./femScene";
+import FemPlacementGizmo, { type FemGizmoMode } from "./FemPlacementGizmo";
+import type { FemPlacementProps } from "../AssistantPanel/FemPlacementFields";
+import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
 import { Header } from "../Utils/Headers";
 import AssistantPanel, { ASSISTANT_PANEL_CHAT_WIDTH, MODEL_SETTINGS_INSET, VIEWER_GAP, clampChatWidth } from "../AssistantPanel/AssistantPanel";
 import { usePersistentState } from "../../../../state/uiStore";
@@ -151,6 +155,9 @@ import {
     applyViewerData,
     fetchFemResults,
     fetchModel,
+    fetchFemModel,
+    loadFemModel,
+    removeFemModel,
     fetchSlideModels,
     listFemResults,
     copySlideModel,
@@ -195,6 +202,8 @@ import {
     scopeOf,
     slideOfScope,
     withPanelFrames,
+    DEFAULT_FEM_PLACEMENT,
+    type FemPlacement,
 } from "../Workspace/workspaceLayout";
 import SlideBar from "../Workspace/SlideBar";
 import AllSlides from "../Workspace/AllSlides";
@@ -414,7 +423,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // The Viewer page ("3D"): its slides of panels (Workspace/). Each slide has its own 3D model (at most one, in its
     // 3D Model panel: slideModel.ts); viewerHasModel: that of the slide shown is loaded. A twin without models nor
     // camera opens on its pipeline (its editors have the Viewer page, to load them).
-    const twinHasModels = Object.values(digitalTwinGltfData.slideModels ?? {}).some((m) => !!m.gltfFileName);
+    const twinHasModels = Object.values(digitalTwinGltfData.slideModels ?? {}).some((m) => hasSlideModel(m));
     const viewerHasModel = !!digitalTwinGltfData.gltfFile && !!digitalTwinGltfData.digitalTwinGltfUrl;
     const viewerHasImage = !!assetWithCameraSelected;
     // the scope of the twin (its asset's context, from admin_api; else from the assets table): a group's control
@@ -1005,7 +1014,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // (a model of a scope: its file and date; a new upload is another model)
     const snapshotKey =
         digitalTwinGltfData.gltfFile && digitalTwinGltfData.slideId
-            ? `${digitalTwinGltfData.slideId}|${digitalTwinGltfData.gltfFileName}|${digitalTwinGltfData.slideModels?.[digitalTwinGltfData.slideId]?.gltfFileDate ?? ""}`
+            ? slideModelKey(digitalTwinGltfData.slideId, digitalTwinGltfData.slideModels?.[digitalTwinGltfData.slideId]) ??
+              `${digitalTwinGltfData.slideId}|${digitalTwinGltfData.gltfFileName}|`
             : null;
     const modelKeyRef = useRef(snapshotKey);
     modelKeyRef.current = snapshotKey;
@@ -2016,9 +2026,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 const model = info.gltfFileName
                     ? await fetchModel(ref, info.gltfFileName, layoutAuth, (f) => setViewerDataBusy(`Downloading 3D models ${step}… ${percent(f)}`))
                     : null;
+                const femModel = info.femGltfFileName
+                    ? await fetchFemModel(ref, info.femGltfFileName, layoutAuth, (f) => setViewerDataBusy(`Downloading FEM models ${step}… ${percent(f)}`))
+                    : null;
                 setViewerDataBusy(`Downloading FEM results ${step}…`);
                 const fem = info.femResults > 0 ? await fetchFemResults(ref, layoutAuth) : [];
-                slides.push({ slideId, model, fem });
+                slides.push({ slideId, model, femModel, fem });
             }
             // the canvases of the slides of the group's layout (the scenes saved)
             const canvasSlides = (savedLayout?.layout?.slides ?? []).filter((sl: { canvas?: unknown }) => !!sl.canvas).map((sl: { id: string }) => sl.id);
@@ -2061,6 +2074,44 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             onReloadDigitalTwin?.();
         }
     };
+    // the FEM model over the scene of the slide shown (femScene.ts)
+    const slideModelInfo = digitalTwinGltfData.slideId ? digitalTwinGltfData.slideModels?.[digitalTwinGltfData.slideId] : undefined;
+    const loadViewerFemModel = async (file: File) => {
+        if (!slideRef) return;
+        setViewerDataBusy("Loading FEM model…");
+        const ok = await loadFemModel(slideRef, { name: file.name, data: file }, layoutAuth, (f) =>
+            setViewerDataBusy(`Loading FEM model… ${percent(f)}`),
+        );
+        setViewerDataBusy(null);
+        if (ok) {
+            toast.success("The FEM model has been loaded over the 3D model");
+            refreshDigitalTwins();
+            onReloadDigitalTwin?.();
+        }
+    };
+    const downloadViewerFemModel = async () => {
+        if (!slideRef || !slideModelInfo?.femGltfFileName) return;
+        setViewerDataBusy("Downloading FEM model…");
+        try {
+            const model = await fetchFemModel(slideRef, slideModelInfo.femGltfFileName, layoutAuth, (f) =>
+                setViewerDataBusy(`Downloading FEM model… ${percent(f)}`),
+            );
+            if (model) downloadFile(model);
+        } finally {
+            setViewerDataBusy(null);
+        }
+    };
+    const removeViewerFemModel = async () => {
+        if (!slideRef) return;
+        setViewerDataBusy("Removing FEM model…");
+        const ok = await removeFemModel(slideRef, layoutAuth);
+        setViewerDataBusy(null);
+        if (ok) {
+            toast.success("The FEM model has been removed (the 3D model stays)");
+            refreshDigitalTwins();
+            onReloadDigitalTwin?.();
+        }
+    };
     const saveFemMax = async (max: number) => {
         if (!twinRef) return;
         if (await setMaxFemResults(twinRef, max, layoutAuth)) {
@@ -2082,6 +2133,46 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     };
     // the sizes of the bars and the diagrams of the model shown: in its panel, saved as the rest of the slide
     const femPanel = modelPanelOf(draftLayout ?? shownLayout, femScope);
+    // Where the FEM model over the scene goes (femScene.ts): the placement of its panel, or the one being changed (in
+    // the fields or with the handles), seen at once and saved with "Save placement in the slide"
+    const hasFemOverlay = femOverlayObjects(digitalTwinGltfData.gltfFile as ObjectMap | undefined).length > 0;
+    const savedFemPlacement = femPanel?.panel.femPlacement ?? DEFAULT_FEM_PLACEMENT;
+    const [femPlacementDraft, setFemPlacementDraft] = useState<{ scope: string; placement: FemPlacement } | null>(null);
+    const femPlacementShown =
+        femPlacementDraft && femPlacementDraft.scope === femScope ? femPlacementDraft.placement : savedFemPlacement;
+    const [femGizmo, setFemGizmo] = useState<FemGizmoMode | null>(null);
+    useEffect(() => {
+        if (!modelSettingsOpen) setFemGizmo(null);
+    }, [modelSettingsOpen]);
+    useEffect(() => setFemGizmo(null), [femScope]);
+    useLayoutEffect(() => {
+        placeFemModel(digitalTwinGltfData.gltfFile as ObjectMap | undefined, femPlacementShown);
+        // the wireframes are drawn apart, with a copy of the transform their mesh had
+        syncFemWireframes(state.femSimulationObjects);
+    }, [digitalTwinGltfData.gltfFile, femPlacementShown, state.femSimulationObjects]);
+    const femPlacementProps: FemPlacementProps | undefined =
+        hasFemOverlay && femScope
+            ? {
+                  placement: femPlacementShown,
+                  saved: savedFemPlacement,
+                  onChange: (placement) => setFemPlacementDraft({ scope: femScope, placement }),
+                  gizmo: canSaveLayout ? femGizmo : null,
+                  onGizmo: setFemGizmo,
+                  saving: layoutSaving,
+                  onSave:
+                      canSaveLayout && femPanel
+                          ? (placement) => {
+                                const same = JSON.stringify(placement) === JSON.stringify(DEFAULT_FEM_PLACEMENT);
+                                const next = replaceSlide(
+                                    draftLayout ?? shownLayout,
+                                    setFemPlacement(femPanel.slide, femPanel.panel.id, same ? null : placement),
+                                );
+                                if (draftLayout) setDraftLayout(next);
+                                else changeSlides(next, currentSlide.id);
+                            }
+                          : undefined,
+              }
+            : undefined;
     const femSizeProps = {
         femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
         femHasSymbols: hasSymbols(state.femResultData),
@@ -2090,6 +2181,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             .filter((obj, i) => hasLocalAxes(state.femResultData, i))
             .map((obj) => obj.collectionName),
         femSavedSizes: femPanel?.panel,
+        femPlacement: femPlacementProps,
         savingFemSizes: layoutSaving,
         onSaveFemSizes:
             canSaveLayout && femPanel
@@ -2190,6 +2282,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onDownloadFem={() => void downloadViewerDataPart("fem")}
                             onSetFemMax={(max) => void saveFemMax(max)}
                             pipelineModel={pipelineModel(digitalTwinGltfData.gltfFileName || null)}
+                            femModel={slideModelInfo?.femGltfFileName || null}
+                            onLoadFemModel={(file) => void loadViewerFemModel(file)}
+                            onDownloadFemModel={() => void downloadViewerFemModel()}
+                            onRemoveFemModel={() => void removeViewerFemModel()}
                         />
                     ) : undefined
                 }
@@ -2871,6 +2967,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 setCurrentFemSimulationObjectsState={setCurrentFemSimulationObjectsState}
                             />
                         </Stage>
+                        {femPlacementProps?.gizmo && (
+                            <FemPlacementGizmo
+                                placement={femPlacementShown}
+                                mode={femPlacementProps.gizmo}
+                                onChange={femPlacementProps.onChange}
+                                controlsRef={controlsRef}
+                            />
+                        )}
                         <CameraController
                             projection={opts.cameraProjection ?? "orthographic"}
                             fov={opts.cameraFov ?? 45}
@@ -3643,7 +3747,7 @@ const DigitalTwin3DViewer: FC<Viewer3DProps> = (props) => {
         if (!source) return false;
         try {
             const info = (await fetchSlideModels(source, source.auth))[scope];
-            if (!info?.gltfFileName) throw new Error("the slide has no model");
+            if (!hasSlideModel(info)) throw new Error("the slide has no model");
             // read before it is shown: the one shown stays meanwhile
             await loadSlideModel(source, scope, info);
             setFresh((prev) => ({ of: opened, models: { ...(prev?.of === opened ? prev.models : {}), [scope]: info } }));

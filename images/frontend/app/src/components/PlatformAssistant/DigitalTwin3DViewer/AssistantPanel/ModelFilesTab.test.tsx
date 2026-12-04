@@ -52,4 +52,19 @@ describe("3D model settings: Files", () => {
         expect(screen.getByRole("status")).toHaveTextContent("Loading viewer data…");
         expect(screen.getByRole("button", { name: "Download the 3D model" })).toBeDisabled();
     });
+
+    it("the FEM model over the 3D model: loaded, downloaded and removed apart", () => {
+        const p = { ...props(), femModel: "fem_0123456789abcdef.glb", onLoadFemModel: vi.fn(), onDownloadFemModel: vi.fn(), onRemoveFemModel: vi.fn() };
+        render(<ModelFilesTab {...p} />);
+        expect(screen.getByText("fem_0123456789abcdef.glb (saved by the pipeline)")).toBeInTheDocument();
+        const file = new File(["x"], "beam.glb");
+        fireEvent.change(screen.getByTestId("fem-model-file"), { target: { files: [file] } });
+        expect(p.onLoadFemModel).toHaveBeenCalledWith(file);
+        fireEvent.click(screen.getByRole("button", { name: "Download the FEM model" }));
+        expect(p.onDownloadFemModel).toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Remove the FEM model" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm: remove the FEM model" }));
+        expect(p.onRemoveFemModel).toHaveBeenCalled();
+        expect(p.onRemoveModel).not.toHaveBeenCalled();
+    });
 });

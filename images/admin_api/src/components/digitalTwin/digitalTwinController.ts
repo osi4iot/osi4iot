@@ -77,12 +77,13 @@ import {
 	MODEL_FILE_NAME,
 	missingSensorsRef,
 	registerModel,
+	removeFemModel,
 	removeModel,
 	setMaxFemResultFiles,
 	setSimulatorFormat,
 	simulatorFormatProblem,
 } from "./digitalTwinParts";
-import { copySlideFiles, getSlideModels, modelKeyBase, scopeOfQuery, slideOfQuery, slideOfScope, slidesInOrder, twinKeyBase } from "./slideModels";
+import { copySlideFiles, FEM_MODEL_FILE_NAME, getSlideModels, modelKeyBase, scopeOfQuery, slideOfQuery, slideOfScope, slidesInOrder, twinKeyBase } from "./slideModels";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel } from "./slideFemModel";
@@ -113,7 +114,8 @@ const uploadDigitalTwinFile = multer({
 // the AI agents read are no longer per digital twin (docInfoFiles): they
 // are the group's knowledge base (group_knowledge_upload_file).
 // viewerImages: the pictures of the Picture panels of the Viewer page (JPEG, PNG, WebP, GIF and SVG).
-const DIGITAL_TWIN_UPLOAD_FOLDERS = ["gltfFile", "femResJson", "viewerImages"];
+// femGltfFile: a FEM model over a slide's scene (slideModels.ts)
+const DIGITAL_TWIN_UPLOAD_FOLDERS = ["gltfFile", "femGltfFile", "femResJson", "viewerImages"];
 
 export const VIEWER_IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\.(png|jpe?g|webp|gif|svg)$/i;
 export const VIEWER_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -126,7 +128,7 @@ export const viewerImageContentType = (fileName: string): string => {
 };
 
 // the folders of a slide's 3D model (slideModels.ts); the others are the twin's
-const SLIDE_FOLDERS = ["gltfFile", "femResJson"];
+const SLIDE_FOLDERS = ["gltfFile", "femGltfFile", "femResJson"];
 const folderKeyBase = (twin: { orgId: number; groupId: number; id?: number }, folder: string, slideId: string): string =>
 	SLIDE_FOLDERS.includes(folder) ? modelKeyBase(twin, slideId) : twinKeyBase(twin);
 
@@ -142,6 +144,9 @@ const validDigitalTwinUploadFolder = (req: IRequestWithDigitalTwinAndGroup, res:
 	}
 	if (folder === "gltfFile" && !MODEL_FILE_NAME.test(req.params.fileName)) {
 		return next(new HttpException(req, res, 400, "A 3D model must be a .glb or .gltf file (at most 200 characters)."));
+	}
+	if (folder === "femGltfFile" && !FEM_MODEL_FILE_NAME.test(req.params.fileName)) {
+		return next(new HttpException(req, res, 400, "A FEM model must be a .glb file (at most 200 characters)."));
 	}
 	if (folder === "femResJson" && !/^[^/\\]{1,200}\.json$/i.test(req.params.fileName)) {
 		return next(new HttpException(req, res, 400, "FEM results must be a .json file (at most 200 characters)."));
@@ -269,6 +274,7 @@ class DigitalTwinController implements IController {
 			.post(`${this.path}_model_check/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.checkModel)
 			.put(`${this.path}_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.registerModel)
 			.delete(`${this.path}_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.removeModel)
+			.delete(`${this.path}_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.removeFemModel)
 			.put(`${this.path}_simulator_format/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.setSimulatorFormat)
 			.put(`${this.path}_fem_settings/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.setFemSettings)
 			// the 3D models of the slides (slideModels.ts): those there are, in the order of the layout; a copy for a
@@ -332,6 +338,18 @@ class DigitalTwinController implements IController {
 			if (!slideId) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
 			await removeModel(req.digitalTwin, slideId);
 			res.status(200).json({ message: "The 3D model has been removed" });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// the FEM model over the scene of a slide, with its FEM results (digitalTwinParts.ts)
+	private removeFemModel = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const slideId = scopeOfQuery(req.query.slide);
+			if (!slideId) throw new HttpException(req, res, 400, "The slide of the FEM model is missing: ?slide=<slide id>");
+			await removeFemModel(req.digitalTwin, slideId);
+			res.status(200).json({ message: "The FEM model has been removed" });
 		} catch (error) {
 			next(error);
 		}
@@ -769,8 +787,8 @@ class DigitalTwinController implements IController {
 					slideId,
 				};
 				await natsClient.jsPublish("femResults", "create", req.digitalTwin.id, context);
-			} else if (folder === "gltfFile") {
-				await checkNumberOfGltfFiles(req.digitalTwin, slideId);
+			} else if (folder === "gltfFile" || folder === "femGltfFile") {
+				await checkNumberOfGltfFiles(req.digitalTwin, slideId, folder);
 			} else if (folder === "viewerImages") {
 				// too big, or too many: the file uploaded is removed again
 				const file = (req as unknown as { file?: { size?: number; key?: string } }).file;

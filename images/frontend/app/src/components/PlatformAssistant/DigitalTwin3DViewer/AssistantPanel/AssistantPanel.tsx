@@ -7,6 +7,7 @@
 // (It replaced the react-dat-gui panel.)
 import { barSizeOf, diagramScaleOf, type FemSizes, listedResults, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE } from "../Objects/femDisplay";
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import FemPlacementFields, { type FemPlacementProps } from "./FemPlacementFields";
 import styled from "styled-components";
 import {
     ArrowLeft,
@@ -383,6 +384,8 @@ interface AssistantPanelProps {
     femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
+    // where the FEM model goes in the scene (only with a FEM model over a scene: Main/femScene.ts)
+    femPlacement?: FemPlacementProps;
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
     savingFemSizes?: boolean;
     digitalTwinSimulationFormat: Record<string, any>;
@@ -474,6 +477,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femHasSymbols = false,
     femAxesCollections = [],
     femSavedSizes,
+    femPlacement,
     onSaveFemSizes,
     savingFemSizes = false,
     digitalTwinSimulationFormat,
@@ -1008,6 +1012,11 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
 
         return (
             <>
+                {kind === "fem" && femPlacement && (
+                    <Section title="Placement in the scene" open={isOpen("femPlacement")} onToggle={() => toggle("femPlacement")}>
+                        <FemPlacementFields {...femPlacement} />
+                    </Section>
+                )}
                 {kind === "fem" && (
                     <Section title="Results" open={isOpen("femResults")} onToggle={() => toggle("femResults")}>
                         <SelectField

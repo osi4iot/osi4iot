@@ -2,7 +2,7 @@
 // an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message: it shows the
 // new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it.
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
-import { type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
+import { type FemPlacement, type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
 export interface NewSlideModel {
     // the scope: the slide, or the frame of its canvas
@@ -27,9 +27,9 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
 export const pipelineModelFile = (version: string) => `fem_${version}.glb`;
 export const isPipelineModelFile = (fileName: string | null | undefined): boolean => /^fem_[0-9a-f]{16}\.glb$/.test(fileName ?? "");
 
-// there is a model newer than the one listed
+// there is a model newer than the one listed (the pipeline saves it as the FEM model over the scene; before, in its place)
 export const hasNewModel = (version: string | undefined, info: SlideModelInfo | undefined): boolean =>
-    !!version && info?.gltfFileName !== pipelineModelFile(version);
+    !!version && info?.femGltfFileName !== pipelineModelFile(version) && info?.gltfFileName !== pipelineModelFile(version);
 
 // whether the new model of a scope is loaded by itself: not while the layout is edited, nor one that could not be loaded
 // (its button tries again)
@@ -59,4 +59,14 @@ export const modelPanelOf = (layout: WorkspaceLayout, scope: string | undefined)
 export const setFemSizes = <T extends WorkspacePage>(slide: T, panelId: string, sizes: { femBarSize: number; femDiagramScale: number }): T => ({
     ...slide,
     panels: slide.panels.map((p) => (p.id === panelId && p.type === "model" ? { ...p, ...sizes } : p)),
+});
+
+// where the FEM model of a 3D Model panel goes in its scene, for everyone (null: where it is, unmoved)
+export const setFemPlacement = <T extends WorkspacePage>(slide: T, panelId: string, placement: FemPlacement | null): T => ({
+    ...slide,
+    panels: slide.panels.map((p) => {
+        if (p.id !== panelId || p.type !== "model") return p;
+        const { femPlacement: _, ...rest } = p;
+        return placement ? { ...rest, femPlacement: placement } : rest;
+    }),
 });

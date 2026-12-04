@@ -20,7 +20,7 @@ import {
 	verifyAndCorrectDigitalTwinReferences,
 } from "./digitalTwinDAL";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
-import { getSlideModels, modelKeyBase, refreshTwinFromModels, setSlideModelRow } from "./slideModels";
+import { getSlideModels, listObjects, modelKeyBase, refreshTwinFromModels, setSlideModelRow } from "./slideModels";
 
 export const NO_MODEL_TYPE = "Grafana dashboard";
 export const MODEL_FILE_NAME = /^[^/\\]{1,200}\.(glb|gltf)$/i;
@@ -69,17 +69,32 @@ export const registerModel = async (
 	return { type, fileName };
 };
 
-// A slide without its 3D model (its FEM results stay: they can be removed apart, or replaced with the next model's)
-// The model of a slide goes with its FEM results (they are of its mesh). The pipelines are told: they forget the
-// results and what they saved last in the slide (fem.SaveToSlide saves it again, even if it is the same model).
+// A slide without its 3D model, the scene. Its FEM results go with it (they are of its mesh), unless the slide has a FEM
+// model over the scene (femGltfFile): they are that one's, and stay. The pipelines are told: they forget the results
+// and what they saved last in the slide (fem.SaveToSlide saves it again, even if it is the same model).
 export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): Promise<void> => {
-	await removeFilesFromBucketFolder(`${modelKeyBase(digitalTwin, slideId)}/gltfFile`);
-	await removeFilesFromBucketFolder(`${modelKeyBase(digitalTwin, slideId)}/femResJson`);
+	const base = modelKeyBase(digitalTwin, slideId);
+	await removeFilesFromBucketFolder(`${base}/gltfFile`);
+	const femModel = (await listObjects(`${base}/femGltfFile`)).length > 0;
+	if (!femModel) await removeFilesFromBucketFolder(`${base}/femResJson`);
 	await pool.query("DELETE FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = $2", [
 		digitalTwin.id,
 		slideId,
 	]);
 	await refreshTwinFromModels(digitalTwin);
+	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, {
+		groupId: digitalTwin.groupId,
+		digitalTwinId: digitalTwin.id,
+		slideId,
+	});
+};
+
+// A slide without its FEM model over the scene (femGltfFile), and its FEM results (they are of its meshes); the
+// scene stays. The pipelines forget them, as with removeModel.
+export const removeFemModel = async (digitalTwin: IDigitalTwin, slideId: string): Promise<void> => {
+	const base = modelKeyBase(digitalTwin, slideId);
+	await removeFilesFromBucketFolder(`${base}/femGltfFile`);
+	await removeFilesFromBucketFolder(`${base}/femResJson`);
 	await natsClient.jsPublish("femResults", "delete", digitalTwin.id, {
 		groupId: digitalTwin.groupId,
 		digitalTwinId: digitalTwin.id,

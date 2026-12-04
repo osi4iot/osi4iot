@@ -104,8 +104,13 @@ const Busy = styled.p`
 `;
 
 export interface ModelFilesTabProps {
-    // the stored model's file name (null: none)
+    // the stored model's file name (null: none): the scene
     model: string | null;
+    // the FEM model over the scene (null: none; Main/femScene.ts)
+    femModel?: string | null;
+    onLoadFemModel?: (file: File) => void;
+    onDownloadFemModel?: () => void;
+    onRemoveFemModel?: () => void;
     // the stored FEM result files (null: not read yet) and how many are kept
     femCount: number | null;
     femMax: number;
@@ -137,8 +142,14 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
     onDownloadFem,
     onSetFemMax,
     pipelineModel,
+    femModel = null,
+    onLoadFemModel,
+    onDownloadFemModel,
+    onRemoveFemModel,
 }) => {
     const modelInput = useRef<HTMLInputElement>(null);
+    const femModelInput = useRef<HTMLInputElement>(null);
+    const [confirmRemoveFem, setConfirmRemoveFem] = useState(false);
     const femInput = useRef<HTMLInputElement>(null);
     const [confirmRemove, setConfirmRemove] = useState(false);
     const [keep, setKeep] = useState(String(femMax));
@@ -208,7 +219,9 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                 </div>
                 {confirmRemove && (
                     <p className="confirm" role="status">
-                        Click again to remove the 3D model and its FEM results.
+                        {femModel
+                            ? "Click again to remove the 3D model (the FEM model over it and its results stay)."
+                            : "Click again to remove the 3D model and its FEM results."}
                     </p>
                 )}
                 {pipelineModel && <PipelineModelOption {...pipelineModel} disabled={waiting || pipelineModel.disabled} />}
@@ -221,6 +234,73 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                     onChange={(e) => picked(e.target)}
                 />
             </Block>
+
+            {onLoadFemModel && (
+                <Block aria-label="FEM model file">
+                    <h3>
+                        <Box aria-hidden="true" />
+                        FEM model over the 3D model
+                    </h3>
+                    <p className="detail">
+                        {femModel ? (isPipelineModelFile(femModel) ? `${femModel} (saved by the pipeline)` : femModel) : "None"}
+                    </p>
+                    <div className="actions">
+                        <SecondaryButton
+                            type="button"
+                            disabled={waiting}
+                            onClick={() => femModelInput.current?.click()}
+                            title="Load a .glb with FEM objects (as fem.ToViewer writes it): it is put in the 3D model, which stays"
+                        >
+                            <Upload aria-hidden="true" />
+                            {femModel ? "Replace" : "Load"}
+                        </SecondaryButton>
+                        <SecondaryButton
+                            type="button"
+                            disabled={waiting || !femModel}
+                            onClick={onDownloadFemModel}
+                            aria-label="Download the FEM model"
+                        >
+                            <Download aria-hidden="true" />
+                            Download
+                        </SecondaryButton>
+                        <SecondaryButton
+                            type="button"
+                            className="danger"
+                            disabled={waiting || !femModel}
+                            aria-label={confirmRemoveFem ? "Confirm: remove the FEM model" : "Remove the FEM model"}
+                            onClick={() => {
+                                if (!confirmRemoveFem) {
+                                    setConfirmRemoveFem(true);
+                                    return;
+                                }
+                                setConfirmRemoveFem(false);
+                                onRemoveFemModel?.();
+                            }}
+                            onBlur={() => setConfirmRemoveFem(false)}
+                        >
+                            <Trash2 aria-hidden="true" />
+                            {confirmRemoveFem ? "Confirm" : "Remove"}
+                        </SecondaryButton>
+                    </div>
+                    {confirmRemoveFem && (
+                        <p className="confirm" role="status">
+                            Click again to remove the FEM model and its FEM results (the 3D model stays).
+                        </p>
+                    )}
+                    <input
+                        ref={femModelInput}
+                        type="file"
+                        accept=".glb"
+                        hidden
+                        data-testid="fem-model-file"
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) onLoadFemModel(file);
+                        }}
+                    />
+                </Block>
+            )}
 
             <Block aria-label="FEM results files">
                 <h3>

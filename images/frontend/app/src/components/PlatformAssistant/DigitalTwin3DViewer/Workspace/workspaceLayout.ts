@@ -115,6 +115,27 @@ export type ChartRange = (typeof CHART_RANGES)[number];
 export const DEFAULT_CHART_RANGE: ChartRange = "1h";
 export const CHART_MAX_SERIES = 8;
 
+// Where the FEM model of a slide goes in its scene, in the axes of the scene (glTF: y up): moved to position, turned by
+// rotation (degrees about x, then y, then z) and scaled by scale (admin_api viewerLayoutValidation.ts says the same)
+export interface FemPlacement {
+    position: [number, number, number];
+    rotation: [number, number, number];
+    scale: number;
+}
+export const FEM_PLACEMENT_MAX_DISTANCE = 1e6;
+export const FEM_PLACEMENT_SCALE: [number, number] = [1e-6, 1e6];
+export const DEFAULT_FEM_PLACEMENT: FemPlacement = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 };
+
+export const sanitizeFemPlacement = (value: unknown): FemPlacement | undefined => {
+    const v = value as Partial<Record<keyof FemPlacement, unknown>> | null | undefined;
+    if (!v || typeof v !== "object") return undefined;
+    const triple = (t: unknown, limit: number): t is [number, number, number] =>
+        Array.isArray(t) && t.length === 3 && t.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= limit);
+    if (!triple(v.position, FEM_PLACEMENT_MAX_DISTANCE) || !triple(v.rotation, 360)) return undefined;
+    if (typeof v.scale !== "number" || !(v.scale >= FEM_PLACEMENT_SCALE[0] && v.scale <= FEM_PLACEMENT_SCALE[1])) return undefined;
+    return { position: [...v.position], rotation: [...v.rotation], scale: v.scale };
+};
+
 export interface WorkspacePanel {
     id: string;
     type: PanelType;
@@ -153,6 +174,8 @@ export interface WorkspacePanel {
     frame?: string;
     // 3D model: the pipeline may replace it (pipelineModel.ts)
     modelFromPipeline?: boolean;
+    // 3D model: where its FEM model goes in the scene (Main/femScene.ts)
+    femPlacement?: FemPlacement;
     // 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
     femBarSize?: number;
     femDiagramScale?: number;
@@ -709,6 +732,10 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
         }
         if (p.translucent === true && type !== "model") panel.translucent = true;
         if (p.modelFromPipeline === true && type === "model") panel.modelFromPipeline = true;
+        if (type === "model") {
+            const placement = sanitizeFemPlacement(p.femPlacement);
+            if (placement) panel.femPlacement = placement;
+        }
         if (type === "model") {
             const number = (v: unknown, low: number, high: number): v is number => typeof v === "number" && v >= low && v <= high;
             if (number(p.femBarSize, 0.01, 2)) panel.femBarSize = p.femBarSize;

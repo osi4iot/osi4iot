@@ -123,9 +123,14 @@ export interface IDigitalTwinGltfData {
 }
 
 export interface SlideModelInfo {
+	// the scene ("": none)
 	gltfFileName: string;
 	gltfFileDate: string;
 	gltfFileSize: number;
+	// the FEM model over the scene ("" or missing: none; admin_api slideModels.ts, Main/femScene.ts)
+	femGltfFileName?: string;
+	femGltfFileDate?: string;
+	femGltfFileSize?: number;
 	femResults: number;
 }
 

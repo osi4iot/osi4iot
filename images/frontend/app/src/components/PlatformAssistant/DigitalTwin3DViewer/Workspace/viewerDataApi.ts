@@ -258,10 +258,11 @@ export const applyViewerData = async (ref: TwinRef, items: ViewerDataItem[], ctx
         let ok = false;
         const slideId = item.slideId ?? ctx.slideId;
         if (item.part === "canvas") ok = await loadCanvas(item.slideId ? { ...ref, slideId: item.slideId } : null, item.file, ctx.auth);
-        else if ((item.part === "model" || item.part === "fem") && !slideId) {
+        else if ((item.part === "model" || item.part === "femModel" || item.part === "fem") && !slideId) {
             toast.error(`${item.file.name}: load it in a 3D Model panel`);
             ok = false;
         } else if (item.part === "model") ok = await loadModel({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
+        else if (item.part === "femModel") ok = await loadFemModel({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
         else if (item.part === "fem") ok = await loadFemResults({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
         else if (item.part === "simulator") ok = await loadSimulatorFormat(ref, item.file, ctx.auth);
         else if (item.part === "config") ok = await loadConfig(ref, item.file, ctx.viewerSettings, ctx.auth);
@@ -331,6 +332,56 @@ export const fetchModel = async (ref: SlideRef, fileName: string, auth: ApiAuth,
         };
     } catch (error) {
         toast.error(`3D model not downloaded: ${messageOf(error)}`);
+        return null;
+    }
+};
+
+// The FEM model over a slide's scene (femGltfFile, Main/femScene.ts): a .glb whose top-level objects are FEM objects (what
+// fem.ToViewer gives). It replaces the one the slide had; its FEM results are loaded apart.
+export const loadFemModel = async (ref: SlideRef, file: DataFile, auth: ApiAuth, onProgress?: Progress): Promise<boolean> => {
+    if (!/\.glb$/i.test(file.name)) {
+        toast.error(`${file.name}: a FEM model must be a .glb file`);
+        return false;
+    }
+    try {
+        const gltf = await parseGltf(await file.data.arrayBuffer());
+        if (!gltf.scene.children.some((obj) => obj.userData?.type === "femObject")) {
+            toast.error(`${file.name}: it has no FEM objects (objects of its top level with type femObject, as fem.ToViewer writes them)`);
+            return false;
+        }
+    } catch (error) {
+        toast.error(`${file.name}: not a valid 3D model: ${error instanceof Error ? error.message : String(error)}`);
+        return false;
+    }
+    try {
+        await upload(ref, "femGltfFile", file, auth, onProgress);
+        return true;
+    } catch (error) {
+        toast.error(`FEM model not loaded: ${messageOf(error)}`);
+        return false;
+    }
+};
+
+// the FEM model over the scene, with its FEM results (the scene stays)
+export const removeFemModel = async (ref: SlideRef, auth: ApiAuth): Promise<boolean> => {
+    try {
+        await axiosOf(auth).delete(`${url("fem_model", ref)}${slideQuery(ref)}`, axiosAuth(auth.accessToken) as any);
+        return true;
+    } catch (error) {
+        axiosErrorHandler(error as AxiosError, auth.authDispatch);
+        return false;
+    }
+};
+
+export const fetchFemModel = async (ref: SlideRef, fileName: string, auth: ApiAuth, onProgress?: Progress): Promise<DataFile | null> => {
+    if (!/\.glb$/i.test(fileName)) return null;
+    try {
+        return {
+            name: fileName,
+            data: await downloadBlob(`${url("download_file", ref)}/femGltfFile/${encodeURIComponent(fileName)}${slideQuery(ref)}`, auth, onProgress),
+        };
+    } catch (error) {
+        toast.error(`FEM model not downloaded: ${messageOf(error)}`);
         return null;
     }
 };

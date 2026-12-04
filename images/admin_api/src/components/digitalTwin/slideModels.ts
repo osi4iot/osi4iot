@@ -3,8 +3,10 @@
 // renamed or moved; a duplicated slide gets a new one):
 //
 //   org_data/org_<org>/group_<group>/digitalTwin_<dt>/slides/<slideId>/
-//       gltfFile/<model>.glb|.gltf     the model (one)
-//       femResJson/<results>.json      its FEM results (the newest maxNumResFemFiles)
+//       gltfFile/<model>.glb|.gltf     the model, the scene (one)
+//       femGltfFile/<fem>.glb          a FEM model over the scene (one; optional): the viewer puts it in the scene where
+//                                      the panel says (femPlacement), and the FEM results are its, not the scene's
+//       femResJson/<results>.json      the FEM results (the newest maxNumResFemFiles)
 //       femResParquet/…                the same, converted by pipelines for the AI agents
 //
 // A slide with a canvas can have a 3D Model panel in each frame of its drawing: the scope of such a model is
@@ -33,7 +35,9 @@ export const SLIDE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 // the slide of the automatic layout (the frontend's defaultWorkspaceLayout), and of the twins of older versions
 export const FIRST_SLIDE_ID = "slide-1";
 // the folders of a slide's model
-export const MODEL_FOLDERS = ["gltfFile", "femResJson", "femResParquet"];
+export const MODEL_FOLDERS = ["gltfFile", "femGltfFile", "femResJson", "femResParquet"];
+// the FEM model over the scene: a binary glTF (what fem.ToViewer gives)
+export const FEM_MODEL_FILE_NAME = /^[^/\\]{1,200}\.glb$/i;
 // the scope of a model: a slide, or a frame of its canvas (slide:frame)
 export const MODEL_SCOPE = /^[A-Za-z0-9_-]{1,40}(?::[A-Za-z0-9_-]{1,40})?$/;
 // the folder of a slide's frames (slides/<slideId>/frames/<frameId>/…)
@@ -156,11 +160,23 @@ export interface ISlideModelInfo {
 	gltfFileName: string;
 	gltfFileDate: string;
 	gltfFileSize: number;
+	// the FEM model over the scene ("": none), with its date and size
+	femGltfFileName: string;
+	femGltfFileDate: string;
+	femGltfFileSize: number;
 	// how many FEM result files it has
 	femResults: number;
 }
 
-const emptyInfo = (): ISlideModelInfo => ({ gltfFileName: "", gltfFileDate: "", gltfFileSize: 0, femResults: 0 });
+const emptyInfo = (): ISlideModelInfo => ({
+	gltfFileName: "",
+	gltfFileDate: "",
+	gltfFileSize: 0,
+	femGltfFileName: "",
+	femGltfFileDate: "",
+	femGltfFileSize: 0,
+	femResults: 0,
+});
 
 // the scope, folder and file of a key under <twin>/slides/: slides/<slideId>/<folder>/<file> or
 // slides/<slideId>/frames/<frameId>/<folder>/<file>; null for anything else (a canvas, files being moved…)
@@ -180,6 +196,7 @@ export const slideModelsFromKeys = (keyBase: string, objects: IS3Object[]): Reco
 	const prefix = `${keyBase}/slides/`;
 	const bySlide: Record<string, ISlideModelInfo> = {};
 	const newest: Record<string, number> = {};
+	const newestFem: Record<string, number> = {};
 	for (const o of objects) {
 		if (!o.key.startsWith(prefix)) continue;
 		const found = modelFileOfKey(o.key.slice(prefix.length));
@@ -196,11 +213,19 @@ export const slideModelsFromKeys = (keyBase: string, objects: IS3Object[]): Reco
 				info.gltfFileDate = o.lastModified;
 				info.gltfFileSize = o.size;
 			}
+		} else if (folder === "femGltfFile") {
+			const time = new Date(o.lastModified).getTime() || 0;
+			if (newestFem[slideId] === undefined || time > newestFem[slideId]) {
+				newestFem[slideId] = time;
+				info.femGltfFileName = rest[0];
+				info.femGltfFileDate = o.lastModified;
+				info.femGltfFileSize = o.size;
+			}
 		} else if (folder === "femResJson") info.femResults++;
 	}
 	const out: Record<string, ISlideModelInfo> = {};
 	for (const [slideId, info] of Object.entries(bySlide)) {
-		if (info.gltfFileName || info.femResults > 0) out[slideId] = info;
+		if (info.gltfFileName || info.femGltfFileName || info.femResults > 0) out[slideId] = info;
 	}
 	return out;
 };

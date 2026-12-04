@@ -39,6 +39,33 @@
 // on their first slide when the twin has a simulator format (the frontend adds it: the simulator of older versions
 // was a floating window).
 
+// Where the FEM model of a slide (femGltfFile) goes in its scene, in the axes of the scene (glTF: y up): it is moved
+// to position, turned by rotation (degrees about x, then y, then z) and scaled by scale. The frontend's
+// workspaceLayout.ts says the same.
+export interface IFemPlacement {
+	position: [number, number, number];
+	rotation: [number, number, number];
+	scale: number;
+}
+export const FEM_PLACEMENT_MAX_DISTANCE = 1e6;
+export const FEM_PLACEMENT_SCALE = [1e-6, 1e6] as const;
+
+const femPlacementOf = (value: unknown): IFemPlacement | string => {
+	const v = value as Partial<Record<keyof IFemPlacement, unknown>> | null;
+	if (!v || typeof v !== "object" || Array.isArray(v)) return "femPlacement must be an object {position, rotation, scale}";
+	const triple = (t: unknown, limit: number): t is [number, number, number] =>
+		Array.isArray(t) && t.length === 3 && t.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= limit);
+	if (!triple(v.position, FEM_PLACEMENT_MAX_DISTANCE)) {
+		return `femPlacement.position must be three numbers of at most ${FEM_PLACEMENT_MAX_DISTANCE} in absolute value`;
+	}
+	if (!triple(v.rotation, 360)) return "femPlacement.rotation must be three angles between -360 and 360 degrees";
+	const [low, high] = FEM_PLACEMENT_SCALE;
+	if (typeof v.scale !== "number" || !(v.scale >= low && v.scale <= high)) {
+		return `femPlacement.scale must be a number between ${low} and ${high}`;
+	}
+	return { position: [...v.position], rotation: [...v.rotation], scale: v.scale };
+};
+
 export const VIEWER_LAYOUT_VERSION = 2;
 export const VIEWER_LAYOUT_MAX_SLIDES = 20;
 export const VIEWER_LAYOUT_COLS = 12;
@@ -629,6 +656,8 @@ export interface IViewerPanel {
 	float?: IFloatRect;
 	// 3D model: the pipeline may replace it (digitalTwin/slideFemModel.ts)
 	modelFromPipeline?: boolean;
+	// 3D model: where its FEM model goes in the scene (femGltfFile, digitalTwin/slideModels.ts)
+	femPlacement?: IFemPlacement;
 	// 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
 	femBarSize?: number;
 	femDiagramScale?: number;
@@ -962,6 +991,12 @@ const validatePanels = (
 			if (type !== "model") return `${where}: only a 3D model panel has modelFromPipeline`;
 			if (typeof p.modelFromPipeline !== "boolean") return `${where}: modelFromPipeline must be true or false`;
 			if (p.modelFromPipeline) panel.modelFromPipeline = true;
+		}
+		if (p.femPlacement !== undefined) {
+			if (type !== "model") return `${where}: only a 3D model panel has femPlacement`;
+			const placement = femPlacementOf(p.femPlacement);
+			if (typeof placement === "string") return `${where}: ${placement}`;
+			panel.femPlacement = placement;
 		}
 		for (const [key, low, high] of [["femBarSize", 0.01, 2], ["femDiagramScale", -2, 2]] as const) {
 			const value: unknown = p[key];

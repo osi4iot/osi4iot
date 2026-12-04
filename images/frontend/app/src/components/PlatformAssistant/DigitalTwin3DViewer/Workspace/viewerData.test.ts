@@ -55,7 +55,12 @@ describe("Viewer data", () => {
             {
                 config: json("viewer_config.json", config),
                 slides: [
-                    { slideId: "slide-1", model: text("pump.glb", "binary model"), fem: [json("r1.json", fem), json("r2.json", fem)] },
+                    {
+                        slideId: "slide-1",
+                        model: text("pump.glb", "binary model"),
+                        femModel: text("fem_0123456789abcdef.glb", "fem model"),
+                        fem: [json("r1.json", fem), json("r2.json", fem)],
+                    },
                     { slideId: "s-tank", model: text("tank.glb", "tank model"), fem: [] },
                     { slideId: "s-idea", canvas: json("scene.json", { elements: [{ id: "a", type: "text" }] }) },
                 ],
@@ -70,6 +75,7 @@ describe("Viewer data", () => {
                 "slides/slide-1/fem/r1.json",
                 "slides/slide-1/fem/r2.json",
                 "slides/slide-1/models/pump.glb",
+                "slides/slide-1/femModel/fem_0123456789abcdef.glb",
                 "slides/s-tank/models/tank.glb",
                 "slides/s-idea/canvas/scene.json",
                 "manifest.json",
@@ -83,13 +89,14 @@ describe("Viewer data", () => {
             format: VIEWER_DATA_FORMAT,
             version: 2,
             digitalTwinUid: "abc",
-            parts: { slides: { "slide-1": { model: "pump.glb", fem: ["r1.json", "r2.json"] }, "s-tank": { model: "tank.glb" }, "s-idea": { canvas: "scene.json" } } },
+            parts: { slides: { "slide-1": { model: "pump.glb", femModel: "fem_0123456789abcdef.glb", fem: ["r1.json", "r2.json"] }, "s-tank": { model: "tank.glb" }, "s-idea": { canvas: "scene.json" } } },
         });
 
         const set = await readViewerDataFiles([{ name: "viewer_data.zip", data: zip }], { loosePipeline: false, looseModel: false });
         expect(set.items.map((i) => `${i.part}:${i.slideId ?? ""}`)).toEqual([
             "model:s-tank",
             "model:slide-1",
+            "femModel:slide-1",
             "fem:slide-1",
             "fem:slide-1",
             "canvas:s-idea",

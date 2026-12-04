@@ -1,7 +1,8 @@
 // The 3D model of the slide shown. Each slide of a twin's Viewer has its own model (admin_api slideModels.ts:
 // digitalTwin_<id>/slides/<slideId>/gltfFile), listed with the twin (slideModels). The Viewer shows the model of the
 // slide it shows: it is read from the browser's storage when it is there and current (slideModelCacheKey), else
-// downloaded, and parsed; the last ones parsed are kept in memory, so going back to a slide is immediate.
+// downloaded, and parsed; the last ones parsed are kept in memory, so going back to a slide is immediate. A slide may
+// also have a FEM model over its scene (femGltfFile), read the same way and put in the scene (femScene.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
 import { existGltfDataLocallyStored, read3DModelFile, slideModelCacheKey, write3DModelFile } from "../../../../tools/fileSystem";
@@ -11,15 +12,27 @@ import { axiosAuth } from "../../../../tools/tools";
 import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import { IDigitalTwinGltfData, SlideModelInfo, createUrl } from "../ViewerTools/ViewerUtils";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
+import { composeFemScene } from "./femScene";
+import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
 
 export interface LoadedModel {
     gltfFile: unknown;
     url: string;
+    // the other address made for it (the FEM model's, with a scene)
+    urls?: string[];
 }
 
-// what identifies a slide's model: its slide, its file and the file's date (a new upload is another model)
+// the slide has a model: a scene, a FEM model, or both
+export const hasSlideModel = (info: SlideModelInfo | undefined): boolean => !!(info?.gltfFileName || info?.femGltfFileName);
+
+// what identifies a slide's model: its slide, its files and their dates (a new upload is another model)
 export const slideModelKey = (slideId: string | null, info: SlideModelInfo | undefined): string | null =>
-    slideId && info?.gltfFileName ? `${slideId}|${info.gltfFileName}|${info.gltfFileDate}` : null;
+    slideId && info && hasSlideModel(info)
+        ? `${slideId}|${info.gltfFileName}|${info.gltfFileDate}${info.femGltfFileName ? `|${info.femGltfFileName}|${info.femGltfFileDate}` : ""}`
+        : null;
+
+// the name shown of a slide's model
+const modelNameOf = (info: SlideModelInfo | undefined): string => info?.gltfFileName || info?.femGltfFileName || "";
 
 // the models parsed, by key: the newest MODELS_IN_MEMORY
 const MODELS_IN_MEMORY = 4;
@@ -30,11 +43,11 @@ const remember = (key: string, model: LoadedModel) => {
     while (parsed.size > MODELS_IN_MEMORY) {
         const [oldest, old] = parsed.entries().next().value as [string, LoadedModel];
         parsed.delete(oldest);
-        URL.revokeObjectURL(old.url);
+        for (const url of [old.url, ...(old.urls ?? [])]) URL.revokeObjectURL(url);
     }
 };
 export const forgetSlideModels = () => {
-    for (const model of parsed.values()) URL.revokeObjectURL(model.url);
+    for (const model of parsed.values()) for (const url of [model.url, ...(model.urls ?? [])]) URL.revokeObjectURL(url);
     parsed.clear();
 };
 
@@ -47,43 +60,56 @@ export interface SlideModelSource {
     auth: ApiAuth;
 }
 
-// the file of a slide's model: from the browser's storage, or downloaded (and kept there)
+// the file of a slide's model (the scene, or the FEM model over it): from the browser's storage, or downloaded (and kept
+// there)
 const readModelFile = async (
     source: SlideModelSource,
     slideId: string,
-    info: SlideModelInfo,
+    file: { name: string; date: string; size: number; fem: boolean },
     onProgress: (fraction: number) => void,
 ): Promise<Blob | string> => {
-    const cacheKey = slideModelCacheKey(source.digitalTwinUid, slideId);
-    const date = formatDateString(info.gltfFileDate);
-    const glb = isGlb(info.gltfFileName);
+    const cacheKey = `${slideModelCacheKey(source.digitalTwinUid, slideId)}${file.fem ? "--fem" : ""}`;
+    const date = formatDateString(file.date);
+    const glb = isGlb(file.name);
     try {
-        if (await existGltfDataLocallyStored(cacheKey, info.gltfFileName, date)) {
-            const stored = await read3DModelFile(cacheKey, info.gltfFileName);
+        if (await existGltfDataLocallyStored(cacheKey, file.name, date)) {
+            const stored = await read3DModelFile(cacheKey, file.name);
             onProgress(1);
             return glb ? (stored as Blob) : JSON.stringify(stored);
         }
     } catch {
         // not readable: downloaded again
     }
-    const address = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${glb ? "glbfile" : "gltffile"}/${source.groupId}/${
-        source.digitalTwinId
-    }?slide=${encodeURIComponent(slideId)}`;
+    const twin = `${source.groupId}/${source.digitalTwinId}`;
+    const slide = `slide=${encodeURIComponent(slideId)}`;
+    const address = file.fem
+        ? `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_download_file/${twin}/femGltfFile/${encodeURIComponent(file.name)}?${slide}`
+        : `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${glb ? "glbfile" : "gltffile"}/${twin}?${slide}`;
     const response = await getAxiosInstance(source.auth.refreshToken, source.auth.authDispatch).get(address, {
         ...(axiosAuth(source.auth.accessToken) as object),
         responseType: glb ? "blob" : "text",
         onDownloadProgress: (e: { loaded: number; total?: number }) => {
-            const total = e.total || info.gltfFileSize;
+            const total = e.total || file.size;
             if (total) onProgress(Math.min(1, e.loaded / total));
         },
     } as any);
-    const file: Blob | string = glb ? (response.data as Blob) : typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+    const data: Blob | string = glb ? (response.data as Blob) : typeof response.data === "string" ? response.data : JSON.stringify(response.data);
     try {
-        await write3DModelFile(cacheKey, file, info.gltfFileName, date);
+        await write3DModelFile(cacheKey, data, file.name, date);
     } catch {
         // the browser keeps nothing: downloaded again next time
     }
-    return file;
+    return data;
+};
+
+const parseModelFile = async (data: Blob | string): Promise<{ map: ObjectMap; url: string }> => {
+    const url = createUrl(data);
+    try {
+        return { map: await loadAndParseGltfFile(url), url };
+    } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+    }
 };
 
 export const loadSlideModel = async (
@@ -95,17 +121,34 @@ export const loadSlideModel = async (
     const key = slideModelKey(slideId, info) as string;
     const known = parsed.get(key);
     if (known) return known;
-    const file = await readModelFile(source, slideId, info, onProgress);
-    const url = createUrl(file);
+    const scene = info.gltfFileName ? { name: info.gltfFileName, date: info.gltfFileDate, size: info.gltfFileSize, fem: false } : null;
+    const fem = info.femGltfFileName
+        ? { name: info.femGltfFileName, date: info.femGltfFileDate ?? "", size: info.femGltfFileSize ?? 0, fem: true }
+        : null;
+    // the progress of both downloads, by their sizes
+    const total = (scene?.size ?? 0) + (fem?.size ?? 0) || 1;
+    const done: number[] = [0, 0];
+    const progress = (i: number, size: number) => (f: number) => {
+        done[i] = f * size;
+        onProgress(Math.min(1, (done[0] + done[1]) / total));
+    };
+    const [sceneData, femData] = await Promise.all([
+        scene ? readModelFile(source, slideId, scene, progress(0, scene.size)) : null,
+        fem ? readModelFile(source, slideId, fem, progress(1, fem.size)) : null,
+    ]);
+    const parsedScene = sceneData !== null ? await parseModelFile(sceneData) : null;
+    let parsedFem: { map: ObjectMap; url: string } | null = null;
     try {
-        const gltfFile = await loadAndParseGltfFile(url);
-        const model = { gltfFile, url };
-        remember(key, model);
-        return model;
+        parsedFem = femData !== null ? await parseModelFile(femData) : null;
     } catch (error) {
-        URL.revokeObjectURL(url);
-        throw error;
+        if (parsedScene) URL.revokeObjectURL(parsedScene.url);
+        throw new Error(`the FEM model ${fem?.name}: ${error instanceof Error ? error.message : String(error)}`);
     }
+    const gltfFile = parsedFem ? composeFemScene(parsedScene?.map ?? null, parsedFem.map) : (parsedScene as { map: ObjectMap }).map;
+    const url = (parsedScene ?? parsedFem)!.url;
+    const model: LoadedModel = { gltfFile, url, urls: parsedScene && parsedFem ? [parsedFem.url] : [] };
+    remember(key, model);
+    return model;
 };
 
 // The model to show: that of the key, as soon as it is parsed (also in the render where the key changes, before the
@@ -146,7 +189,7 @@ export const useSlideModel = (
     const info = shown ? base.slideModels?.[shown] : undefined;
     const key = slideModelKey(shown, info);
     const [model, setModel] = useState<ShownModel | null>(() =>
-        key && parsed.get(key) ? { key, fileName: info?.gltfFileName ?? "", model: parsed.get(key) as LoadedModel } : null,
+        key && parsed.get(key) ? { key, fileName: modelNameOf(info), model: parsed.get(key) as LoadedModel } : null,
     );
     const [loading, setLoading] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -161,7 +204,7 @@ export const useSlideModel = (
         }
         const known = parsed.get(key);
         if (known) {
-            setModel({ key, fileName: info.gltfFileName, model: known });
+            setModel({ key, fileName: modelNameOf(info), model: known });
             setLoading(null);
             return;
         }
@@ -172,15 +215,15 @@ export const useSlideModel = (
         loadSlideModel(src, shown, info, (f) => !cancelled && setLoading(f))
             .then((loaded) => {
                 if (cancelled) return;
-                setModel({ key, fileName: info.gltfFileName, model: loaded });
+                setModel({ key, fileName: modelNameOf(info), model: loaded });
                 setLoading(null);
             })
             .catch((e) => {
                 if (cancelled) return;
                 setLoading(null);
-                const glb = isGlb(info.gltfFileName);
+                const glb = isGlb(modelNameOf(info));
                 setError(
-                    `The 3D model ${info.gltfFileName} could not be loaded${
+                    `The 3D model ${modelNameOf(info)} could not be loaded${
                         !glb && /firefox/i.test(navigator.userAgent) ? " (glTF files are not fully supported by Firefox: use GLB)" : ""
                     }: ${e instanceof Error ? e.message : String(e)}`,
                 );
@@ -192,7 +235,7 @@ export const useSlideModel = (
     }, [key]);
 
     const data = useMemo<IDigitalTwinGltfData>(() => {
-        const current = modelShown(model, key, shown, info?.gltfFileName);
+        const current = modelShown(model, key, shown, modelNameOf(info));
         return {
             ...base,
             slideId: shown ?? undefined,
@@ -201,7 +244,7 @@ export const useSlideModel = (
             gltfFileName: current?.fileName ?? "",
             modelKey: current?.key,
         };
-    }, [base, shown, model, key, info?.gltfFileName]);
+    }, [base, shown, model, key, info]);
 
     return { data, loading, error };
 };

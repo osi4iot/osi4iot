@@ -1,10 +1,10 @@
-// The 3D model and FEM results that a pipeline saves in a slide (fem.SaveToSlide of the Function nodes):
+// The FEM model and results that a pipeline saves in a slide (fem.SaveToSlide of the Function nodes), over its scene:
 //
 //   PUT /digital_twin_slide_fem_model/:groupId/:digitalTwinId?slide=<scope>   body { version, glb (base64), results }
 //
 // Both arrive together, because the results are of the vertices of that model. Only the pipelines' service account
-// calls it, and only for the slides whose 3D Model panel an Editor marked (modelFromPipeline): the model of the slide
-// is replaced. The files carry the version in their names, so that the new ones are written before the old ones go.
+// calls it, and only for the slides whose 3D Model panel an Editor marked (modelFromPipeline): the FEM model of the
+// slide is replaced, and its scene stays. The files carry the version in their names, so that the new ones are written before the old ones go.
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import process_env from "../../config/api_config";
 import natsClient from "../../config/natsConfig";
@@ -50,7 +50,12 @@ export const pipelineModelProblem = (layout: IViewerLayout | null, scope: string
 const put = (Key: string, Body: Buffer | string, ContentType: string) =>
 	s3Client.send(new PutObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key, Body, ContentType }));
 
-// Saves them. false: the slide already has this version, and nothing else.
+// a model saved by the pipeline as the slide's scene, before FEM models went over the scene (femGltfFile)
+export const PIPELINE_SCENE_FILE = /^fem_[0-9a-f]{16}\.glb$/;
+
+// Saves them, as the FEM model over the slide's scene (femGltfFile) and its results: the scene is not touched. A model
+// that an earlier version saved as the scene itself (fem_<version>.glb in gltfFile) is moved out of it: the slide
+// then has the FEM model alone. false: the slide already has this version, and nothing else.
 export const saveSlideFemModel = async (
 	group: IGroup,
 	digitalTwin: IDigitalTwin,
@@ -59,12 +64,14 @@ export const saveSlideFemModel = async (
 ): Promise<boolean> => {
 	const base = modelKeyBase(digitalTwin, scope);
 	const fileName = `fem_${model.version}.glb`;
-	const modelKey = `${base}/gltfFile/${fileName}`;
+	const modelKey = `${base}/femGltfFile/${fileName}`;
 	const resultsKey = `${base}/femResJson/fem_${model.version}.json`;
 	const row = (await getSlideModelRows(digitalTwin.id)).find((r) => r.slideId === scope);
-	const stored = [...(await listObjects(`${base}/gltfFile`)), ...(await listObjects(`${base}/femResJson`))].map((o) => o.key);
+	const stored = [...(await listObjects(`${base}/femGltfFile`)), ...(await listObjects(`${base}/femResJson`))].map((o) => o.key);
+	const scene = (await listObjects(`${base}/gltfFile`)).map((o) => o.key);
+	const oldScene = scene.filter((key) => PIPELINE_SCENE_FILE.test(key.split("/").pop() ?? ""));
 	const current = [modelKey, resultsKey].every((key) => stored.includes(key));
-	if (current && stored.length === 2 && row?.fileName === fileName) return false;
+	if (current && stored.length === 2 && oldScene.length === 0) return false;
 
 	// both or none: the results of one model are not those of the other's mesh
 	try {
@@ -76,16 +83,20 @@ export const saveSlideFemModel = async (
 		}
 		throw error;
 	}
-	// the twin's sensors and type only change with the first one (a model of fem has no sensors)
-	const changesTwin = !row || row.sensorsRef.length > 0 || !row.fileName.toLowerCase().endsWith(".glb");
-	await setSlideModelRow(digitalTwin.id, scope, fileName, []);
-	if (changesTwin) {
-		await refreshTwinFromModels(digitalTwin);
-		await verifyAndCorrectDigitalTwinReferences(group, { ...digitalTwin, type: "Glb 3D model" } as IDigitalTwin &
-			UpdateDigitalTwinDto);
-	}
-	for (const key of stored) {
+	for (const key of [...stored, ...oldScene]) {
 		if (key !== modelKey && key !== resultsKey) await deleteBucketFile(key);
+	}
+	// The row of the slide is that of its scene (its sensors). Without a scene the slide's model is the FEM model: a
+	// twin whose model was a scene with sensors, or that had none, changes its type and sensors (a FEM model has none)
+	const sceneLeft = scene.length > oldScene.length;
+	if (!sceneLeft) {
+		const changesTwin = !row || row.sensorsRef.length > 0 || !row.fileName.toLowerCase().endsWith(".glb");
+		await setSlideModelRow(digitalTwin.id, scope, fileName, []);
+		if (changesTwin) {
+			await refreshTwinFromModels(digitalTwin);
+			await verifyAndCorrectDigitalTwinReferences(group, { ...digitalTwin, type: "Glb 3D model" } as IDigitalTwin &
+				UpdateDigitalTwinDto);
+		}
 	}
 	await natsClient.jsPublish("femResults", "create", digitalTwin.id, {
 		groupId: digitalTwin.groupId,

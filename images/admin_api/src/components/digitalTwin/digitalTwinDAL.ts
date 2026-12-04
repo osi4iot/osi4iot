@@ -1355,9 +1355,10 @@ export const checkMaxNumberOfFemResFiles = async (digitalTwin: IDigitalTwin, sli
 	}
 };
 
-export const checkNumberOfGltfFiles = async (digitalTwin: IDigitalTwin, slideId = "") => {
+// one model in the folder (gltfFile, the scene, or femGltfFile, the FEM model over it): the newest
+export const checkNumberOfGltfFiles = async (digitalTwin: IDigitalTwin, slideId = "", folder = "gltfFile") => {
 	const keyBase = modelKeyBase(digitalTwin, slideId);
-	const folderPath = `${keyBase}/gltfFile`;
+	const folderPath = `${keyBase}/${folder}`;
 
 	const gltfFileInfoList = await getBucketFolderInfoFileList(folderPath);
 	if (gltfFileInfoList.length > 1) {

@@ -369,10 +369,14 @@ type PipelineLog struct {
 // results (admin API digital_twin_slide_models). Each slide's model has
 // its own files: digitalTwin_<id>/slides/<slideId>/gltfFile, femResJson,
 // femResParquet.
+// SlideModel is the 3D model of a slide (or of a frame of its canvas): its
+// scene (gltfFile, "" if none) and, apart, the FEM model the viewer puts in
+// it (femGltfFile, written by fem.SaveToSlide), with its FEM results.
 type SlideModel struct {
-	SlideId      string `json:"slideId"`
-	GltfFileName string `json:"gltfFileName"`
-	FemResults   int    `json:"femResults"`
+	SlideId         string `json:"slideId"`
+	GltfFileName    string `json:"gltfFileName"`
+	FemGltfFileName string `json:"femGltfFileName"`
+	FemResults      int    `json:"femResults"`
 }
 
 type S3FolderFileInfo struct {
