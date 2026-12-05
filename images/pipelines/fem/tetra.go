@@ -246,9 +246,15 @@ func (m *Model) facePiece(x edgeLoad) *piece {
 	p := newPiece(9)
 	f := x.q.scale(area).sub(n.scale(x.p / 2)) // (|n| is twice the area)
 	for i, k := range x.nodes {
+		// a pressure linear over the face: ∫Nᵢ·p = A/12·(2pᵢ + pⱼ + pₖ)
+		g := f.scale(1.0 / 3)
+		if x.pn != nil {
+			sum := x.pn[0] + x.pn[1] + x.pn[2]
+			g = g.sub(n.scale((sum + x.pn[i]) / 24))
+		}
 		for d := 0; d < 3; d++ {
 			p.dofs[3*i+d] = 6*k + d
-			p.f[3*i+d] = f[d] / 3
+			p.f[3*i+d] = g[d]
 		}
 	}
 	return p

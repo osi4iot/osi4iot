@@ -304,10 +304,15 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	var list []arrowAt
 	current := m.current
 	defer m.loadCase(current)
-	var shells, bars []arrowAt
+	var shells, bars, faces []arrowAt
 	group := 0
 	for c := range m.cases {
 		m.loadCase(c)
+		for _, e := range m.edges {
+			if a, ok := m.edgeArrow(e); ok {
+				faces = append(faces, a)
+			}
+		}
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
 				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0, x.barsAt[n], 0})
@@ -356,6 +361,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	}
 	list = append(list, thin(bars, maxSymbols)...)
 	list = append(list, thin(shells, maxShellSymbols)...)
+	list = append(list, thin(faces, maxShellSymbols)...)
 	var top [3]float64
 	for _, a := range list {
 		top[a.kind] = math.Max(top[a.kind], a.f.norm())
@@ -500,4 +506,59 @@ func (x *viewerExporter) groundLabel(node int) string {
 		}
 	}
 	return "Ground"
+}
+
+// edgeArrow is the arrow of a load on a face of a tetrahedron or an edge of the 2D continuum, at its centre: per unit
+// area (per unit length on an edge with qx, qy).
+func (m *Model) edgeArrow(e edgeLoad) (arrowAt, bool) {
+	if e.flux != 0 || e.conv != nil {
+		return arrowAt{}, false
+	}
+	k := len(e.nodes)
+	if !e.face && k == 3 {
+		k = 2 // (the middle node of a quadratic edge)
+	}
+	var centre vec3
+	for _, n := range e.nodes[:k] {
+		centre = centre.add(m.Nodes[n].scale(1 / float64(k)))
+	}
+	p, pmin, pmax := e.p, math.Inf(1), math.Inf(-1)
+	for _, v := range e.pn {
+		p += v / float64(len(e.pn))
+		pmin, pmax = math.Min(pmin, e.p+v), math.Max(pmax, e.p+v)
+	}
+	var normal vec3 // out of the element
+	a, b := m.Nodes[e.nodes[0]], m.Nodes[e.nodes[1]]
+	if e.face {
+		normal = b.sub(a).cross(m.Nodes[e.nodes[2]].sub(a))
+	} else {
+		normal = vec3{b[1] - a[1], a[0] - b[0], 0}
+	}
+	if l := normal.norm(); l > 0 {
+		normal = normal.scale(1 / l)
+	}
+	unit := "Pa"
+	if !e.face {
+		unit = "N/m"
+	}
+	f := e.q
+	text := components("q", e.q, unit, m.Dim)
+	if e.q == (vec3{}) {
+		f = vec3{}
+		switch {
+		case e.pn != nil && pmax-pmin > 1e-9*math.Abs(pmax):
+			lo, hi := siValue(pmin, "Pa"), siValue(pmax, "Pa")
+			if i, j := strings.LastIndex(lo, " "), strings.LastIndex(hi, " "); lo[i:] == hi[j:] || pmin == 0 {
+				lo = lo[:i] // the unit once: 14.7 … 19.6 kPa
+			}
+			text = "p = " + lo + " … " + hi
+		default:
+			text = "p = " + siValue(p, "Pa")
+		}
+	}
+	f = f.sub(normal.scale(p))
+	if f.norm() == 0 {
+		return arrowAt{}, false
+	}
+	return arrowAt{centre, f, append([]int{}, e.nodes...), 2, text, 0, nil, 0}, true
 }

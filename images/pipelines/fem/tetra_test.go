@@ -3,6 +3,8 @@ package fem
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -240,6 +242,92 @@ func TestTetraCapacity(t *testing.T) {
 			"loads":[{"elements":"all","qv":3}],"analysis":{"type":"thermalTransient","dt":0.1,"steps":10,"T0":1,"mass":"`+mass+`"},"output":{"fields":"last"}`))
 		for _, v := range r.Snapshots[0].Nodes["T"] {
 			near(t, mass+" T", v, 1+3*1/(4*0.5), 1e-9)
+		}
+	}
+}
+
+// The pressure of a liquid on the faces of the tetrahedra: Archimedes' push on a block under water, and the push on
+// the face of a dam, full and half full.
+func TestTetraHydrostatic(t *testing.T) {
+	r := solve(t, tetModel("structural", [3]int{2, 2, 2}, vec3{1, 1, 1}, `"materials":{"m":{"E":3e10,"nu":0.2}},
+		"supports":[{"nodes":{"z":0},"fix":"fixed"}],"loads":[{"boundary":"all","hydrostatic":{"level":3}}]`))
+	near(t, "Archimedes", r.Summary.Reactions["fz"], -9810, 1e-9)
+	near(t, "no sideways push", r.Summary.Reactions["fx"], 0, 1e-9)
+	for _, c := range []struct{ level, want float64 }{{2, 9810 * 2 * 2 / 2 * 2}, {1.5, 9810 * 1.5 * 1.5 / 2 * 2}} {
+		r = solve(t, tetModel("structural", [3]int{2, 2, 4}, vec3{1, 2, 2}, fmt.Sprintf(`"materials":{"m":{"E":3e10,"nu":0.2}},
+			"supports":[{"nodes":{"z":0},"fix":"fixed"}],"loads":[{"boundary":{"x":0},"hydrostatic":{"level":%g}}]`, c.level)))
+		near(t, "dam", r.Summary.Reactions["fx"], -c.want, 1e-9)
+		// its line of action, a third of the depth of water above the base: the moment of the reactions about the base
+		nodes, _ := tetBox([3]int{2, 2, 4}, vec3{1, 2, 2})
+		moment := 0.0
+		for n, fz := range r.Reactions["fz"] {
+			i, _ := strconv.Atoi(n)
+			moment += nodes[i][0] * fz
+		}
+		near(t, "moment", moment, c.want*c.level/3, 1e-6)
+	}
+	// the whole dam selected, and a point in the water: only its faces towards it are wet (not its base, which looks
+	// down, away from the point)
+	r = solve(t, tetModel("structural", [3]int{2, 2, 4}, vec3{1, 2, 2}, `"materials":{"m":{"E":3e10,"nu":0.2}},
+		"supports":[{"nodes":{"z":0},"fix":"fixed"}],"loads":[{"boundary":"all","hydrostatic":{"level":2,"fluid":[-5,1,1]}}]`))
+	near(t, "dam by its water", r.Summary.Reactions["fx"], -9810*2*2/2*2, 1e-9)
+	if fz := r.Summary.Reactions["fz"]; math.Abs(fz) > 1e-9*39240 {
+		t.Errorf("uplift %g", fz)
+	}
+}
+
+// The same on the edge of a plane dam (its height is y), of linear and quadratic elements.
+func TestPlaneHydrostatic(t *testing.T) {
+	for _, typ := range []string{"QU04", "QU08", "TR06"} {
+		mesh, _ := Generate("rect", map[string]any{"lx": 1.0, "ly": 2.0, "nx": 2.0, "ny": 4.0, "elemType": typ})
+		head := js(mesh)
+		r := solve(t, head[:len(head)-1]+`,"problem":"structural","materials":{"m":{"E":3e10,"nu":0.2}},"sections":{"s":{"t":0.5}},
+			"supports":[{"nodes":"bottom","fix":"fixed"}],"loads":[{"boundary":"left","hydrostatic":{"level":1.5}}]}`)
+		near(t, typ+" dam", r.Summary.Reactions["fx"], -9810*1.5*1.5/2*0.5, 1e-9)
+	}
+}
+
+// The viewer draws the loads on the faces and on the edges, at their centres.
+func TestFaceLoadArrows(t *testing.T) {
+	mesh, _ := Generate("rect", map[string]any{"lx": 1.0, "ly": 2.0, "nx": 2.0, "ny": 4.0})
+	head := js(mesh)
+	plane := head[:len(head)-1] + `,"problem":"structural","materials":{"m":{"E":3e10,"nu":0.2}},"supports":[{"nodes":"bottom","fix":"fixed"}],
+		"loads":[{"boundary":"left","hydrostatic":{"level":2}},{"boundary":"top","qy":-500}]}`
+	solid := tetModel("structural", [3]int{2, 2, 4}, vec3{1, 2, 2}, `"materials":{"m":{"E":3e10,"nu":0.2}},
+		"supports":[{"nodes":{"z":0},"fix":"fixed"}],"loads":[{"boundary":{"x":0},"hydrostatic":{"level":2}},{"boundary":{"z":2},"p":1000}]`)
+	for name, c := range map[string]struct {
+		model  string
+		arrows int
+		labels []string
+	}{
+		"plane": {plane, 4 + 2, []string{"p = 0 … 4.91 kPa", "p = 14.7 … 19.6 kPa", "qy = −500 N/m"}},
+		"solid": {solid, 16 + 8, []string{"p = 0 … 4.91 kPa", "p = 14.7 … 19.6 kPa", "p = 1.00 kPa"}},
+	} {
+		m, err := ParseJSON([]byte(c.model))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var loads *ViewerMesh
+		for i, v := range x.Results.MeshResults {
+			if v.Symbols == "loads" {
+				loads = &x.Results.MeshResults[i]
+			}
+		}
+		if loads == nil {
+			t.Fatalf("%s: no arrows", name)
+		}
+		got := strings.Join(loads.Labels, " | ")
+		for _, l := range c.labels {
+			if !strings.Contains(got, l) {
+				t.Errorf("%s: no %q in %s", name, l, got)
+			}
+		}
+		if len(loads.Labels) != c.arrows {
+			t.Errorf("%s: %d arrows, want %d: %s", name, len(loads.Labels), c.arrows, got)
 		}
 	}
 }

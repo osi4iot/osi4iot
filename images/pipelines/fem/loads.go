@@ -276,8 +276,28 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 			q[2] = c.numOr("qz", 0)
 		}
 		p := c.numOr("p", 0)
+		var level, gamma float64
+		var fluid []float64
+		hydro := c.has("hydrostatic")
+		if hydro {
+			level, gamma, fluid, hydro = m.hydrostatic(c)
+		}
+		up := 2 // the vertical: z in 3D, y in 2D
+		if m.Dim == 2 {
+			up = 1
+		}
 		for _, x := range s.boundary(c, "boundary") {
-			m.edges = append(m.edges, edgeLoad{edge: x, q: q, p: p})
+			load := edgeLoad{edge: x, q: q, p: p}
+			if hydro && fluid != nil && !m.facesTowards(x, vec3{fluid[0], fluid[1], fluid[2]}) {
+				continue // a dry face: it does not look towards the liquid
+			}
+			if hydro {
+				load.pn = make([]float64, len(x.nodes))
+				for i, n := range x.nodes {
+					load.pn[i] = gamma * math.Max(0, level-m.Nodes[n][up])
+				}
+			}
+			m.edges = append(m.edges, load)
 		}
 	case c.has("nodes") && c.has("dT"):
 		dT, _ := c.num("dT")
@@ -492,25 +512,40 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 	}
 }
 
+// hydrostatic reads {level, gamma, fluid?}; ok false: an error was given.
+func (m *Model) hydrostatic(c *object) (level, gamma float64, fluid []float64, ok bool) {
+	h := newObject(c.at("hydrostatic"), c.get("hydrostatic"), c.e)
+	defer h.done()
+	up := "z"
+	if m.Dim == 2 {
+		up = "y"
+	}
+	level, ok = h.num("level")
+	if !ok {
+		h.fail("level", "is required: the height (%s) of the surface of the liquid", up)
+	}
+	gamma = h.numOr("gamma", 9810)
+	if gamma <= 0 {
+		h.fail("gamma", "must be positive: the weight of the liquid per unit volume (N/m³; water 9810)")
+		ok = false
+	}
+	if h.has("fluid") {
+		if fluid = h.vector("fluid", 3); fluid == nil {
+			ok = false
+		}
+	}
+	return level, gamma, fluid, ok
+}
+
 // readHydrostatic reads the pressure of a liquid on shells: {elements, hydrostatic: {level, gamma, fluid}}.
 // p = gamma·(level − z) below the level (z is the vertical of 3D models) and 0 above, at each corner, linear over
 // the element; it pushes away from the point fluid, inside the liquid, whatever the normals of the elements.
 func (m *Model) readHydrostatic(c *object, sel []int) {
-	h := newObject(c.at("hydrostatic"), c.get("hydrostatic"), c.e)
-	defer h.done()
-	level, ok := h.num("level")
-	if !ok {
-		h.fail("level", "is required: the height (z) of the surface of the liquid")
+	level, gamma, fluid, ok := m.hydrostatic(c)
+	if fluid == nil && ok {
+		c.fail("hydrostatic", "needs fluid: a point [x, y, z] inside the liquid, which the pressure pushes away from")
 	}
-	gamma := h.numOr("gamma", 9810)
-	if gamma <= 0 {
-		h.fail("gamma", "must be positive: the weight of the liquid per unit volume (N/m³; water 9810)")
-	}
-	fluid := h.vector("fluid", 3)
-	if fluid == nil && !h.has("fluid") {
-		h.fail("fluid", "is required: a point [x, y, z] inside the liquid, which the pressure pushes away from")
-	}
-	if !ok || gamma <= 0 || fluid == nil {
+	if !ok || fluid == nil {
 		return
 	}
 	inside := vec3{fluid[0], fluid[1], fluid[2]}
@@ -750,4 +785,17 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 	default:
 		c.e.add(c.path, "needs nodes, elements or boundary")
 	}
+}
+
+// facesTowards: the outside of a face (or of an edge) looks towards the point.
+func (m *Model) facesTowards(x edge, p vec3) bool {
+	a, b := m.Nodes[x.nodes[0]], m.Nodes[x.nodes[1]]
+	var normal, centre vec3
+	if x.face {
+		c := m.Nodes[x.nodes[2]]
+		normal, centre = b.sub(a).cross(c.sub(a)), a.add(b).add(c).scale(1.0/3)
+	} else {
+		normal, centre = vec3{b[1] - a[1], a[0] - b[0], 0}, a.add(b).scale(0.5)
+	}
+	return p.sub(centre).dot(normal) > 0
 }

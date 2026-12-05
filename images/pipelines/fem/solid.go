@@ -252,6 +252,10 @@ func (m *Model) edgePiece(x edgeLoad) *piece {
 	}
 	for g, s := range line3x {
 		n, dn := lineShape(nn, s)
+		pr := x.p
+		for i := range x.pn {
+			pr += n[i] * x.pn[i]
+		}
 		var tx, ty float64
 		for i, k := range x.nodes {
 			tx += dn[i] * m.Nodes[k][0]
@@ -261,8 +265,8 @@ func (m *Model) edgePiece(x edgeLoad) *piece {
 		for i := range n {
 			if per == 2 {
 				// The outward normal of a counter-clockwise side is (ty, -tx).
-				p.f[2*i] += n[i] * (x.q[0]*ds - x.p*el.sec.T*ty*line3w[g])
-				p.f[2*i+1] += n[i] * (x.q[1]*ds + x.p*el.sec.T*tx*line3w[g])
+				p.f[2*i] += n[i] * (x.q[0]*ds - pr*el.sec.T*ty*line3w[g])
+				p.f[2*i+1] += n[i] * (x.q[1]*ds + pr*el.sec.T*tx*line3w[g])
 				continue
 			}
 			p.f[i] += n[i] * x.flux * el.sec.T * ds

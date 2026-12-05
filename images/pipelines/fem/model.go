@@ -130,8 +130,10 @@ type elementLoads struct {
 
 type edgeLoad struct {
 	edge
-	q    vec3
-	p    float64 // pressure
+	q vec3
+	p float64 // pressure
+	// the pressure of a liquid at each node (towards the element, like p), linear along it; nil none
+	pn   []float64
 	flux float64
 	conv *convection
 }
