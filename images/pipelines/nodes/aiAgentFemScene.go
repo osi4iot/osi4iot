@@ -29,8 +29,8 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
-		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (default 10). Lower it only if the user wants some blocks as bars."},
-		"shell_size":  {Type: "number", Description: "Side of the cells of the plates, in m."},
+		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (default 10)."},
+		"shell_size":  {Type: "number", Description: "Side of the plates' cells, m. Omit it: its default suits the scene."},
 		"tolerance":   {Type: "number", Description: "Largest gap, in m, between two solids still joined."},
 		"solids":      {Type: "boolean", Description: "true: all blocks become TETRA4 solids, only to get their stresses (a larger model)."},
 		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4) or ignore.`},

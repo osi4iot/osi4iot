@@ -25,6 +25,16 @@ type SolveError struct{ Message string }
 
 func (e *SolveError) Error() string { return e.Message }
 
+// tooLargeText ends the message of a model that needs more memory than its limit.
+const tooLargeText = ") and the limit is "
+
+// TooLarge tells whether a calculation was refused because the model needs more memory than its limit
+// (MaxMemoryMB): a coarser mesh is needed.
+func TooLarge(err error) bool {
+	var e *SolveError
+	return errors.As(err, &e) && strings.Contains(e.Message, tooLargeText)
+}
+
 // system is a model assembled on its equations.
 type system struct {
 	m       *Model

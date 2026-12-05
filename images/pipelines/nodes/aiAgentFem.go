@@ -715,6 +715,10 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	// the flow that shows it exports it again within the time limit of the scripts: it takes this solution
 	opt.KeepForViewer = f.show != nil
 	r, err := fem.Solve(ctx, m, opt)
+	if fem.TooLarge(err) {
+		return nil, fmt.Errorf("%w. Make the mesh coarser: a model of fem_solver__from_scene, build it again without shell_size "+
+			"(its default follows each plate and the scene's mesh) or with a larger one; never a smaller one", err)
+	}
 	if err != nil {
 		return nil, err
 	}

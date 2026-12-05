@@ -520,6 +520,11 @@ func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any, se
 	if err != nil {
 		return "", false, err
 	}
+	// the slide whose 3D model the user sees (that of the scene read by from_scene), so that the flow saves
+	// the model there: fem.SaveToSlide(x, {slide: msg.payload["$slide"] || "…"})
+	if slide := femShowSlide(n.femModelSlideOf(), n.femSlideOf()); slide != "" {
+		args[SlideField] = slide
+	}
 	user, sender := n.currentPromptUser()
 	answer, err := tool.Call(ctx, args, user, sender, n.Fm.Log())
 	return answer, taken, err
@@ -559,6 +564,15 @@ func femShowArguments(tool *AiToolNode, model map[string]any, sections []any) (m
 	}
 	args[optional] = string(list)
 	return args, true, nil
+}
+
+// femShowSlide is the slide given to the flow that shows a model: that of the 3D Model panel in sight, else
+// that of the prompt; "" none.
+func femShowSlide(modelSlide, promptSlide string) string {
+	if modelSlide != "" {
+		return modelSlide
+	}
+	return promptSlide
 }
 
 // parseAiAgentFlowTools reads the "flowTools" setting of an AI Agent node: the names of the AI Tool
