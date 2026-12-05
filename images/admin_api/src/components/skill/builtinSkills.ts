@@ -750,7 +750,7 @@ two charts per answer at most.
 const ATTACHMENTS_SKILL_MD = `---
 name: attachments
 description: "How to handle the files the user attaches to the chat or sends to Telegram: photos and images (of a sheet, a whiteboard, a screen, a drawing, a plate, an equipment), documents (PDF, Word, text, Markdown) and tables (CSV, Excel). Use it whenever a question comes with an attachment, refers to one sent earlier, or an attachment could not be read."
-version: "1.2"
+version: "1.3"
 tags: [attachments, chat]
 ---
 
@@ -769,7 +769,7 @@ attachment comes as a block of text:
 
 | Attachment | What the block has |
 |---|---|
-| Image | what another model read in it: Text, Mathematics (LaTeX) and (SymPy), Description, Structure (of a drawing of one: nodes, members, supports, loads and what is missing), and Not read with certainty |
+| Image | what another model read in it: Text, Mathematics (LaTeX) and (SymPy), Description, Structure (of a drawing of one: nodes, members, supports, loads and what is missing), 3D model (only when the question asks to model it in 3D: its parts as simple shapes, sizes, positions and colours), and Not read with certainty |
 | Document | its whole text, with a mark for each page ("--- page 3 ---") or section |
 | Scanned PDF | each page as the image model read it, with what is not certain |
 | Table | a handle "tbl_..." and, for a CSV, its first lines: never the whole table |
@@ -1215,8 +1215,8 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 
 const BLENDER_SCENES_SKILL_MD = `---
 name: blender-scenes
-description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, show them to the user and save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect, see or save something in Blender."
-version: "1.1"
+description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, also from an attached image or drawing, show them to the user and save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect, see or save something in Blender."
+version: "1.2"
 tags: [blender, 3d, scene, viewer]
 ---
 
@@ -1256,6 +1256,21 @@ tags: [blender, 3d, scene, viewer]
   for cylinders and spheres. Apply transforms when it simplifies the result.
 - For the API of an operator or type use blender__search_api_docs and
   blender__get_python_api_docs before guessing.
+
+### From an image
+
+When the user attaches a photo or a drawing and asks to model it, you do not
+see the image: its block has a "3D model" field, what the image model read of
+it as simple shapes (parts with shape, size, position, axis, colour; x right,
+y depth, z up, metres; which sizes are written and which are estimated).
+
+- Build it part by part from that field, in its order, with its names, sizes
+  and colours. Keep the proportions; written dimensions are exact.
+- Say what you assumed (estimated sizes, the hidden back) and show the result
+  with blender__preview: the user compares it with the image and tells you
+  what to correct.
+- Without that field (the question did not ask for a 3D model), use the
+  Description, and ask the user for the sizes that matter.
 
 ## 3. Showing it
 

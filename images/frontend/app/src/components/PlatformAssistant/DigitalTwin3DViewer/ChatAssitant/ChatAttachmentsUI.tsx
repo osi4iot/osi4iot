@@ -440,3 +440,73 @@ export const AttachmentThumbs: React.FC<{
             ))}
         </ThumbRow>
     );
+
+// Los archivos que se arrastran sobre el chat y se sueltan en él se adjuntan, como con el clip. Solo reacciona a
+// archivos (no a un texto o un enlace arrastrado). El contador evita que el aviso parpadee al pasar sobre los hijos.
+export const useAttachmentDrop = (enabled: boolean, addFiles: (files: File[]) => void) => {
+    const [dragging, setDragging] = useState(false);
+    const depth = useRef(0);
+    const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    useEffect(() => {
+        if (!enabled) {
+            depth.current = 0;
+            setDragging(false);
+        }
+    }, [enabled]);
+    const onDragEnter = useCallback(
+        (e: React.DragEvent) => {
+            if (!enabled || !hasFiles(e)) return;
+            e.preventDefault();
+            depth.current += 1;
+            setDragging(true);
+        },
+        [enabled],
+    );
+    const onDragOver = useCallback(
+        (e: React.DragEvent) => {
+            if (!enabled || !hasFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+        },
+        [enabled],
+    );
+    const onDragLeave = useCallback(
+        (e: React.DragEvent) => {
+            if (!enabled || !hasFiles(e)) return;
+            depth.current = Math.max(0, depth.current - 1);
+            if (depth.current === 0) setDragging(false);
+        },
+        [enabled],
+    );
+    const onDrop = useCallback(
+        (e: React.DragEvent) => {
+            if (!enabled || !hasFiles(e)) return;
+            e.preventDefault();
+            depth.current = 0;
+            setDragging(false);
+            const files = Array.from(e.dataTransfer.files ?? []);
+            if (files.length > 0) addFiles(files);
+        },
+        [enabled, addFiles],
+    );
+    return { dragging, dropHandlers: { onDragEnter, onDragOver, onDragLeave, onDrop } };
+};
+
+const DropOverlayStyled = styled.div`
+    position: absolute;
+    inset: 6px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed #3d82f0;
+    border-radius: 10px;
+    background: rgba(20, 40, 80, 0.55);
+    color: #fff;
+    font-size: 15px;
+    pointer-events: none;
+`;
+
+export const DropOverlay: React.FC = () => (
+    <DropOverlayStyled data-testid="chat-drop-overlay">Drop to attach: images, PDF, Word, text, CSV or Excel</DropOverlayStyled>
+);

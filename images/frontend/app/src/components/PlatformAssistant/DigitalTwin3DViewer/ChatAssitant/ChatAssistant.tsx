@@ -16,7 +16,7 @@ import { panelColors as ic } from "../AssistantPanel/controls";
 import { canRecordAudio, Recording, startRecording } from "../../../../tools/audioRecorder";
 import { hasSpeechSynthesisVoices, PipelineVoiceService, playAudioBlob } from "./voiceService";
 import type { ChatAttachmentRef, ChatAttachmentService } from "./chatAttachments";
-import { AttachButton, AttachmentThumbs, PendingAttachments, usePendingAttachments } from "./ChatAttachmentsUI";
+import { AttachButton, AttachmentThumbs, DropOverlay, PendingAttachments, useAttachmentDrop, usePendingAttachments } from "./ChatAttachmentsUI";
 import {
     chooseSpeechToText,
     chooseTextToSpeech,
@@ -1413,18 +1413,21 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
         if (!attachmentsUploading) sendText(input);
     }, [input, sendText, attachmentsUploading]);
 
-    // una imagen pegada en el cuadro de texto (captura de pantalla) se adjunta
+    // lo pegado con Ctrl+V en el chat (en el cuadro de texto o con el foco en otra parte del chat): una imagen (captura
+    // de pantalla) o un archivo copiado se adjuntan; un texto se pega como siempre
     const addAttachmentFiles = attachments.addFiles;
     const handlePaste = useCallback(
-        (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+        (e: React.ClipboardEvent<HTMLElement>) => {
             if (!attachmentService?.enabled) return;
-            const images = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
-            if (images.length === 0) return;
+            const files = Array.from(e.clipboardData?.files ?? []);
+            if (files.length === 0) return;
             e.preventDefault();
-            addAttachmentFiles(images);
+            addAttachmentFiles(files);
         },
         [attachmentService, addAttachmentFiles],
     );
+    // y lo que se arrastra y se suelta sobre el chat
+    const { dragging, dropHandlers } = useAttachmentDrop(!!attachmentService?.enabled, addAttachmentFiles);
 
     useEffect(() => {
         speakRef.current = speak;
@@ -1801,7 +1804,10 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
             ref={containerRef}
             style={embedded ? undefined : { width: `${containerWidth}px` }}
             data-testid={embedded ? "chat-assistant-embedded" : "chat-assistant"}
+            onPaste={handlePaste}
+            {...dropHandlers}
         >
+            {dragging && <DropOverlay />}
             {!embedded && (
                 <ResizeHandle onMouseDown={handleMouseDown} style={{ cursor: isResizing ? "ew-resize" : "ew-resize" }} />
             )}
@@ -1941,7 +1947,6 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                     value={input}
                     onChange={handleInputChange}
                     onKeyPress={handleKeyPress}
-                    onPaste={handlePaste}
                     placeholder="Type your question..."
                     disabled={isVoiceEnabled && systemStatus === "listening"}
                 />

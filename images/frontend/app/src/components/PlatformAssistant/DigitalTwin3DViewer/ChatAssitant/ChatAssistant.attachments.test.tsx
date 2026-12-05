@@ -108,6 +108,54 @@ describe("ChatAssistant con adjuntos", () => {
         expect(screen.queryByTestId("chat-pending-attachments")).toBeNull();
     });
 
+    it("adjunta lo que se arrastra y se suelta sobre el chat, con un aviso mientras se arrastra", async () => {
+        const service = makeService();
+        renderChat(service);
+        const chat = screen.getByTestId("chat-assistant-embedded");
+        const pdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "plano.pdf", { type: "application/pdf" });
+        const dataTransfer = { types: ["Files"], files: [pdf], dropEffect: "none" };
+        fireEvent.dragEnter(chat, { dataTransfer });
+        expect(screen.getByTestId("chat-drop-overlay")).toBeTruthy();
+        // al pasar sobre un hijo no se va
+        fireEvent.dragEnter(screen.getByPlaceholderText(/Type your question/i), { dataTransfer });
+        fireEvent.dragLeave(chat, { dataTransfer });
+        expect(screen.getByTestId("chat-drop-overlay")).toBeTruthy();
+        await act(async () => {
+            fireEvent.drop(chat, { dataTransfer });
+        });
+        expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+        await waitFor(() => expect(service.upload).toHaveBeenCalledWith(pdf, "plano.pdf"));
+        // un texto arrastrado no es un archivo: ni aviso ni adjunto
+        fireEvent.dragEnter(chat, { dataTransfer: { types: ["text/plain"], files: [] } });
+        expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+    });
+
+    it("adjunta un archivo pegado con Ctrl+V, también con el foco fuera del cuadro de texto; un texto se pega", async () => {
+        const service = makeService();
+        renderChat(service);
+        const pdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "informe.pdf", { type: "application/pdf" });
+        await act(async () => {
+            fireEvent.paste(screen.getByTestId("chat-assistant-embedded"), { clipboardData: { files: [pdf] } });
+        });
+        await waitFor(() => expect(service.upload).toHaveBeenCalledWith(pdf, "informe.pdf"));
+        const textArea = screen.getByPlaceholderText(/Type your question/i);
+        const ev = fireEvent.paste(textArea, { clipboardData: { files: [], getData: () => "hola" } });
+        expect(ev).toBe(true); // no se ha impedido: el texto se pega
+        expect(service.upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin adjuntos en el grupo, soltar o pegar no hace nada", () => {
+        const service = makeService(false);
+        renderChat(service);
+        const chat = screen.getByTestId("chat-assistant-embedded");
+        const pdf = new File([new Uint8Array([1])], "a.pdf", { type: "application/pdf" });
+        fireEvent.dragEnter(chat, { dataTransfer: { types: ["Files"], files: [pdf] } });
+        expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+        fireEvent.drop(chat, { dataTransfer: { types: ["Files"], files: [pdf] } });
+        fireEvent.paste(chat, { clipboardData: { files: [pdf] } });
+        expect(service.upload).not.toHaveBeenCalled();
+    });
+
     it("adjunta un PDF tal cual y lo muestra con su icono y su nombre", async () => {
         const service = makeService();
         const latest = renderChat(service);

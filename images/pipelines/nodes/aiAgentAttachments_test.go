@@ -51,8 +51,8 @@ func TestAttachmentsSkill(t *testing.T) {
 	if err != nil || s.Name != "attachments" {
 		t.Fatal(s, err)
 	}
-	reading := formatAttachmentReading(1, "name", imageReading{Text: "a", Latex: "b", Sympy: "c", Description: "d", Structure: map[string]any{"view": "elevation"}, Unclear: "e"})
-	for _, mark := range []string{"Text", "Mathematics (LaTeX)", "(SymPy)", "Description", "Structure", "Not read with certainty", "[End of attachment 1]"} {
+	reading := formatAttachmentReading(1, "name", imageReading{Text: "a", Latex: "b", Sympy: "c", Description: "d", Structure: map[string]any{"view": "elevation"}, Model3D: map[string]any{"parts": []any{}}, Unclear: "e"})
+	for _, mark := range []string{"Text", "Mathematics (LaTeX)", "(SymPy)", "Description", "Structure", "3D model", "Not read with certainty", "[End of attachment 1]"} {
 		if !strings.Contains(text, mark) || !strings.Contains(reading, mark) {
 			t.Errorf("%q: in the skill %v, in the block %v", mark, strings.Contains(text, mark), strings.Contains(reading, mark))
 		}
