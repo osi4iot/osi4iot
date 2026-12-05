@@ -54,6 +54,8 @@ type femTools struct {
 	// stresses are drawn (fem.SectionStresses; none: empty); nil: the node has none. taken: the flow takes them
 	show   func(ctx context.Context, model map[string]any, sections []any) (answer string, taken bool, err error)
 	asText bool // the models are given as text: the LLM does not take free objects
+	// scene reads the glb of the 3D scene the user sees (fem_solver__from_scene); nil: the tool is not offered
+	scene func(ctx context.Context) (file string, glb []byte, err error)
 
 	mu     sync.Mutex
 	models map[string]femKept
@@ -99,7 +101,7 @@ func (f *femTools) tools() []interfaces.Tool {
 	}
 	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
 	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, \"last\" (the last solved, also before) or \"shown\" (the one in the 3D viewer)."}
-	return []interfaces.Tool{
+	tools := []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
 			"changes":         {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
@@ -126,6 +128,10 @@ func (f *femTools) tools() []interfaces.Tool {
 			"title":    {Type: "string", Description: "Title of the chart, in the user's language."},
 		}, description: "Draws a chart of a model already solved, shown to the user with your answer."},
 	}
+	if f.scene != nil {
+		tools = append(tools, f.fromSceneTool())
+	}
+	return tools
 }
 
 type femTool struct {

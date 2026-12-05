@@ -14,6 +14,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 - [10. sopy_fem import](#10-sopy_fem-import)
 - [11. Viewer export](#11-viewer-export)
 - [12. Out of scope](#12-out-of-scope)
+- [13. The structure of a 3D scene](#13-the-structure-of-a-3d-scene)
 
 ## 1. Principles
 
@@ -713,3 +714,34 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 ## 12. Out of scope
 
 3D solids, axisymmetry, radiation, two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity, contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+
+## 13. The structure of a 3D scene
+
+`fem.FromScene(glb, SceneOptions)` (Go; the agents' tool `fem_solver__from_scene`, which reads the scene of the 3D Model panel the user sees) idealises the solids of a binary glTF as a structural model: what Blender exports, without compression. The model has no supports, loads or analysis.
+
+**Objects.** Each node with a mesh of triangles is an object, in the world (the transforms of its node and of its parents), with the axes of the models (glTF y up becomes z up: (x, −z, y)). Objects with `extras.type` `femObject` or `sensor` are left out. The box of an object is the one of least volume among the axes of its node, its principal axes of inertia and those of its largest flat face; its sizes d₁ ≥ d₂ ≥ d₃ give its role, with k = `slenderness` (10):
+
+| Role | When | In the model |
+|---|---|---|
+| bar | d₁ ≥ k·d₂ | `FRAME3D` along its axis. Section `{rect: [d₃, d₂]}` with `orientation` along d₂; `circle` when its points go all around the axis, `tube` when it is hollow (by its volume, or by its inner wall). A section that fills less than 70% of its box is noted. |
+| plate | d₂ ≥ k·d₃ | `SHELL3D` on its mid-plane, `t` = d₃, a grid of cells of about `shellSize` (a sixth of its shorter side) split in two triangles. A plate that is not a rectangle keeps the cells whose centre is in it. Normals up, or out of the scene in walls. |
+| rigid block | otherwise | a node at its centre with its mass (`masses`, ρ·V and its inertias, when the density of its material is known). A block that touches nothing is left out. |
+
+`roles` (or the object's custom property `fem_role`, as glTF extras) forces `frame`, `shell`, `rigid` or `ignore`.
+
+**Joints.** Two objects are joined when their boxes, grown by `tolerance` (a tenth of the thinner), overlap; for round solids, a point of one must also be in the box of the other.
+
+| Objects | Joint |
+|---|---|
+| bar–bar | at the closest points of their axes. An end within the half section of the other of that point is taken to it (centre-line model); otherwise the bar is split there. Where the axes do not meet, the second bar reaches the node with a rigid offset. Parallel bars side by side are joined at both ends of their overlap. |
+| bar–plate | a bar that crosses or reaches the mid-plane is taken to it, at a node of the plate's grid (with an offset if it passes beside the edge). A bar along the plate is a stiffener: joined, with offsets, to every node of the plate along it (its line must be parallel to an edge of the plate; else it is joined at its ends). |
+| plate–plate | along the line of their mid-planes: each plate is extended up to it (a wall to the mid-plane of the slab it carries) and both grids have the same nodes along it. Plates in one plane side by side, aligned, are joined along their common edge. A line oblique to the edges of a plate is joined at points along it (a warning). Parallel plates one over the other are not joined (a warning). |
+| block–bar | the bar's point in the block (its end) reaches the block's node with a rigid offset. |
+| block–plate, block–block | rigid arms: `FRAME3D` elements of the material `rigid_link` (E 1000 times that of the stiffest material, negligible density, a square section of 5% of the scene) from the block's node to each node of the plate inside the block, or between the two blocks' nodes. |
+
+Joints at about the same point of a bar (half its section) are one node. A joint point keeps the node of a block, else of a plate, else of the first bar.
+
+**Materials.** The material of an object is that of the largest area of its mesh. `materials` gives one by the name of the scene's material or of the object: a name of the table (§4.2) or an object. Otherwise it is looked for in the table by its name, without Blender's `.001`, and by its words (`Acero_pintado` is S275); a material not found keeps its name, and the model cannot be solved until it is given.
+
+**Result.** `{model, report}`. The model has `sets` (each object; `<bar>.start` and `<bar>.end`; `base`, the lowest nodes, for the supports), `elementSets` (each object; `rigid_links`), `properties` (each object; the offsets, element by element) and `masses`. The report lists each object (role, sizes, section, material, number of elements, objects joined, notes), the joints, the materials found, `missing` (materials and thicknesses still to give, block masses without density) and warnings. At most 400 objects and 30000 nodes.
+

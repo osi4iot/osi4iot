@@ -1,0 +1,181 @@
+package nodes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
+	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+	"pipelines/fem"
+)
+
+// fem_solver__from_scene: the structure of the 3D scene the user sees (fem.FromScene): its slender solids as bars,
+// its thin ones as plates and the others as rigid blocks, joined where they touch. It gives a model_id without
+// supports, loads or analysis, which fem_solver__solve completes with changes.
+
+const (
+	femSceneMaxBytes   = 64 << 20
+	femSceneMaxObjects = 60 // listed in the answer; the rest are counted
+	femSceneMaxJoints  = 40
+)
+
+func (f *femTools) fromSceneTool() interfaces.Tool {
+	object, kind := "object", ""
+	if f.asText {
+		object, kind = "string", ", as JSON text"
+	}
+	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
+		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate; the others are rigid blocks (default 10). Lower it only if the user asks or the report shows bars taken as blocks that the user wants as bars."},
+		"shell_size":  {Type: "number", Description: "Side of the cells of the plates, in m (default: a sixth of the shorter side of each plate)."},
+		"tolerance":   {Type: "number", Description: "Largest gap, in m, between two solids that are still joined (default: a tenth of the thinner)."},
+		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Base": "rigid", "Lamp": "ignore"}; frame, shell, rigid or ignore.`},
+		"materials":   {Type: object, Description: `Material of the model for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name of the table of materials (S275, HA-25, C24…) or its properties.`},
+	}, description: "Builds the structural model of the 3D scene the user sees in the 3D Model panel of the digital twin's Viewer: " +
+		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks; solids that touch are joined. " +
+		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials recognised by their names, and what is missing. " +
+		"Ask the user for each missing material (never guess it); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis and the missing materials). " +
+		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object."}
+}
+
+func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {
+	if f.scene == nil {
+		return nil, errors.New("this agent cannot read the scenes of the Viewer")
+	}
+	opts := fem.SceneOptions{}
+	for key, to := range map[string]*float64{"slenderness": &opts.Slenderness, "shell_size": &opts.ShellSize, "tolerance": &opts.Tolerance} {
+		switch v := args[key].(type) {
+		case nil:
+		case float64:
+			*to = v
+		default:
+			return nil, fmt.Errorf("%s must be a number", key)
+		}
+	}
+	roles, err := femJSON(args, "roles")
+	if err != nil {
+		return nil, err
+	}
+	if roles != nil {
+		m, ok := roles.(map[string]any)
+		if !ok {
+			return nil, errors.New(`roles must be an object {"name": "frame"}`)
+		}
+		opts.Roles = map[string]string{}
+		for name, v := range m {
+			s, ok := v.(string)
+			if !ok {
+				return nil, fmt.Errorf("roles.%s must be frame, shell, rigid or ignore", name)
+			}
+			opts.Roles[name] = s
+		}
+	}
+	materials, err := femJSON(args, "materials")
+	if err != nil {
+		return nil, err
+	}
+	if materials != nil {
+		m, ok := materials.(map[string]any)
+		if !ok {
+			return nil, errors.New(`materials must be an object {"name": "S275"}`)
+		}
+		opts.Materials = m
+	}
+	file, glb, err := f.scene(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := fem.FromScene(glb, opts)
+	if err != nil {
+		return nil, fmt.Errorf("the scene %s: %w", path.Base(file), err)
+	}
+	// kept as JSON, as the models the agent writes: fem_solver__solve patches and reads it again
+	data, err := json.Marshal(r.Model)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > femMaxModelBytes {
+		return nil, fmt.Errorf("the structure of the scene is too large (%d KB): give a larger shell_size", len(data)>>10)
+	}
+	var model map[string]any
+	if err := json.Unmarshal(data, &model); err != nil {
+		return nil, err
+	}
+	id, err := f.keep(model, false)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"model_id": id, "scene": path.Base(file), "nodes": r.Report.Nodes, "elements": r.Report.Elements,
+		"materials": r.Report.Materials}
+	objects := r.Report.Objects
+	if len(objects) > femSceneMaxObjects {
+		out["objects_not_listed"] = len(objects) - femSceneMaxObjects
+		objects = objects[:femSceneMaxObjects]
+	}
+	out["objects"] = objects
+	var joints []string
+	for _, j := range r.Report.Joints {
+		joints = append(joints, fmt.Sprintf("%s + %s (%s)", j.A, j.B, j.Kind))
+	}
+	if len(joints) > femSceneMaxJoints {
+		out["joints_not_listed"] = len(joints) - femSceneMaxJoints
+		joints = joints[:femSceneMaxJoints]
+	}
+	out["joints"] = joints
+	if len(r.Report.Missing) > 0 {
+		out["missing"] = r.Report.Missing
+	}
+	if len(r.Report.Warnings) > 0 {
+		out["warnings"] = r.Report.Warnings
+	}
+	var sets []string
+	if s, ok := r.Model["sets"].(map[string]any); ok {
+		for name := range s {
+			sets = append(sets, name)
+		}
+	}
+	sort.Strings(sets)
+	if len(sets) > 3*femSceneMaxObjects {
+		sets = sets[:3*femSceneMaxObjects]
+	}
+	out["node_sets"] = sets
+	next := "Tell the user how the objects were taken. Then solve with fem_solver__solve {model_id, changes: {supports, loads, analysis}}; the coordinates are those of the scene, in m, z up."
+	if len(r.Report.Missing) > 0 {
+		next = "Ask the user first for what is missing (" + strings.Join(r.Report.Missing, "; ") + "), and give it in changes (materials, sections). " + next
+	}
+	out["next"] = next
+	return out, nil
+}
+
+// femScene reads the scene of the 3D Model panel the user sees; a scene that Blender is editing for that slide in
+// this answer is saved first, so that its last changes are read.
+func (n *AiAgentNode) femScene(ctx context.Context) (string, []byte, error) {
+	slide := n.femModelSlideOf()
+	if slide == "" {
+		return "", nil, errors.New("the user is not viewing a 3D Model panel of the digital twin's Viewer: ask them to open the slide whose scene is to be modelled")
+	}
+	if n.blender != nil {
+		if t := n.blender.current(); t != nil && t.slide == slide {
+			if _, err := n.syncLinkedScene(ctx, t.user, n.blender.run(t)); err != nil {
+				return "", nil, fmt.Errorf("the scene open in Blender could not be saved in its slide first: %w", err)
+			}
+		}
+	}
+	p := n.Pipeline
+	file, data, err := n.Fm.SlideScene(ctx, p.GetGroupId(), p.GetDigitalTwinId(), slide)
+	if err != nil {
+		return "", nil, fmt.Errorf("the scene of the slide could not be read: %s", strings.TrimSpace(err.Error()))
+	}
+	switch {
+	case file == "":
+		return "", nil, errors.New("the slide has no 3D scene")
+	case !strings.EqualFold(path.Ext(file), ".glb"):
+		return "", nil, fmt.Errorf("the scene of the slide (%s) is not a .glb", path.Base(file))
+	case len(data) > femSceneMaxBytes:
+		return "", nil, fmt.Errorf("the scene of the slide has %d MB: at most %d MB are read", len(data)>>20, femSceneMaxBytes>>20)
+	}
+	return file, data, nil
+}

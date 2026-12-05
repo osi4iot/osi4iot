@@ -44,6 +44,9 @@ type AiAgentNode struct {
 	femSlideMu sync.Mutex
 	femSlide   string
 
+	// the slide of the 3D Model panel the prompt sees (fem_solver__from_scene)
+	femModelSlide string
+
 	agentConfig llmagent.Config                      // channels and callbacks are set in Start
 	stops       promptStops                          // the prompts that their users can stop (aiAgentStop.go)
 	sendAnswer  func(common.Message, *logger.Logger) // nil: to the outputs
@@ -438,6 +441,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			user, _ := agent.currentPromptUser()
 			return user
 		}
+		agent.femTools.scene = agent.femScene
 		agent.femShowTool, _ = node.Settings["femShowTool"].(string)
 		agent.femShowTool = strings.TrimSpace(agent.femShowTool)
 		if agent.femShowTool != "" {
@@ -888,6 +892,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					// the FEM results the agent reads: those of the slide the
 					// prompt comes from (sent before reloadIfToolsChanged looks)
 					n.setFemSlide(promptSlide(msg.GetFieldFromPayload, viewer))
+					n.setFemModelSlide(promptModelSlide(msg.GetFieldFromPayload, viewer))
 					// the model of fem_solver that the viewer shows, if it is one (model_id "shown"); none: forgotten
 					femModel, _ := msg.GetFieldFromPayload("femModel")
 					n.femTools.setShown(userName, femModel)
@@ -1236,6 +1241,20 @@ func (n *AiAgentNode) setFemSlide(slide string) {
 	n.femSlideMu.Lock()
 	n.femSlide = slide
 	n.femSlideMu.Unlock()
+}
+
+// setFemModelSlide keeps the slide of the 3D Model panel the prompt sees (promptModelSlide): its scene is the one
+// fem_solver__from_scene reads.
+func (n *AiAgentNode) setFemModelSlide(slide string) {
+	n.femSlideMu.Lock()
+	n.femModelSlide = slide
+	n.femSlideMu.Unlock()
+}
+
+func (n *AiAgentNode) femModelSlideOf() string {
+	n.femSlideMu.Lock()
+	defer n.femSlideMu.Unlock()
+	return n.femModelSlide
 }
 
 func (n *AiAgentNode) femSlideOf() string {

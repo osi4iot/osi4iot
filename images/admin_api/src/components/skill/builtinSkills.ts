@@ -871,8 +871,8 @@ be done with it and ask.
 // pipelines' test TestFemSkillExamples solves its examples.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
-description: "Finite element analysis of structures and heat conduction that the user describes: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve."
-version: "1.19"
+description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
+version: "1.20"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1200,6 +1200,31 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 }
 \`\`\`
 
+## A structure from the 3D scene
+
+When the user asks to calculate the object or the structure of the 3D scene
+they see (the 3D Model panel of a slide, also one built in Blender), call
+fem_solver__from_scene instead of writing the model:
+
+- Slender solids (k = 10 times longer than their section) become FRAME3D bars
+  on their axis, with a rect, circle or tube section; thin ones (k times wider
+  than thick) SHELL3D plates on their mid-plane; the others rigid blocks.
+  Solids that touch are joined: bars are taken to the axis or the mid-plane
+  they reach, or joined with rigid offsets.
+- It returns a model_id WITHOUT supports, loads or analysis, and how each
+  object was taken. Tell the user briefly (bars, plates, blocks, ignored),
+  above all what may surprise them: a bar taken as a block, an object
+  ignored. To change it, call it again with roles ({"Name": "frame"}; frame,
+  shell, rigid or ignore) or slenderness.
+- Materials come from the names of the scene's materials ("Acero" is S275).
+  For each one in missing, ask the user which material it is; never guess
+  it. Give it in materials of from_scene or in changes.
+- Then solve with model_id and changes: supports (the node set "base" is the
+  lowest nodes; each object is a node set, a bar also <name>.start and
+  <name>.end), loads (elements of an object: {"elements": "Losa", "p":
+  -5000}; gravity) and analysis. Coordinates are those of the scene, in m,
+  z up. Ask for supports and loads the user did not give.
+
 ## Reading the results
 
 - Say which structure was analysed (bars and supports) with the results.
@@ -1216,7 +1241,7 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 const BLENDER_SCENES_SKILL_MD = `---
 name: blender-scenes
 description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, also from an attached image or drawing, show them to the user, save one as the scene of a slide of the digital twin's Viewer and open the model of a slide to change it. Use it whenever the user asks to model, change, inspect, see or save something in Blender, or to change the 3D model of a slide."
-version: "1.3"
+version: "1.4"
 tags: [blender, 3d, scene, viewer]
 ---
 
@@ -1293,9 +1318,13 @@ Custom properties of an object become glTF extras, which the Viewer reads:
 |---|---|
 | type = "sensor" and sensorRef = "<ref>" | the object shows a sensor of the asset: the reference must exist in the asset |
 | clipSensorRef = "<ref>" | an animation of the object driven by that sensor |
+| fem_role = "frame", "shell", "rigid" or "ignore" | how fem_solver__from_scene takes the object in the structure of the scene, instead of by its sizes |
 
-Set them only when the user gives the sensor reference. If the asset has no
-sensor with it, saving fails and names the missing references: tell the user.
+Set the sensor ones only when the user gives the sensor reference. If the
+asset has no sensor with it, saving fails and names the missing references:
+tell the user. Set fem_role when the user says how an object is to be taken
+in the structure (a thick slab that is still a plate, a decoration to leave
+out).
 
 ## 5. Saving in the Viewer, and changing the model of a slide
 
