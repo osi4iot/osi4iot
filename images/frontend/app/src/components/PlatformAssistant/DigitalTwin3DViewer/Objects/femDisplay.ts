@@ -60,7 +60,7 @@ export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
 // the results that the bars have as zeros (pipelines fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx,
 // Shell_Von_Mises…) and of the 2D solids
-const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XY]$)/.test(field);
+const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XYZ]$)/.test(field);
 
 export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
     const mesh = data?.meshResults?.[meshIndex] as FemMeshResult | undefined;

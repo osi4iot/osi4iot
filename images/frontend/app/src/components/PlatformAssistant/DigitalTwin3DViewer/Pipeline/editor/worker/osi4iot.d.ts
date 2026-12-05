@@ -1870,7 +1870,7 @@ interface FemMesh {
 interface FemModel {
     /** "structural", "thermal", "electrical" or "thermomechanical" */
     problem: string;
-    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
+    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TETRA4, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
     elemType?: string;
     /** "planeStress" (default) or "planeStrain" */
     planeType?: string;

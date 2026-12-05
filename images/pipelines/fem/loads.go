@@ -284,14 +284,19 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 		for _, n := range s.nodes(c, "nodes") {
 			m.dT[n] += dT
 		}
+		continuum := false
 		for k, el := range m.elems {
 			if el.typ.kind != kindSolid {
-				c.fail("nodes", "only the 2D continuum takes dT at nodes: give elements instead")
-				break
-			} else if math.IsNaN(el.mat.Alpha) {
+				continue // (bars and shells take theirs by elements)
+			}
+			continuum = true
+			if math.IsNaN(el.mat.Alpha) {
 				c.fail("dT", "the material of element %d needs alpha", k)
 				break
 			}
+		}
+		if !continuum {
+			c.fail("nodes", "only the continuum (2D, TETRA4) takes dT at nodes: give elements instead")
 		}
 	case c.has("nodes"):
 		var f [6]float64
@@ -444,7 +449,7 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 			el := m.elems[k]
 			switch {
 			case el.typ.kind == kindSolid:
-				c.fail("elements", "element %d is a 2D continuum: give dT at nodes", k)
+				c.fail("elements", "element %d is a continuum (%s): give dT at nodes", k, el.typ.name)
 			case math.IsNaN(el.mat.Alpha):
 				c.fail("elements", "the material of element %d needs alpha", k)
 			case el.typ.kind == kindShell && dT[1] == 0:
@@ -705,7 +710,7 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 				continue
 			}
 			if el.typ.kind == kindSolid {
-				c.fail("elements", "element %d is a 2D continuum: its convection goes on a boundary", k)
+				c.fail("elements", "element %d is a continuum (%s): its convection goes on a boundary", k, el.typ.name)
 			} else if el.typ.kind == kindShell {
 				x := *conv
 				if face == "both" {

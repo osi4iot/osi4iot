@@ -63,6 +63,18 @@ func Draw(ctx context.Context, m *Model, opt Options, mode int) (*Drawing, error
 		d.Lines = append(d.Lines, l)
 	}
 	seen := map[[2]int]bool{}
+	// the tetrahedra: the sides of their faces outside
+	for _, f := range m.freeFaces() {
+		for i := 0; i < 3; i++ {
+			n := []int{f.nodes[i], f.nodes[(i+1)%3]}
+			key := [2]int{min(n[0], n[1]), max(n[0], n[1])}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			add([]vec3{m.Nodes[n[0]], m.Nodes[n[1]]}, []vec3{x.nodeDisp(st, n[0]), x.nodeDisp(st, n[1])})
+		}
+	}
 	for k, el := range m.elems {
 		var points, disp []vec3
 		if el.bar != nil {

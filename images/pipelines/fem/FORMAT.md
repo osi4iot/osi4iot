@@ -87,7 +87,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 
 **Element selector** — the same integer, list, `"all"`, `from`/`to` forms over element indices, plus `{"nodes": NodeSelector}`: the elements all of whose nodes are selected. A name refers to an element set (`elementSets` in the model, or from a generator).
 
-**Boundary selector** (2D continuum only) — `{"boundary": NodeSelector}`: the element edges on the free boundary (edges of a single element) whose nodes are all selected. It is how edge loads, fluxes and convection are applied: `{"boundary": {"x": 0}}` is the left edge of a rectangle.
+**Boundary selector** (2D continuum and `TETRA4`) — `{"boundary": NodeSelector}`: the element edges on the free boundary (edges of a single element) whose nodes are all selected; for `TETRA4`, the faces of a single tetrahedron whose three nodes are selected. It is how edge loads, fluxes and convection are applied: `{"boundary": {"x": 0}}` is the left edge of a rectangle.
 
 ## 4. Elements, materials and sections
 
@@ -103,6 +103,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `SHELL3D` | 3 | 3 | structural, thermal, thermomechanical | u, v, w, θx, θy, θz (thermal: T) | Flat triangular shell, §4.4. |
 | `TR03`, `TR06` | 3, 6 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–0. |
 | `QU04`, `QU08`, `QU09` | 4, 8, 9 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–3, 3–0, then the centre (`QU09`). |
+| `TETRA4` | 4 | 3 | structural, thermal, thermomechanical | u, v, w or T | Linear tetrahedron, the 3D continuum: constant strain and flux. Node 3 on the side of face 0 1 2 from which 0 1 2 are counter-clockwise (a positive volume), else an error. No section (`t` is not used). Stiff in bending: put at least three or four across the depth of anything that bends, and expect it to bend somewhat less than it should. |
 
 The element orientation is checked: a 2D element with a non-positive Jacobian at a Gauss point (clockwise or distorted) is an error that names it.
 
@@ -183,11 +184,13 @@ Isotropic material, constant thickness per element, reference surface at mid-thi
 | Family | Types |
 |---|---|
 | 2D bars | `TRUSS2D`, `FRAME2D` |
-| 3D structures | `TRUSS3D`, `FRAME3D`, `SHELL3D` |
+| 3D structures | `TRUSS3D`, `FRAME3D`, `SHELL3D`, `TETRA4` |
 | 2D continuum, linear | `TR03`, `QU04` |
 | 2D continuum, quadratic | `TR06`, `QU08`, `QU09` |
 
 `BAR02` and `BAR03` are not mixed. Other combinations are an error.
+
+The nodes of `TETRA4` (and `TRUSS3D`) have no rotations: a frame or a shell joined to a tetrahedron at one node is hinged there, free to turn about it. To clamp it, join it to several nodes of the solid with stiff frames (arms) that are not in a line, as the scene builder does (§13).
 
 - **DOFs per node** are those of the elements that reach it: a node with only trusses has no rotations, so they cannot make the matrix singular. `fixed` fixes the DOFs the node has.
 - **A truss ends in a hinge**: it passes no moment to the frames or shells of its node.
@@ -271,6 +274,7 @@ In transient analyses a load may take `"function": "name"` (§6.6): its value is
 | Point load by its position | `point`, `fx`, `fy`, `fz`, `mx`, `my`, `mz` | Concentrated force or moment at the coordinates `point`, in global axes: on the node that is there (within a thousandth of the size of the model) or, if there is none, in the span of the frame that passes by. An error if there is nothing there. |
 | Point load in the span of a frame | `elements`, `at` or `atDistance`, `fx`, `fy`, `fz`, `mx`, `my`, `mz`, `axes` | Concentrated force or moment at `at` (fraction of the length, 0 < at < 1) or `atDistance` (length from the first node) of each selected bar. `"at": [0.25, 0.75]` puts one at each position. Only `FRAME2D`/`FRAME3D`: on trusses and bars it is an error (a truss bar only takes nodal loads). |
 | Edge (2D continuum) | `boundary`, `qx`, `qy` or `p` | Force per unit length of edge, already integrated over the thickness; `p` is a pressure normal to the edge (positive towards the element) per unit area, multiplied by `t`. |
+| Face (`TETRA4`) | `boundary`, `qx`, `qy`, `qz` or `p` | Force per unit area of face in global axes; `p` a pressure normal to it, positive towards the element. A third at each node of the face. |
 | Body | `elements`, `bx`, `by`, `bz` | Force per unit volume. |
 | Hydrostatic (shells) | `elements`, `hydrostatic: {level, gamma?, fluid}` | The pressure of a liquid whose surface is at the height `level` (z): p = `gamma`·(level − z) below it (`gamma` 9810 N/m³ by default, water), 0 above. It pushes away from `fluid`, a point `[x, y, z]` inside the liquid, whatever the normals of the elements. Linear over each element, from its corners (an element cut by the surface takes it from them). Each set of elements is an entry: `{"elements": "bottom", …}`, `{"elements": "walls", …}`. |
 | Gravity | `gravity`, `elements?`, `function?` | An entry of `loads` like any other: `{"gravity": [0, -9.81]}` (three components in 3D). Acceleration applied to the mass of the elements (from `rho`; an element without it is an error) and to `masses`. `elements` (default `"all"`) limits it to some elements; nodal masses are included only with `"all"`. |
@@ -282,7 +286,7 @@ A temperature change becomes an initial strain ε₀ = α·ΔT: its equivalent n
 
 - **Bars and trusses:** `{"elements": sel, "dT": 30}`, uniform per element.
 - **Frames:** `dT` uniform, plus `dTy` = T(+hy/2) − T(−hy/2), the difference across the depth along local y, which bends the element in x–y (κ = α·dTy/hy); `dTz` likewise along z (`FRAME3D`). They need `hy`/`hz` in the section.
-- **2D continuum:** `{"nodes": sel, "dT": 30}`, nodal values interpolated with the shape functions (nodes not given: 0). In plane strain the initial strain is (1+ν)·α·ΔT.
+- **2D continuum and `TETRA4`:** `{"nodes": sel, "dT": 30}`, nodal values interpolated with the shape functions (nodes not given: 0; in `TETRA4` the mean of its four). In plane strain the initial strain is (1+ν)·α·ΔT. In a mixed model the bars and shells take theirs by `elements`.
 
 In a `thermomechanical` problem ΔT = T − `Tref` comes from the thermal solution (§6.7); thermal loads may still be given for the frames' gradients.
 
@@ -291,9 +295,9 @@ In a `thermomechanical` problem ΔT = T − `Tref` comes from the thermal soluti
 | Load | Keys | Meaning |
 |---|---|---|
 | Nodal heat | `nodes`, `Q` | Heat power into each node (W). |
-| Boundary flux | `boundary`, `q` | Heat flux into the body per unit area (2D continuum). |
+| Boundary flux | `boundary`, `q` | Heat flux into the body per unit area (2D continuum, faces of `TETRA4`). |
 | Heat generation | `elements`, `qv` | Per unit volume. |
-| Convection | `boundary` (2D) or `elements` (bars, lateral, needs `P`) or `nodes` (bar ends, needs `A`), `h`, `Tinf` | h·(T − T∞) leaving the body. Adds to the conductivity matrix and the load vector. |
+| Convection | `boundary` (2D, faces of `TETRA4`) or `elements` (bars, lateral, needs `P`) or `nodes` (bar ends, needs `A`), `h`, `Tinf` | h·(T − T∞) leaving the body. Adds to the conductivity matrix and the load vector. |
 | Nodal current | `nodes`, `I` | Current into each node (electrical). |
 
 ### 5.5 Masses
@@ -416,7 +420,7 @@ A static analysis of such a structure is still an error naming the free motions.
 - Loads and `temperatures` may take `function` (§6.6), and also the ambient temperature of a convection: `Tinf` is multiplied by f(t), while `h` always acts. A prescribed temperature that differs from `T0` jumps at t = 0.
 - The histories are of nodes, field `T`. `summary.max` has the highest and lowest temperature of the run. Reactions are the heat that enters through the prescribed nodes; with θ = 1 the snapshots have their balance.
 - **`thermomechanical`** (problem and analysis): one-way coupling. Each step solves the thermal problem and then the structure with ΔT = T − `Tref` (§5.3). Each load belongs to one of the two problems by its keys (`Q`, `q`, `qv`, `h`, `Tinf`: thermal). `mechanics`: `quasiStatic` (default, a static solution per step, sharing one factorisation) or `dynamic` (Newmark with the same `dt`; `newmark`, `damping`, `base`, `initial`, as in §6.4). Both problems need their data: also `alpha`.
-- ΔT is nodal in the 2D continuum, and the mean of its nodes in each bar, frame and shell. The gradients of frames and shells are only given by loads (`dTy`, `dTz`).
+- ΔT is nodal in the 2D continuum and `TETRA4`, and the mean of its nodes in each bar, frame and shell. The gradients of frames and shells are only given by loads (`dTy`, `dTz`).
 - The histories can ask for `T` together with the fields of the structure; the snapshots have `nodes.T`.
 
 ## 7. Results
@@ -454,6 +458,7 @@ A structural model also warns of the supports of bars that take no force while t
 | `elements.stress`, `strain` | `[e]` | bars and trusses: axial |
 | `gauss.sxx`, `syy`, `sxy`, `szz`, `vonMises`, `exx`, … | `[e][gp]` | 2D continuum (`szz` in plane strain) |
 | `nodes.sxx`, … | `[n]` | 2D continuum, smoothed (average of the extrapolated values of the elements of each node) |
+| `gauss.sxx`, `syy`, `szz`, `sxy`, `syz`, `sxz`, `vonMises`, `exx`, `eyy`, `ezz`, `gxy`, `gyz`, `gxz`; thermal `qx`, `qy`, `qz` | `[e][1]` | `TETRA4`: constant in each element (its centroid); `nodes.…` is the average of the elements of each node, with von Mises from the averaged stresses. The nodes of bars and shells that do not touch a tetrahedron have 0 and do not count in the peaks. |
 | `gauss.qx`, `qy`, `nodes.qx`, … | | thermal fluxes |
 | `elements.q`, `elements.I` | `[e]` | heat flux and current in bars |
 
@@ -495,7 +500,7 @@ The full field of every step does not fit in the result of a long run, so transi
 
 - `history`: the selections whose values are kept at each kept step (accelerations `ax`…, velocities `vx`…).
 - `fields`: whether full static-like fields (§7.2) are given at `"last"`, `"none"` (default for transient), or a list of times.
-- Node fields: `ux`…`rz`, `vx`…, `ax`… (relative to the base; with `absoluteAcceleration`, `ax`… are absolute). Element fields: those of §7.2 for frames, at `at` (fraction of the bar, default 0; at a point load, the side before it); `N` for trusses and bars; the mean of the Gauss points of `sxx`, `syy`, `sxy`, `szz` (plane strain) and `vonMises` (not in harmonic) for 2D continuum.
+- Node fields: `ux`…`rz`, `vx`…, `ax`… (relative to the base; with `absoluteAcceleration`, `ax`… are absolute). Element fields: those of §7.2 for frames, at `at` (fraction of the bar, default 0; at a point load, the side before it); `N` for trusses and bars; the mean of the Gauss points of `sxx`, `syy`, `sxy`, `szz` (plane strain) and `vonMises` (not in harmonic) for 2D continuum; for `TETRA4` its value, also `syz`, `sxz`.
 - The result has `history`, with a series per selection and field: `values` `[step][k]`, `max`, `tMax`, `min`, `tMin`, or `amplitude` and `phase`. Full fields are in `snapshots` (`time`, `nodes`, `reactions`, `elements`, `gauss`), at the step nearest to each time. Reactions include inertia and damping.
 - Without `history`, it keeps the translation that moves most under the loads applied statically, and warns.
 
@@ -627,11 +632,11 @@ Differences from sopy_fem:
 | `symbols` | `true` | The loads and the supports, as two meshes (below) |
 | `animation` | — | `true` or `{frames, duration, mode, loop}`: frames that the viewer plays by itself (below) |
 
-**Geometry.** 2D continuum: its faces (`TR06` four triangles, `QU08` and `QU09` eight), and its sides with `thickness`. Shells: the mid-surface. Bars, trusses and frames: a prism with the section (which the viewer draws as a thin line, shrinking each ring towards its centre, unless the result chosen is one of the bars: a displacement, `Temperature`, `Voltage`, `Heat_Flux`, `Current`) (`hy` × `hz`, or 12 sides when it is round, unknown or `radius` is given), with a ring of points at each station of the frames (§7.2). The points of a ring also turn with the section. Where frames meet, the joint is closed: two bars of the same section at an angle are cut as a mitre, by the plane that halves it; three or more, or two of different sections (a mitre would leave their faces apart), end in a block, a box centred at the node in the axes of the largest bar, which moves with that bar's end as a rigid body and has its values. A cut takes at most 45 % of a bar; bars in a line, joints sharper than 15°, nodes with an offset and trusses are not cut. A mixed mesh has one object per kind (`_shells`, `_frames`, `_trusses`).
+**Geometry.** 2D continuum: its faces (`TR06` four triangles, `QU08` and `QU09` eight), and its sides with `thickness`. `TETRA4`: the faces outside (those of a single tetrahedron). Shells: the mid-surface. Bars, trusses and frames: a prism with the section (which the viewer draws as a thin line, shrinking each ring towards its centre, unless the result chosen is one of the bars: a displacement, `Temperature`, `Voltage`, `Heat_Flux`, `Current`) (`hy` × `hz`, or 12 sides when it is round, unknown or `radius` is given), with a ring of points at each station of the frames (§7.2). The points of a ring also turn with the section. Where frames meet, the joint is closed: two bars of the same section at an angle are cut as a mitre, by the plane that halves it; three or more, or two of different sections (a mitre would leave their faces apart), end in a block, a box centred at the node in the axes of the largest bar, which moves with that bar's end as a rigid body and has its values. A cut takes at most 45 % of a bar; bars in a line, joints sharper than 15°, nodes with an offset and trusses are not cut. A mixed mesh has one object per kind (`_shells`, `_frames`, `_trusses`).
 
 **Axes.** The model has z up and a glTF y up: a vertex (x, y, z) is written as (x, z, −y). The viewer, however, adds the second deformation field to **+Z** of the glTF, the opposite of that rotation. So `deformationFields` is `["Disp_X", "Deform_Y", "Disp_Z"]`, where `Deform_Y` = −`Disp_Y` only exists to move the mesh, and `Disp_Y` keeps its sign for the colours. The displacements of a 2D model are in the axes in which it is drawn.
 
-**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z`, `Deform_Y` (not in thermal or electric problems, whose `deformationFields` is empty: they do not move the mesh; the viewer does not list `Deform_Y`); `Temperature`, `Voltage`; `Stress_XX`, `Stress_YY`, `Stress_XY`, `Stress_ZZ`, `Von_Mises`, `Heat_Flux_X`, `Heat_Flux_Y` (2D, smoothed; in the axes of the model); `Shell_Nx`…`Shell_Mxy`, `Shell_Von_Mises`, `Shell_Flux_X`, `Shell_Flux_Y`; `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z`; `Heat_Flux`, `Current` (bars). Those of bars and shells are per vertex. Those of bars jump between elements and at point loads; those of shells, the heat flux too, are averaged at each node with the elements that are in its plane (§4.4), and jump across folds and changes of thickness or material. Von Mises is not linear, so it is only written when there is one mode. The units shown are those of SI.
+**Fields.** `Disp_X`, `Disp_Y`, `Disp_Z`, `Deform_Y` (not in thermal or electric problems, whose `deformationFields` is empty: they do not move the mesh; the viewer does not list `Deform_Y`); `Temperature`, `Voltage`; `Stress_XX`, `Stress_YY`, `Stress_XY`, `Stress_ZZ`, `Von_Mises`, `Heat_Flux_X`, `Heat_Flux_Y` (2D, smoothed; in the axes of the model), and in `TETRA4` also `Stress_YZ`, `Stress_XZ`, `Heat_Flux_Z`; `Shell_Nx`…`Shell_Mxy`, `Shell_Von_Mises`, `Shell_Flux_X`, `Shell_Flux_Y`; `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z`; `Heat_Flux`, `Current` (bars). Those of bars and shells are per vertex. Those of bars jump between elements and at point loads; those of shells, the heat flux too, are averaged at each node with the elements that are in its plane (§4.4), and jump across folds and changes of thickness or material. Von Mises is not linear, so it is only written when there is one mode. The units shown are those of SI.
 
 **Modes.**
 - Static analyses, and a direct transient at `time`: one mode, which is the response.

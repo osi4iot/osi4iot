@@ -632,10 +632,10 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 	return d
 }
 
-var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"}, {"Von_Mises", "vonMises"},
-	{"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}}
+var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"},
+	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
 
-// solids draws the 2D continuum, on its plane or with its thickness.
+// solids draws the 2D continuum, on its plane or with its thickness, and the outside of the tetrahedra.
 func (x *viewerExporter) solids(v *viewerMesh) {
 	m := x.m
 	type key struct {
@@ -652,7 +652,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		for i, n := range nodes {
 			p = p.add(m.Nodes[n].scale(weights[i]))
 		}
-		if x.p.thickness {
+		if x.p.thickness && m.Dim == 2 {
 			p[2] = (float64(side) - 0.5) * t
 		}
 		index[k] = v.point(x.place(p))
@@ -681,6 +681,13 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 			}
 		}
 		return index[k]
+	}
+	if m.Dim == 3 {
+		for _, f := range m.freeFaces() {
+			at := func(i int) int { return point([]int{f.nodes[i]}, []float64{1}, 0, f.nodes[i], 0) }
+			v.triangle(at(0), at(1), at(2))
+		}
+		return
 	}
 	sides := []int{0}
 	if x.p.thickness {
@@ -1179,8 +1186,9 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Shear_Stress_Y", Units: "Pa", Description: "τxy, along the local y of the bar"},
 	{ResultName: "Shear_Stress_Z", Units: "Pa", Description: "τxz, along the local z of the bar"},
 	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
-	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Von_Mises", Units: "Pa"},
-	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"},
+	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Stress_YZ", Units: "Pa"}, {ResultName: "Stress_XZ", Units: "Pa"},
+	{ResultName: "Von_Mises", Units: "Pa"},
+	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
 	{ResultName: "Shell_Mx", Units: "N"}, {ResultName: "Shell_My", Units: "N"}, {ResultName: "Shell_Mxy", Units: "N"},
 	{ResultName: "Shell_Qx", Units: "N/m"}, {ResultName: "Shell_Qy", Units: "N/m"},

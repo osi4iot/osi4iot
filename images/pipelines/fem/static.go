@@ -914,10 +914,7 @@ var stressNames = []string{"sxx", "syy", "sxy", "szz", "vonMises", "exx", "eyy",
 
 func (s *system) solidResults(r *Result) {
 	m := s.m
-	names := stressNames
-	if !m.structural() {
-		names = []string{"qx", "qy"}
-	}
+	names := m.solidNames()
 	var found bool
 	for _, el := range m.elems {
 		found = found || el.typ.kind == kindSolid
@@ -934,6 +931,9 @@ func (s *system) solidResults(r *Result) {
 	count := make([]float64, len(m.Nodes))
 	extra := map[*elemType][][]float64{}
 	for k, el := range m.elems {
+		if el.typ.kind != kindSolid {
+			continue // (bars and shells joined to tetrahedra)
+		}
 		if extra[el.typ] == nil {
 			extra[el.typ] = el.typ.extrapolation()
 		}
@@ -953,23 +953,32 @@ func (s *system) solidResults(r *Result) {
 	}
 	for i, n := range count {
 		for c := range names {
-			nodal[c][i] /= n
+			if n > 0 {
+				nodal[c][i] /= n
+			}
 		}
 	}
 	// Von Mises comes from the smoothed stresses: extrapolated directly it could
 	// be negative.
 	if m.structural() {
 		for i := range m.Nodes {
-			nodal[4][i] = vonMises(nodal[0][i], nodal[1][i], nodal[3][i], nodal[2][i])
+			if m.Dim == 3 {
+				nodal[6][i] = vonMises3([]float64{nodal[0][i], nodal[1][i], nodal[2][i], nodal[3][i], nodal[4][i], nodal[5][i]})
+			} else {
+				nodal[4][i] = vonMises(nodal[0][i], nodal[1][i], nodal[3][i], nodal[2][i])
+			}
 		}
 	}
 	r.Gauss = map[string][][]float64{}
 	for c, name := range names {
-		if name == "szz" && m.planeType != "planeStrain" {
+		if name == "szz" && m.Dim == 2 && m.planeType != "planeStrain" {
 			continue
 		}
 		r.Gauss[name], r.Nodes[name] = gauss[c], nodal[c]
 		for i, v := range nodal[c] {
+			if count[i] == 0 {
+				continue
+			}
 			node := i
 			r.peak(name, v, Peak{Node: &node})
 		}
@@ -982,6 +991,9 @@ func vonMises(x, y, z, t float64) float64 {
 
 func (s *system) pointValues(el *element, g gaussPoint) []float64 {
 	m := s.m
+	if el.typ.dim == 3 {
+		return s.tetraValues(el)
+	}
 	n, dx, dy, _ := m.at(el, g.xi, g.eta)
 	if !m.structural() {
 		var gx, gy float64

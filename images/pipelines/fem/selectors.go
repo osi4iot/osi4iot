@@ -258,10 +258,12 @@ func unique(a []int) []int {
 	return out
 }
 
-// edge is a side of a 2D element: its corners, and the mid-side node if any.
+// edge is a side of a 2D element: its corners, and the mid-side node if any; or (face) a face of a tetrahedron,
+// seen from outside counter-clockwise.
 type edge struct {
 	elem  int
 	nodes []int
+	face  bool
 }
 
 // freeEdges are the sides that belong to one element only.
@@ -279,7 +281,7 @@ func (m *Model) freeEdges() []edge {
 			if el.typ.nodes > corners {
 				n = append(n, el.nodes[corners+i])
 			}
-			all = append(all, edge{k, n})
+			all = append(all, edge{elem: k, nodes: n})
 			count[key(n)]++
 		}
 	}
@@ -302,7 +304,7 @@ func (s *selector) boundary(o *object, key string) []edge {
 		in[i] = true
 	}
 	var out []edge
-	for _, x := range s.m.freeEdges() {
+	for _, x := range append(s.m.freeEdges(), s.m.freeFaces()...) {
 		all := true
 		for _, n := range x.nodes {
 			all = all && in[n]
@@ -312,7 +314,7 @@ func (s *selector) boundary(o *object, key string) []edge {
 		}
 	}
 	if len(out) == 0 {
-		o.fail(key, "no free edge of a 2D element has all its nodes selected")
+		o.fail(key, "no free edge of a 2D element (or face of a TETRA4) has all its nodes selected")
 	}
 	return out
 }

@@ -335,7 +335,7 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 		sum, points := 0.0, el.typ.stiffnessPoints()
 		for _, g := range points {
 			v := s.pointValues(el, g)
-			for c, name := range stressNames {
+			for c, name := range s.m.solidNames() {
 				if name == field {
 					sum += v[c]
 				}

@@ -713,7 +713,7 @@ func (m *Model) elementHas(el *element, name string) bool {
 	case shell && name != "My":
 		return false
 	case el.typ.kind == kindSolid:
-		return solid && (name != "szz" || m.planeType == "planeStrain")
+		return solid && (name != "szz" || m.Dim == 3 || m.planeType == "planeStrain")
 	case solid:
 		return false
 	case el.typ.kind == kindFrame:

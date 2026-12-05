@@ -37,6 +37,8 @@ func (t *elemType) stiffnessPoints() []gaussPoint {
 		return tri3
 	case "QU04":
 		return quad4
+	case "TETRA4":
+		return tet1
 	}
 	return quad9
 }
@@ -171,6 +173,9 @@ func (m *Model) initialStrain(el *element, n []float64) float64 {
 }
 
 func (m *Model) solidPiece(el *element) *piece {
+	if el.typ.dim == 3 {
+		return m.tetraPiece(el)
+	}
 	nn := el.typ.nodes
 	if !m.structural() {
 		p := newPiece(nn)
@@ -228,6 +233,9 @@ func (m *Model) edgePiece(x edgeLoad) *piece {
 	el := m.elems[x.elem]
 	if el.typ.kind == kindShell {
 		return m.shellEdge(x)
+	}
+	if x.face {
+		return m.facePiece(x)
 	}
 	nn := len(x.nodes)
 	per := 1

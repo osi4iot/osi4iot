@@ -872,7 +872,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.22"
+version: "1.23"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1031,7 +1031,9 @@ Nodes and elements are numbered from 0. A beam:
   write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
 - **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
   SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
-  planeStress or planeStrain). Frames already have what happens inside each
+  planeStress or planeStrain), TETRA4 (tetrahedra of a solid: node 3 on the
+  side from which 0 1 2 turn counter-clockwise; stiff in bending, so three or
+  four across what bends). Frames already have what happens inside each
   bar: one element per bar is enough.
 - **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
   c (heat), or a name: steel, aluminium, concrete, timber, S355, HA-30,
@@ -1041,7 +1043,10 @@ Nodes and elements are numbered from 0. A beam:
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
   elemType, orientation, offset, divisions}]. Types that can be mixed:
-  TRUSS2D with FRAME2D; TRUSS3D with FRAME3D and SHELL3D; TR03 with QU04.
+  TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and TETRA4 (a bar or a
+  shell on one node of a TETRA4 is hinged: clamp it with stiff arms to two
+  more nodes, not in line); TR03 with QU04. Loads on the faces of TETRA4 go
+  through boundary (qx, qy, qz, p), as the edges of the plane elements.
 - **Selections** (nodes, elements): 3, [0, 4], "all", the name of a set,
   {"x": 0}, {"near": [2, 1]}, {"from": 0, "to": 9}. Own ones in sets.
 - **supports** fix: "fixed", "pinned", "rollerX" (moves along x), ["uy", "rz"]
