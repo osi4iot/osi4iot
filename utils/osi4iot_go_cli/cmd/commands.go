@@ -713,11 +713,17 @@ the chat, through the official MCP server of Blender, which runs in pipelines.
 An AI Agent node uses it only when it chooses the MCP server "blender" in its
 Tools tab.
 
+Each conversation has its own scene, kept in the bucket between turns. A
+replica serves one turn (one answer) at a time, in a new Blender that ends with
+the turn, so nothing of a conversation reaches another; with every replica busy
+a turn waits. One replica by default: 'osi4iot service scale blender=N' for more
+turns at once (about 2 GB each).
+
 The agents send Blender Python code written by an LLM: the service holds no
-credentials, mounts nothing, and is only on blender_net, an internal network
-shared with pipelines alone (no internet). It runs on amd64 nodes (Blender of
-blender.org), on a Platform worker when there is one. One replica by default:
-the nodes that choose it share its scene.
+credentials, has a read-only file system but for /tmp (emptied after each
+turn), and is only on blender_net, an internal network shared with pipelines
+alone (no internet). It runs on amd64 nodes (Blender of blender.org), on a
+Platform worker when there is one.
 
   on   creates blender_net and the service, and puts pipelines on that network
        with BLENDER_MCP_HOST (a rolling update of pipelines)

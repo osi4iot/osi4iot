@@ -90,7 +90,7 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		name: "blender",
 		label: "Blender",
 		description:
-			"Builds and edits 3D models in Blender from the chat: Python code run in the platform's Blender, a summary of its scene and objects, and the documentation of its Python API and manual (blender__execute_blender_code, blender__get_objects_summary, blender__search_api_docs…). Experimental: every node that chooses it works on the same Blender scene.",
+			"Builds and edits 3D models in Blender from the chat: Python code run in the platform's Blender, a summary of its scene and objects, and the documentation of its Python API and manual (blender__execute_blender_code, blender__get_objects_summary, blender__search_api_docs…). Each user's conversation has its own scene, kept between questions. Experimental.",
 		condition: "Only in the nodes that choose it, and when the platform has the Blender service (osi4iot service blender on).",
 		optIn: true,
 	},

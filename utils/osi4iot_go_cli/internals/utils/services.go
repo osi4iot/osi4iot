@@ -53,6 +53,10 @@ func GetScalableServices(pd *osi_types.PlatformData) []string {
 	if pd.PlatformInfo.UsePatroniTool {
 		scalableServices = append(scalableServices, "patroni_admin", "patroni_metrics")
 	}
+	// each replica of Blender serves one turn of a conversation at a time
+	if pd.PlatformInfo.BlenderEnabled {
+		scalableServices = append(scalableServices, BlenderServiceName)
+	}
 	// Only a cluster: a local deployment's Garage has replication
 	// factor 1 and a single instance.
 	if IsGarage(pd.PlatformInfo) && GarageReplicationFactor(pd.PlatformInfo) > 1 {

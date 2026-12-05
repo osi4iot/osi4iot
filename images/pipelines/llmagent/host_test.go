@@ -3,6 +3,7 @@ package llmagent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -281,5 +282,21 @@ func TestResolveTimeZone(t *testing.T) {
 	}
 	if ctx := timeContext("Europe/Madrid", time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)); !strings.Contains(ctx, "2026-10-31 13:00") {
 		t.Errorf("local time: %s", ctx)
+	}
+}
+
+// Turn surrounds the answer: started before the tools run, ended after the turn is saved and before Done
+func TestAnswerTurn(t *testing.T) {
+	llm := &fakeLLM{t: t, toolArgs: `{"params":[1],"result_names":["Sx_top"]}`}
+	srv := &fakeServer{}
+	var saved, order []string
+	h := newTestHost(t, llm, srv, &saved)
+	h.cfg.Turn = func(ctx context.Context, p Prompt) func() {
+		order = append(order, "turn "+p.UserName)
+		return func() { order = append(order, fmt.Sprintf("end (saved %d)", len(saved))) }
+	}
+	h.answer(Prompt{UserName: "ana", Text: "q", Done: func() { order = append(order, "done") }})
+	if got := strings.Join(order, ", "); got != "turn ana, end (saved 1), done" || srv.gotName == "" {
+		t.Errorf("order: %s (tool %q)", got, srv.gotName)
 	}
 }

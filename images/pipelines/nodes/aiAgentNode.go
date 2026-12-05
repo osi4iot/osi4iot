@@ -56,6 +56,7 @@ type AiAgentNode struct {
 	// base documents it may read change (see reloadIfToolsChanged).
 	hostMu           sync.Mutex
 	agentHost        *llmagent.Host
+	blender          *blenderTurns // the proxy of blender-mcp, when the node chose it (aiAgentBlenderTurns.go)
 	hostDone         chan struct{}   // closed when agentHost's Run returns
 	femResultsServer aiAgentServer   // without --results_path
 	documentsServer  aiAgentServer   // without the knowledge base arguments
@@ -549,6 +550,19 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 		}
 		srv.env = []string{"OSI4IOT_KNOWLEDGE_TOKEN=" + token}
 		cfg.MCPServers["documents"] = srv.config()
+	}
+
+	if srv, ok := cfg.MCPServers[blenderServer]; ok {
+		if n.blender == nil {
+			b, err := n.newBlenderTurns(log)
+			if err != nil {
+				return nil, err
+			}
+			n.blender = b
+		}
+		srv.Env = append(append([]string{}, srv.Env...), n.blender.env()...)
+		cfg.MCPServers[blenderServer] = srv
+		cfg.Turn = n.blender.turn
 	}
 
 	host, err := llmagent.New(n.Ctx, cfg)
@@ -1163,6 +1177,12 @@ func (n *AiAgentNode) Stop(log *logger.Logger) {
 		n.Cancel()
 	}
 	n.wg.Wait()
+	n.hostMu.Lock()
+	if n.blender != nil {
+		n.blender.close()
+		n.blender = nil
+	}
+	n.hostMu.Unlock()
 	n.SetStatus(common.NodeStatusStopped)
 
 	log.Infof("AiAgentNode %s stopped successfully", n.NodeUid)

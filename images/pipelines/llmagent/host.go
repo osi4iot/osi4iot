@@ -108,6 +108,11 @@ type Config struct {
 	// skills' (the AI Tool nodes of the pipeline). nil: none.
 	LocalTools func() []interfaces.Tool
 
+	// Turn, when set, is called as each prompt starts being answered, and the function it returns when the answer
+	// is done (before the next prompt): e.g. a resource held only during the turn (the Blender of the node). nil:
+	// nothing.
+	Turn func(ctx context.Context, p Prompt) (end func())
+
 	// Debug logs the SDK's messages (tool calls, arguments, results).
 	// They include the MCP servers' arguments, tokens among them.
 	Debug bool
@@ -236,6 +241,9 @@ func (h *Host) answer(p Prompt) Answer {
 		if p.Ctx.Err() != nil {
 			return Answer{UserName: p.UserName, Stopped: true}
 		}
+	}
+	if h.cfg.Turn != nil {
+		defer h.cfg.Turn(ctx, p)()
 	}
 	guard := newCallGuard(end)
 	recorder := &toolCallRecorder{}

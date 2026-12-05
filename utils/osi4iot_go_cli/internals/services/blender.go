@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/swarm"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/networks"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
@@ -8,10 +9,12 @@ import (
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
 
-// BlenderService is the headless Blender of the AI agents (images/blender): the add-on of the official Blender MCP
-// listens on BlenderPort, and the MCP server of pipelines sends it the agents' code. That code is Python run by an
-// LLM, so the service holds no secret, mounts nothing and is only on blender_net, an internal network shared with
-// pipelines alone (no internet, nothing else of the platform). Blender of blender.org: amd64 nodes only.
+// BlenderService is the headless Blender of the AI agents (images/blender): its supervisor listens on BlenderPort and
+// gives each turn of a conversation a new Blender, with the add-on of the official Blender MCP, to which the MCP
+// server of pipelines sends the agent's code. That code is Python run by an LLM, so the service holds no secret, has
+// a read-only root file system (only /tmp, a tmpfs that the supervisor empties after each turn, can be written) and
+// is only on blender_net, an internal network shared with pipelines alone (no internet, nothing else of the
+// platform). Each replica serves one turn at a time. Blender of blender.org: amd64 nodes only.
 func BlenderService(
 	pd *pt.PlatformData,
 	sd pt.SwarmData,
@@ -27,7 +30,7 @@ func BlenderService(
 		constraints = []string{"node.role==manager", "node.platform.arch==x86_64"}
 	}
 	image := utils.GetServiceImage(pd, utils.BlenderServiceName, utils.DefaultBlenderImage)
-	return NewService(utils.BlenderServiceName, pd, sd).
+	svc := NewService(utils.BlenderServiceName, pd, sd).
 		WithImage(image).
 		WithEnv([]string{"BLENDER_MCP_PORT=" + utils.BlenderPort}).
 		// it idles at about 300 MB and grows with the scene: a quarter reserved, the rest up to the limit
@@ -37,8 +40,17 @@ func BlenderService(
 		WithNetworks([]swarm.NetworkAttachmentConfig{
 			{Target: sd.Networks[networks.BlenderNetworkName].Name},
 		}).
+		WithMounts([]mount.Mount{{
+			Type: mount.TypeTmpfs, Target: "/tmp",
+			TmpfsOptions: &mount.TmpfsOptions{SizeBytes: blenderTmpBytes, Mode: 01777},
+		}}).
 		Build()
+	svc.TaskTemplate.ContainerSpec.ReadOnly = true
+	return svc
 }
+
+// blenderTmpBytes: the scene of a turn, its saved copy and Blender's caches (in memory: part of the limit)
+const blenderTmpBytes = 512 << 20
 
 // PipelinesBlenderEnv is what pipelines is told of the Blender service (the AI agents' MCP server of Blender points
 // there): nothing without it.

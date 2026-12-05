@@ -339,6 +339,11 @@ func (p *Pipeline) ClearChatMessagesHistory(ctx context.Context, userName string
 		if err := utils.DeleteS3Prefix(ctx, client, bucket, prefix); err != nil {
 			p.Fm.Log().Warnf("Chat attachments of %s in digital twin %d not deleted: %v", userName, p.GetDigitalTwinId(), err)
 		}
+		// and the Blender scene of the conversation
+		prefix = utils.BlenderScenesUserPrefix(p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId(), userName)
+		if err := utils.DeleteS3Prefix(ctx, client, bucket, prefix); err != nil {
+			p.Fm.Log().Warnf("Blender scene of %s in digital twin %d not deleted: %v", userName, p.GetDigitalTwinId(), err)
+		}
 	}
 
 	var chatMessages []utils.ChatMessage = []utils.ChatMessage{}

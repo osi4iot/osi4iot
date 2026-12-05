@@ -1,7 +1,9 @@
-# Blender without a screen, with the add-on of the official Blender MCP (Blender Lab, GPL-3.0-or-later) listening on
-# a TCP port: pipelines runs the MCP server (blender-mcp, stdio) and points it here (BLENDER_MCP_HOST/PORT). The code
-# that the AI agent sends runs inside this container, so it holds no credentials and reaches nothing of the platform.
-# amd64 only (the Linux builds of blender.org).
+# The Blender service of the AI agents: Blender without a screen, with the add-on of the official Blender MCP
+# (Blender Lab, GPL-3.0-or-later). pipelines runs the MCP server (blender-mcp, stdio) and points it here through its
+# proxy; supervisor.py gives each turn of a conversation a new Blender and removes everything the turn left when it
+# ends. The code that the AI agent sends runs inside this container, so it holds no credentials and reaches nothing
+# of the platform (in the swarm: blender_net only, root file system read only, /tmp a tmpfs). amd64 only (the Linux
+# builds of blender.org).
 
 ########################################
 # 0) Blender and the add-on, unpacked
@@ -39,23 +41,33 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=fetch /opt/blender /opt/blender
-RUN ln -s /opt/blender/blender /usr/local/bin/blender
+# blender, and blender-python: the Python of Blender, which runs the supervisor
+RUN ln -s /opt/blender/blender /usr/local/bin/blender \
+    && ln -s "$(ls /opt/blender/*/python/bin/python3.* | head -n1)" /usr/local/bin/blender-python
 
-RUN useradd --create-home --uid 1000 blender
-USER blender
-WORKDIR /home/blender
-
-# the add-on, built as an extension and enabled in the user's preferences
-COPY --from=fetch --chown=blender:blender /src/blender_mcp/addon/blender_mcp_addon /tmp/blender_mcp_addon
-RUN mkdir -p /tmp/ext \
-    && blender --background --factory-startup --command extension build \
+# the add-on, built as an extension and enabled in preferences that belong to root: the supervisor copies them for
+# the Blender of each turn, so that what a turn changes in them does not reach the next one
+COPY --from=fetch /src/blender_mcp/addon/blender_mcp_addon /tmp/blender_mcp_addon
+RUN mkdir -p /tmp/ext /opt/blender-home \
+    && HOME=/opt/blender-home blender --background --factory-startup --command extension build \
         --source-dir /tmp/blender_mcp_addon --output-dir /tmp/ext \
-    && blender --background --online-mode --command extension install-file -r user_default --enable /tmp/ext/*.zip \
-    && rm -rf /tmp/blender_mcp_addon /tmp/ext
+    && HOME=/opt/blender-home blender --background --online-mode --command extension install-file -r user_default \
+        --enable /tmp/ext/*.zip \
+    && rm -rf /tmp/blender_mcp_addon /tmp/ext /opt/blender-home/.cache \
+    && chmod -R a+rX,go-w /opt/blender-home
+
+COPY supervisor.py /opt/supervisor/supervisor.py
+
+# no home of its own to write in: each turn gets one in /tmp (a tmpfs in the swarm, with the root file system
+# read only)
+RUN useradd --no-create-home --home-dir /nonexistent --uid 1000 blender
+USER blender
+WORKDIR /tmp
 
 ENV BLENDER_MCP_PORT=9876
 EXPOSE 9876
 
-# --online-mode: the add-on opens its socket only with "online access" allowed
+# The supervisor listens on BLENDER_MCP_PORT and starts a new Blender for each turn (supervisor.py); each Blender runs
+# the add-on with --online-mode, without which it does not open its socket.
 ENTRYPOINT ["tini", "--"]
-CMD ["sh", "-c", "exec blender --background --online-mode --command blender_mcp --host 0.0.0.0 --port \"$BLENDER_MCP_PORT\""]
+CMD ["blender-python", "-u", "/opt/supervisor/supervisor.py"]

@@ -41,8 +41,12 @@ func TestBlenderService(t *testing.T) {
 		t.Errorf("networks %v", got)
 	}
 	cs := svc.TaskTemplate.ContainerSpec
-	if len(cs.Secrets) != 0 || len(cs.Mounts) != 0 || len(cs.Configs) != 0 {
-		t.Errorf("secrets %v, mounts %v, configs %v", cs.Secrets, cs.Mounts, cs.Configs)
+	if len(cs.Secrets) != 0 || len(cs.Configs) != 0 {
+		t.Errorf("secrets %v, configs %v", cs.Secrets, cs.Configs)
+	}
+	// only /tmp can be written, a tmpfs
+	if !cs.ReadOnly || len(cs.Mounts) != 1 || cs.Mounts[0].Type != "tmpfs" || cs.Mounts[0].Target != "/tmp" {
+		t.Errorf("read only %v, mounts %+v", cs.ReadOnly, cs.Mounts)
 	}
 	if !slices.Contains(svc.TaskTemplate.Placement.Constraints, "node.platform.arch==x86_64") ||
 		!slices.Contains(svc.TaskTemplate.Placement.Constraints, "node.labels.platform_worker==true") {
