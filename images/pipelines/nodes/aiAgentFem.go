@@ -1130,5 +1130,5 @@ func (n *AiAgentNode) localTools() []interfaces.Tool {
 	if n.femTools != nil {
 		tools = append(tools, n.femTools.tools()...)
 	}
-	return tools
+	return append(tools, n.blenderTools()...)
 }

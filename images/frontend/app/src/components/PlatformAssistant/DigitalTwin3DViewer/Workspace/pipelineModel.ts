@@ -1,6 +1,7 @@
 // The 3D models that the pipeline saves in a slide (fem.SaveToSlide; admin_api slideFemModel.ts): only in the panels
 // an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message: it shows the
-// new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it.
+// new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it. Also the scene
+// that an AI agent built in Blender and an editor asked to save in the slide (admin_api slideScene.ts): scene true.
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import { type FemPlacement, type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
@@ -12,6 +13,8 @@ export interface NewSlideModel {
     fem: string;
     // the pipeline removed it (fem.RemoveFromSlide): version is ""
     removed?: boolean;
+    // it is the slide's scene, not a FEM model (fem is not used)
+    scene?: true;
 }
 
 // what the viewer keeps of a FEM model removed by the pipeline, in the place of a version (hasNewModel)
@@ -24,7 +27,12 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
     // most messages are not: they are not parsed twice
     if (!message.includes('"newSlideModel"')) return null;
     try {
-        const { slide, version, fem = "fem", removed } = JSON.parse(message)?.newSlideModel ?? {};
+        const { slide, version, fem = "fem", removed, scene } = JSON.parse(message)?.newSlideModel ?? {};
+        if (scene === true) {
+            return typeof slide === "string" && SCOPE_ID.test(slide) && typeof version === "string" && VERSION.test(version)
+                ? { slide, version, fem: "fem", scene: true }
+                : null;
+        }
         if (removed === true) {
             return typeof slide === "string" && SCOPE_ID.test(slide) && typeof fem === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(fem)
                 ? { slide, version: "", fem, removed: true }
@@ -44,6 +52,8 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
 };
 
 export const pipelineModelFile = (version: string) => `fem_${version}.glb`;
+// the file of a scene saved from Blender (admin_api sceneFileName)
+export const blenderSceneFile = (version: string) => `blender_${version}.glb`;
 export const isPipelineModelFile = (fileName: string | null | undefined): boolean => /^fem_[0-9a-f]{16}\.glb$/.test(fileName ?? "");
 
 // there is a model newer than the one listed (the pipeline saves it as a FEM model over the scene, each version a file
@@ -54,6 +64,7 @@ export const hasNewModel = (version: string | undefined, info: SlideModelInfo | 
           (info?.femModels ?? []).some((m) => m.name === version.slice(1))
         : !!version &&
     info?.gltfFileName !== pipelineModelFile(version) &&
+    info?.gltfFileName !== blenderSceneFile(version) &&
     !(info?.femModels ?? []).some((m) => m.gltfFileName === pipelineModelFile(version));
 
 // whether the new model of a scope is loaded by itself: not while the layout is edited, nor one that could not be loaded

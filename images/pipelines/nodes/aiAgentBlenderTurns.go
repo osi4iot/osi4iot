@@ -57,8 +57,9 @@ type blenderTurns struct {
 }
 
 type blenderTurn struct {
-	ctx  context.Context
-	user string
+	ctx   context.Context
+	user  string
+	slide string // the slide the prompt comes from (llmagent.Prompt.Slide)
 
 	mu    sync.Mutex // opening the turn in a replica
 	addr  string
@@ -106,7 +107,7 @@ func (b *blenderTurns) close() {
 
 // turn is llmagent.Config.Turn: the calls of blender-mcp are passed from now until end
 func (b *blenderTurns) turn(ctx context.Context, p llmagent.Prompt) func() {
-	t := &blenderTurn{ctx: ctx, user: p.UserName}
+	t := &blenderTurn{ctx: ctx, user: p.UserName, slide: p.Slide}
 	b.mu.Lock()
 	b.cur = t
 	b.mu.Unlock()
@@ -269,6 +270,39 @@ func (b *blenderTurns) handle(conn net.Conn) []byte {
 		return blenderError("Blender did not answer: " + err.Error())
 	}
 	return answer
+}
+
+// current is the turn being answered; nil: none
+func (b *blenderTurns) current() *blenderTurn {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.cur
+}
+
+// execute runs code in the Blender of the turn (opening it if the agent has not called Blender yet) and returns its
+// result: for the node's own tools (aiAgentBlenderScene.go)
+func (b *blenderTurns) execute(ctx context.Context, t *blenderTurn, code string) (map[string]any, error) {
+	if err := b.open(t); err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	addr, token := t.addr, t.token
+	t.mu.Unlock()
+	if token == "" {
+		return nil, errors.New("the turn of Blender has ended")
+	}
+	var out struct {
+		Status  string         `json:"status"`
+		Message string         `json:"message"`
+		Result  map[string]any `json:"result"`
+	}
+	if err := blenderRequest(ctx, addr, map[string]any{"type": "execute", "token": token, "code": code, "strict_json": true}, &out); err != nil {
+		return nil, fmt.Errorf("Blender did not answer: %w", err)
+	}
+	if out.Status != "ok" {
+		return nil, fmt.Errorf("Blender: %s", out.Message)
+	}
+	return out.Result, nil
 }
 
 func blenderError(msg string) []byte {

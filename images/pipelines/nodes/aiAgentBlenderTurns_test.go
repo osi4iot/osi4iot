@@ -74,6 +74,14 @@ func (f *fakeBlender) serve(c net.Conn) {
 		}
 		code := req["code"].(string)
 		f.executed = append(f.executed, code)
+		if strings.Contains(code, "export_scene.gltf") {
+			res := map[string]any{"objects": float64(len(f.scene))}
+			if f.scene != "" {
+				res["glb"] = base64.StdEncoding.EncodeToString([]byte("glTF" + f.scene))
+			}
+			out = map[string]any{"status": "ok", "result": res}
+			break
+		}
 		f.scene += code + ";"
 		out = map[string]any{"status": "ok", "result": map[string]any{"scene": f.scene}}
 	case "end":

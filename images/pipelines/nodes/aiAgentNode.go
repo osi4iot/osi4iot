@@ -904,6 +904,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					}
 					n.setPendingAttachments(userName, attachments)
 					prompt := llmagent.Prompt{Ctx: promptCtx, Done: done, UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
+						Slide:   promptSlide(msg.GetFieldFromPayload, viewer),
 						Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName, llmagent.ViewerHasSimulator(viewer))}
 					if err := processor(prompt, sender, log); err != nil {
 						n.HandleError(err)

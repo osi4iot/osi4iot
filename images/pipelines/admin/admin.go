@@ -639,6 +639,25 @@ func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinI
 	return answer.Saved, nil
 }
 
+// SaveSlideScene replaces the scene of a slide (admin_api slideScene.ts); false: it already had it.
+func (a *Admin) SaveSlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Saved bool `json:"saved"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Saved, nil
+}
+
 // RemoveSlideFemModel removes a FEM model of a slide and its FEM results (admin_api, the same permission as to save
 // it); false: there was none of that name.
 func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string) (bool, error) {

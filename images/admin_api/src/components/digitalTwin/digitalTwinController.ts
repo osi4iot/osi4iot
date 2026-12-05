@@ -1,3 +1,4 @@
+import { readSlideScene, saveSlideScene, sceneFileName, sceneScopeProblem } from "./slideScene";
 import { Router, NextFunction, Request, Response } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
@@ -306,6 +307,8 @@ class DigitalTwinController implements IController {
 			// the 3D model and FEM results that the pipeline saves in a slide (slideFemModel.ts): its service account
 			.put(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideFemModel)
 			.delete(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.deleteSlideFemModel)
+			// the scene that an AI agent built in Blender, saved in a slide (slideScene.ts): the pipelines' service account
+			.put(`${this.path}_slide_scene/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideScene)
 			.post(`${this.path}_slide_copy/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.copySlide)
 			// the Canvas of a slide (slideCanvas.ts): its scene, ?slide=<slide id>
 			.get(`${this.path}_slide_canvas/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideCanvas)
@@ -433,6 +436,27 @@ class DigitalTwinController implements IController {
 			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
 			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL, model);
 			res.status(200).json({ saved });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private putSlideScene = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const scope = scopeOfQuery(req.query.slide);
+			if (!scope) throw new HttpException(req, res, 400, "The slide of the scene is missing: ?slide=<slide id>");
+			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const refused = sceneScopeProblem(layout, scope);
+			if (refused) throw new HttpException(req, res, 400, refused);
+			const scene = readSlideScene(req.body);
+			if (typeof scene === "string") throw new HttpException(req, res, 400, `The scene is not valid: ${scene}`);
+			let saved: boolean;
+			try {
+				saved = await saveSlideScene(req.group, req.digitalTwin, scope, scene);
+			} catch (error) {
+				throw new HttpException(req, res, 400, error instanceof Error ? error.message : String(error));
+			}
+			res.status(200).json({ saved, fileName: sceneFileName(scene.version) });
 		} catch (error) {
 			next(error);
 		}

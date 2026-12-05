@@ -42,6 +42,8 @@ type Prompt struct {
 	// what the 3D viewer of the chat holds, ViewerContext); "" none. It
 	// goes before the question, not into the stored conversation.
 	Context string
+	// Slide is the slide (scope) of the digital twin's Viewer the prompt comes from, for the node's tools; "" none.
+	Slide string
 	// Ctx ends when the user stops the prompt (or with the node); nil: it cannot be stopped.
 	Ctx context.Context
 	// Done is called when the prompt has been answered, or will not be; nil: nothing.

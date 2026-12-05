@@ -21,6 +21,9 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(of({ slide: "chat", fem: "sections", removed: true })).toEqual({ slide: "chat", version: "", fem: "sections", removed: true });
         expect(of({ slide: "chat", fem: "a/b", removed: true })).toBeNull();
         expect(of({ slide: "chat", fem: "sections", removed: "yes" })).toBeNull();
+        // a scene saved from Blender
+        expect(of({ slide: "s:f_1", version: v, scene: true })).toEqual({ slide: "s:f_1", version: v, fem: "fem", scene: true });
+        expect(of({ slide: "s", version: "x", scene: true })).toBeNull();
         for (const bad of [null, 3, {}, { slide: "a" }, { slide: "../a", version: v }, { slide: "a:b:c", version: v }, { slide: "a", version: "../x" }]) {
             expect(of(bad)).toBeNull();
         }
@@ -33,6 +36,7 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(hasNewModel(v, undefined)).toBe(true);
         expect(hasNewModel(v, info("a.glb"))).toBe(true);
         expect(hasNewModel(v, info(`fem_${v}.glb`))).toBe(false);
+        expect(hasNewModel(v, info(`blender_${v}.glb`))).toBe(false);
         // saved as a FEM model of the slide, whatever its name
         const withFem = (file: string) => ({ ...info("a.glb"), femModels: [{ name: "seccion_A", gltfFileName: file, gltfFileDate: "d", gltfFileSize: 1, femResults: 0 }] });
         expect(hasNewModel(v, withFem(`fem_${v}.glb`))).toBe(false);

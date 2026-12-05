@@ -1213,6 +1213,75 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 - dT is a change of temperature; in heat problems T is the temperature.
 `;
 
+const BLENDER_SCENES_SKILL_MD = `---
+name: blender-scenes
+description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, and how to save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect or save something in Blender."
+version: "1.0"
+tags: [blender, 3d, scene, viewer]
+---
+
+# 3D scenes in Blender
+
+## 1. The scene of the conversation
+
+- Each user's conversation in this digital twin has its own Blender scene. It
+  is kept between questions: what you built before is still there. A new
+  conversation (the chat history cleared) starts from an empty scene.
+- Blender is yours only while you answer: every question runs in a new
+  Blender that opens that scene, and saves it when you finish. Nothing else
+  survives: variables, imported modules, handlers, timers and files of one
+  question are gone in the next one. Do everything in the code of the
+  question that needs it.
+- Blender has no screen and no internet: no screenshots, no add-ons or
+  downloads. You cannot see the scene: inspect it with
+  blender__get_objects_summary and blender__get_object_detail_summary, or
+  return values from your code.
+
+## 2. Building
+
+- Start by inspecting the scene: never assume it is empty.
+- Run Python with blender__execute_blender_code. The code must put what it
+  returns in the dict \`result\` (JSON values only). On an error you get the
+  traceback: fix the code and run it again, without repeating what worked.
+- Units: metres. Blender is Z up (the Viewer is Y up: the export converts it).
+  Put the model on the ground (z = 0) and near the origin.
+- Name every object, mesh and material clearly, in the user's language when
+  they named the parts ("Pilar_A", "Viga", "Bomba"): the Viewer and the user
+  find them by these names.
+- Give each part a material with a colour (Principled BSDF: Base Color,
+  Metallic, Roughness). The Viewer shows materials, not Blender's lights,
+  cameras or render settings: do not spend effort on those.
+- Keep meshes light: a few thousand faces for an equipment, low segment counts
+  for cylinders and spheres. Apply transforms when it simplifies the result.
+- For the API of an operator or type use blender__search_api_docs and
+  blender__get_python_api_docs before guessing.
+
+## 3. Objects that the Viewer links to the platform
+
+Custom properties of an object become glTF extras, which the Viewer reads:
+
+| Property | Meaning |
+|---|---|
+| type = "sensor" and sensorRef = "<ref>" | the object shows a sensor of the asset: the reference must exist in the asset |
+| clipSensorRef = "<ref>" | an animation of the object driven by that sensor |
+
+Set them only when the user gives the sensor reference. If the asset has no
+sensor with it, saving fails and names the missing references: tell the user.
+
+## 4. Saving in the Viewer
+
+- blender__save_scene_to_slide saves the whole scene as the 3D model of the
+  slide the user is viewing, replacing the one it has, and the Viewer shows it
+  at once. The FEM models over the scene stay; the FEM results of the old
+  scene go.
+- Call it only when the user asks to save the scene or put it in the slide,
+  never on your own: it replaces the slide's model for everyone.
+- Only the editors and administrators of the group can save; if the tool says
+  so, tell the user. If the user is not viewing a slide, ask them to open the
+  slide whose scene it is.
+- Say what was saved (objects, size) and in which slide.
+`;
+
 export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "viewer-ui-options", files: { "SKILL.md": VIEWER_UI_OPTIONS_SKILL_MD } },
 	{
@@ -1228,6 +1297,7 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 		files: { "SKILL.md": MATERIALS_SKILL_MD, "table.md": MATERIALS_TABLE_MD, "additional.md": MATERIALS_ADDITIONAL_MD },
 	},
 	{ name: "fem-modelling", files: { "SKILL.md": FEM_MODELLING_SKILL_MD } },
+	{ name: "blender-scenes", files: { "SKILL.md": BLENDER_SCENES_SKILL_MD } },
 ];
 
 export const BUILTIN_SKILL_NAMES = BUILTIN_SKILLS.map((s) => s.name);
