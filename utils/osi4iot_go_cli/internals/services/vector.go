@@ -88,6 +88,15 @@ func VectorService(
 			"DOCKER_ROOT=/host/var/lib/docker",
 			"HOSTFS_ROOT=/host",
 		}).
+		// The image checks the API with a start period of 30 s, but the task first waits for
+		// auth_callout and the database, and Vector opens its API only when every source and
+		// sink is built (40-70 s on a platform that is starting): Swarm killed it as unhealthy
+		// before. The first success ends the start period, so a quick start is not delayed.
+		WithHealthCheckOptions(
+			[]string{"CMD-SHELL", "wget -qO- http://127.0.0.1:8686/health || exit 1"},
+			10*time.Second, 5*time.Second, 0, 3,
+		).
+		WithHealthCheckStartInterval(240*time.Second, 5*time.Second).
 		WithSecrets(secrets).
 		WithConfigs(configs).
 		WithMounts([]mount.Mount{
