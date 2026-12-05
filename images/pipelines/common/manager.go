@@ -180,6 +180,9 @@ type Manager interface {
 	TakeAgentChart(digitalTwinId int, chartId string) (ChatChart, bool)
 	// DrawAgentChart draws a chart for an agent of the digital twin: its id.
 	DrawAgentChart(digitalTwinId int, chart XYChart) (string, error)
+	// KeepAgentImage keeps a picture (the preview of a Blender scene) to be shown with the agent's answer, as a
+	// chart: its id.
+	KeepAgentImage(digitalTwinId int, image ChatChart) (string, error)
 	// PeekAgentChart is the same chart, left to be taken.
 	PeekAgentChart(digitalTwinId int, chartId string) (ChatChart, bool)
 	// GetFunctionHttpClient is the HTTP client of the Function nodes'

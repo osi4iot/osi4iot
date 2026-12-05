@@ -1017,7 +1017,7 @@ func chartIDs(calls []llmagent.ToolCall) []string {
 	var ids []string
 	for _, c := range calls {
 		drawn := strings.HasPrefix(c.ToolName, "sensor_history__") || c.ToolName == "chat_data__table-chart" ||
-			c.ToolName == femToolPrefix+"chart"
+			c.ToolName == femToolPrefix+"chart" || c.ToolName == blenderPreviewTool
 		if !drawn || c.Result == "" {
 			continue
 		}

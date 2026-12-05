@@ -64,6 +64,14 @@ func (fm *FlowsManager) TakeAgentChart(digitalTwinId int, chartId string) (commo
 }
 
 // DrawAgentChart draws a chart for an AiAgent node's own tools.
+// KeepAgentImage: see common.Manager.
+func (fm *FlowsManager) KeepAgentImage(digitalTwinId int, image common.ChatChart) (string, error) {
+	if fm.AgentData == nil {
+		return "", errors.New("the agents' charts are not available")
+	}
+	return fm.AgentData.KeepImage(digitalTwinId, image)
+}
+
 func (fm *FlowsManager) DrawAgentChart(digitalTwinId int, chart common.XYChart) (string, error) {
 	if fm.AgentData == nil {
 		return "", errors.New("the agents' charts are not available")

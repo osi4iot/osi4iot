@@ -1215,8 +1215,8 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 
 const BLENDER_SCENES_SKILL_MD = `---
 name: blender-scenes
-description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, and how to save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect or save something in Blender."
-version: "1.0"
+description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, show them to the user and save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect, see or save something in Blender."
+version: "1.1"
 tags: [blender, 3d, scene, viewer]
 ---
 
@@ -1235,7 +1235,8 @@ tags: [blender, 3d, scene, viewer]
 - Blender has no screen and no internet: no screenshots, no add-ons or
   downloads. You cannot see the scene: inspect it with
   blender__get_objects_summary and blender__get_object_detail_summary, or
-  return values from your code.
+  return values from your code. The user sees it with blender__preview
+  (section 3).
 
 ## 2. Building
 
@@ -1256,7 +1257,20 @@ tags: [blender, 3d, scene, viewer]
 - For the API of an operator or type use blender__search_api_docs and
   blender__get_python_api_docs before guessing.
 
-## 3. Objects that the Viewer links to the platform
+## 3. Showing it
+
+- After building or changing the scene, call blender__preview: the user gets
+  a picture with your answer. Choose the view that shows what changed (iso by
+  default; front, back, left, right or top) and a title in the user's
+  language. One picture per answer is usually enough; two views at most.
+- You do not see the picture. Read its check: floating (objects that touch
+  neither the ground nor another object), below_ground, box_overlaps (boxes
+  that intersect; a pipe fitted into a pump is fine) and the overall size.
+  Fix what is not intended, then preview again.
+- Describe briefly what the user will see and ask what to adjust: the user's
+  words ("the beam higher", "the left column red") are your guide.
+
+## 4. Objects that the Viewer links to the platform
 
 Custom properties of an object become glTF extras, which the Viewer reads:
 
@@ -1268,7 +1282,7 @@ Custom properties of an object become glTF extras, which the Viewer reads:
 Set them only when the user gives the sensor reference. If the asset has no
 sensor with it, saving fails and names the missing references: tell the user.
 
-## 4. Saving in the Viewer
+## 5. Saving in the Viewer
 
 - blender__save_scene_to_slide saves the whole scene as the 3D model of the
   slide the user is viewing, replacing the one it has, and the Viewer shows it

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -74,6 +75,15 @@ func (f *fakeBlender) serve(c net.Conn) {
 		}
 		code := req["code"].(string)
 		f.executed = append(f.executed, code)
+		if strings.Contains(code, "BLENDER_WORKBENCH") {
+			res := map[string]any{"objects": float64(len(f.scene))}
+			if f.scene != "" {
+				res["jpeg"] = base64.StdEncoding.EncodeToString([]byte("JPEG" + f.scene))
+				res["check"] = map[string]any{"floating": []any{}}
+			}
+			out = map[string]any{"status": "ok", "result": res}
+			break
+		}
 		if strings.Contains(code, "export_scene.gltf") {
 			res := map[string]any{"objects": float64(len(f.scene))}
 			if f.scene != "" {
@@ -239,6 +249,22 @@ func TestBlenderTurnsWithTheService(t *testing.T) {
 	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
 	if got := names(call(t, b, objects)); got != `["Mono"]` {
 		t.Errorf("ana sees %s", got)
+	}
+	// the preview: a picture, and the scene as it was (its camera, ground and world removed)
+	call(t, b, "import bpy\nbpy.ops.mesh.primitive_cube_add(location=(0, 0, 4))\nbpy.context.active_object.name = 'Caja'\nresult = {}")
+	code := strings.Replace(blenderPreviewCode, "__VIEW__", `"iso"`, 1)
+	var pic map[string]any
+	if err := blenderRequest(context.Background(), b.ln.Addr().String(), map[string]any{"type": "execute", "code": code, "strict_json": true}, &pic); err != nil {
+		t.Fatal(err)
+	}
+	res, _ := pic["result"].(map[string]any)
+	jpeg, _ := base64.StdEncoding.DecodeString(fmt.Sprint(res["jpeg"]))
+	check, _ := json.Marshal(res["check"])
+	if len(jpeg) < 5000 || len(jpeg) > maxAnswerChartBytes || jpeg[0] != 0xff || !strings.Contains(string(check), `"floating":["Caja"]`) {
+		t.Errorf("preview: %d bytes, check %s (%v)", len(jpeg), check, pic["message"])
+	}
+	if got := names(call(t, b, objects)); got != `["Caja","Mono"]` {
+		t.Errorf("after the preview: %s", got)
 	}
 	end()
 }

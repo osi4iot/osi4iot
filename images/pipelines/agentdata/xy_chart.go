@@ -21,6 +21,12 @@ func (s *Service) DrawXY(digitalTwinID int, c common.XYChart) (string, error) {
 	return s.charts.put(s.now(), digitalTwinID, common.ChatChart{Title: c.Title, MimeType: "image/png", Data: png})
 }
 
+// KeepImage keeps a picture made elsewhere (the preview of a Blender scene) as a chart of the digital twin's agent:
+// its id, for the answer (TakeChart).
+func (s *Service) KeepImage(digitalTwinID int, image common.ChatChart) (string, error) {
+	return s.charts.put(s.now(), digitalTwinID, image)
+}
+
 func renderXY(c common.XYChart) ([]byte, error) {
 	p := newPlot(c.Title)
 	p.X.Label.Text, p.Y.Label.Text = c.XLabel, c.YLabel

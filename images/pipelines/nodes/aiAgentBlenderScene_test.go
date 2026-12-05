@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+
 	"pipelines/common"
 	"pipelines/llmagent"
 	"pipelines/logger"
@@ -16,6 +18,7 @@ type sceneManager struct {
 	editors   map[string]bool
 	saved     []string // slide|version|glb
 	published []string
+	images    []common.ChatChart
 }
 
 func (m *sceneManager) CanOperateGroup(_ context.Context, _ int, login string) (bool, error) {
@@ -53,10 +56,7 @@ func TestBlenderSaveSceneToSlide(t *testing.T) {
 	defer b.close()
 	fm := &sceneManager{editors: map[string]bool{"ana": true}}
 	n := &AiAgentNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}, blender: b}
-	tool := n.blenderTools()[0]
-	if tool.Name() != "blender__save_scene_to_slide" {
-		t.Fatal(tool.Name())
-	}
+	tool := blenderTool(t, n, "blender__save_scene_to_slide")
 
 	// a Viewer of the group: refused, nothing exported
 	end := b.turn(context.Background(), llmagent.Prompt{UserName: "luis", Slide: "s1"})
@@ -90,5 +90,58 @@ func TestBlenderSaveSceneToSlide(t *testing.T) {
 	version := strings.Split(fm.saved[0], "|")[1]
 	if len(fm.published) != 1 || !strings.Contains(fm.published[0], `"newSlideModel":{"scene":true,"slide":"s1","version":"`+version+`"}`) {
 		t.Errorf("published %v", fm.published)
+	}
+}
+
+func blenderTool(t *testing.T, n *AiAgentNode, name string) interfaces.Tool {
+	t.Helper()
+	for _, tool := range n.blenderTools() {
+		if tool.Name() == name {
+			return tool
+		}
+	}
+	t.Fatalf("no tool %s", name)
+	return nil
+}
+
+func (m *sceneManager) KeepAgentImage(_ int, image common.ChatChart) (string, error) {
+	m.images = append(m.images, image)
+	return "chart_0123456789abcdef01234567", nil
+}
+
+// the preview: the picture kept for the answer (as a chart), the check for the agent
+func TestBlenderPreview(t *testing.T) {
+	f := newFakeBlender(t)
+	store := &memScenes{m: map[string][]byte{}}
+	b, err := newBlenderTurns(func(context.Context) []string { return []string{f.addr()} }, store.scenes(), logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	fm := &sceneManager{}
+	n := &AiAgentNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}, blender: b}
+	tool := blenderTool(t, n, "blender__preview")
+	end := b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	defer end()
+	if _, err := tool.Execute(context.Background(), `{"view":"side"}`); err == nil {
+		t.Error("a view that does not exist")
+	}
+	if _, err := tool.Execute(context.Background(), "{}"); err == nil || !strings.Contains(err.Error(), "no visible objects") {
+		t.Errorf("empty: %v", err)
+	}
+	call(t, b, "cube")
+	out, err := tool.Execute(context.Background(), `{"view":"top","title":"Pórtico"}`)
+	if err != nil || !strings.Contains(out, `"chart_id":"chart_0123456789abcdef01234567"`) || !strings.Contains(out, `"check":{"floating":[]}`) {
+		t.Fatalf("%s %v", out, err)
+	}
+	if len(fm.images) != 1 || fm.images[0].MimeType != "image/jpeg" || fm.images[0].Title != "Pórtico" || string(fm.images[0].Data) != "JPEGcube;" {
+		t.Errorf("images %+v", fm.images)
+	}
+	if !strings.Contains(f.executed[len(f.executed)-1], `VIEW = "top"`) {
+		t.Error("the view is not in the code")
+	}
+	// the picture goes with the answer, as the charts
+	if ids := chartIDs([]llmagent.ToolCall{{ToolName: "blender__preview", Result: out}}); len(ids) != 1 {
+		t.Errorf("chart ids %v", ids)
 	}
 }

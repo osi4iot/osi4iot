@@ -70,7 +70,7 @@ func (n *AiAgentNode) blenderTools() []interfaces.Tool {
 	if n.blender == nil {
 		return nil
 	}
-	return []interfaces.Tool{&blenderSaveScene{n: n}}
+	return []interfaces.Tool{&blenderPreview{n: n}, &blenderSaveScene{n: n}}
 }
 
 func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, error) {
