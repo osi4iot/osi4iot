@@ -33,9 +33,15 @@ type SceneOptions struct {
 	ShellSize float64 `json:"shellSize,omitempty"`
 	// Tolerance is the gap between two solids that still joins them (m); 0: a tenth of the thinner of the two.
 	Tolerance float64 `json:"tolerance,omitempty"`
-	// Roles gives the role of some objects, by name: frame, shell, rigid or ignore (also the custom property fem_role
-	// of the object, in the glTF extras).
+	// Roles gives the role of some objects, by name: frame, shell, rigid, solid or ignore (also the custom property
+	// fem_role of the object, in the glTF extras).
 	Roles map[string]string `json:"roles,omitempty"`
+	// Solids meshes with tetrahedra (TETRA4) the blocks that are not given the role rigid, instead of taking them as
+	// rigid blocks.
+	Solids bool `json:"solids,omitempty"`
+	// SolidSize is the side of the cubes of the solids (m); 0: a quarter of the smallest size of each one, at least a
+	// twentieth of the largest.
+	SolidSize float64 `json:"solidSize,omitempty"`
 	// Materials gives the material of the model for a material of the scene or an object, by name: a name of the
 	// table of materials (S275, HA-25, C24…) or an object {E, nu, rho…}.
 	Materials map[string]any `json:"materials,omitempty"`
@@ -64,7 +70,7 @@ type SceneReport struct {
 // SceneObject is an object of the scene in the model.
 type SceneObject struct {
 	Name     string     `json:"name"`
-	Role     string     `json:"role"` // frame, shell, rigid, ignored
+	Role     string     `json:"role"` // frame, shell, rigid, solid, ignored
 	Size     [3]float64 `json:"size"` // of its box, from the largest
 	Section  any        `json:"section,omitempty"`
 	Material string     `json:"material,omitempty"` // of the model
@@ -153,6 +159,9 @@ type sobj struct {
 
 	// rigid: its node
 	master int
+	// a block to mesh as a solid (its role is rigid while the joints are found), and its mesh
+	solid     bool
+	solidMesh *solidMesh
 }
 
 func (o *sobj) length() float64 {
@@ -250,6 +259,8 @@ type sceneBuilder struct {
 	types   []string
 	offsets map[int][2]vec3
 	glues   []glue
+	ties    [][2]int     // stiff bars between the nodes of two solids
+	remap   map[int]int  // nodes of a solid that are those of another
 	orients map[int]vec3 // of the elements of the curved bars out of a plane
 	report  SceneReport
 }
@@ -316,9 +327,17 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 	if err := b.meshPlates(); err != nil {
 		return nil, err
 	}
+	for _, o := range b.objs {
+		if o.solid && o.role == "rigid" && len(b.nodes) <= sceneMaxNodes {
+			b.meshSolid(o)
+		}
+	}
 	b.resolve()
 	b.glueArms()
 	b.meshFrames()
+	b.remap = map[int]int{}
+	b.solidJoints()
+	b.emitSolids()
 	b.blockArms()
 	if len(b.nodes) > sceneMaxNodes {
 		return nil, fmt.Errorf("the structure has %d nodes: at most %d (give a larger shellSize)", len(b.nodes), sceneMaxNodes)
@@ -340,6 +359,8 @@ func (b *sceneBuilder) classify(o *sobj) {
 	k := b.opts.Slenderness
 	switch role {
 	case "frame", "shell", "rigid", "ignore":
+	case "solid":
+		role, o.solid = "rigid", true
 	case "":
 		switch {
 		case d[0] == 0:
@@ -356,10 +377,10 @@ func (b *sceneBuilder) classify(o *sobj) {
 			o.role = "shell"
 			return
 		default:
-			role = "rigid"
+			role, o.solid = "rigid", b.opts.Solids
 		}
 	default:
-		b.warn("%s: role %q is not frame, shell, rigid or ignore; taken by its sizes", o.name, role)
+		b.warn("%s: role %q is not frame, shell, rigid, solid or ignore; taken by its sizes", o.name, role)
 		role = ""
 		b.classify(o)
 		return
@@ -949,7 +970,7 @@ func (S *sobj) nearestNode(u, v float64) int {
 // resolve gives each joint point its node: the block's, a plate's or a new one on the first bar.
 func (b *sceneBuilder) resolve() {
 	for _, o := range b.objs {
-		if o.role == "rigid" && len(o.joined) > 0 {
+		if o.role == "rigid" && o.solidMesh == nil && len(o.joined) > 0 {
 			o.master = b.node(o.c)
 			o.nodes[o.master] = true
 		}
@@ -958,8 +979,9 @@ func (b *sceneBuilder) resolve() {
 		if b.root(j) != j {
 			continue
 		}
+		p.node = -1
 		switch {
-		case p.block != nil:
+		case p.block != nil && p.block.solidMesh == nil:
 			p.node = p.block.master
 		case len(p.shells) > 0:
 			p.node = p.shells[0].o.nearestNode(p.shells[0].u, p.shells[0].v)
@@ -1055,7 +1077,7 @@ func (b *sceneBuilder) blockArms() {
 	for _, t := range b.touches {
 		p, q := t[0], t[1]
 		switch {
-		case p.role == "shell" && q.role == "rigid":
+		case p.role == "shell" && q.role == "rigid" && q.master >= 0:
 			tol := b.tolerance(p, q)
 			for _, n := range sortedNodes(p.nodes) {
 				d := b.nodes[n].sub(q.c)
@@ -1232,6 +1254,13 @@ func (b *sceneBuilder) model() *SceneModel {
 				properties = append(properties, map[string]any{"elements": o.name, "elemType": "SHELL3D", "material": o.mat, "section": sec})
 			}
 		case "rigid":
+			if o.solidMesh != nil {
+				ro.Role = "solid"
+				elementSets[o.name] = o.elems
+				properties = append(properties, map[string]any{"elements": o.name, "elemType": "TETRA4", "material": o.mat})
+				sets[o.name] = sortedNodes(o.nodes)
+				break
+			}
 			if o.master < 0 {
 				ro.Role, ro.Material = "ignored", ""
 				ro.Note = "a rigid block that touches nothing"
@@ -1281,6 +1310,19 @@ func (b *sceneBuilder) model() *SceneModel {
 		elementSets["rigid_links"] = arms
 		properties = append(properties, map[string]any{"elements": "rigid_links", "elemType": "FRAME3D", "material": "rigid_link", "section": "rigid_link"})
 	}
+	var ties []int
+	for k, t := range b.types {
+		if t == "TIE" {
+			ties = append(ties, k)
+		}
+	}
+	if len(ties) > 0 {
+		materials["rigid_link"] = map[string]any{"E": sceneRigidFactor * stiffest, "nu": 0.3, "rho": 1e-6}
+		side := 0.05 * b.size
+		sections["rigid_tie"] = map[string]any{"A": round6(side * side)}
+		elementSets["rigid_ties"] = ties
+		properties = append(properties, map[string]any{"elements": "rigid_ties", "elemType": "TRUSS3D", "material": "rigid_link", "section": "rigid_tie"})
+	}
 	var offsetKeys []int
 	for k := range b.offsets {
 		offsetKeys = append(offsetKeys, k)
@@ -1312,6 +1354,7 @@ func (b *sceneBuilder) model() *SceneModel {
 	if len(base) > 0 {
 		sets["base"] = base
 	}
+	b.dropUnused(sets)
 	nodes := make([][]float64, len(b.nodes))
 	for i, p := range b.nodes {
 		nodes[i] = []float64{p[0], p[1], p[2]}
@@ -1345,3 +1388,53 @@ func round4(v float64) float64 {
 }
 
 func rounded3(v vec3) []float64 { return []float64{round6(v[0]), round6(v[1]), round6(v[2])} }
+
+// dropUnused takes away the nodes of no element (those of a solid that are another's) and numbers the rest again.
+func (b *sceneBuilder) dropUnused(sets map[string]any) {
+	used := make([]bool, len(b.nodes))
+	for _, e := range b.elems {
+		for _, n := range e {
+			used[n] = true
+		}
+	}
+	to := make([]int, len(b.nodes))
+	var kept []vec3
+	for i, u := range used {
+		to[i] = -1
+		if u {
+			to[i] = len(kept)
+			kept = append(kept, b.nodes[i])
+		}
+	}
+	if len(kept) == len(b.nodes) {
+		return
+	}
+	b.nodes = kept
+	for _, e := range b.elems {
+		for i, n := range e {
+			e[i] = to[n]
+		}
+	}
+	for name, v := range sets {
+		switch x := v.(type) {
+		case int:
+			if to[x] < 0 {
+				delete(sets, name)
+			} else {
+				sets[name] = to[x]
+			}
+		case []int:
+			var out []int
+			for _, n := range x {
+				if to[n] >= 0 {
+					out = append(out, to[n])
+				}
+			}
+			if len(out) == 0 {
+				delete(sets, name)
+			} else {
+				sets[name] = out
+			}
+		}
+	}
+}

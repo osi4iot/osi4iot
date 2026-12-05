@@ -1037,3 +1037,105 @@ func TestSceneShellsFromBlender(t *testing.T) {
 		t.Errorf("vertical reaction %g, want about %g", got, weight)
 	}
 }
+
+func solidVolume(t *testing.T, r *SceneModel, name string) float64 {
+	t.Helper()
+	nodes := r.Model["nodes"].([][]float64)
+	elems := r.Model["elements"].([][]int)
+	v := 0.0
+	for _, e := range elementsOf(r, name) {
+		p := make([]vec3, 4)
+		for i, n := range elems[e] {
+			p[i] = vec3{nodes[n][0], nodes[n][1], nodes[n][2]}
+		}
+		v += tetVolume(p, [4]int{0, 1, 2, 3})
+	}
+	return v
+}
+
+// A column on a footing meshed as a solid: the column reaches it with arms, and it stands on its base.
+func TestSceneSolidFooting(t *testing.T) {
+	r := fromScene(t, SceneOptions{Roles: map[string]string{"Zapata": "solid"}},
+		testSolid{name: "Zapata", material: "HA-25", c: vec3{0, 0, 0.25}, size: vec3{1.2, 1, 0.5}},
+		testSolid{name: "Pilar", material: "HA-25", c: vec3{0, 0, 2}, size: vec3{0.25, 0.25, 3}},
+	)
+	o := reportObject(t, r, "Zapata")
+	if o.Role != "solid" || js(o.Joined) != `["Pilar"]` || !strings.Contains(o.Note, "(100.0 % of its volume)") {
+		t.Fatalf("the footing: %+v", o)
+	}
+	if v := solidVolume(t, r, "Zapata"); math.Abs(v-0.6) > 1e-6 {
+		t.Errorf("volume %g", v)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"nodes": "Pilar.end", "fx": 1000, "fz": -10000}, map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+	concrete, _ := usualMaterial("HA-25")
+	w := concrete.Rho * 9.81 * (0.6 + 0.25*0.25*3)
+	near(t, "reaction", res.Summary.Reactions["fz"], 10000+w, 1e-6)
+	near(t, "horizontal", res.Summary.Reactions["fx"], -1000, 1e-6)
+	if res.Nodes["vonMises"] == nil {
+		t.Error("no stresses in the footing")
+	}
+}
+
+// Solids of any shape: a cylinder (option solids) keeps its volume; the nodes of its outside go to its surface.
+func TestSceneSolidCylinder(t *testing.T) {
+	r := fromScene(t, SceneOptions{Solids: true},
+		testSolid{name: "Tambor", material: "S275", c: vec3{0, 0, 0.3}, size: vec3{1, 1, 0.6}, cylinder: true, axis: 2},
+	)
+	o := reportObject(t, r, "Tambor")
+	if o.Role != "solid" {
+		t.Fatalf("the drum: %+v", o)
+	}
+	want := math.Pi * 0.25 * 0.6
+	if v := solidVolume(t, r, "Tambor"); math.Abs(v-want) > 0.03*want {
+		t.Errorf("volume %g, want %g (%s)", v, want, o.Note)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+	steel, _ := usualMaterial("S275")
+	near(t, "weight", res.Summary.Reactions["fz"], steel.Rho*9.81*solidVolume(t, r, "Tambor"), 1e-6)
+}
+
+// Two solids one on the other: with the same cubes, their nodes are one; else they are tied.
+func TestSceneSolidStack(t *testing.T) {
+	for _, top := range []float64{1, 0.65} {
+		r := fromScene(t, SceneOptions{Solids: true},
+			testSolid{name: "Base", material: "HA-25", c: vec3{0, 0, 0.2}, size: vec3{1, 1, 0.4}},
+			testSolid{name: "Bloque", material: "HA-25", c: vec3{0, 0, 0.6}, size: vec3{top, top, 0.4}},
+		)
+		if o := reportObject(t, r, "Bloque"); o.Role != "solid" || js(o.Joined) != `["Base"]` {
+			t.Fatalf("the block: %+v", o)
+		}
+		ties := r.Model["elementSets"].(map[string]any)["rigid_ties"]
+		if top == 1 && ties != nil || top != 1 && ties == nil {
+			t.Errorf("plan %g: ties %v", top, ties)
+		}
+		res := solveScene(t, r, map[string]any{
+			"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+			"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}, map[string]any{"nodes": "Bloque", "fx": 100}},
+		})
+		concrete, _ := usualMaterial("HA-25")
+		near(t, "weight", res.Summary.Reactions["fz"], concrete.Rho*9.81*(0.4+top*top*0.4), 1e-6)
+	}
+}
+
+// A plate on a solid, and a rigid block on it: they reach it with arms.
+func TestSceneSolidWithPlateAndBlock(t *testing.T) {
+	r := fromScene(t, SceneOptions{Roles: map[string]string{"Peana": "solid"}},
+		testSolid{name: "Peana", material: "HA-25", c: vec3{0, 0, 0.3}, size: vec3{1, 1, 0.6}},
+		testSolid{name: "Tablero", material: "S275", c: vec3{0, 0, 0.61}, size: vec3{2, 2, 0.02}},
+		testSolid{name: "Motor", material: "S275", c: vec3{0.5, 0, 0.32}, size: vec3{0.3, 0.3, 0.4}},
+	)
+	if o := reportObject(t, r, "Peana"); o.Role != "solid" || js(o.Joined) != `["Motor","Tablero"]` {
+		t.Fatalf("the plinth: %+v", o)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Tablero", "p": -1000}},
+	})
+	near(t, "reaction", res.Summary.Reactions["fz"], 4000, 1e-6)
+}

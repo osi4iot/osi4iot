@@ -29,13 +29,14 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
-		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate; the others are rigid blocks (default 10). Lower it only if the user asks or the report shows bars taken as blocks that the user wants as bars."},
-		"shell_size":  {Type: "number", Description: "Side of the cells of the plates, in m (default: a sixth of the shorter side of each plate)."},
-		"tolerance":   {Type: "number", Description: "Largest gap, in m, between two solids that are still joined (default: a tenth of the thinner)."},
-		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Base": "rigid", "Lamp": "ignore"}; frame, shell, rigid or ignore.`},
+		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (default 10). Lower it only if the user wants some blocks as bars."},
+		"shell_size":  {Type: "number", Description: "Side of the cells of the plates, in m."},
+		"tolerance":   {Type: "number", Description: "Largest gap, in m, between two solids still joined."},
+		"solids":      {Type: "boolean", Description: "true: all blocks become TETRA4 solids, only to get their stresses (a larger model)."},
+		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4) or ignore.`},
 		"materials":   {Type: object, Description: `Material of the model for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name of the table of materials (S275, HA-25, C24…) or its properties.`},
 	}, description: "Builds the structural model of the 3D scene the user sees in the 3D Model panel of the digital twin's Viewer: " +
-		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks; solids that touch are joined. " +
+		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks or TETRA4 solids; solids that touch are joined. " +
 		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials recognised by their names, and what is missing. " +
 		"Ask the user for each missing material (never guess it); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis and the missing materials). " +
 		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object."}
@@ -46,6 +47,13 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		return nil, errors.New("this agent cannot read the scenes of the Viewer")
 	}
 	opts := fem.SceneOptions{}
+	switch v := args["solids"].(type) {
+	case nil:
+	case bool:
+		opts.Solids = v
+	default:
+		return nil, errors.New("solids must be true or false")
+	}
 	for key, to := range map[string]*float64{"slenderness": &opts.Slenderness, "shell_size": &opts.ShellSize, "tolerance": &opts.Tolerance} {
 		switch v := args[key].(type) {
 		case nil:
@@ -68,7 +76,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		for name, v := range m {
 			s, ok := v.(string)
 			if !ok {
-				return nil, fmt.Errorf("roles.%s must be frame, shell, rigid or ignore", name)
+				return nil, fmt.Errorf("roles.%s must be frame, shell, rigid, solid or ignore", name)
 			}
 			opts.Roles[name] = s
 		}

@@ -2121,15 +2121,19 @@ interface FemSceneOptions {
     shellSize?: number;
     /** Largest gap between two solids that are still joined, in m (a tenth of the thinner) */
     tolerance?: number;
+    /** Mesh the blocks (neither bars nor plates) with TETRA4 tetrahedra instead of taking them as rigid blocks (false) */
+    solids?: boolean;
+    /** Side of the cubes of the solids, in m (a quarter of the smallest size of each one) */
+    solidSize?: number;
     /** Role of some objects, by name (also the custom property fem_role of the object) */
-    roles?: Record<string, "frame" | "shell" | "rigid" | "ignore">;
+    roles?: Record<string, "frame" | "shell" | "rigid" | "solid" | "ignore">;
     /** Material of the model for a material or an object of the scene, by name: a name of the table (S275, HA-25, C24…) or its properties */
     materials?: Record<string, string | Record<string, number>>;
 }
 
 interface FemSceneObject {
     name: string;
-    /** frame, shell, rigid or ignored */
+    /** frame, shell, rigid, solid or ignored */
     role: string;
     /** sizes of its box, from the largest */
     size: [number, number, number];

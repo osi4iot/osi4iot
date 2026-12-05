@@ -872,7 +872,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.23"
+version: "1.24"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1216,7 +1216,8 @@ fem_solver__from_scene instead of writing the model:
   curved (a bent tube follows its curve); thin ones (k times wider than thick)
   SHELL3D plates on their mid-plane, with their outline and holes, also when
   they are curved (a vault, a dome, a tank wall: on their mid-surface); the
-  others rigid blocks.
+  others rigid blocks, or TETRA4 solids when their stresses are wanted (the
+  role solid for some, solids: true for all: a much larger model).
   Solids that touch are joined: bars are taken to the axis or the mid-plane
   they reach, or joined with rigid offsets.
 - It returns a model_id WITHOUT supports, loads or analysis, and how each
