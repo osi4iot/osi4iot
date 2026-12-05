@@ -200,6 +200,8 @@ const Assets: FC<AssetsProps> = ({
     return (
         <>
             {assetObjects.map((obj, index) => {
+                // a new model: its objects come a moment before their state (by name) and options; drawn once they have them
+                if (!assetsState[obj.node.name] || !assetsVisibilityState[obj.collectionName]) return null;
                 return (
                     <Asset
                         key={obj.node.uuid}

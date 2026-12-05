@@ -211,6 +211,8 @@ const GenericObjects: FC<GenericObjectsProps> = ({
     return (
         <>
             {genericObjects.map((obj, index) => {
+                // a new model: its objects come a moment before their state (by name) and options; drawn once they have them
+                if (!genericObjectsState[obj.node.name] || !genericObjectsVisibilityState[obj.collectionName]) return null;
                 let showDeepObjects = false;
                 if (genericObjectsShowDeepObjects) {
                     showDeepObjects = true;

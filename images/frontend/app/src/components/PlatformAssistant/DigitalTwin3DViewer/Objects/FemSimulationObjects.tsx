@@ -840,7 +840,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         <>
             {femSimulationObjects.map((obj, index) => {
                 const s = shown[index];
-                if (!s) return null;
+                // (and its state, a moment after its objects too)
+                if (!s || !femSimulationObjectsState[index]) return null;
                 const { options, result } = s;
                 return (
                     <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>

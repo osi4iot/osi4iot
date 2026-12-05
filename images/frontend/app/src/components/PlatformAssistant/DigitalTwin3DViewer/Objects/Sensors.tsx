@@ -445,6 +445,8 @@ const Sensors: FC<SensorsProps> = ({
     return (
         <>
             {sensorObjects.map((obj, index) => {
+                // a new model: its objects come a moment before their state (by name) and options; drawn once they have them
+                if (!sensorsState[obj.node.name] || !sensorsVisibilityState[obj.collectionName]) return null;
                 const sensorRef = obj.node.userData.sensorRef;
                 let sensorDashboardUrl = "";
                 if (sensorRef && sensorsDashboards.length !== 0) {
