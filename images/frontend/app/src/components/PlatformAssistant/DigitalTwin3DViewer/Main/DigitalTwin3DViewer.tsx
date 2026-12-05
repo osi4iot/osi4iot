@@ -2530,16 +2530,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const panel = id ? currentSlide.panels.find((p) => p.id === id) : undefined;
         return panel ? panel.title || panel.type : undefined;
     };
-    workspaceContextRef.current = whereTheUserIs({
-        slides: shownSlides,
-        current: currentSlide,
-        frames: shownFrames,
-        frame: shownFrame,
-        simulator: Object.keys(simulatorFormat).length > 0 ? simulating : undefined,
-        maximized: currentSlide.canvas ? undefined : panelLabel(maximizedPanel),
-        fullscreen: fullscreenShown === "slide" ? "the slide" : panelLabel(fullscreenShown),
-        time: hasCharts ? pageTime : undefined,
-    });
+    workspaceContextRef.current = {
+        ...whereTheUserIs({
+            slides: shownSlides,
+            current: currentSlide,
+            frames: shownFrames,
+            frame: shownFrame,
+            simulator: Object.keys(simulatorFormat).length > 0 ? simulating : undefined,
+            maximized: currentSlide.canvas ? undefined : panelLabel(maximizedPanel),
+            fullscreen: fullscreenShown === "slide" ? "the slide" : panelLabel(fullscreenShown),
+            time: hasCharts ? pageTime : undefined,
+        }),
+        ...(modelScopeInUse ? { modelSlide: modelScopeInUse } : {}),
+    };
     // the chart panel open in the editor (full page)
     const [editingPanelId, setEditingPanelId] = useState<string | null>(null);
     const editingPanel = editingPanelId ? currentSlide.panels.find((panel) => panel.id === editingPanelId) ?? null : null;

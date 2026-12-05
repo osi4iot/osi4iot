@@ -67,7 +67,7 @@ func TestBlenderSaveSceneToSlide(t *testing.T) {
 
 	// an editor without a slide in sight
 	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
-	if _, err := tool.Execute(context.Background(), "{}"); err == nil || !strings.Contains(err.Error(), "not viewing a slide") {
+	if _, err := tool.Execute(context.Background(), "{}"); err == nil || !strings.Contains(err.Error(), "not viewing a 3D Model panel") {
 		t.Errorf("no slide: %v", err)
 	}
 	end()

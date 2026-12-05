@@ -79,7 +79,7 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 		return nil, errors.New("Blender is only available while answering a question")
 	}
 	if t.slide == "" {
-		return nil, errors.New("the user is not viewing a slide of the digital twin's Viewer: ask them to open the slide whose scene this is")
+		return nil, errors.New("the user is not viewing a 3D Model panel of the digital twin's Viewer: ask them to open the slide (or the frame of its canvas) with the 3D Model panel where the scene goes")
 	}
 	p := n.Pipeline
 	if why := viewerActionRefusal(ctx, n.Fm, p.GetGroupId(), t.user); why != "" {

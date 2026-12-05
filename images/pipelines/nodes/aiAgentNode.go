@@ -904,7 +904,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					}
 					n.setPendingAttachments(userName, attachments)
 					prompt := llmagent.Prompt{Ctx: promptCtx, Done: done, UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
-						Slide:   promptSlide(msg.GetFieldFromPayload, viewer),
+						Slide:   promptModelSlide(msg.GetFieldFromPayload, viewer),
 						Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName, llmagent.ViewerHasSimulator(viewer))}
 					if err := processor(prompt, sender, log); err != nil {
 						n.HandleError(err)
@@ -1218,6 +1218,18 @@ func promptSlide(field func(string) (any, bool), viewer any) string {
 		}
 	}
 	return ""
+}
+
+// promptModelSlide is where a scene built in the chat goes (blender__save_scene_to_slide): the 3D Model panel in
+// sight ("modelSlide" of the viewer, also when it has no model yet), else the slide of the prompt (promptSlide,
+// which the viewer gives only when it shows a model).
+func promptModelSlide(field func(string) (any, bool), viewer any) string {
+	if m, ok := viewer.(map[string]any); ok {
+		if s, ok := m["modelSlide"].(string); ok && slideIdPattern.MatchString(s) {
+			return s
+		}
+	}
+	return promptSlide(field, viewer)
 }
 
 func (n *AiAgentNode) setFemSlide(slide string) {

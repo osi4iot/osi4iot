@@ -169,6 +169,10 @@ export interface WorkspaceContext {
     fullscreen?: string;
     // the range of time of the chart panels and its refresh (uiOpts.timeRange), and how the time picker says it
     timeRange?: { from: string; to: string; refresh: string; display: string };
+    // the scope of the 3D Model panel in sight (the slide, or "<slide>:<frame>" in a canvas), with or without a model:
+    // where a scene built in the chat is saved (blender__save_scene_to_slide). Not "slide", which is the scope of the
+    // model shown, for its FEM results
+    modelSlide?: string;
 }
 
 interface ContextSlide {
