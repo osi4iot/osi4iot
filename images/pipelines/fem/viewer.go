@@ -376,7 +376,9 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	var s *system
 	var r *Result
 	if !direct {
-		if s, r = takeRun(m); s != nil {
+		var done func()
+		if s, r, done = takeRun(m); s != nil {
+			defer done()
 			m = s.m // solved just now (KeepForViewer)
 		}
 	}

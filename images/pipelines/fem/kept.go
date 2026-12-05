@@ -10,8 +10,10 @@ import (
 // A model that an AI agent solves is shown in the 3D viewer by a flow of the pipeline, whose Function node exports it
 // again (fem.ToViewer, fem.ViewerUpdate, fem.SectionStresses) within the time limit of the scripts, a few seconds: a
 // model of 20000 equations takes longer to solve. Solve with Options.KeepForViewer keeps its solution, without its
-// matrix, for the next export of the same model (by the fingerprint of its JSON, the same from Go, from text or from
-// a script), which takes it: each solution is used once, as the export changes the system.
+// matrix, for the exports of the same model in the next minutes (by the fingerprint of its JSON, the same from Go,
+// from text or from a script): a script may make several (ViewerUpdate, then ToViewer, SectionStresses). They use it
+// one at a time, as an export changes the system (a modal one puts each mode in it), and leaves it as it found it for
+// the next one of the same model (the same analysis, so the same changes).
 
 const (
 	keptMax    = 2
@@ -24,6 +26,7 @@ type keptRun struct {
 	s     *system
 	r     *Result
 	at    time.Time
+	use   *sync.Mutex // one export at a time
 }
 
 var kept struct {
@@ -79,36 +82,37 @@ func keepRun(m *Model, s *system, r *Result) {
 			runs = append(runs, k)
 		}
 	}
-	runs = append(runs, keptRun{print, s, r, now})
+	runs = append(runs, keptRun{print, s, r, now, &sync.Mutex{}})
 	if len(runs) > keptMax {
 		runs = runs[len(runs)-keptMax:]
 	}
 	kept.runs = runs
 }
 
-// takeRun gives the solution kept of this model, if there is one, and forgets it; nil: there is none. Its system
-// has its own model, the one that was solved.
-func takeRun(m *Model) (*system, *Result) {
+// takeRun gives the solution kept of this model, if there is one (nil: there is none), for the caller alone until it
+// calls done. Its system has its own model, the one that was solved.
+func takeRun(m *Model) (s *system, r *Result, done func()) {
 	kept.Lock()
 	empty := len(kept.runs) == 0
 	kept.Unlock()
 	if empty {
-		return nil, nil
+		return nil, nil, nil
 	}
 	print, ok := m.fingerprint()
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	kept.Lock()
-	defer kept.Unlock()
-	for i, k := range kept.runs {
-		if k.print == print {
-			kept.runs = append(kept.runs[:i], kept.runs[i+1:]...)
-			if time.Since(k.at) >= keptFor {
-				return nil, nil
-			}
-			return k.s, k.r
+	var found *keptRun
+	for i := range kept.runs {
+		if k := kept.runs[i]; k.print == print && time.Since(k.at) < keptFor {
+			found = &k
 		}
 	}
-	return nil, nil
+	kept.Unlock()
+	if found == nil {
+		return nil, nil, nil
+	}
+	found.use.Lock()
+	return found.s, found.r, found.use.Unlock
 }

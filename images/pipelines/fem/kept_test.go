@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// The solution of a model solved with KeepForViewer goes to the next export of the same model, once, also when the
-// model comes back as text (the flow that shows the models of an AI agent): the same viewer as solving it again.
+// The solution of a model solved with KeepForViewer goes to the exports of the same model, also when the model comes
+// back as text (the flow that shows the models of an AI agent): the same viewer as solving it again, each time.
 func TestKeptForViewer(t *testing.T) {
 	for _, c := range []struct{ name, model, options string }{
 		{"static", dynBeam(clamped, `[{"elements":0,"at":0.5,"fy":-30}]`, `{"type":"static"}`, ""), `{"diagrams":["Mz"]}`},
@@ -54,9 +54,17 @@ func TestKeptForViewer(t *testing.T) {
 			if string(a) != string(b) || fresh.GLB != x.GLB {
 				t.Error("the viewer of the solution kept is not that of a new one")
 			}
-			// once
-			if y, err := ExportViewer(context.Background(), parse(), Options{}, options); err != nil || y.Result == solved {
-				t.Errorf("taken twice: %v", err)
+			// again (a script that exports it twice), the same
+			y, err := ExportViewer(context.Background(), parse(), Options{}, options)
+			if err != nil || y.Result != solved {
+				t.Fatalf("not taken again: %v", err)
+			}
+			c, _ := json.Marshal(y.Results)
+			if string(c) != string(a) || y.GLB != fresh.GLB {
+				t.Error("the second export differs")
+			}
+			if _, err := UpdateViewer(context.Background(), parse(), Options{}, options); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
