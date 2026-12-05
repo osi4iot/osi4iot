@@ -27,9 +27,106 @@ type testSolid struct {
 	// a plate of the quadrilaterals (counter-clockwise, x y about c) of thickness size[2]: an outline with corners
 	// and holes, as Blender gives its faces
 	cells [][4][2]float64
+	// a solid swept along these points (in place, c not added): a rectangle size[0] (across, along the first normal,
+	// y for a curve in a vertical plane xz) × size[1]; with cylinder, a circle of diameter size[0] (a tube with tube)
+	sweep []vec3
+}
+
+func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
+	var ring [][2]float64
+	var inner [][2]float64
+	if s.cylinder {
+		for i := 0; i < 24; i++ {
+			a := 2 * math.Pi * float64(i) / 24
+			ring = append(ring, [2]float64{s.size[0] / 2 * math.Cos(a), s.size[0] / 2 * math.Sin(a)})
+			if s.tube > 0 {
+				r := s.size[0]/2 - s.tube
+				inner = append(inner, [2]float64{r * math.Cos(a), r * math.Sin(a)})
+			}
+		}
+	} else {
+		b, h := s.size[0]/2, s.size[1]/2
+		ring = [][2]float64{{-b, -h}, {b, -h}, {b, h}, {-b, h}}
+	}
+	n := len(s.sweep)
+	tangent := func(i int) vec3 {
+		d := s.sweep[min(n-1, i+1)].sub(s.sweep[max(0, i-1)])
+		return d.scale(1 / d.norm())
+	}
+	n1 := vec3{0, 1, 0}
+	var rings [][2]int // first point of each ring: outer, inner
+	for i, p := range s.sweep {
+		t := tangent(i)
+		n1 = n1.sub(t.scale(n1.dot(t)))
+		n1 = n1.scale(1 / n1.norm())
+		n2 := t.cross(n1)
+		r := [2]int{len(pts), -1}
+		for _, q := range ring {
+			pts = append(pts, p.add(n1.scale(q[0])).add(n2.scale(q[1])))
+		}
+		if inner != nil {
+			r[1] = len(pts)
+			for _, q := range inner {
+				pts = append(pts, p.add(n1.scale(q[0])).add(n2.scale(q[1])))
+			}
+		}
+		rings = append(rings, r)
+	}
+	m := len(ring)
+	band := func(a, b int, flip bool) {
+		for k := 0; k < m; k++ {
+			i, j := a+k, a+(k+1)%m
+			x, y := b+k, b+(k+1)%m
+			if flip {
+				tris = append(tris, [3]int{i, y, j}, [3]int{i, x, y})
+			} else {
+				tris = append(tris, [3]int{i, j, y}, [3]int{i, y, x})
+			}
+		}
+	}
+	for i := 0; i+1 < n; i++ {
+		band(rings[i][0], rings[i+1][0], false)
+		if inner != nil {
+			band(rings[i][1], rings[i+1][1], true)
+		}
+	}
+	for e, r := range []([2]int){rings[0], rings[n-1]} {
+		if inner != nil {
+			band(r[0], r[1], e == 1)
+			continue
+		}
+		c := len(pts)
+		var sum vec3
+		for k := 0; k < m; k++ {
+			sum = sum.add(pts[r[0]+k])
+		}
+		pts = append(pts, sum.scale(1/float64(m)))
+		for k := 0; k < m; k++ {
+			i, j := r[0]+k, r[0]+(k+1)%m
+			if e == 0 {
+				tris = append(tris, [3]int{c, j, i})
+			} else {
+				tris = append(tris, [3]int{c, i, j})
+			}
+		}
+	}
+	return pts, tris
+}
+
+// arc is a curve: the points of an arc of radius R about c in the plane of u and v, from angle a0 to a1.
+func arc(c, u, v vec3, R, a0, a1 float64, n int) []vec3 {
+	var out []vec3
+	for i := 0; i <= n; i++ {
+		a := a0 + (a1-a0)*float64(i)/float64(n)
+		out = append(out, c.add(u.scale(R*math.Cos(a))).add(v.scale(R*math.Sin(a))))
+	}
+	return out
 }
 
 func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
+	if len(s.sweep) > 0 {
+		return s.sweepMesh()
+	}
 	if len(s.cells) > 0 {
 		h := s.size[2] / 2
 		for _, q := range s.cells {
@@ -648,5 +745,169 @@ func TestSceneSideBySide(t *testing.T) {
 	})
 	if got := res.Summary.Reactions["fz"]; math.Abs(got-4000) > 1e-6*4000 {
 		t.Errorf("vertical reaction %g, want 4000", got)
+	}
+}
+
+func elementsOf(r *SceneModel, set string) []int {
+	return r.Model["elementSets"].(map[string]any)[set].([]int)
+}
+
+// An arch of a bent tube standing on the ground, with a tie between its legs: a curved bar along its axis, the tie
+// joined to it at both ends.
+func TestSceneCurvedArch(t *testing.T) {
+	R := 1.0
+	r := fromScene(t, SceneOptions{},
+		testSolid{name: "Arco", material: "S275", cylinder: true, size: vec3{0.06, 0.06}, tube: 0.004,
+			sweep: arc(vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{0, 0, 1}, R, 0, math.Pi, 72)},
+		testSolid{name: "Tirante", material: "S275", c: vec3{0, 0, 0.6}, size: vec3{2*math.Sqrt(R*R-0.36) - 0.06, 0.02, 0.02}},
+	)
+	o := reportObject(t, r, "Arco")
+	tube, _ := o.Section.(map[string]any)["tube"].([]float64)
+	if o.Role != "frame" || len(tube) != 2 || math.Abs(tube[0]-0.06) > 0.01*0.06 || math.Abs(tube[1]-0.004) > 0.01*0.004 || !strings.Contains(o.Note, "curved") || o.Elements < 24 {
+		t.Fatalf("the arch: %+v %s", o, js(o.Section))
+	}
+	if tie := reportObject(t, r, "Tirante"); len(tie.Joined) != 1 {
+		t.Errorf("the tie: %+v", tie)
+	}
+	joints := 0
+	for _, j := range r.Report.Joints {
+		if j.A == "Arco" && j.B == "Tirante" {
+			joints++
+		}
+	}
+	if joints != 2 {
+		t.Errorf("%d joints of the tie to the arch, want 2: %+v", joints, r.Report.Joints)
+	}
+	// (between two rings of the mesh, 2.5° apart, its faces are 0.24 mm inside the tube: the section is 0.4% less)
+	// on its axis: the feet; the top, between two nodes
+	for _, p := range []vec3{{R, 0, 0}, {-R, 0, 0}} {
+		nodeAt(t, r, p, 0.002)
+	}
+	nodeAt(t, r, vec3{0, 0, R}, 0.08)
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"nodes": map[string]any{"near": []float64{0, 0, R}}, "fz": -1000}},
+	})
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-1000) > 1e-6*1000 {
+		t.Errorf("vertical reaction %g, want 1000", got)
+	}
+	// an arch: its feet push out
+	var fx []float64
+	for _, f := range res.Reactions["fx"] {
+		fx = append(fx, f)
+	}
+	if len(fx) != 2 || math.Abs(fx[0]+fx[1]) > 1e-6*1000 || math.Abs(fx[0]) < 50 {
+		t.Errorf("horizontal reactions %v", fx)
+	}
+}
+
+// A seat on two curved legs of rectangular section (a sledge chair): the legs reach the seat and the ground.
+func TestSceneCurvedLegs(t *testing.T) {
+	var solids []testSolid
+	solids = append(solids, testSolid{name: "Asiento", material: "S275", c: vec3{0, 0, 0.46}, size: vec3{0.5, 0.5, 0.02}})
+	for i, y := range []float64{-0.2, 0.2} {
+		// from under the seat, down in a quarter of a circle of 0.45 m to the floor
+		solids = append(solids, testSolid{name: []string{"PataI", "PataD"}[i], material: "S275", size: vec3{0.03, 0.04},
+			sweep: arc(vec3{-0.2, y, 0.45 + 0.02}, vec3{0, 0, -1}, vec3{1, 0, 0}, 0.45, 0, math.Pi/2, 40)})
+	}
+	r := fromScene(t, SceneOptions{}, solids...)
+	for _, name := range []string{"PataI", "PataD"} {
+		o := reportObject(t, r, name)
+		// 0.03 across the plane of the curve (local y, its normal), 0.04 in it
+		if o.Role != "frame" || js(o.Section) != `{"rect":[0.04,0.03]}` || len(o.Joined) != 1 {
+			t.Errorf("%s: %+v %s", name, o, js(o.Section))
+		}
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Asiento", "p": -4000}},
+	})
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-1000) > 1e-6*1000 {
+		t.Errorf("vertical reaction %g, want 1000", got)
+	}
+	// the curve and its length: the quarter of a circle, about 0.707 m
+	length := 0.0
+	nodes := r.Model["nodes"].([][]float64)
+	els := r.Model["elements"].([][]int)
+	for _, e := range elementsOf(r, "PataI") {
+		a, b := vec3(nodes[els[e][0]][:3]), vec3(nodes[els[e][1]][:3])
+		length += b.sub(a).norm()
+	}
+	if math.Abs(length-0.45*math.Pi/2) > 0.03 {
+		t.Errorf("length of the leg %g, want about %g", length, 0.45*math.Pi/2)
+	}
+}
+
+// A helix of rectangular section: each element with the orientation of its section; a ring is not a bar.
+func TestSceneCurvedHelix(t *testing.T) {
+	var helix []vec3
+	for i := 0; i <= 120; i++ {
+		a := 2 * math.Pi * float64(i) / 60
+		helix = append(helix, vec3{0.5 * math.Cos(a), 0.5 * math.Sin(a), 0.1 + 0.15*a})
+	}
+	r := fromScene(t, SceneOptions{},
+		testSolid{name: "Helice", material: "S275", size: vec3{0.04, 0.02}, sweep: helix},
+		testSolid{name: "Base", material: "HA-25", c: vec3{0.5, 0, 0.05}, size: vec3{0.3, 0.3, 0.1}},
+	)
+	o := reportObject(t, r, "Helice")
+	if o.Role != "frame" || o.Elements < 40 {
+		t.Fatalf("the helix: %+v", o)
+	}
+	oriented := 0
+	for _, p := range r.Model["properties"].([]any) {
+		if p := p.(map[string]any); p["orientation"] != nil {
+			if _, ok := p["elements"].(int); ok {
+				oriented++
+			}
+		}
+	}
+	if oriented != o.Elements {
+		t.Errorf("%d elements with their own orientation, want %d", oriented, o.Elements)
+	}
+	solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "Base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+	// a flat ring (a washer) is a plate
+	ring := fromScene(t, SceneOptions{}, testSolid{name: "Aro", material: "S275", size: vec3{0.06, 0.01},
+		sweep: arc(vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{0, 1, 0}, 0.5, 0, 2*math.Pi, 96)})
+	if o := reportObject(t, ring, "Aro"); o.Role == "frame" {
+		t.Errorf("a ring taken as a bar: %+v", o)
+	}
+}
+
+// A cantilever chair made and exported by Blender 5.2 (testdata/scene_cantilever.glb): each side a steel tube of 25 mm
+// bent along a bezier curve (with a round bevel, converted to a mesh: floor runner, front bend, upright, seat rail),
+// an aluminium seat on the rails and a straight crossbar between the runners.
+func TestSceneCurvedFromBlender(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_cantilever.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Lateral_Izq", "Lateral_Der"} {
+		o := reportObject(t, r, name)
+		D, _ := o.Section.(map[string]any)["circle"].(float64)
+		if o.Role != "frame" || math.Abs(D-0.025) > 0.001 || js(o.Joined) != `["Asiento","Travesano"]` || o.Elements < 20 {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+	if len(r.Report.Missing) > 0 || len(r.Report.Warnings) > 0 {
+		t.Errorf("missing %v, warnings %v", r.Report.Missing, r.Report.Warnings)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Asiento", "p": -1000}},
+	})
+	want := 1000 * 0.5 * 0.44
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-want) > 1e-6*want {
+		t.Errorf("vertical reaction %g, want %g", got, want)
+	}
+	// a cantilever: the seat goes down, carried by the bends
+	if uz := res.Summary.Max["uz"]; uz.Value >= 0 {
+		t.Errorf("the seat does not go down: %+v", uz)
 	}
 }

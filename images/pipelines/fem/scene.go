@@ -124,6 +124,13 @@ type sobj struct {
 	sec     map[string]any
 	secHalf float64 // the largest half size of the section
 	chain   []chainPoint
+	// a curved one: its axis through path (cum, the length up to each point), and the orientation of its section:
+	// orient for all its elements, or orients for each piece of the axis
+	curved  bool
+	path    []vec3
+	cum     []float64
+	orient  vec3
+	orients []vec3
 
 	// shell: its box [lo, hi] in its mid-plane (in the axes ax[0], ax[1] from c), its outline there and its mesh
 	lo, hi     [2]float64
@@ -142,12 +149,25 @@ type sobj struct {
 	master int
 }
 
-func (o *sobj) length() float64 { return o.b.sub(o.a).norm() }
+func (o *sobj) length() float64 {
+	if o.curved {
+		return o.cum[len(o.cum)-1]
+	}
+	return o.b.sub(o.a).norm()
+}
 func (o *sobj) dir() vec3 {
 	d := o.b.sub(o.a)
 	return d.scale(1 / d.norm())
 }
-func (o *sobj) at(s float64) vec3 { return o.a.add(o.dir().scale(s)) }
+
+// at is the point of the axis at s from its start (beyond the ends, along the first or the last piece).
+func (o *sobj) at(s float64) vec3 {
+	if !o.curved {
+		return o.a.add(o.dir().scale(s))
+	}
+	k := o.segmentAt(s)
+	return o.path[k].add(o.path[k+1].sub(o.path[k]).scale((s - o.cum[k]) / (o.cum[k+1] - o.cum[k])))
+}
 func (o *sobj) size() [3]float64 {
 	return [3]float64{2 * o.half[0], 2 * o.half[1], 2 * o.half[2]}
 }
@@ -216,6 +236,7 @@ type sceneBuilder struct {
 	elems   [][]int
 	types   []string
 	offsets map[int][2]vec3
+	orients map[int]vec3 // of the elements of the curved bars out of a plane
 	report  SceneReport
 }
 
@@ -310,6 +331,9 @@ func (b *sceneBuilder) classify(o *sobj) {
 			o.notes = append(o.notes, "it has no size")
 		case d[0] >= k*d[1]*(1-1e-4): // (the noise of float32 coordinates: a column of 3 × 0.3 m is a bar)
 			role = "frame"
+		case b.curvedBar(o):
+			o.role = "frame"
+			return
 		case d[1] >= k*d[2]*(1-1e-4):
 			role = "shell"
 		default:
@@ -324,6 +348,12 @@ func (b *sceneBuilder) classify(o *sobj) {
 	o.role = role
 	switch role {
 	case "frame":
+		if b.opts.Roles[o.name] != "" || o.mesh.extras["fem_role"] != nil {
+			// forced: along its curve when it is curved
+			if d[0] < k*d[1] && b.curvedBar(o) {
+				return
+			}
+		}
 		b.frameSection(o)
 	case "shell":
 		o.t = round4(d[2])
@@ -462,7 +492,13 @@ func (b *sceneBuilder) tolerance(p, q *sobj) float64 {
 	if b.opts.Tolerance > 0 {
 		return b.opts.Tolerance
 	}
-	thin := math.Min(2*p.half[2], 2*q.half[2])
+	thick := func(o *sobj) float64 {
+		if o.curved {
+			return 2 * o.secHalf
+		}
+		return 2 * o.half[2]
+	}
+	thin := math.Min(thick(p), thick(q))
 	return math.Max(0.1*thin, 1e-4*b.size)
 }
 
@@ -483,6 +519,13 @@ func (b *sceneBuilder) findJoints() {
 			A, B := p, q
 			if order[A.role] > order[B.role] {
 				A, B = B, A
+			}
+			if B.curved {
+				A, B = B, A
+			}
+			if A.curved {
+				b.curvedJoints(A, B, tol)
+				continue
 			}
 			switch A.role + "-" + B.role {
 			case "frame-frame":
@@ -918,6 +961,9 @@ func (b *sceneBuilder) meshFrames() {
 		L := F.length()
 		pts := append([]chainPoint{}, F.chain...)
 		pts = append(pts, chainPoint{s: 0, jp: -1, node: -1}, chainPoint{s: L, jp: -1, node: -1})
+		for i := 1; F.curved && i+1 < len(F.path); i++ {
+			pts = append(pts, chainPoint{s: F.cum[i], jp: -1, node: -1})
+		}
 		sort.SliceStable(pts, func(i, k int) bool { return pts[i].s < pts[k].s })
 		var chain []chainPoint
 		for _, p := range pts {
@@ -940,6 +986,12 @@ func (b *sceneBuilder) meshFrames() {
 				continue
 			}
 			k := b.element(F, "FRAME3D", p.node, q.node)
+			if F.orients != nil {
+				if b.orients == nil {
+					b.orients = map[int]vec3{}
+				}
+				b.orients[k] = F.orients[F.segmentAt((p.s+q.s)/2)]
+			}
 			off := [2]vec3{F.at(p.s).sub(b.nodes[p.node]), F.at(q.s).sub(b.nodes[q.node])}
 			if off[0].norm() > b.merge || off[1].norm() > b.merge {
 				b.offsets[k] = off
@@ -1106,8 +1158,14 @@ func (b *sceneBuilder) model() *SceneModel {
 			sections[sec] = o.sec
 			ro.Section = o.sec["shape"]
 			elementSets[o.name] = o.elems
-			properties = append(properties, map[string]any{"elements": o.name, "elemType": "FRAME3D", "material": o.mat,
-				"section": sec, "orientation": rounded3(o.ax[1])})
+			prop := map[string]any{"elements": o.name, "elemType": "FRAME3D", "material": o.mat, "section": sec}
+			switch {
+			case !o.curved:
+				prop["orientation"] = rounded3(o.ax[1])
+			case o.orients == nil:
+				prop["orientation"] = rounded3(o.orient)
+			}
+			properties = append(properties, prop)
 			if len(o.chain) > 0 {
 				sets[o.name+".start"] = o.chain[0].node
 				sets[o.name+".end"] = o.chain[len(o.chain)-1].node
@@ -1183,6 +1241,14 @@ func (b *sceneBuilder) model() *SceneModel {
 	for _, k := range offsetKeys {
 		off := b.offsets[k]
 		properties = append(properties, map[string]any{"elements": k, "offset": map[string]any{"start": []float64{off[0][0], off[0][1], off[0][2]}, "end": []float64{off[1][0], off[1][1], off[1][2]}}})
+	}
+	var oriented []int
+	for k := range b.orients {
+		oriented = append(oriented, k)
+	}
+	sort.Ints(oriented)
+	for _, k := range oriented {
+		properties = append(properties, map[string]any{"elements": k, "orientation": rounded3(b.orients[k])})
 	}
 	// the nodes at the bottom of the structure, where it usually stands
 	minZ := math.Inf(1)
