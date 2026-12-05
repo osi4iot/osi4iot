@@ -42,7 +42,8 @@ describe("what is drawn of a FEM model", () => {
     it("shows a strip only when its force is chosen, and then the bars without colours", () => {
         const d = data();
         expect([NONE_RESULT, "S", "M"].map((r) => [femRole(d, 0, r), femRole(d, 1, r)])).toEqual([
-            ["plain", "hidden"],
+            // without a result the bars are lines: they do not hide the scene under the FEM model
+            ["line", "hidden"],
             ["coloured", "hidden"],
             ["line", "diagram"],
         ]);
@@ -69,6 +70,8 @@ describe("what is drawn of a FEM model", () => {
         d.metadata.resultFields.push({ resultName: "Shell_Mx", units: "N", minValue: 0, maxValue: 1 } as any);
         d.meshResults[0].resultFields.Shell_Mx = field("Shell_Mx", zeros(3));
         expect(femRole(d, 0, "Shell_Mx")).toBe("line");
+        // nor with those of the 2D solids; with their own (a displacement, the temperature), solids with its colours
+        expect(["Von_Mises", "Stress_XX", "Heat_Flux_Y", "Heat_Flux", "Temperature", "Disp_Z"].map((r) => femRole(d, 0, r))).toEqual(["line", "line", "line", "coloured", "coloured", "coloured"]);
         delete d.meshResults[0].rings;
         expect(femRole(d, 0, "Shell_Mx")).toBe("coloured");
     });
@@ -93,8 +96,12 @@ describe("what is drawn of a FEM model", () => {
     it("shows the loads and the supports by themselves when the bars are lines", () => {
         const d = data();
         expect(barsAreLines(d, ["M"])).toBe(true);
-        expect(barsAreLines(d, ["S", undefined])).toBe(false);
+        expect(barsAreLines(d, ["S"])).toBe(false);
         expect(barsAreLines(d, [NONE_RESULT, "M"])).toBe(true);
+        expect(barsAreLines(d, [undefined])).toBe(true);
+        // a model without bars has none
+        delete d.meshResults[0].rings;
+        expect(barsAreLines(d, [NONE_RESULT])).toBe(false);
         expect(barsAreLines(null, ["M"])).toBe(false);
     });
 
@@ -104,7 +111,8 @@ describe("what is drawn of a FEM model", () => {
         d.meshResults.push({ name: "m_loads", symbols: "loads", elemConnectivities: { array: [1, 2, 3] }, lifts: [0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0], resultFields: { S: field("S", zeros(3)) } } as any);
         const arrow = new Float32Array([0, 0.5, 0, 0, 1.5, 0, 1, 1.5, 0]);
         expect(list(drawFemMesh(d, 2, arrow, undefined, "S", 0).positions)).toEqual(list(arrow));
-        expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0).positions)).toEqual(list(arrow));
+        // without a result the bars are lines
+        expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0).positions)).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);
         expect(list(drawFemMesh(d, 2, arrow, undefined, "M", 0).positions)).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);
         // as the viewer draws them: without a result, told that the bars are lines
         expect(list(drawFemMesh(d, 2, arrow, undefined, NONE_RESULT, 0, undefined, undefined, true).positions)).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);

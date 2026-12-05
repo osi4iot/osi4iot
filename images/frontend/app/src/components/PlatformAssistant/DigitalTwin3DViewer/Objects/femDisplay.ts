@@ -54,20 +54,23 @@ export const availableResult = (data: any, result: string | undefined): string =
 
 const isDiagramField = (data: any, field: string) => isFemResultData(data) && data.meshResults.some((m) => m.diagram?.field === field);
 
-// coloured: with the colours of the result; plain: without; line: bars next to a diagram; diagram: a strip; hidden: a
+// coloured: with the colours of the result; plain: without; line: bars as thin lines; diagram: a strip; hidden: a
 // strip of another result
 export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
-const isShellField = (field: string) => field.startsWith("Shell_");
+// the results that the bars have as zeros (pipelines fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx,
+// Shell_Von_Mises…) and of the 2D solids
+const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XY]$)/.test(field);
 
 export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
     const mesh = data?.meshResults?.[meshIndex] as FemMeshResult | undefined;
     if (mesh?.diagram) return mesh.diagram.field === result ? "diagram" : "hidden";
-    if (!mesh || result === NONE_RESULT || mesh.symbols) return "plain";
-    if (isDiagramField(data, result)) return mesh.rings ? "line" : "plain";
-    // a result of the shells (pipelines fem: Shell_Mx, Shell_Von_Mises…): the bars, which do not have it, are thin
-    // lines, so that they do not hide the shells they hold
-    if (mesh.rings && isShellField(result)) return "line";
+    if (!mesh || mesh.symbols) return "plain";
+    // The bars are solids of their sections only with the colours of a result of their own (Disp_Z, Temperature…);
+    // otherwise thin lines, so that they hide neither the scene under the FEM model nor the shells they hold, nor
+    // their diagrams
+    if (mesh.rings) return result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) ? "line" : "coloured";
+    if (result === NONE_RESULT || isDiagramField(data, result)) return "plain";
     return "coloured";
 };
 
@@ -88,7 +91,7 @@ export const barsAreLines = (data: any, results: (string | undefined)[]): boolea
     isFemResultData(data) &&
     results.some((result) => {
         const chosen = availableResult(data, result);
-        return chosen !== NONE_RESULT && data.meshResults.some((_, i) => femRole(data, i, chosen) === "line");
+        return data.meshResults.some((_, i) => femRole(data, i, chosen) === "line");
     });
 
 // the names of the strips, the loads and the supports: they are not objects for the user
@@ -177,6 +180,8 @@ export const resolveShown = (sizes: Record<string, number> | undefined, scope: s
     const { shown, ...rest } = sizes;
     return scope ? { ...rest, [scope]: shown } : rest;
 };
+// a model with bars, which are lines unless a result of their own is shown
+export const hasBars = (data: any): boolean => isFemResultData(data) && data.meshResults.some((m) => m.rings);
 // a model with bars that become lines
 export const hasDiagrams = (data: any): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.diagram) && data.meshResults.some((m) => m.rings);

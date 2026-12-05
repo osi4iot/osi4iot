@@ -30,7 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasDiagrams, hasLocalAxes, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -2333,7 +2333,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
               }
             : undefined;
     const femSizeProps = {
-        femBarScope: hasDiagrams(state.femResultData) ? femScope : undefined,
+        femBarScope: hasBars(state.femResultData) ? femScope : undefined,
+        femHasDiagrams: hasDiagrams(state.femResultData),
         femHasSymbols: hasSymbols(state.femResultData),
         // the collections with shells, which can show their local axes
         femAxesCollections: state.femSimulationObjects

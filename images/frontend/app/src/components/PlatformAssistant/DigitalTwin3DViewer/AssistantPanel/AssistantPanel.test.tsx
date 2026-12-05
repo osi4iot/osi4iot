@@ -353,7 +353,7 @@ describe("Assistant panel on a phone", () => {
 });
 
 describe("AssistantPanel, FEM: the size of the bars", () => {
-    const Fem = ({ scope, onSave }: { scope?: string; onSave?: (sizes: any) => void }) => {
+    const Fem = ({ scope, onSave, diagrams = true }: { scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean }) => {
         const [opts, setOpts] = useState<ViewerOptions>(() => ({ ...baseOpts(), femBarSizes: { "slide-2": 1 } }));
         latest = opts;
         return (
@@ -371,6 +371,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
                 femResultDates={[]}
                 femResultNames={["Bending_Moment_Z"]}
                 femBarScope={scope}
+                femHasDiagrams={diagrams}
                 femSavedSizes={{ femBarSize: 0.4 }}
                 onSaveFemSizes={onSave}
                 digitalTwinSimulationFormat={{}}
@@ -389,7 +390,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
     it("changes only that of the model shown", () => {
         render(<Fem scope="slide-1" />);
         showFem();
-        const slider = screen.getByLabelText("Bar size in diagrams") as HTMLInputElement;
+        const slider = screen.getByLabelText("Bar size as lines") as HTMLInputElement;
         expect(Number(slider.value)).toBe(0.4);
         fireEvent.change(slider, { target: { value: "0.5" } });
         expect(latest.femBarSizes).toEqual({ "slide-1": 0.5, "slide-2": 1 });
@@ -410,10 +411,15 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         expect(screen.queryByRole("button", { name: "Save sizes in the slide" })).toBeNull();
     });
 
-    it("is not offered for a model without diagrams", () => {
-        render(<Fem />);
+    it("is not offered for a model without bars, and the diagram scale only with diagrams", () => {
+        const { unmount } = render(<Fem />);
         showFem();
-        expect(screen.queryByLabelText("Bar size in diagrams")).toBeNull();
+        expect(screen.queryByLabelText("Bar size as lines")).toBeNull();
+        unmount();
+        render(<Fem scope="slide-1" diagrams={false} />);
+        showFem();
+        expect(screen.getByLabelText("Bar size as lines")).toBeTruthy();
+        expect(screen.queryByLabelText("Log diagram scale")).toBeNull();
     });
     it("offers Hide legend under the result, only with a result, and the deformation scale only with the deformation", () => {
         render(<Fem />);

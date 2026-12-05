@@ -377,8 +377,11 @@ interface AssistantPanelProps {
     femSimObjectCollectionNames: string[];
     femResultDates: string[];
     femResultNames: string[];
-    // the scope of the model, if it has internal force diagrams (its bars become lines): its size is of each model
+    // the scope of the model, if it has bars (lines unless a result of their own is shown): their size, and that of
+    // the diagrams, is of each model
     femBarScope?: string;
+    // the model has internal force diagrams: their scale
+    femHasDiagrams?: boolean;
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
     // the FEM collections with shells: their local axes can be shown
@@ -479,6 +482,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femResultDates,
     femResultNames,
     femBarScope,
+    femHasDiagrams,
     femHasSymbols = false,
     femAxesCollections = [],
     femSavedSizes,
@@ -1085,7 +1089,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         {femBarScope && (
                             <SliderField
                                 id="assistant-panel-fem-bar-size"
-                                label="Bar size in diagrams"
+                                label="Bar size as lines"
                                 unit="%"
                                 value={femBarSize}
                                 min={MIN_BAR_SIZE}
@@ -1094,7 +1098,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 onChange={(v) => set(["femBarSizes", femBarScope], v)}
                             />
                         )}
-                        {femBarScope && (
+                        {femBarScope && femHasDiagrams && (
                             <SliderField
                                 id="assistant-panel-fem-diagram-scale"
                                 label="Log diagram scale"
