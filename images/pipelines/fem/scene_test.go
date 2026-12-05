@@ -1191,6 +1191,17 @@ func TestSceneTankFromBlender(t *testing.T) {
 		t.Errorf("materials %v, missing %v", r.Report.Materials, r.Report.Missing)
 	}
 	r.Model["sections"].(map[string]any)["t_Cuerpo principal"] = map[string]any{"t": 0.006}
+	// the floor, on an elastic ground (Winkler), held across by the supports of its edge
+	floor := r.Model["elementSets"].(map[string]any)["base"].([]int)
+	if len(floor) < 100 {
+		t.Fatalf("the floor: %d elements", len(floor))
+	}
+	ground := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": []string{"ux", "uy"}}},
+		"springs":  []any{map[string]any{"elements": "base", "k": map[string]any{"uz": 50e6}}},
+		"loads":    []any{map[string]any{"elements": "Cuerpo principal", "hydrostatic": map[string]any{"level": 1.6, "fluid": []float64{0, 0, 0.5}}}},
+	})
+	near(t, "water on the ground", ground.Summary.Reactions["fz"], 9810*1.6*math.Pi*1.034*1.034, 0.01)
 	level := 1.6
 	res := solveScene(t, r, map[string]any{
 		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},

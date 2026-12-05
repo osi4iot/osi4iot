@@ -151,6 +151,7 @@ type nodeMass struct {
 
 // Model is a validated model, ready to solve.
 type Model struct {
+	source    any // as it was given to Parse: its fingerprint (kept.go)
 	Problem   string
 	Dim       int
 	Nodes     []vec3
@@ -267,6 +268,7 @@ func Parse(v any) (*Model, error) {
 	o.m = full
 	if o.m["problem"] != "thermomechanical" {
 		m := parseProblem(o, "")
+		m.source = v
 		return m, e.err()
 	}
 	// Two problems of the same mesh, each with its own loads and supports.
@@ -275,6 +277,7 @@ func Parse(v any) (*Model, error) {
 		return nil, e.err()
 	}
 	m.thermal = parseProblem(o, "thermal")
+	m.source = v
 	return m, e.err()
 }
 

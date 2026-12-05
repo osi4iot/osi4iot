@@ -459,9 +459,14 @@ func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections,
 		return nil, err
 	}
 
-	s, r, err := run(ctx, m, opt)
-	if err != nil {
-		return nil, err
+	s, r := takeRun(m) // solved just now (KeepForViewer)
+	if s != nil {
+		m = s.m
+	} else {
+		var err error
+		if s, r, err = run(ctx, m, opt); err != nil {
+			return nil, err
+		}
 	}
 	defer s.release()
 	flat := p.flat

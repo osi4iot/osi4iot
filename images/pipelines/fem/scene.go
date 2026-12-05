@@ -1357,6 +1357,27 @@ func (b *sceneBuilder) model() *SceneModel {
 	}
 	if len(base) > 0 {
 		sets["base"] = base
+		// the bars and shells that lie on the ground (the floor of a tank, a slab, a sleeper): those of a foundation
+		on := map[int]bool{}
+		for _, n := range base {
+			on[n] = true
+		}
+		var lying []int
+		for k, e := range b.elems {
+			if t := b.types[k]; t != "SHELL3D" && t != "FRAME3D" {
+				continue
+			}
+			all := true
+			for _, n := range e {
+				all = all && on[n]
+			}
+			if all {
+				lying = append(lying, k)
+			}
+		}
+		if len(lying) > 0 {
+			elementSets["base"] = lying
+		}
 	}
 	b.dropUnused(sets)
 	nodes := make([][]float64, len(b.nodes))

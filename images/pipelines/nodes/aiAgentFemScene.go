@@ -38,8 +38,8 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 	}, description: "Builds the structural model of the 3D scene the user sees in the 3D Model panel of the digital twin's Viewer: " +
 		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks or TETRA4 solids; solids that touch are joined. " +
 		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials found, and what is missing. " +
-		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis and what was missing). " +
-		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object."}
+		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis, what was missing). " +
+		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object, base (on the ground)."}
 }
 
 func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {

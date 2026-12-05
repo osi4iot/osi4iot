@@ -16,6 +16,8 @@ import (
 type Options struct {
 	MaxMemoryMB int     // 512 by default
 	Budget      *Budget // memory shared with other calls; nil: no limit but the previous
+	// KeepForViewer keeps the solution, for the next export to the viewer of the same model (kept.go)
+	KeepForViewer bool
 }
 
 // SolveError is a model that is valid but has no solution, or needs too much.
@@ -60,6 +62,9 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 		return nil, err
 	}
 	s.release()
+	if opt.KeepForViewer {
+		keepRun(m, s, r)
+	}
 	return r, nil
 }
 

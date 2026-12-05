@@ -359,7 +359,7 @@ check(N.values[10][0], a.elements.N[0][0], 0.01);
 
 ## The 3D viewer
 
-`fem.ToViewer` gives a `.glb` and its FEM results, with the diagrams that are asked for. Save them once and load them in a slide (its 3D Model panel, and **Files**). With modal superposition the file has the modes, and a message moves them.
+`fem.ToViewer` gives a `.glb` and its FEM results, with the diagrams that are asked for. Save them once and load them in a slide (its 3D Model panel, and **Files**). With modal superposition the file has the modes, and a message moves them. A model that an AI agent has just solved, given to the flow that shows its models, is not solved again: the first `ToViewer`, `ViewerUpdate` or `SectionStresses` of that same model takes the agent's solution, so that a large model fits in the time limit of the script.
 
 ```js
 const { fem } = Go().All();

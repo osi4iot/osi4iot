@@ -373,9 +373,17 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
 		return &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
 	}
-	s, r, err := run(ctx, m, opt)
-	if err != nil {
-		return err
+	var s *system
+	var r *Result
+	if !direct {
+		if s, r = takeRun(m); s != nil {
+			m = s.m // solved just now (KeepForViewer)
+		}
+	}
+	if s == nil {
+		if s, r, err = run(ctx, m, opt); err != nil {
+			return err
+		}
 	}
 	defer s.release()
 	// a modal or harmonic analysis is shown by its modes

@@ -872,7 +872,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.26"
+version: "1.27"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1238,6 +1238,11 @@ fem_solver__from_scene instead of writing the model:
   <name>.end), loads (elements of an object: {"elements": "Losa", "p":
   -5000}; gravity) and analysis. Coordinates are those of the scene, in m,
   z up. Ask for supports and loads the user did not give.
+- An elastic ground (Winkler, N/m³) under what lies on the ground (the floor
+  of a tank, a slab): springs [{"elements": "base", "k": {"uz": 5e7}}]; the
+  element set "base" is the bars and shells whose nodes are all on the
+  ground. It holds only vertically: also hold base across, with supports
+  {"nodes": "base", "fix": ["ux", "uy"]} or k for ux and uy (friction).
 
 ## Reading the results
 

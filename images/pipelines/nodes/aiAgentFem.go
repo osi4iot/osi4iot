@@ -711,7 +711,10 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		f.forget(args, id)
 		return nil, err
 	}
-	r, err := fem.Solve(ctx, m, femOptions())
+	opt := femOptions()
+	// the flow that shows it exports it again within the time limit of the scripts: it takes this solution
+	opt.KeepForViewer = f.show != nil
+	r, err := fem.Solve(ctx, m, opt)
 	if err != nil {
 		return nil, err
 	}
