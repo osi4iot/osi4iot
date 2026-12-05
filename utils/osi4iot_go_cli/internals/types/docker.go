@@ -24,6 +24,8 @@ type Network struct {
 	ID     string
 	Name   string
 	Driver string
+	// Internal: without a way out of the swarm (no internet): only its services reach each other
+	Internal bool
 }
 
 type Volume struct {

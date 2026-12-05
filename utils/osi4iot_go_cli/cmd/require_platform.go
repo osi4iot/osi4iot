@@ -37,6 +37,7 @@ var platformNeeds = map[string]struct {
 	"certs import":     {needStateFile, ""}, // stored in the state; applied if running
 	"service":          {needServices, "services"},
 	"service gpu_mode": {needStateFile, ""}, // stored in the state; applied if running
+	"service blender":  {needStateFile, ""}, // stored in the state; applied if running
 	"streams":          {needServices, "NATS streams"},
 	"custom_service":   {needServices, "custom services"},
 	"node":             {needSwarm, "swarm nodes"},

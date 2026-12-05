@@ -104,6 +104,9 @@ type ServiceUpdateOptions struct {
 	Placement     *swarm.Placement  // Replace constraints and preferences
 	UpdateOrder   string            // "start-first" / "stop-first" for updates and rollbacks
 	Labels        map[string]string // Service labels to set ("" value: remove the label)
+	// Networks to attach (by ID) and to detach (by ID or name)
+	AddNetworks    []string
+	RemoveNetworks []string
 
 	// SkipMonitor returns as soon as Docker accepts the update instead
 	// of waiting for the service to become healthy.
@@ -143,6 +146,8 @@ func ServiceUpdate(
 		len(options.RemoveEnv) > 0 ||
 		options.Placement != nil ||
 		len(options.Labels) > 0 ||
+		len(options.AddNetworks) > 0 ||
+		len(options.RemoveNetworks) > 0 ||
 		options.UpdateOrder != ""
 
 	// pipelines never runs two tasks of the same replica at once, also
@@ -328,6 +333,11 @@ func ServiceUpdate(
 			newEnv = append(newEnv, fmt.Sprintf("%s=%s", key, value))
 		}
 		service.Spec.TaskTemplate.ContainerSpec.Env = newEnv
+	}
+
+	// 6b. Networks
+	if len(options.AddNetworks) > 0 || len(options.RemoveNetworks) > 0 {
+		service.Spec.TaskTemplate.Networks = updatedNetworks(service.Spec.TaskTemplate.Networks, options.AddNetworks, options.RemoveNetworks)
 	}
 
 	// 6b. Placement
@@ -1700,4 +1710,21 @@ func seedWarning(service string, err error, replicas uint64) string {
 	return fmt.Sprintf("  - Warning: %s still has the previous NATS seed servers: %v\n"+
 		"    NATS works regardless; re-run 'osi4iot service scale nats=%d' to retry.\n",
 		service, err, replicas)
+}
+
+// updatedNetworks is the networks of a service without those of remove (IDs or names) and with those of add (IDs) it
+// did not have.
+func updatedNetworks(current []swarm.NetworkAttachmentConfig, add, remove []string) []swarm.NetworkAttachmentConfig {
+	out := make([]swarm.NetworkAttachmentConfig, 0, len(current)+len(add))
+	for _, n := range current {
+		if !slices.Contains(remove, n.Target) {
+			out = append(out, n)
+		}
+	}
+	for _, id := range add {
+		if !slices.ContainsFunc(out, func(n swarm.NetworkAttachmentConfig) bool { return n.Target == id }) {
+			out = append(out, swarm.NetworkAttachmentConfig{Target: id})
+		}
+	}
+	return out
 }

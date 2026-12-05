@@ -71,6 +71,7 @@ func NewSvcResourcesMap(pd *pt.PlatformData) map[string]SvcResources {
 		"garage_webui",
 		"vector",
 		"keepalived",
+		"blender",
 	}
 
 	if pd.PlatformInfo.UsePatroniTool {

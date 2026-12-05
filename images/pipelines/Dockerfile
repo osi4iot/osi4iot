@@ -7,7 +7,7 @@ FROM python:3.12-slim AS python-builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates \
+    build-essential ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /mcp_servers_python
@@ -26,6 +26,18 @@ RUN uv venv /opt/venv \
     && VIRTUAL_ENV=/opt/venv uv pip install --require-hashes -r /tmp/requirements.txt \
     && VIRTUAL_ENV=/opt/venv uv pip install --no-deps . \
     && rm /tmp/requirements.txt
+
+# blender-mcp, the MCP server of Blender (Blender Lab, GPL-3.0-or-later; run as a separate process), in its own venv:
+# it sends the agent's code to the platform's Blender service (images/blender, the same commit of its add-on). Its
+# dependencies are those of mcp_servers/blender_mcp/requirements.txt (with their hashes).
+ARG BLENDER_MCP_COMMIT=dbbf836
+COPY mcp_servers/blender_mcp/requirements.txt /tmp/blender_mcp_requirements.txt
+RUN git clone --quiet https://projects.blender.org/lab/blender_mcp.git /tmp/blender_mcp \
+    && git -C /tmp/blender_mcp checkout --quiet "${BLENDER_MCP_COMMIT}" \
+    && uv venv /opt/blender-mcp \
+    && VIRTUAL_ENV=/opt/blender-mcp uv pip install --require-hashes -r /tmp/blender_mcp_requirements.txt \
+    && VIRTUAL_ENV=/opt/blender-mcp uv pip install --no-deps /tmp/blender_mcp/mcp \
+    && rm -rf /tmp/blender_mcp /tmp/blender_mcp_requirements.txt
 
 ########################################
 # 1) Go builder: compila binarios (enlace estático)
@@ -262,6 +274,8 @@ COPY --from=builder /usr/local/bin/asset_state   /usr/local/bin/asset_state
 
 # Venv Python
 COPY --from=python-builder --chown=pipelines:pipelines_group /opt/venv /opt/venv
+# blender-mcp (not in PATH: the AI Agent nodes run /opt/blender-mcp/bin/blender-mcp)
+COPY --from=python-builder --chown=pipelines:pipelines_group /opt/blender-mcp /opt/blender-mcp
 ENV PATH="/opt/venv/bin:${PATH}"
 
 # ── DuckDB extensions ──────────────────────────────────────────────────────────

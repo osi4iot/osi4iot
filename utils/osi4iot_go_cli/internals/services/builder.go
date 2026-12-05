@@ -503,6 +503,10 @@ func GenerateServices(pd *pt.PlatformData, sd pt.SwarmData) map[string]pt.Servic
 
 	services["system_manager"] = SystemManagerService(pd, sd, svcResourcesMap["system_manager"])
 
+	if pi.BlenderEnabled {
+		services[utils.BlenderServiceName] = BlenderService(pd, sd, svcResourcesMap[utils.BlenderServiceName], nodeRoleNumMap)
+	}
+
 	// GPU nodes are kept for pipelines (see gpu_placement.go).
 	applyGpuAvoidance(services, pd)
 

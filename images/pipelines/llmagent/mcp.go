@@ -153,6 +153,9 @@ func startServer(
 	}
 	tools := make([]interfaces.Tool, 0, len(mcpTools))
 	for _, t := range mcpTools {
+		if cfg.Hide != nil && cfg.Hide(t.Name) {
+			continue
+		}
 		tools = append(tools, &serverTool{
 			name:   name + toolNameSeparator + t.Name,
 			inner:  sdkmcp.NewMCPTool(t.Name, t.Description, t.Schema, srv),

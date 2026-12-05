@@ -667,6 +667,9 @@ func GetAllServiceNames(pd *osi_types.PlatformData) []string {
 	if deploymentMode == "production" {
 		excluded["pgadmin4"] = struct{}{}
 	}
+	if !pi.BlenderEnabled {
+		excluded[BlenderServiceName] = struct{}{}
+	}
 
 	serviceNames := make([]string, 0, len(pi.ServicesData))
 	for _, svcData := range pi.ServicesData {
@@ -776,6 +779,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 			Cpu:         "0.125CPU",
 			Memory:      "100Mb",
 		},
+		BlenderServiceName: DefaultBlenderServiceData(),
 		"pgadmin4": {
 			ServiceName: "pgadmin4",
 			Image:       "ghcr.io/osi4iot/pgadmin4:2026-07-30-1",

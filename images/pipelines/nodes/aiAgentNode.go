@@ -112,6 +112,12 @@ const (
 var aiAgentMcpServers = []string{
 	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "chat_data",
 	femSolverServer, // in this process, and only for the nodes that choose it (aiAgentFem.go)
+	blenderServer,   // only for the nodes that choose it, and with the platform's Blender service (aiAgentBlender.go)
+}
+
+// aiAgentOptInServer: a server that a node without the setting (all the servers) does not have; only when chosen
+func aiAgentOptInServer(name string) bool {
+	return name == femSolverServer || name == blenderServer
 }
 
 // parseAiAgentMcpServers reads the node's "mcpServers" setting: nil when
@@ -143,7 +149,7 @@ func parseAiAgentMcpServers(settings map[string]interface{}) (selected map[strin
 
 // mcpChosen says whether the node uses an MCP server.
 func (n *AiAgentNode) mcpChosen(name string) bool {
-	return n.mcpSelected == nil && name != femSolverServer || n.mcpSelected[name]
+	return n.mcpSelected == nil && !aiAgentOptInServer(name) || n.mcpSelected[name]
 }
 
 // aiAgentServer is an MCP server of the node.
@@ -154,6 +160,8 @@ type aiAgentServer struct {
 	// process of the container can read (/proc/<pid>/cmdline) and the SDK
 	// logs in debug mode; it masks the variables named *TOKEN*.
 	env []string
+	// hide: the tools of the server that are not offered (llmagent.ServerConfig.Hide)
+	hide func(tool string) bool
 }
 
 // agentTools is what decides the agent's optional MCP servers:
@@ -355,6 +363,11 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		}
 		servers["chat_data"] = srv
 	}
+	if srv, ok := blenderMcpServerFromEnv(fm.GetMode() == "local"); ok {
+		servers[blenderServer] = srv
+	} else if mcpSelected[blenderServer] {
+		fm.Log().Warnf("AI Agent Node %s: MCP server blender chosen, but the platform has no Blender service (osi4iot service blender on)", node.NodeUid)
+	}
 	if len(unknownServers) > 0 {
 		fm.Log().Warnf("AI Agent Node %s: unknown MCP servers ignored: %s", node.NodeUid, strings.Join(unknownServers, ", "))
 	}
@@ -363,7 +376,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		fm.Log().Warnf("AI Agent Node %s: invalid skills ignored (expected platform:<name> or group:<name>): %s",
 			node.NodeUid, strings.Join(invalidSkills, ", "))
 	}
-	chosen := func(name string) bool { return mcpSelected == nil || mcpSelected[name] }
+	chosen := func(name string) bool { return mcpSelected == nil && !aiAgentOptInServer(name) || mcpSelected[name] }
 	if !chosen("fem_results") {
 		femResultsServer = aiAgentServer{}
 	}
@@ -449,6 +462,7 @@ func (s aiAgentServer) config() llmagent.ServerConfig {
 		Command: s.command[0],
 		Args:    append(append([]string{}, s.command[1:]...), s.args...),
 		Env:     s.env,
+		Hide:    s.hide,
 	}
 }
 

@@ -82,6 +82,8 @@ type ServerConfig struct {
 	Command string
 	Args    []string
 	Env     []string // KEY=VALUE added to the inherited environment
+	// Hide drops the tools whose name (on the server) it matches: those that cannot work where the server runs
+	Hide func(tool string) bool
 }
 
 // Config of a Host.

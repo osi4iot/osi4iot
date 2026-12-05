@@ -30,6 +30,8 @@ func TestPlatformRequirementBlocker(t *testing.T) {
 		{"node ls", data.Stopped, false, ""},
 		{"service ls", data.Stopped, true, "osi4iot run"},
 		{"backup trigger", data.Stopped, true, "system_manager, which is not running"},
+		{"service blender on", data.Stopped, false, ""}, // stored in the state; deployed by run
+		{"service blender", data.Deleted, false, ""},
 		// Deployed, with or without problems.
 		{"service ls", data.Running, false, ""},
 		{"streams ls", data.Degraded, false, ""},

@@ -33,6 +33,12 @@ func GenerateNetworks(platformData *pt.PlatformData) map[string]pt.Network {
 		Driver: "overlay",
 	}
 
+	if pi.BlenderEnabled {
+		// Only Blender and pipelines: the code the AI agents send to Blender reaches nothing else of the platform,
+		// nor the internet.
+		Networks[BlenderNetworkName] = BlenderNetwork()
+	}
+
 	if pi.UsePatroniTool {
 		// Dedicated overlay network for the Patroni clusters and HAProxy.
 		// Keeps Raft (5010/5011), REST API (8008) and PostgreSQL (5432) traffic
@@ -62,6 +68,7 @@ func createNetwork(dc *pt.DockerClient, swarmNetwork *pt.Network) (string, error
 
 	net, err := dc.Cli.NetworkCreate(dc.Ctx, swarmNetwork.Name, network.CreateOptions{
 		Driver:     swarmNetwork.Driver,
+		Internal:   swarmNetwork.Internal,
 		Attachable: true,
 		Labels: map[string]string{
 			"app": "osi4iot",

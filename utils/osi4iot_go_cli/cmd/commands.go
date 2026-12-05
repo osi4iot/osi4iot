@@ -704,6 +704,68 @@ Examples:
 	},
 }
 
+var subCmdServiceBlender = &cobra.Command{
+	Use:   "blender [on|off]",
+	Short: "Show, turn on or turn off the Blender service of the AI agents",
+	Long: `Show, turn on or turn off the Blender service: a Blender without a screen
+(ghcr.io/osi4iot/blender) where the AI agents build and edit 3D models from
+the chat, through the official MCP server of Blender, which runs in pipelines.
+An AI Agent node uses it only when it chooses the MCP server "blender" in its
+Tools tab.
+
+The agents send Blender Python code written by an LLM: the service holds no
+credentials, mounts nothing, and is only on blender_net, an internal network
+shared with pipelines alone (no internet). It runs on amd64 nodes (Blender of
+blender.org), on a Platform worker when there is one. One replica by default:
+the nodes that choose it share its scene.
+
+  on   creates blender_net and the service, and puts pipelines on that network
+       with BLENDER_MCP_HOST (a rolling update of pipelines)
+  off  the other way round
+
+Without an argument it shows whether it is on. With the platform stopped the
+choice is stored and used by the next 'osi4iot run'.
+
+Examples:
+  osi4iot service blender
+  osi4iot service blender on
+`,
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: []string{"on", "off"},
+	Run: func(cmd *cobra.Command, args []string) {
+		pd := data.GetData()
+		if len(args) == 0 {
+			state := "off"
+			if pd.PlatformInfo.BlenderEnabled {
+				state = "on"
+			}
+			fmt.Printf("Blender service: %s\n", state)
+			if pd.PlatformInfo.BlenderEnabled {
+				fmt.Printf("Image: %s\n", utils.GetServiceImage(pd, utils.BlenderServiceName, utils.DefaultBlenderImage))
+			}
+			return
+		}
+		if args[0] != "on" && args[0] != "off" {
+			exitWithError(fmt.Sprintf("Unknown option '%s': use on or off", args[0]))
+		}
+		on := args[0] == "on"
+		if on == pd.PlatformInfo.BlenderEnabled {
+			fmt.Printf("The Blender service is already %s\n", args[0])
+			return
+		}
+		dc, _ := docker.GetManagerDC() // nil with the platform stopped: only the state is updated
+		applied, err := docker.SetBlenderService(pd, dc, on)
+		if err != nil {
+			exitWithError(fmt.Sprintf("Error turning the Blender service %s: %v", args[0], err))
+		}
+		msg := fmt.Sprintf("Blender service turned %s", args[0])
+		if !applied {
+			msg += "; it will be so the next time the platform runs"
+		}
+		fmt.Println(utils.StyleOKMsg.Render(msg))
+	},
+}
+
 var subCmdCertsCheck = &cobra.Command{
 	Use:   "check",
 	Short: "Check certificates expiration",
@@ -1073,6 +1135,7 @@ func init() {
 	cmdService.AddCommand(subCmdServiceUpdateResources)
 	cmdService.AddCommand(subCmdServiceUpdateImage)
 	cmdService.AddCommand(subCmdServiceGPUMode)
+	cmdService.AddCommand(subCmdServiceBlender)
 	rootCmd.AddCommand(cmdService)
 
 	cmdCerts.AddCommand(subCmdCertsCheck)

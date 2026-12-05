@@ -91,6 +91,10 @@ type PlatformInfo struct {
 	//   "off"        – CPU image and CPU inference, GPUs ignored.
 	PipelinesGPUMode string `json:"PIPELINES_GPU_MODE,omitempty"`
 
+	// BlenderEnabled: the platform runs the Blender service (headless Blender for the AI agents' MCP server of
+	// Blender, images/blender), set by 'osi4iot service blender on|off'. Off in state files without it.
+	BlenderEnabled bool `json:"BLENDER_ENABLED,omitempty"`
+
 	// Patroni cluster sizes — must be odd (1, 3 or 5) for Raft quorum.
 	// Set to 1 automatically for local deployments; default 3 for clusters.
 	NumPatroniAdminNodes     int    `json:"NUM_PATRONI_ADMIN_NODES"`

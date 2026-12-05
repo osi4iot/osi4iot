@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/docker/docker/api/types/swarm"
+	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/networks"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
@@ -37,6 +38,7 @@ func PipelinesService(
 
 	env := []string{"REPLICA={{.Task.Slot}}"}
 	env = append(env, gpu.Env...)
+	env = append(env, PipelinesBlenderEnv(pd)...)
 	// GOMEMLIMIT and MALLOC_ARENA_MAX, from the memory limit (see
 	// pipelines_memory.go).
 	memEnv := PipelinesMemoryEnv(svcResources.MemoryBytes)
@@ -47,6 +49,14 @@ func PipelinesService(
 	sort.Strings(memKeys)
 	for _, k := range memKeys {
 		env = append(env, fmt.Sprintf("%s=%s", k, memEnv[k]))
+	}
+
+	nets := []swarm.NetworkAttachmentConfig{
+		{Target: sd.Networks["internal_net"].Name},
+		{Target: sd.Networks["nats_network"].Name},
+	}
+	if pd.PlatformInfo.BlenderEnabled {
+		nets = append(nets, swarm.NetworkAttachmentConfig{Target: sd.Networks[networks.BlenderNetworkName].Name})
 	}
 
 	image := gpu.Image
@@ -71,10 +81,7 @@ func PipelinesService(
 		WithPlacementPreferences(gpu.Spread).
 		WithUpdateOrder(gpu.UpdateOrder).
 		WithModeReplicated(svcResources.ReplicasPtr).
-		WithNetworks([]swarm.NetworkAttachmentConfig{
-			{Target: sd.Networks["internal_net"].Name},
-			{Target: sd.Networks["nats_network"].Name},
-		}).
+		WithNetworks(nets).
 		Build()
 }
 
