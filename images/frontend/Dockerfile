@@ -1,6 +1,8 @@
 # => Build container
-# => Build container
-FROM node:24-alpine AS builder
+# On the platform of the machine that builds ($BUILDPLATFORM), once: what it makes (dist: JS, CSS, the Vosk models)
+# is the same for every architecture, and the arm64 build under QEMU took more than 10 minutes. Only the nginx stage
+# below is built for each platform.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 RUN npm install -g pnpm@12.11.2
 WORKDIR /app
 COPY ./app/package.json ./app/pnpm-lock.yaml ./app/pnpm-workspace.yaml ./
