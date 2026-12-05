@@ -1,6 +1,8 @@
 package services
 
 import (
+	"time"
+
 	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/swarm"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/networks"
@@ -40,6 +42,8 @@ func BlenderService(
 		WithNetworks([]swarm.NetworkAttachmentConfig{
 			{Target: sd.Networks[networks.BlenderNetworkName].Name},
 		}).
+		WithHealthCheckOptions(BlenderHealthCheck(), 30*time.Second, 5*time.Second, 0, 3).
+		WithHealthCheckStartInterval(60*time.Second, 2*time.Second).
 		WithMounts([]mount.Mount{{
 			Type: mount.TypeTmpfs, Target: "/tmp",
 			TmpfsOptions: &mount.TmpfsOptions{SizeBytes: blenderTmpBytes, Mode: 01777},
@@ -47,6 +51,14 @@ func BlenderService(
 		Build()
 	svc.TaskTemplate.ContainerSpec.ReadOnly = true
 	return svc
+}
+
+// BlenderHealthCheck: the supervisor answers a request (a ping without a turn: an error in its protocol, but an answer),
+// with the Python of the image, which has neither curl nor nc
+func BlenderHealthCheck() []string {
+	return []string{"CMD", "blender-python", "-c",
+		"import socket; s = socket.create_connection(('127.0.0.1', " + utils.BlenderPort + "), 3); " +
+			"s.sendall(b'{\"type\": \"ping\"}\\0'); assert s.recv(256)"}
 }
 
 // blenderTmpBytes: the scene of a turn, its saved copy and Blender's caches (in memory: part of the limit)

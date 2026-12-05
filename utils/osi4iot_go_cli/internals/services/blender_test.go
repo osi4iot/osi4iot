@@ -55,6 +55,10 @@ func TestBlenderService(t *testing.T) {
 	if cs.Image != "ghcr.io/osi4iot/blender:1.5.0" || !slices.Contains(cs.Env, "BLENDER_MCP_PORT=9876") {
 		t.Errorf("image %s env %v", cs.Image, cs.Env)
 	}
+	// osi4iot run waits for every container to be healthy
+	if hc := cs.Healthcheck; hc == nil || len(hc.Test) != 4 || hc.Test[1] != "blender-python" || !strings.Contains(hc.Test[3], "9876") {
+		t.Errorf("health check %+v", cs.Healthcheck)
+	}
 	if !networks.BlenderNetwork().Internal {
 		t.Error("blender_net must be internal (no internet)")
 	}
