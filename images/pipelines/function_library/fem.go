@@ -1,9 +1,14 @@
 package function_library
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/dop251/goja"
@@ -27,6 +32,8 @@ type Fem struct {
 	// version "": the FEM model was removed (RemoveFromSlide)
 	notifySlide func(t slideTarget, version string, update map[string]any) error
 	listSlide   func(ctx context.Context, scope string) ([]string, error)
+	// the scene of a slide, for FromScene: its file ("" none) and data
+	sceneOf func(ctx context.Context, slide string) (string, []byte, error)
 }
 
 const (
@@ -43,6 +50,7 @@ func NewFem(node common.Node, fm common.Manager) *Fem {
 	f := &Fem{node: node, fm: fm, timeout: femTimeout}
 	f.slideState, f.putSlide, f.removeSlide, f.notifySlide = f.modifySlideState, f.putSlideModel, f.removeSlideModel, f.notifySlideModel
 	f.listSlide = f.slideFemModels
+	f.sceneOf = f.slideScene
 	// The script is interrupted at the timeout of the functions: a calculation
 	// that goes on after it would be lost.
 	if fm != nil {
@@ -239,6 +247,75 @@ func (f *Fem) FromSopy(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 		throwFem(vm, err)
 	}
 	return plainValue(vm, m)
+}
+
+// FromScene idealises the solids of a 3D scene as a structure (fem/FORMAT.md §13): fem.FromScene(scene, options),
+// with the scene of a slide of the digital twin ({slide}) or a glb (base64 text, ArrayBuffer or Uint8Array), and
+// options {slenderness, shellSize, tolerance, roles, materials}. Returns {model, report}.
+func (f *Fem) FromScene(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	glb, err := f.sceneData(ctx, call.Argument(0).Export())
+	if err != nil {
+		throwFem(vm, err)
+	}
+	var opts fem.SceneOptions
+	if o := argument(call, vm, 1); o != nil {
+		data, err := json.Marshal(o)
+		if err != nil {
+			throwFem(vm, err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&opts); err != nil {
+			throwFem(vm, fmt.Errorf("fem.FromScene options (slenderness, shellSize, tolerance, roles, materials): %w", err))
+		}
+	}
+	r, err := fem.FromScene(glb, opts)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, r)
+}
+
+// sceneData is the glb that FromScene is given, or that of the slide it names.
+func (f *Fem) sceneData(ctx context.Context, v any) ([]byte, error) {
+	switch x := v.(type) {
+	case []byte:
+		return x, nil
+	case goja.ArrayBuffer:
+		return x.Bytes(), nil
+	case string:
+		data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(x))
+		if err != nil {
+			return nil, errors.New("fem.FromScene: the glb as text must be base64")
+		}
+		return data, nil
+	case map[string]any:
+		slide, _ := x["slide"].(string)
+		if !slideScope.MatchString(slide) || len(x) != 1 {
+			return nil, errors.New("fem.FromScene: {slide} needs the id of a slide, and nothing else")
+		}
+		file, data, err := f.sceneOf(ctx, slide)
+		if err != nil {
+			return nil, fmt.Errorf("fem.FromScene: the scene of the slide %s: %w", slide, err)
+		}
+		if file == "" {
+			return nil, fmt.Errorf("fem.FromScene: the slide %s has no 3D scene", slide)
+		}
+		if !strings.EqualFold(path.Ext(file), ".glb") {
+			return nil, fmt.Errorf("fem.FromScene: the scene of the slide %s (%s) is not a .glb", slide, path.Base(file))
+		}
+		return data, nil
+	}
+	return nil, errors.New("fem.FromScene needs a scene: {slide: id}, or a glb as base64 text, ArrayBuffer or Uint8Array")
+}
+
+func (f *Fem) slideScene(ctx context.Context, slide string) (string, []byte, error) {
+	if f.fm == nil || f.node == nil {
+		return "", nil, errors.New("only the nodes of a digital twin read its slides")
+	}
+	return f.fm.SlideScene(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), slide)
 }
 
 // Validate lists the mistakes of a model, [{path, message}], without solving it.

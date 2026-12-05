@@ -558,6 +558,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.SectionStresses(model, sections, options?)` | `{glb, results, layout, sections}`: the stresses in cross sections of the bars, for the viewer (§11.1) |
 | `fem.FromSopy(json)` | the compact model (§10) |
+| `fem.FromScene(scene, {slenderness?, shellSize?, tolerance?, roles?, materials?})` | `{model, report}`: the structure of a 3D scene (§13), the scene of a slide of the digital twin (`{slide}`) or a glb (base64 text, `ArrayBuffer` or `Uint8Array`) |
 
 A generator returns a plain object (`elemType`, `nodes`, `elements`, `sets` and, in `fem.Frame`, `elementSets`), which the script completes: `{...fem.Beam({L: 4, n: 2}), problem: "structural", …}`. The result is also plain data, so it can go in `msg.payload`. A model may also have the options of the generator in `mesh` (§2), which suits models that are kept or sent as JSON: scripts and agents write them in the same way. Errors are exceptions, with `errors` (empty in those of the solution). Arrays that come from Go, such as those of `go.dsp`, are accepted in the models.
 
@@ -717,7 +718,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 13. The structure of a 3D scene
 
-`fem.FromScene(glb, SceneOptions)` (Go; the agents' tool `fem_solver__from_scene`, which reads the scene of the 3D Model panel the user sees) idealises the solids of a binary glTF as a structural model: what Blender exports, without compression. The model has no supports, loads or analysis.
+`fem.FromScene(glb, SceneOptions)` (Go; `fem.FromScene(scene, options)` in the Function nodes, §9; the agents' tool `fem_solver__from_scene`, which reads the scene of the 3D Model panel the user sees) idealises the solids of a binary glTF as a structural model: what Blender exports, without compression. The model has no supports, loads or analysis.
 
 **Objects.** Each node with a mesh of triangles is an object, in the world (the transforms of its node and of its parents), with the axes of the models (glTF y up becomes z up: (x, −z, y)). Objects with `extras.type` `femObject` or `sensor` are left out. The box of an object is the one of least volume among the axes of its node, its principal axes of inertia and those of its largest flat face; its sizes d₁ ≥ d₂ ≥ d₃ give its role, with k = `slenderness` (10):
 

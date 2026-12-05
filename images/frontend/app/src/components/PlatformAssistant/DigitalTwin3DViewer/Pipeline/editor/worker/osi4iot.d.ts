@@ -1817,6 +1817,9 @@ interface Fem {
     /** Turns a model of sopy_fem (an object or its JSON text) into one of Solve, which also takes it as it is */
     FromSopy(model: any): FemModel;
 
+    /** Idealises the solids of a 3D scene as a structure: slender ones as FRAME3D bars, thin ones as SHELL3D plates, the others as rigid blocks, joined where they touch. The scene of a slide of this digital twin ({slide}) or a glb (base64 text, ArrayBuffer or Uint8Array). The model has no supports, loads or analysis: add them and Solve it */
+    FromScene(scene: { slide: string } | string | ArrayBuffer | Uint8Array, options?: FemSceneOptions): FemSceneResult;
+
     /** Lists the mistakes of a model without solving it: an empty list when it is right */
     Validate(model: FemModel): FemFieldError[];
 
@@ -2109,6 +2112,48 @@ interface FemSectionRequest {
     at?: number;
     /** Name of its mesh: <options.name>_<name> */
     name?: string;
+}
+
+interface FemSceneOptions {
+    /** k: a solid k times longer than its section is a bar, k times wider than thick a plate (10) */
+    slenderness?: number;
+    /** Side of the cells of the plates, in m (a sixth of the shorter side of each plate) */
+    shellSize?: number;
+    /** Largest gap between two solids that are still joined, in m (a tenth of the thinner) */
+    tolerance?: number;
+    /** Role of some objects, by name (also the custom property fem_role of the object) */
+    roles?: Record<string, "frame" | "shell" | "rigid" | "ignore">;
+    /** Material of the model for a material or an object of the scene, by name: a name of the table (S275, HA-25, C24…) or its properties */
+    materials?: Record<string, string | Record<string, number>>;
+}
+
+interface FemSceneObject {
+    name: string;
+    /** frame, shell, rigid or ignored */
+    role: string;
+    /** sizes of its box, from the largest */
+    size: [number, number, number];
+    section?: any;
+    material?: string;
+    elements?: number;
+    joined?: string[];
+    note?: string;
+}
+
+interface FemSceneResult {
+    /** sets: each object, <bar>.start, <bar>.end, base (the lowest nodes); elementSets: each object */
+    model: FemModel;
+    report: {
+        objects: FemSceneObject[];
+        joints: { a: string; b: string; kind: string; at: [number, number, number] }[];
+        /** each material of the model and what it is ("" not known: give it before solving) */
+        materials: Record<string, string>;
+        /** materials and thicknesses still to give */
+        missing?: string[];
+        warnings?: string[];
+        nodes: number;
+        elements: number;
+    };
 }
 
 interface FemSectionOptions {
