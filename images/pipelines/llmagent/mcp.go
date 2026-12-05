@@ -159,6 +159,7 @@ func startServer(
 		tools = append(tools, &serverTool{
 			name:   name + toolNameSeparator + t.Name,
 			inner:  sdkmcp.NewMCPTool(t.Name, t.Description, t.Schema, srv),
+			schema: t.Schema,
 			tool:   t.Name,
 			server: srv,
 		})
@@ -172,6 +173,7 @@ func startServer(
 type serverTool struct {
 	name   string
 	inner  interfaces.Tool // the SDK's adapter, for the parameter schema
+	schema any             // the server's input schema, to complete what the adapter leaves out (completeParameters)
 	tool   string          // name on the server
 	server interfaces.MCPServer
 }
@@ -182,7 +184,70 @@ func (t *serverTool) Internal() bool      { return false }
 func (t *serverTool) Description() string { return t.inner.Description() }
 
 func (t *serverTool) Parameters() map[string]interfaces.ParameterSpec {
-	return t.inner.Parameters()
+	return completeParameters(t.inner.Parameters(), t.schema)
+}
+
+// completeParameters fills in what the SDK's adapter leaves out of a server's schema. A parameter without "type" (an
+// optional one of a Python server, int | None, is {"anyOf": [{"type": "integer"}, {"type": "null"}]}) gets the type
+// of its anyOf or oneOf that is not null, or string: without a type OpenAI refuses every request. A parameter without
+// a description gets "" (the adapter writes "<nil>").
+func completeParameters(params map[string]interfaces.ParameterSpec, schema any) map[string]interfaces.ParameterSpec {
+	var props map[string]any
+	if s, ok := schema.(map[string]any); ok {
+		props, _ = s["properties"].(map[string]any)
+	}
+	for name, p := range params {
+		if p.Description == "<nil>" {
+			p.Description = ""
+		}
+		if p.Type == nil || p.Type == "" {
+			p.Type = "string"
+			prop, _ := props[name].(map[string]any)
+			if t, items := unionType(prop); t != "" {
+				p.Type = t
+				if t == "array" {
+					p.Items = items
+				}
+			}
+			if p.Type == "array" && p.Items == nil {
+				p.Items = &interfaces.ParameterSpec{Type: "string"}
+			}
+		}
+		params[name] = p
+	}
+	return params
+}
+
+// unionType is the one type that is not null among the alternatives (anyOf, oneOf) of a property; "" when there is
+// not exactly one
+func unionType(prop map[string]any) (string, *interfaces.ParameterSpec) {
+	for _, key := range []string{"anyOf", "oneOf"} {
+		alts, ok := prop[key].([]any)
+		if !ok {
+			continue
+		}
+		var found map[string]any
+		for _, a := range alts {
+			m, _ := a.(map[string]any)
+			if t, _ := m["type"].(string); t != "" && t != "null" {
+				if found != nil {
+					return "", nil
+				}
+				found = m
+			}
+		}
+		if found == nil {
+			return "", nil
+		}
+		var items *interfaces.ParameterSpec
+		if it, ok := found["items"].(map[string]any); ok {
+			if t, _ := it["type"].(string); t != "" {
+				items = &interfaces.ParameterSpec{Type: t}
+			}
+		}
+		return found["type"].(string), items
+	}
+	return "", nil
 }
 
 func (t *serverTool) Run(ctx context.Context, input string) (string, error) {
