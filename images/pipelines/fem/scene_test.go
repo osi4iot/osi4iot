@@ -24,10 +24,28 @@ type testSolid struct {
 	axis     int     // cylinder: 0 x, 1 y, 2 z
 	extras   map[string]any
 	trs      bool // the node carries translation and rotation; the mesh is at the origin
+	// a plate of the quadrilaterals (counter-clockwise, x y about c) of thickness size[2]: an outline with corners
+	// and holes, as Blender gives its faces
+	cells [][4][2]float64
 }
 
 func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
-	if !s.cylinder {
+	if len(s.cells) > 0 {
+		h := s.size[2] / 2
+		for _, q := range s.cells {
+			o := len(pts)
+			for _, z := range []float64{-h, h} {
+				for _, p := range q {
+					pts = append(pts, vec3{p[0], p[1], z})
+				}
+			}
+			tris = append(tris, [3]int{o, o + 2, o + 1}, [3]int{o, o + 3, o + 2}, [3]int{o + 4, o + 5, o + 6}, [3]int{o + 4, o + 6, o + 7})
+			for k := 0; k < 4; k++ {
+				a, b := o+k, o+(k+1)%4
+				tris = append(tris, [3]int{a, b, b + 4}, [3]int{a, b + 4, a + 4})
+			}
+		}
+	} else if !s.cylinder {
 		h := s.size.scale(0.5)
 		for i := 0; i < 8; i++ {
 			pts = append(pts, vec3{h[0] * float64(2*(i&1)-1), h[1] * float64(2*(i>>1&1)-1), h[2] * float64(2*(i>>2&1)-1)})
@@ -500,5 +518,135 @@ func TestSceneFromBlender(t *testing.T) {
 	weight := 9.81 * (steel.Rho*(1.6*0.9*0.03+4*0.05*0.05*0.765+1.5*0.04*0.06) + granite.Rho*0.25*0.25*0.1)
 	if got := res.Summary.Reactions["fz"]; math.Abs(got-weight) > 0.03*weight {
 		t.Errorf("vertical reaction %g, want about %g", got, weight)
+	}
+}
+
+// shellArea is the area of the elements of a set of shells, and whether every one is inside where.
+func shellArea(t *testing.T, r *SceneModel, set string, where func(c vec3) bool) float64 {
+	t.Helper()
+	nodes := r.Model["nodes"].([][]float64)
+	els := r.Model["elements"].([][]int)
+	area := 0.0
+	for _, e := range r.Model["elementSets"].(map[string]any)[set].([]int) {
+		n := els[e]
+		a, b, c := vec3(nodes[n[0]][:3]), vec3(nodes[n[1]][:3]), vec3(nodes[n[2]][:3])
+		area += b.sub(a).cross(c.sub(a)).norm() / 2
+		if !where(a.add(b).add(c).scale(1.0 / 3)) {
+			t.Errorf("an element of %s at %v", set, a.add(b).add(c).scale(1.0/3))
+		}
+	}
+	return area
+}
+
+// An L-shaped slab with a hole, on columns: its mesh follows its outline and leaves the hole empty.
+func TestScenePolygonalPlate(t *testing.T) {
+	// an L of 6 × 4 m without its corner of 3 × 2, and a hole of 1 × 1 at (1..2, 1..2), as Blender's faces
+	cells := [][4][2]float64{
+		{{0, 0}, {1, 0}, {1, 1}, {0, 1}}, {{1, 0}, {2, 0}, {2, 1}, {1, 1}}, {{2, 0}, {6, 0}, {6, 1}, {2, 1}},
+		{{0, 1}, {1, 1}, {1, 2}, {0, 2}}, {{2, 1}, {6, 1}, {6, 2}, {2, 2}},
+		{{0, 2}, {1, 2}, {1, 4}, {0, 4}}, {{1, 2}, {2, 2}, {2, 4}, {1, 4}}, {{2, 2}, {3, 2}, {3, 4}, {2, 4}},
+	}
+	solids := []testSolid{{name: "Losa", material: "HA-25", c: vec3{0, 0, 3.1}, size: vec3{0, 0, 0.2}, cells: cells}}
+	for _, p := range [][2]float64{{0.15, 0.15}, {5.85, 0.15}, {5.85, 1.85}, {2.85, 3.85}, {0.15, 3.85}, {2.85, 1.85}} {
+		solids = append(solids, testSolid{name: "Pilar", material: "HA-25", c: vec3{p[0], p[1], 1.5}, size: vec3{0.3, 0.3, 3}})
+	}
+	r := fromScene(t, SceneOptions{ShellSize: 0.4}, solids...)
+	o := reportObject(t, r, "Losa")
+	if o.Role != "shell" || len(o.Joined) != 6 || !strings.Contains(o.Note, "outline") {
+		t.Errorf("slab: %+v", o)
+	}
+	inL := func(c vec3) bool {
+		x, y := c[0], c[1]
+		in := x > 0 && y > 0 && (y < 2 && x < 6 || x < 3 && y < 4)
+		hole := x > 1 && x < 2 && y > 1 && y < 2
+		return in && !hole
+	}
+	want := 6*2 + 3*2 - 1.0
+	if a := shellArea(t, r, "Losa", inL); math.Abs(a-want) > 1e-6 {
+		t.Errorf("area %g, want %g", a, want)
+	}
+	// the corners of the outline and of the hole are nodes
+	for _, p := range []vec3{{3, 2, 3.1}, {1, 1, 3.1}, {2, 2, 3.1}, {6, 0, 3.1}} {
+		nodeAt(t, r, p, 1e-5)
+	}
+	nodeAt(t, r, vec3{2.85, 1.85, 3.1}, 1e-5) // a column at its own point
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Losa", "p": -5000}},
+	})
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-5000*want) > 1e-6*5000*want {
+		t.Errorf("vertical reaction %g, want %g", got, 5000*want)
+	}
+}
+
+// A wall across a slab, oblique to its edges, and a beam on a plate along its diagonal: joined all along.
+func TestSceneObliqueJoints(t *testing.T) {
+	r := fromScene(t, SceneOptions{ShellSize: 0.4},
+		testSolid{name: "Losa", material: "HA-30", c: vec3{0, 0, 3.1}, size: vec3{8, 6, 0.2}},
+		testSolid{name: "Muro", material: "HA-30", c: vec3{0, 0, 1.5}, size: vec3{5, 0.2, 3}, rz: 0.5},
+		testSolid{name: "Chapa", material: "S275", c: vec3{20, 0, 0}, size: vec3{3, 2, 0.01}},
+		testSolid{name: "Diagonal", material: "S275", c: vec3{20, 0, 0.055}, size: vec3{3, 0.1, 0.1}, rz: math.Atan2(2, 3)},
+	)
+	if len(r.Report.Warnings) > 0 {
+		t.Errorf("warnings %v", r.Report.Warnings)
+	}
+	sets := r.Model["sets"].(map[string]any)
+	nodes := r.Model["nodes"].([][]float64)
+	slab := map[int]bool{}
+	for _, n := range sets["Losa"].([]int) {
+		slab[n] = true
+	}
+	shared := 0
+	for _, n := range sets["Muro"].([]int) {
+		if slab[n] {
+			shared++
+			// on the line of the wall, at the mid-plane of the slab
+			p := vec3(nodes[n][:3])
+			if d := math.Abs(-math.Sin(0.5)*p[0] + math.Cos(0.5)*p[1]); d > 1e-5 || math.Abs(p[2]-3.1) > 1e-6 {
+				t.Errorf("shared node %d at %v", n, p)
+			}
+		}
+	}
+	if shared < 12 {
+		t.Errorf("%d nodes shared by the wall and the slab, want at least 12 (5 m every 0.4)", shared)
+	}
+	if o := reportObject(t, r, "Diagonal"); o.Role != "frame" || o.Elements < 8 {
+		t.Errorf("the diagonal: %+v", o)
+	}
+	if a := shellArea(t, r, "Losa", func(vec3) bool { return true }); math.Abs(a-48) > 1e-6 {
+		t.Errorf("area of the slab %g", a)
+	}
+	solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}, map[string]any{"nodes": "Chapa", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+}
+
+// Two plates side by side in one plane, the side of one longer than that of the other: joined where they meet.
+func TestSceneSideBySide(t *testing.T) {
+	r := fromScene(t, SceneOptions{ShellSize: 0.25},
+		testSolid{name: "A", material: "S275", c: vec3{0, 0, 1}, size: vec3{2, 4, 0.02}},
+		testSolid{name: "B", material: "S275", c: vec3{2, 0.5, 1}, size: vec3{2, 2, 0.02}},
+	)
+	sets := r.Model["sets"].(map[string]any)
+	a := map[int]bool{}
+	for _, n := range sets["A"].([]int) {
+		a[n] = true
+	}
+	shared := 0
+	for _, n := range sets["B"].([]int) {
+		if a[n] {
+			shared++
+		}
+	}
+	if shared != 9 {
+		t.Errorf("%d nodes shared, want 9 (2 m every 0.25)", shared)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "A", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "B", "p": -1000}},
+	})
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-4000) > 1e-6*4000 {
+		t.Errorf("vertical reaction %g, want 4000", got)
 	}
 }

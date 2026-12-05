@@ -125,16 +125,18 @@ type sobj struct {
 	secHalf float64 // the largest half size of the section
 	chain   []chainPoint
 
-	// shell: the rectangle [lo, hi] of its mid-plane, in the axes ax[0], ax[1] from c
-	lo, hi   [2]float64
-	rect     [2][2]float64 // the rectangle before it was extended
-	t        float64
-	foot     [][3][2]float64 // where the plate is, when it is not its rectangle
-	h        float64
-	forced   [2][]float64    // coordinates of lines that must be there (along ax[0]: lines u = const)
-	suppress [2][][2]float64 // spans where the uniform lines give way to the stations of a joint
-	lines    [2][]float64
-	grid     map[[2]int]int // node of each point of the grid in use
+	// shell: its box [lo, hi] in its mid-plane (in the axes ax[0], ax[1] from c), its outline there and its mesh
+	lo, hi     [2]float64
+	t          float64
+	foot       [][3][2]float64 // its faces along the plane, when it is not its rectangle
+	loops      [][]pvec
+	h          float64
+	joints     []*lineJoint
+	stiffeners []*stiffener
+	pins       []pvec // where a bar or a block meets it
+	splits     map[[4]int64][]float64
+	verts      []pvert
+	tris       [][3]int
 
 	// rigid: its node
 	master int
@@ -182,20 +184,19 @@ type shellAt struct {
 	u, v float64
 }
 
-// lineJoint is a line shared by two plates: from O along e, between l1 and l2.
+// lineJoint is a line shared by two plates: O + e·l, l from l1 to l2; stations, the l of its nodes.
 type lineJoint struct {
-	A, B   *sobj
-	O, e   vec3
-	l1, l2 float64
+	A, B     *sobj
+	O, e     vec3
+	l1, l2   float64
+	tol      float64
+	stations []float64
 }
 
-// stiffener is a bar along a plate, joined to its nodes along the line of the plate (along its axis k, at coordinate
-// coord of the other one, between from and to).
+// stiffener is a bar along a plate, joined to its nodes along the segment a b of its plane.
 type stiffener struct {
-	F, S     *sobj
-	k        int
-	coord    float64
-	from, to float64
+	F, S *sobj
+	a, b pvec
 }
 
 type sceneBuilder struct {
@@ -263,9 +264,20 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 		b.classify(o)
 	}
 	b.orientShells(lo.add(hi).scale(0.5))
+	for _, o := range b.objs {
+		if o.role == "shell" {
+			b.outline(o)
+		}
+	}
 	b.findJoints()
+	b.finishLines()
 	b.mergeAlongFrames()
-	if err := b.meshShells(); err != nil {
+	for _, S := range b.objs {
+		if S.role == "shell" {
+			S.h = b.shellSize(S)
+		}
+	}
+	if err := b.meshPlates(); err != nil {
 		return nil, err
 	}
 	b.resolve()
@@ -317,7 +329,6 @@ func (b *sceneBuilder) classify(o *sobj) {
 		o.t = round4(d[2])
 		o.lo = [2]float64{-o.half[0], -o.half[1]}
 		o.hi = [2]float64{o.half[0], o.half[1]}
-		o.rect = [2][2]float64{o.lo, o.hi}
 		o.foot = footprint(o)
 		if o.t == 0 {
 			o.notes = append(o.notes, "it has no thickness: give it")
@@ -414,43 +425,12 @@ func footprint(o *sobj) [][3][2]float64 {
 	if len(tris) == 0 || area > 0.97*rect {
 		return nil
 	}
-	o.notes = append(o.notes, fmt.Sprintf("not a rectangle (%.0f%% of its box): its grid keeps the cells inside it", 100*area/rect))
+	o.notes = append(o.notes, fmt.Sprintf("not a rectangle (%.0f%% of its box): meshed to its outline", 100*area/rect))
 	return tris
-}
-
-// stiffenerPoint is the point of a plate at along on its axis k and coord on the other one.
-func stiffenerPoint(S *sobj, k int, along, coord float64) vec3 {
-	var uv [2]float64
-	uv[k], uv[1-k] = along, coord
-	return S.point(uv[0], uv[1])
 }
 
 func cross2(a, b, c [2]float64) float64 {
 	return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
-}
-
-func inTriangle2(p [2]float64, t [3][2]float64) bool {
-	d1, d2, d3 := cross2(t[0], t[1], p), cross2(t[1], t[2], p), cross2(t[2], t[0], p)
-	eps := 1e-12 * (math.Abs(d1) + math.Abs(d2) + math.Abs(d3) + 1e-300)
-	neg := d1 < -eps || d2 < -eps || d3 < -eps
-	pos := d1 > eps || d2 > eps || d3 > eps
-	return !(neg && pos)
-}
-
-// inside tells whether a point of the mid-plane is in the plate; an extension of the plate (to reach another one)
-// counts as the edge it comes from.
-func (o *sobj) inside(u, v float64) bool {
-	if o.foot == nil {
-		return true
-	}
-	u = math.Max(o.rect[0][0], math.Min(o.rect[1][0], u))
-	v = math.Max(o.rect[0][1], math.Min(o.rect[1][1], v))
-	for _, t := range o.foot {
-		if inTriangle2([2]float64{u, v}, t) {
-			return true
-		}
-	}
-	return false
 }
 
 // orientShells makes the normal of the plates point up, or out of the scene when they are walls: the top and the
@@ -468,7 +448,6 @@ func (b *sceneBuilder) orientShells(centre vec3) {
 		if flip {
 			o.ax[1], o.ax[2] = o.ax[1].scale(-1), o.ax[2].scale(-1)
 			o.lo[1], o.hi[1] = -o.hi[1], -o.lo[1]
-			o.rect = [2][2]float64{o.lo, o.hi}
 			for i := range o.foot {
 				for k := range o.foot[i] {
 					o.foot[i][k][1] = -o.foot[i][k][1]
@@ -666,55 +645,37 @@ func (b *sceneBuilder) frameShell(F, S *sobj, tol float64) {
 	n, d := S.ax[2], F.dir()
 	if math.Abs(n.dot(d)) >= 0.2 {
 		s := S.c.sub(F.a).dot(n) / d.dot(n)
-		x := F.at(s)
-		uv := S.uv(x)
-		cu := [2]float64{math.Max(S.lo[0], math.Min(S.hi[0], uv[0])), math.Max(S.lo[1], math.Min(S.hi[1], uv[1]))}
-		if cu == uv {
+		uv, in := S.inPlate(S.uv(F.at(s)), tol)
+		if in {
 			s = snap(F, s, math.Max(S.t/2, F.secHalf)+tol)
 		} else {
-			// the bar passes beside the plate: joined at the edge, with an offset
-			y := S.point(cu[0], cu[1])
-			s = math.Max(0, math.Min(F.length(), d.dot(y.sub(F.a))))
-			uv = cu
+			// the bar passes beside the plate: joined at its outline, with an offset
+			s = math.Max(0, math.Min(F.length(), d.dot(S.point(uv[0], uv[1]).sub(F.a))))
 		}
 		j := b.newJoint()
 		b.jps[j].frames = []frameAt{{F, s}}
 		b.jps[j].shells = []shellAt{{S, uv[0], uv[1]}}
-		S.forced[0] = append(S.forced[0], uv[0])
-		S.forced[1] = append(S.forced[1], uv[1])
+		S.pins = append(S.pins, uv)
 		b.joint(F, S, "frame-shell", S.point(uv[0], uv[1]))
 		return
 	}
-	// along the plate: a stiffener, joined to the nodes of the plate along it
+	// along the plate: a stiffener, joined to the nodes of the plate along it, where it is over the plate
 	p0, p1 := S.uv(F.a), S.uv(F.b)
-	for k := 0; k < 2; k++ {
-		o := 1 - k
-		if math.Abs(p1[o]-p0[o]) <= 0.02*math.Abs(p1[k]-p0[k]) {
-			coord := math.Max(S.lo[o], math.Min(S.hi[o], (p0[o]+p1[o])/2))
-			from := math.Max(S.lo[k], math.Min(p0[k], p1[k]))
-			to := math.Min(S.hi[k], math.Max(p0[k], p1[k]))
-			if to <= from {
-				break
-			}
-			S.forced[o] = append(S.forced[o], coord)
-			S.forced[k] = append(S.forced[k], from, to)
-			b.stiff = append(b.stiff, &stiffener{F: F, S: S, k: k, coord: coord, from: from, to: to})
-			b.joint(F, S, "frame-shell (stiffener)", stiffenerPoint(S, k, (from+to)/2, coord))
-			return
+	L := len2(sub2(p1, p0))
+	if L == 0 {
+		return
+	}
+	dir := scale2(sub2(p1, p0), 1/L)
+	for _, iv := range intersectIntervals(lineIntervals(S.loops, p0, dir, tol), []interval{{0, L}}) {
+		if iv[1]-iv[0] <= 2*tol {
+			continue
 		}
+		st := &stiffener{F: F, S: S, a: add2(p0, scale2(dir, iv[0])), b: add2(p0, scale2(dir, iv[1]))}
+		b.stiff = append(b.stiff, st)
+		S.stiffeners = append(S.stiffeners, st)
+		mid := lerp2(st.a, st.b, 0.5)
+		b.joint(F, S, "frame-shell (stiffener)", S.point(mid[0], mid[1]))
 	}
-	// oblique to the edges of the plate: joined at the ends of what is over it
-	for _, s := range []float64{0, F.length()} {
-		uv := S.uv(F.at(s))
-		uv = [2]float64{math.Max(S.lo[0], math.Min(S.hi[0], uv[0])), math.Max(S.lo[1], math.Min(S.hi[1], uv[1]))}
-		j := b.newJoint()
-		b.jps[j].frames = []frameAt{{F, s}}
-		b.jps[j].shells = []shellAt{{S, uv[0], uv[1]}}
-		S.forced[0] = append(S.forced[0], uv[0])
-		S.forced[1] = append(S.forced[1], uv[1])
-	}
-	b.warn("%s lies along %s but not parallel to its edges: joined at its ends only", F.name, S.name)
-	b.joint(F, S, "frame-shell (at the ends)", F.at(F.length()/2))
 }
 
 func (b *sceneBuilder) frameBlock(F, R *sobj, tol float64) {
@@ -751,167 +712,60 @@ func (b *sceneBuilder) frameBlock(F, R *sobj, tol float64) {
 	b.joint(F, R, "frame-rigid", F.at(s))
 }
 
-// lineIn is a line of the 3D space in a plate: it runs along its axis k at the coordinate coord of the other one, and
-// its point O + e·λ has the coordinate base + sign·λ along k. ok false: oblique to the edges.
-func lineIn(S *sobj, O, e vec3) (k int, coord, base, sign float64, ok bool) {
-	for k = 0; k < 2; k++ {
-		if c := e.dot(S.ax[k]); math.Abs(c) > 0.999 {
-			uv := S.uv(O)
-			return k, uv[1-k], uv[k], math.Copysign(1, c), true
-		}
-	}
-	return 0, 0, 0, 0, false
-}
-
 func (b *sceneBuilder) shellShell(A, B *sobj, tol float64) {
 	nA, nB := A.ax[2], B.ax[2]
-	var O, e vec3
 	if math.Abs(nA.dot(nB)) < 0.95 {
-		e = nA.cross(nB)
+		e := nA.cross(nB)
 		e = e.scale(1 / e.norm())
 		// the point of the line nearest to the centre of A: in both planes and in the plane through A.c normal to e
-		dA, dB := nA.dot(A.c), nB.dot(B.c)
-		O = solve3([3]vec3{nA, nB, e}, vec3{dA, dB, e.dot(A.c)})
-	} else {
-		// parallel: only plates of the same plane side by side are joined
-		if math.Abs(B.c.sub(A.c).dot(nA)) > tol+(A.t+B.t)/4 {
-			b.warn("%s and %s are parallel plates one over the other: they are not joined (make one of them rigid, or one plate)", A.name, B.name)
-			return
-		}
-		ok := false
-		for k := 0; k < 2 && !ok; k++ {
-			if math.Abs(B.ax[0].dot(A.ax[k])) > 0.999 || math.Abs(B.ax[1].dot(A.ax[k])) > 0.999 {
-				ok = true
+		O := solve3([3]vec3{nA, nB, e}, vec3{nA.dot(A.c), nB.dot(B.c), e.dot(A.c)})
+		// each plate may be brought up to the mid-plane of the other one
+		b.joinAlong(A, B, O, e, tol, B.t/2+tol, A.t/2+tol, "shell-shell")
+		return
+	}
+	// parallel: only plates of the same plane side by side are joined
+	if math.Abs(B.c.sub(A.c).dot(nA)) > tol+(A.t+B.t)/4 {
+		b.warn("%s and %s are parallel plates one over the other: they are not joined (make one of them rigid, or one plate)", A.name, B.name)
+		return
+	}
+	// along the sides of A that run along a side of B
+	joined := false
+	for _, l := range A.loops {
+		for i := range l {
+			P, Q := A.point(l[i][0], l[i][1]), A.point(l[(i+1)%len(l)][0], l[(i+1)%len(l)][1])
+			L := Q.sub(P).norm()
+			if L <= 2*tol {
+				continue
 			}
-		}
-		if !ok {
-			b.warn("%s and %s are side by side in one plane but not aligned: they are not joined", A.name, B.name)
-			return
-		}
-		// B's rectangle in A's coordinates
-		lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
-		for _, u := range []float64{B.lo[0], B.hi[0]} {
-			for _, v := range []float64{B.lo[1], B.hi[1]} {
-				p := A.uv(B.point(u, v))
-				for k := 0; k < 2; k++ {
-					lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
+			e := Q.sub(P).scale(1 / L)
+			o, d := B.line2(P, e)
+			along := false
+			for _, m := range B.loops {
+				for k := range m {
+					r, q := m[k], m[(k+1)%len(m)]
+					side := func(p pvec) float64 { return math.Abs(d[0]*(p[1]-o[1]) - d[1]*(p[0]-o[0])) }
+					tr, tq := dot2(sub2(r, o), d), dot2(sub2(q, o), d)
+					if side(r) <= tol && side(q) <= tol && math.Min(L, math.Max(tr, tq))-math.Max(0, math.Min(tr, tq)) > 2*tol {
+						along = true
+					}
 				}
 			}
-		}
-		var span [2][2]float64
-		for k := 0; k < 2; k++ {
-			span[k] = [2]float64{math.Max(lo[k], A.lo[k]), math.Min(hi[k], A.hi[k])}
-		}
-		thin := -1
-		for k := 0; k < 2; k++ {
-			if span[k][1]-span[k][0] <= 2*tol && span[1-k][1]-span[1-k][0] > 2*tol {
-				thin = k
+			if along && b.joinAlong(A, B, P, e, tol, tol, tol, "shell-shell") {
+				joined = true
 			}
 		}
-		if thin < 0 {
-			b.warn("%s and %s overlap in one plane: they are not joined (make them one plate)", A.name, B.name)
-			return
-		}
-		at := (span[thin][0] + span[thin][1]) / 2
-		var uv [2]float64
-		uv[thin], uv[1-thin] = at, span[1-thin][0]
-		O = A.point(uv[0], uv[1])
-		e = A.ax[1-thin]
 	}
-	// the stretch of the line inside each plate, which may be reached by extending the plate up to half the
-	// thickness of the other one
-	stretch := func(S, other *sobj) (float64, float64, bool) {
-		k, coord, base, sign, ok := lineIn(S, O, e)
-		if !ok {
-			return 0, 0, false
-		}
-		reach := other.t/2 + tol
-		o := 1 - k
-		if coord < S.lo[o]-reach || coord > S.hi[o]+reach {
-			return 0, 0, false
-		}
-		l1, l2 := (S.lo[k]-tol-base)/sign, (S.hi[k]+tol-base)/sign
-		return math.Min(l1, l2), math.Max(l1, l2), true
+	if !joined && (insideLoops(A.loops, A.uv(B.c)) || insideLoops(B.loops, B.uv(A.c))) {
+		b.warn("%s and %s overlap in one plane: they are not joined (make them one plate)", A.name, B.name)
 	}
-	a1, a2, okA := stretch(A, B)
-	b1, b2, okB := stretch(B, A)
-	if !okA || !okB {
-		if _, _, _, _, ok := lineIn(A, O, e); !ok {
-			b.obliqueShells(A, B, O, e, tol)
-			return
-		}
-		if _, _, _, _, ok := lineIn(B, O, e); !ok {
-			b.obliqueShells(A, B, O, e, tol)
-			return
-		}
-		return
-	}
-	l1, l2 := math.Max(a1, b1), math.Min(a2, b2)
-	if l2-l1 <= 2*tol {
-		return // they touch at a corner
-	}
-	// back to the plates' own edges, and the plates extended up to the line
-	for _, S := range []*sobj{A, B} {
-		k, coord, base, sign, _ := lineIn(S, O, e)
-		o := 1 - k
-		if coord < S.lo[o] {
-			S.lo[o] = coord
-		}
-		if coord > S.hi[o] {
-			S.hi[o] = coord
-		}
-		c1, c2 := base+sign*l1, base+sign*l2
-		c1, c2 = math.Max(S.lo[k], math.Min(c1, c2)), math.Min(S.hi[k], math.Max(c1, c2))
-		S.forced[o] = append(S.forced[o], coord)
-		S.forced[k] = append(S.forced[k], c1, c2)
-		S.suppress[k] = append(S.suppress[k], [2]float64{c1, c2})
-		l1, l2 = math.Max(l1, math.Min((c1-base)/sign, (c2-base)/sign)), math.Min(l2, math.Max((c1-base)/sign, (c2-base)/sign))
-	}
-	b.lines = append(b.lines, &lineJoint{A: A, B: B, O: O, e: e, l1: l1, l2: l2})
-	b.joint(A, B, "shell-shell", O.add(e.scale((l1+l2)/2)))
-}
-
-// obliqueShells joins two plates whose common line is oblique to the edges of one of them: at points along it.
-func (b *sceneBuilder) obliqueShells(A, B *sobj, O, e vec3, tol float64) {
-	h := math.Min(b.shellSize(A), b.shellSize(B))
-	var pts []vec3
-	in := func(S *sobj, p vec3, reach float64) bool {
-		uv := S.uv(p)
-		return uv[0] >= S.lo[0]-reach && uv[0] <= S.hi[0]+reach && uv[1] >= S.lo[1]-reach && uv[1] <= S.hi[1]+reach
-	}
-	reach := math.Max(A.t, B.t)/2 + tol
-	span := A.size()[0] + B.size()[0]
-	for l := -span; l <= span; l += h {
-		p := O.add(e.scale(l))
-		if in(A, p, reach) && in(B, p, reach) {
-			pts = append(pts, p)
-		}
-	}
-	if len(pts) == 0 {
-		return
-	}
-	for _, p := range pts {
-		j := b.newJoint()
-		for _, S := range []*sobj{A, B} {
-			uv := S.uv(p)
-			uv = [2]float64{math.Max(S.lo[0], math.Min(S.hi[0], uv[0])), math.Max(S.lo[1], math.Min(S.hi[1], uv[1]))}
-			b.jps[j].shells = append(b.jps[j].shells, shellAt{S, uv[0], uv[1]})
-			S.forced[0] = append(S.forced[0], uv[0])
-			S.forced[1] = append(S.forced[1], uv[1])
-		}
-	}
-	b.warn("%s and %s meet along a line oblique to their edges: joined at %d points of it, their meshes do not match between them", A.name, B.name, len(pts))
-	b.joint(A, B, "shell-shell (at points)", pts[len(pts)/2])
 }
 
 func (b *sceneBuilder) shellBlock(S, R *sobj) {
-	uv := S.uv(R.c)
-	uv = [2]float64{math.Max(S.lo[0], math.Min(S.hi[0], uv[0])), math.Max(S.lo[1], math.Min(S.hi[1], uv[1]))}
+	uv, _ := S.inPlate(S.uv(R.c), 0)
 	j := b.newJoint()
 	b.jps[j].shells = []shellAt{{S, uv[0], uv[1]}}
 	b.jps[j].block = R
-	S.forced[0] = append(S.forced[0], uv[0])
-	S.forced[1] = append(S.forced[1], uv[1])
+	S.pins = append(S.pins, uv)
 	b.touches = append(b.touches, [2]*sobj{S, R})
 	b.joint(S, R, "shell-rigid", S.point(uv[0], uv[1]))
 }
@@ -939,49 +793,13 @@ func (b *sceneBuilder) mergeAlongFrames() {
 	}
 }
 
-// shellSize is the side of the cells of a plate.
+// shellSize is the side of the triangles of a plate.
 func (b *sceneBuilder) shellSize(S *sobj) float64 {
 	if b.opts.ShellSize > 0 {
 		return b.opts.ShellSize
 	}
-	short, long := S.hi[1]-S.lo[1], S.hi[0]-S.lo[0]
-	if short > long {
-		short, long = long, short
-	}
+	short, long := 2*S.half[1], 2*S.half[0]
 	return math.Max(short/6, long/30)
-}
-
-// gridLines are the lines of a plate along its axis k: those forced, the edges, and a uniform division where no
-// joint brings its own.
-func (b *sceneBuilder) gridLines(S *sobj, k int) []float64 {
-	var forced []float64
-	for _, x := range S.forced[k] {
-		if x >= S.lo[k]-b.merge && x <= S.hi[k]+b.merge {
-			forced = append(forced, math.Max(S.lo[k], math.Min(S.hi[k], x)))
-		}
-	}
-	forced = append(forced, S.lo[k], S.hi[k])
-	forced = uniqueSorted(forced, b.merge)
-	n := int(math.Ceil((S.hi[k] - S.lo[k]) / S.h))
-	out := append([]float64{}, forced...)
-	for i := 1; i < n; i++ {
-		x := S.lo[k] + float64(i)*(S.hi[k]-S.lo[k])/float64(n)
-		skip := false
-		for _, sp := range S.suppress[k] {
-			if x > sp[0]-b.merge && x < sp[1]+b.merge {
-				skip = true
-			}
-		}
-		for _, f := range forced {
-			if math.Abs(x-f) < 0.4*S.h {
-				skip = true
-			}
-		}
-		if !skip {
-			out = append(out, x)
-		}
-	}
-	return uniqueSorted(out, b.merge)
 }
 
 func uniqueSorted(a []float64, eps float64) []float64 {
@@ -993,94 +811,6 @@ func uniqueSorted(a []float64, eps float64) []float64 {
 		}
 	}
 	return out
-}
-
-// meshShells meshes the plates so that two plates joined along a line have the same nodes on it.
-func (b *sceneBuilder) meshShells() error {
-	for _, S := range b.objs {
-		if S.role == "shell" {
-			S.h = b.shellSize(S)
-		}
-	}
-	for _, J := range b.lines {
-		h := math.Min(J.A.h, J.B.h)
-		n := int(math.Ceil((J.l2 - J.l1) / h))
-		for _, S := range []*sobj{J.A, J.B} {
-			k, _, base, sign, _ := lineIn(S, J.O, J.e)
-			for i := 0; i <= n; i++ {
-				S.forced[k] = append(S.forced[k], base+sign*(J.l1+float64(i)*(J.l2-J.l1)/float64(n)))
-			}
-		}
-	}
-	// the stations of each line: those of both plates, until no plate adds any
-	for it := 0; ; it++ {
-		if it == sceneMaxIteration {
-			return errors.New("the meshes of the plates joined along lines did not agree: give a shellSize")
-		}
-		changed := false
-		for _, J := range b.lines {
-			var stations []float64
-			for _, S := range []*sobj{J.A, J.B} {
-				k, _, base, sign, _ := lineIn(S, J.O, J.e)
-				for _, x := range b.gridLines(S, k) {
-					if l := (x - base) / sign; l >= J.l1-b.merge && l <= J.l2+b.merge {
-						stations = append(stations, l)
-					}
-				}
-			}
-			stations = uniqueSorted(stations, b.merge)
-			for _, S := range []*sobj{J.A, J.B} {
-				k, _, base, sign, _ := lineIn(S, J.O, J.e)
-				have := b.gridLines(S, k)
-				for _, l := range stations {
-					x := base + sign*l
-					i := sort.SearchFloat64s(have, x-b.merge)
-					if i == len(have) || math.Abs(have[i]-x) > b.merge {
-						S.forced[k] = append(S.forced[k], x)
-						changed = true
-					}
-				}
-			}
-		}
-		if !changed {
-			break
-		}
-	}
-	for _, S := range b.objs {
-		if S.role != "shell" {
-			continue
-		}
-		S.lines = [2][]float64{b.gridLines(S, 0), b.gridLines(S, 1)}
-		S.grid = map[[2]int]int{}
-		U, V := S.lines[0], S.lines[1]
-		node := func(i, j int) int {
-			if n, ok := S.grid[[2]int{i, j}]; ok {
-				return n
-			}
-			n := b.node(S.point(U[i], V[j]))
-			S.grid[[2]int{i, j}] = n
-			return n
-		}
-		for i := 0; i+1 < len(U); i++ {
-			for j := 0; j+1 < len(V); j++ {
-				if !S.inside((U[i]+U[i+1])/2, (V[j]+V[j+1])/2) {
-					continue
-				}
-				a, bb, c, d := node(i, j), node(i+1, j), node(i+1, j+1), node(i, j+1)
-				if (i+j)%2 == 0 {
-					b.element(S, "SHELL3D", a, bb, c)
-					b.element(S, "SHELL3D", a, c, d)
-				} else {
-					b.element(S, "SHELL3D", a, bb, d)
-					b.element(S, "SHELL3D", bb, c, d)
-				}
-			}
-		}
-		if len(S.elems) == 0 {
-			b.warn("%s: no cell of its grid is inside it (give a smaller shellSize)", S.name)
-		}
-	}
-	return nil
 }
 
 // node is the node at a point: an existing one within b.merge, or a new one.
@@ -1117,13 +847,16 @@ func (b *sceneBuilder) element(o *sobj, typ string, nodes ...int) int {
 	return k
 }
 
-// nearestNode is the node of a plate's grid nearest to a point of its plane.
+// nearestNode is the node of a plate's mesh nearest to a point of its plane.
 func (S *sobj) nearestNode(u, v float64) int {
 	best, bestD := -1, math.Inf(1)
-	for ij, n := range S.grid {
-		d := math.Hypot(S.lines[0][ij[0]]-u, S.lines[1][ij[1]]-v)
-		if d < bestD || d == bestD && n < best {
-			best, bestD = n, d
+	for _, x := range S.verts {
+		if x.node < 0 {
+			continue
+		}
+		d := math.Hypot(x.uv[0]-u, x.uv[1]-v)
+		if d < bestD || d == bestD && x.node < best {
+			best, bestD = x.node, d
 		}
 	}
 	return best
@@ -1160,18 +893,15 @@ func (b *sceneBuilder) resolve() {
 	}
 	for _, st := range b.stiff {
 		S, F := st.S, st.F
-		o := 1 - st.k
-		line := sort.SearchFloat64s(S.lines[o], st.coord-b.merge)
-		if line == len(S.lines[o]) {
-			continue
-		}
-		for ij, n := range S.grid {
-			x := S.lines[st.k][ij[st.k]]
-			if ij[o] != line || x < st.from-b.merge || x > st.to+b.merge {
+		for _, v := range S.verts {
+			if v.node < 0 {
 				continue
 			}
-			s := F.dir().dot(b.nodes[n].sub(F.a))
-			F.chain = append(F.chain, chainPoint{s: math.Max(0, math.Min(F.length(), s)), jp: -1, node: n})
+			if d, _ := segDistance(v.uv, st.a, st.b); d > 10*b.merge {
+				continue
+			}
+			s := F.dir().dot(b.nodes[v.node].sub(F.a))
+			F.chain = append(F.chain, chainPoint{s: math.Max(0, math.Min(F.length(), s)), jp: -1, node: v.node})
 		}
 	}
 }
