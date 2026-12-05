@@ -62,6 +62,15 @@ const Area = styled.div`
     gap: ${GRID_MARGIN}px;
     font-family: ${font};
     color: #e6e8eb;
+    /* a press that misses a thin bar (the slides' scrollbar, the gaps between panels) does not start a text selection
+       that the drag would spread over the panels: only what is read is selectable (the panels' bodies, the canvas,
+       the dialogs and the fields) */
+    user-select: none;
+    input,
+    textarea,
+    [contenteditable="true"] {
+        user-select: text;
+    }
 `;
 
 const Scroller = styled.div<{ $locked: boolean; $canvas?: "view" | "edit" }>`
@@ -131,6 +140,7 @@ const Scroller = styled.div<{ $locked: boolean; $canvas?: "view" | "edit" }>`
 const CanvasHost = styled.div`
     position: absolute;
     inset: 0;
+    user-select: text;
 `;
 
 // the slide's area: the grid (it scrolls) and, over it, the floating panels (they do not)
@@ -417,6 +427,7 @@ const PanelBody = styled.div`
     position: relative;
     flex: 1;
     min-height: 0;
+    user-select: text;
 `;
 
 const SourceRow = styled.div`
@@ -559,6 +570,7 @@ const Backdrop = styled.div`
 `;
 
 const Dialog = styled.form`
+    user-select: text;
     width: min(520px, 100%);
     max-height: calc(100vh - 32px);
     overflow-y: auto;
