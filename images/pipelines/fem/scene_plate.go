@@ -681,8 +681,12 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 				prev, prevT = v, t
 			}
 		}
-		for _, p := range S.pins {
-			vertex(p, nil)
+		for i, p := range S.pins {
+			var at *vec3
+			if i < len(S.pin3) {
+				at = S.pin3[i]
+			}
+			vertex(p, at)
 		}
 		// inside, a triangular lattice of side h away from the segments (out of the circles on them, which keeps them
 		// sides of the triangulation) and from the points
@@ -833,7 +837,7 @@ func (b *sceneBuilder) meshPlates() error {
 		}
 		changed := false
 		for _, S := range b.objs {
-			if S.role != "shell" {
+			if S.role != "shell" || S.surface {
 				continue
 			}
 			c, err := b.planPlate(S)
@@ -847,7 +851,7 @@ func (b *sceneBuilder) meshPlates() error {
 		}
 	}
 	for _, S := range b.objs {
-		if S.role != "shell" {
+		if S.role != "shell" || S.surface {
 			continue
 		}
 		for _, t := range S.tris {

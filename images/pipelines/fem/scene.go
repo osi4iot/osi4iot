@@ -140,10 +140,16 @@ type sobj struct {
 	h          float64
 	joints     []*lineJoint
 	stiffeners []*stiffener
-	pins       []pvec // where a bar or a block meets it
+	pins       []pvec  // where a bar or a block meets it
+	pin3       []*vec3 // the point of the node at some of them (a curved shell glued there), else nil
 	splits     map[[4]int64][]float64
 	verts      []pvert
 	tris       [][3]int
+	// a curved one: its mid-surface (its triangles, and the node of each point)
+	surface  bool
+	mid      []vec3
+	midTris  [][3]int
+	midNodes []int
 
 	// rigid: its node
 	master int
@@ -190,8 +196,15 @@ type chainPoint struct {
 type jpoint struct {
 	frames []frameAt
 	shells []shellAt
+	surfs  []surfAt
 	block  *sobj
 	node   int
+}
+
+// surfAt is a point of a curved shell: joined at its nearest node.
+type surfAt struct {
+	o *sobj
+	p vec3
 }
 
 type frameAt struct {
@@ -236,6 +249,7 @@ type sceneBuilder struct {
 	elems   [][]int
 	types   []string
 	offsets map[int][2]vec3
+	glues   []glue
 	orients map[int]vec3 // of the elements of the curved bars out of a plane
 	report  SceneReport
 }
@@ -286,7 +300,7 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 	}
 	b.orientShells(lo.add(hi).scale(0.5))
 	for _, o := range b.objs {
-		if o.role == "shell" {
+		if o.role == "shell" && !o.surface {
 			b.outline(o)
 		}
 	}
@@ -298,10 +312,12 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 			S.h = b.shellSize(S)
 		}
 	}
+	b.meshSurfaces()
 	if err := b.meshPlates(); err != nil {
 		return nil, err
 	}
 	b.resolve()
+	b.glueArms()
 	b.meshFrames()
 	b.blockArms()
 	if len(b.nodes) > sceneMaxNodes {
@@ -336,6 +352,9 @@ func (b *sceneBuilder) classify(o *sobj) {
 			return
 		case d[1] >= k*d[2]*(1-1e-4):
 			role = "shell"
+		case b.curvedShell(o):
+			o.role = "shell"
+			return
 		default:
 			role = "rigid"
 		}
@@ -356,6 +375,9 @@ func (b *sceneBuilder) classify(o *sobj) {
 		}
 		b.frameSection(o)
 	case "shell":
+		if d[1] < k*d[2] && b.curvedShell(o) {
+			return // forced, and curved
+		}
 		o.t = round4(d[2])
 		o.lo = [2]float64{-o.half[0], -o.half[1]}
 		o.hi = [2]float64{o.half[0], o.half[1]}
@@ -467,7 +489,7 @@ func cross2(a, b, c [2]float64) float64 {
 // bottom of the plates, and the sign of the pressures, are then the expected ones.
 func (b *sceneBuilder) orientShells(centre vec3) {
 	for _, o := range b.objs {
-		if o.role != "shell" {
+		if o.role != "shell" || o.surface {
 			continue
 		}
 		n := o.ax[2]
@@ -495,6 +517,9 @@ func (b *sceneBuilder) tolerance(p, q *sobj) float64 {
 	thick := func(o *sobj) float64 {
 		if o.curved {
 			return 2 * o.secHalf
+		}
+		if o.surface {
+			return o.t
 		}
 		return 2 * o.half[2]
 	}
@@ -525,6 +550,21 @@ func (b *sceneBuilder) findJoints() {
 			}
 			if A.curved {
 				b.curvedJoints(A, B, tol)
+				continue
+			}
+			if A.surface || B.surface {
+				switch {
+				case A.role == "frame":
+					b.curvedJoints(A, B, tol) // the bar where its axis reaches the shell
+				case B.role == "rigid":
+					b.touches = append(b.touches, [2]*sobj{A, B})
+					b.joint(A, B, "shell-rigid (curved)", B.c)
+				default:
+					if !A.surface {
+						A, B = B, A
+					}
+					b.glueShells(A, B, tol)
+				}
 				continue
 			}
 			switch A.role + "-" + B.role {
@@ -614,12 +654,13 @@ func (b *sceneBuilder) union(i, j int) {
 	p, q := b.jps[i], b.jps[j]
 	p.frames = append(p.frames, q.frames...)
 	p.shells = append(p.shells, q.shells...)
+	p.surfs = append(p.surfs, q.surfs...)
 	if p.block == nil {
 		p.block = q.block
 	} else if q.block != nil && q.block != p.block {
 		b.touches = append(b.touches, [2]*sobj{p.block, q.block})
 	}
-	q.frames, q.shells, q.block = nil, nil, nil
+	q.frames, q.shells, q.surfs, q.block = nil, nil, nil, nil
 }
 
 // snap moves an end of a bar to the point s of its axis line, when it is that near to it; it returns where the point
@@ -922,11 +963,18 @@ func (b *sceneBuilder) resolve() {
 			p.node = p.block.master
 		case len(p.shells) > 0:
 			p.node = p.shells[0].o.nearestNode(p.shells[0].u, p.shells[0].v)
+		case len(p.surfs) > 0:
+			p.node = p.surfs[0].o.nearestNode3(p.surfs[0].p)
 		case len(p.frames) > 0:
 			p.node = b.node(p.frames[0].o.at(p.frames[0].s))
 		}
 		for _, s := range p.shells {
 			if n := s.o.nearestNode(s.u, s.v); n >= 0 && n != p.node {
+				b.arms = append(b.arms, [2]int{p.node, n})
+			}
+		}
+		for _, s := range p.surfs {
+			if n := s.o.nearestNode3(s.p); n >= 0 && n != p.node {
 				b.arms = append(b.arms, [2]int{p.node, n})
 			}
 		}

@@ -635,6 +635,10 @@ func (b *sceneBuilder) curvedJoints(C, X *sobj, tol float64) {
 		}
 	case "shell":
 		near = func(p vec3) (float64, bool) {
+			if X.surface {
+				_, d := X.surfNearest(p)
+				return d, d <= X.t/2+C.secHalf+tol
+			}
 			d := math.Abs(p.sub(X.c).dot(X.ax[2]))
 			_, in := X.inPlate(X.uv(p), C.secHalf+tol)
 			return d, in && d <= X.t/2+C.secHalf+tol
@@ -685,7 +689,11 @@ func (b *sceneBuilder) curvedJoints(C, X *sobj, tol float64) {
 		switch {
 		case long && X.role == "shell":
 			// along a plate: joined all along, about every side of its triangles
-			m := max(1, int(math.Ceil((st.to-st.from)/b.shellSize(X))))
+			h := b.shellSize(X)
+			if X.surface {
+				h = X.h
+			}
+			m := max(1, int(math.Ceil((st.to-st.from)/h)))
 			for i := 0; i <= m; i++ {
 				at = append(at, st.from+(st.to-st.from)*float64(i)/float64(m))
 			}
@@ -715,6 +723,11 @@ func (b *sceneBuilder) curvedJoints(C, X *sobj, tol float64) {
 				}
 				b.jps[j].frames = append(b.jps[j].frames, frameAt{X, t})
 			case "shell":
+				if X.surface {
+					q, _ := X.surfNearest(p)
+					b.jps[j].surfs = []surfAt{{X, q}}
+					break
+				}
 				uv, _ := X.inPlate(X.uv(p), math.Inf(1))
 				b.jps[j].shells = []shellAt{{X, uv[0], uv[1]}}
 				X.pins = append(X.pins, uv)

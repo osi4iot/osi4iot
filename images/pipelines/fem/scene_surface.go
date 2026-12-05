@@ -1,0 +1,547 @@
+package fem
+
+import (
+	"fmt"
+	"math"
+	"sort"
+)
+
+// Curved shells of a scene (fem/FORMAT.md §13): a thin solid that is not flat (a vault, a dome, the wall of a tank).
+// Each face of its sides sees the opposite one at its thickness; its mid-surface, the outer side moved in by half of
+// it, is meshed with flat SHELL3D triangles. It is joined to bars where their axis reaches it, and glued to plates,
+// shells and blocks with rigid arms.
+
+const (
+	surfaceSideShare = 0.85 // of the area of the solid in its two sides; the rest is its rim
+	surfaceMaxCells  = 4_000_000
+)
+
+// triGrid finds the triangles near a point (a hash of cells).
+type triGrid struct {
+	cell  float64
+	cells map[[3]int64][]int
+}
+
+func (g *triGrid) key(p vec3) [3]int64 {
+	return [3]int64{int64(math.Floor(p[0] / g.cell)), int64(math.Floor(p[1] / g.cell)), int64(math.Floor(p[2] / g.cell))}
+}
+
+func newTriGrid(pts []vec3, tris [][3]int, cell float64) *triGrid {
+	g := &triGrid{cell: cell, cells: map[[3]int64][]int{}}
+	total := 0
+	for i, t := range tris {
+		lo, hi := pts[t[0]], pts[t[0]]
+		for _, v := range t[1:] {
+			for k := 0; k < 3; k++ {
+				lo[k], hi[k] = math.Min(lo[k], pts[v][k]), math.Max(hi[k], pts[v][k])
+			}
+		}
+		a, c := g.key(lo), g.key(hi)
+		total += int((c[0] - a[0] + 1) * (c[1] - a[1] + 1) * (c[2] - a[2] + 1))
+		if total > surfaceMaxCells {
+			return nil
+		}
+		for x := a[0]; x <= c[0]; x++ {
+			for y := a[1]; y <= c[1]; y++ {
+				for z := a[2]; z <= c[2]; z++ {
+					k := [3]int64{x, y, z}
+					g.cells[k] = append(g.cells[k], i)
+				}
+			}
+		}
+	}
+	return g
+}
+
+// near lists the triangles in the cells around the segment from p to q (each once).
+func (g *triGrid) near(p, q vec3, seen map[int]int, stamp int) []int {
+	lo, hi := p, p
+	for k := 0; k < 3; k++ {
+		lo[k], hi[k] = math.Min(p[k], q[k]), math.Max(p[k], q[k])
+	}
+	a, c := g.key(lo), g.key(hi)
+	var out []int
+	for x := a[0]; x <= c[0]; x++ {
+		for y := a[1]; y <= c[1]; y++ {
+			for z := a[2]; z <= c[2]; z++ {
+				for _, i := range g.cells[[3]int64{x, y, z}] {
+					if seen[i] != stamp {
+						seen[i] = stamp
+						out = append(out, i)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// rayTriangle is the distance along the ray o + d·s to the triangle (Möller–Trumbore); ok false: it misses it.
+func rayTriangle(o, d, a, b, c vec3) (float64, bool) {
+	e1, e2 := b.sub(a), c.sub(a)
+	p := d.cross(e2)
+	det := e1.dot(p)
+	if math.Abs(det) < 1e-18 {
+		return 0, false
+	}
+	inv := 1 / det
+	t := o.sub(a)
+	u := t.dot(p) * inv
+	if u < -1e-9 || u > 1+1e-9 {
+		return 0, false
+	}
+	q := t.cross(e1)
+	v := d.dot(q) * inv
+	if v < -1e-9 || u+v > 1+1e-9 {
+		return 0, false
+	}
+	return e2.dot(q) * inv, true
+}
+
+// curvedShell tries a solid as a curved shell; true when it is one.
+func (b *sceneBuilder) curvedShell(o *sobj) bool {
+	if math.IsNaN(o.vol) || o.vol <= 0 {
+		return false // its sides are found inside a closed solid
+	}
+	pts, tris := weldMesh(o.mesh, b.merge)
+	if len(tris) < 8 || len(tris) > curveMaxTris {
+		return false
+	}
+	n := make([]vec3, len(tris))
+	area := make([]float64, len(tris))
+	total, signed := 0.0, 0.0
+	for i, t := range tris {
+		c := pts[t[1]].sub(pts[t[0]]).cross(pts[t[2]].sub(pts[t[0]]))
+		area[i] = c.norm() / 2
+		if area[i] > 0 {
+			n[i] = c.scale(1 / c.norm())
+		}
+		total += area[i]
+		signed += pts[t[0]].dot(pts[t[1]].cross(pts[t[2]])) / 6
+	}
+	if signed < 0 { // faces turned in: out
+		for i := range n {
+			n[i] = n[i].scale(-1)
+		}
+	}
+	tEst := 2 * o.vol / total
+	if tEst <= 0 {
+		return false
+	}
+	g := newTriGrid(pts, tris, math.Max(2*tEst, 1e-3*b.size))
+	if g == nil {
+		return false
+	}
+	// each face: the opposite one, inside, at about the thickness
+	hit := make([]float64, len(tris))
+	seen := make(map[int]int)
+	side := 0.0
+	for i, t := range tris {
+		hit[i] = math.NaN()
+		if area[i] == 0 {
+			continue
+		}
+		c := pts[t[0]].add(pts[t[1]]).add(pts[t[2]]).scale(1.0 / 3)
+		reach := 3 * tEst
+		best := math.Inf(1)
+		for _, j := range g.near(c, c.sub(n[i].scale(reach)), seen, i+1) {
+			if j == i || n[j].dot(n[i]) > -0.5 {
+				continue
+			}
+			u := tris[j]
+			if s, ok := rayTriangle(c, n[i].scale(-1), pts[u[0]], pts[u[1]], pts[u[2]]); ok && s > 1e-9 && s < best && s <= reach {
+				best = s
+			}
+		}
+		if !math.IsInf(best, 1) {
+			hit[i] = best
+			side += area[i]
+		}
+	}
+	if side < surfaceSideShare*total {
+		return false
+	}
+	// the two sides: the faces with a hit, joined by their sides
+	edgeFaces := map[[2]int][]int{}
+	for i, t := range tris {
+		if math.IsNaN(hit[i]) {
+			continue
+		}
+		for k := 0; k < 3; k++ {
+			u, v := t[k], t[(k+1)%3]
+			key := [2]int{min(u, v), max(u, v)}
+			edgeFaces[key] = append(edgeFaces[key], i)
+		}
+	}
+	comp := make([]int, len(tris))
+	for i := range comp {
+		comp[i] = -1
+	}
+	var compArea []float64
+	for i := range tris {
+		if math.IsNaN(hit[i]) || comp[i] >= 0 {
+			continue
+		}
+		c := len(compArea)
+		compArea = append(compArea, 0)
+		stack := []int{i}
+		comp[i] = c
+		for len(stack) > 0 {
+			f := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			compArea[c] += area[f]
+			t := tris[f]
+			for k := 0; k < 3; k++ {
+				u, v := t[k], t[(k+1)%3]
+				for _, x := range edgeFaces[[2]int{min(u, v), max(u, v)}] {
+					if comp[x] < 0 {
+						comp[x] = c
+						stack = append(stack, x)
+					}
+				}
+			}
+		}
+	}
+	// two sides of about the same area (small bits of side on the rim are left out)
+	order := make([]int, len(compArea))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(i, j int) bool { return compArea[order[i]] > compArea[order[j]] })
+	if len(order) < 2 || compArea[order[1]] < 0.6*compArea[order[0]] || compArea[order[0]]+compArea[order[1]] < surfaceSideShare*total {
+		return false
+	}
+	outer := order[0]
+	// its thickness: the hits of its faces, by their area
+	type wd struct{ d, w float64 }
+	var ds []wd
+	sumW := 0.0
+	for i := range tris {
+		if comp[i] == outer {
+			ds = append(ds, wd{hit[i], area[i]})
+			sumW += area[i]
+		}
+	}
+	sort.Slice(ds, func(i, j int) bool { return ds[i].d < ds[j].d })
+	t, acc := ds[len(ds)-1].d, 0.0
+	for _, x := range ds {
+		if acc += x.w; acc >= sumW/2 {
+			t = x.d
+			break
+		}
+	}
+	// thin: k times wider than thick (the largest size of its side over its area is its width)
+	lo, hi := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	for i, tr := range tris {
+		if comp[i] != outer {
+			continue
+		}
+		for _, v := range tr {
+			for k := 0; k < 3; k++ {
+				lo[k], hi[k] = math.Min(lo[k], pts[v][k]), math.Max(hi[k], pts[v][k])
+			}
+		}
+	}
+	long := hi.sub(lo).norm()
+	wide := compArea[outer] / long
+	if wide < b.opts.Slenderness*t*(1-1e-4) {
+		return false
+	}
+	// the mid-surface: each vertex of the outer side moved in by half the thickness there
+	index := map[int]int{}
+	var mid []vec3
+	var midTris [][3]int
+	normal := map[int]vec3{}
+	depth := map[int][2]float64{}
+	for i, tr := range tris {
+		if comp[i] != outer {
+			continue
+		}
+		var m [3]int
+		for k, v := range tr {
+			if _, ok := index[v]; !ok {
+				index[v] = len(mid)
+				mid = append(mid, pts[v])
+			}
+			m[k] = index[v]
+			normal[v] = normal[v].add(n[i].scale(area[i]))
+			d := depth[v]
+			depth[v] = [2]float64{d[0] + hit[i]*area[i], d[1] + area[i]}
+		}
+		midTris = append(midTris, m)
+	}
+	if signed < 0 {
+		for i := range midTris {
+			midTris[i][1], midTris[i][2] = midTris[i][2], midTris[i][1]
+		}
+	}
+	for v, k := range index {
+		nv := normal[v]
+		if l := nv.norm(); l > 0 {
+			d := depth[v]
+			mid[k] = mid[k].sub(nv.scale(d[0] / d[1] / 2 / l))
+		}
+	}
+	h := math.Max(wide/6, long/30)
+	if b.opts.ShellSize > 0 {
+		h = b.opts.ShellSize
+	}
+	mid, midTris = refineTriangles(mid, midTris, h, sceneMaxNodes)
+	o.surface = true
+	o.t = round4(t)
+	o.h = h
+	o.mid, o.midTris = mid, midTris
+	o.notes = append(o.notes, fmt.Sprintf("curved: %d elements on its mid-surface", len(midTris)))
+	return true
+}
+
+// refineTriangles splits the sides longer than h at their middle until none is (at most max points), keeping the
+// mesh conforming: each triangle is divided by the sides of it that were split.
+func refineTriangles(pts []vec3, tris [][3]int, h float64, max int) ([]vec3, [][3]int) {
+	for round := 0; round < 12; round++ {
+		midOf := map[[2]int]int{}
+		for _, t := range tris {
+			for k := 0; k < 3; k++ {
+				u, v := t[k], t[(k+1)%3]
+				key := [2]int{min(u, v), max2(u, v)}
+				if _, ok := midOf[key]; !ok && pts[u].sub(pts[v]).norm() > h {
+					midOf[key] = -1
+				}
+			}
+		}
+		if len(midOf) == 0 || len(pts)+len(midOf) > max {
+			break
+		}
+		keys := make([][2]int, 0, len(midOf))
+		for k := range midOf {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			return keys[i][0] < keys[j][0] || keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1]
+		})
+		for _, k := range keys {
+			midOf[k] = len(pts)
+			pts = append(pts, pts[k[0]].add(pts[k[1]]).scale(0.5))
+		}
+		var next [][3]int
+		for _, t := range tris {
+			var m [3]int
+			split := 0
+			for k := 0; k < 3; k++ {
+				u, v := t[k], t[(k+1)%3]
+				m[k] = -1
+				if x, ok := midOf[[2]int{min(u, v), max2(u, v)}]; ok {
+					m[k] = x
+					split++
+				}
+			}
+			a, b, c := t[0], t[1], t[2]
+			switch {
+			case split == 0:
+				next = append(next, t)
+			case split == 3:
+				next = append(next, [3]int{a, m[0], m[2]}, [3]int{m[0], b, m[1]}, [3]int{m[2], m[1], c}, [3]int{m[0], m[1], m[2]})
+			default:
+				// turn the triangle so that its first side (a b) is split
+				for m[0] < 0 {
+					a, b, c = b, c, a
+					m = [3]int{m[1], m[2], m[0]}
+				}
+				if split == 1 {
+					next = append(next, [3]int{a, m[0], c}, [3]int{m[0], b, c})
+				} else if m[1] >= 0 { // a b and b c
+					next = append(next, [3]int{a, m[0], c}, [3]int{m[0], b, m[1]}, [3]int{m[0], m[1], c})
+				} else { // a b and c a
+					next = append(next, [3]int{a, m[0], m[2]}, [3]int{m[0], b, c}, [3]int{m[0], c, m[2]})
+				}
+			}
+		}
+		tris = next
+	}
+	return pts, tris
+}
+
+func max2(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// surfNearest is the point of the mid-surface of a curved shell nearest to p, and its distance.
+func (o *sobj) surfNearest(p vec3) (vec3, float64) {
+	best, bd := p, math.Inf(1)
+	for _, t := range o.midTris {
+		q := closestOnTriangle(p, o.mid[t[0]], o.mid[t[1]], o.mid[t[2]])
+		if d := q.sub(p).norm(); d < bd {
+			best, bd = q, d
+		}
+	}
+	return best, bd
+}
+
+// closestOnTriangle (Ericson, Real-Time Collision Detection 5.1.5).
+func closestOnTriangle(p, a, b, c vec3) vec3 {
+	ab, ac, ap := b.sub(a), c.sub(a), p.sub(a)
+	d1, d2 := ab.dot(ap), ac.dot(ap)
+	if d1 <= 0 && d2 <= 0 {
+		return a
+	}
+	bp := p.sub(b)
+	d3, d4 := ab.dot(bp), ac.dot(bp)
+	if d3 >= 0 && d4 <= d3 {
+		return b
+	}
+	vc := d1*d4 - d3*d2
+	if vc <= 0 && d1 >= 0 && d3 <= 0 {
+		return a.add(ab.scale(d1 / (d1 - d3)))
+	}
+	cp := p.sub(c)
+	d5, d6 := ab.dot(cp), ac.dot(cp)
+	if d6 >= 0 && d5 <= d6 {
+		return c
+	}
+	vb := d5*d2 - d1*d6
+	if vb <= 0 && d2 >= 0 && d6 <= 0 {
+		return a.add(ac.scale(d2 / (d2 - d6)))
+	}
+	va := d3*d6 - d5*d4
+	if va <= 0 && d4-d3 >= 0 && d5-d6 >= 0 {
+		return b.add(c.sub(b).scale((d4 - d3) / ((d4 - d3) + (d5 - d6))))
+	}
+	den := 1 / (va + vb + vc)
+	v, w := vb*den, vc*den
+	return a.add(ab.scale(v)).add(ac.scale(w))
+}
+
+// glue is a point of a shell within reach of another one: joined by a rigid arm to its nearest node there.
+type glue struct {
+	S    *sobj
+	p    vec3 // the point of S (a vertex of a curved shell)
+	X    *sobj
+	q    vec3 // the point of X
+	vert int  // the vertex of S (curved), else -1
+}
+
+// glueShells joins a curved shell to a plate or another curved shell where they are within reach of each other.
+func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
+	reach := (S.t+X.t)/2 + tol
+	count := 0
+	add := func(from, to *sobj, p vec3, vert int) {
+		if to.surface {
+			q, d := to.surfNearest(p)
+			if d <= reach {
+				b.glues = append(b.glues, glue{S: from, p: p, X: to, q: q, vert: vert})
+				count++
+			}
+			return
+		}
+		if d := math.Abs(p.sub(to.c).dot(to.ax[2])); d > reach {
+			return
+		}
+		uv, in := to.inPlate(to.uv(p), tol)
+		if !in {
+			return
+		}
+		for len(to.pin3) < len(to.pins) {
+			to.pin3 = append(to.pin3, nil) // (pin3 goes with pins, nil for the others)
+		}
+		to.pins = append(to.pins, uv)
+		// (practically on the plate: its node is that of the shell, not one beside it with a tiny arm)
+		var at *vec3
+		if to.point(uv[0], uv[1]).sub(p).norm() <= 1e-3*b.shellSize(to) {
+			x := p
+			at = &x
+		}
+		to.pin3 = append(to.pin3, at)
+		b.glues = append(b.glues, glue{S: from, p: p, X: to, q: to.point(uv[0], uv[1]), vert: vert})
+		count++
+	}
+	for i, p := range S.mid {
+		add(S, X, p, i)
+	}
+	if X.surface {
+		for i, p := range X.mid {
+			add(X, S, p, i)
+		}
+	}
+	if count > 0 {
+		at := b.glues[len(b.glues)-count/2-1].p
+		b.joint(S, X, "shell-shell (curved)", at)
+	}
+}
+
+// meshSurfaces gives the curved shells their nodes and elements.
+func (b *sceneBuilder) meshSurfaces() {
+	for _, S := range b.objs {
+		if !S.surface || S.role != "shell" {
+			continue
+		}
+		S.midNodes = make([]int, len(S.mid))
+		for i, p := range S.mid {
+			// (another curved shell with a node practically there: the same one)
+			S.midNodes[i] = b.nodeWithin(p, 1e-3*S.h)
+		}
+		for _, t := range S.midTris {
+			b.element(S, "SHELL3D", S.midNodes[t[0]], S.midNodes[t[1]], S.midNodes[t[2]])
+		}
+	}
+}
+
+// nearestNode3 is the node of a curved shell nearest to a point.
+func (S *sobj) nearestNode3(p vec3) int {
+	best, bd := -1, math.Inf(1)
+	for i, q := range S.mid {
+		if d := q.sub(p).norm(); d < bd {
+			best, bd = S.midNodes[i], d
+		}
+	}
+	return best
+}
+
+// glueArms makes the rigid arms of the glued shells, once every plate has its nodes.
+func (b *sceneBuilder) glueArms() {
+	for _, g := range b.glues {
+		var from, to int
+		if g.vert >= 0 && g.S.surface {
+			from = g.S.midNodes[g.vert]
+		} else {
+			from = g.S.nearestNode3(g.p)
+		}
+		if g.X.surface {
+			to = g.X.nearestNode3(g.q)
+		} else {
+			uv := g.X.uv(g.q)
+			to = g.X.nearestNode(uv[0], uv[1])
+		}
+		if from >= 0 && to >= 0 && from != to {
+			b.arms = append(b.arms, [2]int{from, to})
+		}
+	}
+}
+
+// nodeWithin is the node at p: an existing one within r (the nearest), or a new one.
+func (b *sceneBuilder) nodeWithin(p vec3, r float64) int {
+	q := b.merge * 4
+	reach := int64(math.Ceil(r / q))
+	if r <= b.merge || reach > 8 {
+		return b.node(p)
+	}
+	key := [3]int64{int64(math.Floor(p[0] / q)), int64(math.Floor(p[1] / q)), int64(math.Floor(p[2] / q))}
+	best, bd := -1, r
+	for dx := -reach; dx <= reach; dx++ {
+		for dy := -reach; dy <= reach; dy++ {
+			for dz := -reach; dz <= reach; dz++ {
+				for _, n := range b.reg[[3]int64{key[0] + dx, key[1] + dy, key[2] + dz}] {
+					if d := b.nodes[n].sub(p).norm(); d <= bd {
+						best, bd = n, d
+					}
+				}
+			}
+		}
+	}
+	if best >= 0 {
+		return best
+	}
+	return b.node(p)
+}

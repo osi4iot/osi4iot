@@ -30,6 +30,41 @@ type testSolid struct {
 	// a solid swept along these points (in place, c not added): a rectangle size[0] (across, along the first normal,
 	// y for a curve in a vertical plane xz) × size[1]; with cylinder, a circle of diameter size[0] (a tube with tube)
 	sweep []vec3
+	// a hollow sphere of this outer radius, with walls of tube, about c
+	sphere float64
+}
+
+func (s testSolid) sphereMesh() (pts []vec3, tris [][3]int) {
+	const lat, lon = 24, 48
+	for e, R := range []float64{s.sphere, s.sphere - s.tube} {
+		o := len(pts)
+		pts = append(pts, vec3{0, 0, -R})
+		for i := 1; i < lat; i++ {
+			th := -math.Pi/2 + math.Pi*float64(i)/lat
+			for j := 0; j < lon; j++ {
+				ph := 2 * math.Pi * float64(j) / lon
+				pts = append(pts, vec3{R * math.Cos(th) * math.Cos(ph), R * math.Cos(th) * math.Sin(ph), R * math.Sin(th)})
+			}
+		}
+		pts = append(pts, vec3{0, 0, R})
+		top := len(pts) - 1
+		at := func(i, j int) int { return o + 1 + (i-1)*lon + (j % lon) }
+		add := func(a, b, c int) {
+			if e == 1 {
+				b, c = c, b // the inner side faces in
+			}
+			tris = append(tris, [3]int{a, b, c})
+		}
+		for j := 0; j < lon; j++ {
+			add(o, at(1, j+1), at(1, j))
+			add(top, at(lat-1, j), at(lat-1, j+1))
+			for i := 1; i+1 < lat; i++ {
+				add(at(i, j), at(i, j+1), at(i+1, j+1))
+				add(at(i, j), at(i+1, j+1), at(i+1, j))
+			}
+		}
+	}
+	return pts, tris
 }
 
 func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
@@ -126,6 +161,13 @@ func arc(c, u, v vec3, R, a0, a1 float64, n int) []vec3 {
 func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
 	if len(s.sweep) > 0 {
 		return s.sweepMesh()
+	}
+	if s.sphere > 0 {
+		pts, tris = s.sphereMesh()
+		for i := range pts {
+			pts[i] = pts[i].add(s.c)
+		}
+		return pts, tris
 	}
 	if len(s.cells) > 0 {
 		h := s.size[2] / 2
@@ -909,5 +951,89 @@ func TestSceneCurvedFromBlender(t *testing.T) {
 	// a cantilever: the seat goes down, carried by the bends
 	if uz := res.Summary.Max["uz"]; uz.Value >= 0 {
 		t.Errorf("the seat does not go down: %+v", uz)
+	}
+}
+
+// A barrel vault on two walls: a curved shell on its mid-surface, glued to the walls along its springings.
+func TestSceneCurvedVault(t *testing.T) {
+	r := fromScene(t, SceneOptions{},
+		testSolid{name: "Boveda", material: "HA-25", size: vec3{6, 0.1}, sweep: arc(vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{0, 0, 1}, 3, 0, math.Pi, 48)},
+		testSolid{name: "MuroA", material: "HA-25", c: vec3{3, 0, -1.5}, size: vec3{0.2, 6, 3}},
+		testSolid{name: "MuroB", material: "HA-25", c: vec3{-3, 0, -1.5}, size: vec3{0.2, 6, 3}},
+	)
+	o := reportObject(t, r, "Boveda")
+	th, _ := o.Section.(map[string]any)["t"].(float64)
+	if o.Role != "shell" || math.Abs(th-0.1) > 1e-3 || !strings.Contains(o.Note, "curved") || js(o.Joined) != `["MuroA","MuroB"]` {
+		t.Fatalf("the vault: %+v", o)
+	}
+	// on its mid-surface: the crown at z = 3
+	nodeAt(t, r, vec3{0, 0, 3}, 0.05)
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Boveda", "p": -1000}},
+	})
+	// the pressure on a half cylinder: its plan, 6 × 6 m
+	if got := math.Abs(res.Summary.Reactions["fz"]); math.Abs(got-36000) > 1e-4*36000 {
+		t.Errorf("vertical reaction %g, want 36000", got)
+	}
+}
+
+// A spherical tank on four columns that reach its bottom.
+func TestSceneCurvedTank(t *testing.T) {
+	solids := []testSolid{{name: "Deposito", material: "S275", c: vec3{0, 0, 2}, sphere: 1, tube: 0.02}}
+	top := 2 - math.Sqrt(0.5)
+	for _, p := range [][2]float64{{0.5, 0.5}, {-0.5, 0.5}, {-0.5, -0.5}, {0.5, -0.5}} {
+		solids = append(solids, testSolid{name: "Pilar", material: "S275", c: vec3{p[0], p[1], top / 2}, size: vec3{0.1, 0.1, top}})
+	}
+	r := fromScene(t, SceneOptions{}, solids...)
+	o := reportObject(t, r, "Deposito")
+	th, _ := o.Section.(map[string]any)["t"].(float64)
+	if o.Role != "shell" || math.Abs(th-0.02) > 1e-3 || len(o.Joined) != 4 {
+		t.Fatalf("the tank: %+v", o)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+	steel, _ := usualMaterial("S275")
+	R := 1 - 0.01
+	want := steel.Rho * 9.81 * (4*math.Pi*R*R*0.02 + 4*0.1*0.1*top)
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-want) > 0.03*want {
+		t.Errorf("vertical reaction %g, want about %g", got, want)
+	}
+}
+
+// Curved shells made and exported by Blender 5.2 (testdata/scene_shells.glb), given their thickness with Solidify: a
+// barrel vault (half a cylinder of 3 m, 0.1 m) on two walls, and a spherical tank (1 m, 0.02 m) on four legs.
+func TestSceneShellsFromBlender(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_shells.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]float64{"Boveda": 0.1, "Deposito": 0.02} {
+		o := reportObject(t, r, name)
+		th, _ := o.Section.(map[string]any)["t"].(float64)
+		if o.Role != "shell" || math.Abs(th-want) > 1e-3*want || !strings.Contains(o.Note, "curved") {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+	if o := reportObject(t, r, "Deposito"); len(o.Joined) != 4 {
+		t.Errorf("the tank: %+v", o)
+	}
+	supports := []any{map[string]any{"nodes": "base", "fix": "fixed"}}
+	for _, p := range [][2]float64{{10.5, 0.5}, {9.5, 0.5}, {9.5, -0.5}, {10.5, -0.5}} {
+		supports = append(supports, map[string]any{"nodes": map[string]any{"near": []float64{p[0], p[1], 0}}, "fix": "fixed"})
+	}
+	res := solveScene(t, r, map[string]any{"supports": supports, "loads": []any{map[string]any{"gravity": []float64{0, 0, -9.81}}}})
+	concrete, _ := usualMaterial("HA-25")
+	steel, _ := usualMaterial("S275")
+	top := 2 - math.Sqrt(0.5)
+	weight := 9.81 * (concrete.Rho*(math.Pi*3*6*0.1+2*6*3*0.2) + steel.Rho*(4*math.Pi*0.99*0.99*0.02+4*0.1*0.1*top))
+	if got := res.Summary.Reactions["fz"]; math.Abs(got-weight) > 0.03*weight {
+		t.Errorf("vertical reaction %g, want about %g", got, weight)
 	}
 }
