@@ -1,7 +1,8 @@
 // The 3D models that the pipeline saves in a slide (fem.SaveToSlide; admin_api slideFemModel.ts): only in the panels
 // an editor of the group marked (modelFromPipeline). The Viewer is told with a dtm2sim message: it shows the
 // new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it. Also the scene
-// that an AI agent built in Blender and an editor asked to save in the slide (admin_api slideScene.ts): scene true.
+// that an AI agent built in Blender and an editor asked to save in the slide (admin_api slideScene.ts): scene true; and
+// scene and removed when the scene of the conversation linked to the slide was emptied (the slide has no scene now).
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import { type FemPlacement, type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
@@ -19,6 +20,8 @@ export interface NewSlideModel {
 
 // what the viewer keeps of a FEM model removed by the pipeline, in the place of a version (hasNewModel)
 export const removedModelMark = (fem: string) => `-${fem}`;
+// and of the scene removed (not a FEM model's name)
+export const REMOVED_SCENE = "!scene";
 
 const VERSION = /^[0-9a-f]{16}$/;
 
@@ -28,6 +31,9 @@ export const newSlideModelOf = (message: string): NewSlideModel | null => {
     if (!message.includes('"newSlideModel"')) return null;
     try {
         const { slide, version, fem = "fem", removed, scene } = JSON.parse(message)?.newSlideModel ?? {};
+        if (scene === true && removed === true) {
+            return typeof slide === "string" && SCOPE_ID.test(slide) ? { slide, version: "", fem: "fem", scene: true, removed: true } : null;
+        }
         if (scene === true) {
             return typeof slide === "string" && SCOPE_ID.test(slide) && typeof version === "string" && VERSION.test(version)
                 ? { slide, version, fem: "fem", scene: true }
@@ -59,7 +65,10 @@ export const isPipelineModelFile = (fileName: string | null | undefined): boolea
 // there is a model newer than the one listed (the pipeline saves it as a FEM model over the scene, each version a file
 // of its own; before, in the place of the scene)
 export const hasNewModel = (version: string | undefined, info: SlideModelInfo | undefined): boolean =>
-    version?.startsWith("-")
+    version === REMOVED_SCENE
+        ? // the scene removed: while the slide still lists it
+          !!info?.gltfFileName
+        : version?.startsWith("-")
         ? // a FEM model removed: while the slide still lists it
           (info?.femModels ?? []).some((m) => m.name === version.slice(1))
         : !!version &&

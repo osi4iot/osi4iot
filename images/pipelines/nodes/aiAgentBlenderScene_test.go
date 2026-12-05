@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,6 +20,18 @@ type sceneManager struct {
 	saved     []string // slide|version|glb
 	published []string
 	images    []common.ChatChart
+	files     map[string][2]string // the scenes of the slides: name, data
+	removed   []string
+}
+
+func (m *sceneManager) SlideScene(_ context.Context, _, _ int, slide string) (string, []byte, error) {
+	f := m.files[slide]
+	return f[0], []byte(f[1]), nil
+}
+
+func (m *sceneManager) RemoveSlideScene(_ context.Context, _, _ int, slide string) (bool, error) {
+	m.removed = append(m.removed, slide)
+	return true, nil
 }
 
 func (m *sceneManager) CanOperateGroup(_ context.Context, _ int, login string) (bool, error) {
@@ -143,5 +156,161 @@ func TestBlenderPreview(t *testing.T) {
 	// the picture goes with the answer, as the charts
 	if ids := chartIDs([]llmagent.ToolCall{{ToolName: "blender__preview", Result: out}}); len(ids) != 1 {
 		t.Errorf("chart ids %v", ids)
+	}
+}
+
+// A scene saved in a slide, or the model of a slide opened, is linked to it: the changes of each answer reach the slide
+// at its end, and an empty scene leaves it without one.
+func TestBlenderLinkedScene(t *testing.T) {
+	f := newFakeBlender(t)
+	store := &memScenes{m: map[string][]byte{}}
+	b, err := newBlenderTurns(func(context.Context) []string { return []string{f.addr()} }, store.scenes(), logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	fm := &sceneManager{editors: map[string]bool{"ana": true, "eva": true}, files: map[string][2]string{"s2": {"bomba.glb", "PUMP"}}}
+	n := &AiAgentNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}, blender: b}
+	b.beforeEnd = n.blenderBeforeEnd(logger.NewLogger())
+	save, open := blenderTool(t, n, "blender__save_scene_to_slide"), blenderTool(t, n, "blender__open_slide_model")
+
+	// saved in s1: once (the end of the answer finds nothing new)
+	end := b.turn(context.Background(), llmagent.Prompt{UserName: "ana", Slide: "s1"})
+	call(t, b, "cube")
+	if out, err := save.Execute(context.Background(), "{}"); err != nil || !strings.Contains(out, `"linked":true`) {
+		t.Fatalf("%s %v", out, err)
+	}
+	end()
+	if len(fm.saved) != 1 || len(fm.published) != 1 {
+		t.Fatalf("saved %v, published %v", fm.saved, fm.published)
+	}
+
+	// a change in the next answer, wherever she is: saved in s1 by itself
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	call(t, b, "sphere")
+	end()
+	if len(fm.saved) != 2 || !strings.HasPrefix(fm.saved[1], "s1|") || !strings.HasSuffix(fm.saved[1], "|glTFcube;sphere;") || len(fm.published) != 2 {
+		t.Fatalf("saved %v, published %v", fm.saved, fm.published)
+	}
+	// an answer that only looks at the scene saves nothing
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	if _, err := b.execute(context.Background(), b.current(), blenderExport(false)); err != nil {
+		t.Fatal(err)
+	}
+	end()
+	if len(fm.saved) != 2 {
+		t.Errorf("saved again %v", fm.saved)
+	}
+
+	// emptied: the slide is left without its scene, and the viewers told
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	call(t, b, "wipe")
+	end()
+	if len(fm.removed) != 1 || fm.removed[0] != "s1" || !strings.Contains(fm.published[len(fm.published)-1], `"newSlideModel":{"removed":true,"scene":true,"slide":"s1"}`) {
+		t.Fatalf("removed %v, published %v", fm.removed, fm.published)
+	}
+
+	// the model of s2 opened (the empty scene of s1 is replaced at once): linked to s2, nothing saved until it changes
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana", Slide: "s2"})
+	out, err := open.Execute(context.Background(), "{}")
+	if err != nil || !strings.Contains(out, `"model":"bomba.glb"`) || f.scene != "PUMP" {
+		t.Fatalf("%s %v (scene %q)", out, err, f.scene)
+	}
+	end()
+	if len(fm.saved) != 2 || len(fm.removed) != 1 {
+		t.Errorf("saved %v, removed %v", fm.saved, fm.removed)
+	}
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	call(t, b, "valve")
+	end()
+	if len(fm.saved) != 3 || !strings.HasPrefix(fm.saved[2], "s2|") || !strings.HasSuffix(fm.saved[2], "|glTFPUMPvalve;") {
+		t.Errorf("saved %v", fm.saved)
+	}
+
+	// objects saved in no slide are not discarded without replace
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "eva", Slide: "s2"})
+	call(t, b, "cone")
+	if _, err := open.Execute(context.Background(), "{}"); err == nil || !strings.Contains(err.Error(), "replace true") {
+		t.Errorf("unsaved objects: %v", err)
+	}
+	if _, err := open.Execute(context.Background(), `{"replace":true}`); err != nil || f.scene != "PUMP" {
+		t.Errorf("replace: %v (scene %q)", err, f.scene)
+	}
+	end()
+
+	// a Viewer of the group cannot open it
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "luis", Slide: "s2"})
+	if _, err := open.Execute(context.Background(), "{}"); err == nil || !strings.Contains(err.Error(), "editors and administrators") {
+		t.Errorf("viewer: %v", err)
+	}
+	end()
+}
+
+// The link against a Blender service (BLENDER_E2E_ADDR, as TestBlenderTurnsWithTheService): a scene saved, opened
+// again in another answer or opened from a slide's glTF, exports the same file, so an answer that changes nothing
+// saves nothing.
+func TestBlenderLinkWithTheService(t *testing.T) {
+	addr := os.Getenv("BLENDER_E2E_ADDR")
+	if addr == "" {
+		t.Skip("BLENDER_E2E_ADDR not set")
+	}
+	store := &memScenes{m: map[string][]byte{}}
+	b, err := newBlenderTurns(func(context.Context) []string { return []string{addr} }, store.scenes(), logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	fm := &sceneManager{editors: map[string]bool{"ana": true}, files: map[string][2]string{}}
+	n := &AiAgentNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}, blender: b}
+	b.beforeEnd = n.blenderBeforeEnd(logger.NewLogger())
+	save, open := blenderTool(t, n, "blender__save_scene_to_slide"), blenderTool(t, n, "blender__open_slide_model")
+	run := func(code string) map[string]any {
+		t.Helper()
+		out := call(t, b, code)
+		if out["status"] != "ok" {
+			t.Fatal(out)
+		}
+		return out
+	}
+
+	end := b.turn(context.Background(), llmagent.Prompt{UserName: "ana", Slide: "s1"})
+	run("import bpy\nbpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1))\nbpy.context.active_object.name = 'Caja'\n" +
+		"m = bpy.data.materials.new('Azul')\nm.diffuse_color = (0.1, 0.3, 0.8, 1)\nbpy.context.active_object.data.materials.append(m)\n" +
+		"bpy.context.active_object['type'] = 'sensor'\nbpy.context.active_object['sensorRef'] = 'temp_1'\nresult = {}")
+	if out, err := save.Execute(context.Background(), "{}"); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	end()
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	run("import bpy\nresult = {'n': len(bpy.data.objects)}")
+	end()
+	if len(fm.saved) != 1 {
+		t.Fatalf("an answer that changed nothing saved again: %d saves", len(fm.saved))
+	}
+	glb := strings.SplitN(fm.saved[0], "|", 3)[2]
+
+	// that glb as the model of another slide: opened, it is not saved again either
+	fm.files["s2"] = [2]string{"modelo.glb", glb}
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana", Slide: "s2"})
+	out, err := open.Execute(context.Background(), "{}")
+	if err != nil || !strings.Contains(out, `"Caja"`) {
+		t.Fatalf("%s %v", out, err)
+	}
+	end()
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	props := run("import bpy\no = bpy.data.objects['Caja']\nresult = {'ref': o.get('sensorRef'), 'mat': o.active_material.name}")
+	end()
+	if len(fm.saved) != 1 {
+		t.Fatalf("the model opened was saved without changes: %v", len(fm.saved))
+	}
+	if res, _ := props["result"].(map[string]any); res["ref"] != "temp_1" || res["mat"] != "Azul" {
+		t.Errorf("after opening: %v", props)
+	}
+	// a change: saved in s2
+	end = b.turn(context.Background(), llmagent.Prompt{UserName: "ana"})
+	run("import bpy\nbpy.data.objects['Caja'].scale = (2, 1, 1)\nresult = {}")
+	end()
+	if len(fm.saved) != 2 || !strings.HasPrefix(fm.saved[1], "s2|") {
+		t.Errorf("saved %d, last %.40q", len(fm.saved), fm.saved[len(fm.saved)-1])
 	}
 }

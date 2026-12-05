@@ -2,9 +2,7 @@ package nodes
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,24 +17,13 @@ import (
 // The tool that puts the Blender scene of the conversation in the digital twin's Viewer: exported as a binary glTF in
 // the Blender of the turn, saved by admin_api as the scene of the slide the user is viewing (slideScene.ts), and the
 // open viewers are told (newSlideModel with scene, on dtm2sim), so they load it. Only for the editors and
-// administrators of the group, as uploading a model from the Viewer.
+// administrators of the group, as uploading a model from the Viewer. The scene is then linked to the slide: the changes
+// of the next answers are saved there by themselves (aiAgentBlenderLink.go).
 
 const (
 	blenderSaveSceneTool = blenderServer + "__save_scene_to_slide"
 	blenderSaveTimeout   = 3 * time.Minute
 )
-
-// the export: Z up in Blender, Y up in glTF; the modifiers applied; the custom properties of the objects as extras
-// (type "sensor" and sensorRef link an object to a sensor of the asset, as in the models uploaded)
-const blenderExportCode = `import bpy, base64, os, tempfile
-objects = [o.name for o in bpy.context.scene.objects]
-result = {"objects": len(objects)}
-if objects:
-    path = os.path.join(tempfile.mkdtemp(), "scene.glb")
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_extras=True, export_apply=True)
-    with open(path, "rb") as f:
-        result["glb"] = base64.b64encode(f.read()).decode("ascii")
-`
 
 type blenderSaveScene struct{ n *AiAgentNode }
 
@@ -46,7 +33,9 @@ func (t *blenderSaveScene) Internal() bool      { return false }
 func (t *blenderSaveScene) Description() string {
 	return "Saves the Blender scene of this conversation as the 3D model (the scene) of the slide the user is viewing in " +
 		"the digital twin's Viewer, replacing the one it has; the Viewer shows it at once. Call it only when the user asks " +
-		"to save the scene or put it in the slide; only the editors and administrators of the group can. Objects keep their " +
+		"to save the scene or put it in the slide; only the editors and administrators of the group can. The scene is then " +
+		"linked to that slide: the changes of the next answers are saved there by themselves (no need to call it again for " +
+		"that slide). Objects keep their " +
 		"names and materials; their custom properties become glTF extras (type \"sensor\" with sensorRef links an object to " +
 		"a sensor of the asset). Blender is Z up and in metres. For how to build scenes for the Viewer, load the skill blender-scenes."
 }
@@ -70,7 +59,7 @@ func (n *AiAgentNode) blenderTools() []interfaces.Tool {
 	if n.blender == nil {
 		return nil
 	}
-	return []interfaces.Tool{&blenderPreview{n: n}, &blenderSaveScene{n: n}}
+	return []interfaces.Tool{&blenderPreview{n: n}, &blenderSaveScene{n: n}, &blenderOpenSlide{n: n}}
 }
 
 func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, error) {
@@ -87,7 +76,7 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, blenderSaveTimeout)
 	defer cancel()
-	res, err := n.blender.execute(ctx, t, blenderExportCode)
+	res, err := n.blender.execute(ctx, t, blenderExport(false))
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +88,15 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 	if err != nil {
 		return nil, fmt.Errorf("the export of Blender: %w", err)
 	}
-	sum := sha256.Sum256(glb)
-	version := hex.EncodeToString(sum[:])[:16]
+	version := glbVersion(glb)
 	saved, err := n.Fm.SaveSlideScene(ctx, p.GetGroupId(), p.GetDigitalTwinId(), t.slide, map[string]any{"version": version, "glb": glb64})
 	if err != nil {
 		return nil, fmt.Errorf("the scene was not saved: %s", strings.TrimSpace(err.Error()))
 	}
-	out := map[string]any{"saved": saved, "slide": t.slide, "objects": res["objects"], "size_kb": len(glb) / 1024}
+	out := map[string]any{"saved": saved, "slide": t.slide, "objects": res["objects"], "size_kb": len(glb) / 1024, "linked": true}
+	if _, err := n.blender.execute(ctx, t, blenderLinkCode(t.slide, version)); err != nil {
+		out["linked"] = false
+	}
 	if !saved {
 		out["reason"] = "the slide already has this scene"
 		return out, nil
@@ -116,14 +107,19 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 	return out, nil
 }
 
-// notifySlideScene tells the open viewers of the digital twin: {"newSlideModel": {slide, version, scene: true}}
+// notifySlideScene tells the open viewers of the digital twin: {"newSlideModel": {slide, version, scene: true}}; version
+// "": the slide was left without a scene ({slide, scene: true, removed: true})
 func (n *AiAgentNode) notifySlideScene(slide, version string) error {
 	p := n.Pipeline
 	topic := n.Fm.GetTopicByTopicRef(p.GetAssetId(), p.GetDigitalTwinId(), "dtm2sim")
 	if topic == nil {
 		return errors.New("the digital twin has no topic dtm2sim")
 	}
-	msg, err := json.Marshal(map[string]any{"newSlideModel": map[string]any{"slide": slide, "version": version, "scene": true}})
+	notice := map[string]any{"slide": slide, "version": version, "scene": true}
+	if version == "" {
+		notice = map[string]any{"slide": slide, "scene": true, "removed": true}
+	}
+	msg, err := json.Marshal(map[string]any{"newSlideModel": notice})
 	if err != nil {
 		return err
 	}

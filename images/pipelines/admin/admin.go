@@ -658,6 +658,46 @@ func (a *Admin) SaveSlideScene(ctx context.Context, groupId int, digitalTwinId i
 	return answer.Saved, nil
 }
 
+// SlideScene is the file of the scene of a slide (admin_api slideScene.ts); fileName "": it has none.
+func (a *Admin) SlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string) (string, []byte, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	// a scene of up to 50 MB: more than the 10 s of a request
+	response, err := utils.HttpGetWithJwtTimeout(ctx, url, token, 2*time.Minute)
+	if err != nil {
+		return "", nil, err
+	}
+	var answer struct {
+		FileName string `json:"fileName"`
+		Data     []byte `json:"data"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return "", nil, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.FileName, answer.Data, nil
+}
+
+// RemoveSlideScene leaves a slide without its scene (admin_api slideScene.ts); false: it had none.
+func (a *Admin) RemoveSlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Removed bool `json:"removed"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Removed, nil
+}
+
 // RemoveSlideFemModel removes a FEM model of a slide and its FEM results (admin_api, the same permission as to save
 // it); false: there was none of that name.
 func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string) (bool, error) {

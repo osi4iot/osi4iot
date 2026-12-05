@@ -24,6 +24,8 @@ type fakeBlender struct {
 	busy     bool // another pipelines holds it
 	token    string
 	scene    string
+	link     map[string]any // the slide the scene is linked to (aiAgentBlenderLink.go), kept in the .blend
+	upload   string         // the file sent in pieces
 	executed []string
 }
 
@@ -66,7 +68,11 @@ func (f *fakeBlender) serve(c net.Conn) {
 			break
 		}
 		blend, _ := base64.StdEncoding.DecodeString(req["blend"].(string))
-		f.token, f.scene = "tok", string(blend)
+		scene, link, _ := strings.Cut(string(blend), "\x00")
+		f.token, f.scene, f.link = "tok", scene, nil
+		if link != "" {
+			_ = json.Unmarshal([]byte(link), &f.link)
+		}
 		out = map[string]any{"status": "ok", "token": "tok"}
 	case "execute":
 		if req["token"] != f.token || f.token == "" {
@@ -84,9 +90,53 @@ func (f *fakeBlender) serve(c net.Conn) {
 			out = map[string]any{"status": "ok", "result": res}
 			break
 		}
+		if strings.Contains(code, "osi4iot_link_set") {
+			// text.write("<the link as JSON, as a Python string>")
+			_, lit, _ := strings.Cut(code, "text.write(")
+			lit, _, _ = strings.Cut(lit, ")\n")
+			var s string
+			_ = json.Unmarshal([]byte(lit), &s)
+			f.link = nil
+			_ = json.Unmarshal([]byte(s), &f.link)
+			out = map[string]any{"status": "ok", "result": map[string]any{}}
+			break
+		}
+		if strings.Contains(code, "osi4iot_clear") {
+			if f.scene != "" && f.link == nil && strings.Contains(code, "not False") {
+				out = map[string]any{"status": "ok", "result": map[string]any{"refused": float64(len(f.scene))}}
+				break
+			}
+			f.scene, f.link = "", nil
+			out = map[string]any{"status": "ok", "result": map[string]any{"cleared": true}}
+			break
+		}
+		if strings.Contains(code, "osi4iot_chunk") {
+			_, lit, _ := strings.Cut(code, "base64.b64decode(")
+			lit, _, _ = strings.Cut(lit, ")")
+			var b64 string
+			_ = json.Unmarshal([]byte(lit), &b64)
+			data, _ := base64.StdEncoding.DecodeString(b64)
+			if strings.Contains(code, `"wb"`) {
+				f.upload = ""
+			}
+			f.upload += string(data)
+			out = map[string]any{"status": "ok", "result": map[string]any{}}
+			break
+		}
+		if strings.Contains(code, "osi4iot_import") {
+			f.scene = f.upload
+			out = map[string]any{"status": "ok", "result": map[string]any{"objects": float64(1), "names": []any{f.scene}}}
+			break
+		}
+		if code == "wipe" {
+			f.scene = ""
+			out = map[string]any{"status": "ok", "result": map[string]any{}}
+			break
+		}
 		if strings.Contains(code, "export_scene.gltf") {
-			res := map[string]any{"objects": float64(len(f.scene))}
-			if f.scene != "" {
+			res := map[string]any{"objects": float64(len(f.scene)), "link": f.link}
+			onlyLinked := strings.Contains(code, "not True")
+			if f.scene != "" && (f.link != nil || !onlyLinked) {
 				res["glb"] = base64.StdEncoding.EncodeToString([]byte("glTF" + f.scene))
 			}
 			out = map[string]any{"status": "ok", "result": res}
@@ -95,7 +145,12 @@ func (f *fakeBlender) serve(c net.Conn) {
 		f.scene += code + ";"
 		out = map[string]any{"status": "ok", "result": map[string]any{"scene": f.scene}}
 	case "end":
-		out = map[string]any{"status": "ok", "blend": base64.StdEncoding.EncodeToString([]byte(f.scene))}
+		blend := f.scene
+		if f.link != nil {
+			link, _ := json.Marshal(f.link)
+			blend += "\x00" + string(link)
+		}
+		out = map[string]any{"status": "ok", "blend": base64.StdEncoding.EncodeToString([]byte(blend))}
 		f.token = ""
 	default:
 		out = map[string]any{"status": "ok"}

@@ -156,6 +156,11 @@ type Manager interface {
 	// SaveSlideScene replaces the scene (the 3D model) of a slide with a binary glTF (admin_api slideScene.ts;
 	// body {version, glb}); false: it already had it.
 	SaveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error)
+	// SlideScene is the file of the scene of a slide (a .glb, or a .gltf with its data inside), to open it in
+	// Blender; fileName "": the slide has none.
+	SlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (fileName string, data []byte, err error)
+	// RemoveSlideScene leaves a slide without its scene (its FEM models stay); false: it had none.
+	RemoveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (bool, error)
 	// RemoveSlideFemModel removes a FEM model and its FEM results from a slide (fem.RemoveFromSlide); false: it had
 	// none of that name.
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)

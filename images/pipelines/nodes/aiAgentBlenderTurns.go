@@ -25,7 +25,8 @@ import (
 // the service (begin, with the conversation's scene from the bucket); it passes the calls of the turn with its token;
 // at the end of the turn it gets the scene back (end) and stores it. The service starts a new Blender for each turn
 // (images/blender/supervisor.py), so nothing of a turn reaches another conversation. A replica serves one turn at a
-// time: the proxy tries them in random order and, if all are busy, waits.
+// time: the proxy tries them in random order and, if all are busy, waits. Before the end of a turn in which Blender
+// was used, beforeEnd runs (the scene of a conversation linked to a slide is saved in it: aiAgentBlenderLink.go).
 
 const (
 	// blenderBusyWait: how long a turn waits for a free Blender
@@ -51,10 +52,15 @@ type blenderTurns struct {
 	log      *logger.Logger
 	ln       net.Listener
 	wg       sync.WaitGroup
+	// beforeEnd runs at the end of a turn that opened Blender, while it is still open; nil: nothing
+	beforeEnd func(ctx context.Context, t *blenderTurn, run blenderRun)
 
 	mu  sync.Mutex
 	cur *blenderTurn // the turn being answered; nil: none (the calls are refused)
 }
+
+// blenderRun runs code in the Blender of a turn and gives its result
+type blenderRun func(ctx context.Context, code string) (map[string]any, error)
 
 type blenderTurn struct {
 	ctx   context.Context
@@ -129,9 +135,15 @@ func (b *blenderTurns) finish(t *blenderTurn) {
 	if t.token == "" {
 		return
 	}
-	close(t.stop)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.ctx), 2*time.Minute)
 	defer cancel()
+	if b.beforeEnd != nil {
+		addr, token := t.addr, t.token
+		b.beforeEnd(ctx, t, func(ctx context.Context, code string) (map[string]any, error) {
+			return blenderExecute(ctx, addr, token, code)
+		})
+	}
+	close(t.stop)
 	var out struct {
 		Status  string `json:"status"`
 		Message string `json:"message"`
@@ -291,6 +303,15 @@ func (b *blenderTurns) execute(ctx context.Context, t *blenderTurn, code string)
 	if token == "" {
 		return nil, errors.New("the turn of Blender has ended")
 	}
+	return blenderExecute(ctx, addr, token, code)
+}
+
+// run is execute as a blenderRun
+func (b *blenderTurns) run(t *blenderTurn) blenderRun {
+	return func(ctx context.Context, code string) (map[string]any, error) { return b.execute(ctx, t, code) }
+}
+
+func blenderExecute(ctx context.Context, addr, token, code string) (map[string]any, error) {
 	var out struct {
 		Status  string         `json:"status"`
 		Message string         `json:"message"`

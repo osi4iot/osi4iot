@@ -4,7 +4,7 @@ import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import EmptyModelPanel from "./EmptyModelPanel";
 import NewModelNotice from "./NewModelNotice";
 import PipelineModelOption from "./PipelineModelOption";
-import { hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, removedModelMark, setFemSizes, setModelFromPipeline } from "./pipelineModel";
+import { REMOVED_SCENE, hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, removedModelMark, setFemSizes, setModelFromPipeline } from "./pipelineModel";
 import { sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const v = "0123456789abcdef";
@@ -24,6 +24,9 @@ describe("the notice of a model saved by the pipeline", () => {
         // a scene saved from Blender
         expect(of({ slide: "s:f_1", version: v, scene: true })).toEqual({ slide: "s:f_1", version: v, fem: "fem", scene: true });
         expect(of({ slide: "s", version: "x", scene: true })).toBeNull();
+        // the scene removed (the scene of the conversation linked to the slide was emptied)
+        expect(of({ slide: "s:f_1", scene: true, removed: true })).toEqual({ slide: "s:f_1", version: "", fem: "fem", scene: true, removed: true });
+        expect(of({ slide: "../s", scene: true, removed: true })).toBeNull();
         for (const bad of [null, 3, {}, { slide: "a" }, { slide: "../a", version: v }, { slide: "a:b:c", version: v }, { slide: "a", version: "../x" }]) {
             expect(of(bad)).toBeNull();
         }
@@ -45,6 +48,10 @@ describe("the notice of a model saved by the pipeline", () => {
         expect(hasNewModel(removedModelMark("seccion_A"), withFem("x.glb"))).toBe(true);
         expect(hasNewModel(removedModelMark("other"), withFem("x.glb"))).toBe(false);
         expect(hasNewModel(removedModelMark("seccion_A"), undefined)).toBe(false);
+        // the scene removed: while the slide still lists it
+        expect(hasNewModel(REMOVED_SCENE, info("a.glb"))).toBe(true);
+        expect(hasNewModel(REMOVED_SCENE, info(""))).toBe(false);
+        expect(hasNewModel(REMOVED_SCENE, undefined)).toBe(false);
         expect(isPipelineModelFile(`fem_${v}.glb`)).toBe(true);
         expect(isPipelineModelFile("fem_pump.glb")).toBe(false);
         expect(isPipelineModelFile(null)).toBe(false);

@@ -107,7 +107,12 @@ func HttpGet(url string) ([]byte, error) {
 }
 
 func HttpGetWithJwt(ctx context.Context, url string, token string) ([]byte, error) {
-	timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	return HttpGetWithJwtTimeout(ctx, url, token, 10*time.Second)
+}
+
+// HttpGetWithJwtTimeout is HttpGetWithJwt with a time of its own, for large answers
+func HttpGetWithJwtTimeout(ctx context.Context, url string, token string, timeout time.Duration) ([]byte, error) {
+	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
     defer cancel()
 	req, err := http.NewRequestWithContext(timeoutCtx, "GET", url, nil)
 	if err != nil {

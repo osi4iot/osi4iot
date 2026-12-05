@@ -50,7 +50,17 @@ import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
-import { type NewSlideModel, hasNewModel, loadsByItself, modelPanelOf, removedModelMark, setFemPlacement, setFemSizes, setModelFromPipeline } from "../Workspace/pipelineModel";
+import {
+    type NewSlideModel,
+    REMOVED_SCENE,
+    hasNewModel,
+    loadsByItself,
+    modelPanelOf,
+    removedModelMark,
+    setFemPlacement,
+    setFemSizes,
+    setModelFromPipeline,
+} from "../Workspace/pipelineModel";
 import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes } from "./femScene";
 import { DEFAULT_FEM_MODEL, femModelViewOf, femSourceLabel, femSourceOfObject, femSourcesOf, mainFemSource } from "./femModels";
 import { FemInlineLegend, femInlineLegendOf, FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
@@ -367,7 +377,8 @@ interface SceneProps {
     // the slide shown, when it has a 3D Model panel (null: it has none; the model loaded stays)
     onShownSlide?: (slideId: string | null) => void;
     // the model that the pipeline saved in a scope: read again and shown
-    onShowNewModel?: (scope: string) => Promise<boolean>;
+    // emptied: the slide may be left without a model (its scene was removed)
+    onShowNewModel?: (scope: string, emptied?: boolean) => Promise<boolean>;
     // the model of the slide is being read (the fraction of its download), or could not be
     slideModelLoading?: number | null;
     slideModelError?: string | null;
@@ -1389,10 +1400,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const newModelLoadingRef = useRef(false);
     const [failedModels, setFailedModels] = useState<Record<string, string>>({});
     const onNewSlideModel = useCallback(
-        ({ slide, version, fem, removed }: NewSlideModel, update: any) => {
-            // a FEM model that the pipeline removed: the slide is loaded again without it
+        ({ slide, version, fem, removed, scene }: NewSlideModel, update: any) => {
+            // a FEM model that the pipeline removed, or the scene: the slide is loaded again without it
             if (removed) {
-                setNewModels((prev) => ({ ...prev, [slide]: removedModelMark(fem) }));
+                setNewModels((prev) => ({ ...prev, [slide]: scene ? REMOVED_SCENE : removedModelMark(fem) }));
                 return;
             }
             // the same structure with other data: the model shown changes, and it is not loaded (only the main FEM model
@@ -1420,7 +1431,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         setNewModelLoading(true);
         // what came for the model left is not for this one
         femUpdates.current.delete(scope);
-        const shown = (await onShowNewModel?.(scope)) ?? false;
+        const shown = (await onShowNewModel?.(scope, version === REMOVED_SCENE)) ?? false;
         newModelLoadingRef.current = false;
         setNewModelLoading(false);
         if (!shown) setFailedModels((prev) => ({ ...prev, [scope]: version }));
@@ -3982,10 +3993,15 @@ const DigitalTwin3DViewer: FC<Viewer3DProps> = (props) => {
         () => (fresh && fresh.of === opened ? { ...opened, slideModels: { ...opened.slideModels, ...fresh.models } } : opened),
         [opened, fresh],
     );
-    const onShowNewModel = async (scope: string): Promise<boolean> => {
+    const onShowNewModel = async (scope: string, emptied = false): Promise<boolean> => {
         if (!source) return false;
         try {
             const info = (await fetchSlideModels(source, source.auth))[scope];
+            if (!hasSlideModel(info) && emptied) {
+                const none: SlideModelInfo = { gltfFileName: "", gltfFileDate: "", gltfFileSize: 0, femResults: 0 };
+                setFresh((prev) => ({ of: opened, models: { ...(prev?.of === opened ? prev.models : {}), [scope]: none } }));
+                return true;
+            }
             if (!hasSlideModel(info)) throw new Error("the slide has no model");
             // read before it is shown: the one shown stays meanwhile
             await loadSlideModel(source, scope, info);

@@ -90,5 +90,9 @@ func (n *AiAgentNode) newBlenderTurns(log *logger.Logger) (*blenderTurns, error)
 			return err
 		},
 	}
-	return newBlenderTurns(blenderReplicas(host, port), scenes, log)
+	b, err := newBlenderTurns(blenderReplicas(host, port), scenes, log)
+	if b != nil {
+		b.beforeEnd = n.blenderBeforeEnd(log)
+	}
+	return b, err
 }

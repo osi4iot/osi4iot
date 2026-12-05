@@ -1215,8 +1215,8 @@ Their peaks come in summary.peaks. An impact on a cantilever:
 
 const BLENDER_SCENES_SKILL_MD = `---
 name: blender-scenes
-description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, also from an attached image or drawing, show them to the user and save one as the scene of a slide of the digital twin's Viewer. Use it whenever the user asks to model, change, inspect, see or save something in Blender."
-version: "1.2"
+description: "How to build and edit 3D scenes in Blender from the chat with the MCP server blender, also from an attached image or drawing, show them to the user, save one as the scene of a slide of the digital twin's Viewer and open the model of a slide to change it. Use it whenever the user asks to model, change, inspect, see or save something in Blender, or to change the 3D model of a slide."
+version: "1.3"
 tags: [blender, 3d, scene, viewer]
 ---
 
@@ -1297,7 +1297,7 @@ Custom properties of an object become glTF extras, which the Viewer reads:
 Set them only when the user gives the sensor reference. If the asset has no
 sensor with it, saving fails and names the missing references: tell the user.
 
-## 5. Saving in the Viewer
+## 5. Saving in the Viewer, and changing the model of a slide
 
 - blender__save_scene_to_slide saves the whole scene as the 3D model of the
   slide the user is viewing, replacing the one it has, and the Viewer shows it
@@ -1305,10 +1305,23 @@ sensor with it, saving fails and names the missing references: tell the user.
   scene go.
 - Call it only when the user asks to save the scene or put it in the slide,
   never on your own: it replaces the slide's model for everyone.
-- Only the editors and administrators of the group can save; if the tool says
-  so, tell the user. If the user is not viewing a slide, ask them to open the
-  slide whose scene it is.
-- Say what was saved (objects, size) and in which slide.
+- blender__open_slide_model opens the model of the slide the user is viewing
+  in the scene of the conversation (one built here or one uploaded), to
+  change it. Use it when the user asks to change, edit or remove parts of the
+  model of the slide and the scene is not linked to that slide yet.
+- After either tool the scene is linked to that slide: at the end of each
+  answer, if the scene changed, it is saved in the slide by itself and the
+  Viewer shows it; an empty scene leaves the slide without a model. So, while
+  linked, just change the scene: do not save it again, and do not tell the user
+  to save it. Deleting objects deletes them from the slide.
+- Opening replaces the scene of the conversation. A scene linked to a slide is
+  saved there first; if the scene has objects saved in no slide, the tool
+  refuses: ask the user whether to discard them (then call it with replace
+  true) or to save them first.
+- Only the editors and administrators of the group can save or open; if the
+  tool says so, tell the user. If the user is not viewing a 3D Model panel,
+  ask them to open the slide (or the frame of its canvas) whose model it is.
+- Say what was saved or opened (objects, size) and in which slide.
 `;
 
 export const BUILTIN_SKILLS: IBuiltinSkill[] = [

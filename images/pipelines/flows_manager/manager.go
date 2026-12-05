@@ -579,6 +579,22 @@ func (fm *FlowsManager) SaveSlideScene(ctx context.Context, groupId, digitalTwin
 	return fm.Admin.SaveSlideScene(ctx, groupId, digitalTwinId, slideId, body)
 }
 
+// SlideScene: see common.Manager.
+func (fm *FlowsManager) SlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (string, []byte, error) {
+	if fm.Admin == nil {
+		return "", nil, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.SlideScene(ctx, groupId, digitalTwinId, slideId)
+}
+
+// RemoveSlideScene: see common.Manager.
+func (fm *FlowsManager) RemoveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (bool, error) {
+	if fm.Admin == nil {
+		return false, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.RemoveSlideScene(ctx, groupId, digitalTwinId, slideId)
+}
+
 // RemoveSlideFemModel: see common.Manager.
 func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error) {
 	if fm.Admin == nil {

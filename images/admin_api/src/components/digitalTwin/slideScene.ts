@@ -3,11 +3,15 @@
 //
 //   PUT /digital_twin_slide_scene/:groupId/:digitalTwinId?slide=<scope>   body { version, glb (base64) }
 //
+// The agent also opens the scene of a slide in Blender to change it (GET: { fileName, data (base64) }, or no fileName
+// when the slide has none), and when the scene of the conversation linked to a slide is left empty the slide is left
+// without it (DELETE: { removed }).
+//
 // Only the pipelines' service account calls it, after checking the role of the user who asked. It replaces the
 // slide's scene (gltfFile, slideModels.ts) as an upload from the Viewer does, and removes the FEM results of the FEM
 // objects of the old scene (they are of its meshes); the FEM models over the scene stay. The objects of the scene may
 // point at the asset's sensors (extras.sensorRef, as the uploaded models): the twin is linked to them.
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import process_env from "../../config/api_config";
 import natsClient from "../../config/natsConfig";
 import s3Client from "../../config/s3Config";
@@ -15,7 +19,7 @@ import IGroup from "../group/interfaces/Group.interface";
 import { IViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 import IDigitalTwin from "./digitalTwin.interface";
 import { deleteBucketFile, removeFilesFromBucketFolder, verifyAndCorrectDigitalTwinReferences } from "./digitalTwinDAL";
-import { missingSensorsRef, modelTypeOf } from "./digitalTwinParts";
+import { missingSensorsRef, modelTypeOf, removeModel } from "./digitalTwinParts";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
 import { listObjects, modelKeyBase, refreshTwinFromModels, removePrefix, setSlideModelRow } from "./slideModels";
 
@@ -114,5 +118,25 @@ export const saveSlideScene = async (group: IGroup, digitalTwin: IDigitalTwin, s
 		digitalTwinId: digitalTwin.id,
 		slideId: scope,
 	});
+	return true;
+};
+
+// The scene of a slide, to open it in Blender: its file (a .glb, or a .gltf with its data inside). null: it has none.
+export const readSlideSceneFile = async (digitalTwin: IDigitalTwin, scope: string): Promise<{ fileName: string; data: Buffer } | null> => {
+	const stored = await listObjects(`${modelKeyBase(digitalTwin, scope)}/gltfFile`);
+	const file = stored.find((o) => /\.(glb|gltf)$/i.test(o.key));
+	if (!file) return null;
+	if (file.size > SLIDE_SCENE_MAX_BYTES) throw new Error(`the scene of the slide has ${(file.size / 1048576).toFixed(1)} MB: Blender opens up to ${SLIDE_SCENE_MAX_BYTES / 1048576} MB`);
+	const object = await s3Client.send(new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: file.key }));
+	const bytes = await object.Body?.transformToByteArray();
+	if (!bytes) throw new Error("the scene of the slide could not be read");
+	return { fileName: file.key.slice(file.key.lastIndexOf("/") + 1), data: Buffer.from(bytes) };
+};
+
+// Leaves the slide without its scene, as the Viewer's "remove the 3D model" (its FEM models stay). false: it had none.
+export const removeSlideScene = async (digitalTwin: IDigitalTwin, scope: string): Promise<boolean> => {
+	const stored = await listObjects(`${modelKeyBase(digitalTwin, scope)}/gltfFile`);
+	if (stored.length === 0) return false;
+	await removeModel(digitalTwin, scope);
 	return true;
 };
