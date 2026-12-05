@@ -133,6 +133,7 @@ type sobj struct {
 	// a curved one: its axis through path (cum, the length up to each point), and the orientation of its section:
 	// orient for all its elements, or orients for each piece of the axis
 	curved  bool
+	ring    bool // closed: its axis ends where it starts
 	path    []vec3
 	cum     []float64
 	orient  vec3
@@ -371,9 +372,12 @@ func (b *sceneBuilder) classify(o *sobj) {
 		case b.curvedBar(o):
 			o.role = "frame"
 			return
+		case b.ringBar(o):
+			o.role = "frame"
+			return
 		case d[1] >= k*d[2]*(1-1e-4):
 			role = "shell"
-		case b.curvedShell(o):
+		case b.openSurface(o), b.curvedShell(o):
 			o.role = "shell"
 			return
 		default:
@@ -390,13 +394,13 @@ func (b *sceneBuilder) classify(o *sobj) {
 	case "frame":
 		if b.opts.Roles[o.name] != "" || o.mesh.extras["fem_role"] != nil {
 			// forced: along its curve when it is curved
-			if d[0] < k*d[1] && b.curvedBar(o) {
+			if d[0] < k*d[1] && (b.ringBar(o) || b.curvedBar(o)) {
 				return
 			}
 		}
 		b.frameSection(o)
 	case "shell":
-		if d[1] < k*d[2] && b.curvedShell(o) {
+		if d[1] < k*d[2] && (b.openSurface(o) || b.curvedShell(o)) {
 			return // forced, and curved
 		}
 		o.t = round4(d[2])

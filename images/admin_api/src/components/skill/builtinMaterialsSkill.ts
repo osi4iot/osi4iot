@@ -4,7 +4,7 @@
 export const MATERIALS_SKILL_MD = `---
 name: materials
 description: "Mechanical and thermal properties of 78 materials: steels, cast irons, aluminium, copper, titanium, concretes, masonry, mortar, timber, stone, glass, polymers, composites, insulation and soils (E, Poisson, density, unit weight, fy, strengths, G, thermal expansion, conductivity, specific heat, standard). Use it whenever the user asks for a property of a material, compares materials or asks which ones the calculations know."
-version: "1.0"
+version: "1.1"
 tags: [materials, structures, reference]
 ---
 
@@ -55,9 +55,10 @@ units. A name on its own takes the representative material:
 | granite, granito | M047 | Granite | 55 |
 | glass, vidrio | M052 | Annealed soda-lime glass (float) | 70 |
 | PVC | M057 | Rigid PVC (PVC-U) | 3.2 |
+| plastic, plástico | M058 | High-density polyethylene (HDPE) | 1 |
 | CFRP, carbon fibre, carbon fiber, fibra de carbono | M069 | CFRP (carbon fibre, unidirectional) | 190 |
 
-Generic names that may be several materials (stone, plastic, soil, sand, clay,
+Generic names that may be several materials (stone, polymer, soil, sand, clay,
 masonry, C30) are not accepted: if the request does not tell which, ask.
 Where there is a range, it calculates with its mean. Timber, masonry and
 composites are anisotropic: right in bars, approximate in shells and 2D.

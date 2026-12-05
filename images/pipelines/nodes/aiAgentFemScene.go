@@ -37,8 +37,8 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		"materials":   {Type: object, Description: `Material of the model for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name of the table of materials (S275, HA-25, C24…) or its properties.`},
 	}, description: "Builds the structural model of the 3D scene the user sees in the 3D Model panel of the digital twin's Viewer: " +
 		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks or TETRA4 solids; solids that touch are joined. " +
-		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials recognised by their names, and what is missing. " +
-		"Ask the user for each missing material (never guess it); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis and the missing materials). " +
+		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials found, and what is missing. " +
+		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis and what was missing). " +
 		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object."}
 }
 

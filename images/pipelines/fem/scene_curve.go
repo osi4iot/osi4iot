@@ -754,3 +754,113 @@ func principalAngle(p []pvec, c pvec) float64 {
 	}
 	return 0.5 * math.Atan2(2*ixy/24, (iyy-ixx)/12)
 }
+
+// ringBar tries a closed solid as a ring (a hoop, the stiffening ring of a tank, a torus): a curved bar whose axis
+// closes on itself, about a centre outside it. Its axis: the centres of its sections by half-planes through the axis
+// of the ring, turning about it.
+func (b *sceneBuilder) ringBar(o *sobj) bool {
+	if math.IsNaN(o.vol) || o.vol <= 0 {
+		return false
+	}
+	pts, tris := weldMesh(o.mesh, b.merge)
+	if len(tris) < 16 || len(tris) > curveMaxTris {
+		return false
+	}
+	var c vec3
+	for _, p := range pts {
+		c = c.add(p)
+	}
+	c = c.scale(1 / float64(len(pts)))
+	var cov [3][3]float64
+	for _, p := range pts {
+		q := p.sub(c)
+		for i := 0; i < 3; i++ {
+			for j := 0; j < 3; j++ {
+				cov[i][j] += q[i] * q[j]
+			}
+		}
+	}
+	vs := eigenvectors3(cov)
+	normal, least := vs[0], math.Inf(1)
+	for _, v := range vs {
+		var cv vec3
+		for i := 0; i < 3; i++ {
+			cv[i] = cov[i][0]*v[0] + cov[i][1]*v[1] + cov[i][2]*v[2]
+		}
+		if l := v.dot(cv); l < least {
+			normal, least = v, l
+		}
+	}
+	e1, e2 := basis(normal)
+	// its radius and the size of its section: of the points in the plane, about the centre
+	var rs []float64
+	hmax := 0.0
+	for _, p := range pts {
+		q := p.sub(c)
+		hmax = math.Max(hmax, math.Abs(q.dot(normal)))
+		rs = append(rs, math.Hypot(q.dot(e1), q.dot(e2)))
+	}
+	sort.Float64s(rs)
+	rin, rout := rs[0], rs[len(rs)-1]
+	R := (rin + rout) / 2
+	if rin <= 0.2*R { // no hole: not a ring
+		return false
+	}
+	reach := 2 * math.Max(rout-rin, 2*hmax)
+	const n = 48
+	// the half-plane at angle θ: through the axis of the ring, towards u(θ); its section is centred twice
+	at := func(th float64) vec3 { return e1.scale(math.Cos(th)).add(e2.scale(math.Sin(th))) }
+	points := make([]vec3, n)
+	for i := range points {
+		points[i] = c.add(at(2 * math.Pi * float64(i) / n).scale(R))
+	}
+	var cuts []cut
+	for pass := 0; pass < 2; pass++ {
+		cuts = cuts[:0]
+		next := make([]vec3, n)
+		for i := range points {
+			t := points[(i+1)%n].sub(points[(i+n-1)%n])
+			t = t.scale(1 / t.norm())
+			u, v := basis(t)
+			cu, ok := sectionAt(pts, tris, points[i], t, u, v, reach)
+			if !ok {
+				return false
+			}
+			next[i] = cu.centre
+			cuts = append(cuts, cu)
+		}
+		points = next
+	}
+	var areas, widths []float64
+	for _, cu := range cuts {
+		areas = append(areas, cu.area)
+		w := 0.0
+		_, cc := polyArea(cu.outer)
+		for _, p := range cu.outer {
+			w = math.Max(w, 2*len2(sub2(p, cc)))
+		}
+		widths = append(widths, w)
+	}
+	sort.Float64s(areas)
+	sort.Float64s(widths)
+	mid, width := areas[n/2], widths[n/2]
+	if areas[0] < mid/3 || areas[n-1] > 3*mid {
+		return false
+	}
+	path := append(append([]vec3{}, points...), points[0])
+	length := 0.0
+	for i := 1; i < len(path); i++ {
+		length += path[i].sub(path[i-1]).norm()
+	}
+	if length < b.opts.Slenderness*width*(1-1e-4) {
+		return false
+	}
+	if v := mid * length; v > 1.35*o.vol || v < o.vol/1.35 {
+		return false
+	}
+	o.curved, o.ring = true, true
+	o.setPath(resampleCurve(path))
+	b.curveSection(o, pts, tris, reach)
+	o.notes = append(o.notes, fmt.Sprintf("a ring: %d straight elements along its axis (%.3g m), closed", len(o.path)-1, round4(o.length())))
+	return true
+}

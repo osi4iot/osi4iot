@@ -282,16 +282,52 @@ func (b *sceneBuilder) curvedShell(o *sobj) bool {
 			mid[k] = mid[k].sub(nv.scale(d[0] / d[1] / 2 / l))
 		}
 	}
-	h := math.Max(wide/6, long/30)
+	o.t = round4(t)
+	b.setSurface(o, mid, midTris, compArea[outer], long)
+	o.notes = append(o.notes, fmt.Sprintf("curved: %d elements on its mid-surface", len(o.midTris)))
+	return true
+}
+
+// setSurface gives a curved shell its mesh: the triangles of its surface, split until their sides are under its size
+// (a sixth of its width, at least a thirtieth of its size, at most a tenth).
+func (b *sceneBuilder) setSurface(o *sobj, pts []vec3, tris [][3]int, area, long float64) {
+	h := math.Min(math.Max(area/long/6, long/30), long/10)
 	if b.opts.ShellSize > 0 {
 		h = b.opts.ShellSize
 	}
-	mid, midTris = refineTriangles(mid, midTris, h, sceneMaxNodes)
+	o.mid, o.midTris = refineTriangles(pts, tris, h, sceneMaxNodes)
 	o.surface = true
-	o.t = round4(t)
 	o.h = h
-	o.mid, o.midTris = mid, midTris
-	o.notes = append(o.notes, fmt.Sprintf("curved: %d elements on its mid-surface", len(midTris)))
+}
+
+// openSurface takes a mesh that does not close a volume (a surface of Blender without thickness: the wall of a tank,
+// a roof) as a shell on that surface. Its thickness is not known: it is to be given.
+func (b *sceneBuilder) openSurface(o *sobj) bool {
+	if !math.IsNaN(o.vol) {
+		return false
+	}
+	pts, tris := weldMesh(o.mesh, b.merge)
+	var kept [][3]int
+	area := 0.0
+	for _, t := range tris {
+		a := pts[t[1]].sub(pts[t[0]]).cross(pts[t[2]].sub(pts[t[0]])).norm() / 2
+		if a > 0 {
+			kept = append(kept, t)
+			area += a
+		}
+	}
+	if len(kept) == 0 || len(kept) > curveMaxTris {
+		return false
+	}
+	lo, hi := pts[0], pts[0]
+	for _, p := range pts {
+		for k := 0; k < 3; k++ {
+			lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
+		}
+	}
+	b.setSurface(o, pts, kept, area, hi.sub(lo).norm())
+	o.t = 0
+	o.notes = append(o.notes, fmt.Sprintf("an open surface, without thickness: %d elements on it; give its thickness", len(o.midTris)))
 	return true
 }
 
@@ -356,9 +392,87 @@ func refineTriangles(pts []vec3, tris [][3]int, h float64, max int) ([]vec3, [][
 				}
 			}
 		}
-		tris = next
+		tris = flipDelaunay(pts, next)
 	}
 	return pts, tris
+}
+
+// flipDelaunay turns the diagonal of two triangles in one plane when the opposite angles add up to more than π (the
+// fans of Blender's n-gons, the long triangles that splitting them leaves): the same surface, better triangles.
+func flipDelaunay(pts []vec3, tris [][3]int) [][3]int {
+	normal := func(t [3]int) vec3 {
+		return pts[t[1]].sub(pts[t[0]]).cross(pts[t[2]].sub(pts[t[0]]))
+	}
+	angle := func(a, b, c vec3) float64 { // at a
+		u, v := b.sub(a), c.sub(a)
+		return math.Atan2(u.cross(v).norm(), u.dot(v))
+	}
+	for round := 0; round < 20; round++ {
+		of := map[[2]int][]int{}
+		for i, t := range tris {
+			for k := 0; k < 3; k++ {
+				u, v := t[k], t[(k+1)%3]
+				key := [2]int{min(u, v), max2(u, v)}
+				of[key] = append(of[key], i)
+			}
+		}
+		keys := make([][2]int, 0, len(of))
+		for k := range of {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			return keys[i][0] < keys[j][0] || keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1]
+		})
+		touched := map[int]bool{}
+		flips := 0
+		for _, key := range keys {
+			fs := of[key]
+			if len(fs) != 2 || touched[fs[0]] || touched[fs[1]] {
+				continue
+			}
+			A, B := tris[fs[0]], tris[fs[1]]
+			// A = (u, v, a) and B = (v, u, c), the shared side u v
+			var u, v, a, c int
+			ok := false
+			for k := 0; k < 3; k++ {
+				if x, y := A[k], A[(k+1)%3]; (x == key[0] || x == key[1]) && (y == key[0] || y == key[1]) {
+					u, v, a = x, y, A[(k+2)%3]
+					ok = true
+				}
+			}
+			if !ok {
+				continue
+			}
+			found := false
+			for k := 0; k < 3; k++ {
+				if B[k] == v && B[(k+1)%3] == u {
+					c, found = B[(k+2)%3], true
+				}
+			}
+			if !found {
+				continue // opposite orientations
+			}
+			na, nb := normal(A), normal(B)
+			if na.norm() == 0 || nb.norm() == 0 || na.dot(nb) < (1-1e-8)*na.norm()*nb.norm() {
+				continue // not in one plane
+			}
+			if angle(pts[a], pts[u], pts[v])+angle(pts[c], pts[v], pts[u]) <= math.Pi+1e-9 {
+				continue
+			}
+			A2, B2 := [3]int{a, u, c}, [3]int{c, v, a}
+			n2a, n2b := normal(A2), normal(B2)
+			if n2a.dot(na) <= 0 || n2b.dot(na) <= 0 {
+				continue // the quadrilateral is not convex
+			}
+			tris[fs[0]], tris[fs[1]] = A2, B2
+			touched[fs[0]], touched[fs[1]] = true, true
+			flips++
+		}
+		if flips == 0 {
+			break
+		}
+	}
+	return tris
 }
 
 func max2(a, b int) int {

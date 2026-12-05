@@ -83,14 +83,25 @@ func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
 		b, h := s.size[0]/2, s.size[1]/2
 		ring = [][2]float64{{-b, -h}, {b, -h}, {b, h}, {-b, h}}
 	}
-	n := len(s.sweep)
+	sweep := s.sweep
+	closed := sweep[0].sub(sweep[len(sweep)-1]).norm() < 1e-9 // a ring: no ends
+	if closed {
+		sweep = sweep[:len(sweep)-1]
+	}
+	n := len(sweep)
 	tangent := func(i int) vec3 {
-		d := s.sweep[min(n-1, i+1)].sub(s.sweep[max(0, i-1)])
+		d := sweep[min(n-1, i+1)].sub(sweep[max(0, i-1)])
+		if closed {
+			d = sweep[(i+1)%n].sub(sweep[(i+n-1)%n])
+		}
 		return d.scale(1 / d.norm())
 	}
 	n1 := vec3{0, 1, 0}
+	if math.Abs(tangent(0).dot(n1)) > 0.9 {
+		n1 = vec3{0, 0, 1}
+	}
 	var rings [][2]int // first point of each ring: outer, inner
-	for i, p := range s.sweep {
+	for i, p := range sweep {
 		t := tangent(i)
 		n1 = n1.sub(t.scale(n1.dot(t)))
 		n1 = n1.scale(1 / n1.norm())
@@ -124,6 +135,13 @@ func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
 		if inner != nil {
 			band(rings[i][1], rings[i+1][1], true)
 		}
+	}
+	if closed {
+		band(rings[n-1][0], rings[0][0], false)
+		if inner != nil {
+			band(rings[n-1][1], rings[0][1], true)
+		}
+		return pts, tris
 	}
 	for e, r := range []([2]int){rings[0], rings[n-1]} {
 		if inner != nil {
@@ -910,11 +928,16 @@ func TestSceneCurvedHelix(t *testing.T) {
 		"supports": []any{map[string]any{"nodes": "Base", "fix": "fixed"}},
 		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
 	})
-	// a flat ring (a washer) is a plate
+	// a slender hoop is a ring (a closed bar); a wide flat one (a washer, not k times longer than wide) a plate
 	ring := fromScene(t, SceneOptions{}, testSolid{name: "Aro", material: "S275", size: vec3{0.06, 0.01},
 		sweep: arc(vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{0, 1, 0}, 0.5, 0, 2*math.Pi, 96)})
-	if o := reportObject(t, ring, "Aro"); o.Role == "frame" {
-		t.Errorf("a ring taken as a bar: %+v", o)
+	if o := reportObject(t, ring, "Aro"); o.Role != "frame" || !strings.Contains(o.Note, "a ring") {
+		t.Errorf("a hoop: %+v", o)
+	}
+	washer := fromScene(t, SceneOptions{}, testSolid{name: "Arandela", material: "S275", size: vec3{0.01, 0.4},
+		sweep: arc(vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{0, 1, 0}, 0.5, 0, 2*math.Pi, 96)})
+	if o := reportObject(t, washer, "Arandela"); o.Role != "shell" {
+		t.Errorf("a washer: %+v", o)
 	}
 }
 
@@ -1138,4 +1161,76 @@ func TestSceneSolidWithPlateAndBlock(t *testing.T) {
 		"loads":    []any{map[string]any{"elements": "Tablero", "p": -1000}},
 	})
 	near(t, "reaction", res.Summary.Reactions["fz"], 4000, 1e-6)
+}
+
+// A plastic water tank of Blender (testdata/scene_tank.glb): its body a surface without thickness (a cylinder with
+// its floor and its lid), two stiffening rings (tori) around it, all of "Plástico azul". The body is a shell on its
+// surface whose thickness is to be given, the rings closed curved bars joined to it all around; full of water, the
+// wall between the rings swells as a membrane, p·r²/(E·t).
+func TestSceneTankFromBlender(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (its wall has 128 sides: rows of 0.6 m are enough, and solve in a second)
+	r, err := FromScene(data, SceneOptions{ShellSize: 0.6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := reportObject(t, r, "Cuerpo principal")
+	if body.Role != "shell" || !strings.Contains(body.Note, "open surface") || len(body.Joined) != 2 {
+		t.Errorf("the body: %+v", body)
+	}
+	for _, name := range []string{"Pliegue de refuerzo 1", "Pliegue de refuerzo 2"} {
+		o := reportObject(t, r, name)
+		if o.Role != "frame" || !strings.Contains(o.Note, "a ring") || js(o.Joined) != `["Cuerpo principal"]` {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+	if !strings.Contains(r.Report.Materials["Plástico azul"], "HDPE") || js(r.Report.Missing) != `["thickness of Cuerpo principal: sections.t_Cuerpo principal.t"]` {
+		t.Errorf("materials %v, missing %v", r.Report.Materials, r.Report.Missing)
+	}
+	r.Model["sections"].(map[string]any)["t_Cuerpo principal"] = map[string]any{"t": 0.006}
+	level := 1.6
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"elements": "Cuerpo principal", "hydrostatic": map[string]any{"level": level, "fluid": []float64{0, 0, 0.5}}}},
+	})
+	// the water on the floor (the radius of the wall: the floor goes up to it, with its bevel)
+	R := 1.034
+	near(t, "water on the floor", res.Summary.Reactions["fz"], 9810*level*math.Pi*R*R, 0.01)
+	// the wall half way between the rings (z 0.62 and 1.12)
+	z := 0.87
+	n := nodeAt(t, r, vec3{R, 0, z}, 0.15)
+	p := r.Model["nodes"].([][]float64)[n]
+	radial := (res.Nodes["ux"][n]*p[0] + res.Nodes["uy"][n]*p[1]) / math.Hypot(p[0], p[1])
+	hdpe, _ := usualMaterial("HDPE")
+	near(t, "membrane", radial, 9810*(level-p[2])*R*R/(hdpe.E*0.006), 0.1)
+}
+
+// A hoop around a thin cylinder: a ring, a closed curved bar (its start is its end), joined to the wall all around.
+func TestSceneRing(t *testing.T) {
+	r := fromScene(t, SceneOptions{},
+		testSolid{name: "Virola", material: "S275", c: vec3{0, 0, 0.75}, size: vec3{2, 2, 1.5}, cylinder: true, axis: 2, tube: 0.01},
+		testSolid{name: "Aro", material: "S275", size: vec3{0.04}, cylinder: true, sweep: arc(vec3{0, 0, 1}, vec3{1, 0, 0}, vec3{0, 1, 0}, 1.02, 0, 2*math.Pi, 96)},
+	)
+	o := reportObject(t, r, "Aro")
+	d, _ := o.Section.(map[string]any)["circle"].(float64)
+	if o.Role != "frame" || !strings.Contains(o.Note, "a ring") || math.Abs(d-0.04) > 0.002 || js(o.Joined) != `["Virola"]` {
+		t.Fatalf("the hoop: %+v", o)
+	}
+	sets := r.Model["sets"].(map[string]any)
+	if sets["Aro.start"] != sets["Aro.end"] {
+		t.Errorf("not closed: %v %v", sets["Aro.start"], sets["Aro.end"])
+	}
+	if w := reportObject(t, r, "Virola"); w.Role != "shell" {
+		t.Errorf("the wall: %+v", w)
+	}
+	res := solveScene(t, r, map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []float64{0, 0, -9.81}}},
+	})
+	steel, _ := usualMaterial("S275")
+	want := steel.Rho * 9.81 * (2*math.Pi*0.995*1.5*0.01 + math.Pi*0.02*0.02*2*math.Pi*1.02)
+	near(t, "weight", res.Summary.Reactions["fz"], want, 0.02)
 }

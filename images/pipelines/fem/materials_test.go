@@ -61,7 +61,7 @@ func TestMaterialsTable(t *testing.T) {
 // The names that are of several materials: any other is a mistake.
 func TestMaterialNames(t *testing.T) {
 	ambiguous := map[string]bool{"c30": true}
-	for _, s := range strings.Fields("stone piedra piedranatural plastic plastico polymer polimero soil suelo terreno sand arena clay arcilla masonry fabrica mamposteria composite frp materialcompuesto brick ladrillo polystyrene poliestireno laminatedtimber") {
+	for _, s := range strings.Fields("stone piedra piedranatural polymer polimero soil suelo terreno sand arena clay arcilla masonry fabrica mamposteria composite frp materialcompuesto brick ladrillo polystyrene poliestireno laminatedtimber") {
 		ambiguous[s] = true
 	}
 	for key, list := range materialNames {
@@ -274,7 +274,7 @@ const materialsSkillText = "// Written from images/pipelines/fem/materials.csv a
 	"export const MATERIALS_SKILL_MD = `---\n" +
 	`name: materials
 description: "Mechanical and thermal properties of 78 materials: steels, cast irons, aluminium, copper, titanium, concretes, masonry, mortar, timber, stone, glass, polymers, composites, insulation and soils (E, Poisson, density, unit weight, fy, strengths, G, thermal expansion, conductivity, specific heat, standard). Use it whenever the user asks for a property of a material, compares materials or asks which ones the calculations know."
-version: "1.0"
+version: "1.1"
 tags: [materials, structures, reference]
 ---
 
@@ -311,7 +311,7 @@ units. A name on its own takes the representative material:
 |---|---|---|---|
 @NAMES@
 
-Generic names that may be several materials (stone, plastic, soil, sand, clay,
+Generic names that may be several materials (stone, polymer, soil, sand, clay,
 masonry, C30) are not accepted: if the request does not tell which, ask.
 Where there is a range, it calculates with its mean. Timber, masonry and
 composites are anisotropic: right in bars, approximate in shells and 2D.
