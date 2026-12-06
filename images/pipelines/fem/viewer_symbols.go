@@ -238,7 +238,7 @@ func (x *viewerExporter) symbols() {
 	}
 	x.barsAt = map[int][]int{}
 	for k, el := range x.m.elems {
-		if el.bar != nil {
+		if el.bar != nil && !el.hidden() {
 			for _, n := range el.nodes {
 				x.barsAt[n] = append(x.barsAt[n], k)
 			}

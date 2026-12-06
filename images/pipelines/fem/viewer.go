@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -132,6 +133,25 @@ type ViewerMeshValues struct {
 type viewerArray struct {
 	ItemSize int       `json:"itemSize"`
 	Array    []float64 `json:"array"`
+}
+
+// MarshalJSON writes the values with 6 significant digits (a millionth of each one: far below what a colour or a
+// label shows): the results of a large model weigh half as much, or less.
+func (a viewerArray) MarshalJSON() ([]byte, error) {
+	b := make([]byte, 0, 16+8*len(a.Array))
+	b = append(b, `{"itemSize":`...)
+	b = strconv.AppendInt(b, int64(a.ItemSize), 10)
+	b = append(b, `,"array":[`...)
+	for i, v := range a.Array {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("a result is %v", v)
+		}
+		b = strconv.AppendFloat(b, v, 'g', 6, 64)
+	}
+	return append(b, "]}"...), nil
 }
 
 // minVertices is what the viewer needs in each mesh: it copies its table of 256
@@ -421,6 +441,7 @@ type viewerExporter struct {
 	animation *ViewerAnimation
 	// the bars on each node, for the symbols (viewer_symbols.go)
 	barsAt map[int][]int
+	span   float64 // the size of the model (drawnStations)
 }
 
 // setStates collects the modes of the file. What the analysis leaves in the
@@ -498,6 +519,7 @@ func (x *viewerExporter) checkSize() error {
 	vertices := 0
 	for k, el := range x.m.elems {
 		switch {
+		case el.hidden():
 		case el.typ.kind == kindSolid:
 			vertices += 60
 		case el.typ.kind == kindShell:
@@ -602,7 +624,9 @@ func (x *viewerExporter) mesh(name string) *viewerMesh {
 func (x *viewerExporter) build() {
 	has := map[elemKind]bool{}
 	for _, el := range x.m.elems {
-		has[el.typ.kind] = true
+		if !el.hidden() {
+			has[el.typ.kind] = true
+		}
 	}
 	suffix := func(name string) string {
 		if len(has) == 1 {
@@ -832,7 +856,7 @@ func forceValues(r *Result, name string, k int) []float64 {
 // hasForce tells whether some bar of the model has that force.
 func (x *viewerExporter) hasForce(name string) bool {
 	for k, el := range x.m.elems {
-		if el.bar != nil && forceValues(x.states[0].r, name, k) != nil {
+		if el.bar != nil && !el.hidden() && forceValues(x.states[0].r, name, k) != nil {
 			return true
 		}
 	}
@@ -872,6 +896,30 @@ func (x *viewerExporter) stationsOf(k int) []float64 {
 		return []float64{0, mid, el.bar.L}
 	}
 	return []float64{0, el.bar.L}
+}
+
+// drawnStations are the stations of a bar that the viewer draws: all of them, but on a bar short against the model (the
+// many short pieces of a ring) those at least a 150th of the model apart, with its ends and both sides of each jump.
+func (x *viewerExporter) drawnStations(at []float64) []int {
+	if x.span == 0 {
+		lo, hi := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+		for _, n := range x.m.Nodes {
+			for c := 0; c < 3; c++ {
+				lo[c], hi[c] = math.Min(lo[c], n[c]), math.Max(hi[c], n[c])
+			}
+		}
+		x.span = math.Max(hi.sub(lo).norm(), 1e-9)
+	}
+	step := x.span / 150
+	idx := make([]int, 0, len(at))
+	for i := range at {
+		last := i == len(at)-1
+		jump := !last && at[i+1] == at[i] || i > 0 && at[i-1] == at[i]
+		if i == 0 || last || jump || at[i]-at[idx[len(idx)-1]] >= step && at[len(at)-1]-at[i] >= step/2 {
+			idx = append(idx, i)
+		}
+	}
+	return idx
 }
 
 // motion is the displacement of a point of the section at a station: offsets y
@@ -928,7 +976,7 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 		}
 	}
 	for k, el := range x.m.elems {
-		if el.typ.kind != kind {
+		if el.typ.kind != kind || el.hidden() {
 			continue
 		}
 		at := x.stationsOf(k)
@@ -937,7 +985,9 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 		base := len(v.points)
 		cutA, isA := cuts[[2]int{k, 0}]
 		cutB, isB := cuts[[2]int{k, 1}]
-		for i, a0 := range at {
+		idx := x.drawnStations(at)
+		for _, i := range idx {
+			a0 := at[i]
 			section++
 			for _, c := range ring {
 				// A cut end takes the stations it passes to the cut.
@@ -976,26 +1026,27 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 				}
 			}
 		}
-		for i := 0; i+1 < len(at); i++ {
-			if at[i+1] == at[i] {
+		for j := 0; j+1 < len(idx); j++ {
+			i, next := idx[j], idx[j+1]
+			if at[next] == at[i] {
 				continue // a jump: the next stretch begins with the other value
 			}
 			for c := range ring {
 				d := (c + 1) % n
-				a1, a2 := base+i*n+c, base+i*n+d
+				a1, a2 := base+j*n+c, base+j*n+d
 				b1, b2 := a1+n, a2+n
 				v.triangle(a1, a2, b2)
-				value(k, i, i, i+1)
+				value(k, i, i, next)
 				v.triangle(a1, b2, b1)
-				value(k, i, i+1, i+1)
+				value(k, i, next, next)
 			}
 		}
-		last := len(at) - 1
+		last, end := len(idx)-1, idx[len(idx)-1]
 		for c := 1; c+1 < n; c++ {
 			v.triangle(base, base+c+1, base+c)
 			value(k, 0, 0, 0)
 			v.triangle(base+last*n, base+last*n+c, base+last*n+c+1)
-			value(k, last, last, last)
+			value(k, end, end, end)
 		}
 	}
 	x.blocks(v, blocks, section, value)
@@ -1005,7 +1056,7 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 // how many bars they are.
 func (x *viewerExporter) forceTop(name string) (longest, top float64, count int) {
 	for k, el := range x.m.elems {
-		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
+		if el.bar == nil || el.hidden() || forceValues(x.states[0].r, name, k) == nil {
 			continue
 		}
 		count++
@@ -1054,7 +1105,7 @@ func (x *viewerExporter) diagram(name string) {
 	v := x.mesh("_" + name)
 	v.force, v.scale = name, scale
 	for k, el := range x.m.elems {
-		if el.bar == nil || forceValues(x.states[0].r, name, k) == nil {
+		if el.bar == nil || el.hidden() || forceValues(x.states[0].r, name, k) == nil {
 			continue
 		}
 		at := x.stationsOf(k)
@@ -1073,23 +1124,25 @@ func (x *viewerExporter) diagram(name string) {
 		// a live update of a strip with other points: fitsModel.) With several states, the zeros of the first one.
 		own := forceValues(x.states[0].r, name, k)
 		exact := x.exactForces(k, at)
-		value := func(force string, f []float64, i int, t float64) float64 {
+		value := func(force string, f []float64, i, next int, t float64) float64 {
 			if exact != nil && t > 0 {
-				return exact(force, lerp(at[i], at[min(i+1, len(at)-1)], t))
+				return exact(force, lerp(at[i], at[next], t))
 			}
-			return lerp(f[min(i, len(f)-1)], f[min(i+1, len(f)-1)], t)
+			return lerp(f[min(i, len(f)-1)], f[min(next, len(f)-1)], t)
 		}
 		type sample struct {
-			i int
-			t float64 // from station i to i+1
+			i, next int
+			t       float64 // from station i to next
 		}
 		var samples []sample
-		for i := range at {
-			samples = append(samples, sample{i, 0})
-			if i+1 == len(at) || at[i+1] == at[i] {
+		idx := x.drawnStations(at)
+		for j, i := range idx {
+			next := idx[min(j+1, len(idx)-1)]
+			samples = append(samples, sample{i, next, 0})
+			if j+1 == len(idx) || at[next] == at[i] {
 				continue
 			}
-			a, b := own[min(i, len(own)-1)], own[min(i+1, len(own)-1)]
+			a, b := own[min(i, len(own)-1)], own[min(next, len(own)-1)]
 			if a*b >= 0 {
 				continue
 			}
@@ -1099,7 +1152,7 @@ func (x *viewerExporter) diagram(name string) {
 					lo, hi := 0.0, 1.0
 					for range 40 {
 						mid := (lo + hi) / 2
-						if (value(name, own, i, mid) < 0) == (a < 0) {
+						if (value(name, own, i, next, mid) < 0) == (a < 0) {
 							lo = mid
 						} else {
 							hi = mid
@@ -1108,12 +1161,11 @@ func (x *viewerExporter) diagram(name string) {
 					t = (lo + hi) / 2
 				}
 			}
-			samples = append(samples, sample{i, t})
+			samples = append(samples, sample{i, next, t})
 		}
 		base := len(v.points)
 		for _, smp := range samples {
-			i, t := smp.i, smp.t
-			next := min(i+1, len(at)-1)
+			i, t, next := smp.i, smp.t, smp.next
 			p := el.bar.a.add(el.bar.axes[0].scale(lerp(at[i], at[next], t)))
 			for edge := 0; edge < 2; edge++ {
 				v.point(x.place(p))
@@ -1130,7 +1182,7 @@ func (x *viewerExporter) diagram(name string) {
 						// truss does not have is zero.
 						val := 0.0
 						if f := forceValues(x.states[s].r, other, k); f != nil {
-							val = value(other, f, i, t)
+							val = value(other, f, i, next, t)
 						} else if !x.hasForce(other) {
 							continue
 						}

@@ -26,7 +26,7 @@ import (
 // loads the new model if it shows that slide.
 
 const (
-	slideModelMaxBytes = 20 << 20
+	slideModelMaxBytes = 50 << 20
 	// a slide is saved once in this time in the long run, whatever the replica, and up to slideModelBurst times in a
 	// row: somebody who changes a structure does not wait, and a script that saves with every message does
 	slideModelInterval = time.Minute

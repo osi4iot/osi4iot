@@ -1332,11 +1332,11 @@ func (b *sceneBuilder) model() *SceneModel {
 		}
 	}
 	if len(arms) > 0 {
-		materials["rigid_link"] = map[string]any{"E": sceneRigidFactor * stiffest, "nu": 0.3, "rho": 1e-6}
+		materials[RigidLinkMaterial] = map[string]any{"E": sceneRigidFactor * stiffest, "nu": 0.3, "rho": 1e-6}
 		side := 0.05 * b.size
 		sections["rigid_link"] = map[string]any{"shape": map[string]any{"rect": []float64{round6(side), round6(side)}}}
 		elementSets["rigid_links"] = arms
-		properties = append(properties, map[string]any{"elements": "rigid_links", "elemType": "FRAME3D", "material": "rigid_link", "section": "rigid_link"})
+		properties = append(properties, map[string]any{"elements": "rigid_links", "elemType": "FRAME3D", "material": RigidLinkMaterial, "section": "rigid_link"})
 	}
 	var ties []int
 	for k, t := range b.types {
@@ -1345,11 +1345,11 @@ func (b *sceneBuilder) model() *SceneModel {
 		}
 	}
 	if len(ties) > 0 {
-		materials["rigid_link"] = map[string]any{"E": sceneRigidFactor * stiffest, "nu": 0.3, "rho": 1e-6}
+		materials[RigidLinkMaterial] = map[string]any{"E": sceneRigidFactor * stiffest, "nu": 0.3, "rho": 1e-6}
 		side := 0.05 * b.size
 		sections["rigid_tie"] = map[string]any{"A": round6(side * side)}
 		elementSets["rigid_ties"] = ties
-		properties = append(properties, map[string]any{"elements": "rigid_ties", "elemType": "TRUSS3D", "material": "rigid_link", "section": "rigid_tie"})
+		properties = append(properties, map[string]any{"elements": "rigid_ties", "elemType": "TRUSS3D", "material": RigidLinkMaterial, "section": "rigid_tie"})
 	}
 	var offsetKeys []int
 	for k := range b.offsets {

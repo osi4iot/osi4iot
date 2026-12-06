@@ -66,7 +66,7 @@ func (x *viewerExporter) joints(kind elemKind) (map[[2]int]endCut, []jointBlock)
 	nodes := []int{}
 	offset := map[int]bool{}
 	for k, el := range x.m.elems {
-		if el.typ.kind != kind || el.bar == nil || len(el.nodes) != 2 || el.bar.L <= 0 {
+		if el.typ.kind != kind || el.bar == nil || el.hidden() || len(el.nodes) != 2 || el.bar.L <= 0 {
 			continue
 		}
 		for end, n := range el.nodes[:2] {

@@ -1,7 +1,7 @@
 // What the Viewer takes for granted in a model of finite elements and its results (pipelines fem/FORMAT.md, "Viewer
 // export"): checked before they replace those of a slide (slideFemModel.ts), because the Viewer would fail with them.
 
-export const SLIDE_FEM_MODEL_MAX_BYTES = 20 * 1024 * 1024;
+export const SLIDE_FEM_MODEL_MAX_BYTES = 50 * 1024 * 1024;
 const MIN_VERTICES = 256;
 const MAX_MESHES = 100;
 

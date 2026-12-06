@@ -1252,3 +1252,37 @@ func TestSceneRing(t *testing.T) {
 	want := steel.Rho * 9.81 * (2*math.Pi*0.995*1.5*0.01 + math.Pi*0.02*0.02*2*math.Pi*1.02)
 	near(t, "weight", res.Summary.Reactions["fz"], want, 0.02)
 }
+
+// The tank of Blender, solved, is far from the limit of a slide (50 MB): its rings are many short bars, drawn with few stations.
+func TestSceneTankViewerSize(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Cuerpo principal": 0.005}, Materials: map[string]any{"Plástico": "PVC"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]any{}
+	for k, v := range r.Model {
+		m[k] = v
+	}
+	m["springs"] = []any{map[string]any{"elements": "base", "k": map[string]any{"ux": 50e6, "uy": 50e6, "uz": 50e6}}}
+	m["loads"] = []any{map[string]any{"gravity": []float64{0, 0, -9.81}},
+		map[string]any{"elements": "Cuerpo principal", "hydrostatic": map[string]any{"level": 1.6, "fluid": []float64{0, 0, 0.5}}}}
+	js, _ := json.Marshal(m)
+	var raw any
+	_ = json.Unmarshal(js, &raw)
+	model, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := ExportViewer(context.Background(), model, Options{MaxMemoryMB: 1024}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := json.Marshal(x.Results)
+	if size := len(x.GLB)*3/4 + len(res); size > 12<<20 {
+		t.Errorf("the tank takes %.1f MB in the viewer", float64(size)/(1<<20))
+	}
+}

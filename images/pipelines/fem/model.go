@@ -67,6 +67,13 @@ type Section struct {
 	dims  []float64
 }
 
+// RigidLinkMaterial is the material of the rigid arms and ties that join the parts of a model (FromScene): they are
+// not drawn in the viewer, nor their forces.
+const RigidLinkMaterial = "rigid_link"
+
+// hidden: an element the viewer does not draw.
+func (el *element) hidden() bool { return el.matName == RigidLinkMaterial }
+
 type element struct {
 	typ       *elemType
 	nodes     []int

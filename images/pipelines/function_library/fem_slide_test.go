@@ -229,7 +229,7 @@ func TestSaveToSlideArguments(t *testing.T) {
 		`save(x, {slide: "a:b:c"})`:                "needs the slide",
 		`save(x, {slide: "a?b=1"})`:                "needs the slide",
 		`save(x, {slide: "a", twin: 3})`:           `no option "twin"`,
-		`save({glb: big, results: {}})`:            "20 MB",
+		`save({glb: big, results: {}})`:            "50 MB",
 		`new (class { m() { save(x, 3) } })().m()`: "needs the slide",
 	} {
 		got := run(t, vm, "try { "+script+`; "no error" } catch (e) { e.message }`)
