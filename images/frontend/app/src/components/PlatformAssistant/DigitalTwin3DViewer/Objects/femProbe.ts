@@ -34,7 +34,7 @@ const PREFIXES: [number, string][] = [
     [1e3, "k"],
 ];
 // units that take a prefix: those of forces and stresses
-const PREFIXED = /^(N|N·m|N\/m|Pa)$/;
+const PREFIXED = /^(N|N·m|N\/m|N·m\/m|Pa)$/;
 
 // a value with three significant digits, in k, M or G of its unit when it is large
 export const formatFemValue = (value: number, units: string): string => {

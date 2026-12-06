@@ -29,6 +29,11 @@ export interface FemMeshResult {
     labelOf?: ArrayLike<number>;
     // shells: the local x of each element (a triangle each, in order), in the axes of the glTF
     localX?: ArrayLike<number>;
+    // frames: the local axes of each bar at one of its sections: section, x (3), y (3), as long as they are drawn
+    barAxes?: ArrayLike<number>;
+    // bars: the points of their ends cut at a joint, moved back to their station (to the node) when the bars are
+    // lines: point (from 0), x, y, z
+    axisShift?: ArrayLike<number>;
     // of the symbols: how far each point was moved to the surface of the solids of the bars (x, y, z of each point);
     // moved back, to the axis, when the bars are lines
     lifts?: ArrayLike<number>;
@@ -87,7 +92,9 @@ export const hasSymbols = (data: any): boolean =>
 export const hasReactions = (data: any, kind: "reactions" | "reaction_moments" = "reactions"): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.symbols === kind && (m.labels?.length ?? 0) > 0);
 // a mesh of shells, whose local axes can be drawn
-export const hasLocalAxes = (data: any, meshIndex: number): boolean => (data?.meshResults?.[meshIndex]?.localX?.length ?? 0) > 0;
+export const hasLocalAxes = (data: any, meshIndex: number): boolean =>
+    (data?.meshResults?.[meshIndex]?.localX?.length ?? 0) > 0 ||
+    ((data?.meshResults?.[meshIndex]?.barAxes?.length ?? 0) > 0 && !!data?.meshResults?.[meshIndex]?.rings);
 
 // whether some bars are drawn as lines with one of the results chosen (the whole model's, or a collection's): then the
 // loads and the supports are seen by themselves
@@ -317,6 +324,17 @@ export const drawFemMesh = (
     if (mesh.symbols && lifts && lifts.length > 0 && barsLines) {
         for (let i = 0; i < index.length; i++) {
             for (let a = 0; a < 3; a++) positions[3 * i + a] -= lifts[3 * (index[i] - 1) + a] ?? 0;
+        }
+    }
+    // the bars as lines reach the nodes: the ends cut at a joint go back to their station
+    const shift = mesh.axisShift;
+    if (role === "line" && shift && shift.length > 0) {
+        const back = new Map<number, number>();
+        for (let k = 0; 4 * k + 3 < shift.length; k++) back.set(shift[4 * k], 4 * k);
+        for (let i = 0; i < index.length; i++) {
+            const at = back.get(index[i] - 1);
+            if (at === undefined) continue;
+            for (let a = 0; a < 3; a++) positions[3 * i + a] += shift[at + 1 + a];
         }
     }
     const deformation = data.metadata.deformationFields ?? [];

@@ -216,3 +216,40 @@ func TestViewerSymbolsFollowTheBar(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The bars of a frame have their local axes (one section each, at the middle) and, at a corner where they are cut,
+// how far the points of their ends were moved from the node.
+func TestViewerBarAxes(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","materials":{"c":"HA-25"},"sections":{"s":{"shape":{"rect":[0.3,0.3]}}},
+"mesh":{"frame":{"x":[4],"z":[3]}},"properties":[{"elements":"all","section":"s"}],
+"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"beams","qy":-10000}]}`)
+	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": false, "diagrams": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := x.Results.MeshResults[0]
+	// three bars: two columns and the beam
+	if len(bars.BarAxes) != 3*7 {
+		t.Fatalf("%d bar axes", len(bars.BarAxes))
+	}
+	for k := 0; k < 3; k++ {
+		ax, ay := bars.BarAxes[7*k+1:7*k+4], bars.BarAxes[7*k+4:7*k+7]
+		dot := ax[0]*ay[0] + ax[1]*ay[1] + ax[2]*ay[2]
+		if math.Abs(dot) > 1e-9 || ax[0]*ax[0]+ax[1]*ax[1]+ax[2]*ax[2] == 0 {
+			t.Errorf("bar %d: x %v y %v", k, ax, ay)
+		}
+		if s := int(bars.BarAxes[7*k]); s < 0 || s > bars.Rings[len(bars.Rings)-1] {
+			t.Errorf("bar %d: section %d", k, s)
+		}
+	}
+	// the column and the beam meet at the corners: their ends are cut, never more than the size of the section
+	if len(bars.AxisShift) == 0 || len(bars.AxisShift)%4 != 0 {
+		t.Fatalf("%d shifts", len(bars.AxisShift))
+	}
+	for k := 0; 4*k < len(bars.AxisShift); k++ {
+		d := bars.AxisShift[4*k+1 : 4*k+4]
+		if l := math.Sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]); l == 0 || l > 0.31 {
+			t.Errorf("shift %v", d)
+		}
+	}
+}

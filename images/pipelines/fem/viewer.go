@@ -105,6 +105,13 @@ type ViewerMesh struct {
 	// of the symbols: how far each point was moved to the surface of the solids of the bars (x, y, z in the axes of
 	// the glTF); the viewer moves them back, to the axis, when it draws the bars as lines
 	Lifts []float64 `json:"lifts,omitempty"`
+	// bars: the points of their ends cut at a joint, and how far each was moved along the axis of its bar from its
+	// station: point (from 0), x, y, z (in the axes of the glTF); the viewer moves them back when it draws the bars as
+	// lines, so that these reach the nodes
+	AxisShift []float64 `json:"axisShift,omitempty"`
+	// frames: the local axes of each bar, at the section (as Rings) nearest to its middle: section, then its local x
+	// and y (x, y, z in the axes of the glTF), as long as the viewer draws them; z = x × y
+	BarAxes []float64 `json:"barAxes,omitempty"`
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -290,14 +297,16 @@ type viewerMesh struct {
 	force    string // of a strip
 	offsets  []vec3 // of each point of a strip: its direction
 	scale    float64
-	symbols  string   // "loads" or "supports" (viewer_symbols.go)
-	labels   []string // what each symbol is, for the pointer
-	labelOf  []int    // of each point: 1 + its label (0 none)
-	tag      int      // the label of the points being added
-	lift     vec3     // how far the symbol being added is moved, out of the solids of the bars (viewer_symbols.go)
-	lifts    []vec3   // of each point of the symbols, placed: the viewer takes it back when the bars are lines
-	onBar    int      // 1 + the bar whose deformed axis the symbol being added moves with (0: with its nodes)
-	localX   []vec3   // shells: the local x of each element (a triangle each, in order), placed as the points
+	symbols  string    // "loads" or "supports" (viewer_symbols.go)
+	labels   []string  // what each symbol is, for the pointer
+	labelOf  []int     // of each point: 1 + its label (0 none)
+	tag      int       // the label of the points being added
+	lift     vec3      // how far the symbol being added is moved, out of the solids of the bars (viewer_symbols.go)
+	lifts    []vec3    // of each point of the symbols, placed: the viewer takes it back when the bars are lines
+	onBar    int       // 1 + the bar whose deformed axis the symbol being added moves with (0: with its nodes)
+	localX   []vec3    // shells: the local x of each element (a triangle each, in order), placed as the points
+	shifts   []float64 // bars: as ViewerMesh.AxisShift
+	barAxes  []float64 // frames: as ViewerMesh.BarAxes
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
@@ -988,6 +997,18 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 		cutA, isA := cuts[[2]int{k, 0}]
 		cutB, isB := cuts[[2]int{k, 1}]
 		idx := x.drawnStations(at)
+		if x.s.per == 6 {
+			// the local axes of the bar, at its section nearest to the middle
+			mid := 0
+			for j, i := range idx {
+				if math.Abs(at[i]-el.bar.L/2) < math.Abs(at[idx[mid]]-el.bar.L/2) {
+					mid = j
+				}
+			}
+			l := math.Min(0.3*el.bar.L, 0.05*x.span)
+			ax, ay := x.place(el.bar.axes[0].scale(l)), x.place(el.bar.axes[1].scale(l))
+			v.barAxes = append(v.barAxes, float64(section+1+mid), round6(ax[0]), round6(ax[2]), round6(-ax[1]), round6(ay[0]), round6(ay[2]), round6(-ay[1]))
+		}
 		for _, i := range idx {
 			a0 := at[i]
 			section++
@@ -1007,7 +1028,11 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 					}
 				}
 				p := el.bar.a.add(el.bar.toGlobal(vec3{a, c[0], c[1]}))
-				v.point(x.place(p))
+				point := v.point(x.place(p))
+				if a != a0 {
+					back := x.place(el.bar.axes[0].scale(a0 - a))
+					v.shifts = append(v.shifts, float64(point), round6(back[0]), round6(back[2]), round6(-back[1]))
+				}
 				v.rings = append(v.rings, section)
 				for s := range x.states {
 					st := &x.states[s]
@@ -1255,7 +1280,8 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Von_Mises", Units: "Pa"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
-	{ResultName: "Shell_Mx", Units: "N"}, {ResultName: "Shell_My", Units: "N"}, {ResultName: "Shell_Mxy", Units: "N"},
+	// the moments of the shells are per unit length: N·m/m (as N, but it tells what they are)
+	{ResultName: "Shell_Mx", Units: "N·m/m"}, {ResultName: "Shell_My", Units: "N·m/m"}, {ResultName: "Shell_Mxy", Units: "N·m/m"},
 	{ResultName: "Shell_Qx", Units: "N/m"}, {ResultName: "Shell_Qy", Units: "N/m"},
 	{ResultName: "Shell_Von_Mises", Units: "Pa"}, {ResultName: "Shell_Flux_X", Units: "W/m²"}, {ResultName: "Shell_Flux_Y", Units: "W/m²"},
 	{ResultName: "Axial_Force", Units: "N"}, {ResultName: "Shear_Y", Units: "N"}, {ResultName: "Shear_Z", Units: "N"},
@@ -1349,6 +1375,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			out.ElemConnectivities.Array = append(out.ElemConnectivities.Array, p+1)
 		}
 		out.Rings = v.rings
+		out.AxisShift, out.BarAxes = v.shifts, v.barAxes
 		out.Symbols = v.symbols
 		for _, a := range v.localX {
 			// as the points of the glTF: (x, z, −y)

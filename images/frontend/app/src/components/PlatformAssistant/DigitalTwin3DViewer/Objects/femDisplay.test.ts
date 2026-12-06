@@ -204,6 +204,34 @@ describe("what is drawn of a FEM model", () => {
         joint(20).forEach((x) => expect(x).toBeCloseTo(4.5, 5));
     });
 
+    it("the ends of a bar cut at a joint go back to their node as a line (axisShift)", () => {
+        const points = [
+            [0, -0.5, -0.5], [0, 0.5, -0.5], [0, 0, 0.5],
+            [4.5, -0.5, -0.5], [4.7, 0.5, -0.5], [4.5, 0, 0.5],
+        ];
+        const index = [1, 2, 5, 1, 5, 4, 2, 3, 6];
+        const d: FemResultData = {
+            metadata: { resultFields: [{ resultName: "Shell_Mx", units: "", minValue: 0, maxValue: 1 }] },
+            meshResults: [
+                {
+                    name: "m",
+                    elemConnectivities: { array: index },
+                    rings: [0, 0, 0, 1, 1, 1],
+                    // the points of the end (from 0), cut 0.5 and 0.3 before the node at 5
+                    axisShift: [3, 0.5, 0, 0, 4, 0.3, 0, 0, 5, 0.5, 0, 0],
+                    resultFields: { Shell_Mx: field("Shell_Mx", zeros(6)) },
+                },
+            ],
+        };
+        const original = new Float32Array(index.flatMap((n) => points[n - 1]));
+        const { positions } = drawFemMesh(d, 0, original, undefined, "Shell_Mx", 0);
+        index.forEach((n, i) => n >= 4 && expect(positions[3 * i]).toBeCloseTo(5, 5));
+        // as a solid, the end stays cut
+        d.metadata.resultFields.push({ resultName: "S", units: "", minValue: 0, maxValue: 1 });
+        d.meshResults[0].resultFields.S = field("S", zeros(6));
+        expect(drawFemMesh(d, 0, original, undefined, "S", 0).positions[3 * 2]).toBeCloseTo(4.7, 5);
+    });
+
     it("the size of the bar is that of its model, and never more than its section", () => {
         const width = (size: number) => {
             const { positions } = drawFemMesh(data(), 0, barPositions, undefined, "M", 0, size);

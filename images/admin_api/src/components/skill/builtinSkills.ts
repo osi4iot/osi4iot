@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.30"
+version: "1.31"
 tags: [viewer, output-format]
 ---
 
@@ -165,7 +165,7 @@ collections and the fields that change).
 | assets | assetsOpacity, highlightAllAssets, hideAllAssets | assetsVisibilityState → { hide, highlight, opacity } |
 | animated objects | animatedObjectsOpacity, highlightAllAnimatedObjects, hideAllAnimatedObjects | animatedObjectsVisibilityState → { hide, highlight, opacity } |
 | generic objects | genericObjectsOpacity, genericObjectsShowDeepObjects, highlightAllGenericObjects, hideAllGenericObjects | genericObjectsVisibilityState → { hide, highlight, opacity, showDeepObjects } |
-| FEM simulation objects | femSimulationObjectsOpacity, highlightAllFemSimulationObjects, hideAllFemSimulationObjects | femSimulationObjectsVisibilityState → { hide, highlight, opacity, showMesh, showDeformation, femSimulationResult, showLocalAxes (shells: their local axes, x red, y green, z blue, in which Shell_Mx… are given), color ("#rrggbb" without results) } |
+| FEM simulation objects | femSimulationObjectsOpacity, highlightAllFemSimulationObjects, hideAllFemSimulationObjects | femSimulationObjectsVisibilityState → { hide, highlight, opacity, showMesh, showDeformation, femSimulationResult, showLocalAxes (shells and frames: their local axes, x red, y green, z blue, in which Shell_Mx… and the internal forces of the bars are given), color ("#rrggbb" without results) } |
 
 Opacity goes from 0 (invisible) to 1 (opaque). To see the FEM mesh or
 labels through a solid object, lower that object's opacity (e.g. 0.4).

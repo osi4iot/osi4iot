@@ -696,6 +696,13 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                     {showLocalAxes && !notDrawn && meshResult?.localX && (
                         <FemLocalAxes geometry={femSimulationObject.node.geometry} localX={meshResult.localX} drawn={workersCompleted} />
                     )}
+                    {showLocalAxes && !notDrawn && meshResult?.barAxes && meshResult.rings && (
+                        <FemLocalAxes
+                            geometry={femSimulationObject.node.geometry}
+                            bars={{ barAxes: meshResult.barAxes, rings: meshResult.rings, index: meshResult.elemConnectivities.array }}
+                            drawn={workersCompleted}
+                        />
+                    )}
                 </primitive>
             </mesh>
             <primitive ref={meshRef} object={femSimulationObject.wireFrameMesh} />
@@ -873,8 +880,10 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             hideAllFemSimulationObjects || options.hide || !symbolShown(index)
                         }
                         showFemMesh={
-                            // (not the loads nor the supports)
-                            (showFemAllMeshes || options.showMesh) && !femResultData?.meshResults?.[index]?.symbols
+                            // (not the loads nor the supports, nor the strips of the diagrams)
+                            (showFemAllMeshes || options.showMesh) &&
+                            !femResultData?.meshResults?.[index]?.symbols &&
+                            !femResultData?.meshResults?.[index]?.diagram
                         }
                         showLocalAxes={!!options.showLocalAxes}
                         // (the loads and the supports keep theirs)

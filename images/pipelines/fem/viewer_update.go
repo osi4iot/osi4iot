@@ -35,14 +35,17 @@ type ViewerUpdateMesh struct {
 	Index  string `json:"index"`  // uint32: the point of each vertex, from 1
 	// Of each field (as in Fields) and mode: float32 at the points, or at the
 	// vertices. Empty: zeros, or what the viewer does not draw in that mesh.
-	Values  [][]string           `json:"values"`
-	Rings   string               `json:"rings,omitempty"` // uint32
-	Symbols string               `json:"symbols,omitempty"`
-	Labels  []string             `json:"labels,omitempty"`
-	LabelOf string               `json:"labelOf,omitempty"` // uint32: 1 + the label of each point
-	LocalX  string               `json:"localX,omitempty"`  // float32: the local x of each shell element
-	Lifts   string               `json:"lifts,omitempty"`   // float32: of the symbols, as ViewerMesh.Lifts
-	Diagram *ViewerUpdateDiagram `json:"diagram,omitempty"`
+	Values  [][]string `json:"values"`
+	Rings   string     `json:"rings,omitempty"` // uint32
+	Symbols string     `json:"symbols,omitempty"`
+	Labels  []string   `json:"labels,omitempty"`
+	LabelOf string     `json:"labelOf,omitempty"` // uint32: 1 + the label of each point
+	LocalX  string     `json:"localX,omitempty"`  // float32: the local x of each shell element
+	Lifts   string     `json:"lifts,omitempty"`   // float32: of the symbols, as ViewerMesh.Lifts
+	// float32: of the bars, as ViewerMesh.AxisShift and ViewerMesh.BarAxes
+	AxisShift string               `json:"axisShift,omitempty"`
+	BarAxes   string               `json:"barAxes,omitempty"`
+	Diagram   *ViewerUpdateDiagram `json:"diagram,omitempty"`
 }
 
 type ViewerUpdateDiagram struct {
@@ -106,6 +109,14 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 			if len(mesh.Lifts) > 0 {
 				u.Lifts = packFloats(mesh.Lifts)
 				size += len(u.Lifts)
+			}
+			if len(mesh.AxisShift) > 0 {
+				u.AxisShift = packFloats(mesh.AxisShift)
+				size += len(u.AxisShift)
+			}
+			if len(mesh.BarAxes) > 0 {
+				u.BarAxes = packFloats(mesh.BarAxes)
+				size += len(u.BarAxes)
 			}
 			if mesh.Diagram != nil {
 				u.Diagram = &ViewerUpdateDiagram{mesh.Diagram.Field, packFloats(mesh.Diagram.Offsets), mesh.Diagram.Scale, mesh.Diagram.Fixed}

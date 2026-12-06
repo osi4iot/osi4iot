@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localAxesSegments } from "./FemLocalAxes";
+import { barAxesSegments, localAxesSegments } from "./FemLocalAxes";
 
 describe("the local axes of the shells", () => {
     it("draw an arrow for x (red), y (green) and z (blue, the normal) at the centre of each element", () => {
@@ -30,5 +30,22 @@ describe("the local axes of the shells", () => {
         const positions = Array.from({ length: 10 }, () => tri).flat();
         const localX = Array.from({ length: 10 }, () => [1, 0, 0]).flat();
         expect(localAxesSegments(positions, localX, 5).points.length).toBe(5 * 54);
+    });
+});
+
+describe("the local axes of the bars", () => {
+    it("draw x, y and z = x × y at the centre of the section given, as long as barAxes says", () => {
+        // two sections of a bar along x (four points each, a vertex each), its axes at the second
+        const ring = (x: number) => [x, -1, -1, x, 1, -1, x, 1, 1, x, -1, 1];
+        const positions = [...ring(0), ...ring(4)];
+        const index = [1, 2, 3, 4, 5, 6, 7, 8];
+        const rings = [0, 0, 0, 0, 1, 1, 1, 1];
+        const { points } = barAxesSegments(positions, index, rings, [1, 0.5, 0, 0, 0, 0.5, 0]);
+        expect(points.length).toBe(54);
+        // from the centre of the second section, x along x and z = x × y along z, 0.5 long
+        expect(Array.from(points.slice(0, 6))).toEqual([4, 0, 0, 4.5, 0, 0]);
+        expect(Array.from(points.slice(36, 42))).toEqual([4, 0, 0, 4, 0, 0.5]);
+        // a section that is not drawn has none
+        expect(barAxesSegments(positions, index, rings, [7, 1, 0, 0, 0, 1, 0]).points.length).toBe(0);
     });
 });

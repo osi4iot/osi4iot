@@ -1,6 +1,7 @@
 // The local axes of the shells of a FEM mesh (pipelines fem: the local x of each element, localX; z is the normal of
-// its triangle, y = z × x): an arrow for each, x red, y green and z blue, at the centre of each element, as drawn
-// (deformed too). Lines: thousands of elements are one object.
+// its triangle, y = z × x), or of its bars (barAxes: x and y of each bar at one of its sections; z = x × y): an arrow
+// for each, x red, y green and z blue, at the centre of each element or of that section, as drawn (deformed too).
+// Lines: thousands of elements are one object.
 import * as THREE from "three";
 import { FC, useEffect, useMemo } from "react";
 
@@ -33,35 +34,86 @@ export const localAxesSegments = (positions: ArrayLike<number>, localX: ArrayLik
         const l = 0.35 * Math.sqrt(area2);
         // a little out of the surface, so that x and y are not hidden in it
         const centre = a.add(b).add(c).divideScalar(3).addScaledVector(z, 0.03 * l);
-        [x, y, z].forEach((axis, n) => {
-            const side = n === 0 ? y : x;
-            const tip = centre.clone().addScaledVector(axis, l);
-            const back = tip.clone().addScaledVector(axis, -0.28 * l);
-            const segments = [
-                [centre, tip],
-                [tip, back.clone().addScaledVector(side, 0.14 * l)],
-                [tip, back.clone().addScaledVector(side, -0.14 * l)],
-            ];
-            for (const [p, q] of segments) {
-                points.push(p.x, p.y, p.z, q.x, q.y, q.z);
-                for (let i = 0; i < 2; i++) colors.push(COLORS[n].r, COLORS[n].g, COLORS[n].b);
-            }
-        });
+        pushAxes(points, colors, centre, x, y, z, l);
+    }
+    return { points: new Float32Array(points), colors: new Float32Array(colors) };
+};
+
+// the arrows of the unit vectors x, y, z, of length l, from centre
+const pushAxes = (points: number[], colors: number[], centre: THREE.Vector3, x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3, l: number) => {
+    [x, y, z].forEach((axis, n) => {
+        const side = n === 0 ? y : x;
+        const tip = centre.clone().addScaledVector(axis, l);
+        const back = tip.clone().addScaledVector(axis, -0.28 * l);
+        const segments = [
+            [centre, tip],
+            [tip, back.clone().addScaledVector(side, 0.14 * l)],
+            [tip, back.clone().addScaledVector(side, -0.14 * l)],
+        ];
+        for (const [p, q] of segments) {
+            points.push(p.x, p.y, p.z, q.x, q.y, q.z);
+            for (let i = 0; i < 2; i++) colors.push(COLORS[n].r, COLORS[n].g, COLORS[n].b);
+        }
+    });
+};
+
+// The segments of the local axes of the bars: at the centre of the section of each (its points, as drawn: a vertex
+// each, of the points index − 1), x and y as barAxes gives them (their length that of the arrows), z = x × y.
+export const barAxesSegments = (
+    positions: ArrayLike<number>,
+    index: ArrayLike<number>,
+    rings: ArrayLike<number>,
+    barAxes: ArrayLike<number>,
+    most = MAX_AXES_ELEMENTS,
+) => {
+    const bars = Math.floor(barAxes.length / 7);
+    const step = Math.max(1, Math.ceil(bars / most));
+    const wanted = new Map<number, number[]>(); // section: x, y, z, points
+    for (let k = 0; k < bars; k += step) wanted.set(barAxes[7 * k], [0, 0, 0, 0]);
+    const seen = new Uint8Array(rings.length);
+    for (let i = 0; i < index.length && 3 * i + 2 < positions.length; i++) {
+        const point = index[i] - 1;
+        if (seen[point]) continue;
+        seen[point] = 1;
+        const c = wanted.get(rings[point]);
+        if (!c) continue;
+        for (let a = 0; a < 3; a++) c[a] += positions[3 * i + a];
+        c[3]++;
+    }
+    const points: number[] = [];
+    const colors: number[] = [];
+    for (let k = 0; k < bars; k += step) {
+        const c = wanted.get(barAxes[7 * k]);
+        if (!c || c[3] === 0) continue;
+        const centre = new THREE.Vector3(c[0] / c[3], c[1] / c[3], c[2] / c[3]);
+        const x = new THREE.Vector3(barAxes[7 * k + 1], barAxes[7 * k + 2], barAxes[7 * k + 3]);
+        const y = new THREE.Vector3(barAxes[7 * k + 4], barAxes[7 * k + 5], barAxes[7 * k + 6]);
+        const l = x.length();
+        if (!(l > 0) || !(y.length() > 0)) continue;
+        x.normalize();
+        y.normalize();
+        pushAxes(points, colors, centre, x, y, new THREE.Vector3().crossVectors(x, y), l);
     }
     return { points: new Float32Array(points), colors: new Float32Array(colors) };
 };
 
 interface Props {
     geometry: THREE.BufferGeometry;
-    localX: ArrayLike<number>;
+    // the shells
+    localX?: ArrayLike<number>;
+    // the bars: their axes, and the section of each point and the point of each vertex
+    bars?: { barAxes: ArrayLike<number>; rings: ArrayLike<number>; index: ArrayLike<number> };
     // changes when the mesh has been drawn again (results, deformation)
     drawn: unknown;
 }
 
-const FemLocalAxes: FC<Props> = ({ geometry, localX, drawn }) => {
+const FemLocalAxes: FC<Props> = ({ geometry, localX, bars, drawn }) => {
     const lines = useMemo(() => {
         const position = geometry.attributes.position;
-        const { points, colors } = localAxesSegments(position ? (position.array as ArrayLike<number>) : [], localX);
+        const drawnPoints = position ? (position.array as ArrayLike<number>) : [];
+        const { points, colors } = bars
+            ? barAxesSegments(drawnPoints, bars.index, bars.rings, bars.barAxes)
+            : localAxesSegments(drawnPoints, localX ?? []);
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.BufferAttribute(points, 3));
         g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -70,7 +122,7 @@ const FemLocalAxes: FC<Props> = ({ geometry, localX, drawn }) => {
         segments.raycast = () => undefined;
         return segments;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [geometry, localX, drawn]);
+    }, [geometry, localX, bars, drawn]);
     useEffect(
         () => () => {
             lines.geometry.dispose();

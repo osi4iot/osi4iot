@@ -5,6 +5,8 @@ import { FEM_PROBE, femProbeLabel, femProbeOf, femProbeValue, formatFemValue } f
 describe("formatFemValue", () => {
     it("takes forces and moments to k and M, with three digits", () => {
         expect(formatFemValue(-12400, "N·m")).toBe("−12.4 kN·m");
+        // the moments of the shells, per unit length
+        expect(formatFemValue(-7070, "N·m/m")).toBe("−7.07 kN·m/m");
         expect(formatFemValue(2.5e6, "N")).toBe("2.50 MN");
         expect(formatFemValue(135000, "N")).toBe("135 kN");
         expect(formatFemValue(3.2e8, "Pa")).toBe("320 MPa");
