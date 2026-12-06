@@ -583,7 +583,12 @@ type psub struct {
 // added stations to its joint lines: the other plates of those lines must be meshed again.
 func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 	eps := 10 * b.merge
+	b.gradePlate(S)
 	h := S.h
+	size := func(p pvec) float64 { return h }
+	if S.hAt != nil {
+		size = S.hAt
+	}
 	area := 0.0
 	for _, l := range S.loops {
 		a := 0.0
@@ -640,7 +645,8 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 			L := len2(sub2(s.b, s.a))
 			var all []float64
 			for k := 0; k+1 < len(pts); k++ {
-				n := max(1, int(math.Ceil((pts[k+1]-pts[k])*L/h-1e-9)))
+				hs := math.Min(size(s.at(pts[k])), size(s.at(pts[k+1])))
+				n := max(1, int(math.Ceil((pts[k+1]-pts[k])*L/hs-1e-9)))
 				for m := 0; m < n; m++ {
 					all = append(all, pts[k]+(pts[k+1]-pts[k])*float64(m)/float64(n))
 				}
@@ -701,8 +707,20 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 			ends[i] = [2]int{sb.a, sb.b}
 		}
 		near := newSegIndex(uvs, ends, h)
+		first := len(uvs)
+		if S.hAt != nil {
+			// graded: points spaced as the size asks, from the glued nodes inward
+			// a first row of points inside, each in front of the middle of a side of the outline, at the height of an
+			// equilateral triangle on it: the first row of triangles of the mesh, along it
+			for _, p := range firstRow(S.loops, near) {
+				vertex(p, nil)
+			}
+			for _, p := range gradedPoints(S.loops, size, append(append([]pvec{}, uvs...), S.pins...), near) {
+				vertex(p, nil)
+			}
+		}
 		dy := h * math.Sqrt(3) / 2
-		for j := 0; ; j++ {
+		for j := 0; S.hAt == nil; j++ {
 			y := lo[1] + (float64(j)+0.5)*dy
 			if y >= hi[1] {
 				break
@@ -728,7 +746,15 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 				}
 			}
 		}
-		tris := delaunay(uvs)
+		var tris [][3]int
+		if S.hAt != nil {
+			tris = smoothPlate(uvs, first, S.loops, size, near)
+			for i := first; i < len(verts); i++ {
+				verts[i].uv = uvs[i]
+			}
+		} else {
+			tris = delaunay(uvs)
+		}
 		have := map[[2]int]bool{}
 		for _, t := range tris {
 			for k := 0; k < 3; k++ {

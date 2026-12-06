@@ -11,9 +11,9 @@ import (
 // its sharp edges, where it turns fast and where other objects join it, growing away from them.
 
 const (
-	surfaceGrowth   = 0.25 // of the size, by each metre away from where it is smallest
-	surfaceEdgeSize = 0.4  // of √(R·t): the size at borders, edges and joints
-	surfaceTurn     = 1.5  // the curvature by the largest size over which the surface turns too fast for it
+	surfaceGrowth   = 0.2 // of the size, by each metre away from where it is smallest (a fifth from a triangle to the next)
+	surfaceEdgeSize = 0.4 // of √(R·t): the size at borders, edges and joints
+	surfaceTurn     = 1.5 // the curvature by the largest size over which the surface turns too fast for it
 	surfaceMaxTris  = 8000
 	surfaceSagSize  = 1.5 // of √(R·t): the largest size on a curved shell
 )
@@ -113,7 +113,14 @@ func (b *sceneBuilder) surfaceSizing(o *sobj) {
 			continue
 		}
 		d := n[fs[0]].dot(n[fs[1]])
+		// (the distance of their centres across their side: along it, as between the two halves of a long thin
+		// quadrilateral, the surface does not turn)
 		w := c[fs[0]].sub(c[fs[1]]).norm()
+		if e := pts[key[1]].sub(pts[key[0]]); e.norm() > 0 {
+			e = e.scale(1 / e.norm())
+			x := c[fs[0]].sub(c[fs[1]])
+			w = x.sub(e.scale(x.dot(e))).norm()
+		}
 		k := 0.0
 		if w > 0 {
 			k = math.Acos(math.Max(-1, math.Min(1, d))) / w
@@ -182,6 +189,9 @@ func (b *sceneBuilder) surfaceSizing(o *sobj) {
 	}
 	o.small = dedupeSized(o.small)
 	o.hFar, o.h0, o.radius = H, h0, R
+	if Hc < H {
+		o.hCurve = Hc
+	}
 	// the features (borders, sharp edges) by pieces joined at their points: a small one (a hole) gets a size of an
 	// eighth of its length
 	parent := map[int]int{}

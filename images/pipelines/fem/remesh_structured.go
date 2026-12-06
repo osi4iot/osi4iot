@@ -7,14 +7,16 @@ import (
 
 // Structured meshes on the parts of a surface that are a grid of quadrilaterals (the rows and columns of the
 // cylinders, cones, tori, vaults and bevels of Blender): rows of nearly equilateral triangles, each row a band of the
-// grid, lower near what asks for a smaller size; the number of triangles of a row doubles or halves from one to the
-// next (a row of transition between them). On a thin curved wall a regular mesh keeps the membrane state that an
+// grid, lower near what asks for a smaller size; the number of triangles of a row changes by a quarter at most from
+// one to the next, joined by a zigzag. On a thin curved wall a regular mesh keeps the membrane state that an
 // irregular one, of flat facets each turned its own way, breaks with bending.
 
 const (
 	quadMaxSkew = 40.0 // degrees a corner of a quadrilateral of two triangles may be away from a right angle
 	quadMaxFold = 20.0 // degrees between its two triangles
 	rowMaxCells = 4096
+	// rowCountStep is the largest ratio of the counts of triangles of two rows side by side
+	rowCountStep = 1.25
 )
 
 // pairQuads joins the triangles two by two into the quadrilaterals they were (glTF splits each in two): the pairs
@@ -682,61 +684,50 @@ func meshBlock(m *blockMap, size func(vec3) float64, flip bool, sh shared) struc
 		lev = withPoints(lev, m.vl, false)
 	}
 	rows := len(lev) - 1
-	// the triangles across each row: n0·2^k, k changing by one at most from a row to the next
-	a := make([]float64, rows)
-	lmax, amax := 0.0, 0.0
-	for k := range a {
-		a[k] = (lev[k+1] - lev[k]) / rise
-		amax = math.Max(amax, a[k])
-		lmax = math.Max(lmax, m.length((lev[k]+lev[k+1])/2))
-	}
+	// the triangles across each row: as many as its size asks, changing by a quarter at most from a row to the next
+	// (no sudden jumps of size along the surface), joined by a zigzag that takes the nearer point of the two rows
 	minN := 1
 	if m.periodic {
 		minN = 6
 	}
-	n0 := max(minN, int(math.Round(lmax/amax)))
-	pow := make([]int, rows)
-	for k := range pow {
-		r := m.length((lev[k]+lev[k+1])/2) / (a[k] * float64(n0))
-		pow[k] = max(0, int(math.Round(math.Log2(math.Max(r, 1e-9)))))
-		for n0<<pow[k] > rowMaxCells && pow[k] > 0 {
-			pow[k]--
-		}
+	want := make([]int, rows)
+	for k := range want {
+		a := (lev[k+1] - lev[k]) / rise
+		want[k] = min(rowMaxCells, max(minN, int(math.Round(m.length((lev[k]+lev[k+1])/2)/a))))
 	}
 	for changed := true; changed; {
 		changed = false
-		for k := range pow {
+		for k := range want {
 			for _, x := range []int{k - 1, k + 1} {
-				if x >= 0 && x < rows && pow[x]-1 > pow[k] {
-					pow[k] = pow[x] - 1
-					changed = true
+				if x >= 0 && x < rows {
+					if least := int(math.Ceil(float64(want[x])/rowCountStep - 1e-9)); want[k] < least {
+						want[k] = least
+						changed = true
+					}
 				}
 			}
 		}
 	}
-	// the points of each level: count and shift (in cells of its own) so that rows of the same count zigzag and the
-	// finer level of a change has the points of the coarser one
+	// rows of about the same count (within 5 %) take the same, so that they zigzag regularly
+	for k := 1; k < rows; k++ {
+		if d := want[k] - want[k-1]; d != 0 && math.Abs(float64(d)) <= 0.05*float64(want[k-1]) {
+			want[k] = want[k-1]
+		}
+	}
+	// the points of each level: those of the finer row beside it; rows of the same count zigzag
 	count := make([]int, rows+1)
 	shift := make([]float64, rows+1)
 	for l := 0; l <= rows; l++ {
 		switch {
 		case l == 0:
-			count[l] = n0 << pow[0]
+			count[l] = want[0]
 		case l == rows:
-			count[l] = n0 << pow[rows-1]
+			count[l] = want[rows-1]
 		default:
-			count[l] = n0 << max(pow[l-1], pow[l])
+			count[l] = max(want[l-1], want[l])
 		}
-		if l == 0 {
-			continue
-		}
-		switch {
-		case count[l] == count[l-1]:
+		if l > 0 && count[l] == count[l-1] {
 			shift[l] = math.Mod(shift[l-1]+0.5, 1)
-		case count[l] > count[l-1]:
-			shift[l] = math.Mod(shift[l-1]*float64(count[l]/count[l-1]), 1)
-		default:
-			shift[l] = shift[l-1] / float64(count[l-1]/count[l])
 		}
 	}
 	var out structured

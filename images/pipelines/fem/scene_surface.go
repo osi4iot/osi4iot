@@ -564,8 +564,28 @@ type glue struct {
 	vert int  // the vertex of S (curved), else -1
 }
 
-// glueShells joins a curved shell to a plate or another curved shell where they are within reach of each other.
+type gluePair struct {
+	S, X *sobj
+	tol  float64
+}
+
+// reglue glues the shells again with the points of the meshes of the curved shells, made after the first glue (whose
+// points were those of the scene): every node of their borders on a plate becomes a node of its mesh, and the plate's
+// mesh grows from their size.
+func (b *sceneBuilder) reglue() {
+	b.glues = nil
+	b.glueFinal = true
+	for _, g := range b.gluePairs {
+		b.glueShells(g.S, g.X, g.tol)
+	}
+}
+
+// glueShells joins a curved shell to a plate or another curved shell where they are within reach of each other: first
+// with the points of the scene (only where, for the size of the meshes), at last with those of the meshes.
 func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
+	if !b.glueFinal {
+		b.gluePairs = append(b.gluePairs, gluePair{S, X, tol})
+	}
 	reach := (S.t+X.t)/2 + tol
 	count := 0
 	add := func(from, to *sobj, p vec3, vert int) {
@@ -589,10 +609,19 @@ func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
 			}
 			uv, _ = to.inPlate(to.uv(p), math.Inf(1))
 		}
+		if !b.glueFinal {
+			b.glues = append(b.glues, glue{S: from, p: p, X: to, q: to.point(uv[0], uv[1]), vert: vert})
+			count++
+			return
+		}
 		for len(to.pin3) < len(to.pins) {
 			to.pin3 = append(to.pin3, nil) // (pin3 goes with pins, nil for the others)
 		}
+		for len(to.pinGlue) < len(to.pins) {
+			to.pinGlue = append(to.pinGlue, false)
+		}
 		to.pins = append(to.pins, uv)
+		to.pinGlue = append(to.pinGlue, true)
 		// (practically on the plate: its node is that of the shell, not one beside it with a tiny arm)
 		var at *vec3
 		if to.point(uv[0], uv[1]).sub(p).norm() <= 1e-3*b.shellSize(to) {
@@ -611,7 +640,7 @@ func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
 			add(X, S, p, i)
 		}
 	}
-	if count > 0 {
+	if count > 0 && !b.glueFinal {
 		at := b.glues[len(b.glues)-count/2-1].p
 		b.joint(S, X, "shell-shell (curved)", at)
 	}

@@ -1401,3 +1401,70 @@ func TestSceneTankPartsApart(t *testing.T) {
 		t.Errorf("the lid: %+v", lid)
 	}
 }
+
+// The tank of Blender as three surfaces without thickness (testdata/scene_tank_surfaces.glb): its wall an open
+// cylinder of 128 tall faces, its floor and lid fans of 128 triangles. The structure takes them as a geometry, not as
+// a mesh: the wall in rows of nearly equilateral triangles (a row has at most a quarter more than the next one), the
+// floor and the lid with triangles that grow from those of the wall, whose nodes on their outlines they share (no
+// arms), and none with a sharp angle.
+func TestSceneTankSurfaces(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Paredes": 0.005, "Base": 0.005, "Cubierta": 0.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links := r.Model["elementSets"].(map[string]any)["rigid_links"]; links != nil {
+		t.Errorf("%d arms: the shells do not share their nodes", len(links.([]int)))
+	}
+	nodes := r.Model["nodes"].([][]float64)
+	elems := r.Model["elements"].([][]int)
+	sets := r.Model["elementSets"].(map[string]any)
+	// the smallest angle of the triangles of each part, and the share of them under 30°
+	for name, want := range map[string][2]float64{"Paredes": {35, 0}, "Base": {15, 0.06}, "Cubierta": {15, 0.06}} {
+		worst, sharp := 180.0, 0
+		list := sets[name].([]int)
+		for _, e := range list {
+			var p [3]vec3
+			for k := 0; k < 3; k++ {
+				q := nodes[elems[e][k]]
+				p[k] = vec3{q[0], q[1], q[2]}
+			}
+			a := 180.0
+			for k := 0; k < 3; k++ {
+				u, v := p[(k+1)%3].sub(p[k]), p[(k+2)%3].sub(p[k])
+				a = math.Min(a, math.Acos(u.dot(v)/(u.norm()*v.norm()))*180/math.Pi)
+			}
+			worst = math.Min(worst, a)
+			if a < 30 {
+				sharp++
+			}
+		}
+		if worst < want[0] || float64(sharp) > want[1]*float64(len(list)) {
+			t.Errorf("%s: %d triangles, the smallest angle %.1f°, %d under 30°", name, len(list), worst, sharp)
+		}
+	}
+	// the floor shares the nodes of the foot of the wall
+	floor := map[int]bool{}
+	for _, e := range sets["Base"].([]int) {
+		for _, n := range elems[e] {
+			floor[n] = true
+		}
+	}
+	shared, foot := 0, 0
+	for _, e := range sets["Paredes"].([]int) {
+		for _, n := range elems[e] {
+			if nodes[n][2] < 1e-6 {
+				foot++
+				if floor[n] {
+					shared++
+				}
+			}
+		}
+	}
+	if foot == 0 || shared != foot {
+		t.Errorf("%d of %d nodes of the foot of the wall in the floor", shared, foot)
+	}
+}

@@ -82,7 +82,7 @@ type SceneObject struct {
 	// it (the lid and the floor of a tank), and sides, the rest; each can have its own thickness ("Tank.top").
 	Parts  map[string]int `json:"parts,omitempty"`
 	Joined []string       `json:"joined,omitempty"`
-	Note     string     `json:"note,omitempty"`
+	Note   string         `json:"note,omitempty"`
 }
 
 // SceneJoint is a joint between two objects.
@@ -155,9 +155,14 @@ type sobj struct {
 	stiffeners []*stiffener
 	pins       []pvec  // where a bar or a block meets it
 	pin3       []*vec3 // the point of the node at some of them (a curved shell glued there), else nil
-	splits     map[[4]int64][]float64
-	verts      []pvert
-	tris       [][3]int
+	pinGlue    []bool  // the pins of the nodes of a curved shell glued to it (the sources of its sizes)
+	// a plate with glued curved shells: the size of its triangles at each point (growing from that of their nodes);
+	// nil: h everywhere
+	hAt    func(pvec) float64
+	graded bool
+	splits map[[4]int64][]float64
+	verts  []pvert
+	tris   [][3]int
 	// a curved one: its mid-surface (its triangles, and the node of each point), as given (ref) and meshed; the sizes
 	// of its triangles (h0 at its sources, hFar the largest), its usual radius of curvature and its sources of size
 	surface  bool
@@ -168,6 +173,7 @@ type sobj struct {
 	refTris  [][3]int
 	sized    bool
 	h0, hFar float64
+	hCurve   float64 // the largest size on its curved parts (0: none)
 	radius   float64
 	sources  []vec3
 	small    []sizedPoint
@@ -274,10 +280,14 @@ type sceneBuilder struct {
 	types   []string
 	offsets map[int][2]vec3
 	glues   []glue
-	ties    [][2]int     // stiff bars between the nodes of two solids
-	remap   map[int]int  // nodes of a solid that are those of another
-	orients map[int]vec3 // of the elements of the curved bars out of a plane
-	report  SceneReport
+	// the shells glued: found with the points of the scene (the sources of the sizes of the surfaces), glued again
+	// with those of their meshes once these are made
+	gluePairs []gluePair
+	glueFinal bool
+	ties      [][2]int     // stiff bars between the nodes of two solids
+	remap     map[int]int  // nodes of a solid that are those of another
+	orients   map[int]vec3 // of the elements of the curved bars out of a plane
+	report    SceneReport
 }
 
 func (b *sceneBuilder) warn(format string, args ...any) {
@@ -344,6 +354,7 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 		}
 	}
 	b.remeshSurfaces()
+	b.reglue()
 	b.meshSurfaces()
 	if err := b.meshPlates(); err != nil {
 		return nil, err
