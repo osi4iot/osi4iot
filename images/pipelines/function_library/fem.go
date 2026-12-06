@@ -268,7 +268,7 @@ func (f *Fem) FromScene(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&opts); err != nil {
-			throwFem(vm, fmt.Errorf("fem.FromScene options (slenderness, shellSize, tolerance, solids, solidSize, roles, thicknesses, materials): %w", err))
+			throwFem(vm, fmt.Errorf("fem.FromScene options (slenderness, shellSize, tolerance, solids, solidSize, roles, thicknesses, materials, meshSizes, refine): %w", err))
 		}
 	}
 	r, err := fem.FromScene(glb, opts)

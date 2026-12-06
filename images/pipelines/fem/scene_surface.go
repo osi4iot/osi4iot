@@ -632,18 +632,53 @@ func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
 		b.glues = append(b.glues, glue{S: from, p: p, X: to, q: to.point(uv[0], uv[1]), vert: vert})
 		count++
 	}
-	for i, p := range S.mid {
-		add(S, X, p, i)
+	for _, i := range nearestRow(S, X, reach) {
+		add(S, X, S.mid[i], i)
 	}
 	if X.surface {
-		for i, p := range X.mid {
-			add(X, S, p, i)
+		for _, i := range nearestRow(X, S, reach) {
+			add(X, S, X.mid[i], i)
 		}
 	}
 	if count > 0 && !b.glueFinal {
 		at := b.glues[len(b.glues)-count/2-1].p
 		b.joint(S, X, "shell-shell (curved)", at)
 	}
+}
+
+// nearestRow are the points of the mesh of the curved shell from within reach of to, and nearer to it than the points
+// next to them: its row along the joint, not the rows over it that a fine mesh has within the thickness (which would
+// be held to it as if the joint were that thick).
+func nearestRow(from, to *sobj, reach float64) []int {
+	d := make([]float64, len(from.mid))
+	for i, p := range from.mid {
+		if to.surface {
+			_, d[i] = to.surfNearest(p)
+		} else {
+			d[i] = math.Abs(p.sub(to.c).dot(to.ax[2]))
+		}
+	}
+	nearer := make([]bool, len(from.mid)) // a point next to it is nearer
+	for _, t := range from.midTris {
+		for k := 0; k < 3; k++ {
+			a, c := t[k], t[(k+1)%3]
+			// (by more than a thousandth of their distance: those of a row along it are as near)
+			eps := 1e-3 * from.mid[a].sub(from.mid[c]).norm()
+			if d[c] < d[a]-eps {
+				nearer[a] = true
+			}
+			if d[a] < d[c]-eps {
+				nearer[c] = true
+			}
+		}
+	}
+	var out []int
+	for i := range from.mid {
+		if d[i] <= reach && !nearer[i] {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // meshSurfaces gives the curved shells their nodes and elements.

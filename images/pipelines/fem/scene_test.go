@@ -1504,3 +1504,149 @@ func TestSceneTankFluidPoint(t *testing.T) {
 		}
 	}
 }
+
+// sideLengths are the shortest and longest sides of the triangles of an element set whose centre passes keep.
+func sideLengths(r *SceneModel, set string, keep func(c vec3) bool) (n int, lo, hi float64) {
+	nodes := r.Model["nodes"].([][]float64)
+	elems := r.Model["elements"].([][]int)
+	lo = math.Inf(1)
+	for _, e := range r.Model["elementSets"].(map[string]any)[set].([]int) {
+		var p [3]vec3
+		for k := 0; k < 3; k++ {
+			q := nodes[elems[e][k]]
+			p[k] = vec3{q[0], q[1], q[2]}
+		}
+		if !keep(p[0].add(p[1]).add(p[2]).scale(1.0 / 3)) {
+			continue
+		}
+		n++
+		for k := 0; k < 3; k++ {
+			d := p[(k+1)%3].sub(p[k]).norm()
+			lo, hi = math.Min(lo, d), math.Max(hi, d)
+		}
+	}
+	return
+}
+
+// The sizes asked for: a zone of refine on one object (the foot of the wall of the tank, not its floor), a sphere on
+// a plate (the centre of the lid), the largest size of an object (meshSizes). The wall is held to the floor by its
+// row on it only, not by the rows over it within the thickness.
+func TestSceneMeshSizes(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := map[string]float64{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}
+	foot := func(c vec3) bool { return c[2] < 0.25 }
+	top := func(c vec3) bool { return c[2] > 1 }
+	all := func(vec3) bool { return true }
+	solve := func(r *SceneModel) *Result {
+		return solveScene(t, r, map[string]any{
+			"springs": []any{map[string]any{"elements": "base", "k": map[string]any{"ux": 5e8, "uy": 5e8, "uz": 5e8}}},
+			"loads": []any{
+				map[string]any{"elements": "Paredes", "hydrostatic": map[string]any{"level": 1.5, "fluid": []float64{0, 0, 0.5}}},
+				map[string]any{"elements": "Base", "hydrostatic": map[string]any{"level": 1.5, "fluid": []float64{0, 0, 0.5}}}},
+		})
+	}
+	plain, err := FromScene(data, SceneOptions{Thicknesses: th})
+	if err != nil {
+		t.Fatal(err)
+	}
+	water := solve(plain).Summary.Reactions["fz"]
+
+	r, err := FromScene(data, SceneOptions{Thicknesses: th, Refine: []SceneRefine{{Z: []float64{0, 0.3}, Size: 0.04, Objects: []string{"Paredes"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, hi := sideLengths(r, "Paredes", foot); hi > 0.045 {
+		t.Errorf("the foot of the wall: sides up to %.3f m", hi)
+	}
+	if _, lo, _ := sideLengths(r, "Paredes", top); lo < 0.08 {
+		t.Errorf("the top of the wall: sides from %.3f m", lo)
+	}
+	if _, _, hi := sideLengths(r, "Base", all); hi < 0.15 {
+		t.Errorf("the floor refined as well: sides up to %.3f m", hi)
+	}
+	if links := r.Model["elementSets"].(map[string]any)["rigid_links"]; links != nil {
+		t.Errorf("%d arms: the rows of the wall over the floor are held to it", len(links.([]int)))
+	}
+	near(t, "the same water (on a floor of a few more sides)", solve(r).Summary.Reactions["fz"], water, 5e-3)
+
+	r, err = FromScene(data, SceneOptions{Thicknesses: th, Refine: []SceneRefine{{At: []float64{0, 0, 1.75}, Radius: 0.2, Size: 0.02}},
+		MeshSizes: map[string]float64{"Paredes": 0.06}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _, hi := sideLengths(r, "Cubierta", func(c vec3) bool { return math.Hypot(c[0], c[1]) < 0.15 }); n == 0 || hi > 0.03 {
+		t.Errorf("the centre of the lid: %d triangles, sides up to %.3f m", n, hi)
+	}
+	if _, lo, hi := sideLengths(r, "Paredes", all); lo < 0.05 || hi > 0.07 {
+		t.Errorf("the wall: sides of %.3f to %.3f m", lo, hi)
+	}
+}
+
+// A zone of refine on a plate that nothing is glued to (the top of the table): graded from it, the rest as before.
+func TestSceneRefinePlate(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_table.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := FromScene(data, SceneOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Refine: []SceneRefine{{At: []float64{0, 0, 0.765}, Size: 0.02}}, MeshSizes: map[string]float64{"Pata_1": 0.1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _, hi := sideLengths(r, "Tablero", func(c vec3) bool { return math.Hypot(c[0], c[1]) < 0.03 }); n == 0 || hi > 0.035 {
+		t.Errorf("the centre of the top: %d triangles, sides up to %.3f m", n, hi)
+	}
+	n0, _, _ := sideLengths(plain, "Tablero", func(vec3) bool { return true })
+	if n, _, hi := sideLengths(r, "Tablero", func(vec3) bool { return true }); n <= n0 || hi > 0.4 {
+		t.Errorf("the top: %d triangles (%d before), sides up to %.3f m", n, n0, hi)
+	}
+	if !strings.Contains(strings.Join(r.Report.Warnings, "\n"), "meshSizes: Pata_1 is a bar") {
+		t.Errorf("warnings %q", r.Report.Warnings)
+	}
+	support := map[string]any{"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads": []any{map[string]any{"gravity": []float64{0, 0, -9.81}}}}
+	near(t, "the same weight", solveScene(t, r, support).Summary.Reactions["fz"], solveScene(t, plain, support).Summary.Reactions["fz"], 2e-3)
+	for _, bad := range []SceneOptions{
+		{Refine: []SceneRefine{{Z: []float64{0, 1}}}},
+		{Refine: []SceneRefine{{At: []float64{0, 0, 0}, Z: []float64{0, 1}, Size: 0.1}}},
+		{Refine: []SceneRefine{{Z: []float64{1, 0}, Size: 0.1}}},
+		{MeshSizes: map[string]float64{"Tablero": -1}},
+	} {
+		if _, err := FromScene(data, bad); err == nil {
+			t.Errorf("%+v: no error", bad)
+		}
+	}
+}
+
+// A size for a part of a shell (the floor of the one-piece tank of Blender): that part finer, the rest about as it
+// was (that surface is taken coarser than its sizes, to keep its triangles; so is the rest with the part asked).
+func TestSceneMeshSizePart(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Cuerpo principal": 0.006},
+		MeshSizes: map[string]float64{"Cuerpo principal.bottom": 0.05, "Cuerpo principal.lid": 0.05}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := func(vec3) bool { return true }
+	if n, _, hi := sideLengths(r, "Cuerpo principal.bottom", all); n == 0 || hi > 0.07 {
+		t.Errorf("the floor: %d triangles, sides up to %.3f m (0.185 without its size)", n, hi)
+	}
+	if _, _, hi := sideLengths(r, "Cuerpo principal.sides", all); hi < 0.09 {
+		t.Errorf("the wall: sides up to %.3f m (0.108 without the size of the floor)", hi)
+	}
+	if n := reportObject(t, r, "Cuerpo principal").Elements; n > 2*7548 {
+		t.Errorf("%d triangles (7548 without the size of the floor)", n)
+	}
+	if !strings.Contains(strings.Join(r.Report.Warnings, "\n"), `meshSizes: there is no object "Cuerpo principal.lid"`) {
+		t.Errorf("warnings %q", r.Report.Warnings)
+	}
+}

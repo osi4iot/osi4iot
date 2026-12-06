@@ -48,6 +48,12 @@ type SceneOptions struct {
 	// Materials gives the material of the model for a material of the scene or an object, by name: a name of the
 	// table of materials (S275, HA-25, C24…) or an object {E, nu, rho…}.
 	Materials map[string]any `json:"materials,omitempty"`
+	// MeshSizes gives the side of the triangles of some shells (m), by name, also of their parts ("Tank.bottom"):
+	// the largest one of the object, or that of the part; near joints and edges they may stay smaller. Of a solid,
+	// the side of its cubes.
+	MeshSizes map[string]float64 `json:"meshSizes,omitempty"`
+	// Refine are zones of the scene where the shells are meshed finer.
+	Refine []SceneRefine `json:"refine,omitempty"`
 }
 
 // SceneModel is the structure of a scene: a model (FORMAT.md §2) without supports or loads, and what was done.
@@ -267,6 +273,7 @@ type stiffener struct {
 
 type sceneBuilder struct {
 	opts    SceneOptions
+	zones   []sizeZone // of refine
 	objs    []*sobj
 	byName  map[string]*sobj
 	size    float64 // diagonal of the scene
@@ -338,6 +345,9 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 		if obj, _ := splitShellPart(name); b.byName[obj] == nil {
 			b.warn("thicknesses: there is no object %q", name)
 		}
+	}
+	if err := b.checkSizes(); err != nil {
+		return nil, err
 	}
 	for _, o := range b.objs {
 		b.classify(o)
@@ -944,6 +954,9 @@ func (b *sceneBuilder) mergeAlongFrames() {
 
 // shellSize is the side of the triangles of a plate.
 func (b *sceneBuilder) shellSize(S *sobj) float64 {
+	if h := b.meshSize(S.name); h > 0 {
+		return h
+	}
 	if b.opts.ShellSize > 0 {
 		return b.opts.ShellSize
 	}
@@ -1264,6 +1277,14 @@ func (b *sceneBuilder) model() *SceneModel {
 	}
 	for _, o := range b.objs {
 		ro := SceneObject{Name: o.name, Role: o.role, Material: o.mat, Elements: len(o.elems)}
+		if b.meshSize(o.name) > 0 {
+			switch {
+			case o.role == "frame":
+				b.warn("meshSizes: %s is a bar, whose elements go from joint to joint (exact between them): its size is not used", o.name)
+			case o.role != "shell" && o.solidMesh == nil:
+				b.warn("meshSizes: %s is not meshed (%s): its size is not used", o.name, o.role)
+			}
+		}
 		for k, d := range o.size() {
 			ro.Size[k] = round6(d)
 		}

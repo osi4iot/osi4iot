@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,18 +30,18 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
-		"slenderness": {Type: "number", Description: "k: k times longer than its section is a bar, k times wider than thick a plate (10)."},
-		"shell_size":  {Type: "number", Description: "Side of shell cells (m); omit it."},
+		"slenderness": {Type: "number", Description: "Bar if k times longer than its section, plate if k times wider than thick (10)."},
+		"shell_size":  {Type: "number", Description: "Shell cell side (m); omit it."},
 		"tolerance":   {Type: "number", Description: "Largest gap joined (m)."},
-		"solids":      {Type: "boolean", Description: "true: all blocks as TETRA4 solids (their stresses; larger model)."},
-		"roles":       {Type: object, Description: `Role of objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
-		"thicknesses": {Type: object, Description: `Thickness of shells (m), by name` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}, also of parts (objects[].parts); the missing ones (they size the mesh) and any given.`},
-		"materials":   {Type: object, Description: `Material of a material or object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or its properties.`},
+		"solids":      {Type: "boolean", Description: "true: blocks as TETRA4 solids (stresses; larger model)."},
+		"roles":       {Type: object, Description: `Role by object name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
+		"thicknesses": {Type: object, Description: `Shell thickness (m) by name or part` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}: the missing ones (they size the mesh), others.`},
+		"materials":   {Type: object, Description: `By scene material or object name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or properties.`},
+		"mesh":        {Type: object, Description: `Only sizes asked (m)` + kind + `: {"sizes": {"Wall": 0.05, "Tank.bottom": 0.03}, "refine": [{"z": [0, 0.3], "size": 0.02, "objects": ["Wall"]}, {"at": [x, y, z], "radius": 0.2, "size": 0.02}]}`},
 	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel): " +
-		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D on their mid-surface, the others rigid blocks or TETRA4 solids; those that touch are joined. " +
-		"Returns a model_id WITHOUT supports, loads or analysis, how each object was taken, what is missing. " +
-		"Ask the user for each missing material or thickness (never guess); then fem_solver__solve with model_id and changes (supports, loads, analysis). " +
-		"Node sets: each object, <bar>.start, <bar>.end, base (lowest nodes); element sets: each object, its parts, base (on ground)."}
+		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D on their mid-surface, others rigid blocks or TETRA4 solids; touching ones are joined. " +
+		"Returns a model_id WITHOUT supports, loads or analysis, how objects were taken, what is missing. " +
+		"Then fem_solver__solve with model_id and changes (supports, loads, analysis)."}
 }
 
 func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {
@@ -110,6 +111,26 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 			return nil, errors.New(`materials must be an object {"name": "S275"}`)
 		}
 		opts.Materials = m
+	}
+	mesh, err := femJSON(args, "mesh")
+	if err != nil {
+		return nil, err
+	}
+	if mesh != nil {
+		data, err := json.Marshal(mesh)
+		if err != nil {
+			return nil, err
+		}
+		var asked struct {
+			Sizes  map[string]float64 `json:"sizes"`
+			Refine []fem.SceneRefine  `json:"refine"`
+		}
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&asked); err != nil {
+			return nil, fmt.Errorf(`mesh must be {"sizes": {"name": 0.05}, "refine": [{"z": [0, 0.3], "size": 0.02, "objects": ["Wall"]}, {"at": [x, y, z], "radius": 0.2, "size": 0.02}]}: %v`, err)
+		}
+		opts.MeshSizes, opts.Refine = asked.Sizes, asked.Refine
 	}
 	file, glb, err := f.scene(ctx)
 	if err != nil {

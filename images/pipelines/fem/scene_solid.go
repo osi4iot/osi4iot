@@ -38,6 +38,9 @@ func (b *sceneBuilder) meshSolid(o *sobj) bool {
 	if b.opts.SolidSize > 0 {
 		h = b.opts.SolidSize
 	}
+	if s := b.meshSize(o.name); s > 0 {
+		h = s
+	}
 	h = math.Min(h, d[2]/solidMinCells)
 	var n [3]int
 	var s [3]float64

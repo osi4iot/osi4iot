@@ -15,7 +15,8 @@ const (
 	surfaceEdgeSize = 0.4 // of √(R·t): the size at borders, edges and joints
 	surfaceTurn     = 1.5 // the curvature by the largest size over which the surface turns too fast for it
 	surfaceMaxTris  = 8000
-	surfaceSagSize  = 1.5 // of √(R·t): the largest size on a curved shell
+	surfaceMaxAsked = 30000 // with sizes asked for (meshSizes, refine)
+	surfaceSagSize  = 1.5   // of √(R·t): the largest size on a curved shell
 )
 
 // sizeField is the size of the triangles at each point: h0 at the sources, growing to H; smaller near the points of
@@ -24,6 +25,8 @@ type sizeField struct {
 	h0, H float64
 	src   []vec3
 	small []sizedPoint
+	zones []sizeZone // the sizes asked for (refine, meshSizes of parts)
+	name  string     // of the object
 	q     float64
 	cache map[[3]int64]float64
 }
@@ -33,12 +36,15 @@ type sizedPoint struct {
 	h float64
 }
 
-func newSizeField(h0, H float64, src []vec3, small []sizedPoint) *sizeField {
+func newSizeField(h0, H float64, src []vec3, small []sizedPoint, zones []sizeZone) *sizeField {
 	q := h0 / 4
 	for _, s := range small {
 		q = math.Min(q, s.h/4)
 	}
-	return &sizeField{h0: h0, H: H, src: src, small: small, q: q, cache: map[[3]int64]float64{}}
+	for _, z := range zones {
+		q = math.Min(q, z.h/4)
+	}
+	return &sizeField{h0: h0, H: H, src: src, small: small, zones: zones, q: q, cache: map[[3]int64]float64{}}
 }
 
 func (f *sizeField) at(p vec3) float64 {
@@ -62,6 +68,7 @@ func (f *sizeField) at(p vec3) float64 {
 			h = s.h + surfaceGrowth*d
 		}
 	}
+	h = zonesAt(f.zones, f.name, c, h)
 	f.cache[key] = h
 	return h
 }
@@ -231,6 +238,30 @@ func (b *sceneBuilder) surfaceSizing(o *sobj) {
 	o.sources = dedupePoints(o.sources, h0/4)
 }
 
+// estimateTris is about how many triangles of the sizes asked a surface takes: its area by that of an equilateral
+// triangle of the size, its triangles split where the size changes within them.
+func estimateTris(pts []vec3, tris [][3]int, size func(vec3) float64) float64 {
+	n := 0.0
+	var add func(a, b, c vec3, depth int)
+	add = func(a, b, c vec3, depth int) {
+		h := size(a.add(b).add(c).scale(1.0 / 3))
+		long := math.Max(b.sub(a).norm(), math.Max(c.sub(b).norm(), a.sub(c).norm()))
+		if long > 2*h && depth < 8 {
+			ab, bc, ca := a.add(b).scale(0.5), b.add(c).scale(0.5), c.add(a).scale(0.5)
+			add(a, ab, ca, depth+1)
+			add(ab, b, bc, depth+1)
+			add(ca, bc, c, depth+1)
+			add(ab, bc, ca, depth+1)
+			return
+		}
+		n += triNormal(a, b, c).norm() / 2 / (0.433 * h * h)
+	}
+	for _, t := range tris {
+		add(pts[t[0]], pts[t[1]], pts[t[2]], 0)
+	}
+	return n
+}
+
 // dedupeSized keeps one point of each size in each cell of that size.
 func dedupeSized(ps []sizedPoint) []sizedPoint {
 	type key struct {
@@ -287,25 +318,58 @@ func (b *sceneBuilder) remeshSurfaces() {
 			continue
 		}
 		b.surfaceSizing(o)
+		// the size asked for the object: its largest one (smaller near its joints and edges, if they ask for less)
+		if h := b.meshSize(o.name); h > 0 {
+			o.hFar, o.h0 = h, math.Min(o.h0, h)
+			if o.hCurve > 0 {
+				o.hCurve = math.Min(o.hCurve, h)
+			}
+		}
+		zones := append(append([]sizeZone(nil), b.zones...), b.partZones(o)...)
+		maxTris := surfaceMaxTris
+		if len(zones) > 0 || b.meshSize(o.name) > 0 {
+			maxTris = surfaceMaxAsked
+		}
 		src := append(append([]vec3(nil), o.sources...), dedupePoints(extra[o], o.h0/4)...)
-		f := newSizeField(o.h0, o.hFar, src, o.small)
+		f := newSizeField(o.h0, o.hFar, src, o.small, zones)
+		f.name = o.name
+		// with sizes asked for zones or parts, the rest as it would be without them: as large as it would be taken
+		// for the triangles of a surface without them (surfaceMaxTris)
+		if len(zones) > 0 && b.meshSize(o.name) == 0 {
+			plain := newSizeField(o.h0, o.hFar, src, o.small, nil)
+			if n := estimateTris(o.ref, o.refTris, plain.at); n > surfaceMaxTris {
+				s := 1.1 * math.Sqrt(n/surfaceMaxTris)
+				f = newSizeField(o.h0*s, o.hFar*s, src, o.small, zones)
+				f.name = o.name
+			}
+		}
 		var pts []vec3
 		var tris [][3]int
 		rows := 0
+		scale := 1.0
 		for try := 0; ; try++ {
-			pts, tris, rows = meshSurface(o.ref, o.refTris, f.at, surfaceMaxTris, 1e-7*b.size)
-			if len(tris) <= surfaceMaxTris || try == 3 {
+			pts, tris, rows = meshSurface(o.ref, o.refTris, f.at, maxTris, 1e-7*b.size)
+			if len(tris) <= maxTris || try == 3 {
 				break
 			}
-			s := 1.1 * math.Sqrt(float64(len(tris))/surfaceMaxTris)
-			f = newSizeField(f.h0*s, f.H*s, src, o.small)
+			s := 1.1 * math.Sqrt(float64(len(tris))/float64(maxTris))
+			scale *= s
+			f = newSizeField(f.h0*s, f.H*s, src, o.small, scaledZones(f.zones, s))
+			f.name = o.name
+		}
+		if scale > 1 && maxTris == surfaceMaxAsked {
+			b.warn("%s: the sizes asked for would give more than %d triangles: they were taken %.2g times larger", o.name, maxTris, scale)
 		}
 		if len(tris) == 0 {
 			b.warn("%s: its surface could not be meshed", o.name)
 			continue
 		}
 		o.mid, o.midTris = pts, tris
-		note := fmt.Sprintf("%d triangles of %.3g m to %.3g m", len(tris), round4(f.h0), round4(f.H))
+		smallest := f.h0
+		for _, p := range pts {
+			smallest = math.Min(smallest, f.at(p))
+		}
+		note := fmt.Sprintf("%d triangles of %.3g m to %.3g m", len(tris), round4(smallest), round4(f.H))
 		if rows > 0 {
 			note += fmt.Sprintf(", %d of them in rows", rows)
 		}

@@ -2133,6 +2133,10 @@ interface FemSceneOptions {
     thicknesses?: Record<string, number>;
     /** Material of the model for a material or an object of the scene, by name: a name of the table (S275, HA-25, C24…) or its properties */
     materials?: Record<string, string | Record<string, number>>;
+    /** Side of the triangles of some shells in m, by name: the largest one of the object (smaller near its joints and edges if they ask for less), or that of a part ("Tank.bottom"); of a solid, the side of its cubes */
+    meshSizes?: Record<string, number>;
+    /** Zones of the scene where the shells are meshed finer, growing away from them by a fifth of the distance: a sphere {at: [x, y, z], radius, size} or a box {x?, y?, z?: [from, to], size} (an axis left out: all of it), only on some objects with objects: ["Wall"] */
+    refine?: { at?: number[]; radius?: number; x?: number[]; y?: number[]; z?: number[]; objects?: string[]; size: number }[];
 }
 
 interface FemSceneObject {
@@ -2141,6 +2145,10 @@ interface FemSceneObject {
     role: string;
     /** sizes of its box, from the largest */
     size: [number, number, number];
+    /** where it is in the scene: the lowest and highest x, y and z of its box */
+    box: [[number, number, number], [number, number, number]];
+    /** the middle of its box */
+    centre: [number, number, number];
     section?: any;
     material?: string;
     elements?: number;

@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.34"
+version: "1.35"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1265,6 +1265,18 @@ fem_solver__from_scene instead of writing the model:
   role solid for some, solids: true for all: a much larger model).
   Solids that touch are joined: bars are taken to the axis or the mid-plane
   they reach, or joined with rigid offsets.
+- The mesh: by default finer near joints and edges. Only when the user asks
+  for a size or a finer zone, call from_scene again with mesh: {"sizes":
+  ..., "refine": [...]}. sizes are the triangles of an object or a part:
+  "las paredes a 5 cm" {"Paredes": 0.05}, "la base a 3 cm" {"Tank.bottom":
+  0.03} when floor and wall are one object. refine are zones in scene
+  coordinates, from objects[].box: "refina a 2 cm los primeros 30 cm de la
+  pared" {"z": [zmin, zmin + 0.3], "size": 0.02, "objects": ["Paredes"]}
+  (objects, so that the floor, which the box also reaches, is not refined);
+  "alrededor del centro de la tapa" {"at": centre of the lid, "radius": 0.2,
+  "size": 0.02}. Say the sizes and the elements in the answer. A fine band all around a large tank is
+  costly (2 cm round a tank of 2 m: too large to solve): if solve says it is
+  too large, take a larger size or a smaller zone, and say so.
 - Shell results (Nx, My...) are in local axes: unless orientation says
   otherwise, x is horizontal (round a tank wall: Nx is the hoop force, Ny the
   vertical one), y goes up the wall or slope, z is the normal (out of a

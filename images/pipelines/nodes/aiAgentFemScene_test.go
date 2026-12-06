@@ -110,3 +110,36 @@ func TestFemFromSceneThickness(t *testing.T) {
 		t.Error("a negative thickness is taken")
 	}
 }
+
+// The sizes the user asks for reach the mesh (mesh: {sizes, refine}); a wrong one is refused.
+func TestFemFromSceneMesh(t *testing.T) {
+	glb, err := os.ReadFile("../fem/testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, call := femTest(t)
+	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
+	th := map[string]any{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}
+	plain, err := call("from_scene", map[string]any{"thicknesses": th})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fine, err := call("from_scene", map[string]any{"thicknesses": th, "mesh": map[string]any{
+		"sizes":  map[string]any{"Cubierta": 0.1},
+		"refine": []any{map[string]any{"z": []any{0, 0.3}, "size": 0.05, "objects": []any{"Paredes"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fine["elements"].(float64) <= plain["elements"].(float64) {
+		t.Errorf("%v elements, %v without the sizes", fine["elements"], plain["elements"])
+	}
+	for _, bad := range []map[string]any{
+		{"refine": []any{map[string]any{"z": []any{0, 0.3}}}},
+		{"refine": []any{map[string]any{"zz": []any{0, 0.3}, "size": 0.05}}},
+		{"sizes": map[string]any{"Paredes": "fine"}},
+	} {
+		if _, err := call("from_scene", map[string]any{"thicknesses": th, "mesh": bad}); err == nil {
+			t.Errorf("%v is taken", bad)
+		}
+	}
+}

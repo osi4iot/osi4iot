@@ -33,6 +33,12 @@ func (b *sceneBuilder) gradePlate(S *sobj) {
 		}
 	}
 	if len(glued) == 0 {
+		// a zone of refine on it: graded from it
+		if b.plateZones(S) {
+			for i, l := range S.loops {
+				S.loops[i] = resampleLoop(l, nil, S.hAt, 10*b.merge)
+			}
+		}
 		return
 	}
 	// its largest size: its own, or the largest of the curved shells glued to it, if smaller
@@ -84,7 +90,7 @@ func (b *sceneBuilder) gradePlate(S *sobj) {
 				h = v
 			}
 		}
-		return h
+		return zonesAt(b.zones, S.name, S.point(p[0], p[1]), h)
 	}
 	S.h = H
 	for i, l := range S.loops {
@@ -249,6 +255,15 @@ func gradedPoints(loops [][]pvec, size func(pvec) float64, given []pvec, near *s
 			hmin = math.Min(hmin, size(p))
 		}
 	}
+	// (and inside: a zone of refine may ask for less there)
+	for i := 0; i <= 64; i++ {
+		for j := 0; j <= 64; j++ {
+			p := pvec{lo[0] + (hi[0]-lo[0])*float64(i)/64, lo[1] + (hi[1]-lo[1])*float64(j)/64}
+			if insideLoops(loops, p) {
+				hmin = math.Min(hmin, size(p))
+			}
+		}
+	}
 	c := pvec{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2}
 	hmax = math.Max(size(c), hmin)
 	for _, l := range loops {
@@ -296,7 +311,7 @@ func gradedPoints(loops [][]pvec, size func(pvec) float64, given []pvec, near *s
 				}
 				p := pvec{x + 1e-3*side*jitter(i, j, 2), y + 1e-3*side*jitter(i, j, 3)}
 				h := size(p)
-				if h < side || h >= 1.5*side && side*1.5 < 3*hmax {
+				if h < side && side > hmin || h >= 1.5*side && side*1.5 < 3*hmax {
 					continue
 				}
 				if !insideLoops(loops, p) || near.closer(p, 0.55*h) || !far(p, 0.75*h) {
