@@ -455,7 +455,85 @@ func meshSurface(pts []vec3, tris [][3]int, size func(vec3) float64, maxTris int
 			T = append(T, [3]int{a, b, c})
 		}
 	}
+	orientLike(P, T, pts, tris)
 	return P, T, rows
+}
+
+// orientLike turns the triangles of a mesh so that those that share a side go the same way round (their normals to
+// the same side, and so the signs of their bending moments), each piece of it as the most of the reference surface
+// under it (Blender's normals: outward on a closed solid).
+func orientLike(pts []vec3, tris [][3]int, refPts []vec3, refTris [][3]int) {
+	sides := map[[2]int][]int{}
+	for i, t := range tris {
+		for k := 0; k < 3; k++ {
+			key := ekey(t[k], t[(k+1)%3])
+			sides[key] = append(sides[key], i)
+		}
+	}
+	// way: whether t goes u→v
+	way := func(t [3]int, u, v int) bool {
+		for k := 0; k < 3; k++ {
+			if t[k] == u && t[(k+1)%3] == v {
+				return true
+			}
+		}
+		return false
+	}
+	flip := func(i int) { tris[i][1], tris[i][2] = tris[i][2], tris[i][1] }
+	var ref *surfRef
+	done := make([]bool, len(tris))
+	for start := range tris {
+		if done[start] {
+			continue
+		}
+		piece := []int{start}
+		done[start] = true
+		for q := 0; q < len(piece); q++ {
+			t := tris[piece[q]]
+			for k := 0; k < 3; k++ {
+				u, v := t[k], t[(k+1)%3]
+				list := sides[ekey(u, v)]
+				if len(list) != 2 {
+					continue // a border, or a side of three: no way to follow
+				}
+				for _, o := range list {
+					if done[o] {
+						continue
+					}
+					// a neighbour that goes the same way round goes v→u
+					if way(tris[o], u, v) {
+						flip(o)
+					}
+					done[o] = true
+					piece = append(piece, o)
+				}
+			}
+		}
+		if len(refTris) == 0 {
+			continue
+		}
+		if ref == nil {
+			cell := 0.0
+			for _, t := range refTris {
+				cell += refPts[t[1]].sub(refPts[t[0]]).norm()
+			}
+			ref = newSurfRef(refPts, refTris, math.Max(cell/float64(len(refTris)), 1e-9))
+		}
+		agree := 0.0
+		for _, i := range piece {
+			t := tris[i]
+			c := pts[t[0]].add(pts[t[1]]).add(pts[t[2]]).scale(1.0 / 3)
+			if r := ref.nearest(c); r >= 0 {
+				rt := refTris[r]
+				agree += triNormal(pts[t[0]], pts[t[1]], pts[t[2]]).dot(unit(triNormal(refPts[rt[0]], refPts[rt[1]], refPts[rt[2]])))
+			}
+		}
+		if agree < 0 {
+			for _, i := range piece {
+				flip(i)
+			}
+		}
+	}
 }
 
 // coverMissing finds the triangles inside the cells of a block that are not quadrilaterals (a defect of the mesh): those

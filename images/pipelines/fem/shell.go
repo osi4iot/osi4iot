@@ -29,6 +29,9 @@ func (g *shellGeometry) toGlobal(v vec3) vec3 {
 	return g.axes[0].scale(v[0]).add(g.axes[1].scale(v[1])).add(g.axes[2].scale(v[2]))
 }
 
+// shellLevel: an element whose normal is within about 1° of the vertical is horizontal, with x along global X.
+const shellLevel = 0.02
+
 func newShellGeometry(m *Model, el *element) (*shellGeometry, string) {
 	p := [3]vec3{m.Nodes[el.nodes[0]], m.Nodes[el.nodes[1]], m.Nodes[el.nodes[2]]}
 	a, b := p[1].sub(p[0]), p[2].sub(p[0])
@@ -41,8 +44,9 @@ func newShellGeometry(m *Model, el *element) (*shellGeometry, string) {
 	ref := vec3{1, 0, 0}
 	if el.orient != nil {
 		copy(ref[:], el.orient)
-	} else if math.Abs(z[0]) > 1-1e-9 {
-		ref = vec3{0, 1, 0}
+	} else if h := math.Hypot(z[0], z[1]); h > shellLevel {
+		// not horizontal: x is horizontal, global Z × z (round a tank wall, the way of its normal; y goes up)
+		ref = vec3{-z[1] / h, z[0] / h, 0}
 	}
 	x := ref.sub(z.scale(ref.dot(z)))
 	if ref.norm() == 0 || x.norm() < 1e-6*ref.norm() {

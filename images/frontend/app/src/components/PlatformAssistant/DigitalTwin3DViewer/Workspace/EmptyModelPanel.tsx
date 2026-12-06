@@ -1,7 +1,7 @@
 // A 3D Model panel whose slide has no model yet (each slide has its own: Main/slideModel.ts), or whose model is
 // being read. The group's editors and administrators load the model here (.glb or .gltf); its FEM results then in
-// the Files tab of the model's settings.
-import { FC } from "react";
+// the Files tab of the model's settings. The file can also be dropped on the panel.
+import { DragEvent, FC, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { Box, Loader2, Upload } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
@@ -11,9 +11,12 @@ const spin = keyframes`
     to { transform: rotate(360deg); }
 `;
 
-const Wrap = styled.div`
+const Wrap = styled.div<{ $over?: boolean }>`
     position: absolute;
     inset: 0;
+    border: 2px dashed ${({ $over }) => ($over ? c.accentStrong : "transparent")};
+    border-radius: 8px;
+    background-color: ${({ $over }) => ($over ? "rgba(59, 130, 246, 0.08)" : "transparent")};
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -82,9 +85,44 @@ export interface EmptyModelPanelProps {
     editing?: boolean;
     // whether the pipeline can save its model here
     pipelineModel?: PipelineModelProps;
+    // a .glb or .gltf dropped on the panel (with onLoad: who can load it)
+    onDropFiles?: (files: File[]) => void;
 }
 
-const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, editing = false, pipelineModel }) => {
+// a 3D model: .glb, or .gltf (with the files it names)
+export const modelFiles = (files: File[]): File[] | null =>
+    files.some((f) => /\.(glb|gltf)$/i.test(f.name)) ? files : null;
+
+const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, editing = false, pipelineModel, onDropFiles }) => {
+    const [over, setOver] = useState(false);
+    const [wrong, setWrong] = useState("");
+    const takes = !!onLoad && !!onDropFiles && !editing && !busy && loading === null;
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const drag = takes
+        ? {
+              onDragOver: (e: DragEvent) => {
+                  if (!hasFiles(e)) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                  setOver(true);
+              },
+              onDragLeave: (e: DragEvent) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+              },
+              onDrop: (e: DragEvent) => {
+                  if (!hasFiles(e)) return;
+                  e.preventDefault();
+                  setOver(false);
+                  const files = modelFiles(Array.from(e.dataTransfer.files));
+                  if (!files) {
+                      setWrong("Drop a .glb or .gltf file.");
+                      return;
+                  }
+                  setWrong("");
+                  onDropFiles?.(files);
+              },
+          }
+        : {};
     if (loading !== null) {
         return (
             <Wrap role="status" data-testid="empty-model-panel">
@@ -94,9 +132,9 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
         );
     }
     return (
-        <Wrap data-testid="empty-model-panel">
+        <Wrap data-testid="empty-model-panel" $over={over} {...drag}>
             <Box aria-hidden="true" />
-            {error ? <Problem role="alert">{error}</Problem> : <p>This slide has no 3D model yet.</p>}
+            {error || wrong ? <Problem role="alert">{error || wrong}</Problem> : <p>This slide has no 3D model yet.</p>}
             {editing ? (
                 <p>Save the slide, then load its 3D model here.</p>
             ) : onLoad ? (
@@ -105,7 +143,10 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                         {busy ? <Spinner aria-hidden="true" /> : <Upload aria-hidden="true" />}
                         {busy ?? "Load 3D model"}
                     </Button>
-                    <p>A .glb or .gltf file. Its FEM results are loaded afterwards in the Files tab of the model's settings.</p>
+                    <p>
+                        {over ? "Drop it to load it." : "A .glb or .gltf file, also dropped here."} Its FEM results are loaded afterwards in the Files
+                        tab of the model's settings.
+                    </p>
                     {pipelineModel && <PipelineModelOption {...pipelineModel} />}
                 </>
             ) : null}

@@ -1241,6 +1241,7 @@ func (x *viewerExporter) exactForces(k int, at []float64) func(force string, pos
 // fieldOrder is the order of the fields in the file, with their units in SI.
 var fieldOrder = []ViewerField{
 	{ResultName: "Disp_X", Units: "m"}, {ResultName: "Disp_Y", Units: "m"}, {ResultName: "Disp_Z", Units: "m"},
+	{ResultName: "Disp_Magnitude", Units: "m", Description: "|displacement|: with one state only (static), not with modes or instants"},
 	{ResultName: "Deform_Y", Units: "m", Description: "-Disp_Y: the viewer moves the mesh with it"},
 	{ResultName: "Temperature", Units: "°C"}, {ResultName: "Voltage", Units: "V"},
 	// the stresses in cross sections (section_stresses.go): τ of the face whose normal is the local x of the bar
@@ -1287,6 +1288,21 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	deformation := []string{}
 	if moves {
 		deformation = []string{"Disp_X", "Deform_Y", "Disp_Z"}
+	}
+	// the size of the displacement (how much an axisymmetric tank swells), only of one state: the viewer adds the
+	// states (modes, instants) value by value, and the size of a sum is not the sum of the sizes
+	if moves && len(x.states) == 1 {
+		for _, v := range x.meshes {
+			dx, dy, dz := v.onPoints[dispFields[0]], v.onPoints[dispFields[1]], v.onPoints[dispFields[2]]
+			if len(dx) != 1 || len(dy) != 1 || len(dz) != 1 {
+				continue
+			}
+			mag := make([]float64, len(dx[0]))
+			for i := range mag {
+				mag[i] = math.Sqrt(dx[0][i]*dx[0][i] + dy[0][i]*dy[0][i] + dz[0][i]*dz[0][i])
+			}
+			v.onPoints["Disp_Magnitude"] = [][]float64{mag}
+		}
 	}
 	for _, f := range fieldOrder {
 		if !moves && isDisplacement(f.ResultName) {

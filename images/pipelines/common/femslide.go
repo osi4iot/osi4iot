@@ -1,6 +1,7 @@
 package common
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -46,3 +47,14 @@ func ForgetFemSlideVersion(current []byte) ([]byte, bool, error) {
 	next, err := json.Marshal(state)
 	return next, err == nil, err
 }
+
+type byEditorKey struct{}
+
+// ByEditor marks a context in which an Editor (or an administrator) of the group asked, in the chat, for what is
+// saved in a slide: admin_api then takes the FEM model also in a 3D Model panel that does not take the pipeline's.
+func ByEditor(ctx context.Context) context.Context {
+	return context.WithValue(ctx, byEditorKey{}, true)
+}
+
+// IsByEditor tells whether ByEditor marked the context.
+func IsByEditor(ctx context.Context) bool { v, _ := ctx.Value(byEditorKey{}).(bool); return v }

@@ -281,8 +281,8 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
                 <Section>
                     <Hint>
                         Each model solved with fem_solver is shown by itself, with all its results, in the 3D Model panel of the slide the user
-                        sees: as its FEM model, or beside the one a Function node saved there (a simulator). Its panel needs the option &quot;The pipeline can
-                        replace this 3D model&quot;.
+                        sees: as its FEM model, or beside the one a Function node saved there (a simulator). When the user who asks is a Viewer of the group,
+                        its panel needs the option &quot;The pipeline can replace this 3D model&quot;.
                     </Hint>
                 </Section>
             )}

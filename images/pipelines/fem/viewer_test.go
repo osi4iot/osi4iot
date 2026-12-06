@@ -757,3 +757,18 @@ func TestViewerDiagramOfModes(t *testing.T) {
 		t.Error("the moment of the first mode has no zero")
 	}
 }
+
+// The size of the displacement, with one state: |d| at each point; not with modes (their sum is not that of sizes).
+func TestViewerDispMagnitude(t *testing.T) {
+	f := view(t, beam(clamped, `[{"nodes":1,"fx":30,"fy":-4}]`, ""), `{}`)
+	for v := range f.pos[0] {
+		x, y, z := f.field(0, v, "Disp_X", nil), f.field(0, v, "Disp_Y", nil), f.field(0, v, "Disp_Z", nil)
+		near(t, "|d|", f.field(0, v, "Disp_Magnitude", nil), math.Sqrt(x*x+y*y+z*z), 1e-5*(1+math.Abs(x)+math.Abs(y)))
+	}
+	m := view(t, dynBeam(`[]`, `[]`, `{"type":"modal","modes":2}`, ""), `{}`)
+	for _, fd := range m.Results.Metadata.ResultFields {
+		if fd.ResultName == "Disp_Magnitude" {
+			t.Error("a modal analysis has no Disp_Magnitude")
+		}
+	}
+}

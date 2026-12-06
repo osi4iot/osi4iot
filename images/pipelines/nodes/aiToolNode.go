@@ -509,7 +509,8 @@ func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any, se
 	if slide == "" {
 		return nil, errors.New("the user sees no slide of the digital twin's Viewer: ask them to open the slide where it is to be shown")
 	}
-	return function_library.ShowSolved(ctx, n, n.Fm, slide, model, sections)
+	user, _ := n.currentPromptUser()
+	return function_library.ShowSolved(ctx, n, n.Fm, slide, user, model, sections)
 }
 
 // femShowSlide is the slide given to the flow that shows a model: that of the 3D Model panel in sight, else

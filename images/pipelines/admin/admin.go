@@ -560,6 +560,14 @@ func (a *Admin) GetWire(ctx context.Context, groupId int, wireId int) *common.Wi
 // slideSuffix is the query of a slide's 3D model (gltfFile, femResJson
 // are a slide's): "" for the digital twin's own folders. fem: the FEM
 // model of the slide whose files they are ("": the scene's).
+// byEditorSuffix: an Editor asked for it in the chat (common.ByEditor), so the panel's option is not needed.
+func byEditorSuffix(ctx context.Context) string {
+	if common.IsByEditor(ctx) {
+		return "&byEditor=1"
+	}
+	return ""
+}
+
 func slideSuffix(slideId, fem string) string {
 	if slideId == "" {
 		return ""
@@ -625,7 +633,7 @@ func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinI
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem))
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
 	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
 	if err != nil {
 		return false, err
@@ -704,7 +712,7 @@ func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwi
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem))
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
 	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
 	if err != nil {
 		return false, err

@@ -128,7 +128,16 @@ func newSurfRef(pts []vec3, tris [][3]int, cell float64) *surfRef {
 
 // project is the point of the surface nearest to p.
 func (r *surfRef) project(p vec3) vec3 {
-	best, bd := p, math.Inf(1)
+	if i := r.nearest(p); i >= 0 {
+		t := r.tris[i]
+		return closestOnTriangle(p, r.pts[t[0]], r.pts[t[1]], r.pts[t[2]])
+	}
+	return p
+}
+
+// nearest is the triangle nearest to p (-1: none).
+func (r *surfRef) nearest(p vec3) int {
+	best, bd := -1, math.Inf(1)
 	if r.grid != nil {
 		reach := r.reach
 		for k := 0; k < 5 && math.IsInf(bd, 1); k++ {
@@ -138,7 +147,7 @@ func (r *surfRef) project(p vec3) vec3 {
 				t := r.tris[i]
 				q := closestOnTriangle(p, r.pts[t[0]], r.pts[t[1]], r.pts[t[2]])
 				if x := q.sub(p).norm(); x < bd && x <= reach {
-					best, bd = q, x
+					best, bd = i, x
 				}
 			}
 			reach *= 4
@@ -147,10 +156,10 @@ func (r *surfRef) project(p vec3) vec3 {
 			return best
 		}
 	}
-	for _, t := range r.tris {
+	for i, t := range r.tris {
 		q := closestOnTriangle(p, r.pts[t[0]], r.pts[t[1]], r.pts[t[2]])
 		if x := q.sub(p).norm(); x < bd {
-			best, bd = q, x
+			best, bd = i, x
 		}
 	}
 	return best

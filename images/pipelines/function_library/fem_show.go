@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"pipelines/common"
 	"pipelines/fem"
@@ -37,8 +38,22 @@ type AgentShown struct {
 // one that an AI agent did not save is there (a simulator's, one loaded by hand): then beside it, as AgentFemModel.
 // Its sections are drawn when given, else those of an earlier model are removed. A modal or transient analysis is
 // animated (the bar over the 3D panel plays it).
-func ShowSolved(ctx context.Context, node common.Node, fm common.Manager, slide string, raw map[string]any, sections []any) (*AgentShown, error) {
-	return NewFem(node, fm).showSolved(ctx, slide, raw, sections)
+//
+// When the user who asked (user, the login) is an Editor or an administrator of the group, it is saved also in a 3D
+// Model panel that does not take the models of the pipeline (its option "The pipeline can replace this 3D model").
+func ShowSolved(ctx context.Context, node common.Node, fm common.Manager, slide, user string, raw map[string]any, sections []any) (*AgentShown, error) {
+	editor := false
+	if user != "" && fm != nil && node != nil {
+		editor, _ = fm.CanOperateGroup(ctx, node.GetGroupId(), user)
+	}
+	if editor {
+		ctx = common.ByEditor(ctx)
+	}
+	shown, err := NewFem(node, fm).showSolved(ctx, slide, raw, sections)
+	if err != nil && !editor && strings.Contains(err.Error(), "does not accept models from the pipeline") {
+		err = fmt.Errorf("the 3D Model panel of the slide %s does not take models from the pipeline, and the user is not an Editor of the group: an Editor can show it there, or allow it in the panel's settings (The pipeline can replace this 3D model)", slide)
+	}
+	return shown, err
 }
 
 // (not a method that the scripts see as fem.ShowSolved)

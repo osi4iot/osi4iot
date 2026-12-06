@@ -3617,6 +3617,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 error={slideModelError}
                                 busy={viewerDataBusy}
                                 onLoad={canSaveLayout && !editingLayout ? () => slideModelInput.current?.click() : undefined}
+                                onDropFiles={(files) => void onViewerDataFiles(files, "model")}
                                 editing={editingLayout}
                                 pipelineModel={pipelineModel(null)}
                             />

@@ -541,3 +541,21 @@ func TestShellSmoothing(t *testing.T) {
 		t.Error("averaged across a change of thickness")
 	}
 }
+
+// Default local axes: x horizontal (global Z × z) on a wall, so neighbours round a tank agree; global X when level.
+func TestShellDefaultAxes(t *testing.T) {
+	m := &Model{Nodes: []vec3{{1, 0, 0}, {0, 1, 0}, {1, 0, 1}, {0, 0, 0}, {1, 0, 0.0001}}}
+	wall := &element{nodes: []int{0, 1, 2}}
+	g, why := newShellGeometry(m, wall)
+	if g == nil {
+		t.Fatal(why)
+	}
+	z, x, y := g.axes[2], g.axes[0], g.axes[1]
+	if math.Abs(x[2]) > 1e-12 || math.Abs(x.dot(vec3{0, 0, 1}.cross(z))-math.Hypot(z[0], z[1])) > 1e-12 || y[2] <= 0 {
+		t.Errorf("wall axes x %v y %v z %v", x, y, z)
+	}
+	level := &element{nodes: []int{3, 0, 1}}
+	if g, _ := newShellGeometry(m, level); g == nil || g.axes[0] != (vec3{1, 0, 0}) {
+		t.Errorf("level axes %v", g)
+	}
+}

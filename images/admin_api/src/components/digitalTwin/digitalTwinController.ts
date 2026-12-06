@@ -432,7 +432,8 @@ class DigitalTwinController implements IController {
 			const fem = femOfQuery(req.query.fem);
 			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
 			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
-			const refused = pipelineModelProblem(layout, scope);
+			// (only the pipelines' service account reaches here: it says when an Editor asked in the chat)
+			const refused = pipelineModelProblem(layout, scope, req.query.byEditor === "1");
 			if (refused) throw new HttpException(req, res, 403, refused);
 			const model = readSlideFemModel(req.body);
 			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
@@ -503,7 +504,8 @@ class DigitalTwinController implements IController {
 			const fem = femOfQuery(req.query.fem);
 			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
 			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
-			const refused = pipelineModelProblem(layout, scope);
+			// (only the pipelines' service account reaches here: it says when an Editor asked in the chat)
+			const refused = pipelineModelProblem(layout, scope, req.query.byEditor === "1");
 			if (refused) throw new HttpException(req, res, 403, refused);
 			const removed = await removeFemModel(req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL);
 			res.status(200).json({ removed });
