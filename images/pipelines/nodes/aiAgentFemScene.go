@@ -29,18 +29,18 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
-		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (10)."},
-		"shell_size":  {Type: "number", Description: "Side of the plates' cells, m; omit it."},
-		"tolerance":   {Type: "number", Description: "Largest gap joined, m."},
-		"solids":      {Type: "boolean", Description: "true: all blocks become TETRA4 solids, only for their stresses (a larger model)."},
-		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4) or ignore.`},
-		"thicknesses": {Type: object, Description: `Thickness in m of shells, by name` + kind + `: {"Wall": 0.006}; those in missing go here (they size the mesh).`},
-		"materials":   {Type: object, Description: `Material for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25, C24…) or its properties.`},
-	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel of the Viewer): " +
-		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks or TETRA4 solids; solids that touch are joined. " +
-		"Returns a model_id WITHOUT supports, loads or analysis, and how each object was taken, with what is missing. " +
-		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis). " +
-		"Node sets: each object, <bar>.start, <bar>.end, base (lowest nodes); element sets: each object, base (on the ground)."}
+		"slenderness": {Type: "number", Description: "k: k times longer than its section is a bar, k times wider than thick a plate (10)."},
+		"shell_size":  {Type: "number", Description: "Side of shell cells (m); omit it."},
+		"tolerance":   {Type: "number", Description: "Largest gap joined (m)."},
+		"solids":      {Type: "boolean", Description: "true: all blocks as TETRA4 solids (their stresses; larger model)."},
+		"roles":       {Type: object, Description: `Role of objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
+		"thicknesses": {Type: object, Description: `Thickness of shells (m), by name` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}, also of parts (objects[].parts: top, bottom, sides); those missing go here (they size the mesh).`},
+		"materials":   {Type: object, Description: `Material of a material or object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or its properties.`},
+	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel): " +
+		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D on their mid-surface, the others rigid blocks or TETRA4 solids; those that touch are joined. " +
+		"Returns a model_id WITHOUT supports, loads or analysis, how each object was taken, what is missing. " +
+		"Ask the user for each missing material or thickness (never guess); then fem_solver__solve with model_id and changes (supports, loads, analysis). " +
+		"Node sets: each object, <bar>.start, <bar>.end, base (lowest nodes); element sets: each object, its parts, base (on ground)."}
 }
 
 func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {

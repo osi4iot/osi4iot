@@ -78,7 +78,10 @@ type SceneObject struct {
 	Section  any        `json:"section,omitempty"`
 	Material string     `json:"material,omitempty"` // of the model
 	Elements int        `json:"elements,omitempty"`
-	Joined   []string   `json:"joined,omitempty"`
+	// Parts of a shell (its elements by part): top and bottom, its horizontal faces in the upper and lower half of
+	// it (the lid and the floor of a tank), and sides, the rest; each can have its own thickness ("Tank.top").
+	Parts  map[string]int `json:"parts,omitempty"`
+	Joined []string       `json:"joined,omitempty"`
 	Note     string     `json:"note,omitempty"`
 }
 
@@ -319,7 +322,7 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 		}
 	}
 	for name := range b.opts.Thicknesses {
-		if b.byName[name] == nil {
+		if obj, _ := splitShellPart(name); b.byName[obj] == nil {
 			b.warn("thicknesses: there is no object %q", name)
 		}
 	}
@@ -1280,6 +1283,29 @@ func (b *sceneBuilder) model() *SceneModel {
 			if len(o.elems) > 0 {
 				elementSets[o.name] = o.elems
 				properties = append(properties, map[string]any{"elements": o.name, "elemType": "SHELL3D", "material": o.mat, "section": sec})
+				parts := b.shellParts(o)
+				for _, part := range shellPartNames {
+					if len(parts[part]) == 0 {
+						continue
+					}
+					if ro.Parts == nil {
+						ro.Parts = map[string]int{}
+					}
+					ro.Parts[part] = len(parts[part])
+					name := o.name + "." + part
+					elementSets[name] = parts[part]
+					// a part of its own thickness: its section after the object's
+					if t := b.opts.Thicknesses[name]; t > 0 {
+						sections["t_"+name] = map[string]any{"t": t}
+						properties = append(properties, map[string]any{"elements": name, "section": "t_" + name})
+						ro.Section.(map[string]any)[part] = t
+					}
+				}
+				for _, part := range shellPartNames {
+					if b.opts.Thicknesses[o.name+"."+part] > 0 && len(parts[part]) == 0 {
+						b.warn("thicknesses: %s has no %s (its parts: %s)", o.name, part, partList(ro.Parts))
+					}
+				}
 			}
 		case "rigid":
 			if o.solidMesh != nil {
@@ -1486,4 +1512,68 @@ func (b *sceneBuilder) dropUnused(sets map[string]any) {
 			}
 		}
 	}
+}
+
+// The parts of a shell object, each of which may have its own thickness ("<object>.<part>" in thicknesses).
+var shellPartNames = []string{"top", "bottom", "sides"}
+
+// splitShellPart gives the object and part of a name of thicknesses ("Tank.top"); part "" for the whole object.
+func splitShellPart(name string) (object, part string) {
+	if i := strings.LastIndex(name, "."); i > 0 {
+		for _, p := range shellPartNames {
+			if name[i+1:] == p {
+				return name[:i], p
+			}
+		}
+	}
+	return name, ""
+}
+
+func partList(parts map[string]int) string {
+	var out []string
+	for _, p := range shellPartNames {
+		if parts[p] > 0 {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return "none"
+	}
+	return strings.Join(out, ", ")
+}
+
+// shellParts splits the elements of a shell: top and bottom, those about horizontal (normal within 18° of the
+// vertical) in the upper and lower half of its height, and sides the rest. A flat shell, all of whose elements are
+// one part, has none (its thickness is the object's).
+func (b *sceneBuilder) shellParts(o *sobj) map[string][]int {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, k := range o.elems {
+		for _, n := range b.elems[k] {
+			lo, hi = math.Min(lo, b.nodes[n][2]), math.Max(hi, b.nodes[n][2])
+		}
+	}
+	parts := map[string][]int{}
+	for _, k := range o.elems {
+		e := b.elems[k]
+		if len(e) != 3 {
+			continue
+		}
+		p := [3]vec3{b.nodes[e[0]], b.nodes[e[1]], b.nodes[e[2]]}
+		n := unit(triNormal(p[0], p[1], p[2]))
+		z := (p[0][2] + p[1][2] + p[2][2]) / 3
+		part := "sides"
+		if math.Abs(n[2]) > 0.95 {
+			part = "bottom"
+			if z > (lo+hi)/2 {
+				part = "top"
+			}
+		}
+		parts[part] = append(parts[part], k)
+	}
+	for _, p := range shellPartNames {
+		if len(parts[p]) == len(o.elems) {
+			return nil
+		}
+	}
+	return parts
 }

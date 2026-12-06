@@ -265,7 +265,7 @@ import { ASSET_STATE_SOURCE, dataChartSources, dataChartTopics } from "../Worksp
 import { useWithAssetState, withAssetStateOf } from "../Workspace/dataChart/assetStateSource";
 import { OtherFrameNotice } from "../Workspace/OtherFrameNotice";
 import { SlideCanvas } from "../Workspace/canvas/SlideCanvas";
-import { orbitMouseButtons } from "../Workspace/canvas/presenterMode";
+import { orbitMouseButtons, usePresenterMouse } from "../Workspace/canvas/presenterMode";
 import { useSlideCanvases } from "../Workspace/canvas/useSlideCanvases";
 import { sceneTopics } from "../Workspace/canvas/canvasScene";
 import { loadSlideCanvas } from "../Workspace/canvas/canvasApi";
@@ -2705,6 +2705,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     ) : null;
     // presenter mode applies to the canvas being presented (not while the layout is edited)
     const presenting = presenterMode && !!slideCanvas && !editingLayout;
+    // the panels' 3D charts follow it too
+    useEffect(() => {
+        usePresenterMouse.setState({ on: presenting, pan: presenterPan });
+        return () => usePresenterMouse.setState({ on: false, pan: false });
+    }, [presenting, presenterPan]);
     const startLayoutEdit = useCallback(() => {
         setMaximizedPanel(null);
         setDraftLayout(shownLayout);

@@ -1,6 +1,7 @@
 // The presenter mode of a slide's canvas (its button by the laser's; off by default, not saved): for a presenter's
 // clicker with an air mouse (left and right buttons, no middle one) and a few keys. With it on:
-//  - the left button rotates the 3D model, the right one zooms (or pans: a key of the clicker switches it);
+//  - the left button rotates the 3D model and the 3D charts of the panels (surfaces, 3D points and lines), the right
+//    one zooms (or pans: a key of the clicker switches it);
 //  - a double click with the left button goes back to the model's first view;
 //  - the "black screen" key of the clicker (B or .) turns the laser on and off, as K does;
 //  - F5 (start the slideshow) puts the slide in full screen instead of reloading the page;
@@ -8,7 +9,22 @@
 //  - any other key is named in a short notice, to know what each key of a clicker sends.
 // With it off everything is as without it.
 import * as THREE from "three";
+import { create } from "zustand";
 import { MOUSE_BUTTONS } from "../../Utils/constants";
+
+// Presenter mode as the panels see it (the 3D charts): set by the viewer while a canvas is presented with it on
+export const usePresenterMouse = create<{ on: boolean; pan: boolean }>(() => ({ on: false, pan: false }));
+
+// The mouse buttons of a 3D chart (ECharts GL's viewControl): without presenter mode as the 3D model, the middle
+// button turns it and the left one moves it; with it the left one turns it, and the right one moves it or (the
+// chart's own handler) zooms
+export const chartMouseButtons = (presenter: boolean, rightPans: boolean) =>
+    !presenter
+        ? { rotateMouseButton: "middle", panMouseButton: "left" }
+        : { rotateMouseButton: "left", panMouseButton: rightPans ? "right" : "middle" };
+
+// The distance of a 3D chart's camera after a drag of dy pixels down with the zoom button (down: nearer)
+export const chartZoomDistance = (distance: number, dy: number) => Math.min(400, Math.max(40, distance * Math.exp(-dy / 200)));
 
 export type PresenterKeyAction = "laser" | "fullscreen" | "rightButton";
 

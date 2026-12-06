@@ -1286,3 +1286,46 @@ func TestSceneTankViewerSize(t *testing.T) {
 		t.Errorf("the tank takes %.1f MB in the viewer", float64(size)/(1<<20))
 	}
 }
+
+// A part of a shell with its own thickness: the lid of the tank (one object with its floor and wall).
+func TestSceneShellPartThickness(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Cuerpo principal": 0.005, "Cuerpo principal.top": 0.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := r.Report.Objects[0]
+	if o.Parts["top"] == 0 || o.Parts["bottom"] == 0 || o.Parts["sides"] == 0 {
+		t.Fatalf("parts %v", o.Parts)
+	}
+	if s := r.Model["sections"].(map[string]any)["t_Cuerpo principal.top"]; s == nil || s.(map[string]any)["t"] != 0.2 {
+		t.Errorf("section of the lid %v", s)
+	}
+	m, err := ParseJSON([]byte(mustJSON(t, r.Model)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	thick, thin := 0, 0
+	for _, el := range m.elems {
+		if el.sec == nil {
+			continue
+		}
+		switch el.sec.T {
+		case 0.2:
+			thick++
+		case 0.005:
+			thin++
+		}
+	}
+	if thick != o.Parts["top"] || thin != o.Parts["bottom"]+o.Parts["sides"] {
+		t.Errorf("%d elements 0.2 thick and %d 0.005, parts %v", thick, thin, o.Parts)
+	}
+	for _, w := range r.Report.Warnings {
+		if strings.Contains(w, "thicknesses") {
+			t.Error(w)
+		}
+	}
+}

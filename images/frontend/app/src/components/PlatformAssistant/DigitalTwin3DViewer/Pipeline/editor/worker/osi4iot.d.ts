@@ -2127,7 +2127,7 @@ interface FemSceneOptions {
     solidSize?: number;
     /** Role of some objects, by name (also the custom property fem_role of the object) */
     roles?: Record<string, "frame" | "shell" | "rigid" | "solid" | "ignore">;
-    /** Thickness in m of some shells, by name: that of a surface without thickness (in report.missing); on a curved shell it also sizes its mesh */
+    /** Thickness in m of some shells, by name: that of a surface without thickness (in report.missing); on a curved shell it also sizes its mesh. Also of a part of a shell: "Tank.top", ".bottom", ".sides" (report.objects[].parts) */
     thicknesses?: Record<string, number>;
     /** Material of the model for a material or an object of the scene, by name: a name of the table (S275, HA-25, C24…) or its properties */
     materials?: Record<string, string | Record<string, number>>;
