@@ -386,13 +386,16 @@ func solveScene(t *testing.T, r *SceneModel, extra map[string]any) *Result {
 
 func nodeAt(t *testing.T, r *SceneModel, p vec3, tol float64) int {
 	t.Helper()
+	best, bd := -1, tol
 	for i, q := range r.Model["nodes"].([][]float64) {
-		if (vec3{q[0], q[1], q[2]}).sub(p).norm() <= tol {
-			return i
+		if d := (vec3{q[0], q[1], q[2]}).sub(p).norm(); d <= bd {
+			best, bd = i, d
 		}
 	}
-	t.Fatalf("no node at %v; nodes %v", p, r.Model["nodes"])
-	return -1
+	if best < 0 {
+		t.Fatalf("no node at %v; nodes %v", p, r.Model["nodes"])
+	}
+	return best
 }
 
 func TestScenePortal(t *testing.T) {
@@ -989,8 +992,12 @@ func TestSceneCurvedVault(t *testing.T) {
 	if o.Role != "shell" || math.Abs(th-0.1) > 1e-3 || !strings.Contains(o.Note, "curved") || js(o.Joined) != `["MuroA","MuroB"]` {
 		t.Fatalf("the vault: %+v", o)
 	}
-	// on its mid-surface: the crown at z = 3
-	nodeAt(t, r, vec3{0, 0, 3}, 0.05)
+	// on its mid-surface: the crown at z = 3 (the outer side is at 3.05)
+	top := math.Inf(-1)
+	for _, n := range r.Model["sets"].(map[string]any)["Boveda"].([]int) {
+		top = math.Max(top, r.Model["nodes"].([][]float64)[n][2])
+	}
+	near(t, "crown", top, 3, 0.002)
 	res := solveScene(t, r, map[string]any{
 		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
 		"loads":    []any{map[string]any{"elements": "Boveda", "p": -1000}},

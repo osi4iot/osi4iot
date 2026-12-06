@@ -42,6 +42,9 @@ type SceneOptions struct {
 	// SolidSize is the side of the cubes of the solids (m); 0: a quarter of the smallest size of each one, at least a
 	// twentieth of the largest.
 	SolidSize float64 `json:"solidSize,omitempty"`
+	// Thicknesses gives the thickness of some shells, by name (m): that of a surface without thickness, which is
+	// otherwise to be given; it also sizes the smaller triangles near the edges and joints of a curved shell.
+	Thicknesses map[string]float64 `json:"thicknesses,omitempty"`
 	// Materials gives the material of the model for a material of the scene or an object, by name: a name of the
 	// table of materials (S275, HA-25, C24…) or an object {E, nu, rho…}.
 	Materials map[string]any `json:"materials,omitempty"`
@@ -152,11 +155,19 @@ type sobj struct {
 	splits     map[[4]int64][]float64
 	verts      []pvert
 	tris       [][3]int
-	// a curved one: its mid-surface (its triangles, and the node of each point)
+	// a curved one: its mid-surface (its triangles, and the node of each point), as given (ref) and meshed; the sizes
+	// of its triangles (h0 at its sources, hFar the largest), its usual radius of curvature and its sources of size
 	surface  bool
 	mid      []vec3
 	midTris  [][3]int
 	midNodes []int
+	ref      []vec3
+	refTris  [][3]int
+	sized    bool
+	h0, hFar float64
+	radius   float64
+	sources  []vec3
+	small    []sizedPoint
 
 	// rigid: its node
 	master int
@@ -307,6 +318,11 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 			b.warn("roles: there is no object %q", name)
 		}
 	}
+	for name := range b.opts.Thicknesses {
+		if b.byName[name] == nil {
+			b.warn("thicknesses: there is no object %q", name)
+		}
+	}
 	for _, o := range b.objs {
 		b.classify(o)
 	}
@@ -320,10 +336,11 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 	b.finishLines()
 	b.mergeAlongFrames()
 	for _, S := range b.objs {
-		if S.role == "shell" {
+		if S.role == "shell" && !S.surface {
 			S.h = b.shellSize(S)
 		}
 	}
+	b.remeshSurfaces()
 	b.meshSurfaces()
 	if err := b.meshPlates(); err != nil {
 		return nil, err
@@ -1054,11 +1071,18 @@ func (b *sceneBuilder) meshFrames() {
 				chain[i].node = b.node(F.at(chain[i].s))
 			}
 		}
-		for i := 0; i+1 < len(chain); i++ {
-			p, q := chain[i], chain[i+1]
-			if p.node == q.node {
+		// two points of the bar at one node (joined to a shell at the same node of it): one, the element from it
+		// reaching on to the next point
+		kept := chain[:0:0]
+		for _, p := range chain {
+			if n := len(kept); n > 0 && kept[n-1].node == p.node {
 				continue
 			}
+			kept = append(kept, p)
+		}
+		chain = kept
+		for i := 0; i+1 < len(chain); i++ {
+			p, q := chain[i], chain[i+1]
 			k := b.element(F, "FRAME3D", p.node, q.node)
 			if F.orients != nil {
 				if b.orients == nil {

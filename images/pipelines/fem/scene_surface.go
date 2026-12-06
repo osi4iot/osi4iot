@@ -284,7 +284,7 @@ func (b *sceneBuilder) curvedShell(o *sobj) bool {
 	}
 	o.t = round4(t)
 	b.setSurface(o, mid, midTris, compArea[outer], long)
-	o.notes = append(o.notes, fmt.Sprintf("curved: %d elements on its mid-surface", len(o.midTris)))
+	o.notes = append(o.notes, "curved: meshed on its mid-surface")
 	return true
 }
 
@@ -295,9 +295,21 @@ func (b *sceneBuilder) setSurface(o *sobj, pts []vec3, tris [][3]int, area, long
 	if b.opts.ShellSize > 0 {
 		h = b.opts.ShellSize
 	}
+	// holes under half the size of its triangles (the gaps a bevel of Blender may leave): closed
+	if n := 0; true {
+		tris, n = closeSmallHoles(pts, tris, h/2)
+		if n > 0 {
+			o.notes = append(o.notes, fmt.Sprintf("%d holes smaller than its triangles closed", n))
+		}
+	}
+	// (its triangles split to that size, to find the joints; it is meshed once they are known)
 	o.mid, o.midTris = refineTriangles(pts, tris, h, sceneMaxNodes)
+	o.ref, o.refTris = pts, tris
 	o.surface = true
 	o.h = h
+	if t := b.opts.Thicknesses[o.name]; t > 0 {
+		o.t = t
+	}
 }
 
 // openSurface takes a mesh that does not close a volume (a surface of Blender without thickness: the wall of a tank,
@@ -325,9 +337,13 @@ func (b *sceneBuilder) openSurface(o *sobj) bool {
 			lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
 		}
 	}
-	b.setSurface(o, pts, kept, area, hi.sub(lo).norm())
 	o.t = 0
-	o.notes = append(o.notes, fmt.Sprintf("an open surface, without thickness: %d elements on it; give its thickness", len(o.midTris)))
+	b.setSurface(o, pts, kept, area, hi.sub(lo).norm())
+	if o.t > 0 {
+		o.notes = append(o.notes, "an open surface, of the thickness given")
+	} else {
+		o.notes = append(o.notes, "an open surface, without thickness: give its thickness")
+	}
 	return true
 }
 
@@ -615,20 +631,18 @@ func (S *sobj) nearestNode3(p vec3) int {
 
 // glueArms makes the rigid arms of the glued shells, once every plate has its nodes.
 func (b *sceneBuilder) glueArms() {
+	seen := map[[2]int]bool{}
 	for _, g := range b.glues {
-		var from, to int
-		if g.vert >= 0 && g.S.surface {
-			from = g.S.midNodes[g.vert]
-		} else {
-			from = g.S.nearestNode3(g.p)
-		}
+		// (the points of a curved shell are those of its mesh, made after the glue was found)
+		from, to := g.S.nearestNode3(g.p), -1
 		if g.X.surface {
 			to = g.X.nearestNode3(g.q)
 		} else {
 			uv := g.X.uv(g.q)
 			to = g.X.nearestNode(uv[0], uv[1])
 		}
-		if from >= 0 && to >= 0 && from != to {
+		if from >= 0 && to >= 0 && from != to && !seen[ekey(from, to)] {
+			seen[ekey(from, to)] = true
 			b.arms = append(b.arms, [2]int{from, to})
 		}
 	}
@@ -658,4 +672,87 @@ func (b *sceneBuilder) nodeWithin(p vec3, r float64) int {
 		return best
 	}
 	return b.node(p)
+}
+
+// closeSmallHoles closes with triangles the holes of a surface (the loops of sides of one triangle) whose points are
+// all within size of each other; the number closed.
+func closeSmallHoles(pts []vec3, tris [][3]int, size float64) ([][3]int, int) {
+	count := map[[2]int]int{}
+	for _, t := range tris {
+		for k := 0; k < 3; k++ {
+			count[ekey(t[k], t[(k+1)%3])]++
+		}
+	}
+	// a side u→v of a triangle on the border: the hole goes v→u
+	succ := map[int]int{}
+	bad := map[int]bool{}
+	for _, t := range tris {
+		for k := 0; k < 3; k++ {
+			u, v := t[k], t[(k+1)%3]
+			if count[ekey(u, v)] != 1 {
+				continue
+			}
+			if _, ok := succ[v]; ok {
+				bad[v] = true // two holes meet there
+			}
+			succ[v] = u
+		}
+	}
+	starts := make([]int, 0, len(succ))
+	for v := range succ {
+		starts = append(starts, v)
+	}
+	sort.Ints(starts)
+	done := map[int]bool{}
+	closed := 0
+	out := append([][3]int(nil), tris...)
+	for _, s := range starts {
+		if done[s] {
+			continue
+		}
+		var loop []int
+		ok := true
+		for v := s; ; {
+			if done[v] || bad[v] {
+				ok = ok && v == s && len(loop) > 0
+				break
+			}
+			done[v] = true
+			loop = append(loop, v)
+			next, has := succ[v]
+			if !has {
+				ok = false
+				break
+			}
+			v = next
+		}
+		if !ok || len(loop) < 3 {
+			continue
+		}
+		small := true
+		for _, a := range loop {
+			for _, b := range loop {
+				small = small && pts[a].sub(pts[b]).norm() <= size
+			}
+		}
+		if !small {
+			continue
+		}
+		// the ear of the best shape each time (not three points in a line)
+		for len(loop) > 3 {
+			best, br := 0, -1.0
+			for k := range loop {
+				a, b, c := loop[(k+len(loop)-1)%len(loop)], loop[k], loop[(k+1)%len(loop)]
+				if r := ratio(pts[a], pts[b], pts[c]); r > br {
+					best, br = k, r
+				}
+			}
+			n := len(loop)
+			out = append(out, [3]int{loop[(best+n-1)%n], loop[best], loop[(best+1)%n]})
+			loop = append(loop[:best:best], loop[best+1:]...)
+		}
+		out = append(out, [3]int{loop[0], loop[1], loop[2]})
+		closed++
+	}
+	return out, closed
 }

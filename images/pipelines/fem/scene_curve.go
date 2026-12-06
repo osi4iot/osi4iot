@@ -691,7 +691,8 @@ func (b *sceneBuilder) curvedJoints(C, X *sobj, tol float64) {
 			// along a plate: joined all along, about every side of its triangles
 			h := b.shellSize(X)
 			if X.surface {
-				h = X.h
+				b.surfaceSizing(X)
+				h = X.h0
 			}
 			m := max(1, int(math.Ceil((st.to-st.from)/h)))
 			for i := 0; i <= m; i++ {
