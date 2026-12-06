@@ -43,7 +43,7 @@ type SceneOptions struct {
 	// twentieth of the largest.
 	SolidSize float64 `json:"solidSize,omitempty"`
 	// Thicknesses gives the thickness of some shells, by name (m): that of a surface without thickness, which is
-	// otherwise to be given; it also sizes the smaller triangles near the edges and joints of a curved shell.
+	// otherwise to be given, or another one for a plate than the one drawn; it also sizes the smaller triangles near the edges and joints of a curved shell.
 	Thicknesses map[string]float64 `json:"thicknesses,omitempty"`
 	// Materials gives the material of the model for a material of the scene or an object, by name: a name of the
 	// table of materials (S275, HA-25, C24…) or an object {E, nu, rho…}.
@@ -505,18 +505,24 @@ func footprint(o *sobj) [][3][2]float64 {
 	var tris [][3][2]float64
 	area := 0.0
 	n := o.ax[2]
-	for _, t := range o.mesh.triangles {
-		a, bb, c := o.mesh.points[t[0]], o.mesh.points[t[1]], o.mesh.points[t[2]]
-		nn := bb.sub(a).cross(c.sub(a))
-		if nn.norm() == 0 || math.Abs(nn.dot(n))/nn.norm() < 0.9 {
-			continue
+	// one of the two faces; the other one when it has only that one (a dish: a face and its rim)
+	for _, side := range []float64{1, -1} {
+		for _, t := range o.mesh.triangles {
+			a, bb, c := o.mesh.points[t[0]], o.mesh.points[t[1]], o.mesh.points[t[2]]
+			nn := bb.sub(a).cross(c.sub(a))
+			if nn.norm() == 0 || math.Abs(nn.dot(n))/nn.norm() < 0.9 {
+				continue
+			}
+			if o.t > 0 && side*nn.dot(n) < 0 {
+				continue
+			}
+			tri := [3][2]float64{o.uv(a), o.uv(bb), o.uv(c)}
+			tris = append(tris, tri)
+			area += math.Abs(cross2(tri[0], tri[1], tri[2])) / 2
 		}
-		if o.t > 0 && nn.dot(n) < 0 {
-			continue // one of the two faces
+		if len(tris) > 0 || o.t == 0 {
+			break
 		}
-		tri := [3][2]float64{o.uv(a), o.uv(bb), o.uv(c)}
-		tris = append(tris, tri)
-		area += math.Abs(cross2(tri[0], tri[1], tri[2])) / 2
 	}
 	rect := 4 * o.half[0] * o.half[1]
 	if len(tris) == 0 || area > 0.97*rect {
@@ -1273,6 +1279,11 @@ func (b *sceneBuilder) model() *SceneModel {
 			}
 		case "shell":
 			sec := "t_" + o.name
+			// a flat plate of the scene has the thickness drawn, unless another one is given
+			if t := b.opts.Thicknesses[o.name]; t > 0 && !o.surface && t != o.t {
+				o.notes = append(o.notes, fmt.Sprintf("of the thickness given (%.4g m drawn)", o.t))
+				o.t = t
+			}
 			if o.t > 0 {
 				sections[sec] = map[string]any{"t": o.t}
 			} else {

@@ -510,6 +510,17 @@ func (o *sobj) surfNearest(p vec3) (vec3, float64) {
 	return best, bd
 }
 
+// meshDistance is how far p is from the faces of a mesh.
+func meshDistance(m *sceneMesh, p vec3) float64 {
+	best := math.Inf(1)
+	for _, t := range m.triangles {
+		if d := closestOnTriangle(p, m.points[t[0]], m.points[t[1]], m.points[t[2]]).sub(p).norm(); d < best {
+			best = d
+		}
+	}
+	return best
+}
+
 // closestOnTriangle (Ericson, Real-Time Collision Detection 5.1.5).
 func closestOnTriangle(p, a, b, c vec3) vec3 {
 	ab, ac, ap := b.sub(a), c.sub(a), p.sub(a)
@@ -571,7 +582,12 @@ func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
 		}
 		uv, in := to.inPlate(to.uv(p), tol)
 		if !in {
-			return
+			// beyond its outline at the mid-plane, but on the solid as drawn: the edge of a bevelled or rounded
+			// plate, which reaches farther than its mid-plane (the wall of a tank that ends at the rim of its lid)
+			if to.mesh == nil || meshDistance(to.mesh, p) > from.t/2+tol {
+				return
+			}
+			uv, _ = to.inPlate(to.uv(p), math.Inf(1))
 		}
 		for len(to.pin3) < len(to.pins) {
 			to.pin3 = append(to.pin3, nil) // (pin3 goes with pins, nil for the others)

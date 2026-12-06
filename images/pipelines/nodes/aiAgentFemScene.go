@@ -34,7 +34,7 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		"tolerance":   {Type: "number", Description: "Largest gap joined (m)."},
 		"solids":      {Type: "boolean", Description: "true: all blocks as TETRA4 solids (their stresses; larger model)."},
 		"roles":       {Type: object, Description: `Role of objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
-		"thicknesses": {Type: object, Description: `Thickness of shells (m), by name` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}, also of parts (objects[].parts: top, bottom, sides); those missing go here (they size the mesh).`},
+		"thicknesses": {Type: object, Description: `Thickness of shells (m), by name` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}, also of parts (objects[].parts); the missing ones (they size the mesh) and any given.`},
 		"materials":   {Type: object, Description: `Material of a material or object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or its properties.`},
 	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel): " +
 		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D on their mid-surface, the others rigid blocks or TETRA4 solids; those that touch are joined. " +

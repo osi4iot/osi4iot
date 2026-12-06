@@ -1329,3 +1329,75 @@ func TestSceneShellPartThickness(t *testing.T) {
 		}
 	}
 }
+
+// The tank of Blender in three parts (testdata/scene_tank_parts.glb): its wall an open cylinder, and its floor and lid
+// each a dish, a flat face (only the lower one of the floor, the upper one of the lid) with a bevelled rim. The dishes
+// are plates of their face, not squares, and the wall, which ends at their rims, is joined to both (their outline at
+// the mid-plane is inside the rim); the thicknesses given are those of the three. Full of water, on an elastic ground,
+// the model holds.
+func TestSceneTankParts(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_parts.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Paredes": 0.005, "base": 0.005, "Cubierta": 0.2}, Materials: map[string]any{"Plástico azul": "PVC"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]float64{"base": 0.005, "Cubierta": 0.2, "Paredes": 0.005} {
+		o := reportObject(t, r, name)
+		if o.Role != "shell" || o.Section.(map[string]any)["t"] != want {
+			t.Errorf("%s: %+v", name, o)
+		}
+		if name != "Paredes" && (!strings.Contains(o.Note, "meshed to its outline") || js(o.Joined) != `["Paredes"]`) {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+	if w := reportObject(t, r, "Paredes"); js(w.Joined) != `["Cubierta","base"]` {
+		t.Errorf("the wall: %+v", w)
+	}
+	level := 1.5
+	res := solveScene(t, r, map[string]any{
+		"springs": []any{map[string]any{"elements": "base", "k": map[string]any{"ux": 50e6, "uy": 50e6, "uz": 50e6}}},
+		"loads": []any{map[string]any{"gravity": []float64{0, 0, -9.81}},
+			map[string]any{"elements": "Paredes", "hydrostatic": map[string]any{"level": level, "fluid": []float64{0, 0, 0.5}}},
+			map[string]any{"elements": "base", "hydrostatic": map[string]any{"level": level, "fluid": []float64{0, 0, 0.5}}}},
+	})
+	near(t, "the ground holds the load", res.Summary.Reactions["fz"], -res.Summary.Applied["fz"], 1e-3)
+	// the water on the floor is most of it (its face reaches the radius of the rim, 1.036 m at its mid-plane)
+	if water := 9810 * level * math.Pi * 1.03 * 1.03; res.Summary.Reactions["fz"] < water {
+		t.Errorf("reactions %g, the water alone %g", res.Summary.Reactions["fz"], water)
+	}
+}
+
+// The lid of the tank a little smaller, 4 mm short of the wall all around (more than half the thickness of the wall
+// and the tolerance): they are apart, and the wall is joined only to the floor.
+func TestSceneTankPartsApart(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_parts.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meshes, err := readGLB(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range meshes {
+		if meshes[i].name == "Cubierta" {
+			for k, p := range meshes[i].points {
+				s := (1.0443 - 0.004) / 1.0443
+				meshes[i].points[k] = vec3{p[0] * s, p[1] * s, p[2]}
+			}
+		}
+	}
+	b := &sceneBuilder{opts: SceneOptions{Slenderness: 10, Thicknesses: map[string]float64{"Paredes": 0.005}}, reg: map[[3]int64][]int{}}
+	r, err := b.build(meshes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := reportObject(t, r, "Paredes"); js(w.Joined) != `["base"]` {
+		t.Errorf("the wall: %+v", w)
+	}
+	if lid := reportObject(t, r, "Cubierta"); len(lid.Joined) != 0 {
+		t.Errorf("the lid: %+v", lid)
+	}
+}
