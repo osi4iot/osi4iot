@@ -251,7 +251,7 @@ func (f *Fem) FromSopy(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 
 // FromScene idealises the solids of a 3D scene as a structure (fem/FORMAT.md §13): fem.FromScene(scene, options),
 // with the scene of a slide of the digital twin ({slide}) or a glb (base64 text, ArrayBuffer or Uint8Array), and
-// options {slenderness, shellSize, tolerance, solids, solidSize, roles, materials}. Returns {model, report}.
+// options {slenderness, shellSize, tolerance, solids, solidSize, roles, thicknesses, materials}. Returns {model, report}.
 func (f *Fem) FromScene(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
@@ -268,7 +268,7 @@ func (f *Fem) FromScene(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&opts); err != nil {
-			throwFem(vm, fmt.Errorf("fem.FromScene options (slenderness, shellSize, tolerance, solids, solidSize, roles, materials): %w", err))
+			throwFem(vm, fmt.Errorf("fem.FromScene options (slenderness, shellSize, tolerance, solids, solidSize, roles, thicknesses, materials): %w", err))
 		}
 	}
 	r, err := fem.FromScene(glb, opts)

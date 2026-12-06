@@ -29,17 +29,18 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
-		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (default 10)."},
-		"shell_size":  {Type: "number", Description: "Side of the plates' cells, m. Omit it: its default suits the scene."},
-		"tolerance":   {Type: "number", Description: "Largest gap, in m, between two solids still joined."},
-		"solids":      {Type: "boolean", Description: "true: all blocks become TETRA4 solids, only to get their stresses (a larger model)."},
+		"slenderness": {Type: "number", Description: "k: a solid k times longer than its section is a bar, k times wider than thick a plate (10)."},
+		"shell_size":  {Type: "number", Description: "Side of the plates' cells, m; omit it."},
+		"tolerance":   {Type: "number", Description: "Largest gap joined, m."},
+		"solids":      {Type: "boolean", Description: "true: all blocks become TETRA4 solids, only for their stresses (a larger model)."},
 		"roles":       {Type: object, Description: `Role of some objects, by name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4) or ignore.`},
-		"materials":   {Type: object, Description: `Material of the model for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name of the table of materials (S275, HA-25, C24…) or its properties.`},
-	}, description: "Builds the structural model of the 3D scene the user sees in the 3D Model panel of the digital twin's Viewer: " +
+		"thicknesses": {Type: object, Description: `Thickness in m of shells, by name` + kind + `: {"Wall": 0.006}; those in missing go here (they size the mesh).`},
+		"materials":   {Type: object, Description: `Material for a material or an object of the scene, by name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25, C24…) or its properties.`},
+	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel of the Viewer): " +
 		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D plates on their mid-plane, the others rigid blocks or TETRA4 solids; solids that touch are joined. " +
-		"Returns a model_id WITHOUT supports, loads or analysis, and a report: the role of each object, the materials found, and what is missing. " +
-		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis, what was missing). " +
-		"Node sets: each object, <bar>.start and <bar>.end, base (the lowest nodes); element sets: each object, base (on the ground)."}
+		"Returns a model_id WITHOUT supports, loads or analysis, and how each object was taken, with what is missing. " +
+		"Ask the user for each missing material or thickness (never guess); then solve with fem_solver__solve, model_id and changes (supports, loads, analysis). " +
+		"Node sets: each object, <bar>.start, <bar>.end, base (lowest nodes); element sets: each object, base (on the ground)."}
 }
 
 func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {
@@ -79,6 +80,24 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 				return nil, fmt.Errorf("roles.%s must be frame, shell, rigid, solid or ignore", name)
 			}
 			opts.Roles[name] = s
+		}
+	}
+	thicknesses, err := femJSON(args, "thicknesses")
+	if err != nil {
+		return nil, err
+	}
+	if thicknesses != nil {
+		m, ok := thicknesses.(map[string]any)
+		if !ok {
+			return nil, errors.New(`thicknesses must be an object {"name": 0.006}, in m`)
+		}
+		opts.Thicknesses = map[string]float64{}
+		for name, v := range m {
+			t, ok := v.(float64)
+			if !ok || t <= 0 {
+				return nil, fmt.Errorf("thicknesses.%s must be a thickness in m, greater than 0", name)
+			}
+			opts.Thicknesses[name] = t
 		}
 	}
 	materials, err := femJSON(args, "materials")
@@ -152,7 +171,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 	out["node_sets"] = sets
 	next := "Tell the user how the objects were taken. Then solve with fem_solver__solve {model_id, changes: {supports, loads, analysis}}; the coordinates are those of the scene, in m, z up."
 	if len(r.Report.Missing) > 0 {
-		next = "Ask the user first for what is missing (" + strings.Join(r.Report.Missing, "; ") + "), and give it in changes (materials, sections). " + next
+		next = "Ask the user first for what is missing (" + strings.Join(r.Report.Missing, "; ") + "); then call from_scene again with the thicknesses and materials, or give them in changes (materials, sections). " + next
 	}
 	out["next"] = next
 	return out, nil

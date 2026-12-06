@@ -83,3 +83,30 @@ func TestFemFromScene(t *testing.T) {
 		}
 	}
 }
+
+// a surface without thickness: asked for, then given in thicknesses
+func TestFemFromSceneThickness(t *testing.T) {
+	glb, err := os.ReadFile("../fem/testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, call := femTest(t)
+	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
+	out, err := call("from_scene", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing, _ := json.Marshal(out["missing"]); !strings.Contains(string(missing), "thickness of Cuerpo principal") {
+		t.Fatalf("missing %s", missing)
+	}
+	out, err = call("from_scene", map[string]any{"thicknesses": map[string]any{"Cuerpo principal": 0.006}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing, _ := json.Marshal(out["missing"]); strings.Contains(string(missing), "thickness") {
+		t.Fatalf("missing %s", missing)
+	}
+	if _, err := call("from_scene", map[string]any{"thicknesses": map[string]any{"Cuerpo principal": -1}}); err == nil {
+		t.Error("a negative thickness is taken")
+	}
+}
