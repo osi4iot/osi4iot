@@ -13,7 +13,7 @@ import { MOUSE_BUTTONS } from "../../Utils/constants";
 export type PresenterKeyAction = "laser" | "fullscreen" | "rightButton";
 
 // the keys the presentation already uses (its steps, leaving the full screen) and those that only modify others
-const KNOWN_KEYS = new Set(["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Escape", "k", "K", "Shift", "Control", "Alt", "Meta", "AltGraph"]);
+const KNOWN_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Escape", "k", "K", "Shift", "Control", "Alt", "Meta", "AltGraph"]);
 
 // What a key does in presenter mode: an action, "unknown" (named in a notice) or null (the presentation's own)
 export const presenterKeyAction = (key: string): PresenterKeyAction | "unknown" | null => {

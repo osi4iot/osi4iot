@@ -1,6 +1,8 @@
 // The slides of the Viewer, in one row whether there is one slide or several and whether the layout is edited
 // or not: arrows, the current slide's title and position, a tab per slide and, on the right, icons.
-// Only the slides shown are gone through; PageUp / PageDown change the slide too, when no field is being typed in.
+// Only the slides shown are gone through; PageUp / PageDown change the slide too, when no field is being typed in, and
+// so do the arrows (→ ↓ next, ← ↑ previous) when nothing that uses them has the focus: the forward and back buttons of
+// a presenter's clicker or air mouse send one or the other, on any system.
 //
 // The icons: New slide, Duplicate slide, Edit slide, Delete slide (a second click confirms) and All slides (where
 // the user chooses which slides the bar shows, and reorders them). Edit slide edits the layout: the icons become
@@ -245,6 +247,22 @@ const isTyping = (target: EventTarget | null) => {
     return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 };
 
+// what moves with the arrows itself: lists, menus, sliders, dialogs, a drawing, the pipeline's graph
+const USES_ARROWS =
+    '[role="tablist"],[role="listbox"],[role="menu"],[role="menubar"],[role="slider"],[role="radiogroup"],[role="grid"],' +
+    '[role="tree"],[role="combobox"],[role="spinbutton"],[role="dialog"],.excalidraw,.react-flow,[data-arrow-keys]';
+
+// The slide a key goes to: +1 the next, -1 the previous, 0 not a slide key (or the focus uses it)
+export const slideStepOfKey = (e: Pick<globalThis.KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "target">): number => {
+    if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return 0;
+    if (e.key === "PageDown") return 1;
+    if (e.key === "PageUp") return -1;
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return 0;
+    const el = e.target as Element | null;
+    return el && typeof el.closest === "function" && el.closest(USES_ARROWS) ? 0 : step;
+};
+
 const SlideBar: FC<SlideBarProps> = ({
     slides,
     allSlides,
@@ -318,15 +336,16 @@ const SlideBar: FC<SlideBarProps> = ({
     useEffect(() => {
         if (!several) return;
         const onKey = (e: globalThis.KeyboardEvent) => {
-            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
-            if (e.key === "PageDown" || e.key === "PageUp") {
-                e.preventDefault();
-                onStep(e.key === "PageDown" ? 1 : -1);
-            }
+            if (e.defaultPrevented || e.repeat) return;
+            // while the layout is edited the arrows are left alone (PageUp / PageDown still change the slide)
+            const step = slideStepOfKey(e);
+            if (!step || (editing && e.key.startsWith("Arrow"))) return;
+            e.preventDefault();
+            onStep(step);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [several, onStep]);
+    }, [several, onStep, editing]);
 
     // the arrows of the keyboard move between the tabs (and show the slide), as in a tab list
     const onTabsKey = (e: KeyboardEvent<HTMLDivElement>) => {

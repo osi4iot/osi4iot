@@ -343,7 +343,12 @@ export const SlideCanvas: FC<SlideCanvasProps> = ({
                     return;
                 }
             }
-            const delta = e.key === "ArrowRight" || e.key === "PageDown" ? 1 : e.key === "ArrowLeft" || e.key === "PageUp" ? -1 : 0;
+            const delta =
+                e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown"
+                    ? 1
+                    : e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp"
+                      ? -1
+                      : 0;
             if (!delta || !presentingRef.current) return;
             // before the slide bar (PageUp / PageDown change the slide there) and Excalidraw (they scroll the drawing
             // a screen up or down there, away from the frame): this step is the canvas's

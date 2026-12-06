@@ -50,6 +50,34 @@ describe("slide bar", () => {
         expect(onStep).toHaveBeenLastCalledWith(-1);
     });
 
+    it("changes the slide with the arrows a presenter's clicker sends, unless the focus uses them", () => {
+        const { onStep } = setup();
+        for (const [key, step] of [["ArrowRight", 1], ["ArrowDown", 1], ["ArrowLeft", -1], ["ArrowUp", -1]] as const) {
+            fireEvent.keyDown(document.body, { key });
+            expect(onStep).toHaveBeenLastCalledWith(step);
+        }
+        expect(onStep).toHaveBeenCalledTimes(4);
+        const field = document.createElement("input");
+        const slider = document.createElement("div");
+        slider.setAttribute("role", "slider");
+        document.body.append(field, slider);
+        fireEvent.keyDown(field, { key: "ArrowRight" });
+        fireEvent.keyDown(slider, { key: "ArrowRight" });
+        fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
+        fireEvent.keyDown(document.body, { key: "ArrowRight", repeat: true });
+        expect(onStep).toHaveBeenCalledTimes(4);
+        field.remove();
+        slider.remove();
+    });
+
+    it("leaves the arrows alone while the layout is edited", () => {
+        const { onStep } = setup({ editing: true });
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        expect(onStep).not.toHaveBeenCalled();
+        fireEvent.keyDown(document.body, { key: "PageDown" });
+        expect(onStep).toHaveBeenCalledWith(1);
+    });
+
     it("tells how many slides are hidden and opens all the slides", () => {
         const onOverview = vi.fn();
         setup({ slides: [slides[0], slides[2]], current: slides[0], onOverview });
