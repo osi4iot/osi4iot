@@ -72,12 +72,15 @@ type SceneReport struct {
 
 // SceneObject is an object of the scene in the model.
 type SceneObject struct {
-	Name     string     `json:"name"`
-	Role     string     `json:"role"` // frame, shell, rigid, solid, ignored
-	Size     [3]float64 `json:"size"` // of its box, from the largest
-	Section  any        `json:"section,omitempty"`
-	Material string     `json:"material,omitempty"` // of the model
-	Elements int        `json:"elements,omitempty"`
+	Name string     `json:"name"`
+	Role string     `json:"role"` // frame, shell, rigid, solid, ignored
+	Size [3]float64 `json:"size"` // of its box, from the largest
+	// Box is where it is in the scene: the lowest and highest x, y and z of its box (m, z up); Centre its middle.
+	Box      [2][3]float64 `json:"box"`
+	Centre   [3]float64    `json:"centre"`
+	Section  any           `json:"section,omitempty"`
+	Material string        `json:"material,omitempty"` // of the model
+	Elements int           `json:"elements,omitempty"`
 	// Parts of a shell (its elements by part): top and bottom, its horizontal faces in the upper and lower half of
 	// it (the lid and the floor of a tank), and sides, the rest; each can have its own thickness ("Tank.top").
 	Parts  map[string]int `json:"parts,omitempty"`
@@ -1263,6 +1266,13 @@ func (b *sceneBuilder) model() *SceneModel {
 		ro := SceneObject{Name: o.name, Role: o.role, Material: o.mat, Elements: len(o.elems)}
 		for k, d := range o.size() {
 			ro.Size[k] = round6(d)
+		}
+		for k := 0; k < 3; k++ {
+			ext := 0.0 // half the extent along global k of the box along ax
+			for j := 0; j < 3; j++ {
+				ext += math.Abs(o.ax[j][k]) * o.half[j]
+			}
+			ro.Box[0][k], ro.Box[1][k], ro.Centre[k] = round6(o.c[k]-ext), round6(o.c[k]+ext), round6(o.c[k])
 		}
 		for name := range o.joined {
 			ro.Joined = append(ro.Joined, name)

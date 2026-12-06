@@ -169,7 +169,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		sets = sets[:3*femSceneMaxObjects]
 	}
 	out["node_sets"] = sets
-	next := "Tell the user how the objects were taken. Then solve with fem_solver__solve {model_id, changes: {supports, loads, analysis}}; the coordinates are those of the scene, in m, z up."
+	next := "Tell the user how the objects were taken. Then solve with fem_solver__solve {model_id, changes: {supports, loads, analysis}}; the coordinates are those of the scene, in m, z up: points (a fluid inside a tank, a level from the base) from objects[].box and objects[].centre."
 	if len(r.Report.Missing) > 0 {
 		next = "Ask the user first for what is missing (" + strings.Join(r.Report.Missing, "; ") + "); then call from_scene again with the thicknesses and materials, or give them in changes (materials, sections). " + next
 	}

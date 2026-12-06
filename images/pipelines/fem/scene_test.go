@@ -1468,3 +1468,39 @@ func TestSceneTankSurfaces(t *testing.T) {
 		t.Errorf("%d of %d nodes of the foot of the wall in the floor", shared, foot)
 	}
 }
+
+// The point fluid of the pressure of a liquid in a tank is the centre of the tank, which the report gives in the
+// scene's coordinates; one outside the liquid (the corner of the box, as if the origin were at a corner) pushes part
+// of the wall inwards and the tank sideways, which the solver warns of.
+func TestSceneTankFluidPoint(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := reportObject(t, r, "Paredes")
+	if js(w.Box) != `[[-1.045,-1.045,0],[1.045,1.045,1.75]]` || js(w.Centre) != `[0,0,0.875]` {
+		t.Errorf("the wall: box %v, centre %v", w.Box, w.Centre)
+	}
+	for _, c := range []struct {
+		fluid []float64
+		warn  bool
+	}{{[]float64{0, 0, 0.5}, false}, {[]float64{1.045, 1.045, 0.75}, true}} {
+		loads := []any{}
+		for _, s := range []string{"Paredes", "Base"} {
+			loads = append(loads, map[string]any{"elements": s, "hydrostatic": map[string]any{"level": 1.5, "fluid": c.fluid}})
+		}
+		res := solveScene(t, r, map[string]any{
+			"springs": []any{map[string]any{"elements": "base", "k": map[string]any{"ux": 5e8, "uy": 5e8, "uz": 5e8}}},
+			"loads":   loads,
+		})
+		sideways := math.Hypot(res.Summary.Reactions["fx"], res.Summary.Reactions["fy"])
+		warned := strings.Contains(strings.Join(res.Warnings, "\n"), "the liquid pushes Paredes sideways")
+		if warned != c.warn || (sideways > 1) != c.warn {
+			t.Errorf("fluid %v: reactions %v, warnings %q", c.fluid, res.Summary.Reactions, res.Warnings)
+		}
+	}
+}

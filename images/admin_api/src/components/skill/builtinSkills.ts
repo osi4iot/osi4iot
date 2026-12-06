@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.33"
+version: "1.34"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1087,7 +1087,8 @@ Nodes and elements are numbered from 0. A beam:
   qx, qy} or {boundary, p}; shells {elements, p}, or the pressure of a
   liquid {elements, hydrostatic: {level, gamma, fluid}} (level: height z of
   its surface; gamma 9810 by default; fluid: a point inside the liquid, which
-  it pushes away from; one entry for each set: bottom, walls); on solids
+  it pushes away from, in the model's coordinates: in a tank its centre; one
+  entry for each set: bottom, walls); on solids
   (TETRA4, faces) and plane elements (edges) {boundary, hydrostatic: {level,
   gamma, fluid?}}: it pushes into the elements; with fluid only the faces
   turned towards that point get wet (a whole object selected: a dam);
@@ -1281,7 +1282,11 @@ fem_solver__from_scene instead of writing the model:
   lowest nodes; each object is a node set, a bar also <name>.start and
   <name>.end), loads (elements of an object: {"elements": "Losa", "p":
   -5000}; gravity) and analysis. Coordinates are those of the scene, in m,
-  z up. Ask for supports and loads the user did not give.
+  z up, NOT from a corner: take them from objects[].box (lowest and highest
+  x, y, z) and objects[].centre. A liquid in a tank: fluid is the tank's
+  centre (objects[].centre of its wall), and a level "from the base" is
+  added to the lowest z of the box. Ask for supports and loads the user did
+  not give.
 - An elastic ground (Winkler, N/m³) under what lies on the ground (the floor
   of a tank, a slab): springs [{"elements": "base", "k": {"uz": 5e7}}]; the
   element set "base" is the bars and shells whose nodes are all on the

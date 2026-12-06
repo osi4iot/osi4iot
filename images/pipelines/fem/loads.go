@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -549,6 +550,22 @@ func (m *Model) readHydrostatic(c *object, sel []int) {
 		return
 	}
 	inside := vec3{fluid[0], fluid[1], fluid[2]}
+	// the horizontal push of the liquid on these elements, and the sum of its size on each one: in a tank, around
+	// which the liquid pushes the wall from inside, they cancel out
+	var push vec3
+	sideways := 0.0
+	defer func() {
+		if h := math.Hypot(push[0], push[1]); sideways > 0 && h > 0.2*sideways {
+			name, ok := c.get("elements").(string)
+			if !ok {
+				name = "these elements"
+			}
+			m.warnings = append(m.warnings, fmt.Sprintf("the liquid pushes %s sideways with %.4g N (fx %.4g, fy %.4g): "+
+				"right for one side of a dam, but in a tank or a pipe the point fluid %v is not inside the liquid, and "+
+				"part of the wall is pushed inwards. Give a point inside it (the centre of the tank: objects[].centre of "+
+				"fem_solver__from_scene)", name, h, push[0], push[1], fluid))
+		}
+	}()
 	for _, k := range sel {
 		el := m.elems[k]
 		if el.typ.kind != kindShell {
@@ -562,11 +579,16 @@ func (m *Model) readHydrostatic(c *object, sel []int) {
 		if centre.sub(inside).dot(normal) < 0 {
 			sign = -1 // the liquid is on the side of +z: it pushes towards −z
 		}
+		mean := 0.0
 		for i, n := range el.nodes[:3] {
 			if depth := level - m.Nodes[n][2]; depth > 0 {
 				el.loads.corners[i] += sign * gamma * depth
+				mean += gamma * depth / 3
 			}
 		}
+		f := normal.scale(sign * mean / 2) // |normal| is twice the area
+		push = push.add(f)
+		sideways += math.Hypot(f[0], f[1])
 	}
 }
 
