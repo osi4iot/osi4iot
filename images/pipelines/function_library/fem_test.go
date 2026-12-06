@@ -216,7 +216,7 @@ func TestFemViewer(t *testing.T) {
 	}
 	got := v.Export().([]any)
 	// the beam, the strip of Mz, the loads, the supports and the reactions
-	if got[0] != "Z2xUR" || toF(got[1]) != 5 || toF(got[2]) != 5 || got[3] != true || toF(got[4]) != 4 || got[5] != "FemError,FemError,FemError,FemError" || toF(got[6]) != 1 {
+	if got[0] != "Z2xUR" || toF(got[1]) != 6 || toF(got[2]) != 6 || got[3] != true || toF(got[4]) != 4 || got[5] != "FemError,FemError,FemError,FemError" || toF(got[6]) != 1 {
 		t.Errorf("got %v", got)
 	}
 }

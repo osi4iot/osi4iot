@@ -377,14 +377,14 @@ const x = fem.ToViewer(
     { diagrams: ["Mz"], normalize: "max" },
 );
 // the beam, the strip of Mz, and the loads, the supports and the reactions
-checkTrue(x.glb.length > 1000 && x.results.meshResults.length === 5);
+checkTrue(x.glb.length > 1000 && x.results.meshResults.length === 6);
 
 // In the node that animates it: the coordinates of an instant, with the layout (kept in kvStore).
 const message = { femResultsModalValues: fem.ViewerCoordinates(x.result.modalCoordinates[100], x.layout) };
-checkTrue(message.femResultsModalValues.length === 5);
+checkTrue(message.femResultsModalValues.length === 6);
 ```
 
-The viewer draws the bars as solids of their sections only with the colours of a result of their own (a displacement, the temperature…); otherwise (no result, an internal force, a result of the shells) as thin lines (*Bar size as lines* in the FEM settings), so that they hide neither the scene under the FEM model nor the shells they hold. A diagram is seen when its force is the result chosen in the viewer: the bars are lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows by itself when the bars are lines (an internal force is shown), or with *Show loads* and *Show supports* in the FEM settings; the pointer tells what each is (`Fz = −15.0 kN`). A third, the **reactions** of a static result (green arrows, one for each component, Rx, Ry and in 3D Rz, ending at the support; the pointer tells the value and the moments: `Rz = 516 kN (node 4); My = 11.0 kN·m`), is shown with *Show reactions* (off by default). The local axes of the shells, in which Shell_Mx… are given, are drawn by the viewer with the button of local axes of their collection (FEM objects). `{symbols: false}` leaves the loads, the supports and the reactions out.
+The viewer draws the bars as solids of their sections only with the colours of a result of their own (a displacement, the temperature…); otherwise (no result, an internal force, a result of the shells) as thin lines (*Bar size as lines* in the FEM settings), so that they hide neither the scene under the FEM model nor the shells they hold. A diagram is seen when its force is the result chosen in the viewer: the bars are lines, without colours, and the strip has them. The **loads** (red arrows) and the **supports** (blue: a pyramid where a node is held, a cube where it is fixed, springs at elastic supports and on the ground) are two more meshes, which the viewer shows by itself when the bars are lines (an internal force is shown), or with *Show loads* and *Show supports* in the FEM settings; the pointer tells what each is (`Fz = −15.0 kN`). The **reactions** of a static result are two more: their forces (green arrows, one for each component, Rx, Ry and in 3D Rz, ending at the support symbol: `Rz = 516 kN (node 4)`), shown with *Show force reactions*, and their moments (purple arcs around the axis of each component, by the right hand: `My = 11.0 kN·m (node 4)`), shown with *Show moment reactions*; both are off by default. The local axes of the shells, in which Shell_Mx… are given, are drawn by the viewer with the button of local axes of their collection (FEM objects). `{symbols: false}` leaves the loads, the supports and the reactions out.
 
 **Animations.** `{animation: true}` (or `{frames, duration, mode, loop}`) in the options of `ToViewer` gives the viewer frames that it plays by itself, with a bar over the 3D model, without messages: a vibration mode (`modal`, `mode: 2`), the response of a transient by modal superposition, or the full fields of a direct or thermal transient at some instants (`frames`, 40 by default, at most 100: they make the file larger). The colours keep the range of the whole animation.
 
@@ -419,7 +419,7 @@ const update = fem.ViewerUpdate({
     loads: [{ elements: 0, at: 0.3, fy: -10000 }],
 });
 const payload = { femModelUpdate: update }; // to dtm2sim
-checkTrue(payload.femModelUpdate.meshes.length === 7); // the beam, N, Vy, Mz, the loads, the supports and the reactions
+checkTrue(payload.femModelUpdate.meshes.length === 8); // the beam, N, Vy, Mz, the loads, the supports, the reactions and their moments
 ```
 
 The script can save it in a slide, instead of a user. First, an Editor marks **The pipeline can replace this 3D model** in the 3D Model panel of the slide (its settings, **Files**), which also says how the slide is named. The viewers that show the slide load the new model by themselves. A slide is saved up to 10 times in a row and then once a minute, and nothing is done if it already has that model:

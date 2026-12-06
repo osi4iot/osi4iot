@@ -441,7 +441,9 @@ type viewerExporter struct {
 	animation *ViewerAnimation
 	// the bars on each node, for the symbols (viewer_symbols.go)
 	barsAt map[int][]int
-	span   float64 // the size of the model (drawnStations)
+	// the box around the support symbols of each node, where the arrows of its reactions end
+	supportBox map[int][2]vec3
+	span       float64 // the size of the model (drawnStations)
 }
 
 // setStates collects the modes of the file. What the analysis leaves in the
@@ -1465,7 +1467,7 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			pos[j] = v.points[p]
 		}
 		p, n := write(pos, true), write(v.normals, false)
-		material := map[string]int{"": 0, "loads": 1, "supports": 2, "reactions": 3}[v.symbols]
+		material := map[string]int{"": 0, "loads": 1, "supports": 2, "reactions": 3, "reaction_moments": 4}[v.symbols]
 		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": material}}})
 		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
@@ -1480,6 +1482,8 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			{"name": "fem_supports", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.45, 0.95, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 			// the reactions, green
 			{"name": "fem_reactions", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.15, 0.7, 0.3, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			// the moments of the reactions, purple
+			{"name": "fem_reaction_moments", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.62, 0.3, 0.85, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 		},
 	})
 	if err != nil {

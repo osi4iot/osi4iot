@@ -251,102 +251,131 @@ func (x *viewerExporter) symbols() {
 	supports.v.symbols = "supports"
 	reactions := symbolMesh{x, x.mesh("_reactions")}
 	reactions.v.symbols = "reactions"
+	moments := symbolMesh{x, x.mesh("_reaction_moments")}
+	moments.v.symbols = "reaction_moments"
 	x.loadArrows(loads, size)
 	x.supportSymbols(supports, size)
-	x.reactionArrows(reactions, size)
-	loads.filled(centre)
-	supports.filled(centre)
-	reactions.filled(centre)
+	x.reactionArrows(reactions, moments, size)
+	for _, s := range []symbolMesh{loads, supports, reactions, moments} {
+		s.filled(centre)
+	}
 }
 
-// reactionArrows draws the reactions (forces of the supports and of the springs of the nodes on the structure) as
-// green arrows, one for each component, that end at the support symbol of their node: Rx, Ry and, in 3D, Rz; their
-// moments are told in the label. Only with one state (a static result): those of modes or instants are not drawn.
-func (x *viewerExporter) reactionArrows(s symbolMesh, size float64) {
+// reactionArrows draws the reactions (forces and moments of the supports and of the springs of the nodes on the
+// structure) of a static result, each component by itself: the forces Rx, Ry and, in 3D, Rz as green arrows that end
+// at the support symbol of their node, and the moments Mx, My, Mz (only Mz in 2D) as purple arcs around their axis
+// (right hand), in a mesh of their own. Those of modes or instants are not drawn.
+func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size float64) {
 	if len(x.states) != 1 || x.states[0].r == nil {
 		return
 	}
 	r := x.states[0].r
 	m := x.m
-	forces, moments := []string{"fx", "fy", "fz"}, []string{"mx", "my", "mz"}
+	names := []string{"fx", "fy", "fz", "mx", "my", "mz"}
+	dofs := []int{0, 1, 2, 3, 4, 5}
 	if m.Dim == 2 {
-		forces, moments = forces[:2], moments[2:]
+		dofs = []int{0, 1, 5}
 	}
 	at := map[int]*[6]float64{}
-	add := func(set map[string]map[string]float64, name string, d int) {
-		for key, v := range set[name] {
-			n, err := strconv.Atoi(key)
-			if err != nil || n < 0 || n >= len(m.Nodes) {
-				continue
+	for _, d := range dofs {
+		for _, set := range []map[string]map[string]float64{r.Reactions, r.SpringReactions} {
+			for key, v := range set[names[d]] {
+				n, err := strconv.Atoi(key)
+				if err != nil || n < 0 || n >= len(m.Nodes) {
+					continue
+				}
+				if at[n] == nil {
+					at[n] = &[6]float64{}
+				}
+				at[n][d] += v
 			}
-			if at[n] == nil {
-				at[n] = &[6]float64{}
-			}
-			at[n][d] += v
 		}
 	}
-	for d, name := range forces {
-		add(r.Reactions, name, d)
-		add(r.SpringReactions, name, d)
-	}
-	for d, name := range moments {
-		add(r.Reactions, name, 3+d)
-		add(r.SpringReactions, name, 3+d)
-	}
-	nodes := make([]int, 0, len(at))
-	top := 0.0
-	for n, v := range at {
-		nodes = append(nodes, n)
-		for d := range forces {
-			top = math.Max(top, math.Abs(v[d]))
-		}
-	}
-	if top == 0 {
-		return
-	}
-	sort.Ints(nodes)
 	type reaction struct {
 		node, d int
 		v       float64
 	}
-	var list []reaction
+	var top [2]float64 // of the forces and of the moments
+	for _, v := range at {
+		for _, d := range dofs {
+			top[d/3] = math.Max(top[d/3], math.Abs(v[d]))
+		}
+	}
+	nodes := make([]int, 0, len(at))
+	for n := range at {
+		nodes = append(nodes, n)
+	}
+	sort.Ints(nodes)
+	var lists [2][]reaction
 	for _, n := range nodes {
-		for d := range forces {
-			if v := at[n][d]; math.Abs(v) > 1e-6*top {
-				list = append(list, reaction{n, d, v})
+		for _, d := range dofs {
+			if v := at[n][d]; top[d/3] > 0 && math.Abs(v) > 1e-6*top[d/3] {
+				lists[d/3] = append(lists[d/3], reaction{n, d, v})
 			}
 		}
 	}
-	if len(list) > maxSymbols {
-		out := make([]reaction, maxSymbols)
-		for i := range out {
-			out[i] = list[i*len(list)/maxSymbols]
-		}
-		list = out
-	}
-	axes := []string{"x", "y", "z"}
 	h := 0.02 * size
-	for _, a := range list {
-		var dir vec3
-		dir[a.d] = math.Copysign(1, a.v)
-		text := fmt.Sprintf("R%s = %s (node %d)", axes[a.d], siValue(a.v, "N"), a.node)
-		var ms []string
-		for d, name := range moments {
-			if v := at[a.node][3+d]; math.Abs(v) > 1e-9*top {
-				ms = append(ms, fmt.Sprintf("M%s = %s", name[1:], siValue(v, "N·m")))
+	for kind, list := range lists {
+		if len(list) > maxSymbols {
+			out := make([]reaction, maxSymbols)
+			for i := range out {
+				out[i] = list[i*len(list)/maxSymbols]
 			}
+			list = out
 		}
-		if len(ms) > 0 {
-			text += "; " + strings.Join(ms, ", ")
+		s := []symbolMesh{forcesMesh, momentsMesh}[kind]
+		for _, a := range list {
+			p := m.Nodes[a.node]
+			axis := a.d % 3
+			// the support symbol of the node (or the bars on it)
+			lo, hi := p, p
+			if box, ok := x.supportBox[a.node]; ok {
+				lo, hi = box[0], box[1]
+			}
+			c := lo.add(hi).scale(0.5)
+			if kind == 0 {
+				s.label(fmt.Sprintf("R%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N"), a.node))
+				var dir vec3
+				dir[axis] = math.Copysign(1, a.v)
+				// its tip on the face of the symbol the force comes in through
+				tip := c
+				if _, ok := x.supportBox[a.node]; ok {
+					tip[axis] = map[bool]float64{true: lo[axis], false: hi[axis]}[dir[axis] > 0]
+				} else {
+					tip = x.onSurface(p, dir.scale(-1), x.barsAt[a.node])
+				}
+				s.v.lift = tip.sub(p)
+				s.arrow(tip, dir, 0.1*size*(0.35+0.65*math.Abs(a.v)/top[0]), []int{a.node})
+				continue
+			}
+			s.label(fmt.Sprintf("M%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N·m"), a.node))
+			var axisDir vec3
+			axisDir[axis] = 1
+			e1, e2 := across(axisDir)
+			// around the symbol: a radius beyond the corners of its section across the axis
+			half := hi.sub(lo).scale(0.5)
+			half[axis] = 0
+			rad := math.Max(half.norm(), h)*1.15 + h*(0.3+0.9*math.Abs(a.v)/top[1])
+			s.v.lift = c.sub(p)
+			s.arc(c, e1, e2, rad, math.Copysign(1.5*math.Pi, a.v), 0.1*h, []int{a.node})
 		}
-		s.label(text)
-		// its tip clear of the support drawn at the node, on the side the force comes from
-		p := m.Nodes[a.node]
-		tip := x.onSurface(p, dir.scale(-1), x.barsAt[a.node]).sub(dir.scale(2.5 * h))
-		s.v.lift = tip.sub(p)
-		s.arrow(tip, dir, 0.1*size*(0.35+0.65*math.Abs(a.v)/top), []int{a.node})
 	}
-	s.v.lift = vec3{}
+	forcesMesh.v.lift = vec3{}
+	momentsMesh.v.lift = vec3{}
+}
+
+// arc adds an arc of radius rad around c, in the plane of e1 and e2, from e1 through the angle turn (from e1 towards
+// e2 when it is positive), of thickness r, with an arrowhead at its end.
+func (s symbolMesh) arc(c, e1, e2 vec3, rad, turn, r float64, nodes []int) {
+	at := func(th float64) vec3 {
+		return c.add(e1.scale(rad * math.Cos(th))).add(e2.scale(rad * math.Sin(th)))
+	}
+	const pieces = 18
+	head := math.Copysign(math.Min(0.35*math.Abs(turn), 0.25*math.Pi), turn) // the angle of the arrowhead
+	for k := 0; k < pieces; k++ {
+		s.prism(at((turn-head)*float64(k)/pieces), at((turn-head)*float64(k+1)/pieces), r, nodes)
+	}
+	s.cone(at(turn-head), at(turn), 3.5*r, nodes)
 }
 
 type arrowAt struct {
@@ -354,7 +383,6 @@ type arrowAt struct {
 	nodes  []int
 	kind   int // 0 force, 1 per unit length, 2 per unit area
 	label  string
-	group  int   // the arrows of a distributed load on a bar (> 0): a line joins their tails
 	bars   []int // the bars whose surface the tip goes to
 	bar    int   // 1 + the bar it is on, whose deformed axis it moves with (0: it moves with its nodes)
 }
@@ -400,7 +428,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	current := m.current
 	defer m.loadCase(current)
 	var shells, bars, faces []arrowAt
-	group := 0
+	var lines [][2]arrowAt // the first and the last arrow of each distributed load on a bar: a line joins their tails
 	for c := range m.cases {
 		m.loadCase(c)
 		for _, e := range m.edges {
@@ -410,7 +438,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		}
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
-				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), 0, x.barsAt[n], 0})
+				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), x.barsAt[n], 0})
 			}
 		}
 		for k, el := range m.elems {
@@ -420,23 +448,26 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				for _, p := range el.loads.point {
 					g := el.bar.toGlobal(vec3{p.f[0], p.f[1], p.f[2]})
 					if g.norm() > 0 {
-						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), 0, []int{k}, k + 1})
+						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), []int{k}, k + 1})
 					}
 				}
 				for _, q := range el.loads.dist {
 					// a rectangle (or a trapezium) of small arrows, joined at their tails
-					group++
 					g0, g1 := el.bar.toGlobal(vec3{q.q0[0], q.q0[1], q.q0[2]}), el.bar.toGlobal(vec3{q.q1[0], q.q1[1], q.q1[2]})
 					text := components("q", g0, "N/m", m.Dim)
 					if g0 != g1 {
 						text = components("q", g0, "N/m", m.Dim) + " … " + components("q", g1, "N/m", m.Dim)
 					}
+					first := len(bars)
 					for i := 0; i <= 6; i++ {
 						t := float64(i) / 6
 						g := g0.add(g1.sub(g0).scale(t))
 						if g.norm() > 0 {
-							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, group, []int{k}, k + 1})
+							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, []int{k}, k + 1})
 						}
+					}
+					if len(bars)-first > 1 {
+						lines = append(lines, [2]arrowAt{bars[first], bars[len(bars)-1]})
 					}
 				}
 			}
@@ -449,39 +480,60 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 					if local[0] != 0 || local[1] != 0 {
 						text = components("q", g, "Pa", m.Dim)
 					}
-					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, 0, nil, 0})
+					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, nil, 0})
 				}
 			}
 		}
 	}
+	var top [3]float64
+	for _, a := range append(append(append(list, bars...), shells...), faces...) {
+		top[a.kind] = math.Max(top[a.kind], a.f.norm())
+	}
 	list = append(list, thin(bars, maxSymbols)...)
 	list = append(list, thin(shells, maxShellSymbols)...)
 	list = append(list, thin(faces, maxShellSymbols)...)
-	var top [3]float64
-	for _, a := range list {
-		top[a.kind] = math.Max(top[a.kind], a.f.norm())
-	}
-	tails := make([]vec3, len(list))
-	for i, a := range list {
-		l := 0.08 * size
+	// the tip on the face where the load comes in, and the tail
+	ends := func(a arrowAt) (tip, tail vec3, l float64) {
+		l = 0.08 * size
 		if a.kind != 0 {
 			l *= 0.6
 		}
 		l *= 0.35 + 0.65*a.f.norm()/top[a.kind]
+		tip = x.onSurface(a.tip, a.f.scale(-1), a.bars)
+		return tip, tip.sub(a.f.scale(l / a.f.norm())), l
+	}
+	for _, a := range list {
+		tip, _, l := ends(a)
 		s.label(a.label)
-		// the tip on the face where the load comes in
-		tip := x.onSurface(a.tip, a.f.scale(-1), a.bars)
 		s.v.lift = tip.sub(a.tip)
 		s.v.onBar = a.bar
 		s.arrow(tip, a.f, l, a.nodes)
-		tails[i] = tip.sub(a.f.scale(l / a.f.norm()))
-		// the line along the tails of the arrows of a distributed load
-		if a.group > 0 && i > 0 && list[i-1].group == a.group {
-			s.prism(tails[i-1], tails[i], 0.002*size, append(append([]int{}, list[i-1].nodes...), a.nodes...))
-		}
+	}
+	// the line along the tails of the arrows of each distributed load, whole even when some arrows are left out:
+	// those of the pieces of a beam meet
+	for _, ab := range thinLines(lines, maxSymbols) {
+		a, b := ab[0], ab[1]
+		tipA, tailA, _ := ends(a)
+		_, tailB, _ := ends(b)
+		s.label(a.label)
+		s.v.lift = tipA.sub(a.tip)
+		s.v.onBar = a.bar
+		s.prism(tailA, tailB, 0.002*size, a.nodes)
 	}
 	s.v.lift = vec3{}
 	s.v.onBar = 0
+}
+
+// thinLines keeps at most most lines, evenly.
+func thinLines(list [][2]arrowAt, most int) [][2]arrowAt {
+	if len(list) <= most {
+		return list
+	}
+	out := make([][2]arrowAt, most)
+	for i := range out {
+		out[i] = list[i*len(list)/most]
+	}
+	return out
 }
 
 // thin keeps at most most of a list, evenly.
@@ -503,6 +555,22 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 	translations, rotations := []int{0, 1, 2}, []int{3, 4, 5}
 	if m.Dim == 2 {
 		translations, rotations = []int{0, 1}, []int{5}
+	}
+	x.supportBox = map[int][2]vec3{}
+	// grow takes in the box around a segment from p to q, of radius r
+	grow := func(n int, p, q vec3, r float64) {
+		box, ok := x.supportBox[n]
+		if !ok {
+			box = [2]vec3{p, p}
+		}
+		for a := 0; a < 3; a++ {
+			box[0][a] = math.Min(box[0][a], math.Min(p[a], q[a])-r)
+			box[1][a] = math.Max(box[1][a], math.Max(p[a], q[a])+r)
+		}
+		if m.Dim == 2 {
+			box[0][2], box[1][2] = math.Min(p[2], q[2]), math.Max(p[2], q[2])
+		}
+		x.supportBox[n] = box
 	}
 	for n, dofs := range m.fixed {
 		held := func(list []int) (count int) {
@@ -537,12 +605,16 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			}
 			s.v.lift = c.sub(m.Nodes[n])
 			s.box(c, h, []int{n})
+			grow(n, c, c, h)
 		case t > 0:
 			base := p.add(down.scale(2 * h))
 			s.pyramid(p, base, 1.2*h, []int{n})
+			grow(n, p, base, 0)
+			grow(n, base, base, 1.2*h)
 			if t < len(translations) {
 				// a roller: a plate under it
 				s.box(base.add(down.scale(0.4*h)), 0.25*h, []int{n})
+				grow(n, base.add(down.scale(0.4*h)), base.add(down.scale(0.4*h)), 0.25*h)
 			}
 		}
 	}
@@ -556,6 +628,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		s.v.lift = p.sub(m.Nodes[sp.node])
 		s.label(fmt.Sprintf("Spring k%s = %s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), sp.node))
 		s.prism(p, p.sub(d.scale(3*h)), 0.3*h, []int{sp.node})
+		grow(sp.node, p, p.sub(d.scale(3*h)), 0.3*h)
 	}
 	// the ground: a spring under some nodes of the elements on it
 	var ground []int
@@ -655,5 +728,5 @@ func (m *Model) edgeArrow(e edgeLoad) (arrowAt, bool) {
 	if f.norm() == 0 {
 		return arrowAt{}, false
 	}
-	return arrowAt{centre, f, append([]int{}, e.nodes...), 2, text, 0, nil, 0}, true
+	return arrowAt{centre, f, append([]int{}, e.nodes...), 2, text, nil, 0}, true
 }

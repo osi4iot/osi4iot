@@ -17,7 +17,8 @@ export const FEM_SCOPE_KEYS = [
     "showFemSimulationDeformation",
     "showFemLoads",
     "showFemSupports",
-    "showFemReactions",
+    "showFemForceReactions",
+    "showFemMomentReactions",
     "femSimulationDefScale",
     "showAllFemSimulationMeshes",
     "femElemLabels",
@@ -36,7 +37,8 @@ export const defaultFemOptions = (): FemScopeOptions => ({
     femSimulationObjectsVisibilityState: {},
     showFemLoads: undefined,
     showFemSupports: undefined,
-    showFemReactions: undefined,
+    showFemForceReactions: undefined,
+    showFemMomentReactions: undefined,
 });
 
 // the options when the model of scope `to` takes the place of that of `from`: those of `from` are kept in `kept`

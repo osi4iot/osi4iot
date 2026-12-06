@@ -2336,7 +2336,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femBarScope: hasBars(state.femResultData) ? femScope : undefined,
         femHasDiagrams: hasDiagrams(state.femResultData),
         femHasSymbols: hasSymbols(state.femResultData),
-        femHasReactions: hasReactions(state.femResultData),
+        femHasForceReactions: hasReactions(state.femResultData, "reactions"),
+        femHasMomentReactions: hasReactions(state.femResultData, "reaction_moments"),
         // the collections with shells, which can show their local axes
         femAxesCollections: state.femSimulationObjects
             .filter((obj, i) => hasLocalAxes(state.femResultData, i))
@@ -3103,7 +3104,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 hideAllFemSimulationObjects={opts.hideAllFemSimulationObjects}
                                 showFemLoads={opts.showFemLoads}
                                 showFemSupports={opts.showFemSupports}
-                                showFemReactions={opts.showFemReactions}
+                                showFemForceReactions={opts.showFemForceReactions}
+                                showFemMomentReactions={opts.showFemMomentReactions}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}

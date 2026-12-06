@@ -309,8 +309,8 @@ func TestFrameSlabs(t *testing.T) {
 "supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"slabs","qz":-10000}]}`
 	m, r := solved(t, fmt.Sprintf(model, "true"))
 	s := r.Summary.Structure
-	// cells of 1 m: 8 × 5 a storey, two triangles each
-	if s.Elements["SHELL3D"] != 2*2*8*5 || s.SupportedNodes != 6 {
+	// ten cells at least in each direction: 10 × 10 a storey, two triangles each
+	if s.Elements["SHELL3D"] != 2*2*10*10 || s.SupportedNodes != 6 {
 		t.Errorf("%+v", s)
 	}
 	near(t, "fz", r.Summary.Applied["fz"], -10000*8*5*2, 1e-9)
@@ -319,7 +319,7 @@ func TestFrameSlabs(t *testing.T) {
 	if b := m.Bars(); b != 26 {
 		t.Errorf("%d bars", b)
 	}
-	for name, n := range map[string]int{"slabs": 160, "slabs1": 80, "columns": 12, "level1": 6, "top": 6} {
+	for name, n := range map[string]int{"slabs": 400, "slabs1": 200, "columns": 12, "level1": 6, "top": 6} {
 		var list []int
 		var err error
 		if strings.HasPrefix(name, "level") || name == "top" {
@@ -338,6 +338,16 @@ func TestFrameSlabs(t *testing.T) {
 			if el.typ.name == "SHELL3D" && el.sec.T != want {
 				t.Fatalf("%s: t %g", slabs, el.sec.T)
 			}
+		}
+	}
+	// cells no larger than 1 m in a large building; of the size given
+	for text, want := range map[string]int{`"x":[6,6,6],"slabs":true`: 18 * 10, `"x":[4,4],"slabs":{"cell":2}`: 4 * 3} {
+		g, err := Generate("frame", decoded(t, `{"y":[5],"z":[3],`+text+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shells := g["elementSets"].(map[string]any)["slabs"].([]any); len(shells) != 2*want {
+			t.Errorf("%s: %d triangles", text, len(shells))
 		}
 	}
 	for _, text := range []string{`{"x":3,"z":3,"slabs":true}`, `{"x":3,"y":3,"z":3,"slabs":-1}`, `{"x":3,"y":3,"z":3,"slabs":{"t":0.2,"h":1}}`} {

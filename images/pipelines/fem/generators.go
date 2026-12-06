@@ -231,8 +231,8 @@ func frameMesh(o *object) map[string]any {
 	// the points of each storey: those of the columns, and with slabs the grid of their cells
 	X, Y, ix, iy := xs, ys, identity(len(xs)), identity(len(ys))
 	if slab != nil {
-		X, ix = subdivide(xs, slab.cell)
-		Y, iy = subdivide(ys, slab.cell)
+		X, ix = subdivide(xs, slab.size(xs))
+		Y, iy = subdivide(ys, slab.size(ys))
 	}
 	base, perLevel := len(xs)*len(ys), len(X)*len(Y)
 	if base+perLevel*(len(zs)-1) > maxGenerated/6 {
@@ -336,8 +336,19 @@ func frameMesh(o *object) map[string]any {
 // FrameSlabThickness is the thickness of the slabs of a frame when it is not given (m).
 const FrameSlabThickness = 0.25
 
+// SlabDivisions is the least number of cells of the slabs of a frame in each direction, when their size is not given.
+const SlabDivisions = 10
+
 type slabOptions struct {
-	t, cell float64
+	t, cell float64 // cell 0: no larger than 1 m, and SlabDivisions at least in each direction
+}
+
+// size is the largest side of the cells of a slab along the points at.
+func (s *slabOptions) size(at []float64) float64 {
+	if s.cell > 0 {
+		return s.cell
+	}
+	return math.Min(1, (at[len(at)-1]-at[0])/SlabDivisions)
 }
 
 // frameSlabs reads slabs of a frame: true, a thickness or {t, cell}; nil without them.
@@ -347,7 +358,7 @@ func frameSlabs(o *object, dim int) *slabOptions {
 		return nil
 	}
 	v := o.get("slabs")
-	s := &slabOptions{t: FrameSlabThickness, cell: 1}
+	s := &slabOptions{t: FrameSlabThickness}
 	switch x := v.(type) {
 	case bool:
 		if !x {
@@ -379,11 +390,12 @@ func frameSlabs(o *object, dim int) *slabOptions {
 	return s
 }
 
-// subdivide splits each interval of at in cells of about size (at least two): the points, and where those of at are.
+// subdivide splits each interval of at in cells no larger than size (at least two): the points, and where those of
+// at are.
 func subdivide(at []float64, size float64) ([]float64, []int) {
 	out, where := []float64{at[0]}, []int{0}
 	for i := 1; i < len(at); i++ {
-		n := max(2, int(math.Round((at[i]-at[i-1])/size)))
+		n := max(2, int(math.Ceil((at[i]-at[i-1])/size-1e-9)))
 		for k := 1; k <= n; k++ {
 			out = append(out, at[i-1]+(at[i]-at[i-1])*float64(k)/float64(n))
 		}

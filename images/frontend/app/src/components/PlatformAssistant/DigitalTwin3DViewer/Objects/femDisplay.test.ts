@@ -92,6 +92,9 @@ describe("what is drawn of a FEM model", () => {
         expect(hasReactions(d)).toBe(false);
         d.meshResults[3].labels = ["Rz = 10.0 kN (node 0)"];
         expect(hasReactions(d)).toBe(true);
+        expect(hasReactions(d, "reaction_moments")).toBe(false);
+        d.meshResults.push({ name: "m_reaction_moments", symbols: "reaction_moments", labels: ["My = 11.0 kN·m (node 0)"], elemConnectivities: { array: [1, 1, 1] }, resultFields: {} } as any);
+        expect(hasReactions(d, "reaction_moments")).toBe(true);
         // a mesh of shells, with the local x of its elements, can show its local axes
         const shells = data();
         shells.meshResults[0].localX = [1, 0, 0];
