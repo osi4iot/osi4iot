@@ -251,6 +251,7 @@ func (h *Host) answer(p Prompt) Answer {
 	recorder := &toolCallRecorder{}
 	ctx = withRecorder(ctx, recorder)
 	ctx, counter := llmusage.WithCounter(ctx)
+	ctx = withSafetyIdentifier(ctx, p.UserName)
 	zone := ResolveTimeZone(p.TimeZone)
 	ctx = withTimezone(ctx, zone)
 	// The model gets the user's zone and local time with the question;
@@ -308,7 +309,7 @@ func (h *Host) answer(p Prompt) Answer {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("no answer after %s (the LLM or a tool did not reply): %w", h.cfg.PromptTimeout, err)
 		}
-		return Answer{UserName: p.UserName, OK: false, Message: err.Error(), ToolCalls: calls, Metered: metered}
+		return Answer{UserName: p.UserName, OK: false, Message: explainSafetyBlock(err.Error()), ToolCalls: calls, Metered: metered}
 	}
 	// A provider whose HTTP client could not be metered (Azure): the usage the SDK reports
 	if metered.Requests == 0 && resp.Usage != nil {

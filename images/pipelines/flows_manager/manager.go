@@ -441,7 +441,7 @@ func (fm *FlowsManager) GetOrgLlmProviderUrl(orgId int) string {
 
 // GetOrgLlmProviderType is the API of the organization's LLM provider:
 // "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),
-// "anthropic", "google", "ollama", "azure" or "deepseek".
+// "anthropic", "google", "ollama", "azure", "deepseek" or "bedrock".
 func (fm *FlowsManager) GetOrgLlmProviderType(orgId int) string {
 	org := fm.GetOrg(orgId)
 	if org == nil || org.LlmProviderType == "" {

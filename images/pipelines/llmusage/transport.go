@@ -174,6 +174,7 @@ func maxOf(a, b Usage) Usage {
 //     (not included in input_tokens); in a stream, message.usage of message_start.
 //   - Gemini: usageMetadata.promptTokenCount / candidatesTokenCount / thoughtsTokenCount / cachedContentTokenCount.
 //   - Ollama: prompt_eval_count / eval_count.
+//   - Bedrock (Converse): usage.inputTokens / outputTokens plus cacheReadInputTokens and cacheWriteInputTokens.
 func fromObject(obj map[string]any) Usage {
 	var u Usage
 	u.Model = str(obj["model"])
@@ -198,9 +199,19 @@ func fromObject(obj map[string]any) Usage {
 				cache = num(path(usage, "input_tokens_details", "cached_tokens"))
 			}
 		}
+		if in == 0 {
+			// Bedrock's Converse: inputTokens without the cached ones
+			bedrockCacheRead := num(usage["cacheReadInputTokens"])
+			if bedrockIn := num(usage["inputTokens"]) + bedrockCacheRead + num(usage["cacheWriteInputTokens"]); bedrockIn > 0 {
+				in, cache = bedrockIn, bedrockCacheRead
+			}
+		}
 		out := num(usage["completion_tokens"])
 		if out == 0 {
 			out = num(usage["output_tokens"])
+		}
+		if out == 0 {
+			out = num(usage["outputTokens"])
 		}
 		reasoning := num(path(usage, "completion_tokens_details", "reasoning_tokens"))
 		if reasoning == 0 {

@@ -10,11 +10,14 @@ import (
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/anthropic"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/azureopenai"
+	"github.com/Ingenimax/agent-sdk-go/pkg/llm/bedrock"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/deepseek"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/gemini"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/ollama"
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/openai"
 	openaiapi "github.com/openai/openai-go/v2"
+	"github.com/aws/aws-sdk-go-v2/config"
+	smithybearer "github.com/aws/smithy-go/auth/bearer"
 	"github.com/openai/openai-go/v2/option"
 	"google.golang.org/genai"
 
@@ -118,7 +121,52 @@ func newLLM(ctx context.Context, modelString, providerURL, apiKey string, log *s
 		}
 		return deepseek.NewClient(apiKey, opts...), nil
 
+	case "bedrock":
+		// Amazon Bedrock's Converse API (every model of its catalogue, and inference profiles such as
+		// eu.anthropic.claude-…), with a Bedrock API key. The region is that of the provider URL. Built here to
+		// give it the metered HTTP client; the SDK also reports the usage.
+		region := BedrockRegion(url)
+		if apiKey == "" {
+			return nil, fmt.Errorf("bedrock: the API key (a Bedrock API key) is required")
+		}
+		cfg, err := config.LoadDefaultConfig(ctx,
+			config.WithRegion(region),
+			config.WithHTTPClient(meteredClient(10*time.Minute)),
+			config.WithBearerAuthTokenProvider(smithybearer.StaticTokenProvider{Token: smithybearer.Token{Value: apiKey}}),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("bedrock: %w", err)
+		}
+		// the bearer key, not SigV4 with the credentials of the host
+		cfg.AuthSchemePreference = []string{"httpBearerAuth"}
+		client, err := bedrock.NewClient(ctx, apiKey, bedrock.WithModel(model), bedrock.WithRegion(region),
+			bedrock.WithLogger(log), bedrock.WithAWSConfig(cfg))
+		if err != nil {
+			return nil, err
+		}
+		return client, nil
+
 	default:
-		return nil, fmt.Errorf("unsupported LLM provider %q (supported: openai, anthropic, google, ollama, azure, deepseek)", provider)
+		return nil, fmt.Errorf("unsupported LLM provider %q (supported: openai, anthropic, google, ollama, azure, deepseek, bedrock)", provider)
 	}
+}
+
+// BedrockRegion is the AWS region of a Bedrock provider URL: https://bedrock-runtime.<region>.amazonaws.com, or
+// the region by itself ("eu-west-1"); us-east-1 when it names none.
+func BedrockRegion(url string) string {
+	u := strings.ToLower(strings.TrimSpace(url))
+	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	if i := strings.IndexAny(u, "/:"); i >= 0 {
+		u = u[:i]
+	}
+	parts := strings.Split(u, ".")
+	for i, p := range parts {
+		if (p == "bedrock-runtime" || p == "bedrock") && i+1 < len(parts) {
+			return parts[i+1]
+		}
+	}
+	if len(parts) == 1 && strings.Count(u, "-") >= 2 {
+		return u
+	}
+	return bedrock.DefaultRegion
 }

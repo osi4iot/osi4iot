@@ -18,7 +18,7 @@ import (
 // llmProviderPrefixes are the providers a stored model may start with.
 var llmProviderPrefixes = map[string]bool{
 	"openai": true, "anthropic": true, "google": true, "gemini": true,
-	"ollama": true, "azure": true, "deepseek": true,
+	"ollama": true, "azure": true, "deepseek": true, "bedrock": true,
 }
 
 // splitLegacyLlmModel returns the provider and id of a model stored as

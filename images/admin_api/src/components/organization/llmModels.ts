@@ -10,9 +10,11 @@ import IOrganization from "./interfaces/organization.interface";
 // models of OpenAI, Anthropic, Google, Meta, Mistral, DeepSeek...), Groq,
 // vLLM, LM Studio... A node stores only the model id (e.g.
 // "anthropic/claude-sonnet-4.5" on OpenRouter) and pipelines composes
-// "<type>:<id>".
+// "<type>:<id>". "bedrock" is Amazon Bedrock (its Converse API, with a
+// Bedrock API key); its URL says the region
+// (https://bedrock-runtime.<region>.amazonaws.com, or the region alone).
 
-export const LLM_PROVIDER_TYPES = ["openai", "anthropic", "google", "ollama", "azure", "deepseek"] as const;
+export const LLM_PROVIDER_TYPES = ["openai", "anthropic", "google", "ollama", "azure", "deepseek", "bedrock"] as const;
 export type LlmProviderType = (typeof LLM_PROVIDER_TYPES)[number];
 export const DEFAULT_LLM_PROVIDER_TYPE: LlmProviderType = "openai";
 
@@ -64,9 +66,27 @@ interface IListedModel {
 	supportedGenerationMethods?: string[];
 }
 
+interface IBedrockModel {
+	modelId?: string;
+	modelName?: string;
+	providerName?: string;
+	inferenceTypesSupported?: string[];
+	outputModalities?: string[];
+	modelLifecycle?: { status?: string };
+}
+
+interface IBedrockProfile {
+	inferenceProfileId?: string;
+	inferenceProfileName?: string;
+	status?: string;
+}
+
 interface IModelsResponse {
 	data?: IListedModel[];
 	models?: IListedModel[];
+	modelSummaries?: IBedrockModel[];
+	inferenceProfileSummaries?: IBedrockProfile[];
+	nextToken?: string;
 }
 
 const httpGetJSON = async (url: string, headers: Record<string, string>): Promise<IModelsResponse> => {
@@ -160,6 +180,46 @@ const listDeepSeek = async (url: string, apiKey: string): Promise<ILlmModelInfo[
 	return (body.data || []).map((m) => ({ id: m.id, name: m.id, supportsTools: true }));
 };
 
+// The AWS region of a Bedrock provider URL (as pipelines' llmagent.BedrockRegion).
+export const bedrockRegion = (url: string): string => {
+	const host = (url || "").trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/:]/)[0];
+	const parts = host.split(".");
+	const i = parts.findIndex((p) => p === "bedrock-runtime" || p === "bedrock");
+	if (i >= 0 && i + 1 < parts.length) return parts[i + 1];
+	if (parts.length === 1 && (host.match(/-/g) || []).length >= 2) return host;
+	return "us-east-1";
+};
+
+// Bedrock's text models that are invoked on demand, and its inference
+// profiles (eu.anthropic.claude-…: the newer models are invoked only
+// through them), from its control-plane API with the Bedrock API key.
+const listBedrock = async (url: string, apiKey: string): Promise<ILlmModelInfo[]> => {
+	const base = `https://bedrock.${bedrockRegion(url)}.amazonaws.com`;
+	const headers = { Authorization: `Bearer ${apiKey}` };
+	const body = await httpGetJSON(`${base}/foundation-models?byOutputModality=TEXT`, headers);
+	const models: ILlmModelInfo[] = (body.modelSummaries || [])
+		.filter((m) => (m.inferenceTypesSupported || []).includes("ON_DEMAND"))
+		.filter((m) => m.modelLifecycle?.status !== "LEGACY")
+		.filter((m) => !NON_CHAT_MODEL.test(m.modelId || ""))
+		.map((m) => ({
+			id: m.modelId ,
+			name: [m.providerName, m.modelName].filter(Boolean).join(" ") || (m.modelId ),
+			supportsTools: null as boolean | null,
+		}));
+	let next: string | undefined = "";
+	for (let page = 0; page < 10 && next !== undefined; page++) {
+		const q: string = next ? `&nextToken=${encodeURIComponent(next)}` : "";
+		const profiles = await httpGetJSON(`${base}/inference-profiles?maxResults=1000${q}`, headers);
+		for (const p of profiles.inferenceProfileSummaries || []) {
+			if (p.inferenceProfileId && p.status !== "INACTIVE" && !NON_CHAT_MODEL.test(p.inferenceProfileId)) {
+				models.push({ id: p.inferenceProfileId, name: p.inferenceProfileName || p.inferenceProfileId, supportsTools: null });
+			}
+		}
+		next = profiles.nextToken || undefined;
+	}
+	return models;
+};
+
 export const normalizeLlmProviderType = (type?: string): LlmProviderType => {
 	const t = (type || "").trim().toLowerCase() as LlmProviderType;
 	return LLM_PROVIDER_TYPES.includes(t) ? t : DEFAULT_LLM_PROVIDER_TYPE;
@@ -218,6 +278,9 @@ const listProviderModels = async (
 				break;
 			case "deepseek":
 				models = await listDeepSeek(url, apiKey);
+				break;
+			case "bedrock":
+				models = await listBedrock(url, apiKey);
 				break;
 			case "azure":
 				// Azure lists deployments only through its management API, not

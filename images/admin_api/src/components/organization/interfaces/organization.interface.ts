@@ -13,7 +13,7 @@ export default interface IOrganization {
 	llmEnabled: boolean;
 	llmProviderUrl: string;
 	// "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),
-	// "anthropic", "google", "ollama", "azure" or "deepseek".
+	// "anthropic", "google", "ollama", "azure", "deepseek" or "bedrock".
 	llmProviderType: string;
 	// The models the organization's AI nodes may use; empty: all the
 	// provider offers.

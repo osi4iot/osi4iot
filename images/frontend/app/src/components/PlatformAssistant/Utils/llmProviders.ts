@@ -11,6 +11,7 @@ export const LLM_PROVIDER_TYPE_OPTIONS = [
     { label: "Ollama", value: "ollama" },
     { label: "Azure OpenAI", value: "azure" },
     { label: "DeepSeek", value: "deepseek" },
+    { label: "AWS Bedrock", value: "bedrock" },
 ];
 
 // The URL a provider type usually has, offered when the type changes.
@@ -21,6 +22,8 @@ export const LLM_PROVIDER_DEFAULT_URLS: Record<string, string> = {
     ollama: "http://ollama:11434",
     azure: "https://YOUR-RESOURCE.openai.azure.com",
     deepseek: "https://api.deepseek.com",
+    // its region is in the URL (or the URL is just the region); the key is a Bedrock API key
+    bedrock: "https://bedrock-runtime.us-east-1.amazonaws.com",
 };
 
 export const isDefaultLlmProviderUrl = (url: string): boolean =>

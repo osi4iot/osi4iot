@@ -57,6 +57,9 @@ func (f *paramFixer) middleware() option.Middleware {
 			return next(withBody(req, raw))
 		}
 		model := jsonString(body["model"])
+		if takesSafetyIdentifier(req.URL.Host) {
+			body, raw = addSafetyIdentifier(body, raw, safetyIdentifier(req.Context()))
+		}
 
 		f.mu.Lock()
 		fixes := f.fixes[model]

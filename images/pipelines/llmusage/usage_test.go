@@ -26,6 +26,8 @@ func TestParseUsageProviders(t *testing.T) {
 			false, Usage{InputTokens: 50, OutputTokens: 20, CacheReadTokens: 4, ReasoningTokens: 8, Model: "gemini-2.5-flash"}},
 		{"ollama", `{"model":"llama3.1:8b","done":true,"prompt_eval_count":40,"eval_count":9}`,
 			false, Usage{InputTokens: 40, OutputTokens: 9, Model: "llama3.1:8b"}},
+		{"bedrock", `{"output":{"message":{"role":"assistant","content":[{"text":"ok"}]}},"stopReason":"end_turn","usage":{"inputTokens":20,"outputTokens":7,"totalTokens":27,"cacheReadInputTokens":100,"cacheWriteInputTokens":5}}`,
+			false, Usage{InputTokens: 125, OutputTokens: 7, CacheReadTokens: 100}},
 		{"whisper", `{"text":"hola","usage":{"type":"duration","seconds":12.5}}`, false, Usage{AudioSeconds: 12.5}},
 		{"not json", `RIFF....`, false, Usage{}},
 		{"anthropic stream", "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-x\",\"usage\":{\"input_tokens\":30,\"output_tokens\":1}}}\n\n" +
