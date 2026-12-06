@@ -26,10 +26,19 @@ func TestViewerSymbols(t *testing.T) {
 	for _, mesh := range x.Results.MeshResults {
 		names = append(names, mesh.Name+":"+mesh.Symbols)
 	}
-	if len(names) != 3 || names[1] != "fem_mesh_loads:loads" || names[2] != "fem_mesh_supports:supports" {
+	if len(names) != 4 || names[1] != "fem_mesh_loads:loads" || names[2] != "fem_mesh_supports:supports" || names[3] != "fem_mesh_reactions:reactions" {
 		t.Fatalf("meshes %v", names)
 	}
-	loads, supports := x.Results.MeshResults[1], x.Results.MeshResults[2]
+	loads, supports, reactions := x.Results.MeshResults[1], x.Results.MeshResults[2], x.Results.MeshResults[3]
+	// the reactions: Rz at both ends and the spring's at the middle (the beam carries 65 kN), the moments told
+	rs := strings.Join(reactions.Labels, " | ")
+	if len(reactions.Labels) != 3 || !strings.Contains(rs, "Rz = ") || !strings.Contains(rs, "(node 4); My = ") || !strings.Contains(rs, "(node 2)") {
+		t.Errorf("reactions %q", rs)
+	}
+	// three arrows: 14 points each
+	if len(reactions.LabelOf) != 3*14 {
+		t.Errorf("%d points of reactions", len(reactions.LabelOf))
+	}
 	// a point load, and on each of the 4 bars 7 arrows joined by 6 prisms (an arrow: 8 + 12 triangles; a prism 8)
 	if n := len(loads.ElemConnectivities.Array) / 3; n != (1+4*7)*(8+12)+4*6*8 {
 		t.Errorf("%d triangles of arrows", n)
@@ -59,14 +68,14 @@ func TestViewerSymbols(t *testing.T) {
 		t.Errorf("%d meshes without symbols", len(x.Results.MeshResults))
 	}
 	u, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}})
-	if err != nil || len(u.Meshes) != 3 || u.Meshes[1].Symbols != "loads" {
+	if err != nil || len(u.Meshes) != 4 || u.Meshes[1].Symbols != "loads" || u.Meshes[3].Symbols != "reactions" {
 		t.Fatal(err)
 	}
 	// a model without loads in some step still has both meshes (a triangle without area)
 	free := parsed(t, `{"problem":"structural","mesh":{"beam":{"L":2,"n":1,"elemType":"FRAME3D"}},"materials":{"m":{"E":2e11,"nu":0.3,"rho":7850}},
 "sections":{"s":{"A":0.01,"Iy":2e-5,"Iz":4e-5,"J":5e-5}},"supports":[{"nodes":"start","fix":"fixed"}],"loads":[{"nodes":"end","fz":0}],
 "analysis":{"type":"modal","modes":1}}`)
-	if x, err := ExportViewer(context.Background(), free, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}); err != nil || len(x.Results.MeshResults) != 3 {
+	if x, err := ExportViewer(context.Background(), free, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}); err != nil || len(x.Results.MeshResults) != 4 {
 		t.Errorf("%v", err)
 	}
 }

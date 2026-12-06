@@ -73,7 +73,15 @@ func expandMesh(model map[string]any) (map[string]any, error) {
 		case "mesh":
 		case "nodes", "elements", "elemType":
 			e.add(k, "comes from mesh: give one or the other")
-		case "sets", "elementSets":
+		case "properties":
+			// those of the mesh (the slabs of a frame) first: the model's own come after them and prevail
+			if list, ok := x.([]any); ok {
+				meshOwn, _ := out[k].([]any)
+				out[k] = append(append([]any{}, meshOwn...), list...)
+			} else {
+				out[k] = x
+			}
+		case "sets", "elementSets", "sections":
 			own, isObject := x.(map[string]any)
 			sets, _ := out[k].(map[string]any)
 			if !isObject || sets == nil {
@@ -177,8 +185,9 @@ func beamMesh(o *object) map[string]any {
 
 // frameMesh is a building frame: {x, y, z, origin}, where x and y are the spans of the
 // bays and z the heights of the storeys; without y it is a plane frame (vertical y).
-// The columns and the beams of each storey are one element each, and there are no
-// beams at the base. Nobody writes an index: the sets name what there is.
+// The columns and the beams of each storey are one element each (with slabs, the beams
+// are cut at the points of the slab), and there are no beams at the base. Nobody writes
+// an index: the sets name what there is.
 func frameMesh(o *object) map[string]any {
 	spans := func(key string) []float64 {
 		v := o.get(key)
@@ -215,58 +224,181 @@ func frameMesh(o *object) map[string]any {
 	if xs == nil || ys == nil || zs == nil {
 		return nil
 	}
-	perLevel := len(xs) * len(ys)
-	if perLevel*len(zs) > maxGenerated/6 {
+	slab := frameSlabs(o, dim)
+	if xs == nil || ys == nil || zs == nil {
+		return nil
+	}
+	// the points of each storey: those of the columns, and with slabs the grid of their cells
+	X, Y, ix, iy := xs, ys, identity(len(xs)), identity(len(ys))
+	if slab != nil {
+		X, ix = subdivide(xs, slab.cell)
+		Y, iy = subdivide(ys, slab.cell)
+	}
+	base, perLevel := len(xs)*len(ys), len(X)*len(Y)
+	if base+perLevel*(len(zs)-1) > maxGenerated/6 {
 		o.fail("x", "there are too many nodes (the limit is %d)", maxGenerated/6)
 		return nil
 	}
-	at := func(i, j, k int) int { return k*perLevel + j*len(xs) + i }
+	// grid(a, b, k): the point (X[a], Y[b]) of storey k ≥ 1; at(i, j, k) that of column line (i, j)
+	grid := func(a, b, k int) int { return base + (k-1)*perLevel + b*len(X) + a }
+	at := func(i, j, k int) int {
+		if k == 0 {
+			return j*len(xs) + i
+		}
+		return grid(ix[i], iy[j], k)
+	}
 	nodes, elems := []any{}, []any{}
 	sets, elemSets := map[string]any{}, map[string]any{}
-	for k, z := range zs {
-		for _, y := range ys {
-			for _, x := range xs {
-				p := vec3{x, y, z}
-				if dim == 2 {
-					p = vec3{x, z}
-				}
-				nodes = append(nodes, coords(origin.add(p), dim))
-			}
+	point := func(x, y, z float64) {
+		p := vec3{x, y, z}
+		if dim == 2 {
+			p = vec3{x, z}
 		}
-		level := map[string]any{"from": float64(at(0, 0, k)), "to": float64(at(len(xs)-1, len(ys)-1, k))}
-		if k == 0 {
-			sets["base"] = level
-		} else {
-			sets[fmt.Sprintf("level%d", k)] = level
-			sets["top"] = level
+		nodes = append(nodes, coords(origin.add(p), dim))
+	}
+	for _, y := range ys {
+		for _, x := range xs {
+			point(x, y, zs[0])
 		}
 	}
-	add := func(a, b int, names ...string) {
+	sets["base"] = map[string]any{"from": 0.0, "to": float64(base - 1)}
+	for k := 1; k < len(zs); k++ {
+		for _, y := range Y {
+			for _, x := range X {
+				point(x, y, zs[k])
+			}
+		}
+		// the nodes of the column lines (not those of the slab inside the bays)
+		var level any = map[string]any{"from": float64(at(0, 0, k)), "to": float64(at(len(xs)-1, len(ys)-1, k))}
+		if slab != nil {
+			list := []any{}
+			for j := range ys {
+				for i := range xs {
+					list = append(list, float64(at(i, j, k)))
+				}
+			}
+			level = list
+		}
+		sets[fmt.Sprintf("level%d", k)] = level
+		sets["top"] = level
+	}
+	add := func(e []any, names ...string) {
 		for _, n := range names {
 			list, _ := elemSets[n].([]any)
 			elemSets[n] = append(list, float64(len(elems)))
 		}
-		elems = append(elems, indices(a, b))
+		elems = append(elems, e)
 	}
 	for k := 1; k < len(zs); k++ {
 		for j := range ys {
 			for i := range xs {
-				add(at(i, j, k-1), at(i, j, k), "columns", fmt.Sprintf("columns%d", k))
+				add(indices(at(i, j, k-1), at(i, j, k)), "columns", fmt.Sprintf("columns%d", k))
 			}
 		}
+		// the beams, in pieces between the points of the slab
 		beams := fmt.Sprintf("beams%d", k)
 		for j := range ys {
-			for i := 1; i < len(xs); i++ {
-				add(at(i-1, j, k), at(i, j, k), "beams", beams, "beamsX")
+			for a := 1; a < len(X); a++ {
+				add(indices(grid(a-1, iy[j], k), grid(a, iy[j], k)), "beams", beams, "beamsX")
 			}
 		}
 		for i := range xs {
-			for j := 1; j < len(ys); j++ {
-				add(at(i, j-1, k), at(i, j, k), "beams", beams, "beamsY")
+			for b := 1; b < len(Y); b++ {
+				add(indices(grid(ix[i], b-1, k), grid(ix[i], b, k)), "beams", beams, "beamsY")
+			}
+		}
+		if slab == nil {
+			continue
+		}
+		// its slab: two triangles a cell, the diagonals alternate (no direction is stiffer), normals up
+		slabs := fmt.Sprintf("slabs%d", k)
+		for b := 1; b < len(Y); b++ {
+			for a := 1; a < len(X); a++ {
+				p00, p10, p11, p01 := grid(a-1, b-1, k), grid(a, b-1, k), grid(a, b, k), grid(a-1, b, k)
+				if (a+b)%2 == 0 {
+					add(indices(p00, p10, p11), "slabs", slabs)
+					add(indices(p00, p11, p01), "slabs", slabs)
+				} else {
+					add(indices(p00, p10, p01), "slabs", slabs)
+					add(indices(p10, p11, p01), "slabs", slabs)
+				}
 			}
 		}
 	}
-	return map[string]any{"elemType": name, "nodes": nodes, "elements": elems, "sets": sets, "elementSets": elemSets}
+	out := map[string]any{"elemType": name, "nodes": nodes, "elements": elems, "sets": sets, "elementSets": elemSets}
+	if slab != nil {
+		out["sections"] = map[string]any{"slab": map[string]any{"t": slab.t}}
+		out["properties"] = []any{map[string]any{"elements": "slabs", "elemType": "SHELL3D", "section": "slab"}}
+	}
+	return out
+}
+
+// FrameSlabThickness is the thickness of the slabs of a frame when it is not given (m).
+const FrameSlabThickness = 0.25
+
+type slabOptions struct {
+	t, cell float64
+}
+
+// frameSlabs reads slabs of a frame: true, a thickness or {t, cell}; nil without them.
+func frameSlabs(o *object, dim int) *slabOptions {
+	if !o.has("slabs") {
+		o.used["slabs"] = true
+		return nil
+	}
+	v := o.get("slabs")
+	s := &slabOptions{t: FrameSlabThickness, cell: 1}
+	switch x := v.(type) {
+	case bool:
+		if !x {
+			return nil
+		}
+	case float64:
+		if x <= 0 {
+			o.fail("slabs", "the thickness must be greater than 0")
+			return nil
+		}
+		s.t = x
+	default:
+		c := newObject(o.at("slabs"), v, o.e)
+		if c.m == nil {
+			return nil
+		}
+		if t := positive(c, "t"); !math.IsNaN(t) {
+			s.t = t
+		}
+		if h := positive(c, "cell"); !math.IsNaN(h) {
+			s.cell = h
+		}
+		c.done()
+	}
+	if dim != 3 {
+		o.fail("slabs", "only in a 3D frame (give y)")
+		return nil
+	}
+	return s
+}
+
+// subdivide splits each interval of at in cells of about size (at least two): the points, and where those of at are.
+func subdivide(at []float64, size float64) ([]float64, []int) {
+	out, where := []float64{at[0]}, []int{0}
+	for i := 1; i < len(at); i++ {
+		n := max(2, int(math.Round((at[i]-at[i-1])/size)))
+		for k := 1; k <= n; k++ {
+			out = append(out, at[i-1]+(at[i]-at[i-1])*float64(k)/float64(n))
+		}
+		out[len(out)-1] = at[i]
+		where = append(where, len(out)-1)
+	}
+	return out, where
+}
+
+func identity(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }
 
 // trussMesh is a truss (or a frame) from its joints and bars: {nodes, bars, elemType}.

@@ -384,6 +384,8 @@ interface AssistantPanelProps {
     femHasDiagrams?: boolean;
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
+    // the FEM model has the arrows of its reactions (a static result of pipelines fem)
+    femHasReactions?: boolean;
     // the FEM collections with shells: their local axes can be shown
     femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
@@ -484,6 +486,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femBarScope,
     femHasDiagrams,
     femHasSymbols = false,
+    femHasReactions = false,
     femAxesCollections = [],
     femSavedSizes,
     femPlacement,
@@ -1084,6 +1087,13 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                     onChange={(v) => set(["showFemSupports"], v)}
                                 />
                             </>
+                        )}
+                        {femHasReactions && (
+                            <SwitchRow
+                                label="Show reactions"
+                                checked={!!opts.showFemReactions}
+                                onChange={(v) => set(["showFemReactions"], v)}
+                            />
                         )}
 
                         {femBarScope && (

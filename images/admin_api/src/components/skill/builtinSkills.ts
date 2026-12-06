@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.28"
+version: "1.29"
 tags: [viewer, output-format]
 ---
 
@@ -141,6 +141,7 @@ questions about values, counts, documents, explanations.
 | showFemSimulationDeformation | boolean | draw the deformed shape |
 | showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline, on the surface of the bars. Shown unless hidden: "hide the loads" is false, "show them" true |
 | showFemSupports | boolean | the supports (blue: a pyramid where a node is held, a cube where it is fixed, springs), as showFemLoads |
+| showFemReactions | boolean | the reactions of a static result (green arrows, Rx, Ry, Rz at each support; the pointer tells the value and the moments). Hidden unless true: "show the reactions" is true |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10 |
 | femBarSizes | object | size of the bars while an internal force diagram is shown (they become lines), in % of the size of the model: {"shown": 0.3} sets that of the model on screen (the only key to send). Range 0.01 to 2; 0.15 by default |
 | femDiagramScales | object | size of the internal force diagrams as a POWER OF TEN (0 → as saved, 1 → x10, -1 → x0.1): {"shown": 0.3} sets that of the model on screen (the only key to send). Range -2 to 2 |
@@ -872,7 +873,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.30"
+version: "1.31"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -920,7 +921,13 @@ conversation, model_id "last". Do not use fem_results for them.
    never one representative bar. If it is in space (columns at the corners of
    a square, frames in two directions, slabs on columns), it is a 3D model,
    z vertical. For frames of columns and beams ALWAYS use mesh.frame, with
-   its sets: never write their nodes, elements or indices by hand. A beam
+   its sets: never write their nodes, elements or indices by hand.
+   A BUILDING ("edificio", "building", storeys with floors) has a slab on each
+   storey: mesh.frame with slabs; so does a frame with a load per unit area
+   (kN/m²), which goes on the slabs. A frame ("pórtico", "estructura
+   aporticada", "frame", "sin forjados") has none. When the user gives no
+   thickness, slabs: true (0.25 m) and SAY in the answer that 25 cm was taken
+   and that they can give another. A beam
    alone, also a continuous one (several spans on supports), is mesh.beam:
    mesh.frame would add columns. Give it a node at each support (n a multiple
    of the spans) and select the supports by position: {"x": 5}. Only what it cannot
@@ -1023,7 +1030,13 @@ Nodes and elements are numbered from 0. A beam:
   the spans of the bays along x and y and the heights of the storeys, as lists
   (without y, a plane frame: FRAME2D, y vertical). There are no beams at the
   base. Its sets: nodes base, top, level1, level2…; elements columns, beams,
-  beamsX, beamsY, and by storey columns1, beams1…; \`box\`, a tank or box of
+  beamsX, beamsY, and by storey columns1, beams1…. slabs (3D): a slab of
+  SHELL3D on each storey, joined to the beams: true (t 0.25 m), a thickness
+  (0.2) or {t, cell}; it adds the element sets slabs, slabs1…, the section
+  "slab" and makes them SHELL3D (give properties only for columns and beams).
+  A floor load is per unit area on them: {"elements": "slabs", "qz": -10000}
+  (N/m²; expected_load: q times the area of a storey times the storeys); the
+  bars still count one a bay in expected_bars; \`box\`, a tank or box of
   shells (SHELL3D, z vertical), {lx, ly, lz, cell, faces, opening}: faces
   bottom, top, front, back, left, right (all by default; an open tank without
   "top"), opening [ax, ay] centred in the top; sets (nodes and elements)
@@ -1144,6 +1157,25 @@ It is called with expected_size [6, 5, 3], expected_bars 8, expected_lines
 "b"}]. A load on one floor: "elements": "beams2", or "nodes": "level2". In space
 gravity is [0, 0, -9.81], and the moments of a beam are Mz (vertical plane)
 and My. Bars given with A, Iz need Iy and J too; shape has them all.
+
+A building of 2 storeys of 3 m, 2 bays of 4 m in x and one of 5 m in y,
+concrete columns 30x30 and beams 30x50, fixed at the base, 10 kN/m² on its
+floors (slabs of 25 cm, the default: say so):
+
+\`\`\`json
+{
+  "problem": "structural",
+  "mesh": { "frame": { "x": [4, 4], "y": [5], "z": [3, 3], "slabs": true } },
+  "materials": { "c": "HA-25" },
+  "sections": { "col": { "shape": { "rect": [0.3, 0.3] } }, "beam": { "shape": { "rect": [0.3, 0.5] } } },
+  "properties": [{ "elements": "columns", "section": "col" }, { "elements": "beams", "section": "beam" }],
+  "supports": [{ "nodes": "base", "fix": "fixed" }],
+  "loads": [{ "elements": "slabs", "qz": -10000 }]
+}
+\`\`\`
+
+It is called with expected_size [8, 5, 6], expected_bars 26 (12 columns, 14
+beams) and expected_load [0, 0, -800000] (10 kN/m² on 8·5 m², 2 storeys).
 
 A portal 5 m wide and 2.5 m high, with 20 kN downwards in the beam at 2.5 m
 from the left column; columns 30x30 and beam 30x50 (width x depth, in cm):

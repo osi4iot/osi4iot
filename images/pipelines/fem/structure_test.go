@@ -301,3 +301,48 @@ func TestContinuousBeam(t *testing.T) {
 		t.Errorf("%q", r.Warnings)
 	}
 }
+
+// A building: the frame with a slab of SHELL3D on each storey, joined to the beams (cut at its points).
+func TestFrameSlabs(t *testing.T) {
+	model := `{"problem":"structural","materials":{"c":"HA-25"},"sections":{"col":{"shape":{"rect":[0.3,0.3]}},"beam":{"shape":{"rect":[0.3,0.5]}}},
+"mesh":{"frame":{"x":[4,4],"y":[5],"z":[3,3],"slabs":%s}},"properties":[{"elements":"columns","section":"col"},{"elements":"beams","section":"beam"}],
+"supports":[{"nodes":"base","fix":"fixed"}],"loads":[{"elements":"slabs","qz":-10000}]}`
+	m, r := solved(t, fmt.Sprintf(model, "true"))
+	s := r.Summary.Structure
+	// cells of 1 m: 8 × 5 a storey, two triangles each
+	if s.Elements["SHELL3D"] != 2*2*8*5 || s.SupportedNodes != 6 {
+		t.Errorf("%+v", s)
+	}
+	near(t, "fz", r.Summary.Applied["fz"], -10000*8*5*2, 1e-9)
+	near(t, "reactions", r.Summary.Reactions["fz"], 10000*8*5*2, 1e-6)
+	// the beams cut by the slab still count as one a bay (expected_bars of the agents)
+	if b := m.Bars(); b != 26 {
+		t.Errorf("%d bars", b)
+	}
+	for name, n := range map[string]int{"slabs": 160, "slabs1": 80, "columns": 12, "level1": 6, "top": 6} {
+		var list []int
+		var err error
+		if strings.HasPrefix(name, "level") || name == "top" {
+			list, err = m.SelectNodes(name)
+		} else {
+			list, err = m.SelectElements(name)
+		}
+		if err != nil || len(list) != n {
+			t.Errorf("%s: %d %v", name, len(list), err)
+		}
+	}
+	// its thickness, given or by default
+	for slabs, want := range map[string]float64{"true": FrameSlabThickness, "0.2": 0.2, `{"t":0.3,"cell":2}`: 0.3} {
+		m, _ := solved(t, fmt.Sprintf(model, slabs))
+		for _, el := range m.elems {
+			if el.typ.name == "SHELL3D" && el.sec.T != want {
+				t.Fatalf("%s: t %g", slabs, el.sec.T)
+			}
+		}
+	}
+	for _, text := range []string{`{"x":3,"z":3,"slabs":true}`, `{"x":3,"y":3,"z":3,"slabs":-1}`, `{"x":3,"y":3,"z":3,"slabs":{"t":0.2,"h":1}}`} {
+		if _, err := Generate("frame", decoded(t, text)); err == nil {
+			t.Error(text, "accepted")
+		}
+	}
+}

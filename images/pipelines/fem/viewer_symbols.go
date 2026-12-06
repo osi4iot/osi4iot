@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -248,10 +249,104 @@ func (x *viewerExporter) symbols() {
 	loads.v.symbols = "loads"
 	supports := symbolMesh{x, x.mesh("_supports")}
 	supports.v.symbols = "supports"
+	reactions := symbolMesh{x, x.mesh("_reactions")}
+	reactions.v.symbols = "reactions"
 	x.loadArrows(loads, size)
 	x.supportSymbols(supports, size)
+	x.reactionArrows(reactions, size)
 	loads.filled(centre)
 	supports.filled(centre)
+	reactions.filled(centre)
+}
+
+// reactionArrows draws the reactions (forces of the supports and of the springs of the nodes on the structure) as
+// green arrows, one for each component, that end at the support symbol of their node: Rx, Ry and, in 3D, Rz; their
+// moments are told in the label. Only with one state (a static result): those of modes or instants are not drawn.
+func (x *viewerExporter) reactionArrows(s symbolMesh, size float64) {
+	if len(x.states) != 1 || x.states[0].r == nil {
+		return
+	}
+	r := x.states[0].r
+	m := x.m
+	forces, moments := []string{"fx", "fy", "fz"}, []string{"mx", "my", "mz"}
+	if m.Dim == 2 {
+		forces, moments = forces[:2], moments[2:]
+	}
+	at := map[int]*[6]float64{}
+	add := func(set map[string]map[string]float64, name string, d int) {
+		for key, v := range set[name] {
+			n, err := strconv.Atoi(key)
+			if err != nil || n < 0 || n >= len(m.Nodes) {
+				continue
+			}
+			if at[n] == nil {
+				at[n] = &[6]float64{}
+			}
+			at[n][d] += v
+		}
+	}
+	for d, name := range forces {
+		add(r.Reactions, name, d)
+		add(r.SpringReactions, name, d)
+	}
+	for d, name := range moments {
+		add(r.Reactions, name, 3+d)
+		add(r.SpringReactions, name, 3+d)
+	}
+	nodes := make([]int, 0, len(at))
+	top := 0.0
+	for n, v := range at {
+		nodes = append(nodes, n)
+		for d := range forces {
+			top = math.Max(top, math.Abs(v[d]))
+		}
+	}
+	if top == 0 {
+		return
+	}
+	sort.Ints(nodes)
+	type reaction struct {
+		node, d int
+		v       float64
+	}
+	var list []reaction
+	for _, n := range nodes {
+		for d := range forces {
+			if v := at[n][d]; math.Abs(v) > 1e-6*top {
+				list = append(list, reaction{n, d, v})
+			}
+		}
+	}
+	if len(list) > maxSymbols {
+		out := make([]reaction, maxSymbols)
+		for i := range out {
+			out[i] = list[i*len(list)/maxSymbols]
+		}
+		list = out
+	}
+	axes := []string{"x", "y", "z"}
+	h := 0.02 * size
+	for _, a := range list {
+		var dir vec3
+		dir[a.d] = math.Copysign(1, a.v)
+		text := fmt.Sprintf("R%s = %s (node %d)", axes[a.d], siValue(a.v, "N"), a.node)
+		var ms []string
+		for d, name := range moments {
+			if v := at[a.node][3+d]; math.Abs(v) > 1e-9*top {
+				ms = append(ms, fmt.Sprintf("M%s = %s", name[1:], siValue(v, "N·m")))
+			}
+		}
+		if len(ms) > 0 {
+			text += "; " + strings.Join(ms, ", ")
+		}
+		s.label(text)
+		// its tip clear of the support drawn at the node, on the side the force comes from
+		p := m.Nodes[a.node]
+		tip := x.onSurface(p, dir.scale(-1), x.barsAt[a.node]).sub(dir.scale(2.5 * h))
+		s.v.lift = tip.sub(p)
+		s.arrow(tip, dir, 0.1*size*(0.35+0.65*math.Abs(a.v)/top), []int{a.node})
+	}
+	s.v.lift = vec3{}
 }
 
 type arrowAt struct {

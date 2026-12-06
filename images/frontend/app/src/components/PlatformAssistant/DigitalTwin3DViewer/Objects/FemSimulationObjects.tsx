@@ -766,6 +766,8 @@ interface FemSimulationObjectsProps {
     // the loads and the supports: undefined, shown only when the bars are lines (an internal force is shown)
     showFemLoads?: boolean;
     showFemSupports?: boolean;
+    // the reactions: hidden unless true
+    showFemReactions?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -796,6 +798,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     hideAllFemSimulationObjects,
     showFemLoads,
     showFemSupports,
+    showFemReactions,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -834,6 +837,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
+        if (kind === "reactions") return !!showFemReactions;
         return (kind === "loads" ? showFemLoads : showFemSupports) ?? true;
     };
     return (

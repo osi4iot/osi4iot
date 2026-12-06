@@ -175,6 +175,8 @@ export interface ViewerOptions {
     // bars, or on their axis when they are lines); true or false, as the user chose
     showFemLoads?: boolean;
     showFemSupports?: boolean;
+    // the reactions of a static result (green arrows): shown only when true
+    showFemReactions?: boolean;
     femSimulationDefScale: number;
     // the size of the bars next to a diagram, of the model of each scope (a slide, a frame): % of the size of the mesh
     femBarSizes: Record<string, number>;

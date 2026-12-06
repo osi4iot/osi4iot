@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -86,6 +86,12 @@ describe("what is drawn of a FEM model", () => {
         expect(ownerIndex(d, 2)).toBe(0);
         expect(hasSymbols(d)).toBe(true);
         expect(hasSymbols(data())).toBe(false);
+        // the reactions: only a mesh with some arrow (a static result) offers them
+        expect(hasReactions(d)).toBe(false);
+        d.meshResults.push({ name: "m_reactions", symbols: "reactions", labels: [], elemConnectivities: { array: [1, 1, 1] }, resultFields: {} } as any);
+        expect(hasReactions(d)).toBe(false);
+        d.meshResults[3].labels = ["Rz = 10.0 kN (node 0)"];
+        expect(hasReactions(d)).toBe(true);
         // a mesh of shells, with the local x of its elements, can show its local axes
         const shells = data();
         shells.meshResults[0].localX = [1, 0, 0];

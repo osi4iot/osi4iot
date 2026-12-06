@@ -82,6 +82,9 @@ export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =
 export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;
 export const hasSymbols = (data: any): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.symbols === "loads" || m.symbols === "supports");
+// the reactions of a static result (green arrows, pipelines fem): a mesh with some arrow
+export const hasReactions = (data: any): boolean =>
+    isFemResultData(data) && data.meshResults.some((m) => m.symbols === "reactions" && (m.labels?.length ?? 0) > 0);
 // a mesh of shells, whose local axes can be drawn
 export const hasLocalAxes = (data: any, meshIndex: number): boolean => (data?.meshResults?.[meshIndex]?.localX?.length ?? 0) > 0;
 

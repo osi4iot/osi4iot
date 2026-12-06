@@ -1967,6 +1967,8 @@ interface FemFrameOptions {
     z: number | number[];
     elemType?: string;
     origin?: number[];
+    /** A slab of SHELL3D on each storey (3D only), joined to the beams: true (0.25 m thick), a thickness, or {t, cell} (cells of about cell m, 1 by default). Element sets slabs, slabs1…; section "slab" */
+    slabs?: boolean | number | { t?: number; cell?: number };
 }
 
 interface FemExpected {
@@ -2062,7 +2064,7 @@ interface FemViewerOptions {
     diagramScales?: any;
     /** "tension" (default) or "compression" */
     momentSide?: string;
-    /** The loads and the supports, as two meshes (true by default) */
+    /** The loads, the supports and the reactions (of a static result), as three meshes (true by default) */
     symbols?: boolean;
     /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), the response of a transient, a thermal transient */
     animation?: boolean | FemAnimationOptions;

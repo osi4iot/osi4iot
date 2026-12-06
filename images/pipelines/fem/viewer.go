@@ -1465,7 +1465,7 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			pos[j] = v.points[p]
 		}
 		p, n := write(pos, true), write(v.normals, false)
-		material := map[string]int{"": 0, "loads": 1, "supports": 2}[v.symbols]
+		material := map[string]int{"": 0, "loads": 1, "supports": 2, "reactions": 3}[v.symbols]
 		meshes = append(meshes, object{"name": v.name, "primitives": []object{{"attributes": object{"POSITION": p, "NORMAL": n}, "material": material}}})
 		nodes = append(nodes, object{"name": v.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
@@ -1478,6 +1478,8 @@ func (x *viewerExporter) glb() ([]byte, error) {
 			// the loads, red, and the supports, blue (viewer_symbols.go)
 			{"name": "fem_loads", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.9, 0.15, 0.12, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 			{"name": "fem_supports", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.2, 0.45, 0.95, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
+			// the reactions, green
+			{"name": "fem_reactions", "doubleSided": true, "pbrMetallicRoughness": object{"baseColorFactor": []float64{0.15, 0.7, 0.3, 1}, "metallicFactor": 0.0, "roughnessFactor": 0.6}},
 		},
 	})
 	if err != nil {
