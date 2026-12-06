@@ -54,6 +54,8 @@ type slideModelState struct {
 	Version string `json:"version"`
 	// when (Unix ms)
 	Saved int64 `json:"saved,omitempty"`
+	// saved by an AI agent (ShowSolved), which may replace it; not by a Function node
+	Agent bool `json:"agent,omitempty"`
 }
 
 // modifySlideState changes it atomically: pipelines has several replicas. Each FEM model of a slide has its own.
@@ -113,13 +115,18 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 			return "", "", fmt.Errorf("fem.SaveToSlide has no option %q", name)
 		}
 	}
-	glb, err := base64.StdEncoding.DecodeString(glb64)
-	if err != nil {
-		return "", "", errors.New("fem.SaveToSlide needs a glb in base64, as fem.ToViewer returns it")
-	}
 	data, err := json.Marshal(results)
 	if err != nil {
 		return "", "", err
+	}
+	return f.saveModel(ctx, target, glb64, data, update, false)
+}
+
+// saveModel saves a model and its results (JSON) as a FEM model of a slide; agent: an AI agent saves it.
+func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, data []byte, update map[string]any, agent bool) (version, reason string, err error) {
+	glb, err := base64.StdEncoding.DecodeString(glb64)
+	if err != nil {
+		return "", "", errors.New("fem.SaveToSlide needs a glb in base64, as fem.ToViewer returns it")
 	}
 	if n := len(glb) + len(data); n > slideModelMaxBytes {
 		return "", "", fmt.Errorf("the model and its results have %.1f MB: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
@@ -174,7 +181,7 @@ func (f *Fem) saveToSlide(ctx context.Context, export, options any) (version, re
 		})
 		return "", "", err
 	}
-	if err := settle(func(s *slideModelState) { s.Version, s.Saved = version, now }); err != nil && f.node != nil {
+	if err := settle(func(s *slideModelState) { s.Version, s.Saved, s.Agent = version, now, agent }); err != nil && f.node != nil {
 		f.node.HandleWarn("fem.SaveToSlide: " + err.Error())
 	}
 	if !saved {
@@ -331,29 +338,36 @@ func (f *Fem) removeFromSlide(ctx context.Context, options any) (bool, error) {
 func (f *Fem) RemoveFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
 	defer cancel()
-	o := argument(call, vm, 0)
-	removed, err := f.removeFromSlide(ctx, o)
+	removed, err := f.removeWithSections(ctx, argument(call, vm, 0))
 	if err != nil {
 		throwFem(vm, err)
 	}
-	// and its sections, saved as FEM models of their own (saveParts)
+	return plainValue(vm, map[string]any{"removed": removed})
+}
+
+// removeWithSections removes a FEM model of a slide and its sections, saved as FEM models of their own (saveParts).
+func (f *Fem) removeWithSections(ctx context.Context, o any) (bool, error) {
+	removed, err := f.removeFromSlide(ctx, o)
+	if err != nil {
+		return false, err
+	}
 	opts, _ := o.(map[string]any)
 	scope, _ := opts["slide"].(string)
 	base, _ := opts["fem"].(string)
 	existing, err := f.listSlide(ctx, scope)
 	if err != nil {
-		throwFem(vm, err)
+		return false, err
 	}
 	for _, name := range existing {
 		if strings.HasPrefix(name, base+common.SectionSeparator) {
 			ok, err := f.removeFromSlide(ctx, map[string]any{"slide": scope, "fem": name})
 			if err != nil {
-				throwFem(vm, err)
+				return false, err
 			}
 			removed = removed || ok
 		}
 	}
-	return plainValue(vm, map[string]any{"removed": removed})
+	return removed, nil
 }
 
 // SaveToSlide saves what ToViewer returns as a FEM model, with its results, of a

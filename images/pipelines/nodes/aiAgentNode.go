@@ -98,8 +98,6 @@ type AiAgentNode struct {
 	// the secret of the handles of the tables attached to the chat; nil: no chat_data server (aiAgentTables.go)
 	tableSecret []byte
 	femTools    *femTools // nil: the node did not choose them
-	// the AI Tool node that shows each model solved: the platform calls it, not the LLM
-	femShowTool string
 }
 
 // How long before the log says that an agent is still busy: accepting a
@@ -442,11 +440,8 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			return user
 		}
 		agent.femTools.scene = agent.femScene
-		agent.femShowTool, _ = node.Settings["femShowTool"].(string)
-		agent.femShowTool = strings.TrimSpace(agent.femShowTool)
-		if agent.femShowTool != "" {
-			agent.femTools.show = agent.showFemModel
-		}
+		// each model solved goes to the 3D viewer by itself
+		agent.femTools.show = agent.showFemModel
 		// Gemini does not take objects whose fields are not declared
 		provider, _ := splitAgentModel(agentConfig.Model)
 		agent.femTools.asText = provider == "google" || provider == "gemini"

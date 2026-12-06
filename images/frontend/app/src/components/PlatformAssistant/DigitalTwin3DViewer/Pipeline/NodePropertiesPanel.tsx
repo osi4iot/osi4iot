@@ -1160,8 +1160,6 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                 flowTools={pipelineAiTools(pipelineNodes)}
                                 flowToolsSelected={Array.isArray(formData.flowTools) ? formData.flowTools : undefined}
                                 onChangeFlowTools={(tools) => handleInputChange("flowTools", tools)}
-                                femShowTool={typeof formData.femShowTool === "string" ? formData.femShowTool : ""}
-                                onChangeFemShowTool={(tool) => handleInputChange("femShowTool", tool)}
                             />
                         )}
                         {activeTab === "help" && <HelpTab nodeType="AiAgent" />}

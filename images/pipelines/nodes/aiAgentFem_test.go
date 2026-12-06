@@ -14,6 +14,7 @@ import (
 
 	"pipelines/common"
 	"pipelines/fem"
+	"pipelines/function_library"
 	"pipelines/llmagent"
 )
 
@@ -662,13 +663,13 @@ func TestFemToolLineLoads(t *testing.T) {
 func TestFemToolShows(t *testing.T) {
 	f, _, call := femTest(t)
 	var shown []map[string]any
-	answer, fail := `{"ok":true,"guardado":true}`, error(nil)
-	f.show = func(_ context.Context, m map[string]any, _ []any) (string, bool, error) {
+	answer, fail := &function_library.AgentShown{Slide: "s1", Fem: "fem"}, error(nil)
+	f.show = func(_ context.Context, m map[string]any, _ []any) (*function_library.AgentShown, error) {
 		shown = append(shown, m)
-		return answer, true, fail
+		return answer, fail
 	}
 	r, err := call("solve", map[string]any{"model": femFrameModel})
-	if err != nil || len(shown) != 1 || !strings.Contains(r["viewer"].(string), "already in the 3D viewer") || !strings.Contains(r["viewer"].(string), "guardado") {
+	if err != nil || len(shown) != 1 || !strings.Contains(r["viewer"].(string), "already in the 3D viewer (slide s1)") || strings.Contains(r["viewer"].(string), "beside") {
 		t.Fatal(r, err, len(shown))
 	}
 	// a variant too, whole
@@ -683,10 +684,14 @@ func TestFemToolShows(t *testing.T) {
 		t.Error(err, len(shown))
 	}
 	for _, c := range []struct {
-		answer string
+		answer *function_library.AgentShown
 		err    error
 		want   string
-	}{{`{"ok":false,"error":"too soon"}`, nil, "could not be shown in the 3D viewer: too soon"}, {"", errors.New("no flow"), "no flow"}} {
+	}{
+		{&function_library.AgentShown{Slide: "s1", Fem: "chat"}, nil, `FEM model "chat", beside the slide's own`},
+		{&function_library.AgentShown{TooSoon: true}, nil, "could not be shown in the 3D viewer: too many models saved in a row"},
+		{nil, errors.New("no 3D Model panel"), "could not be shown in the 3D viewer: no 3D Model panel"},
+	} {
 		answer, fail = c.answer, c.err
 		r, err := call("solve", map[string]any{"model_id": "last"})
 		if err != nil || !strings.Contains(r["viewer"].(string), c.want) || r["summary"] == nil {
@@ -727,39 +732,15 @@ func TestFemToolVariant(t *testing.T) {
 	}
 }
 
-func TestFemShowArguments(t *testing.T) {
-	text := AiToolParameter{Name: "modelo", Type: "string", Required: true}
-	for want, list := range map[string][]AiToolParameter{
-		"modelo": {text, {Name: "plano", Type: "string"}, {Name: "n", Type: "number"}},
-		"":       {{Name: "plano", Type: "string"}},
-		" ":      {text, {Name: "otro", Type: "string", Required: true}},
-		"  ":     {{Name: "n", Type: "number", Required: true}},
-	} {
-		args, taken, err := femShowArguments(&AiToolNode{Parameters: list}, map[string]any{"a": 1}, nil)
-		if ok := strings.TrimSpace(want) != ""; (err == nil) != ok || ok && (len(args) != 2 || args[want] != `{"a":1}` || args["plano"] != "[]" || !taken) {
-			t.Errorf("%q: %v %v", want, args, err)
-		}
-	}
-	// the sections, in the first optional text; without one they are not taken
-	args, taken, err := femShowArguments(&AiToolNode{Parameters: []AiToolParameter{text, {Name: "n", Type: "number"}, {Name: "secciones", Type: "string"}, {Name: "b", Type: "string"}}},
-		map[string]any{}, []any{map[string]any{"element": 1.0}})
-	if err != nil || !taken || args["secciones"] != `[{"element":1}]` || args["b"] != nil {
-		t.Error(args, err)
-	}
-	if args, taken, err := femShowArguments(&AiToolNode{Parameters: []AiToolParameter{text}}, map[string]any{}, []any{1}); err != nil || taken || len(args) != 1 {
-		t.Error(args, taken, err)
-	}
-}
-
 // The stresses in cross sections: computed with each solve of the user until other ones are asked for or a model is
 // written whole, and given to the flow that shows the models only when the agent asks to draw them; also for the
 // model of the viewer.
 func TestFemToolSections(t *testing.T) {
 	f, _, call := femTest(t)
 	var given [][]any
-	f.show = func(_ context.Context, _ map[string]any, sections []any) (string, bool, error) {
+	f.show = func(_ context.Context, _ map[string]any, sections []any) (*function_library.AgentShown, error) {
 		given = append(given, sections)
-		return `{"ok":true}`, true, nil
+		return &function_library.AgentShown{Slide: "s1", Fem: "fem"}, nil
 	}
 	// computed, not drawn
 	r, err := call("solve", map[string]any{"model": femFrameModel, "sections": `[{"element": 0, "at": 0, "name": "base"}]`})
@@ -779,16 +760,16 @@ func TestFemToolSections(t *testing.T) {
 	}
 	given = given[:1]
 	// the flow drew the model but not the sections: the agent is told
-	answer := `{"ok":true,"sections_error":"the slide already has 20 FEM models"}`
-	f.show = func(_ context.Context, _ map[string]any, sections []any) (string, bool, error) {
+	answer := &function_library.AgentShown{Slide: "s1", Fem: "fem", SectionsError: "the slide already has 20 FEM models"}
+	f.show = func(_ context.Context, _ map[string]any, sections []any) (*function_library.AgentShown, error) {
 		given = append(given, sections)
-		return answer, true, nil
+		return answer, nil
 	}
 	r, _ = call("solve", map[string]any{"model_id": "last"})
 	if v := r["viewer"].(string); !strings.Contains(v, "already in the 3D viewer") || !strings.Contains(v, "sections could not be drawn: the slide already has 20") {
 		t.Fatal(v)
 	}
-	answer = `{"ok":true}`
+	answer = &function_library.AgentShown{Slide: "s1", Fem: "fem"}
 	given = given[:1]
 	// kept in a variant
 	r, err = call("solve", map[string]any{"model_id": "last", "changes": map[string]any{"materials": map[string]any{"m": map[string]any{"E": 30e9}}}})
@@ -835,9 +816,9 @@ func TestFemToolShownModel(t *testing.T) {
 	user := "ana"
 	f.user = func() string { return user }
 	shown := 0
-	f.show = func(context.Context, map[string]any, []any) (string, bool, error) {
+	f.show = func(context.Context, map[string]any, []any) (*function_library.AgentShown, error) {
 		shown++
-		return `{"ok":true}`, true, nil
+		return &function_library.AgentShown{Slide: "s1", Fem: "fem"}, nil
 	}
 	if _, err := call("solve", map[string]any{"model_id": "shown"}); err == nil || !strings.Contains(err.Error(), "fem_results") {
 		t.Fatal("without a model in the viewer:", err)

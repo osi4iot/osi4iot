@@ -41,6 +41,12 @@ type slideFake struct {
 
 func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 	t.Helper()
+	vm, _, k := slideFem(t)
+	return vm, k
+}
+
+func slideFem(t *testing.T) (*goja.Runtime, *Fem, *slideFake) {
+	t.Helper()
 	vm, f := femVM(t)
 	k := &slideFake{states: map[string][]byte{}, saved: true, has: map[string]bool{}, saves: map[string]bool{}}
 	f.slideState = func(_ context.Context, target slideTarget, change func(*slideModelState) bool) error {
@@ -97,7 +103,7 @@ func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
 	const save = (e, o) => { const r = fem.SaveToSlide(e, o || {slide: "slide-1"}); return r.saved ? "saved" : r.reason; };`); err != nil {
 		t.Fatal(err)
 	}
-	return vm, k
+	return vm, f, k
 }
 
 func run(t *testing.T, vm *goja.Runtime, script string) string {

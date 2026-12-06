@@ -20,6 +20,7 @@ import (
 
 	"pipelines/common"
 	"pipelines/fem"
+	"pipelines/function_library"
 )
 
 // The finite element tools of an AI agent (package fem), in this process:
@@ -52,7 +53,7 @@ type femTools struct {
 	user func() string // who asked the prompt being answered
 	// show puts a model just solved in the 3D viewer, with a flow of the pipeline, and the cross sections whose
 	// stresses are drawn (fem.SectionStresses; none: empty); nil: the node has none. taken: the flow takes them
-	show   func(ctx context.Context, model map[string]any, sections []any) (answer string, taken bool, err error)
+	show   func(ctx context.Context, model map[string]any, sections []any) (*function_library.AgentShown, error)
 	asText bool // the models are given as text: the LLM does not take free objects
 	// scene reads the glb of the 3D scene the user sees (fem_solver__from_scene); nil: the tool is not offered
 	scene func(ctx context.Context) (file string, glb []byte, err error)
@@ -712,7 +713,7 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		return nil, err
 	}
 	opt := femOptions()
-	// the flow that shows it exports it again within the time limit of the scripts: it takes this solution
+	// it is exported again for the viewer: it takes this solution
 	opt.KeepForViewer = f.show != nil
 	r, err := fem.Solve(ctx, m, opt)
 	if fem.TooLarge(err) {
@@ -867,32 +868,24 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 // showModel puts the model in the 3D viewer. It does not depend on the LLM: what is seen is
 // always the last model solved, as it was checked, with all its results.
 func (f *femTools) showModel(ctx context.Context, id string, out map[string]any, sections []any) {
-	if sections == nil {
-		sections = []any{}
-	}
-	answer, taken, err := f.show(ctx, f.modelOf(id), sections)
-	var reply map[string]any
-	if err == nil && json.Unmarshal([]byte(answer), &reply) == nil {
-		if ok, is := reply["ok"].(bool); is && !ok {
-			err = fmt.Errorf("%v", reply["error"])
-		}
+	shown, err := f.show(ctx, f.modelOf(id), sections)
+	if err == nil && shown.TooSoon {
+		err = errors.New("too many models saved in a row: wait a minute")
 	}
 	if err != nil {
 		out["viewer"] = "The model is solved, but it could not be shown in the 3D viewer: " + err.Error() + ". Tell the user."
 		return
 	}
-	note := "The model is already in the 3D viewer, with all its results: the viewer shows it by itself. Do not tell the user to load it or to press anything."
-	sectionsError, _ := reply["sections_error"].(string)
-	switch {
-	case len(sections) > 0 && sectionsError != "":
-		note += " But the sections could not be drawn: " + sectionsError + ". Tell the user."
-	case len(sections) > 0 && taken:
-		note += " The sections are drawn there too, each one a FEM model of its own beside its bar, with its small legend next to it, and Normal_Stress, Shear_Stress and Von_Mises (Other FEM models, in the FEM settings of the 3D model, where each one can be moved: Placement in the scene)."
-	case len(sections) > 0:
-		note += " The sections are not drawn: the flow that shows the models takes no sections (it needs an optional text parameter for them). Tell the user."
+	note := fmt.Sprintf("The model is already in the 3D viewer (slide %s), with all its results: the viewer shows it by itself. "+
+		"Do not tell the user to load it or to press anything.", shown.Slide)
+	if shown.Fem != common.DefaultFemModel {
+		note += fmt.Sprintf(` It is the FEM model %q, beside the slide's own (a simulator's): its result is chosen in Other FEM models, in the FEM settings of the 3D model, not with uiOpts.`, shown.Fem)
 	}
-	if text := strings.TrimSpace(answer); text != "" && len(text) <= 2000 {
-		note += " " + text
+	switch {
+	case len(sections) > 0 && shown.SectionsError != "":
+		note += " But the sections could not be drawn: " + shown.SectionsError + ". Tell the user."
+	case len(sections) > 0:
+		note += " The sections are drawn there too, each one a FEM model of its own beside its bar, with its small legend next to it, and Normal_Stress, Shear_Stress and Von_Mises (Other FEM models, in the FEM settings of the 3D model, where each one can be moved: Placement in the scene)."
 	}
 	out["viewer"] = note
 }

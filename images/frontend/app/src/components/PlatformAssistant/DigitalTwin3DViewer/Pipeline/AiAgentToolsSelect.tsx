@@ -123,9 +123,6 @@ interface AiAgentToolsSelectProps {
     flowTools?: { nodeId: string; label: string; toolName: string; description: string }[];
     flowToolsSelected?: string[];
     onChangeFlowTools?: (tools: string[]) => void;
-    // the flow that shows each model solved by fem_solver (its tool name; "": none)
-    femShowTool?: string;
-    onChangeFemShowTool?: (tool: string) => void;
 }
 
 const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
@@ -137,8 +134,6 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
     flowTools = [],
     flowToolsSelected,
     onChangeFlowTools,
-    femShowTool = "",
-    onChangeFemShowTool,
 }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
@@ -284,23 +279,11 @@ const AiAgentToolsSelect: FC<AiAgentToolsSelectProps> = ({
             </Section>
             {chosenServers.includes("fem_solver") && (
                 <Section>
-                    <Label htmlFor="fem-show-tool">Show the models solved</Label>
                     <Hint>
-                        The flow that puts each model solved by fem_solver in the 3D viewer. The platform calls it by itself, with the model in
-                        the only parameter it requires (a text), and the agent does not see it among its tools. If it has an optional text
-                        parameter, it gets there the cross sections whose stresses the user asked for, as JSON (&quot;[]&quot;: none), for
-                        fem.SectionStresses and fem.RemoveFromSlide. The message also has the slide in sight in its field &quot;$slide&quot;,
-                        to save the model there: fem.SaveToSlide(x, {"{"} slide: msg.payload[&quot;$slide&quot;] || &quot;…&quot; {"}"}). Its reply has ok and error, of the model, and sections_error if the
-                        sections could not be drawn.
+                        Each model solved with fem_solver is shown by itself, with all its results, in the 3D Model panel of the slide the user
+                        sees: as its FEM model, or beside the one a Function node saved there (a simulator). Its panel needs the option &quot;The pipeline can
+                        replace this 3D model&quot;.
                     </Hint>
-                    <select id="fem-show-tool" value={femShowTool} onChange={(e) => onChangeFemShowTool?.(e.target.value)}>
-                        <option value="">None</option>
-                        {Array.from(new Set([...flowToolNames, ...(femShowTool ? [femShowTool] : [])])).map((name) => (
-                            <option key={name} value={name}>
-                                {flowToolNames.includes(name) ? name : `${name} (not in this pipeline)`}
-                            </option>
-                        ))}
-                    </select>
                 </Section>
             )}
             <Section>

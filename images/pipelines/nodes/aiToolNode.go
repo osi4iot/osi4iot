@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"pipelines/common"
+	"pipelines/function_library"
 	"pipelines/logger"
 	"pipelines/message"
 	"pipelines/utils"
@@ -501,69 +502,14 @@ func (t *flowTool) Execute(ctx context.Context, args string) (string, error) {
 	return result, nil
 }
 
-// showFemModel gives a model just solved to the flow chosen to show it (the setting femShowTool), in the
-// parameter of its AI Tool node: the first text that it requires.
-// The sections go, as JSON text, in its first optional text parameter, if it has one ("[]": none, so that the flow
-// removes those of an earlier model).
-func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any, sections []any) (string, bool, error) {
-	var tool *AiToolNode
-	for _, node := range n.Pipeline.GetNodes() {
-		t, ok := node.(*AiToolNode)
-		if ok && t.ToolName == n.femShowTool && (tool == nil || t.NodeUid < tool.NodeUid) {
-			tool = t
-		}
+// showFemModel puts a model just solved in the 3D Model panel of the slide the user sees, with all its results
+// (function_library ShowSolved): its own FEM model, or beside the slide's own one that an agent did not save.
+func (n *AiAgentNode) showFemModel(ctx context.Context, model map[string]any, sections []any) (*function_library.AgentShown, error) {
+	slide := femShowSlide(n.femModelSlideOf(), n.femSlideOf())
+	if slide == "" {
+		return nil, errors.New("the user sees no slide of the digital twin's Viewer: ask them to open the slide where it is to be shown")
 	}
-	if tool == nil {
-		return "", false, fmt.Errorf("there is no AI Tool node named %s in the pipeline", n.femShowTool)
-	}
-	args, taken, err := femShowArguments(tool, model, sections)
-	if err != nil {
-		return "", false, err
-	}
-	// the slide whose 3D model the user sees (that of the scene read by from_scene), so that the flow saves
-	// the model there: fem.SaveToSlide(x, {slide: msg.payload["$slide"] || "…"})
-	if slide := femShowSlide(n.femModelSlideOf(), n.femSlideOf()); slide != "" {
-		args[SlideField] = slide
-	}
-	user, sender := n.currentPromptUser()
-	answer, err := tool.Call(ctx, args, user, sender, n.Fm.Log())
-	return answer, taken, err
-}
-
-func femShowArguments(tool *AiToolNode, model map[string]any, sections []any) (map[string]any, bool, error) {
-	name, optional := "", ""
-	for _, p := range tool.Parameters {
-		switch {
-		case !p.Required:
-			if optional == "" && p.Type == "string" {
-				optional = p.Name
-			}
-		case name == "" && p.Type == "string":
-			name = p.Name
-		default:
-			return nil, false, fmt.Errorf("the AI Tool node %s must require only one parameter, a text: the model", tool.ToolName)
-		}
-	}
-	if name == "" {
-		return nil, false, fmt.Errorf("the AI Tool node %s must require one parameter, a text: the model", tool.ToolName)
-	}
-	data, err := json.Marshal(model)
-	if err != nil {
-		return nil, false, err
-	}
-	args := map[string]any{name: string(data)}
-	if optional == "" {
-		return args, false, nil
-	}
-	if sections == nil {
-		sections = []any{}
-	}
-	list, err := json.Marshal(sections)
-	if err != nil {
-		return nil, false, err
-	}
-	args[optional] = string(list)
-	return args, true, nil
+	return function_library.ShowSolved(ctx, n, n.Fm, slide, model, sections)
 }
 
 // femShowSlide is the slide given to the flow that shows a model: that of the 3D Model panel in sight, else
@@ -611,9 +557,6 @@ func (n *AiAgentNode) flowTools() []interfaces.Tool {
 	byName := map[string]bool{}
 	tools := make([]interfaces.Tool, 0, len(toolNodes))
 	for _, toolNode := range toolNodes {
-		if n.femTools != nil && n.femShowTool != "" && toolNode.ToolName == n.femShowTool {
-			continue // the platform calls it with each model solved
-		}
 		if n.flowToolsSelected != nil && !n.flowToolsSelected[toolNode.ToolName] {
 			continue
 		}
