@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/filters"
@@ -20,6 +21,9 @@ import (
 // the domain certificates happens in here, and swallowing a failure
 // there meant a platform could deploy with empty DomainCerts and only
 // fail much later, at traefik.
+// the least validity a certificate that could not be renewed must have for the platform to deploy with it
+const minValidityToDeploy = 72 * time.Hour
+
 func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 	pi := pd.PlatformInfo
 	Secrets := make(map[string]pt.Secret)
@@ -35,7 +39,15 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 		// from the state file and, if it looks close to expiry, asks
 		// Let's Encrypt for another one that the platform already has.
 		if err := certrenewer.SetOrUpdateAcmeCerts(pd); err != nil {
-			return nil, fmt.Errorf("error obtaining domain certificates: %w", err)
+			// a renewal that fails while the certificate still has days left does not stop the platform: it
+			// deploys with it, and the renewal is tried again (system_manager, 'osi4iot certs update')
+			remaining, expErr := certrenewer.RemainingValidity(pd)
+			if expErr != nil || remaining < minValidityToDeploy {
+				return nil, fmt.Errorf("error obtaining domain certificates: %w", err)
+			}
+			fmt.Printf("Warning: the domain certificates could not be renewed (%v).\n"+
+				"The platform goes on with the current ones, valid for %v more: fix the cause and run 'osi4iot certs update'.\n",
+				err, remaining.Round(time.Hour))
 		}
 	}
 

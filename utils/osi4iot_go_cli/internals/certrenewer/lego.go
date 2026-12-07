@@ -40,6 +40,10 @@ func SetOrUpdateAcmeCerts(platformData *types.PlatformData) error {
 	if err := setRoute53EnvVars(platformData); err != nil {
 		return fmt.Errorf("could not configure Route53 credentials: %w", err)
 	}
+	// the TXT records go in the domain's hosted zone, not in another's
+	if err := checkHostedZone(platformData); err != nil {
+		return err
+	}
 
 	caDir := lego.LEDirectoryProduction
 	// caDir := lego.LEDirectoryStaging
@@ -128,6 +132,14 @@ func loadOrCreateAcmeUser(platformData *types.PlatformData, caDirUrl string) (*t
 
 	platformData.Certs.DomainCerts.AcmeUser = u
 	return &u, nil
+}
+
+// RemainingValidity is how long the domain certificate of the platform data is still valid.
+func RemainingValidity(platformData *types.PlatformData) (time.Duration, error) {
+	if platformData.Certs.DomainCerts.SslCertCrt == "" {
+		return 0, fmt.Errorf("there is no certificate")
+	}
+	return timeToExpiry([]byte(platformData.Certs.DomainCerts.SslCertCrt))
 }
 
 // timeToExpiry parses a PEM-encoded certificate and returns the duration until
