@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { Billboard } from "@react-three/drei";
 import { femPlacementMatrix } from "./femScene";
 import { femSourceLabel } from "./femModels";
+import { NO_FEM_INFO } from "./stableState";
 import type { FemPlacement } from "../Workspace/workspaceLayout";
 import FemSimulationObjects from "../Objects/FemSimulationObjects";
 import { availableResult, NONE_RESULT } from "../Objects/femDisplay";
@@ -101,6 +102,7 @@ interface ObjectsProps {
 }
 
 const noop = () => undefined;
+const NO_LABELS: number[] = [];
 
 // The objects of a FEM model, with its results (in the canvas)
 export const FemModelObjects: FC<ObjectsProps> = ({
@@ -142,7 +144,7 @@ export const FemModelObjects: FC<ObjectsProps> = ({
         <FemSimulationObjects
             digitalTwinGltfData={digitalTwinGltfData}
             femResultData={data}
-            femSimulationGeneralInfo={info ?? {}}
+            femSimulationGeneralInfo={info ?? NO_FEM_INFO}
             femSimulationObjects={objects}
             femSimulationObjectsOpacity={opacity}
             highlightAllFemSimulationObjects={highlightAll}
@@ -155,8 +157,8 @@ export const FemModelObjects: FC<ObjectsProps> = ({
             femBarSize={femBarSize}
             femDiagramScale={femDiagramScale}
             femSimulationObjectsVisibilityState={visibility}
-            femElemLabels={[]}
-            femNodeLabels={[]}
+            femElemLabels={NO_LABELS}
+            femNodeLabels={NO_LABELS}
             setFemMinValues={setFemMinValues}
             setFemMaxValues={setFemMaxValues}
             setFemResultLoaded={noop}

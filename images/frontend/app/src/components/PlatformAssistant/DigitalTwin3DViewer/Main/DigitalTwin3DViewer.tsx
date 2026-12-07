@@ -46,6 +46,7 @@ import EmptyModelPanel from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
 import { hasSlideModel, loadSlideModel, slideModelKey, useSlideModel } from "./slideModel";
+import { NO_FEM_INFO, resolveSetStateAction, withField } from "./stableState";
 import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
@@ -295,9 +296,6 @@ const sc = StringCodec();
 // the topics with images an Image panel can show: the pipeline's and the asset's device topics (dev2dtm_n)
 const isImageTopicRef = (ref: string) => ref === "dtm2sim" || DEVICE_IMAGE_SOURCE.test(ref);
 
-const resolveSetStateAction = <T extends unknown>(action: SetStateAction<T>, prevValue: T): T => {
-    return typeof action === "function" ? (action as (prev: T) => T)(prevValue) : action;
-};
 
 const ShaderPrewarm: FC<{ gltfData: any }> = ({ gltfData }) => {
     const { gl, scene, camera } = useThree();
@@ -3078,7 +3076,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 assetsVisibilityState={opts.assetsVisibilityState}
                                 animatedObjectsVisibilityState={opts.animatedObjectsVisibilityState}
                                 femSimulationObjects={state.femSimulationObjects}
-                                femSimulationGeneralInfo={state.femSimulationGeneralInfo ?? {}}
+                                femSimulationGeneralInfo={state.femSimulationGeneralInfo ?? NO_FEM_INFO}
                                 initialFemSimObjectsState={state.initialFemSimObjectsState}
                                 femSimulationObjectsVisibilityState={opts.femSimulationObjectsVisibilityState}
                                 femElemLabels={opts.femElemLabels}
@@ -3124,25 +3122,17 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 digitalTwinSimulatorState={opts.digitalTwinSimulatorState}
                                 digitalTwinSimulatorSendData={state.digitalTwinSimulatorSendData}
                                 setFemMinValues={(values) =>
-                                    setState((prev) => ({
-                                        ...prev,
-                                        femMinValues: resolveSetStateAction(values, prev.femMinValues),
-                                    }))
+                                    setState((prev) => withField(prev, "femMinValues", values))
                                 }
                                 setFemMaxValues={(values) =>
-                                    setState((prev) => ({
-                                        ...prev,
-                                        femMaxValues: resolveSetStateAction(values, prev.femMaxValues),
-                                    }))
+                                    setState((prev) => withField(prev, "femMaxValues", values))
                                 }
                                 setFemResFilesLastUpdate={(date) =>
                                     setState((prev) => ({ ...prev, femResFilesLastUpdate: date }))
                                 }
                                 initialDigitalTwinSimulatorState={state.initialDigitalTwinSimulatorState}
                                 openDashboardTab={openDashboardTab}
-                                setFemResultLoaded={(loaded) =>
-                                    setState((prev) => ({ ...prev, femResultLoaded: loaded }))
-                                }
+                                setFemResultLoaded={(loaded) => setState((prev) => withField(prev, "femResultLoaded", loaded))}
                                 femResultNames={state.femResultNames}
                                 enableWebWorkes={opts.enableWebWorkes}
                                 numWebWorkers={opts.numWebWorkers}
