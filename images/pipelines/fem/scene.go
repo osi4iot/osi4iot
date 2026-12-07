@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -1497,6 +1498,13 @@ func (b *sceneBuilder) model() *SceneModel {
 		"materials": materials, "sections": sections, "properties": properties, "sets": sets, "elementSets": elementSets}
 	if len(masses) > 0 {
 		model["masses"] = masses
+	}
+	// the options it was built with: built again, it keeps them (SceneOptionsOf, CarryOver)
+	if data, err := json.Marshal(b.opts); err == nil {
+		var opts map[string]any
+		if json.Unmarshal(data, &opts) == nil {
+			model["scene"] = opts
+		}
 	}
 	r.Nodes, r.Elements = len(b.nodes), len(b.elems)
 	sort.Strings(r.Missing)

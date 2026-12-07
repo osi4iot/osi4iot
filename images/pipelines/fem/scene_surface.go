@@ -622,9 +622,10 @@ func (b *sceneBuilder) glueShells(S, X *sobj, tol float64) {
 		}
 		to.pins = append(to.pins, uv)
 		to.pinGlue = append(to.pinGlue, true)
-		// (practically on the plate: its node is that of the shell, not one beside it with a tiny arm)
+		// (practically on the plate, a hundredth of its cells: its node is that of the shell, not one beside it with a
+		// tiny arm, whose stiffness would leave the equations without precision)
 		var at *vec3
-		if to.point(uv[0], uv[1]).sub(p).norm() <= 1e-3*b.shellSize(to) {
+		if to.point(uv[0], uv[1]).sub(p).norm() <= 1e-2*b.shellSize(to) {
 			x := p
 			at = &x
 		}

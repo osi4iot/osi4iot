@@ -1650,3 +1650,66 @@ func TestSceneMeshSizePart(t *testing.T) {
 		t.Errorf("warnings %q", r.Report.Warnings)
 	}
 }
+
+// Built again with a finer floor, the model of a tank keeps its options, the thickness given afterwards, and its
+// supports and loads; a support by node numbers (of the earlier mesh) is left out.
+func TestSceneCarryOver(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Roles: map[string]string{"Pliegue de refuerzo 2": "ignore"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Model["sections"].(map[string]any)["t_Cuerpo principal"] = map[string]any{"t": 0.006}
+	r.Model["supports"] = []any{map[string]any{"nodes": "base", "fix": []string{"ux", "uy"}}, map[string]any{"nodes": []int{0, 1}, "fix": "fixed"}}
+	r.Model["springs"] = []any{map[string]any{"elements": "base", "k": map[string]any{"uz": 50e6}}}
+	r.Model["loads"] = []any{map[string]any{"elements": "Cuerpo principal", "hydrostatic": map[string]any{"level": 1.6, "fluid": []float64{0, 0, 0.5}}}}
+	data2, err := json.Marshal(r.Model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old map[string]any
+	if err := json.Unmarshal(data2, &old); err != nil {
+		t.Fatal(err)
+	}
+	opts, ok := SceneOptionsOf(old)
+	if !ok || opts.Roles["Pliegue de refuerzo 2"] != "ignore" {
+		t.Fatalf("options %+v, %v", opts, ok)
+	}
+	opts.MeshSizes = map[string]float64{"Cuerpo principal.bottom": 0.05}
+	again, err := FromScene(data, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken, dropped := again.CarryOver(old)
+	if js(taken) != `["loads","sections.t_Cuerpo principal","springs","supports"]` || js(dropped) != `["supports[1]"]` || len(again.Report.Missing) != 0 {
+		t.Errorf("taken %v, dropped %v, missing %v", taken, dropped, again.Report.Missing)
+	}
+	if reportObject(t, again, "Pliegue de refuerzo 2").Role != "ignored" {
+		t.Error("the role given before is not kept")
+	}
+	if a, b := reportObject(t, r, "Cuerpo principal").Elements, reportObject(t, again, "Cuerpo principal").Elements; b <= a {
+		t.Errorf("%d triangles, %d before: the floor is not finer", b, a)
+	}
+	res := solveScene(t, again, nil)
+	near(t, "water on the ground", res.Summary.Reactions["fz"], 9810*1.6*math.Pi*1.034*1.034, 0.01)
+}
+
+// The lid of a tank meshed finer, at 10 cm: the nodes of the wall at its edge, a fraction of a millimetre from its
+// outline, are its nodes (an arm that short would leave the equations without precision: a mechanism).
+func TestSceneMeshSizePlateGlued(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := FromScene(data, SceneOptions{Thicknesses: map[string]float64{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2},
+		MeshSizes: map[string]float64{"Cubierta": 0.1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := solveScene(t, r, map[string]any{"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads": []any{map[string]any{"gravity": []any{0, 0, -9.81}}}})
+	near(t, "weight", res.Summary.Reactions["fz"], 29871.9, 0.005)
+}

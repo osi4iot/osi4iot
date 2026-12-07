@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -141,5 +142,47 @@ func TestFemFromSceneMesh(t *testing.T) {
 		if _, err := call("from_scene", map[string]any{"thicknesses": th, "mesh": bad}); err == nil {
 			t.Errorf("%v is taken", bad)
 		}
+	}
+}
+
+// "Refina la malla de la cubierta a 5 cm" after the tank was solved: like "last" keeps its thicknesses, supports and
+// loads, and the model is solved again as it was, only finer.
+func TestFemFromSceneLike(t *testing.T) {
+	glb, err := os.ReadFile("../fem/testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, call := femTest(t)
+	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
+	built, err := call("from_scene", map[string]any{"thicknesses": map[string]any{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	solved, err := call("solve", map[string]any{"model_id": built["model_id"], "changes": map[string]any{
+		"supports": []any{map[string]any{"nodes": "base", "fix": "fixed"}},
+		"loads":    []any{map[string]any{"gravity": []any{0, 0, -9.81}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call("from_scene", map[string]any{"like": "model_nothing", "mesh": map[string]any{"sizes": map[string]any{"Cubierta": 0.05}}}); err == nil {
+		t.Error("a model that is not there is taken")
+	}
+	fine, err := call("from_scene", map[string]any{"like": "last", "mesh": map[string]any{"sizes": map[string]any{"Cubierta": 0.05}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fine["missing"] != nil || fine["elements"].(float64) <= built["elements"].(float64) || !strings.Contains(fine["next"].(string), "kept") {
+		t.Fatalf("missing %v, %v elements (%v before), next %v", fine["missing"], fine["elements"], built["elements"], fine["next"])
+	}
+	again, err := call("solve", map[string]any{"model_id": fine["model_id"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fz := func(r map[string]any) float64 {
+		return r["summary"].(map[string]any)["reactions"].(map[string]any)["fz"].(float64)
+	}
+	if a, b := fz(solved), fz(again); b == 0 || math.Abs(a-b) > 0.02*math.Abs(a) {
+		t.Errorf("weight %v N, %v N before", b, a)
 	}
 }

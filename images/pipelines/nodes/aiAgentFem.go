@@ -472,11 +472,15 @@ func (f *femTools) context(user string, simulator bool) string {
 		return sim + shown
 	}
 	change := "To change"
+	sceneNote := ""
+	if _, ok := f.models[id].model["scene"]; ok {
+		sceneNote = " It was built from the scene: to mesh it again (sizes, zones) or change a thickness, a role or a material of the scene, call fem_solver__from_scene with like \"last\" and only that, then solve the new model_id."
+	}
 	if simulator {
 		change = "Only when the user speaks of that model and not of what the slide shows: to change"
 	}
 	return sim + shown + fmt.Sprintf("[Finite elements: the last model solved for this user is model_id %q (%s). %s something of it (loads, material, sections, supports, dimensions) call fem_solver__solve with that model_id and changes, without asking for permission: do not write it again. "+
-		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.%s]\n\n", id, f.models[id].about, change, f.sectionsNote(user))
+		"To see another result of the model that is already in the 3D viewer, change the viewer (uiOpts) and solve nothing.%s%s]\n\n", id, f.models[id].about, change, sceneNote, f.sectionsNote(user))
 }
 
 // sectionsNote tells the agent the sections kept for a user. Called with mu held.
@@ -717,9 +721,8 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	opt.KeepForViewer = f.show != nil
 	r, err := fem.Solve(ctx, m, opt)
 	if fem.TooLarge(err) {
-		return nil, fmt.Errorf("%w. Make the mesh coarser: a model of fem_solver__from_scene, build it again without shell_size "+
-			"(its default follows each plate and the scene's mesh) or with a larger one, never a smaller one; with larger "+
-			"sizes in mesh, or smaller zones (a fine band all around a tank is costly); tell the user", err)
+		return nil, fmt.Errorf("%w. Make the mesh coarser: a model of fem_solver__from_scene, build it again (like its model_id) "+
+			"with larger sizes in mesh, or smaller zones (a fine band all around a tank is costly), or without them; tell the user", err)
 	}
 	if err != nil {
 		return nil, err

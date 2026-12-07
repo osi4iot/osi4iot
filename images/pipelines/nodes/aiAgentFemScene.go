@@ -31,17 +31,17 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 	}
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
 		"slenderness": {Type: "number", Description: "Bar if k times longer than its section, plate if k times wider than thick (10)."},
-		"shell_size":  {Type: "number", Description: "Shell cell side (m); omit it."},
 		"tolerance":   {Type: "number", Description: "Largest gap joined (m)."},
-		"solids":      {Type: "boolean", Description: "true: blocks as TETRA4 solids (stresses; larger model)."},
+		"solids":      {Type: "boolean", Description: "true: blocks as TETRA4 solids (larger model)."},
 		"roles":       {Type: object, Description: `Role by object name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
-		"thicknesses": {Type: object, Description: `Shell thickness (m) by name or part` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}: the missing ones (they size the mesh), others.`},
+		"thicknesses": {Type: object, Description: `Shell thickness (m) by name or part` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}: missing ones (they size the mesh), others.`},
 		"materials":   {Type: object, Description: `By scene material or object name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or properties.`},
+		"like":        {Type: "string", Description: `model_id, "last" or "shown" built here: keeps its options (those given are added), supports, loads, analysis: to remesh`},
 		"mesh":        {Type: object, Description: `Only sizes asked (m)` + kind + `: {"sizes": {"Wall": 0.05, "Tank.bottom": 0.03}, "refine": [{"z": [0, 0.3], "size": 0.02, "objects": ["Wall"]}, {"at": [x, y, z], "radius": 0.2, "size": 0.02}]}`},
-	}, description: "Builds the structural model of the 3D scene the user sees (3D Model panel): " +
-		"slender solids become FRAME3D bars on their axis, thin ones SHELL3D on their mid-surface, others rigid blocks or TETRA4 solids; touching ones are joined. " +
-		"Returns a model_id WITHOUT supports, loads or analysis, how objects were taken, what is missing. " +
-		"Then fem_solver__solve with model_id and changes (supports, loads, analysis)."}
+	}, description: "Structural model of the scene the user sees (3D Model panel): " +
+		"slender solids as FRAME3D bars, thin ones SHELL3D, others rigid blocks or TETRA4 solids; touching ones joined. " +
+		"Returns a model_id WITHOUT supports, loads or analysis (but with like), how objects were taken, what lacks. " +
+		"Then fem_solver__solve with model_id and changes."}
 }
 
 func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, error) {
@@ -49,6 +49,16 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		return nil, errors.New("this agent cannot read the scenes of the Viewer")
 	}
 	opts := fem.SceneOptions{}
+	var like map[string]any
+	if id, _ := args["like"].(string); id != "" {
+		if like = f.likeModel(id); like == nil {
+			return nil, fmt.Errorf("there is no model %q: give like a model_id, \"last\" or \"shown\", or call from_scene with all its options", id)
+		}
+		var ok bool
+		if opts, ok = fem.SceneOptionsOf(like); !ok {
+			return nil, fmt.Errorf("the model %q was not built by from_scene (or not since its options are kept): call from_scene with all its options, and then fem_solver__solve with its supports and loads", id)
+		}
+	}
 	switch v := args["solids"].(type) {
 	case nil:
 	case bool:
@@ -56,7 +66,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 	default:
 		return nil, errors.New("solids must be true or false")
 	}
-	for key, to := range map[string]*float64{"slenderness": &opts.Slenderness, "shell_size": &opts.ShellSize, "tolerance": &opts.Tolerance} {
+	for key, to := range map[string]*float64{"slenderness": &opts.Slenderness, "tolerance": &opts.Tolerance} {
 		switch v := args[key].(type) {
 		case nil:
 		case float64:
@@ -74,7 +84,9 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if !ok {
 			return nil, errors.New(`roles must be an object {"name": "frame"}`)
 		}
-		opts.Roles = map[string]string{}
+		if opts.Roles == nil {
+			opts.Roles = map[string]string{}
+		}
 		for name, v := range m {
 			s, ok := v.(string)
 			if !ok {
@@ -92,7 +104,9 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if !ok {
 			return nil, errors.New(`thicknesses must be an object {"name": 0.006}, in m`)
 		}
-		opts.Thicknesses = map[string]float64{}
+		if opts.Thicknesses == nil {
+			opts.Thicknesses = map[string]float64{}
+		}
 		for name, v := range m {
 			t, ok := v.(float64)
 			if !ok || t <= 0 {
@@ -110,7 +124,12 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if !ok {
 			return nil, errors.New(`materials must be an object {"name": "S275"}`)
 		}
-		opts.Materials = m
+		if opts.Materials == nil {
+			opts.Materials = map[string]any{}
+		}
+		for name, v := range m {
+			opts.Materials[name] = v
+		}
 	}
 	mesh, err := femJSON(args, "mesh")
 	if err != nil {
@@ -130,7 +149,15 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if err := dec.Decode(&asked); err != nil {
 			return nil, fmt.Errorf(`mesh must be {"sizes": {"name": 0.05}, "refine": [{"z": [0, 0.3], "size": 0.02, "objects": ["Wall"]}, {"at": [x, y, z], "radius": 0.2, "size": 0.02}]}: %v`, err)
 		}
-		opts.MeshSizes, opts.Refine = asked.Sizes, asked.Refine
+		if opts.MeshSizes == nil {
+			opts.MeshSizes = map[string]float64{}
+		}
+		for name, h := range asked.Sizes {
+			opts.MeshSizes[name] = h
+		}
+		if asked.Refine != nil { // the zones given take the place of the earlier ones
+			opts.Refine = asked.Refine
+		}
 	}
 	file, glb, err := f.scene(ctx)
 	if err != nil {
@@ -140,13 +167,17 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 	if err != nil {
 		return nil, fmt.Errorf("the scene %s: %w", path.Base(file), err)
 	}
+	var taken, dropped []string
+	if like != nil {
+		taken, dropped = r.CarryOver(like)
+	}
 	// kept as JSON, as the models the agent writes: fem_solver__solve patches and reads it again
 	data, err := json.Marshal(r.Model)
 	if err != nil {
 		return nil, err
 	}
 	if len(data) > femMaxModelBytes {
-		return nil, fmt.Errorf("the structure of the scene is too large (%d KB): give a larger shell_size", len(data)>>10)
+		return nil, fmt.Errorf("the structure of the scene is too large (%d KB): give larger sizes in mesh", len(data)>>10)
 	}
 	var model map[string]any
 	if err := json.Unmarshal(data, &model); err != nil {
@@ -190,9 +221,18 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		sets = sets[:3*femSceneMaxObjects]
 	}
 	out["node_sets"] = sets
+	if like != nil {
+		out["kept"] = taken
+		if len(dropped) > 0 {
+			out["dropped"] = fmt.Sprintf("%s: they select nodes or elements by number, of the earlier mesh; give them again by set or coordinates", strings.Join(dropped, ", "))
+		}
+	}
 	next := "Tell the user how the objects were taken. Then solve with fem_solver__solve {model_id, changes: {supports, loads, analysis}}; the coordinates are those of the scene, in m, z up: points (a fluid inside a tank, a level from the base) from objects[].box and objects[].centre."
 	if len(r.Report.Missing) > 0 {
 		next = "Ask the user first for what is missing (" + strings.Join(r.Report.Missing, "; ") + "); then call from_scene again with the thicknesses and materials, or give them in changes (materials, sections). " + next
+	}
+	if like != nil && len(r.Report.Missing) == 0 {
+		next = "It has the supports, loads and analysis of the earlier model (kept): solve it with fem_solver__solve {model_id} (changes only for what the user changes now) and compare the results with the earlier ones."
 	}
 	out["next"] = next
 	return out, nil
@@ -226,4 +266,17 @@ func (n *AiAgentNode) femScene(ctx context.Context) (string, []byte, error) {
 		return "", nil, fmt.Errorf("the scene of the slide has %d MB: at most %d MB are read", len(data)>>20, femSceneMaxBytes>>20)
 	}
 	return file, data, nil
+}
+
+// likeModel is the model a call of from_scene is built like: a model_id, "last" or "shown"; nil if there is none.
+func (f *femTools) likeModel(id string) map[string]any {
+	switch id {
+	case femShown:
+		return f.shownOf(f.currentUser())
+	case femLast:
+		f.mu.Lock()
+		id = f.last[f.currentUser()]
+		f.mu.Unlock()
+	}
+	return f.modelOf(id)
 }
