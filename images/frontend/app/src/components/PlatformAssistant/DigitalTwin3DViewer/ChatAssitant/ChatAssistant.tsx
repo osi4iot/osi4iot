@@ -1611,7 +1611,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     useEffect(() => {
         if (!wakeTurn || wakeTurn.key <= wakeTurnTaken || !voice) return;
         useBackgroundListeningStore.getState().takeWakeTurn(wakeTurn.key);
-        // "oye asistente, modo escucha": the voice mode, as if turned on by hand (it does not end after the answer)
+        // "asistente, modo escucha": the voice mode, as if turned on by hand (it does not end after the answer)
         if (wakeTurn.listen) {
             listeningModeRef.current = true;
             const now = new Date().toISOString();

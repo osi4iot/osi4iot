@@ -1,7 +1,8 @@
-// Background mode of the chat: Vosk (voskListener.ts) listens in the browser, with a closed grammar, for a wake
-// phrase ("oye asistente", "hey assistant"…) and for the shortcuts of the chat (chatShortcuts.ts) said after it. Only
-// these phrases are recognized: anything else is "[unk]". Here the pure part: the phrases, the grammar given to Vosk
-// and what a result of Vosk is.
+// Background mode of the chat: Vosk (voskListener.ts) listens in the browser, with a closed grammar, for the wake
+// word ("asistente", "assistant"; also "oye asistente", "hey assistant"…) at the start of what is said, and for the
+// shortcuts of the chat (chatShortcuts.ts) said after it. Only these phrases are recognized: anything else is "[unk]".
+// Here the pure part: the phrases, the grammar given to Vosk, what a result of Vosk is and the list of the shortcuts
+// that "asistente, ayuda" shows.
 import { chatLanguageBase } from "./chatLanguages";
 import { matchShortcut, type ChatShortcut } from "./chatShortcuts";
 
@@ -19,12 +20,13 @@ export const wakeLanguageOf = (chatLanguage: string | undefined | null): WakeLan
     return base === "es" || base === "en" ? base : null;
 };
 
+// The first one is the one shown; the others are still heard
 export const WAKE_PHRASES: Record<WakeLanguage, string[]> = {
-    es: ["oye asistente", "ey asistente", "hey asistente"],
-    en: ["hey assistant", "hi assistant", "ok assistant"],
+    es: ["asistente", "oye asistente", "ey asistente", "hey asistente"],
+    en: ["assistant", "hey assistant", "hi assistant", "ok assistant"],
 };
 
-// the wake phrase shown to the user ("Oye asistente")
+// the wake phrase shown to the user ("Asistente")
 export const wakePhraseOf = (chatLanguage: string | undefined | null): string => {
     const phrase = WAKE_PHRASES[wakeLanguageOf(chatLanguage) ?? "en"][0];
     return phrase.charAt(0).toUpperCase() + phrase.slice(1);
@@ -129,9 +131,23 @@ export const SHORTCUT_PHRASES: Record<WakeLanguage, string[]> = {
     ],
 };
 
+// The shortcuts of the background mode only: the window with the list of the voice shortcuts, in the language they
+// were said in ("asistente, ayuda"; "asistente, cerrar" closes it). Written in the chat they are not shortcuts: a
+// question that is only "ayuda" goes to the agent.
+export const HELP_PHRASES: Record<WakeLanguage, Record<string, "open" | "close">> = {
+    es: { ayuda: "open", cerrar: "close", cierra: "close" },
+    en: { help: "open", close: "close" },
+};
+
+const helpShortcut = (phrase: string, lang: WakeLanguage): ChatShortcut | null => {
+    const help = HELP_PHRASES[lang][phrase];
+    if (!help) return null;
+    return { label: help === "open" ? "Voice shortcuts" : "Voice shortcuts closed", help };
+};
+
 // The grammar of the recognizer (a JSON list of phrases): the wake phrases, the shortcuts and "[unk]" for the rest
 export const grammarOf = (lang: WakeLanguage): string =>
-    JSON.stringify([...WAKE_PHRASES[lang], ...SHORTCUT_PHRASES[lang], "[unk]"]);
+    JSON.stringify([...WAKE_PHRASES[lang], ...SHORTCUT_PHRASES[lang], ...Object.keys(HELP_PHRASES[lang]), "[unk]"]);
 
 const plain = (text: string) =>
     text
@@ -153,26 +169,23 @@ export interface WakeResult {
     restFrom: number;
 }
 
+// The wake word counts only at the start of what is said (Vosk ends an utterance at a pause): "como dice el
+// asistente…", with words before it, is not a call.
+const WAKE_BY_LENGTH = (lang: WakeLanguage) =>
+    WAKE_PHRASES[lang].map((p) => plain(p).split(" ")).sort((a, b) => b.length - a.length);
+
 export const parseWakeResult = (text: string, lang: WakeLanguage, afterWake = false): WakeResult => {
     const words = plain(text).split(" ").filter(Boolean);
     let restFrom = afterWake ? 0 : -1;
     if (!afterWake) {
-        for (const phrase of WAKE_PHRASES[lang]) {
-            const wakeWords = plain(phrase).split(" ");
-            for (let i = 0; i + wakeWords.length <= words.length; i++) {
-                if (wakeWords.every((w, k) => words[i + k] === w)) {
-                    restFrom = i + wakeWords.length;
-                    break;
-                }
-            }
-            if (restFrom !== -1) break;
-        }
+        const wake = WAKE_BY_LENGTH(lang).find((wakeWords) => wakeWords.every((w, k) => words[k] === w));
+        if (wake) restFrom = wake.length;
     }
     if (restFrom === -1) return { wake: false, shortcut: null, question: false, restFrom: -1 };
     const rest = words.slice(restFrom);
     const question = rest.includes("[unk]");
     const phrase = rest.join(" ");
-    const shortcut = !question && phrase ? matchShortcut(phrase) : null;
+    const shortcut = !question && phrase ? (helpShortcut(phrase, lang) ?? matchShortcut(phrase)) : null;
     return { wake: !afterWake, shortcut, question: question || (phrase !== "" && !shortcut), restFrom };
 };
 
@@ -190,4 +203,38 @@ export const withoutWakePhrase = (text: string, lang: WakeLanguage): string => {
     }
     const rest = words.slice(skip).join(" ").replace(/^[,.;:\s]+/, "");
     return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : "";
+};
+
+// The voice shortcuts of a language, as the window of "asistente, ayuda" lists them: what each does (its label) and
+// the phrases Vosk knows for it, in the order of SHORTCUT_PHRASES. The numbered ones go in one entry ("Slide N":
+// "diapositiva uno … diapositiva diez").
+export interface VoiceShortcut {
+    label: string;
+    phrases: string[];
+}
+
+export const voiceShortcutsOf = (lang: WakeLanguage): VoiceShortcut[] => {
+    const out: VoiceShortcut[] = [];
+    const byLabel = new Map<string, VoiceShortcut>();
+    for (const phrase of SHORTCUT_PHRASES[lang]) {
+        const shortcut = matchShortcut(phrase);
+        if (!shortcut) continue;
+        const label = shortcut.label.replace(/ \d+$/, " N");
+        let entry = byLabel.get(label);
+        if (!entry) {
+            entry = { label, phrases: [] };
+            byLabel.set(label, entry);
+            out.push(entry);
+        }
+        entry.phrases.push(phrase);
+    }
+    for (const entry of out) {
+        if (entry.label.endsWith(" N") && entry.phrases.length > 2) {
+            entry.phrases = [`${entry.phrases[0]} … ${entry.phrases[entry.phrases.length - 1]}`];
+        }
+    }
+    const help = Object.entries(HELP_PHRASES[lang]);
+    out.push({ label: "Voice shortcuts", phrases: help.filter(([, h]) => h === "open").map(([p]) => p) });
+    out.push({ label: "Voice shortcuts closed", phrases: help.filter(([, h]) => h === "close").map(([p]) => p) });
+    return out;
 };

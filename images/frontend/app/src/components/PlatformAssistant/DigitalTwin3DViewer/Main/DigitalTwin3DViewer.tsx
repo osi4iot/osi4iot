@@ -38,6 +38,7 @@ import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { createPipelineVoiceService } from "../ChatAssitant/voiceService";
 import { useBackgroundListening, useBackgroundListeningStore } from "../ChatAssitant/backgroundListening";
 import { wakePhraseOf } from "../ChatAssitant/wakeWord";
+import VoiceShortcutsWindow from "../ChatAssitant/VoiceShortcutsWindow";
 import PipelineLogs, { PIPELINE_LOGS_WIDTH, PipelineLog, clampLogsWidth } from "../Pipeline/PipelineLogs";
 import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
@@ -1303,7 +1304,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const loggedUserName = useLoggedUserLogin();
     const loggedUserNameRef = useRef(loggedUserName);
     loggedUserNameRef.current = loggedUserName;
-    // Background mode of the chat (ChatAssitant/backgroundListening.ts): Vosk listens for "oye asistente" here, with
+    // Background mode of the chat (ChatAssitant/backgroundListening.ts): Vosk listens for "asistente" here, with
     // the chat closed too; a shortcut said after it is done at once and written in the chat (not sent to the agent)
     useBackgroundListening({
         enabled: chatEnabled,
@@ -3344,6 +3345,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     }}
                 />
             )}
+
+            {/* "asistente, ayuda" in background mode: the voice shortcuts */}
+            <VoiceShortcutsWindow />
 
             <CanvasContainer ref={canvasContainerRef} style={scrollMinHeight ? { minHeight: scrollMinHeight } : undefined}>
                 <ViewerWorkspace

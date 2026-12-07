@@ -95,7 +95,7 @@ describe("ChatAssistant: turns of the background mode", () => {
     it("is turned on from the voice settings", () => {
         render(<Chat voiceService={{ transcribe: vi.fn(), synthesize: vi.fn() }} />);
         act(() => screen.getByTitle(/voice mode settings/i).click());
-        const checkbox = screen.getByLabelText(/Background mode: say “Oye asistente”/);
+        const checkbox = screen.getByLabelText(/Background mode: say “Asistente”/);
         act(() => (checkbox as HTMLInputElement).click());
         expect(useBackgroundListeningStore.getState().on).toBe(true);
     });

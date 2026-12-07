@@ -397,7 +397,7 @@ interface HeaderProps {
     // the background mode of the chat is on (its state): the chat button is an ear that turns it off
     backgroundListening?: "off" | "loading" | "listening" | "awake" | "error" | null;
     onStopBackgroundListening?: () => void;
-    // what wakes it ("Oye asistente")
+    // what wakes it ("Asistente")
     backgroundWakePhrase?: string;
     // ancho del panel del asistente a la derecha (0 si no se ve): la barra ocupa el ancho libre a su izquierda
     assistantPanelWidth?: number;
@@ -484,7 +484,7 @@ export const Header: FC<HeaderProps> = ({
     chatUnread = false,
     backgroundListening = null,
     onStopBackgroundListening,
-    backgroundWakePhrase = "Hey assistant",
+    backgroundWakePhrase = "Assistant",
     assistantPanelWidth = 0,
     logsWidth = 0,
     pipelineErrors = 0,

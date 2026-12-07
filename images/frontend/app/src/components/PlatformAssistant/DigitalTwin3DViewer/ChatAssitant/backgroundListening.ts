@@ -1,6 +1,7 @@
-// Background mode of the chat: while it is on, Vosk listens (voskListener.ts) for "oye asistente" / "hey assistant"
+// Background mode of the chat: while it is on, Vosk listens (voskListener.ts) for "asistente" / "assistant"
 // (wakeWord.ts). It lives in the viewer, not in the chat, which is only mounted with its panel open:
-// - the wake phrase and a shortcut in the same breath ("oye asistente, siguiente"): the viewer does it at once;
+// - the wake phrase and a shortcut in the same breath ("asistente, siguiente"): the viewer does it at once ("asistente,
+//   ayuda" opens the window with the voice shortcuts: VoiceShortcutsWindow.tsx);
 // - the wake phrase alone: a tone, the chat opens and listens for the question with the speech to text of its
 //   settings (browser or pipeline); a shortcut Vosk hears meanwhile is done at once and ends that turn;
 // - the wake phrase and a question in the same breath: its audio (kept by the listener) goes to the pipeline's speech
@@ -37,6 +38,9 @@ interface BackgroundState {
     wakeTurnTaken: number;
     // a shortcut heard by Vosk ended the wake turn: the chat drops what it was listening
     cancelTurnKey: number;
+    // the window with the voice shortcuts ("asistente, ayuda"), in the language they were asked in; null: closed
+    help: WakeLanguage | null;
+    setHelp: (help: WakeLanguage | null) => void;
     setOn: (on: boolean) => void;
     setStatus: (status: BackgroundStatus, error?: string) => void;
     setChatVoice: (state: ChatVoiceState) => void;
@@ -53,6 +57,8 @@ export const useBackgroundListeningStore = create<BackgroundState>()((set) => ({
     wakeTurn: null,
     wakeTurnTaken: 0,
     cancelTurnKey: 0,
+    help: null,
+    setHelp: (help) => set((s) => (s.help === help ? s : { help })),
     setOn: (on) => set(on ? { on, error: "" } : { on, status: "off", wakeTurn: null }),
     setStatus: (status, error = "") => set({ status, error }),
     setChatVoice: (chatVoice) => set((s) => (s.chatVoice === chatVoice ? s : { chatVoice })),
@@ -132,7 +138,8 @@ export const useBackgroundListening = ({
     const optionsRef = useRef({ canTranscribeAudio, openChat, onShortcut, onError });
     optionsRef.current = { canTranscribeAudio, openChat, onShortcut, onError };
 
-    const doShortcut = useCallback((words: string[], shortcut: ChatShortcut) => {
+    const doShortcut = useCallback((words: string[], shortcut: ChatShortcut, shortcutLang: WakeLanguage) => {
+        if (shortcut.help) useBackgroundListeningStore.getState().setHelp(shortcut.help === "open" ? shortcutLang : null);
         runShortcut(shortcut);
         const said = words.filter((w) => w !== "[unk]").join(" ");
         optionsRef.current.onShortcut(said.charAt(0).toUpperCase() + said.slice(1), shortcut);
@@ -180,7 +187,7 @@ export const useBackgroundListening = ({
                     state.requestWakeTurn(null, lang, true);
                 } else if (result.shortcut) {
                     state.cancelWakeTurn();
-                    doShortcut(said, result.shortcut);
+                    doShortcut(said, result.shortcut, lang);
                 }
                 return;
             }
@@ -188,7 +195,7 @@ export const useBackgroundListening = ({
             const result = parseWakeResult(text, lang);
             if (!result.wake) return;
             if (result.shortcut?.voice === "on") {
-                // "oye asistente, modo escucha": the chat opens and listens until it is told to stop
+                // "asistente, modo escucha": the chat opens and listens until it is told to stop
                 playWakeTone();
                 optionsRef.current.openChat();
                 state.requestWakeTurn(null, lang, true);
@@ -196,7 +203,7 @@ export const useBackgroundListening = ({
             }
             if (result.shortcut) {
                 // ("deja de escuchar" with the chat not listening: nothing to turn off, it is only said)
-                doShortcut(said.slice(result.restFrom), result.shortcut);
+                doShortcut(said.slice(result.restFrom), result.shortcut, lang);
                 return;
             }
             playWakeTone();

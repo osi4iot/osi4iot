@@ -16,6 +16,9 @@ export interface ChatShortcut {
     animation?: AnimationCommand;
     // the voice mode of the chat (its microphone): done by the chat, or by the background mode that opens it
     voice?: "on" | "off";
+    // the window with the voice shortcuts (only in background mode, said after the wake word: wakeWord.ts; written in
+    // the chat, "ayuda" is a question for the agent)
+    help?: "open" | "close";
 }
 
 const plain = (text: string) =>

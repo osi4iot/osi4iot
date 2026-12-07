@@ -52,7 +52,7 @@ const quoted = (phrases: string[]) => phrases.map((p) => `“${p}”`).join(", "
 
 interface ShortcutsHelpProps {
     chatLanguage: string;
-    // the wake phrase of the background mode, when the chat has it ("Oye asistente")
+    // the wake phrase of the background mode, when the chat has it ("Asistente")
     wakePhrase?: string | null;
 }
 
@@ -72,7 +72,9 @@ const ShortcutsHelp: FC<ShortcutsHelpProps> = ({ chatLanguage, wakePhrase }) => 
                 <p>
                     In background mode, say it after “{wakePhrase}”: “{wakePhrase}, {english ? "next" : "siguiente"}”. “
                     {wakePhrase}, {english ? "listening mode" : "modo escucha"}” keeps the chat listening after each answer, without
-                    the wake phrase, until you say “{english ? "stop listening" : "deja de escuchar"}”.
+                    the wake phrase, until you say “{english ? "stop listening" : "deja de escuchar"}”. “{wakePhrase},{" "}
+                    {english ? "help" : "ayuda"}” shows the voice shortcuts, and “{wakePhrase}, {english ? "close" : "cerrar"}” closes
+                    them.
                 </p>
             )}
             <table>
