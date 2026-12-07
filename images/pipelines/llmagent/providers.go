@@ -50,7 +50,7 @@ func newLLM(ctx context.Context, modelString, providerURL, apiKey string, log *s
 		}
 		client := openai.NewClient(apiKey, opts...)
 		// The same chat service, with the requests adapted to what each
-		// model accepts (see paramFixer).
+		// model takes (see openAIAdapter).
 		base := url
 		if base == "" {
 			base = "https://api.openai.com/v1"
@@ -59,7 +59,7 @@ func newLLM(ctx context.Context, modelString, providerURL, apiKey string, log *s
 			option.WithAPIKey(apiKey),
 			option.WithBaseURL(base),
 			option.WithHTTPClient(meteredClient(0)),
-			option.WithMiddleware(newParamFixer(log.log).middleware()),
+			option.WithMiddleware(newOpenAIAdapter().middleware()),
 		)
 		return client, nil
 
@@ -131,8 +131,8 @@ func newLLM(ctx context.Context, modelString, providerURL, apiKey string, log *s
 		}
 		cfg, err := config.LoadDefaultConfig(ctx,
 			config.WithRegion(region),
-			// without the temperature or topP that a model rejects (bedrockFixer)
-			config.WithHTTPClient(&http.Client{Timeout: 10 * time.Minute, Transport: newBedrockFixer(llmusage.Transport(nil), log.log)}),
+			// with the temperature and topP that the model takes (bedrockAdapter)
+			config.WithHTTPClient(&http.Client{Timeout: 10 * time.Minute, Transport: newBedrockAdapter(llmusage.Transport(nil))}),
 			config.WithBearerAuthTokenProvider(smithybearer.StaticTokenProvider{Token: smithybearer.Token{Value: apiKey}}),
 		)
 		if err != nil {

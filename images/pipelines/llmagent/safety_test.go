@@ -7,16 +7,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"pipelines/logger"
 )
 
 // OpenAI's API gets a safety_identifier per user (a hash, not the name); other OpenAI-compatible APIs do not.
 func TestSafetyIdentifier(t *testing.T) {
-	f := newParamFixer(logger.NewLogger())
+	f := newOpenAIAdapter()
 	send := func(url, user string) map[string]any {
 		ctx := withSafetyIdentifier(context.Background(), user)
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(`{"model":"gpt-6.2-sol","messages":[]}`))
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(`{"model":"gpt-4o","messages":[]}`))
 		var got map[string]any
 		_, _ = f.middleware()(req, func(r *http.Request) (*http.Response, error) {
 			b, _ := io.ReadAll(r.Body)

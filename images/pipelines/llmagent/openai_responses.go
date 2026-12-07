@@ -9,9 +9,9 @@ import (
 
 // Some OpenAI models take function tools only in /v1/responses: gpt-6.2-sol answers /v1/chat/completions with
 // "Function tools with reasoning_effort are not supported … use /v1/responses or set reasoning_effort to 'none'",
-// and does not take "none". agent-sdk-go only speaks Chat Completions (without streaming), so paramFixer sends the
-// requests of such a model to /v1/responses: the chat request is written as a Responses one, and the answer back as
-// a chat completion. The conversation goes whole in each request (store false), as in Chat Completions.
+// and does not take "none". agent-sdk-go only speaks Chat Completions (without streaming), so openAIAdapter sends the
+// requests of the models whose profile says so (model_profiles.go: those of OpenAI's API but its classic chat ones)
+// to /v1/responses: the chat request is written as a Responses one, and the answer back as a chat completion. The conversation goes whole in each request (store false), as in Chat Completions.
 
 // chatToResponses writes a /v1/chat/completions request as a /v1/responses one.
 func chatToResponses(raw []byte) ([]byte, error) {

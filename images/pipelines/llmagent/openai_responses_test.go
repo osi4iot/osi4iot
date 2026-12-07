@@ -14,8 +14,6 @@ import (
 	"github.com/Ingenimax/agent-sdk-go/pkg/llm/openai"
 	openaiapi "github.com/openai/openai-go/v2"
 	"github.com/openai/openai-go/v2/option"
-
-	"pipelines/logger"
 )
 
 type echoTool struct{ calls []string }
@@ -36,7 +34,7 @@ func (t *echoTool) Execute(_ context.Context, args string) (string, error) {
 }
 
 // fakeSol answers as gpt-6.2-sol: in /v1/chat/completions, function tools only with reasoning_effort "none", which it
-// does not take; in /v1/responses, a call of the tool and then the answer.
+// does not take; in /v1/responses no temperature nor top_p, and a call of the tool and then the answer.
 type fakeSol struct {
 	mu    sync.Mutex
 	paths []string
@@ -69,6 +67,10 @@ func (f *fakeSol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail("Unsupported parameter: 'temperature' is not supported with this model.", "temperature")
 			return
 		}
+		if body["top_p"] != nil {
+			fail("Unsupported parameter: 'top_p' is not supported with this model.", "top_p")
+			return
+		}
 		tools, _ := body["tools"].([]any)
 		if len(tools) != 1 || tools[0].(map[string]any)["name"] != "sum" || tools[0].(map[string]any)["strict"] != false || body["store"] != false {
 			fail("bad tools", "tools")
@@ -92,16 +94,17 @@ func (f *fakeSol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// gpt-6.2-sol through agent-sdk-go: the fixer learns that it takes its tools only in /v1/responses, and the agent
-// calls the tool and answers; the next question goes to /v1/responses at once.
-func TestParamFixerResponsesAPI(t *testing.T) {
+// gpt-6.2-sol through agent-sdk-go: its safe profile sends its requests to /v1/responses from the first one, without
+// temperature nor top_p, and the agent calls the tool and answers.
+func TestOpenAIAdapterResponsesAPI(t *testing.T) {
 	api := &fakeSol{}
 	srv := httptest.NewServer(api)
 	defer srv.Close()
-	fixer := newParamFixer(logger.NewLogger())
+	// (the test server stands for api.openai.com)
+	adapter := &openAIAdapter{profileOf: func(_, model string) modelProfile { return openAIProfile("api.openai.com", model) }}
 	client := openai.NewClient("key", openai.WithModel("gpt-6.2-sol"))
 	client.ChatService = openaiapi.NewChatService(option.WithAPIKey("key"), option.WithBaseURL(srv.URL+"/v1"),
-		option.WithMiddleware(fixer.middleware()), option.WithMaxRetries(0))
+		option.WithMiddleware(adapter.middleware()), option.WithMaxRetries(0))
 	tool := &echoTool{}
 	out, err := client.GenerateWithTools(context.Background(), "¿cuánto es 2 + 3?", []interfaces.Tool{tool})
 	if err != nil {
@@ -110,18 +113,8 @@ func TestParamFixerResponsesAPI(t *testing.T) {
 	if !strings.Contains(out, "5") || len(tool.calls) != 1 || !strings.Contains(tool.calls[0], `"a":2`) {
 		t.Fatalf("answer %q, tool calls %v", out, tool.calls)
 	}
-	if got := fixer.fixes["gpt-6.2-sol"]; !got.responses || !got.noneRejected || !got.noTemperature || got.reasoningNone {
-		t.Errorf("fixes %+v", got)
-	}
-	n := len(api.paths)
-	if _, err := client.GenerateWithTools(context.Background(), "otra", []interfaces.Tool{tool}); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range api.paths[n:] {
-		if p != "/v1/responses" {
-			t.Errorf("then %v", api.paths[n:])
-			break
-		}
+	if len(api.paths) != 2 || api.paths[0] != "/v1/responses" || api.paths[1] != "/v1/responses" {
+		t.Errorf("requests %v: want the call of the tool and the answer, both in /v1/responses", api.paths)
 	}
 }
 
