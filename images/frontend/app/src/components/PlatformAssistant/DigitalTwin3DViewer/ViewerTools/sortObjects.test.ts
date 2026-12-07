@@ -91,4 +91,20 @@ describe("sortObjects", () => {
         const again = sortObjects(nodes, {} as any, [], scene).femSimulationObjects[0];
         expect(Array.from(again.originalGeometry)).toEqual(original);
     });
+
+    it("dibuja la superficie de una malla FEM detrás de sus líneas: la malla se ve también de frente", () => {
+        const scene = new THREE.Group();
+        const fem = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial());
+        fem.name = "fem_mesh";
+        fem.userData = { type: "femObject" };
+        scene.add(fem);
+        const obj = sortObjects({ [fem.name]: fem }, {} as any, [], scene).femSimulationObjects[0];
+        for (const m of [obj.originalMaterial, obj.femResultMaterial] as THREE.Material[]) {
+            expect(m.polygonOffset).toBe(true);
+            expect(m.polygonOffsetFactor).toBeGreaterThan(0);
+        }
+        // y la copia de su material, la que se dibuja (FemSimulationObjects: ownMaterial)
+        expect((obj.originalMaterial as THREE.Material).clone().polygonOffset).toBe(true);
+        expect((obj.wireFrameMesh.material as THREE.Material).polygonOffset).toBe(false);
+    });
 });

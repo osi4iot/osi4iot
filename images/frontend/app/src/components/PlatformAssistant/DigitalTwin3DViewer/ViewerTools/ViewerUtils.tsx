@@ -817,6 +817,16 @@ export const femOriginalGeometry = (obj: THREE.Mesh): Float32Array => {
 	return original;
 };
 
+// The surface of a FEM mesh is drawn a little behind its lines (the wireframe of "Show mesh"): they lie in its plane,
+// at its depth, and the surface hid them (a flat model seen from the front did not show its mesh at all)
+export const behindFemMesh = (material: THREE.Material | THREE.Material[] | undefined): void => {
+	for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+		m.polygonOffset = true;
+		m.polygonOffsetFactor = 1;
+		m.polygonOffsetUnits = 1;
+	}
+};
+
 export const sortObjects: (
 	nodes: any,
 	materials: Record<string, THREE.MeshStandardMaterial>,
@@ -908,6 +918,8 @@ export const sortObjects: (
 					const originalMaterial = Object.assign(obj.material);
 					// the colours of the results, looked up in the table of the legend at each pixel (femResultMaterial.ts)
 					const femResultMaterial = new FemResultMaterial(new Lut("rainbow", 256).lut);
+					behindFemMesh(originalMaterial);
+					behindFemMesh(femResultMaterial);
 					const femSimulationObject: IFemSimulationObject = {
 						node: obj,
 						originalGeometry,
