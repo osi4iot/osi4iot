@@ -33,6 +33,7 @@ type paramFixer struct {
 
 type modelFixes struct {
 	reasoningNone bool // send reasoning_effort "none" (when there are tools)
+	noneRejected  bool // the model does not take reasoning_effort "none" (gpt-6.2-sol): send none of it
 	noTemperature bool
 	noTopP        bool
 }
@@ -93,21 +94,44 @@ func (f *paramFixer) middleware() option.Middleware {
 
 const maxParamFixes = 3
 
-// learnFix reads an OpenAI error and returns the fixes with the new one.
+// learnFix reads an OpenAI error and returns the fixes with the new one. The parameter the error names (its
+// "param") goes first: a message about temperature may also speak of reasoning_effort ("not supported unless
+// reasoning_effort is 'none'"), and a model that does not take "none" says so of reasoning_effort.
 func learnFix(errText string, known modelFixes, tools bool) (modelFixes, bool) {
 	e := strings.ToLower(errText)
+	param := errorParam(errText)
 	next := known
+	names := func(p string) bool { return param == p || (param == "" && strings.Contains(e, p)) }
 	switch {
-	case strings.Contains(e, "reasoning_effort") && tools && !known.reasoningNone:
-		next.reasoningNone = true
-	case strings.Contains(e, "temperature") && unsupported(e) && !known.noTemperature:
+	case names("reasoning_effort") && strings.Contains(e, "'none'") && strings.Contains(e, "supported values") && !known.noneRejected:
+		next.reasoningNone, next.noneRejected = false, true
+	case names("temperature") && unsupported(e) && !known.noTemperature:
 		next.noTemperature = true
-	case strings.Contains(e, "top_p") && unsupported(e) && !known.noTopP:
+	case names("top_p") && unsupported(e) && !known.noTopP:
 		next.noTopP = true
+	case names("reasoning_effort") && tools && !known.reasoningNone && !known.noneRejected:
+		next.reasoningNone = true
 	default:
 		return known, false
 	}
 	return next, true
+}
+
+// errorParam is the "param" of an OpenAI error ({"error": {"param": …}} or at the top); "" if it has none.
+func errorParam(errText string) string {
+	var body struct {
+		Param string `json:"param"`
+		Error struct {
+			Param string `json:"param"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(errText), &body) != nil {
+		return ""
+	}
+	if body.Error.Param != "" {
+		return strings.ToLower(body.Error.Param)
+	}
+	return strings.ToLower(body.Param)
 }
 
 func unsupported(e string) bool {
@@ -124,6 +148,9 @@ func applyFixes(body map[string]json.RawMessage, raw []byte, fx modelFixes) []by
 	}
 	if fx.reasoningNone && hasTools(body) {
 		out["reasoning_effort"] = json.RawMessage(`"none"`)
+	}
+	if fx.noneRejected && jsonString(out["reasoning_effort"]) == "none" {
+		delete(out, "reasoning_effort")
 	}
 	if fx.noTemperature {
 		delete(out, "temperature")
@@ -147,6 +174,9 @@ func describeFixes(fx modelFixes) string {
 	var parts []string
 	if fx.reasoningNone {
 		parts = append(parts, `reasoning_effort "none" when using tools`)
+	}
+	if fx.noneRejected {
+		parts = append(parts, `no reasoning_effort "none"`)
 	}
 	if fx.noTemperature {
 		parts = append(parts, "no temperature")

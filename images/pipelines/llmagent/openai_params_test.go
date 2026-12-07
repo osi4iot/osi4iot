@@ -101,3 +101,48 @@ func TestParamFixerPassesOtherErrors(t *testing.T) {
 		t.Fatalf("status %d body %s", resp.StatusCode, b)
 	}
 }
+
+// gpt-6.2-sol takes function tools in /v1/chat/completions, but not reasoning_effort "none" (its lowest is "low"),
+// nor a temperature: its error about temperature, which also names reasoning_effort, is fixed by taking temperature
+// out, and "none", if it was learnt, is not sent again.
+func TestParamFixerReasoningNoneRejected(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case body["reasoning_effort"] == "none":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'.","type":"invalid_request_error","param":"reasoning_effort","code":"unsupported_value"}}`))
+		case body["temperature"] != nil:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unsupported parameter: 'temperature' is not supported with this model unless reasoning_effort is 'none'.","type":"invalid_request_error","param":"temperature","code":"unsupported_parameter"}}`))
+		default:
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+		}
+	}))
+	defer srv.Close()
+	req := `{"model":"gpt-6.2-sol","messages":[],"tools":[{"type":"function"}],"temperature":0.7}`
+
+	fixer := newParamFixer(logger.NewLogger())
+	if resp := post(t, fixer, srv.URL, req); resp.StatusCode != http.StatusOK || len(bodies) != 2 {
+		t.Fatalf("status %d after %d attempts", resp.StatusCode, len(bodies))
+	}
+	if last := bodies[1]; last["temperature"] != nil || last["reasoning_effort"] != nil {
+		t.Errorf("last request = %v", last)
+	}
+
+	// "none" learnt before (from an error that named reasoning_effort): the model's refusal undoes it
+	bodies = nil
+	fixer = newParamFixer(logger.NewLogger())
+	fixer.fixes["gpt-6.2-sol"] = modelFixes{reasoningNone: true}
+	if resp := post(t, fixer, srv.URL, req); resp.StatusCode != http.StatusOK || len(bodies) != 3 {
+		t.Fatalf("status %d after %d attempts", resp.StatusCode, len(bodies))
+	}
+	if got := fixer.fixes["gpt-6.2-sol"]; got != (modelFixes{noneRejected: true, noTemperature: true}) {
+		t.Errorf("fixes %+v", got)
+	}
+}

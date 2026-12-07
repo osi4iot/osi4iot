@@ -131,7 +131,8 @@ func newLLM(ctx context.Context, modelString, providerURL, apiKey string, log *s
 		}
 		cfg, err := config.LoadDefaultConfig(ctx,
 			config.WithRegion(region),
-			config.WithHTTPClient(meteredClient(10*time.Minute)),
+			// without the temperature or topP that a model rejects (bedrockFixer)
+			config.WithHTTPClient(&http.Client{Timeout: 10 * time.Minute, Transport: newBedrockFixer(llmusage.Transport(nil), log.log)}),
 			config.WithBearerAuthTokenProvider(smithybearer.StaticTokenProvider{Token: smithybearer.Token{Value: apiKey}}),
 		)
 		if err != nil {
