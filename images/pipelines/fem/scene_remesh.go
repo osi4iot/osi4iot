@@ -326,6 +326,7 @@ func (b *sceneBuilder) remeshSurfaces() {
 			}
 		}
 		zones := append(append([]sizeZone(nil), b.zones...), b.partZones(o)...)
+		zones = append(zones, b.plateJointZones(o)...)
 		maxTris := surfaceMaxTris
 		if len(zones) > 0 || b.meshSize(o.name) > 0 {
 			maxTris = surfaceMaxAsked
@@ -697,4 +698,47 @@ func sizeChange(pts []vec3, v [][]int, size func(vec3) float64, alongRows bool) 
 		lo, hi = math.Min(lo, h), math.Max(hi, h)
 	}
 	return hi / lo
+}
+
+// plateJointZones: near a plate meshed finer than the curved shell (its size asked for, or a zone of refine on it),
+// the curved shell takes the size of the plate, so that the plate's outline has the nodes of the shell and no others
+// between them (glueShells, resampleLoop); it grows from there as from its joints.
+func (b *sceneBuilder) plateJointZones(o *sobj) []sizeZone {
+	var out []sizeZone
+	for _, g := range b.gluePairs {
+		X := g.X
+		if g.X == o {
+			X = g.S
+		} else if g.S != o {
+			continue
+		}
+		if X.surface || X.role != "shell" || X.mesh == nil {
+			continue
+		}
+		h := b.meshSize(X.name)
+		if h <= 0 {
+			h = math.Inf(1)
+		}
+		for _, gl := range b.glues {
+			if gl.X == X && gl.S == o {
+				h = zonesAt(b.zones, X.name, gl.q, h)
+			}
+		}
+		if math.IsInf(h, 1) || h >= o.h0 {
+			continue
+		}
+		z := sizeZone{h: h, only: map[string]bool{o.name: true}, lo: vec3{math.Inf(1), math.Inf(1), math.Inf(1)},
+			hi: vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}}
+		for _, t := range X.mesh.triangles {
+			p := [3]vec3{X.mesh.points[t[0]], X.mesh.points[t[1]], X.mesh.points[t[2]]}
+			z.tris = append(z.tris, p)
+			for _, q := range p {
+				for k := 0; k < 3; k++ {
+					z.lo[k], z.hi[k] = math.Min(z.lo[k], q[k]), math.Max(z.hi[k], q[k])
+				}
+			}
+		}
+		out = append(out, z)
+	}
+	return out
 }

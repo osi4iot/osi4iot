@@ -1713,3 +1713,58 @@ func TestSceneMeshSizePlateGlued(t *testing.T) {
 		"loads": []any{map[string]any{"gravity": []any{0, 0, -9.81}}}})
 	near(t, "weight", res.Summary.Reactions["fz"], 29871.9, 0.005)
 }
+
+// The lid and the floor of a tank of surfaces share the nodes of the wall along their edges, and have no others there
+// (a node of a plate on the side of a triangle of the wall would leave the meshes apart between the nodes they share):
+// also with the lid meshed finer than the wall, which then takes the size of the lid near it.
+func TestScenePlateEdgeConforming(t *testing.T) {
+	data, err := os.ReadFile("testdata/scene_tank_surfaces.glb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []float64{0, 0.05} {
+		o := SceneOptions{Thicknesses: map[string]float64{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}}
+		if h > 0 {
+			o.MeshSizes = map[string]float64{"Cubierta": h}
+		}
+		r, err := FromScene(data, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		elems := r.Model["elements"].([][]int)
+		sets := r.Model["elementSets"].(map[string]any)
+		wall := map[int]bool{}
+		for _, k := range sets["Paredes"].([]int) {
+			for _, n := range elems[k] {
+				wall[n] = true
+			}
+		}
+		for _, plate := range []string{"Cubierta", "Base"} {
+			sides := map[[2]int]int{}
+			for _, k := range sets[plate].([]int) {
+				e := elems[k]
+				for i := 0; i < 3; i++ {
+					a, b := min(e[i], e[(i+1)%3]), max(e[i], e[(i+1)%3])
+					sides[[2]int{a, b}]++
+				}
+			}
+			edge, own := map[int]bool{}, 0
+			for s, n := range sides {
+				if n == 1 {
+					edge[s[0]], edge[s[1]] = true, true
+				}
+			}
+			for n := range edge {
+				if !wall[n] {
+					own++
+				}
+			}
+			if len(edge) == 0 || own > 0 {
+				t.Errorf("size %v, %s: %d nodes on its edge, %d of them not of the wall", h, plate, len(edge), own)
+			}
+		}
+		if arms, _ := sets["rigid_links"].([]int); len(arms) > 0 {
+			t.Errorf("size %v: %d rigid arms", h, len(arms))
+		}
+	}
+}

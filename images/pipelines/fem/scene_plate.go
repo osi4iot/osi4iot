@@ -647,6 +647,10 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 			for k := 0; k+1 < len(pts); k++ {
 				hs := math.Min(size(s.at(pts[k])), size(s.at(pts[k+1])))
 				n := max(1, int(math.Ceil((pts[k+1]-pts[k])*L/hs-1e-9)))
+				// between two nodes of a curved shell glued to it, none of its own (see resampleLoop)
+				if n > 1 && (pts[k+1]-pts[k])*L <= 3*hs && S.gluedAt(s.at(pts[k]), eps) && S.gluedAt(s.at(pts[k+1]), eps) {
+					n = 1
+				}
 				for m := 0; m < n; m++ {
 					all = append(all, pts[k]+(pts[k+1]-pts[k])*float64(m)/float64(n))
 				}
@@ -900,4 +904,14 @@ func (b *sceneBuilder) meshPlates() error {
 		}
 	}
 	return nil
+}
+
+// gluedAt tells whether p is a node of a curved shell glued to the plate.
+func (S *sobj) gluedAt(p pvec, eps float64) bool {
+	for i, q := range S.pins {
+		if i < len(S.pinGlue) && S.pinGlue[i] && len2(sub2(q, p)) <= eps {
+			return true
+		}
+	}
+	return false
 }

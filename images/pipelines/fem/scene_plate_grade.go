@@ -186,6 +186,12 @@ func resampleLoop(l []pvec, glued []pvec, size func(pvec) float64, eps float64) 
 		if gap <= eps {
 			continue
 		}
+		// between two glued nodes, none: a point there would be a node of the plate on the side of a triangle of the
+		// curved shell, not one of its nodes (hanging: the two meshes would part between them). Unless they are far
+		// apart for the sizes there, where the curved shell does not reach the outline.
+		if f.pin && next.pin && gap <= 3*math.Min(size(f.p), size(next.p)) {
+			continue
+		}
 		// as many pieces as the sizes at both ends and in the middle ask
 		h := math.Min(size(f.p), math.Min(size(next.p), size(pointAt(f.s+gap/2))))
 		m := int(math.Round(gap / h))
