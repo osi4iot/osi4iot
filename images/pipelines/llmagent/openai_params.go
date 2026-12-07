@@ -3,6 +3,7 @@ package llmagent
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -34,6 +35,7 @@ type paramFixer struct {
 type modelFixes struct {
 	reasoningNone bool // send reasoning_effort "none" (when there are tools)
 	noneRejected  bool // the model does not take reasoning_effort "none" (gpt-6.2-sol): send none of it
+	responses     bool // function tools only in /v1/responses (gpt-6.2-sol): the requests go there (openai_responses.go)
 	noTemperature bool
 	noTopP        bool
 }
@@ -67,7 +69,7 @@ func (f *paramFixer) middleware() option.Middleware {
 		f.mu.Unlock()
 		// Each 400 can reveal one parameter: at most one retry per fix.
 		for attempt := 0; ; attempt++ {
-			resp, err := next(withBody(req, applyFixes(body, raw, fixes)))
+			resp, err := f.send(req, applyFixes(body, raw, fixes), fixes, next)
 			if err != nil || resp.StatusCode != http.StatusBadRequest || attempt == maxParamFixes {
 				return resp, err
 			}
@@ -92,7 +94,42 @@ func (f *paramFixer) middleware() option.Middleware {
 	}
 }
 
-const maxParamFixes = 3
+const maxParamFixes = 4
+
+// send posts a chat request, to /v1/responses when the model takes its tools only there (written as a Responses
+// request, and its answer as a chat completion).
+func (f *paramFixer) send(req *http.Request, chat []byte, fixes modelFixes, next option.MiddlewareNext) (*http.Response, error) {
+	if !fixes.responses {
+		return next(withBody(req, chat))
+	}
+	body, err := chatToResponses(chat)
+	if err != nil {
+		return nil, fmt.Errorf("the request for /v1/responses: %w", err)
+	}
+	r := withBody(req, body)
+	u := *req.URL
+	u.Path = strings.TrimSuffix(u.Path, "/chat/completions") + "/responses"
+	u.RawPath = ""
+	r.URL, r.Host = &u, u.Host
+	resp, err := next(r)
+	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return resp, err
+	}
+	answer, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	completion, err := responsesToChat(answer)
+	if err != nil {
+		return nil, fmt.Errorf("the answer of /v1/responses: %w", err)
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(completion))
+	resp.ContentLength = int64(len(completion))
+	resp.Header.Del("Content-Length")
+	resp.Header.Del("Content-Encoding")
+	return resp, nil
+}
 
 // learnFix reads an OpenAI error and returns the fixes with the new one. The parameter the error names (its
 // "param") goes first: a message about temperature may also speak of reasoning_effort ("not supported unless
@@ -111,6 +148,9 @@ func learnFix(errText string, known modelFixes, tools bool) (modelFixes, bool) {
 		next.noTopP = true
 	case names("reasoning_effort") && tools && !known.reasoningNone && !known.noneRejected:
 		next.reasoningNone = true
+	// tools with any reasoning_effort but "none", which it does not take: only in /v1/responses
+	case names("reasoning_effort") && tools && known.noneRejected && strings.Contains(e, "/v1/responses") && !known.responses:
+		next.responses = true
 	default:
 		return known, false
 	}
@@ -177,6 +217,9 @@ func describeFixes(fx modelFixes) string {
 	}
 	if fx.noneRejected {
 		parts = append(parts, `no reasoning_effort "none"`)
+	}
+	if fx.responses {
+		parts = append(parts, "/v1/responses instead of /v1/chat/completions")
 	}
 	if fx.noTemperature {
 		parts = append(parts, "no temperature")
