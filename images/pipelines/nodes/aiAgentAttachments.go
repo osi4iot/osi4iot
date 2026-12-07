@@ -15,7 +15,7 @@ package nodes
 // Attachments are read only if the group allows them (common.ChatAttachmentsAllowed): they go to the
 // organization's LLM provider. The image model is called through an OpenAI-compatible chat API: OpenAI,
 // OpenRouter and the like (organizations of type "openai"), or Google's Gemini (its OpenAI-compatible
-// endpoint).
+// endpoint); with Amazon Bedrock, through its Converse API (aiAgentAttachmentsBedrock.go).
 
 import (
 	"bytes"
@@ -181,6 +181,13 @@ func (r *imageReader) readOnce(ctx context.Context, data []byte, mimeType, quest
 	if strings.TrimSpace(question) != "" {
 		user = "The question of the user that comes with the image: " + question
 	}
+	if r.ProviderType == "bedrock" {
+		content, err := r.converse(ctx, data, mimeType, user)
+		if err != nil {
+			return reading, err
+		}
+		return parseReading(content), nil
+	}
 	request := map[string]any{
 		"model": r.Model,
 		"messages": []map[string]any{
@@ -210,11 +217,16 @@ func (r *imageReader) readOnce(ctx context.Context, data []byte, mimeType, quest
 	if err != nil {
 		return reading, err
 	}
+	return parseReading(content), nil
+}
+
+// parseReading: what the image model answered (not JSON: what it wrote, as text)
+func parseReading(content string) imageReading {
+	var reading imageReading
 	if err := json.Unmarshal([]byte(extractJSONObject(content)), &reading); err != nil {
-		// not JSON: what it wrote, as text
-		reading = imageReading{Text: strings.TrimSpace(content)}
+		return imageReading{Text: strings.TrimSpace(content)}
 	}
-	return reading, nil
+	return reading
 }
 
 func (r *imageReader) complete(ctx context.Context, request map[string]any) (string, error) {
@@ -282,8 +294,10 @@ func (n *AiAgentNode) imageReaderOf() (*imageReader, string) {
 		}
 	case "google", "gemini":
 		providerURL = geminiOpenAICompatibleURL
+	case "bedrock":
+		return n.bedrockImageReader(apiKey, providerURL), ""
 	default:
-		return nil, fmt.Sprintf("reading images needs an OpenAI-compatible LLM provider or Google (the organization's is %q)", providerType)
+		return nil, fmt.Sprintf("reading images needs an OpenAI-compatible LLM provider, Google or Amazon Bedrock (the organization's is %q)", providerType)
 	}
 	model, _ := n.Settings["imageModel"].(string)
 	model = strings.TrimSpace(model)
