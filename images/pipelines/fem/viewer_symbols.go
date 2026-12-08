@@ -337,14 +337,16 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 				s.label(fmt.Sprintf("R%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N"), a.node))
 				var dir vec3
 				dir[axis] = math.Copysign(1, a.v)
-				// its tip on the face of the symbol the force comes in through
+				// on the axis through the centre of the symbol, its tip on the face the force comes in through; it is
+				// moved as the symbol, so that it stays there also when the bars are lines
 				tip := c
 				if _, ok := x.supportBox[a.node]; ok {
 					tip[axis] = map[bool]float64{true: lo[axis], false: hi[axis]}[dir[axis] > 0]
+					s.v.lift = x.supportLift[a.node]
 				} else {
 					tip = x.onSurface(p, dir.scale(-1), x.barsAt[a.node])
+					s.v.lift = tip.sub(p)
 				}
-				s.v.lift = tip.sub(p)
 				s.arrow(tip, dir, 0.1*size*(0.35+0.65*math.Abs(a.v)/top[0]), []int{a.node})
 				continue
 			}
@@ -357,6 +359,9 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 			half[axis] = 0
 			rad := math.Max(half.norm(), h)*1.15 + h*(0.3+0.9*math.Abs(a.v)/top[1])
 			s.v.lift = c.sub(p)
+			if _, ok := x.supportBox[a.node]; ok {
+				s.v.lift = x.supportLift[a.node]
+			}
 			s.arc(c, e1, e2, rad, math.Copysign(1.5*math.Pi, a.v), 0.1*h, []int{a.node})
 		}
 	}
@@ -557,6 +562,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		translations, rotations = []int{0, 1}, []int{5}
 	}
 	x.supportBox = map[int][2]vec3{}
+	x.supportLift = map[int]vec3{}
 	// grow takes in the box around a segment from p to q, of radius r
 	grow := func(n int, p, q vec3, r float64) {
 		box, ok := x.supportBox[n]
@@ -571,6 +577,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			box[0][2], box[1][2] = math.Min(p[2], q[2]), math.Max(p[2], q[2])
 		}
 		x.supportBox[n] = box
+		x.supportLift[n] = s.v.lift
 	}
 	for n, dofs := range m.fixed {
 		held := func(list []int) (count int) {

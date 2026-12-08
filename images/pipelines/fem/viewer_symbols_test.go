@@ -253,3 +253,96 @@ func TestViewerBarAxes(t *testing.T) {
 		}
 	}
 }
+
+// The arrows of the reactions end on the face of the support symbol of their node, outside it, on the axes through
+// its centre: also when the viewer moves the symbols back because it draws the bars as lines
+func TestViewerReactionsOutsideTheSupport(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"beam":{"L":6,"n":3,"elemType":"FRAME3D"}},"materials":{"m":{"E":3e10,"nu":0.2}},
+"sections":{"s":{"A":0.24,"Iy":7.2e-3,"Iz":1.8e-3,"J":5e-3,"hy":0.8,"hz":0.3}},
+"supports":[{"nodes":"start","fix":"fixed"},{"nodes":"end","fix":"fixed"}],
+"loads":[{"nodes":{"x":2},"fx":4000,"fy":300,"fz":-15000}]}`)
+	err := buildViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}, func(x *viewerExporter, _ *Result) error {
+		var supports, reactions *viewerMesh
+		for _, v := range x.meshes {
+			switch v.symbols {
+			case "supports":
+				supports = v
+			case "reactions":
+				reactions = v
+			}
+		}
+		if supports == nil || reactions == nil {
+			t.Fatal("no supports or reactions")
+		}
+		node := func(label string) string { return label[strings.LastIndex(label, "(node "):] }
+		for _, back := range []bool{false, true} {
+			at := func(v *viewerMesh, i int) vec3 {
+				if back {
+					return v.points[i].sub(v.lifts[i])
+				}
+				return v.points[i]
+			}
+			// the cube of each node
+			cubes := map[string][2]vec3{}
+			for i := range supports.points {
+				key := node(supports.labels[supports.labelOf[i]-1])
+				p := at(supports, i)
+				c, ok := cubes[key]
+				if !ok {
+					c = [2]vec3{p, p}
+				}
+				for a := 0; a < 3; a++ {
+					c[0][a], c[1][a] = math.Min(c[0][a], p[a]), math.Max(c[1][a], p[a])
+				}
+				cubes[key] = c
+			}
+			arrows := map[int][2]vec3{}
+			for i := range reactions.points {
+				k := reactions.labelOf[i]
+				c, ok := cubes[node(reactions.labels[k-1])]
+				if !ok {
+					t.Fatalf("no cube for %q", reactions.labels[k-1])
+				}
+				p := at(reactions, i)
+				inside := true
+				for a := 0; a < 3; a++ {
+					inside = inside && p[a] > c[0][a]+1e-9 && p[a] < c[1][a]-1e-9
+				}
+				if inside {
+					t.Fatalf("back %v: a point of %q inside its support, %v in %v", back, reactions.labels[k-1], p, c)
+				}
+				b, ok := arrows[k]
+				if !ok {
+					b = [2]vec3{p, p}
+				}
+				for a := 0; a < 3; a++ {
+					b[0][a], b[1][a] = math.Min(b[0][a], p[a]), math.Max(b[1][a], p[a])
+				}
+				arrows[k] = b
+			}
+			// each arrow touches its cube, centred on it across its axis
+			for k, b := range arrows {
+				c := cubes[node(reactions.labels[k-1])]
+				touch := false
+				for a := 0; a < 3; a++ {
+					mid, centre := (b[0][a]+b[1][a])/2, (c[0][a]+c[1][a])/2
+					if along := strings.Index("xyz", reactions.labels[k-1][1:2]); along == a {
+						touch = touch || math.Abs(b[1][a]-c[0][a]) < 1e-9 || math.Abs(b[0][a]-c[1][a]) < 1e-9
+					} else if math.Abs(mid-centre) > 1e-9 {
+						t.Errorf("back %v: %q off the centre of its support (axis %d)", back, reactions.labels[k-1], a)
+					}
+				}
+				if !touch {
+					t.Errorf("back %v: %q does not reach its support: %v, %v", back, reactions.labels[k-1], b, c)
+				}
+			}
+		}
+		if len(reactions.labels) < 4 {
+			t.Errorf("reactions %v", reactions.labels)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

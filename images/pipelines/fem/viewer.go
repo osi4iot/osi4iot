@@ -452,7 +452,9 @@ type viewerExporter struct {
 	barsAt map[int][]int
 	// the box around the support symbols of each node, where the arrows of its reactions end
 	supportBox map[int][2]vec3
-	span       float64 // the size of the model (drawnStations)
+	// how far that symbol is moved out of the solids of the bars: its reactions move with it (lifts)
+	supportLift map[int]vec3
+	span        float64 // the size of the model (drawnStations)
 }
 
 // setStates collects the modes of the file. What the analysis leaves in the
