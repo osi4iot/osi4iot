@@ -187,6 +187,60 @@ const Tab = styled.button<{ $on: boolean }>`
     text-overflow: ellipsis;
 `;
 
+// the id of the slide: read only (its files in the bucket are under it), with a button that copies it
+const IdRow = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #c7cbd1;
+    font-size: 12px;
+
+    div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    code {
+        flex: 1;
+        min-width: 0;
+        height: 30px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        line-height: 28px;
+        background: #111317;
+        border: 1px dashed #2c3137;
+        border-radius: 7px;
+        color: #c7cbd1;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        user-select: all;
+    }
+    button {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        background: transparent;
+        border: 1px solid #2c3137;
+        border-radius: 7px;
+        color: #c7cbd1;
+        cursor: pointer;
+
+        &:hover {
+            border-color: #3d82f0;
+            color: #f2f3f5;
+        }
+        svg {
+            width: 14px;
+            height: 14px;
+        }
+    }
+`;
+
 const Field = styled.input`
     height: 30px;
     box-sizing: border-box;
@@ -539,6 +593,32 @@ const SlideBar: FC<SlideBarProps> = ({
     );
 };
 
+// The id of a slide, which never changes: the folder of its files in the bucket
+// (…/digitalTwin_<dt>/slides/<id>/) and what the pipeline's messages and the AI agents call it. Shown, never edited.
+const SlideIdRow: FC<{ id: string }> = ({ id }) => {
+    const [copied, setCopied] = useState(false);
+    const copy = () => {
+        navigator.clipboard
+            ?.writeText(id)
+            .then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1200);
+            })
+            .catch(() => undefined);
+    };
+    return (
+        <IdRow role="group" aria-label="Slide id">
+            Id
+            <div>
+                <code title={`Its files in the bucket: …/slides/${id}/`}>{id}</code>
+                <button type="button" aria-label={copied ? "Copied" : "Copy the slide id"} title={copied ? "Copied" : "Copy"} onClick={copy}>
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                </button>
+            </div>
+        </IdRow>
+    );
+};
+
 interface SlideNamingProps {
     idBase: string;
     slide: WorkspaceSlide;
@@ -588,6 +668,7 @@ const SlideNaming: FC<SlideNamingProps> = ({ idBase, slide, tags, left, onUpdate
                     onKeyDown={keys}
                 />
             </label>
+            <SlideIdRow id={slide.id} />
             <label>
                 Tag
                 <Field
@@ -606,7 +687,8 @@ const SlideNaming: FC<SlideNamingProps> = ({ idBase, slide, tags, left, onUpdate
                 ))}
             </datalist>
             <small>
-                Letters, digits, spaces, _ . -. Slides with the same tag are shown or hidden together. Enter keeps it, Esc leaves it.
+                The id does not change: the slide's files in the bucket are under slides/&lt;id&gt;/. Tag: letters, digits, spaces, _ . -;
+                slides with the same tag are shown or hidden together. Enter keeps it, Esc leaves it.
             </small>
         </Popover>
     );

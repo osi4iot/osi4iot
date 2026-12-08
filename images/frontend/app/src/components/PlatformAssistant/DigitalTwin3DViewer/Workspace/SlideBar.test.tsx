@@ -140,6 +140,24 @@ describe("slide bar", () => {
         expect(screen.queryByRole("dialog", { name: "Slide title and tag" })).toBeNull();
     });
 
+    it("shows the id of the slide, read only, and copies it", async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+        setup({ canEdit: true, editing: true });
+        fireEvent.doubleClick(screen.getByRole("tab", { name: "Vision" }));
+        const dialog = screen.getByRole("dialog", { name: "Slide title and tag" });
+        const id = within(dialog).getByRole("group", { name: "Slide id" });
+        expect(within(id).getByText("b")).toBeInTheDocument();
+        // not a field: it cannot be edited, and the title keeps the focus
+        expect(within(id).queryByRole("textbox")).toBeNull();
+        expect(within(dialog).getByLabelText("Title")).toHaveFocus();
+        fireEvent.click(within(id).getByRole("button", { name: "Copy the slide id" }));
+        expect(writeText).toHaveBeenCalledWith("b");
+        expect(await within(id).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+        // copying does not close it
+        expect(screen.getByRole("dialog", { name: "Slide title and tag" })).toBeInTheDocument();
+    });
+
     it("has nothing to step through with one slide", () => {
         setup({ slides: [slides[0]], allSlides: [slides[0]], current: slides[0], tags: ["Monitoring"] });
         expect(screen.getByRole("button", { name: "Next slide" })).toBeDisabled();
