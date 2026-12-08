@@ -452,6 +452,10 @@ type viewerExporter struct {
 	barsAt map[int][]int
 	// the box around the support symbols of each node, where the arrows of its reactions end
 	supportBox map[int][2]vec3
+	// the outward normal of the boundary of the continuum (2D elements, tetrahedra) at its nodes, and how far the
+	// next node of the boundary is: the supports there are drawn outside it, side by side
+	outward map[int]vec3
+	spacing map[int]float64
 	// how far that symbol is moved out of the solids of the bars: its reactions move with it (lifts)
 	supportLift map[int]vec3
 	span        float64 // the size of the model (drawnStations)

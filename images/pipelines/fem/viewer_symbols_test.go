@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -339,6 +340,88 @@ func TestViewerReactionsOutsideTheSupport(t *testing.T) {
 		}
 		if len(reactions.labels) < 4 {
 			t.Errorf("reactions %v", reactions.labels)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// On a held edge of the 2D continuum the supports are outside it, side by side; the reactions across the edge (Rx)
+// are outside, at the height of their nodes, and those along it (Ry) in a row beyond them; a load along an edge is
+// drawn beside it, outside
+func TestViewerSymbolsOutsideTheContinuum(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"rect":{"lx":2,"ly":0.4,"nx":10,"ny":4,"elemType":"TR03"}},
+"materials":{"m":{"E":2.1e11,"nu":0.3}},"sections":{"s":{"t":0.02}},
+"supports":[{"nodes":"left","fix":"fixed"}],"loads":[{"boundary":"right","qy":-50000}]}`)
+	err := buildViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}, func(x *viewerExporter, _ *Result) error {
+		meshes := map[string]*viewerMesh{}
+		for _, v := range x.meshes {
+			meshes[v.symbols] = v
+		}
+		// the extent of the points of each label
+		boxes := func(v *viewerMesh) map[string][2]vec3 {
+			out := map[string][2]vec3{}
+			for i, p := range v.points {
+				key := v.labels[v.labelOf[i]-1]
+				b, ok := out[key]
+				if !ok {
+					b = [2]vec3{p, p}
+				}
+				for a := 0; a < 3; a++ {
+					b[0][a], b[1][a] = math.Min(b[0][a], p[a]), math.Max(b[1][a], p[a])
+				}
+				out[key] = b
+			}
+			return out
+		}
+		// the axis of the points that is the y of the model (the plane of the drawing)
+		Y := 0
+		for a, v := range x.place(vec3{0, 1, 0}) {
+			if v != 0 {
+				Y = a
+			}
+		}
+		supports, reactions, loads := boxes(meshes["supports"]), boxes(meshes["reactions"]), boxes(meshes["loads"])
+		if len(supports) != 5 || len(loads) != 1 {
+			t.Fatalf("%d supports, %d loads", len(supports), len(loads))
+		}
+		for key, b := range supports {
+			if b[1][0] > 1e-9 || b[1][Y]-b[0][Y] > 0.1+1e-9 {
+				t.Errorf("%s from %v to %v: not outside, or wider than the distance between the nodes", key, b[0], b[1])
+			}
+		}
+		for key, b := range loads {
+			if b[0][0] < 2-1e-9 {
+				t.Errorf("%s inside the plate: %v", key, b[0])
+			}
+		}
+		leftmostRx, rightmostRy := 0.0, math.Inf(-1)
+		ry := 0
+		for key, b := range reactions {
+			if b[1][0] > 1e-9 {
+				t.Errorf("%s inside the plate: %v", key, b[1])
+			}
+			var n int
+			fmt.Sscanf(key[strings.LastIndex(key, "(node ")+6:], "%d", &n)
+			y := x.m.Nodes[n][1]
+			switch key[:2] {
+			case "Rx":
+				leftmostRx = math.Min(leftmostRx, b[0][0])
+				if math.Abs((b[0][Y]+b[1][Y])/2-y) > 1e-9 {
+					t.Errorf("%s not at the height of its node", key)
+				}
+			case "Ry":
+				ry++
+				rightmostRy = math.Max(rightmostRy, b[1][0])
+				if b[1][Y]-b[0][Y] > 0.09+1e-9 || b[0][Y] > y+1e-9 || b[1][Y] < y-1e-9 {
+					t.Errorf("%s from y = %g to %g, its node at %g", key, b[0][Y], b[1][Y], y)
+				}
+			}
+		}
+		if ry == 0 || rightmostRy >= leftmostRx {
+			t.Errorf("%d Ry, up to x = %g; the Rx from %g", ry, rightmostRy, leftmostRx)
 		}
 		return nil
 	})

@@ -245,6 +245,7 @@ func (x *viewerExporter) symbols() {
 			}
 		}
 	}
+	x.boundaryNormals()
 	loads := symbolMesh{x, x.mesh("_loads")}
 	loads.v.symbols = "loads"
 	supports := symbolMesh{x, x.mesh("_supports")}
@@ -259,6 +260,103 @@ func (x *viewerExporter) symbols() {
 	for _, s := range []symbolMesh{loads, supports, reactions, moments} {
 		s.filled(centre)
 	}
+}
+
+// boundaryNormals finds the outward normal of the boundary of the continuum at its nodes (not those of bars): the
+// mean of the normals of the free edges of the 2D elements (the free faces of the tetrahedra) on the node, of those
+// whose nodes are all held if there are any (along a held side, the normal of that side, also at its ends), and the
+// distance to the nearest node of those sides.
+func (x *viewerExporter) boundaryNormals() {
+	m := x.m
+	x.outward, x.spacing = map[int]vec3{}, map[int]float64{}
+	var sides []edge
+	if m.Dim == 2 {
+		for _, e := range m.freeEdges() {
+			if m.elems[e.elem].typ.kind == kindSolid {
+				sides = append(sides, e)
+			}
+		}
+	} else {
+		sides = m.freeFaces()
+	}
+	if len(sides) == 0 {
+		return
+	}
+	held := map[int]bool{}
+	for n := range m.fixed {
+		held[n] = true
+	}
+	for _, sp := range m.springs {
+		held[sp.node] = true
+	}
+	all, onHeld := map[int]vec3{}, map[int]vec3{}
+	for _, e := range sides {
+		corners := e.nodes[:2]
+		if e.face {
+			corners = e.nodes[:3]
+		}
+		a, b := m.Nodes[corners[0]], m.Nodes[corners[1]]
+		var normal, centre vec3
+		if e.face {
+			normal = b.sub(a).cross(m.Nodes[corners[2]].sub(a))
+		} else {
+			normal = vec3{b[1] - a[1], a[0] - b[0], 0}
+		}
+		for _, n := range corners {
+			centre = centre.add(m.Nodes[n].scale(1 / float64(len(corners))))
+		}
+		// out of its element, whatever the order of its nodes
+		var inside vec3
+		el := m.elems[e.elem]
+		for _, n := range el.nodes {
+			inside = inside.add(m.Nodes[n].scale(1 / float64(len(el.nodes))))
+		}
+		if normal.dot(centre.sub(inside)) < 0 {
+			normal = normal.scale(-1)
+		}
+		if l := normal.norm(); l > 0 {
+			normal = normal.scale(1 / l)
+		} else {
+			continue
+		}
+		allHeld := true
+		for _, n := range corners {
+			allHeld = allHeld && held[n]
+		}
+		for _, n := range corners {
+			if len(x.barsAt[n]) > 0 {
+				continue
+			}
+			all[n] = all[n].add(normal)
+			if allHeld {
+				onHeld[n] = onHeld[n].add(normal)
+				for _, o := range corners {
+					if d := m.Nodes[o].sub(m.Nodes[n]).norm(); o != n && d > 0 {
+						if s, ok := x.spacing[n]; !ok || d < s {
+							x.spacing[n] = d
+						}
+					}
+				}
+			}
+		}
+	}
+	for n, v := range all {
+		if w := onHeld[n]; w.norm() > 1e-9 {
+			v = w
+		}
+		if l := v.norm(); l > 1e-9 {
+			x.outward[n] = v.scale(1 / l)
+		}
+	}
+}
+
+// supportSize is the half size of the support symbol of a node: h, smaller on a held side of the continuum so that
+// the symbols of its nodes do not overlap (not below a third of h).
+func (x *viewerExporter) supportSize(n int, h float64) float64 {
+	if d, ok := x.spacing[n]; ok {
+		return math.Max(0.35*h, math.Min(h, 0.4*d))
+	}
+	return h
 }
 
 // reactionArrows draws the reactions (forces and moments of the supports and of the springs of the nodes on the
@@ -315,6 +413,23 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 		}
 	}
 	h := 0.02 * size
+	// on the boundary of the continuum, a force across it (normal) or along it (tangential)
+	normalTo := func(n, axis int) (out vec3, across, continuum bool) {
+		out, continuum = x.outward[n]
+		_, boxed := x.supportBox[n]
+		continuum = continuum && boxed
+		return out, continuum && math.Abs(out[axis]) >= 0.7, continuum
+	}
+	length := func(v float64) float64 { return 0.1 * size * (0.35 + 0.65*math.Abs(v)/top[0]) }
+	// the tangential ones go beyond the longest normal one, in a row along the side
+	longest, alongTop := 0.0, 0.0
+	for _, a := range lists[0] {
+		if _, across, continuum := normalTo(a.node, a.d%3); across {
+			longest = math.Max(longest, length(a.v))
+		} else if continuum {
+			alongTop = math.Max(alongTop, math.Abs(a.v))
+		}
+	}
 	for kind, list := range lists {
 		if len(list) > maxSymbols {
 			out := make([]reaction, maxSymbols)
@@ -337,6 +452,40 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 				s.label(fmt.Sprintf("R%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N"), a.node))
 				var dir vec3
 				dir[axis] = math.Copysign(1, a.v)
+				l := length(a.v)
+				if out, across, continuum := normalTo(a.node, axis); continuum {
+					s.v.lift = x.supportLift[a.node]
+					// how far the symbol goes out of the boundary
+					reach := 0.0
+					for k := 0; k < 8; k++ {
+						corner := vec3{lo[0], lo[1], lo[2]}
+						for b := 0; b < 3; b++ {
+							if k>>b&1 == 1 {
+								corner[b] = hi[b]
+							}
+						}
+						reach = math.Max(reach, corner.sub(p).dot(out))
+					}
+					if across {
+						// outside, on the axis through the centre of the symbol: it ends on its outer face when it
+						// pushes, it starts there when it pulls
+						tip := c
+						tip[axis] = map[bool]float64{true: lo[axis], false: hi[axis]}[out[axis] < 0]
+						if dir[axis]*out[axis] > 0 {
+							tip = tip.add(dir.scale(l))
+						}
+						s.arrow(tip, dir, l, []int{a.node})
+						continue
+					}
+					// along the boundary: beyond the symbols and the normal arrows, centred on its node, not longer
+					// than the distance to the next node (in proportion to the largest one along the boundary)
+					if d, ok := x.spacing[a.node]; ok {
+						l = math.Min(0.1*size, 0.9*d) * (0.35 + 0.65*math.Abs(a.v)/alongTop)
+					}
+					centre := p.add(out.scale(reach + longest + 0.5*h))
+					s.arrow(centre.add(dir.scale(0.5*l)), dir, l, []int{a.node})
+					continue
+				}
 				// on the axis through the centre of the symbol, its tip on the face the force comes in through; it is
 				// moved as the symbol, so that it stays there also when the bars are lines
 				tip := c
@@ -347,7 +496,7 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 					tip = x.onSurface(p, dir.scale(-1), x.barsAt[a.node])
 					s.v.lift = tip.sub(p)
 				}
-				s.arrow(tip, dir, 0.1*size*(0.35+0.65*math.Abs(a.v)/top[0]), []int{a.node})
+				s.arrow(tip, dir, l, []int{a.node})
 				continue
 			}
 			s.label(fmt.Sprintf("M%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N·m"), a.node))
@@ -390,6 +539,10 @@ type arrowAt struct {
 	label  string
 	bars   []int // the bars whose surface the tip goes to
 	bar    int   // 1 + the bar it is on, whose deformed axis it moves with (0: it moves with its nodes)
+	// of a load on an edge of the 2D continuum or a face of a tetrahedron: the outward normal of the side, and its
+	// shortest side
+	out  vec3
+	side float64
 }
 
 // siValue writes a value with three significant digits, in k, M or G of its unit when it is large.
@@ -443,7 +596,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 		}
 		for n, f := range m.nodal {
 			if g := (vec3{f[0], f[1], f[2]}); g.norm() > 0 {
-				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), x.barsAt[n], 0})
+				list = append(list, arrowAt{m.Nodes[n], g, []int{n}, 0, components("F", g, "N", m.Dim), x.barsAt[n], 0, vec3{}, 0})
 			}
 		}
 		for k, el := range m.elems {
@@ -453,7 +606,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 				for _, p := range el.loads.point {
 					g := el.bar.toGlobal(vec3{p.f[0], p.f[1], p.f[2]})
 					if g.norm() > 0 {
-						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), []int{k}, k + 1})
+						list = append(list, arrowAt{m.alongBar(k, p.at), g, ends, 0, components("F", g, "N", m.Dim), []int{k}, k + 1, vec3{}, 0})
 					}
 				}
 				for _, q := range el.loads.dist {
@@ -468,7 +621,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 						t := float64(i) / 6
 						g := g0.add(g1.sub(g0).scale(t))
 						if g.norm() > 0 {
-							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, []int{k}, k + 1})
+							bars = append(bars, arrowAt{m.alongBar(k, q.a+t*(q.b-q.a)), g, ends, 1, text, []int{k}, k + 1, vec3{}, 0})
 						}
 					}
 					if len(bars)-first > 1 {
@@ -485,7 +638,7 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 					if local[0] != 0 || local[1] != 0 {
 						text = components("q", g, "Pa", m.Dim)
 					}
-					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, nil, 0})
+					shells = append(shells, arrowAt{c, g, el.nodes[:3], 2, text, nil, 0, vec3{}, 0})
 				}
 			}
 		}
@@ -504,8 +657,17 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 			l *= 0.6
 		}
 		l *= 0.35 + 0.65*a.f.norm()/top[a.kind]
+		dir := a.f.scale(1 / a.f.norm())
+		if a.out != (vec3{}) && math.Abs(dir.dot(a.out)) < 0.7 {
+			// along the boundary: beside it, outside, centred on its side and not longer than it, so that the
+			// arrows of the next sides do not run into each other
+			l = math.Min(l, 0.9*a.side)
+			centre := a.tip.add(a.out.scale(0.15*l + 0.005*size))
+			tip = centre.add(dir.scale(0.5 * l))
+			return tip, tip.sub(dir.scale(l)), l
+		}
 		tip = x.onSurface(a.tip, a.f.scale(-1), a.bars)
-		return tip, tip.sub(a.f.scale(l / a.f.norm())), l
+		return tip, tip.sub(dir.scale(l)), l
 	}
 	for _, a := range list {
 		tip, _, l := ends(a)
@@ -589,9 +751,14 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			return
 		}
 		t, r := held(translations), held(rotations)
-		// under the bottom face of the bars on the node
-		p := x.onSurface(m.Nodes[n], down, x.barsAt[n])
-		under := p != m.Nodes[n]
+		// under the bottom face of the bars on the node; on the boundary of the continuum, outside it
+		away, h := down, h
+		out, continuum := x.outward[n]
+		if continuum {
+			away, h = out, x.supportSize(n, h)
+		}
+		p := x.onSurface(m.Nodes[n], away, x.barsAt[n])
+		under := p != m.Nodes[n] || continuum
 		s.v.lift = p.sub(m.Nodes[n])
 		var names []string
 		for d := 0; d < 6; d++ {
@@ -608,20 +775,20 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		case t == len(translations) && r == len(rotations):
 			c := p
 			if under {
-				c = p.add(down.scale(h))
+				c = p.add(away.scale(h))
 			}
 			s.v.lift = c.sub(m.Nodes[n])
 			s.box(c, h, []int{n})
 			grow(n, c, c, h)
 		case t > 0:
-			base := p.add(down.scale(2 * h))
+			base := p.add(away.scale(2 * h))
 			s.pyramid(p, base, 1.2*h, []int{n})
 			grow(n, p, base, 0)
 			grow(n, base, base, 1.2*h)
 			if t < len(translations) {
 				// a roller: a plate under it
-				s.box(base.add(down.scale(0.4*h)), 0.25*h, []int{n})
-				grow(n, base.add(down.scale(0.4*h)), base.add(down.scale(0.4*h)), 0.25*h)
+				s.box(base.add(away.scale(0.4*h)), 0.25*h, []int{n})
+				grow(n, base.add(away.scale(0.4*h)), base.add(away.scale(0.4*h)), 0.25*h)
 			}
 		}
 	}
@@ -735,5 +902,9 @@ func (m *Model) edgeArrow(e edgeLoad) (arrowAt, bool) {
 	if f.norm() == 0 {
 		return arrowAt{}, false
 	}
-	return arrowAt{centre, f, append([]int{}, e.nodes...), 2, text, nil, 0}, true
+	side := math.Inf(1)
+	for i := 0; i < k; i++ {
+		side = math.Min(side, m.Nodes[e.nodes[(i+1)%k]].sub(m.Nodes[e.nodes[i]]).norm())
+	}
+	return arrowAt{centre, f, append([]int{}, e.nodes...), 2, text, nil, 0, normal, side}, true
 }
