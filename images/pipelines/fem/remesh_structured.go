@@ -29,7 +29,7 @@ func pairQuads(pts []vec3, tris [][3]int) (quads [][4]int, of [][2]int) {
 	}
 	faces := map[[2]int][]int{}
 	for i, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			key := ekey(t[k], t[(k+1)%3])
 			faces[key] = append(faces[key], i)
 		}
@@ -44,7 +44,7 @@ func pairQuads(pts []vec3, tris [][3]int) (quads [][4]int, of [][2]int) {
 		// A = (u, v, a) and B = (v, u, c): the quadrilateral u c v a
 		var u, v, a, c int
 		found := false
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if (A[k] == key[0] || A[k] == key[1]) && (A[(k+1)%3] == key[0] || A[(k+1)%3] == key[1]) {
 				u, v, a = A[k], A[(k+1)%3], A[(k+2)%3]
 				found = true
@@ -54,7 +54,7 @@ func pairQuads(pts []vec3, tris [][3]int) (quads [][4]int, of [][2]int) {
 			continue
 		}
 		found = false
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if B[k] == v && B[(k+1)%3] == u {
 				c, found = B[(k+2)%3], true
 			}
@@ -68,7 +68,7 @@ func pairQuads(pts []vec3, tris [][3]int) (quads [][4]int, of [][2]int) {
 		}
 		q := [4]int{u, c, v, a}
 		skew := 0.0
-		for k := 0; k < 4; k++ {
+		for k := range 4 {
 			p, x, n := pts[q[(k+3)%4]], pts[q[k]], pts[q[(k+1)%4]]
 			e1, e2 := unit(p.sub(x)), unit(n.sub(x))
 			ang := math.Acos(math.Max(-1, math.Min(1, e1.dot(e2)))) * 180 / math.Pi
@@ -171,7 +171,7 @@ func (b *gridBlock) trim(shared func(u, v int) bool) bool {
 func gridBlocks(quads [][4]int) []gridBlock {
 	sides := map[[2]int][]int{}
 	for i, q := range quads {
-		for k := 0; k < 4; k++ {
+		for k := range 4 {
 			key := ekey(q[k], q[(k+1)%4])
 			sides[key] = append(sides[key], i)
 		}
@@ -200,7 +200,7 @@ func growBlock(quads [][4]int, sides map[[2]int][]int, seed int, reached []bool)
 		if !ok {
 			return true
 		}
-		for k := 0; k < 2; k++ {
+		for k := range 2 {
 			d := c[k] - e[k]
 			if period[k] > 0 {
 				d %= period[k]
@@ -218,7 +218,7 @@ func growBlock(quads [][4]int, sides map[[2]int][]int, seed int, reached []bool)
 			return
 		}
 		d := [2]int{c[0] - e[0], c[1] - e[1]}
-		for k := 0; k < 2; k++ {
+		for k := range 2 {
 			if period[k] == 0 && d[1-k] == 0 && iabs(d[k]) >= 3 {
 				period[k] = iabs(d[k])
 			}
@@ -239,7 +239,7 @@ func growBlock(quads [][4]int, sides map[[2]int][]int, seed int, reached []bool)
 		q := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		qv, qc := quads[q], corners[q]
-		for k := 0; k < 4; k++ {
+		for k := range 4 {
 			A, B := qv[k], qv[(k+1)%4]
 			cA, cB := qc[k], qc[(k+1)%4]
 			prev := qc[(k+3)%4] // the corner next to A, not B
@@ -254,7 +254,7 @@ func growBlock(quads [][4]int, sides map[[2]int][]int, seed int, reached []bool)
 				nv := quads[n]
 				var c [4]gcoord
 				ok := true
-				for m := 0; m < 4; m++ {
+				for m := range 4 {
 					switch nv[m] {
 					case A:
 						c[m] = cA
@@ -290,7 +290,7 @@ func growBlock(quads [][4]int, sides map[[2]int][]int, seed int, reached []bool)
 		}
 	}
 	norm := func(c gcoord) gcoord {
-		for k := 0; k < 2; k++ {
+		for k := range 2 {
 			if period[k] > 0 {
 				c[k] = ((c[k] % period[k]) + period[k]) % period[k]
 			}
@@ -718,10 +718,10 @@ func meshBlock(m *blockMap, size func(vec3) float64, flip bool, sh shared) struc
 	count := make([]int, rows+1)
 	shift := make([]float64, rows+1)
 	for l := 0; l <= rows; l++ {
-		switch {
-		case l == 0:
+		switch l {
+		case 0:
 			count[l] = want[0]
-		case l == rows:
+		case rows:
 			count[l] = want[rows-1]
 		default:
 			count[l] = max(want[l-1], want[l])
@@ -775,7 +775,7 @@ func meshBlock(m *blockMap, size func(vec3) float64, flip bool, sh shared) struc
 		}
 		out.tris = append(out.tris, [3]int{a, b, c})
 	}
-	for l := 0; l < rows; l++ {
+	for l := range rows {
 		B, T := levels[l], levels[l+1]
 		uB, uT := us[l], us[l+1]
 		nB, nT := len(B), len(T)

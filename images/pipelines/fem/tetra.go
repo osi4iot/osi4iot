@@ -56,8 +56,8 @@ func elasticity3(e, nu float64) [6][6]float64 {
 	c := e / ((1 + nu) * (1 - 2*nu))
 	g := e / (2 * (1 + nu))
 	var d [6][6]float64
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
+	for i := range 3 {
+		for j := range 3 {
 			d[i][j] = c * nu
 		}
 		d[i][i] = c * (1 - nu)
@@ -95,24 +95,24 @@ func (m *Model) tetraPiece(el *element) *piece {
 	}
 	p := newPiece(12)
 	for i, k := range el.nodes {
-		for d := 0; d < 3; d++ {
+		for d := range 3 {
 			p.dofs[3*i+d] = 6*k + d
 		}
 	}
 	d := elasticity3(el.mat.E, el.mat.Nu)
 	b := tetB(grad)
 	var db [6][12]float64
-	for r := 0; r < 6; r++ {
-		for c := 0; c < 12; c++ {
-			for s := 0; s < 6; s++ {
+	for r := range 6 {
+		for c := range 12 {
+			for s := range 6 {
 				db[r][c] += d[r][s] * b[s][c]
 			}
 		}
 	}
-	for i := 0; i < 12; i++ {
-		for j := 0; j < 12; j++ {
+	for i := range 12 {
+		for j := range 12 {
 			v := 0.0
-			for r := 0; r < 6; r++ {
+			for r := range 6 {
 				v += b[r][i] * db[r][j]
 			}
 			p.k[i*12+j] = vol * v
@@ -120,12 +120,12 @@ func (m *Model) tetraPiece(el *element) *piece {
 	}
 	// the free thermal strain α·ΔT, and the body force, a quarter at each node
 	if e0 := m.initialStrain(el, tetCentre); e0 != 0 {
-		for i := 0; i < 12; i++ {
+		for i := range 12 {
 			p.f[i] += vol * e0 * (db[0][i] + db[1][i] + db[2][i])
 		}
 	}
-	for i := 0; i < 4; i++ {
-		for k := 0; k < 3; k++ {
+	for i := range 4 {
+		for k := range 3 {
 			p.f[3*i+k] += el.loads.body[k] * vol / 4
 		}
 	}
@@ -138,20 +138,20 @@ func (m *Model) tetraMass(el *element, rho float64, per int) *piece {
 	vol, _ := m.tetGeometry(el)
 	p := newPiece(4 * per)
 	for i, k := range el.nodes {
-		for d := 0; d < per; d++ {
+		for d := range per {
 			p.dofs[per*i+d] = k
 			if per == 3 {
 				p.dofs[per*i+d] = 6*k + d
 			}
 		}
 	}
-	for i := 0; i < 4; i++ {
-		for j := 0; j < 4; j++ {
+	for i := range 4 {
+		for j := range 4 {
 			v := rho * vol / 20
 			if i == j {
 				v *= 2
 			}
-			for d := 0; d < per; d++ {
+			for d := range per {
 				p.k[(per*i+d)*p.n+per*j+d] = v
 			}
 		}
@@ -195,9 +195,9 @@ func (s *system) tetraValues(el *element) []float64 {
 	b := tetB(grad)
 	var e [6]float64
 	for i, k := range el.nodes {
-		for d := 0; d < 3; d++ {
+		for d := range 3 {
 			u := s.u[6*k+d]
-			for r := 0; r < 6; r++ {
+			for r := range 6 {
 				e[r] += b[r][3*i+d] * u
 			}
 		}
@@ -205,12 +205,12 @@ func (s *system) tetraValues(el *element) []float64 {
 	d := elasticity3(el.mat.E, el.mat.Nu)
 	a := m.initialStrain(el, tetCentre)
 	mech := e
-	for r := 0; r < 3; r++ {
+	for r := range 3 {
 		mech[r] -= a
 	}
 	st := make([]float64, 6)
-	for r := 0; r < 6; r++ {
-		for c := 0; c < 6; c++ {
+	for r := range 6 {
+		for c := range 6 {
 			st[r] += d[r][c] * mech[c]
 		}
 	}
@@ -227,12 +227,12 @@ func (m *Model) facePiece(x edgeLoad) *piece {
 	if !m.structural() {
 		p := newPiece(3)
 		copy(p.dofs, x.nodes)
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			p.f[i] += x.flux * area / 3
 			if x.conv != nil {
 				h := x.conv.h
 				p.f[i] += h * x.conv.tInf * area / 3
-				for j := 0; j < 3; j++ {
+				for j := range 3 {
 					v := h * area / 12
 					if i == j {
 						v *= 2
@@ -252,7 +252,7 @@ func (m *Model) facePiece(x edgeLoad) *piece {
 			sum := x.pn[0] + x.pn[1] + x.pn[2]
 			g = g.sub(n.scale((sum + x.pn[i]) / 24))
 		}
-		for d := 0; d < 3; d++ {
+		for d := range 3 {
 			p.dofs[3*i+d] = 6*k + d
 			p.f[3*i+d] = g[d]
 		}

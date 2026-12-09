@@ -38,7 +38,7 @@ func checkDelaunay(t *testing.T, pts [][2]float64, tris [][3]int, hullArea float
 func TestDelaunay(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	var pts [][2]float64
-	for i := 0; i < 600; i++ {
+	for range 600 {
 		pts = append(pts, [2]float64{rng.Float64() * 3, rng.Float64()})
 	}
 	pts = append(pts, [2]float64{0, 0}, [2]float64{3, 0}, [2]float64{3, 1}, [2]float64{0, 1})
@@ -59,7 +59,7 @@ func TestDelaunay(t *testing.T) {
 
 	// points along the sides of a square and a few inside
 	pts = nil
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		x := float64(i) / 40
 		pts = append(pts, [2]float64{x, 0}, [2]float64{1, x}, [2]float64{1 - x, 1}, [2]float64{0, 1 - x})
 	}

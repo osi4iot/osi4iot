@@ -107,7 +107,7 @@ func resampleLoop(l []pvec, glued []pvec, size func(pvec) float64, eps float64) 
 	}
 	// the length along the loop at each of its points
 	at := make([]float64, n+1)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		at[i+1] = at[i] + len2(sub2(l[(i+1)%n], l[i]))
 	}
 	total := at[n]
@@ -136,7 +136,7 @@ func resampleLoop(l []pvec, glued []pvec, size func(pvec) float64, eps float64) 
 	}
 	var fx []fixed
 	cosC := math.Cos(plateCorner * math.Pi / 180)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		a, c := sub2(l[i], l[(i+n-1)%n]), sub2(l[(i+1)%n], l[i])
 		if la, lc := len2(a), len2(c); la > eps && lc > eps && dot2(a, c)/(la*lc) < cosC {
 			fx = append(fx, fixed{at[i], l[i], false})
@@ -145,7 +145,7 @@ func resampleLoop(l []pvec, glued []pvec, size func(pvec) float64, eps float64) 
 	// the glued nodes near the loop (within a fifth of the size there)
 	for _, g := range glued {
 		best, bs := math.Inf(1), 0.0
-		for i := 0; i < n; i++ {
+		for i := range n {
 			d, t := segDistance(g, l[i], l[(i+1)%n])
 			if d < best {
 				best, bs = d, at[i]+t*(at[i+1]-at[i])
@@ -221,7 +221,7 @@ func firstRow(loops [][]pvec, near *segIndex) []pvec {
 	var out []pvec
 	for _, l := range loops {
 		n := len(l)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			a, c := l[i], l[(i+1)%n]
 			d := sub2(c, a)
 			L := len2(d)
@@ -345,7 +345,7 @@ func smoothPlate(uvs []pvec, first int, loops [][]pvec, size func(pvec) float64,
 			if !insideLoops(loops, pvec{(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3}) {
 				continue
 			}
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				around[t[k]] = append(around[t[k]], ti)
 				for _, o := range []int{t[(k+1)%3], t[(k+2)%3]} {
 					sum[t[k]] = add2(sum[t[k]], uvs[o])
@@ -394,23 +394,11 @@ func smoothPlate(uvs []pvec, first int, loops [][]pvec, size func(pvec) float64,
 func minAngle2(a, b, c pvec) float64 {
 	m := math.Inf(1)
 	ps := [3]pvec{a, b, c}
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		u, v := sub2(ps[(k+1)%3], ps[k]), sub2(ps[(k+2)%3], ps[k])
 		if lu, lv := len2(u), len2(v); lu > 0 && lv > 0 {
 			m = math.Min(m, math.Acos(math.Max(-1, math.Min(1, dot2(u, v)/(lu*lv)))))
 		}
 	}
 	return m
-}
-
-// circumcentre is the centre of the circle through three points.
-func circumcentre(a, b, c pvec) (pvec, bool) {
-	bx, by := b[0]-a[0], b[1]-a[1]
-	cx, cy := c[0]-a[0], c[1]-a[1]
-	d := 2 * (bx*cy - by*cx)
-	if d == 0 {
-		return pvec{}, false
-	}
-	b2, c2 := bx*bx+by*by, cx*cx+cy*cy
-	return pvec{a[0] + (cy*b2-by*c2)/d, a[1] + (bx*c2-cx*b2)/d}, true
 }

@@ -94,12 +94,12 @@ func (s symbolMesh) prism(p, q vec3, r float64, nodes []int) {
 	}
 	a, b := across(d.scale(1 / d.norm()))
 	var lo, hi [3]int
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		th := 2 * math.Pi * float64(k) / 3
 		off := a.scale(r * math.Cos(th)).add(b.scale(r * math.Sin(th)))
 		lo[k], hi[k] = s.at(p.add(off), nodes), s.at(q.add(off), nodes)
 	}
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		n := (k + 1) % 3
 		s.v.triangle(lo[k], lo[n], hi[n])
 		s.v.triangle(lo[k], hi[n], hi[k])
@@ -144,7 +144,7 @@ func (s symbolMesh) box(c vec3, h float64, nodes []int) {
 	var p [8]int
 	for k := range p {
 		off := vec3{-h, -h, -h}
-		for a := 0; a < 3; a++ {
+		for a := range 3 {
 			if k>>a&1 == 1 {
 				off[a] = h
 			}
@@ -214,7 +214,7 @@ func (x *viewerExporter) onSurface(p, u vec3, bars []int) vec3 {
 func (x *viewerExporter) symbolSize() (size float64, centre vec3) {
 	lo, hi := x.m.Nodes[0], x.m.Nodes[0]
 	for _, n := range x.m.Nodes {
-		for a := 0; a < 3; a++ {
+		for a := range 3 {
 			lo[a], hi[a] = math.Min(lo[a], n[a]), math.Max(hi[a], n[a])
 		}
 	}
@@ -457,9 +457,9 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 					s.v.lift = x.supportLift[a.node]
 					// how far the symbol goes out of the boundary
 					reach := 0.0
-					for k := 0; k < 8; k++ {
+					for k := range 8 {
 						corner := vec3{lo[0], lo[1], lo[2]}
-						for b := 0; b < 3; b++ {
+						for b := range 3 {
 							if k>>b&1 == 1 {
 								corner[b] = hi[b]
 							}
@@ -526,7 +526,7 @@ func (s symbolMesh) arc(c, e1, e2 vec3, rad, turn, r float64, nodes []int) {
 	}
 	const pieces = 18
 	head := math.Copysign(math.Min(0.35*math.Abs(turn), 0.25*math.Pi), turn) // the angle of the arrowhead
-	for k := 0; k < pieces; k++ {
+	for k := range pieces {
 		s.prism(at((turn-head)*float64(k)/pieces), at((turn-head)*float64(k+1)/pieces), r, nodes)
 	}
 	s.cone(at(turn-head), at(turn), 3.5*r, nodes)
@@ -571,7 +571,7 @@ func siValue(v float64, unit string) string {
 func components(name string, v vec3, unit string, dim int) string {
 	axes := []string{"x", "y", "z"}
 	var parts []string
-	for a := 0; a < 3; a++ {
+	for a := range 3 {
 		if math.Abs(v[a]) > 1e-9*v.norm() {
 			parts = append(parts, fmt.Sprintf("%s%s = %s", name, axes[a], siValue(v[a], unit)))
 		}
@@ -731,7 +731,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		if !ok {
 			box = [2]vec3{p, p}
 		}
-		for a := 0; a < 3; a++ {
+		for a := range 3 {
 			box[0][a] = math.Min(box[0][a], math.Min(p[a], q[a])-r)
 			box[1][a] = math.Max(box[1][a], math.Max(p[a], q[a])+r)
 		}
@@ -761,7 +761,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		under := p != m.Nodes[n] || continuum
 		s.v.lift = p.sub(m.Nodes[n])
 		var names []string
-		for d := 0; d < 6; d++ {
+		for d := range 6 {
 			if _, ok := dofs[d]; ok {
 				names = append(names, dofNames[d])
 			}

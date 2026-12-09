@@ -31,7 +31,7 @@ func TestDivisionsDoNotMatter(t *testing.T) {
 				near(t, d, r.Nodes[d][i], v, 1e-7)
 			}
 		}
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			for name, a := range ref.Elements.Extremes[k] {
 				b := r.Elements.Extremes[k][name]
 				near(t, name+" max", b.Max, a.Max, 1e-6)
@@ -44,7 +44,7 @@ func TestDivisionsDoNotMatter(t *testing.T) {
 // The fields are consistent inside each bar: at its end they give the
 // displacements of the end node (with its arm), also with every load acting.
 func TestFieldsReachTheEndNode(t *testing.T) {
-	m, err := ParseJSON([]byte(fmt.Sprintf(everything3D, 3)))
+	m, err := ParseJSON(fmt.Appendf(nil, everything3D, 3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestRandomDamage(t *testing.T) {
 		return v
 	}
 	solved := 0
-	for i := 0; i < 30000; i++ {
+	for i := range 30000 {
 		v, _ := decodeJSON([]byte(bases[i%len(bases)]))
 		v = damage(v, []float64{0.005, 0.02, 0.08}[rnd.Intn(3)])
 		text, _ := json.Marshal(v)

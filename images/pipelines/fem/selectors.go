@@ -276,7 +276,7 @@ func (m *Model) freeEdges() []edge {
 		if corners == 0 {
 			continue
 		}
-		for i := 0; i < corners; i++ {
+		for i := range corners {
 			n := []int{el.nodes[i], el.nodes[(i+1)%corners]}
 			if el.typ.nodes > corners {
 				n = append(n, el.nodes[corners+i])

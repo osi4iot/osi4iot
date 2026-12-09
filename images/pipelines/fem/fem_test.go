@@ -335,8 +335,8 @@ func TestBar03(t *testing.T) {
 func distorted(typ string) (nodes []vec3, elems [][]int, outer []int) {
 	et := elemTypes[typ]
 	corner := map[[2]int]vec3{}
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
+	for i := range 3 {
+		for j := range 3 {
 			corner[[2]int{i, j}] = vec3{float64(i) / 2, float64(j) / 2}
 		}
 	}
@@ -369,8 +369,8 @@ func distorted(typ string) (nodes []vec3, elems [][]int, outer []int) {
 		}
 		elems = append(elems, el)
 	}
-	for i := 0; i < 2; i++ {
-		for j := 0; j < 2; j++ {
+	for i := range 2 {
+		for j := range 2 {
 			a, b := corner[[2]int{i, j}], corner[[2]int{i + 1, j}]
 			c, d := corner[[2]int{i + 1, j + 1}], corner[[2]int{i, j + 1}]
 			if et.corners == 3 {
@@ -565,8 +565,7 @@ func TestSolveErrors(t *testing.T) {
 			"materials":{"m":{"k":5}},"sections":{"s":{"A":1}}}`,
 	} {
 		_, err := SolveJSON(context.Background(), []byte(m), Options{})
-		var s *SolveError
-		if !errors.As(err, &s) {
+		if _, ok := errors.AsType[*SolveError](err); !ok {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

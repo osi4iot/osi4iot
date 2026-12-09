@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -131,10 +132,8 @@ func (o *object) oneOf(key, def string, options ...string) string {
 	if s == "" {
 		return def
 	}
-	for _, x := range options {
-		if s == x {
-			return s
-		}
+	if slices.Contains(options, s) {
+		return s
 	}
 	o.fail(key, "%q is not one of %s", s, strings.Join(options, ", "))
 	return def
@@ -159,10 +158,8 @@ func (o *object) vector(key string, sizes ...int) []float64 {
 	}
 	v, ok := toVector(o.get(key))
 	if ok {
-		for _, n := range sizes {
-			if len(v) == n {
-				return v
-			}
+		if slices.Contains(sizes, len(v)) {
+			return v
 		}
 	}
 	o.fail(key, "must be an array of %s numbers", strings.Trim(strings.Join(strings.Fields(fmt.Sprint(sizes)), " or "), "[]"))

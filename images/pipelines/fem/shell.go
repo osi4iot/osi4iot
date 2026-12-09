@@ -126,7 +126,7 @@ func (m *membrane) higher(z [3]float64) (b [3][9]float64) {
 	var t [3][3]float64
 	for i := range t {
 		for j := range t {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				for c := range z {
 					t[i][j] += m.te[i][k] * z[c] * m.q[c][k][j]
 				}
@@ -202,22 +202,23 @@ type dkt struct {
 
 func newPlate(x, y [3]float64, area float64) *dkt {
 	p := &dkt{x: x, y: y, area: area, corner: elemTypes["TR06"]}
-	for i := 0; i < 3; i++ { // u = z·βx with βx = θy, and βy = −θx
+	for i := range 3 { // u = z·βx with βx = θy, and βy = −θx
 		p.beta[i][0][3*i+2] = 1
 		p.beta[i][1][3*i+1] = -1
 	}
-	for s := 0; s < 3; s++ {
+	for s := range 3 {
 		i, j := s, (s+1)%3
 		L := math.Hypot(x[j]-x[i], y[j]-y[i])
 		c, n := (x[j]-x[i])/L, (y[j]-y[i])/L
-		for d := 0; d < 9; d++ {
+		for d := range 9 {
 			mean := [2]float64{(p.beta[i][0][d] + p.beta[j][0][d]) / 2, (p.beta[i][1][d] + p.beta[j][1][d]) / 2}
 			along := c*mean[0] + n*mean[1]
 			normal := -n*mean[0] + c*mean[1] // linear along the side
 			bs := -along / 2
-			if d == 3*i {
+			switch d {
+			case 3 * i:
 				bs += 1.5 / L
-			} else if d == 3*j {
+			case 3 * j:
 				bs -= 1.5 / L
 			}
 			p.beta[3+s][0][d] = c*bs - n*normal
@@ -235,7 +236,7 @@ func (p *dkt) at(z [3]float64) (b [3][9]float64) {
 	for k := range p.beta {
 		dx := (y31*dxi[k] - y21*deta[k]) / a2
 		dy := (x21*deta[k] - x31*dxi[k]) / a2
-		for d := 0; d < 9; d++ {
+		for d := range 9 {
 			bx, by := p.beta[k][0][d], p.beta[k][1][d]
 			b[0][d] += dx * bx
 			b[1][d] += dy * by
@@ -299,7 +300,7 @@ func (m *Model) shellPiece(el *element) *piece {
 	// Surface and body loads, as nodal forces.
 	w := g.toLocal(el.loads.body.scale(t)).add(el.loads.surface).scale(g.area / 3)
 	pc := el.loads.corners
-	for n := 0; n < 3; n++ {
+	for n := range 3 {
 		for c := range w {
 			f[6*n+c] += w[c]
 		}
@@ -307,14 +308,14 @@ func (m *Model) shellPiece(el *element) *piece {
 		f[6*n+2] += g.area / 12 * (pc[n] + pc[0] + pc[1] + pc[2])
 	}
 	p := newPiece(18)
-	for i := 0; i < 18; i++ {
+	for i := range 18 {
 		p.dofs[i] = 6*el.nodes[i/6] + i%6
-		for a := 0; a < 3; a++ {
+		for a := range 3 {
 			la := i - i%3 + a
 			r := g.axes[a][i%3]
 			p.f[i] += r * f[la]
-			for j := 0; j < 18; j++ {
-				for b := 0; b < 3; b++ {
+			for j := range 18 {
+				for b := range 3 {
 					p.k[i*18+j] += r * k[la][j-j%3+b] * g.axes[b][j%3]
 				}
 			}
@@ -370,13 +371,13 @@ func (m *Model) shellMass(el *element) *piece {
 	}
 	t := el.sec.T
 	total := rho * t * el.shell.area
-	for i := 0; i < 18; i++ {
+	for i := range 18 {
 		p.dofs[i] = 6*el.nodes[i/6] + i%6
 		w := total
 		if i%6 > 2 {
 			w *= t * t / 12
 		}
-		for n := 0; n < 3; n++ {
+		for n := range 3 {
 			j := 6*n + i%6
 			switch {
 			case m.dyn.lumped && i == j:
@@ -444,7 +445,7 @@ func (s *system) shellState(el *element, z [3]float64) (r [6]float64) {
 			r[3+i] += d[i][j] * k[j] * t * t * t / 12
 		}
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		r[i] -= n0
 		r[3+i] -= m0
 	}

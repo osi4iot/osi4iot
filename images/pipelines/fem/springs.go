@@ -2,6 +2,7 @@ package fem
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -131,10 +132,10 @@ func (m *Model) readSprings(o *object, s *selector) {
 // turned takes a matrix from the global axes to local ones (toLocal) or back.
 func (f foundation) turned(axes [3]vec3, toGlobal bool) foundation {
 	var out foundation
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
-			for a := 0; a < 3; a++ {
-				for b := 0; b < 3; b++ {
+	for i := range 3 {
+		for j := range 3 {
+			for a := range 3 {
+				for b := range 3 {
 					// R[i][a] = axes[i][a]: local = R·global
 					if toGlobal {
 						out[i][j] += axes[a][i] * f[a][b] * axes[b][j]
@@ -203,16 +204,16 @@ func (s *subElement) foundationStiffness(f foundation) [12][12]float64 {
 				}
 			}
 		}
-		for a := 0; a < 3; a++ {
-			for b := 0; b < 3; b++ {
+		for a := range 3 {
+			for b := range 3 {
 				if f[a][b] == 0 {
 					continue
 				}
-				for i := 0; i < 12; i++ {
+				for i := range 12 {
 					if at[a][i] == 0 {
 						continue
 					}
-					for j := 0; j < 12; j++ {
+					for j := range 12 {
 						out[i][j] += w * at[a][i] * f[a][b] * at[b][j]
 					}
 				}
@@ -236,9 +237,9 @@ func (s *subElement) groundLoad(local [12]float64) [3]poly {
 			}
 		}
 	}
-	for a := 0; a < 3; a++ {
+	for a := range 3 {
 		out[a] = poly{0}
-		for b := 0; b < 3; b++ {
+		for b := range 3 {
 			if s.ground[a][b] != 0 {
 				out[a] = out[a].add(u[b].scale(-s.ground[a][b]))
 			}
@@ -274,10 +275,10 @@ func (s *system) springPieces() []*piece {
 		// a shell: a third of its area to each corner (as its loads)
 		p := newPiece(9)
 		w := el.shell.area / 3
-		for a := 0; a < 3; a++ {
-			for i := 0; i < 3; i++ {
+		for a := range 3 {
+			for i := range 3 {
 				p.dofs[3*a+i] = 6*el.nodes[a] + i
-				for j := 0; j < 3; j++ {
+				for j := range 3 {
 					p.k[(3*a+i)*9+3*a+j] = w * f[i][j]
 				}
 			}
@@ -296,17 +297,17 @@ func (s *subElement) groundPiece() *piece {
 	var kt [12][12]float64
 	for i := range kt {
 		for j := range kt {
-			for l := 0; l < 12; l++ {
+			for l := range 12 {
 				kt[i][j] += kf[i][l] * s.t[l][j]
 			}
 		}
 	}
-	for i := 0; i < 12; i++ {
-		for l := 0; l < 12; l++ {
+	for i := range 12 {
+		for l := range 12 {
 			if s.t[l][i] == 0 {
 				continue
 			}
-			for j := 0; j < 12; j++ {
+			for j := range 12 {
 				p.k[i*12+j] += s.t[l][i] * kt[l][j]
 			}
 		}
@@ -316,7 +317,7 @@ func (s *subElement) groundPiece() *piece {
 
 // stiffness is what makes the stiffness matrix: the elements and the springs.
 func (s *system) stiffness() []*piece {
-	return append(s.pieces[:len(s.pieces):len(s.pieces)], s.springs...)
+	return append(slices.Clip(s.pieces), s.springs...)
 }
 
 // springForces are the forces the springs and foundations make on the

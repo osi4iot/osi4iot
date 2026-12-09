@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"maps"
 	"math"
 	"os"
 	"strings"
@@ -41,7 +42,7 @@ func (s testSolid) sphereMesh() (pts []vec3, tris [][3]int) {
 		pts = append(pts, vec3{0, 0, -R})
 		for i := 1; i < lat; i++ {
 			th := -math.Pi/2 + math.Pi*float64(i)/lat
-			for j := 0; j < lon; j++ {
+			for j := range lon {
 				ph := 2 * math.Pi * float64(j) / lon
 				pts = append(pts, vec3{R * math.Cos(th) * math.Cos(ph), R * math.Cos(th) * math.Sin(ph), R * math.Sin(th)})
 			}
@@ -55,7 +56,7 @@ func (s testSolid) sphereMesh() (pts []vec3, tris [][3]int) {
 			}
 			tris = append(tris, [3]int{a, b, c})
 		}
-		for j := 0; j < lon; j++ {
+		for j := range lon {
 			add(o, at(1, j+1), at(1, j))
 			add(top, at(lat-1, j), at(lat-1, j+1))
 			for i := 1; i+1 < lat; i++ {
@@ -71,7 +72,7 @@ func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
 	var ring [][2]float64
 	var inner [][2]float64
 	if s.cylinder {
-		for i := 0; i < 24; i++ {
+		for i := range 24 {
 			a := 2 * math.Pi * float64(i) / 24
 			ring = append(ring, [2]float64{s.size[0] / 2 * math.Cos(a), s.size[0] / 2 * math.Sin(a)})
 			if s.tube > 0 {
@@ -120,7 +121,7 @@ func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
 	}
 	m := len(ring)
 	band := func(a, b int, flip bool) {
-		for k := 0; k < m; k++ {
+		for k := range m {
 			i, j := a+k, a+(k+1)%m
 			x, y := b+k, b+(k+1)%m
 			if flip {
@@ -150,11 +151,11 @@ func (s testSolid) sweepMesh() (pts []vec3, tris [][3]int) {
 		}
 		c := len(pts)
 		var sum vec3
-		for k := 0; k < m; k++ {
+		for k := range m {
 			sum = sum.add(pts[r[0]+k])
 		}
 		pts = append(pts, sum.scale(1/float64(m)))
-		for k := 0; k < m; k++ {
+		for k := range m {
 			i, j := r[0]+k, r[0]+(k+1)%m
 			if e == 0 {
 				tris = append(tris, [3]int{c, j, i})
@@ -197,14 +198,14 @@ func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
 				}
 			}
 			tris = append(tris, [3]int{o, o + 2, o + 1}, [3]int{o, o + 3, o + 2}, [3]int{o + 4, o + 5, o + 6}, [3]int{o + 4, o + 6, o + 7})
-			for k := 0; k < 4; k++ {
+			for k := range 4 {
 				a, b := o+k, o+(k+1)%4
 				tris = append(tris, [3]int{a, b, b + 4}, [3]int{a, b + 4, a + 4})
 			}
 		}
 	} else if !s.cylinder {
 		h := s.size.scale(0.5)
-		for i := 0; i < 8; i++ {
+		for i := range 8 {
 			pts = append(pts, vec3{h[0] * float64(2*(i&1)-1), h[1] * float64(2*(i>>1&1)-1), h[2] * float64(2*(i>>2&1)-1)})
 		}
 		faces := [][4]int{{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}}
@@ -220,13 +221,13 @@ func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
 		}
 		for _, rr := range rings {
 			for _, z := range []float64{-L / 2, L / 2} {
-				for i := 0; i < n; i++ {
+				for i := range n {
 					a := 2 * math.Pi * float64(i) / n
 					pts = append(pts, vec3{rr * math.Cos(a), rr * math.Sin(a), z})
 				}
 			}
 		}
-		for i := 0; i < n; i++ {
+		for i := range n {
 			j := (i + 1) % n
 			tris = append(tris, [3]int{i, j, n + j}, [3]int{i, n + j, n + i})
 			if s.tube > 0 {
@@ -238,7 +239,7 @@ func (s testSolid) mesh() (pts []vec3, tris [][3]int) {
 		if s.tube == 0 {
 			bottom, top := len(pts), len(pts)+1
 			pts = append(pts, vec3{0, 0, -L / 2}, vec3{0, 0, L / 2})
-			for i := 0; i < n; i++ {
+			for i := range n {
 				j := (i + 1) % n
 				tris = append(tris, [3]int{bottom, j, i}, [3]int{top, n + i, n + j})
 			}
@@ -363,12 +364,8 @@ func reportObject(t *testing.T, r *SceneModel, name string) SceneObject {
 func solveScene(t *testing.T, r *SceneModel, extra map[string]any) *Result {
 	t.Helper()
 	m := map[string]any{}
-	for k, v := range r.Model {
-		m[k] = v
-	}
-	for k, v := range extra {
-		m[k] = v
-	}
+	maps.Copy(m, r.Model)
+	maps.Copy(m, extra)
 	js, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -1264,9 +1261,7 @@ func TestSceneTankViewerSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := map[string]any{}
-	for k, v := range r.Model {
-		m[k] = v
-	}
+	maps.Copy(m, r.Model)
 	m["springs"] = []any{map[string]any{"elements": "base", "k": map[string]any{"ux": 50e6, "uy": 50e6, "uz": 50e6}}}
 	m["loads"] = []any{map[string]any{"gravity": []float64{0, 0, -9.81}},
 		map[string]any{"elements": "Cuerpo principal", "hydrostatic": map[string]any{"level": 1.6, "fluid": []float64{0, 0, 0.5}}}}
@@ -1428,12 +1423,12 @@ func TestSceneTankSurfaces(t *testing.T) {
 		list := sets[name].([]int)
 		for _, e := range list {
 			var p [3]vec3
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				q := nodes[elems[e][k]]
 				p[k] = vec3{q[0], q[1], q[2]}
 			}
 			a := 180.0
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := p[(k+1)%3].sub(p[k]), p[(k+2)%3].sub(p[k])
 				a = math.Min(a, math.Acos(u.dot(v)/(u.norm()*v.norm()))*180/math.Pi)
 			}
@@ -1512,7 +1507,7 @@ func sideLengths(r *SceneModel, set string, keep func(c vec3) bool) (n int, lo, 
 	lo = math.Inf(1)
 	for _, e := range r.Model["elementSets"].(map[string]any)[set].([]int) {
 		var p [3]vec3
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			q := nodes[elems[e][k]]
 			p[k] = vec3{q[0], q[1], q[2]}
 		}
@@ -1520,7 +1515,7 @@ func sideLengths(r *SceneModel, set string, keep func(c vec3) bool) (n int, lo, 
 			continue
 		}
 		n++
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			d := p[(k+1)%3].sub(p[k]).norm()
 			lo, hi = math.Min(lo, d), math.Max(hi, d)
 		}
@@ -1743,7 +1738,7 @@ func TestScenePlateEdgeConforming(t *testing.T) {
 			sides := map[[2]int]int{}
 			for _, k := range sets[plate].([]int) {
 				e := elems[k]
-				for i := 0; i < 3; i++ {
+				for i := range 3 {
 					a, b := min(e[i], e[(i+1)%3]), max(e[i], e[(i+1)%3])
 					sides[[2]int{a, b}]++
 				}

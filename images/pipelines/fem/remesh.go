@@ -53,7 +53,7 @@ func newSurfRef(pts []vec3, tris [][3]int, cell float64) *surfRef {
 	r.grid = newTriGrid(pts, tris, cell)
 	faces := map[[2]int][]int{}
 	for i, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			key := ekey(t[k], t[(k+1)%3])
 			faces[key] = append(faces[key], i)
 		}
@@ -328,7 +328,7 @@ func (m *rmesh) edges() []redge {
 		if m.tdead[k] {
 			continue
 		}
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			key := ekey(t[i], t[(i+1)%3])
 			if !seen[key] {
 				seen[key] = true
@@ -353,7 +353,7 @@ func (m *rmesh) mid(u, v int) vec3 { return m.p[u].add(m.p[v]).scale(0.5) }
 
 // splitLong splits the sides longer than 4/3 of the size, the longest first, until there are none.
 func (m *rmesh) splitLong() {
-	for round := 0; round < 30; round++ {
+	for range 30 {
 		var long []redge
 		for _, e := range m.edges() {
 			if e.l > 4.0/3*m.size(m.mid(e.u, e.v)) {
@@ -399,7 +399,7 @@ func (m *rmesh) split(u, v int) {
 	}
 	for _, t := range ts {
 		a, b := m.t[t], m.t[t]
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if a[k] == v {
 				a[k] = x
 			}
@@ -582,7 +582,7 @@ func (m *rmesh) flipEdges(delaunay bool) {
 		if m.tdead[k] {
 			continue
 		}
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			count[ekey(t[i], t[(i+1)%3])]++
 		}
 	}
@@ -616,14 +616,14 @@ func (m *rmesh) flipEdges(delaunay bool) {
 		}
 		A, B := m.t[ts[0]], m.t[ts[1]]
 		// A = (u, v, a), B = (v, u, c)
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if A[k] == v && A[(k+1)%3] == u {
 				u, v = v, u
 				break
 			}
 		}
 		var a, c int
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if A[k] == u {
 				a = A[(k+2)%3]
 			}
@@ -737,7 +737,7 @@ func (m *rmesh) relax() {
 // clean takes away the slivers left (next to points that cannot move): the shortest side of each goes into one point,
 // or the diagonal in front of its widest angle is turned.
 func (m *rmesh) clean() {
-	for round := 0; round < 5; round++ {
+	for range 5 {
 		changed := false
 		for k := range m.t {
 			if m.tdead[k] || m.ratioOf(k) >= remeshSliver {
@@ -797,7 +797,7 @@ func (m *rmesh) result() ([]vec3, [][3]int) {
 func remesh(ref *surfRef, size func(vec3) float64, maxTris int, locked [][2]int, fixed []vec3, eps float64) ([]vec3, [][3]int) {
 	m := newRmesh(ref, size, maxTris)
 	m.fix(locked, fixed, eps)
-	for it := 0; it < remeshIterations; it++ {
+	for range remeshIterations {
 		m.splitLong()
 		m.collapseShort()
 		m.flipEdges(false)

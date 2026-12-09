@@ -41,7 +41,7 @@ func (z *sizeZone) dist(p vec3) float64 {
 		return math.Max(0, p.sub(z.c).norm()-z.r)
 	}
 	box := 0.0
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		d := math.Max(z.lo[k]-p[k], math.Max(0, p[k]-z.hi[k]))
 		box += d * d
 	}
@@ -68,7 +68,7 @@ func zonesAt(zs []sizeZone, name string, p vec3, h float64) float64 {
 		// (far enough from its box that it cannot be smaller: its triangles are not looked at)
 		if z.tris != nil {
 			box := 0.0
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				d := math.Max(z.lo[k]-p[k], math.Max(0, p[k]-z.hi[k]))
 				box += d * d
 			}
@@ -181,7 +181,7 @@ func (b *sceneBuilder) partZones(o *sobj) []sizeZone {
 		}
 		z.tris = append(z.tris, p)
 		for _, q := range p {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				z.lo[k], z.hi[k] = math.Min(z.lo[k], q[k]), math.Max(z.hi[k], q[k])
 			}
 		}

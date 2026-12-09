@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -321,7 +322,7 @@ func (b *sceneBuilder) build(meshes []sceneMesh) (*SceneModel, error) {
 		b.byName[name] = o
 		b.objs = append(b.objs, o)
 		for _, p := range m.points {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
 			}
 		}
@@ -682,17 +683,15 @@ func fillOf(o *sobj) float64 {
 func anyInside(p, q *sobj, tol float64) bool {
 	in := func(x vec3) bool {
 		d := x.sub(q.c)
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if math.Abs(d.dot(q.ax[k])) > q.half[k]+tol {
 				return false
 			}
 		}
 		return true
 	}
-	for _, x := range p.mesh.points {
-		if in(x) {
-			return true
-		}
+	if slices.ContainsFunc(p.mesh.points, in) {
+		return true
 	}
 	for _, t := range p.mesh.triangles {
 		if in(p.mesh.points[t[0]].add(p.mesh.points[t[1]]).add(p.mesh.points[t[2]]).scale(1.0 / 3)) {
@@ -842,7 +841,7 @@ func (b *sceneBuilder) frameBlock(F, R *sobj, tol float64) {
 	// the part of the axis in the box of the block
 	from, to := 0.0, F.length()
 	d := F.dir()
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		den := d.dot(R.ax[k])
 		off := F.a.sub(R.c).dot(R.ax[k])
 		h := R.half[k] + tol
@@ -1147,7 +1146,7 @@ func (b *sceneBuilder) blockArms() {
 			for _, n := range sortedNodes(p.nodes) {
 				d := b.nodes[n].sub(q.c)
 				in := true
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					if math.Abs(d.dot(q.ax[k])) > q.half[k]+tol+p.t/2 {
 						in = false
 					}
@@ -1289,9 +1288,9 @@ func (b *sceneBuilder) model() *SceneModel {
 		for k, d := range o.size() {
 			ro.Size[k] = round6(d)
 		}
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			ext := 0.0 // half the extent along global k of the box along ax
-			for j := 0; j < 3; j++ {
+			for j := range 3 {
 				ext += math.Abs(o.ax[j][k]) * o.half[j]
 			}
 			ro.Box[0][k], ro.Box[1][k], ro.Centre[k] = round6(o.c[k]-ext), round6(o.c[k]+ext), round6(o.c[k])
@@ -1384,8 +1383,8 @@ func (b *sceneBuilder) model() *SceneModel {
 				m := mat.Rho * v
 				local := [3]float64{m * (d[1]*d[1] + d[2]*d[2]) / 12, m * (d[0]*d[0] + d[2]*d[2]) / 12, m * (d[0]*d[0] + d[1]*d[1]) / 12}
 				var J [3]float64
-				for i := 0; i < 3; i++ {
-					for k := 0; k < 3; k++ {
+				for i := range 3 {
+					for k := range 3 {
 						J[i] += local[k] * o.ax[k][i] * o.ax[k][i]
 					}
 				}

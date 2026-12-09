@@ -133,8 +133,8 @@ func boxMesh(o *object) map[string]any {
 		return x > cx[0] && x < cx[1] && y > cy[0] && y < cy[1]
 	}
 	X, Y, Z := len(xs)-1, len(ys)-1, len(zs)-1
-	for i := 0; i < X; i++ {
-		for j := 0; j < Y; j++ {
+	for i := range X {
+		for j := range Y {
 			alt := (i+j)%2 == 1
 			if faces["bottom"] {
 				quad("bottom", alt, [3]int{i, j, 0}, [3]int{i, j + 1, 0}, [3]int{i + 1, j + 1, 0}, [3]int{i + 1, j, 0})
@@ -144,8 +144,8 @@ func boxMesh(o *object) map[string]any {
 			}
 		}
 	}
-	for k := 0; k < Z; k++ {
-		for i := 0; i < X; i++ {
+	for k := range Z {
+		for i := range X {
 			alt := (i+k)%2 == 1
 			if faces["front"] {
 				quad("front", alt, [3]int{i, 0, k}, [3]int{i + 1, 0, k}, [3]int{i + 1, 0, k + 1}, [3]int{i, 0, k + 1})
@@ -154,7 +154,7 @@ func boxMesh(o *object) map[string]any {
 				quad("back", alt, [3]int{i, Y, k}, [3]int{i, Y, k + 1}, [3]int{i + 1, Y, k + 1}, [3]int{i + 1, Y, k})
 			}
 		}
-		for j := 0; j < Y; j++ {
+		for j := range Y {
 			alt := (j+k)%2 == 1
 			if faces["left"] {
 				quad("left", alt, [3]int{0, j, k}, [3]int{0, j, k + 1}, [3]int{0, j + 1, k + 1}, [3]int{0, j + 1, k})

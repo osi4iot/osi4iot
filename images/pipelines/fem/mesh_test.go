@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -38,12 +39,8 @@ func TestMeshOfModel(t *testing.T) {
 		}
 		whole := decoded(t, `{`+c[2]+`,`+rest+`}`)
 		sets, _ := whole["sets"].(map[string]any)
-		for k, v := range gen {
-			whole[k] = v
-		}
-		for k, v := range sets {
-			whole["sets"].(map[string]any)[k] = v
-		}
+		maps.Copy(whole, gen)
+		maps.Copy(whole["sets"].(map[string]any), sets)
 		var got []*Result
 		for _, v := range []map[string]any{model, whole, model} {
 			m, err := Parse(v)

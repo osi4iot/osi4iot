@@ -255,7 +255,7 @@ func (m *Model) supports() (list []Support, others int) {
 		}
 		all, moves, turns := true, true, false
 		var held []string
-		for d := 0; d < 6; d++ {
+		for d := range 6 {
 			if !has[n][d] {
 				continue
 			}

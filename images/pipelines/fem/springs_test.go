@@ -118,12 +118,12 @@ func TestSpringErrors(t *testing.T) {
 		`{"nodes":1,"k":{"uy":1},"other":1}`:      "springs[0].other",
 		`{"nodes":1,"k":{"uy":1,"ux":"a"}}`:       "springs[0].k.ux",
 	} {
-		_, err := ParseJSON([]byte(fmt.Sprintf(base, "FRAME2D", spring)))
+		_, err := ParseJSON(fmt.Appendf(nil, base, "FRAME2D", spring))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", spring, err)
 		}
 	}
-	_, err := ParseJSON([]byte(fmt.Sprintf(base, "TRUSS2D", `{"elements":0,"k":{"uy":1}}`)))
+	_, err := ParseJSON(fmt.Appendf(nil, base, "TRUSS2D", `{"elements":0,"k":{"uy":1}}`))
 	if err == nil || !strings.Contains(err.Error(), "foundation is for frames") {
 		t.Error(err)
 	}

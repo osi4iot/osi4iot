@@ -192,7 +192,7 @@ func (x *viewerExporter) blocks(v *viewerMesh, blocks []jointBlock, section int,
 		}
 		centre := x.m.Nodes[b.node]
 		base := len(v.points)
-		for c := 0; c < 8; c++ {
+		for c := range 8 {
 			local := vec3{}
 			for i := range local {
 				local[i] = b.half[i]

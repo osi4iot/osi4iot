@@ -92,14 +92,14 @@ func (m *Model) readSupports(o *object, s *selector) {
 			keep := -1
 			switch f {
 			case "fixed":
-				for d := 0; d < 6; d++ {
+				for d := range 6 {
 					fix[d] = 0
 				}
 			case "pinned", "rollerX", "rollerY", "rollerZ":
 				if f != "pinned" {
 					keep = strings.Index("XYZ", f[6:])
 				}
-				for d := 0; d < 3; d++ {
+				for d := range 3 {
 					if d != keep {
 						fix[d] = 0
 					}

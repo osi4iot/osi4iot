@@ -156,14 +156,14 @@ func sectionAt(pts []vec3, tris [][3]int, o, n, e1, e2 vec3, reach float64) (cut
 	links := map[ekey][]ekey{}
 	for _, t := range tris {
 		var pos [3]bool
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			pos[k] = dist(t[k]) >= 0
 		}
 		if pos[0] == pos[1] && pos[1] == pos[2] {
 			continue
 		}
 		var ends []ekey
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if pos[k] != pos[(k+1)%3] {
 				ends = append(ends, point(t[k], t[(k+1)%3]))
 			}
@@ -265,7 +265,7 @@ func (b *sceneBuilder) curvedBar(o *sobj) bool {
 	}
 	adj := make([][]int, len(pts))
 	for _, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			u, v := t[k], t[(k+1)%3]
 			adj[u] = append(adj[u], v)
 		}
@@ -322,7 +322,7 @@ func (b *sceneBuilder) curvedBar(o *sobj) bool {
 	}
 	var cuts []cut
 	points := axis
-	for pass := 0; pass < 2; pass++ {
+	for pass := range 2 {
 		from, to := 0, len(points)
 		if pass == 0 {
 			from, to = 1, len(points)-1 // the first and the last are at the ends, across no section
@@ -497,8 +497,8 @@ func (b *sceneBuilder) curveSection(o *sobj, pts []vec3, tris [][3]int, reach fl
 	var cov [3][3]float64
 	for _, p := range o.path {
 		q := p.sub(mean)
-		for i := 0; i < 3; i++ {
-			for j := 0; j < 3; j++ {
+		for i := range 3 {
+			for j := range 3 {
 				cov[i][j] += q[i] * q[j]
 			}
 		}
@@ -507,7 +507,7 @@ func (b *sceneBuilder) curveSection(o *sobj, pts []vec3, tris [][3]int, reach fl
 	normal, least := vs[0], math.Inf(1)
 	for _, v := range vs {
 		var cv vec3
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			cv[i] = cov[i][0]*v[0] + cov[i][1]*v[1] + cov[i][2]*v[2]
 		}
 		if l := v.dot(cv); l < least {
@@ -647,7 +647,7 @@ func (b *sceneBuilder) curvedJoints(C, X *sobj, tol float64) {
 		near = func(p vec3) (float64, bool) {
 			q := p.sub(X.c)
 			d := math.Inf(-1)
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				d = math.Max(d, math.Abs(q.dot(X.ax[k]))-X.half[k])
 			}
 			return d, d <= C.secHalf+tol
@@ -775,8 +775,8 @@ func (b *sceneBuilder) ringBar(o *sobj) bool {
 	var cov [3][3]float64
 	for _, p := range pts {
 		q := p.sub(c)
-		for i := 0; i < 3; i++ {
-			for j := 0; j < 3; j++ {
+		for i := range 3 {
+			for j := range 3 {
 				cov[i][j] += q[i] * q[j]
 			}
 		}
@@ -785,7 +785,7 @@ func (b *sceneBuilder) ringBar(o *sobj) bool {
 	normal, least := vs[0], math.Inf(1)
 	for _, v := range vs {
 		var cv vec3
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			cv[i] = cov[i][0]*v[0] + cov[i][1]*v[1] + cov[i][2]*v[2]
 		}
 		if l := v.dot(cv); l < least {
@@ -816,7 +816,7 @@ func (b *sceneBuilder) ringBar(o *sobj) bool {
 		points[i] = c.add(at(2 * math.Pi * float64(i) / n).scale(R))
 	}
 	var cuts []cut
-	for pass := 0; pass < 2; pass++ {
+	for range 2 {
 		cuts = cuts[:0]
 		next := make([]vec3, n)
 		for i := range points {

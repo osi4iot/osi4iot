@@ -22,7 +22,7 @@ func heatBar(typ string, n int, rest string) string {
 	for i := 0; i <= n; i++ {
 		nodes = append(nodes, p(float64(i)/float64(n)))
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		e := []float64{float64(i), float64(i + 1)}
 		if typ == "BAR03" {
 			nodes = append(nodes, p((float64(i)+0.5)/float64(n)))
@@ -94,7 +94,7 @@ func TestThermalConvection(t *testing.T) {
 		r := solveDyn(t, model)
 		near(t, name, r.History[0].Values[200][0], 20+80*math.Exp(-2*rate), 2e-4)
 		// The ambient follows a ramp: T = 20·t − 20/rate·(1 − e^(−rate·t)) + 100·e^(−rate·t).
-		ramp := strings.Replace(strings.Replace(model, `"Tinf":20`, `"Tinf":20,"function":"f"`, -1), `"analysis"`, `"functions":{"f":{"type":"table","t":[0,10],"v":[0,10]}},"analysis"`, 1)
+		ramp := strings.Replace(strings.ReplaceAll(model, `"Tinf":20`, `"Tinf":20,"function":"f"`), `"analysis"`, `"functions":{"f":{"type":"table","t":[0,10],"v":[0,10]}},"analysis"`, 1)
 		r = solveDyn(t, ramp)
 		near(t, name+" ramp", r.History[0].Values[200][0], 40-20/rate*(1-math.Exp(-2*rate))+100*math.Exp(-2*rate), 2e-4)
 	}
@@ -164,7 +164,7 @@ func TestThermomechanicalBars(t *testing.T) {
 		}
 		free := strings.Replace(fix, "[0,2]", "0", 1)
 		if strings.HasPrefix(c.typ, "TRUSS") {
-			free = strings.Replace(free, `"nodes":1`, `"nodes":[1,2]`, -1)
+			free = strings.ReplaceAll(free, `"nodes":1`, `"nodes":[1,2]`)
 		}
 		out := `"output":{"fields":"last","history":[{"nodes":2,"fields":["T"]},{"elements":1,"at":0.5,"fields":["N"]}%s]}`
 		mesh := `"elemType":"` + c.typ + `",` + c.mesh
@@ -356,8 +356,7 @@ func TestThermalValidation(t *testing.T) {
 		}
 	}
 	_, err := SolveJSON(context.Background(), []byte(tm(`"loads":[`+heat+`]`, "")), Options{})
-	var s *SolveError
-	if !errors.As(err, &s) {
+	if _, ok := errors.AsType[*SolveError](err); !ok {
 		t.Errorf("a free structure: %v", err)
 	}
 }

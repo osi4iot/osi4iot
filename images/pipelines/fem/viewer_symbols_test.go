@@ -233,7 +233,7 @@ func TestViewerBarAxes(t *testing.T) {
 	if len(bars.BarAxes) != 3*7 {
 		t.Fatalf("%d bar axes", len(bars.BarAxes))
 	}
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		ax, ay := bars.BarAxes[7*k+1:7*k+4], bars.BarAxes[7*k+4:7*k+7]
 		dot := ax[0]*ay[0] + ax[1]*ay[1] + ax[2]*ay[2]
 		if math.Abs(dot) > 1e-9 || ax[0]*ax[0]+ax[1]*ax[1]+ax[2]*ax[2] == 0 {
@@ -292,7 +292,7 @@ func TestViewerReactionsOutsideTheSupport(t *testing.T) {
 				if !ok {
 					c = [2]vec3{p, p}
 				}
-				for a := 0; a < 3; a++ {
+				for a := range 3 {
 					c[0][a], c[1][a] = math.Min(c[0][a], p[a]), math.Max(c[1][a], p[a])
 				}
 				cubes[key] = c
@@ -306,7 +306,7 @@ func TestViewerReactionsOutsideTheSupport(t *testing.T) {
 				}
 				p := at(reactions, i)
 				inside := true
-				for a := 0; a < 3; a++ {
+				for a := range 3 {
 					inside = inside && p[a] > c[0][a]+1e-9 && p[a] < c[1][a]-1e-9
 				}
 				if inside {
@@ -316,7 +316,7 @@ func TestViewerReactionsOutsideTheSupport(t *testing.T) {
 				if !ok {
 					b = [2]vec3{p, p}
 				}
-				for a := 0; a < 3; a++ {
+				for a := range 3 {
 					b[0][a], b[1][a] = math.Min(b[0][a], p[a]), math.Max(b[1][a], p[a])
 				}
 				arrows[k] = b
@@ -325,7 +325,7 @@ func TestViewerReactionsOutsideTheSupport(t *testing.T) {
 			for k, b := range arrows {
 				c := cubes[node(reactions.labels[k-1])]
 				touch := false
-				for a := 0; a < 3; a++ {
+				for a := range 3 {
 					mid, centre := (b[0][a]+b[1][a])/2, (c[0][a]+c[1][a])/2
 					if along := strings.Index("xyz", reactions.labels[k-1][1:2]); along == a {
 						touch = touch || math.Abs(b[1][a]-c[0][a]) < 1e-9 || math.Abs(b[0][a]-c[1][a]) < 1e-9
@@ -369,7 +369,7 @@ func TestViewerSymbolsOutsideTheContinuum(t *testing.T) {
 				if !ok {
 					b = [2]vec3{p, p}
 				}
-				for a := 0; a < 3; a++ {
+				for a := range 3 {
 					b[0][a], b[1][a] = math.Min(b[0][a], p[a]), math.Max(b[1][a], p[a])
 				}
 				out[key] = b

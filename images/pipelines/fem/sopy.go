@@ -2,6 +2,7 @@ package fem
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -250,9 +251,7 @@ func (s *sopy) nodalLoad(c *object, key string, node int, values []float64, extr
 	if len(load) == 1 {
 		return
 	}
-	for k, v := range extra {
-		load[k] = v
-	}
+	maps.Copy(load, extra)
 	s.loads = append(s.loads, load)
 }
 

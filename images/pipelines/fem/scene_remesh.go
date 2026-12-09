@@ -85,7 +85,7 @@ func (b *sceneBuilder) surfaceSizing(o *sobj) {
 	H := o.h
 	lo, hi := pts[0], pts[0]
 	for _, p := range pts {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
 		}
 	}
@@ -98,7 +98,7 @@ func (b *sceneBuilder) surfaceSizing(o *sobj) {
 		nt := triNormal(pts[t[0]], pts[t[1]], pts[t[2]])
 		n[i], area[i] = unit(nt), nt.norm()/2
 		c[i] = pts[t[0]].add(pts[t[1]]).add(pts[t[2]]).scale(1.0 / 3)
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			key := ekey(t[k], t[(k+1)%3])
 			faces[key] = append(faces[key], i)
 		}
@@ -386,7 +386,7 @@ func meshSurface(pts []vec3, tris [][3]int, size func(vec3) float64, maxTris int
 	taken := map[int]bool{} // the points of the blocks kept
 	edgeTris := map[[2]int][]int{}
 	for i, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			key := ekey(t[k], t[(k+1)%3])
 			edgeTris[key] = append(edgeTris[key], i)
 		}
@@ -446,7 +446,7 @@ func meshSurface(pts []vec3, tris [][3]int, size func(vec3) float64, maxTris int
 	for i, t := range tris {
 		if !used[i] {
 			rest = append(rest, t)
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				inRest[ekey(t[k], t[(k+1)%3])] = true
 			}
 		}
@@ -470,14 +470,14 @@ func meshSurface(pts []vec3, tris [][3]int, size func(vec3) float64, maxTris int
 				locked = append(locked, e)
 			}
 		}
-		for i := 0; i < nc; i++ {
+		for i := range nc {
 			if i+1 < nc || blk.periodic {
 				side([2]int{v[0][i], v[0][(i+1)%nc]}, &sh.first)
 				side([2]int{v[last][i], v[last][(i+1)%nc]}, &sh.last)
 			}
 		}
 		if !blk.periodic {
-			for j := 0; j < last; j++ {
+			for j := range last {
 				side([2]int{v[j][0], v[j+1][0]}, &sh.sides)
 				side([2]int{v[j][nc-1], v[j+1][nc-1]}, &sh.sides)
 			}
@@ -540,14 +540,14 @@ func meshSurface(pts []vec3, tris [][3]int, size func(vec3) float64, maxTris int
 func orientLike(pts []vec3, tris [][3]int, refPts []vec3, refTris [][3]int) {
 	sides := map[[2]int][]int{}
 	for i, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			key := ekey(t[k], t[(k+1)%3])
 			sides[key] = append(sides[key], i)
 		}
 	}
 	// way: whether t goes u→v
 	way := func(t [3]int, u, v int) bool {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			if t[k] == u && t[(k+1)%3] == v {
 				return true
 			}
@@ -565,7 +565,7 @@ func orientLike(pts []vec3, tris [][3]int, refPts []vec3, refTris [][3]int) {
 		done[start] = true
 		for q := 0; q < len(piece); q++ {
 			t := tris[piece[q]]
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := t[k], t[(k+1)%3]
 				list := sides[ekey(u, v)]
 				if len(list) != 2 {
@@ -626,13 +626,13 @@ func coverMissing(pts []vec3, tris [][3]int, pointTris map[int][]int, blk gridBl
 			corners := [4]int{blk.v[j][i], blk.v[j][(i+1)%nc], blk.v[j+1][(i+1)%nc], blk.v[j+1][i]}
 			lo, hi := pts[corners[0]], pts[corners[0]]
 			for _, c := range corners[1:] {
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					lo[k], hi[k] = math.Min(lo[k], pts[c][k]), math.Max(hi[k], pts[c][k])
 				}
 			}
 			pad := 0.25 * hi.sub(lo).norm()
 			inside := func(p vec3) bool {
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					if p[k] < lo[k]-pad || p[k] > hi[k]+pad {
 						return false
 					}
@@ -733,7 +733,7 @@ func (b *sceneBuilder) plateJointZones(o *sobj) []sizeZone {
 			p := [3]vec3{X.mesh.points[t[0]], X.mesh.points[t[1]], X.mesh.points[t[2]]}
 			z.tris = append(z.tris, p)
 			for _, q := range p {
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					z.lo[k], z.hi[k] = math.Min(z.lo[k], q[k]), math.Max(z.hi[k], q[k])
 				}
 			}

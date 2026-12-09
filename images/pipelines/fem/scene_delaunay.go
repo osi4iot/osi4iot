@@ -33,7 +33,7 @@ func delaunay(pts [][2]float64) [][3]int {
 	}
 	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	for _, p := range pts {
-		for k := 0; k < 2; k++ {
+		for k := range 2 {
 			lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
 		}
 	}
@@ -72,7 +72,7 @@ func delaunay(pts [][2]float64) [][3]int {
 		t := start
 		for steps := 0; steps < len(tris); steps++ {
 			moved := false
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				a, b := tris[t].v[(k+1)%3], tris[t].v[(k+2)%3]
 				if orient2(P[a], P[b], p) < 0 && tris[t].n[k] >= 0 {
 					t, moved = tris[t].n[k], true
@@ -90,7 +90,7 @@ func delaunay(pts [][2]float64) [][3]int {
 				continue
 			}
 			m := math.Inf(1)
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				m = math.Min(m, orient2(P[tr.v[(k+1)%3]], P[tr.v[(k+2)%3]], p))
 			}
 			if m > worst {
@@ -125,7 +125,7 @@ func delaunay(pts [][2]float64) [][3]int {
 			border = border[:0]
 			grew := false
 			for _, u := range bad {
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					nb := tris[u].n[k]
 					if nb >= 0 && mark[nb] == stamp {
 						continue
@@ -154,7 +154,7 @@ func delaunay(pts [][2]float64) [][3]int {
 			made = append(made, T)
 			startAt[e.a], endAt[e.b] = T, T
 			if e.outer >= 0 {
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					if tris[e.outer].n[k] == e.from {
 						tris[e.outer].n[k] = T
 					}

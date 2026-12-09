@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 )
@@ -83,10 +84,10 @@ func identity4() mat4 { return mat4{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
 
 func (a mat4) mul(b mat4) mat4 {
 	var c mat4
-	for col := 0; col < 4; col++ {
-		for row := 0; row < 4; row++ {
+	for col := range 4 {
+		for row := range 4 {
 			s := 0.0
-			for k := 0; k < 4; k++ {
+			for k := range 4 {
 				s += a[k*4+row] * b[col*4+k]
 			}
 			c[col*4+row] = s
@@ -209,12 +210,8 @@ func readGLB(data []byte) ([]sceneMesh, error) {
 					m.name = fmt.Sprintf("node%d", i)
 				}
 				extras := map[string]any{}
-				for k, v := range doc.Meshes[*n.Mesh].Extras {
-					extras[k] = v
-				}
-				for k, v := range n.Extras {
-					extras[k] = v
-				}
+				maps.Copy(extras, doc.Meshes[*n.Mesh].Extras)
+				maps.Copy(extras, n.Extras)
 				m.extras = extras
 				out = append(out, *m)
 			}
@@ -301,7 +298,7 @@ func (r *gltfReader) mesh(k int, world mat4) (*sceneMesh, error) {
 	}
 	// the node's axes in the world, in the axes of the models
 	o := fromGltf(world.point(vec3{}))
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		var e vec3
 		e[i] = 1
 		m.axes[i] = fromGltf(world.point(e)).sub(o)
@@ -353,7 +350,7 @@ func (r *gltfReader) vec3s(acc int) ([]vec3, error) {
 	}
 	out := make([]vec3, count)
 	for i := range out {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			out[i][k] = float64(math.Float32frombits(binary.LittleEndian.Uint32(data[i*stride+4*k:])))
 		}
 	}

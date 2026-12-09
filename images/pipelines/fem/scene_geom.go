@@ -21,7 +21,7 @@ func bestBox(m *sceneMesh) (axes [3]vec3, centre vec3, half [3]float64) {
 		}
 	}
 	// from the largest size, right-handed
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		for j := i + 1; j < 3; j++ {
 			if half[j] > half[i]*(1+1e-9) {
 				half[i], half[j] = half[j], half[i]
@@ -34,7 +34,7 @@ func bestBox(m *sceneMesh) (axes [3]vec3, centre vec3, half [3]float64) {
 }
 
 func boxAlong(points []vec3, ax [3]vec3) (centre vec3, half [3]float64) {
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for _, p := range points {
 			d := p.dot(ax[k])
@@ -58,8 +58,8 @@ func principalAxes(m *sceneMesh) [3]vec3 {
 		area += A
 		mean = mean.add(g.scale(A))
 		// ∫ x xᵀ dA = A/12 (a aᵀ + b bᵀ + c cᵀ + 9 g gᵀ)
-		for i := 0; i < 3; i++ {
-			for j := 0; j < 3; j++ {
+		for i := range 3 {
+			for j := range 3 {
 				second[i][j] += A / 12 * (a[i]*a[j] + b[i]*b[j] + c[i]*c[j] + 9*g[i]*g[j])
 			}
 		}
@@ -69,8 +69,8 @@ func principalAxes(m *sceneMesh) [3]vec3 {
 	}
 	mean = mean.scale(1 / area)
 	var cov [3][3]float64
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
+	for i := range 3 {
+		for j := range 3 {
 			cov[i][j] = second[i][j]/area - mean[i]*mean[j]
 		}
 	}
@@ -122,7 +122,7 @@ func faceAxes(m *sceneMesh) [3]vec3 {
 	var edge vec3
 	for _, k := range best.tris {
 		t := m.triangles[k]
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			e := m.points[t[(i+1)%3]].sub(m.points[t[i]])
 			e = e.sub(best.n.scale(e.dot(best.n)))
 			if e.norm() > edge.norm() {
@@ -139,12 +139,12 @@ func faceAxes(m *sceneMesh) [3]vec3 {
 // eigenvectors3 are the eigenvectors of a symmetric 3×3 matrix (Jacobi), as rows.
 func eigenvectors3(a [3][3]float64) [3]vec3 {
 	v := [3][3]float64{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
-	for sweep := 0; sweep < 50; sweep++ {
+	for range 50 {
 		off := a[0][1]*a[0][1] + a[0][2]*a[0][2] + a[1][2]*a[1][2]
 		if off < 1e-30*(a[0][0]*a[0][0]+a[1][1]*a[1][1]+a[2][2]*a[2][2]+1e-300) {
 			break
 		}
-		for p := 0; p < 2; p++ {
+		for p := range 2 {
 			for q := p + 1; q < 3; q++ {
 				if a[p][q] == 0 {
 					continue
@@ -153,15 +153,15 @@ func eigenvectors3(a [3][3]float64) [3]vec3 {
 				t := math.Copysign(1, theta) / (math.Abs(theta) + math.Sqrt(theta*theta+1))
 				c := 1 / math.Sqrt(t*t+1)
 				s := t * c
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					akp, akq := a[k][p], a[k][q]
 					a[k][p], a[k][q] = c*akp-s*akq, s*akp+c*akq
 				}
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					apk, aqk := a[p][k], a[q][k]
 					a[p][k], a[q][k] = c*apk-s*aqk, s*apk+c*aqk
 				}
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					vkp, vkq := v[k][p], v[k][q]
 					v[k][p], v[k][q] = c*vkp-s*vkq, s*vkp+c*vkq
 				}
@@ -211,8 +211,8 @@ func meshVolume(m *sceneMesh, eps float64) float64 {
 // boxesOverlap: the boxes of two objects, grown by tol, overlap (separating axis test).
 func boxesOverlap(p, q *sobj, tol float64) bool {
 	axes := []vec3{p.ax[0], p.ax[1], p.ax[2], q.ax[0], q.ax[1], q.ax[2]}
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
+	for i := range 3 {
+		for j := range 3 {
 			if c := p.ax[i].cross(q.ax[j]); c.norm() > 1e-6 {
 				axes = append(axes, c.scale(1/c.norm()))
 			}
@@ -221,7 +221,7 @@ func boxesOverlap(p, q *sobj, tol float64) bool {
 	d := q.c.sub(p.c)
 	for _, a := range axes {
 		rp, rq := 0.0, 0.0
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			rp += (p.half[k] + tol/2) * math.Abs(p.ax[k].dot(a))
 			rq += (q.half[k] + tol/2) * math.Abs(q.ax[k].dot(a))
 		}

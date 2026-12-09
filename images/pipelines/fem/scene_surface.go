@@ -32,7 +32,7 @@ func newTriGrid(pts []vec3, tris [][3]int, cell float64) *triGrid {
 	for i, t := range tris {
 		lo, hi := pts[t[0]], pts[t[0]]
 		for _, v := range t[1:] {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				lo[k], hi[k] = math.Min(lo[k], pts[v][k]), math.Max(hi[k], pts[v][k])
 			}
 		}
@@ -56,7 +56,7 @@ func newTriGrid(pts []vec3, tris [][3]int, cell float64) *triGrid {
 // near lists the triangles in the cells around the segment from p to q (each once).
 func (g *triGrid) near(p, q vec3, seen map[int]int, stamp int) []int {
 	lo, hi := p, p
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		lo[k], hi[k] = math.Min(p[k], q[k]), math.Max(p[k], q[k])
 	}
 	a, c := g.key(lo), g.key(hi)
@@ -167,7 +167,7 @@ func (b *sceneBuilder) curvedShell(o *sobj) bool {
 		if math.IsNaN(hit[i]) {
 			continue
 		}
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			u, v := t[k], t[(k+1)%3]
 			key := [2]int{min(u, v), max(u, v)}
 			edgeFaces[key] = append(edgeFaces[key], i)
@@ -191,7 +191,7 @@ func (b *sceneBuilder) curvedShell(o *sobj) bool {
 			stack = stack[:len(stack)-1]
 			compArea[c] += area[f]
 			t := tris[f]
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := t[k], t[(k+1)%3]
 				for _, x := range edgeFaces[[2]int{min(u, v), max(u, v)}] {
 					if comp[x] < 0 {
@@ -237,7 +237,7 @@ func (b *sceneBuilder) curvedShell(o *sobj) bool {
 			continue
 		}
 		for _, v := range tr {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				lo[k], hi[k] = math.Min(lo[k], pts[v][k]), math.Max(hi[k], pts[v][k])
 			}
 		}
@@ -333,7 +333,7 @@ func (b *sceneBuilder) openSurface(o *sobj) bool {
 	}
 	lo, hi := pts[0], pts[0]
 	for _, p := range pts {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			lo[k], hi[k] = math.Min(lo[k], p[k]), math.Max(hi[k], p[k])
 		}
 	}
@@ -350,10 +350,10 @@ func (b *sceneBuilder) openSurface(o *sobj) bool {
 // refineTriangles splits the sides longer than h at their middle until none is (at most max points), keeping the
 // mesh conforming: each triangle is divided by the sides of it that were split.
 func refineTriangles(pts []vec3, tris [][3]int, h float64, max int) ([]vec3, [][3]int) {
-	for round := 0; round < 12; round++ {
+	for range 12 {
 		midOf := map[[2]int]int{}
 		for _, t := range tris {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := t[k], t[(k+1)%3]
 				key := [2]int{min(u, v), max2(u, v)}
 				if _, ok := midOf[key]; !ok && pts[u].sub(pts[v]).norm() > h {
@@ -379,7 +379,7 @@ func refineTriangles(pts []vec3, tris [][3]int, h float64, max int) ([]vec3, [][
 		for _, t := range tris {
 			var m [3]int
 			split := 0
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := t[k], t[(k+1)%3]
 				m[k] = -1
 				if x, ok := midOf[[2]int{min(u, v), max2(u, v)}]; ok {
@@ -388,10 +388,10 @@ func refineTriangles(pts []vec3, tris [][3]int, h float64, max int) ([]vec3, [][
 				}
 			}
 			a, b, c := t[0], t[1], t[2]
-			switch {
-			case split == 0:
+			switch split {
+			case 0:
 				next = append(next, t)
-			case split == 3:
+			case 3:
 				next = append(next, [3]int{a, m[0], m[2]}, [3]int{m[0], b, m[1]}, [3]int{m[2], m[1], c}, [3]int{m[0], m[1], m[2]})
 			default:
 				// turn the triangle so that its first side (a b) is split
@@ -423,10 +423,10 @@ func flipDelaunay(pts []vec3, tris [][3]int) [][3]int {
 		u, v := b.sub(a), c.sub(a)
 		return math.Atan2(u.cross(v).norm(), u.dot(v))
 	}
-	for round := 0; round < 20; round++ {
+	for range 20 {
 		of := map[[2]int][]int{}
 		for i, t := range tris {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				u, v := t[k], t[(k+1)%3]
 				key := [2]int{min(u, v), max2(u, v)}
 				of[key] = append(of[key], i)
@@ -450,7 +450,7 @@ func flipDelaunay(pts []vec3, tris [][3]int) [][3]int {
 			// A = (u, v, a) and B = (v, u, c), the shared side u v
 			var u, v, a, c int
 			ok := false
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				if x, y := A[k], A[(k+1)%3]; (x == key[0] || x == key[1]) && (y == key[0] || y == key[1]) {
 					u, v, a = x, y, A[(k+2)%3]
 					ok = true
@@ -460,7 +460,7 @@ func flipDelaunay(pts []vec3, tris [][3]int) [][3]int {
 				continue
 			}
 			found := false
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				if B[k] == v && B[(k+1)%3] == u {
 					c, found = B[(k+2)%3], true
 				}
@@ -661,7 +661,7 @@ func nearestRow(from, to *sobj, reach float64) []int {
 	}
 	nearer := make([]bool, len(from.mid)) // a point next to it is nearer
 	for _, t := range from.midTris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			a, c := t[k], t[(k+1)%3]
 			// (by more than a thousandth of their distance: those of a row along it are as near)
 			eps := 1e-3 * from.mid[a].sub(from.mid[c]).norm()
@@ -760,7 +760,7 @@ func (b *sceneBuilder) nodeWithin(p vec3, r float64) int {
 func closeSmallHoles(pts []vec3, tris [][3]int, size float64) ([][3]int, int) {
 	count := map[[2]int]int{}
 	for _, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			count[ekey(t[k], t[(k+1)%3])]++
 		}
 	}
@@ -768,7 +768,7 @@ func closeSmallHoles(pts []vec3, tris [][3]int, size float64) ([][3]int, int) {
 	succ := map[int]int{}
 	bad := map[int]bool{}
 	for _, t := range tris {
-		for k := 0; k < 3; k++ {
+		for k := range 3 {
 			u, v := t[k], t[(k+1)%3]
 			if count[ekey(u, v)] != 1 {
 				continue

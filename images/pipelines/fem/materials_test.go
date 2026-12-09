@@ -61,7 +61,7 @@ func TestMaterialsTable(t *testing.T) {
 // The names that are of several materials: any other is a mistake.
 func TestMaterialNames(t *testing.T) {
 	ambiguous := map[string]bool{"c30": true}
-	for _, s := range strings.Fields("stone piedra piedranatural polymer polimero soil suelo terreno sand arena clay arcilla masonry fabrica mamposteria composite frp materialcompuesto brick ladrillo polystyrene poliestireno laminatedtimber") {
+	for s := range strings.FieldsSeq("stone piedra piedranatural polymer polimero soil suelo terreno sand arena clay arcilla masonry fabrica mamposteria composite frp materialcompuesto brick ladrillo polystyrene poliestireno laminatedtimber") {
 		ambiguous[s] = true
 	}
 	for key, list := range materialNames {

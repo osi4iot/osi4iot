@@ -211,7 +211,7 @@ func TestViewerAxes(t *testing.T) {
 	// A shell moved as a rigid body in the three directions.
 	f := view(t, `{"problem":"structural","elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[0,2,0]],"elements":[[0,1,2]],"materials":{"m":{"E":1000}},
 	"sections":{"s":{"t":0.1}},"supports":[{"nodes":"all","fix":{"ux":0.1,"uy":0.2,"uz":0.3,"rx":0,"ry":0,"rz":0}}]}`, `{}`)
-	for v := 0; v < 3; v++ {
+	for v := range 3 {
 		was, is := f.deformed(0, v, nil)
 		for c, want := range []float64{0.1, 0.2, 0.3} {
 			near(t, "motion", is[c]-was[c], want, 1e-6)
@@ -546,7 +546,7 @@ func TestViewerErrors(t *testing.T) {
 	}
 	// The budget is given back, and the model can be used again.
 	b := NewBudget()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		x, err := ExportViewer(context.Background(), m, Options{Budget: b}, nil)
 		if err != nil || b.used != 0 || x.Result == nil {
 			t.Errorf("%v, %g bytes", err, b.used)

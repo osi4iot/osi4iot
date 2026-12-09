@@ -17,8 +17,8 @@ func wall(b, h float64, nx, nz int, load string) string {
 		}
 	}
 	at := func(i, j int) int { return j*(nx+1) + i }
-	for j := 0; j < nz; j++ {
-		for i := 0; i < nx; i++ {
+	for j := range nz {
+		for i := range nx {
 			elems = append(elems, fmt.Sprintf("[%d,%d,%d]", at(i, j), at(i+1, j), at(i+1, j+1)), fmt.Sprintf("[%d,%d,%d]", at(i, j), at(i+1, j+1), at(i, j+1)))
 		}
 	}

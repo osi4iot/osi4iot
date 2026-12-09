@@ -776,7 +776,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 					n, _, _ := el.typ.shape(0, 0)
 					c = point(el.nodes, n, side, -1-e, t)
 				}
-				for i := 0; i < 4; i++ {
+				for i := range 4 {
 					tri(c, at(i), at(4+i))
 					tri(c, at(4+i), at((i+1)%4))
 				}
@@ -830,25 +830,25 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 		for s := range x.states {
 			sh := x.states[s].r.Shells
 			if x.s.per == 1 {
-				for i := 0; i < 3; i++ {
+				for i := range 3 {
 					v.push(v.onVertex, "Shell_Flux_X", s, sh.smoothF[0][k][i])
 					v.push(v.onVertex, "Shell_Flux_Y", s, sh.smoothF[1][k][i])
 				}
 				continue
 			}
 			for c, vals := range sh.smooth {
-				for i := 0; i < 3; i++ {
+				for i := range 3 {
 					v.push(v.onVertex, "Shell_"+shellNames[c], s, vals[k][i])
 				}
 			}
 			for c, name := range []string{"Shell_Qx", "Shell_Qy"} {
-				for i := 0; i < 3; i++ {
+				for i := range 3 {
 					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
 			}
 			if x.plain {
 				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
-				for i := 0; i < 3; i++ {
+				for i := range 3 {
 					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
 				}
 			}
@@ -895,7 +895,7 @@ func (x *viewerExporter) profile(el *element) [][2]float64 {
 		r = math.Min(r, el.bar.L/10)
 	}
 	out := [][2]float64{}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		a := 2 * math.Pi * float64(i) / 12
 		out = append(out, [2]float64{r * math.Cos(a), r * math.Sin(a)})
 	}
@@ -921,7 +921,7 @@ func (x *viewerExporter) drawnStations(at []float64) []int {
 	if x.span == 0 {
 		lo, hi := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
 		for _, n := range x.m.Nodes {
-			for c := 0; c < 3; c++ {
+			for c := range 3 {
 				lo[c], hi[c] = math.Min(lo[c], n[c]), math.Max(hi[c], n[c])
 			}
 		}
@@ -1200,7 +1200,7 @@ func (x *viewerExporter) diagram(name string) {
 		for _, smp := range samples {
 			i, t, next := smp.i, smp.t, smp.next
 			p := el.bar.a.add(el.bar.axes[0].scale(lerp(at[i], at[next], t)))
-			for edge := 0; edge < 2; edge++ {
+			for edge := range 2 {
 				v.point(x.place(p))
 				v.offsets = append(v.offsets, x.place(side.scale(float64(edge))))
 				for s := range x.states {
@@ -1413,7 +1413,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 				location, list = "OnGaussPoints", v.onVertex[f.ResultName]
 			}
 			vals := ViewerMeshValues{NumberOfModes: modes, DefaultModalValues: x.coefs, ResultLocation: location, ModalValues: map[string]viewerArray{}}
-			for s := 0; s < modes; s++ {
+			for s := range modes {
 				a := make([]float64, len(v.points))
 				if list != nil {
 					a = make([]float64, len(list[s]))

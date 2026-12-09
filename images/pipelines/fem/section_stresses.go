@@ -271,19 +271,19 @@ func (s *sectionShape) mesh(n int) (pts [][2]float64, tris [][3]int) {
 		}
 		base := len(pts)
 		for _, r := range rings {
-			for k := 0; k < sectors; k++ {
+			for k := range sectors {
 				a := 2 * math.Pi * float64(k) / float64(sectors)
 				pts = append(pts, [2]float64{r * math.Cos(a), r * math.Sin(a)})
 			}
 		}
 		at := func(i, k int) int { return base + i*sectors + k%sectors }
 		if s.ri == 0 {
-			for k := 0; k < sectors; k++ {
+			for k := range sectors {
 				tris = append(tris, [3]int{0, at(0, k), at(0, k+1)})
 			}
 		}
 		for i := 0; i+1 < len(rings); i++ {
-			for k := 0; k < sectors; k++ {
+			for k := range sectors {
 				tris = append(tris, [3]int{at(i, k), at(i+1, k), at(i+1, k+1)}, [3]int{at(i, k), at(i+1, k+1), at(i, k+1)})
 			}
 		}

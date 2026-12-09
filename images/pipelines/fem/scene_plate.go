@@ -207,7 +207,7 @@ func (b *sceneBuilder) outline(S *sobj) {
 			t float64
 			i int
 		}
-		for _, k := range reg.near(pts, a, c, eps) {
+		for _, k := range reg.near(pts, a, c) {
 			if k == e[0] || k == e[1] {
 				continue
 			}
@@ -321,7 +321,7 @@ func (r *reg2) find(pts []pvec, p pvec) (int, bool) {
 }
 
 // near lists the points in the cells along a segment (and some more): those that may be on it.
-func (r *reg2) near(pts []pvec, a, b pvec, eps float64) []int {
+func (r *reg2) near(pts []pvec, a, b pvec) []int {
 	ca, cb := r.cell(a), r.cell(b)
 	lo := [2]int64{min(ca[0], cb[0]) - 1, min(ca[1], cb[1]) - 1}
 	hi := [2]int64{max(ca[0], cb[0]) + 1, max(ca[1], cb[1]) + 1}
@@ -761,7 +761,7 @@ func (b *sceneBuilder) planPlate(S *sobj) (bool, error) {
 		}
 		have := map[[2]int]bool{}
 		for _, t := range tris {
-			for k := 0; k < 3; k++ {
+			for k := range 3 {
 				a, c := t[k], t[(k+1)%3]
 				have[[2]int{min(a, c), max(a, c)}] = true
 			}

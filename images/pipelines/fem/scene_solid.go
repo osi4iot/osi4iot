@@ -45,7 +45,7 @@ func (b *sceneBuilder) meshSolid(o *sobj) bool {
 	var n [3]int
 	var s [3]float64
 	cells := 1
-	for k := 0; k < 3; k++ {
+	for k := range 3 {
 		n[k] = max(1, int(math.Ceil(2*o.half[k]/h-1e-9)))
 		s[k] = 2 * o.half[k] / float64(n[k])
 		cells *= n[k]
@@ -78,7 +78,7 @@ func (b *sceneBuilder) meshSolid(o *sobj) bool {
 		for t, tr := range tris {
 			lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 			for _, v := range tr {
-				for k := 0; k < 2; k++ {
+				for k := range 2 {
 					lo[k], hi[k] = math.Min(lo[k], lp[v][k]), math.Max(hi[k], lp[v][k])
 				}
 			}
@@ -187,7 +187,7 @@ func (b *sceneBuilder) meshSolid(o *sobj) bool {
 			continue
 		}
 		from := sm.points[p]
-		for try := 0; try < 4; try++ {
+		for range 4 {
 			sm.points[p] = q
 			ok := true
 			for _, e := range of[p] {
@@ -248,7 +248,7 @@ func (sm *solidMesh) nearest(p vec3, reach float64) (vec3, float64) {
 }
 
 // closest are its nodes nearest to p, nearest first (at most k, those farther than skip).
-func (sm *solidMesh) closest(b *sceneBuilder, p vec3, k int, skip float64) []int {
+func (sm *solidMesh) closest(p vec3, k int, skip float64) []int {
 	type nd struct {
 		i int
 		d float64
@@ -275,7 +275,7 @@ func (sm *solidMesh) closest(b *sceneBuilder, p vec3, k int, skip float64) []int
 func (b *sceneBuilder) spider(from int, S *sobj) {
 	sm := S.solidMesh
 	p := b.nodes[from]
-	near := sm.closest(b, p, 12, b.merge)
+	near := sm.closest(p, 12, b.merge)
 	var picked []int
 	for _, i := range near {
 		q := sm.points[i]
@@ -312,7 +312,7 @@ func (b *sceneBuilder) tieSolids(A, B *sobj, tol float64) {
 		if _, d := bm.nearest(p, tol+same); d > tol+same {
 			continue
 		}
-		near := bm.closest(b, p, 16, -1)
+		near := bm.closest(p, 16, -1)
 		if len(near) > 0 && bm.points[near[0]].sub(p).norm() <= same {
 			b.remap[a.nodes[i]] = bm.nodes[near[0]]
 			continue

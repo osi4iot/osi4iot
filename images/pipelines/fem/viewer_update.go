@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // maxUpdateBytes leaves room for the rest of the message: NATS takes 1 MB.
@@ -150,10 +151,8 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*Vie
 // draws tells whether the viewer uses a field in a mesh: the forces of the bars
 // are only seen in the strips, and each strip only has its own.
 func (x *viewerExporter) draws(v *viewerMesh, field string) bool {
-	for _, d := range []string{"Disp_X", "Disp_Z", "Deform_Y"} {
-		if field == d {
-			return true // they move the mesh
-		}
+	if slices.Contains([]string{"Disp_X", "Disp_Z", "Deform_Y"}, field) {
+		return true // they move the mesh
 	}
 	if v.force != "" {
 		return field == forceFields[v.force]

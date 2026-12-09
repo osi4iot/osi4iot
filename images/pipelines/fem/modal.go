@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"sort"
@@ -54,7 +55,7 @@ func combine(a float64, x *skyline[float64], b float64, y *skyline[float64]) *sk
 func (s *system) eigen(ctx context.Context, k, m *skyline[float64], count int) ([]eigenpair, error) {
 	n := k.n
 	rank, sumK, sumM := 0, 0.0, 0.0
-	for j := 0; j < n; j++ {
+	for j := range n {
 		if m.diag(j) > 0 {
 			rank++
 			sumK += k.diag(j)
@@ -154,7 +155,7 @@ func denseModes(k, m *skyline[float64], shift float64) ([]eigenpair, error) {
 	n := k.n
 	failed := &SolveError{"the modes could not be computed: the model is too ill-conditioned"}
 	dk, dm := mat.NewSymDense(n, nil), mat.NewDense(n, n, nil)
-	for j := 0; j < n; j++ {
+	for j := range n {
 		mc := m.column(j)
 		for i, v := range k.column(j) {
 			dk.SetSym(k.first[j]+i, j, v+shift*mc[i])
@@ -172,7 +173,7 @@ func denseModes(k, m *skyline[float64], shift float64) ([]eigenpair, error) {
 	blas64.Trsm(blas.Left, blas.NoTrans, 1, l.RawTriangular(), dm.RawMatrix())
 	blas64.Trsm(blas.Right, blas.Trans, 1, l.RawTriangular(), dm.RawMatrix())
 	sym := mat.NewSymDense(n, nil)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		for j := i; j < n; j++ {
 			sym.SetSym(i, j, (dm.At(i, j)+dm.At(j, i))/2)
 		}
@@ -229,7 +230,7 @@ func startVectors(k, m *skyline[float64], size int, rnd *rand.Rand, found []eige
 // the vectors already multiplied by M.
 func subspace(ctx context.Context, fact, k, m *skyline[float64], y [][]float64, shift float64, want int) ([]eigenpair, error) {
 	var old []float64
-	for it := 0; it < 300; it++ {
+	for it := range 300 {
 		if ctx.Err() != nil {
 			return nil, interrupted(ctx.Err())
 		}
@@ -277,7 +278,7 @@ func subspace(ctx context.Context, fact, k, m *skyline[float64], y [][]float64, 
 		r := len(keep)
 		basis := mat.NewDense(q, r, nil)
 		for c, i := range keep {
-			for j := 0; j < q; j++ {
+			for j := range q {
 				basis.Set(j, c, vk.At(j, i)/math.Sqrt(ev[i]))
 			}
 		}
@@ -285,7 +286,7 @@ func subspace(ctx context.Context, fact, k, m *skyline[float64], y [][]float64, 
 		t.Mul(mr, basis)
 		red.Mul(basis.T(), &t)
 		sym := mat.NewSymDense(r, nil)
-		for i := 0; i < r; i++ {
+		for i := range r {
 			for j := i; j < r; j++ {
 				sym.SetSym(i, j, (red.At(i, j)+red.At(j, i))/2)
 			}
@@ -365,11 +366,10 @@ func (s *system) sturm(ctx context.Context, k, m *skyline[float64], pairs []eige
 		return 0, nil // only rigid modes: there is nothing to separate them from
 	}
 	gap := 1e-5 * last
-	for try := 0; try < 6; try++ {
+	for range 6 {
 		sigma := last + gap
 		neg, err := combine(1, k, -sigma, m).factorise(ctx)
-		var pivot *pivotError
-		if errors.As(err, &pivot) {
+		if _, ok := errors.AsType[*pivotError](err); ok {
 			gap *= 1.7
 			continue
 		} else if err != nil {
@@ -482,9 +482,7 @@ func (s *system) addModes(r *Result, pairs []eigenpair) {
 			}
 		}
 		cumulative := map[string]float64{}
-		for name, v := range sum {
-			cumulative[name] = v
-		}
+		maps.Copy(cumulative, sum)
 		mode.Shape = s.shape(p.phi)
 		r.Modes = append(r.Modes, mode)
 		r.Summary.Modes = append(r.Summary.Modes, ModeSummary{mode.F, p.rigid, mode.Ratio, cumulative})

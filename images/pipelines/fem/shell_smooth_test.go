@@ -84,9 +84,9 @@ func TestShellsSmoothed(t *testing.T) {
 	_, r, _ = solve(`{"problem":"structural","mesh":{"rect":{"lx":2,"ly":1,"nx":4,"ny":2,"elemType":"SHELL3D"}},"materials":{"m":{"E":1e9,"nu":0}},
 "sections":{"s":{"t":0.1}},"properties":[{"elements":"all","section":"s","material":"m"},{"elements":[0,3,5,8,11],"orientation":[0.6,0.8,0],"section":"s","material":"m"}],
 "supports":[{"nodes":"left","fix":["ux"]},{"nodes":"all","fix":["uy","uz","rx","ry","rz"]}],"loads":[{"boundary":"right","qx":7}]}`)
-	for c := 0; c < 3; c++ {
+	for c := range 3 {
 		for k, list := range [][][]float64{r.Shells.Nx, r.Shells.Ny, r.Shells.Nxy}[c] {
-			for i := 0; i < 3; i++ {
+			for i := range 3 {
 				near(t, shellNames[c], r.Shells.smooth[c][k][i], list[i], 1e-6)
 			}
 		}
@@ -157,7 +157,7 @@ func TestShellFluxSmoothed(t *testing.T) {
 	for c, name := range []string{"Shell_Flux_X", "Shell_Flux_Y"} {
 		v := x.Results.MeshResults[0].ResultFields[name].ModalValues[name+"__1"].Array
 		for k := range m.elems {
-			for i := 0; i < 3; i++ {
+			for i := range 3 {
 				near(t, name, v[3*k+i], sh.smoothF[c][k][i], 1e-4)
 			}
 		}
@@ -166,7 +166,7 @@ func TestShellFluxSmoothed(t *testing.T) {
 	m, r = solved(t, `{`+rest+`,"elemType":"SHELL3D","nodes":[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[1,0,1],[1,1,1]],
 "elements":[[0,1,2],[0,2,3],[1,4,5],[1,5,2]],"temperatures":[{"nodes":[0,3],"T":2},{"nodes":[4,5],"T":0}]}`)
 	for k := range m.elems {
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			near(t, "x", r.Shells.smoothF[0][k][i], *r.Shells.Fx[k], 1e-9)
 			near(t, "y", r.Shells.smoothF[1][k][i], *r.Shells.Fy[k], 1e-9)
 		}

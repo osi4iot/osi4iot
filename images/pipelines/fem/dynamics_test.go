@@ -165,7 +165,7 @@ func TestModalOthers(t *testing.T) {
 		}
 		return k
 	}
-	for e := 0; e < 20; e++ {
+	for e := range 20 {
 		i := 2 * e
 		elems = append(elems, []int{get(i, 0), get(i+2, 0), get(i+2, 2), get(i, 2), get(i+1, 0), get(i+2, 1), get(i+1, 2), get(i, 1)})
 	}
@@ -184,7 +184,7 @@ func TestModalAgainstDense(t *testing.T) {
 	"materials":{"m":{"E":1000,"rho":2}},"sections":{"s":{"shape":{"circle":0.5}}},
 	"supports":[{"nodes":0,"fix":"fixed"}],"analysis":{"type":"modal","modes":%d,"frameDivisions":16}}`
 	for _, text := range []string{model, model2} {
-		m, err := ParseJSON([]byte(fmt.Sprintf(text, 12)))
+		m, err := ParseJSON(fmt.Appendf(nil, text, 12))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -316,8 +316,7 @@ func TestHarmonicDirectMatchesModal(t *testing.T) {
 	for _, method := range []string{`"method":"direct"`, `"method":"modal","modes":1`} {
 		w := math.Sqrt(kOne/2) / (2 * math.Pi)
 		_, err := SolveJSON(context.Background(), []byte(oneDOF(`[{"nodes":1,"fy":1}]`, fmt.Sprintf(`{"type":"harmonic","frequencies":[%.17g],%s}`, w, method), "")), Options{})
-		var se *SolveError
-		if !errors.As(err, &se) {
+		if _, ok := errors.AsType[*SolveError](err); !ok {
 			t.Errorf("%s: undamped resonance: %v", method, err)
 		}
 	}
@@ -544,8 +543,7 @@ func TestDynamicValidation(t *testing.T) {
 	}
 	// Without mass there is nothing to analyse.
 	_, err := SolveJSON(context.Background(), []byte(strings.Replace(dynBeam(clamped, `[]`, `{"type":"modal"}`, ""), `,"rho":3`, "", 1)), Options{})
-	var s *SolveError
-	if !errors.As(err, &s) {
+	if _, ok := errors.AsType[*SolveError](err); !ok {
 		t.Errorf("no mass: %v", err)
 	}
 }

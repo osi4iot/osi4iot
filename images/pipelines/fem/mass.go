@@ -24,7 +24,7 @@ func (s *system) massPieces() []*piece {
 	var out []*piece
 	point := func(node int, mass float64, j vec3) {
 		p := newPiece(6)
-		for d := 0; d < 6; d++ {
+		for d := range 6 {
 			p.dofs[d] = 6*node + d
 			v := mass
 			if d >= 3 {
@@ -95,7 +95,7 @@ func (s *system) massPieces() []*piece {
 // lump keeps the diagonal, scaled so that the total of each direction is mass
 // (Hinton, Rock and Zienkiewicz: always positive, also in quadratic elements).
 func (p *piece) lump(per int, mass float64) {
-	for c := 0; c < per; c++ {
+	for c := range per {
 		sum := 0.0
 		for i := c; i < p.n; i += per {
 			sum += p.k[i*p.n+i]
@@ -159,7 +159,7 @@ func (m *Model) barMass(el *element, line float64) *piece {
 func (m *Model) trussMass(el *element, line float64) *piece {
 	p := newPiece(6)
 	w := line * el.bar.L / 6
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		p.dofs[i] = 6*el.nodes[i/3] + i%3
 		p.k[7*i] = 2 * w
 		p.k[i*6+(i+3)%6] = w

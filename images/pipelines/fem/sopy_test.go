@@ -64,9 +64,10 @@ func TestSopyReferences(t *testing.T) {
 			continue
 		}
 		dof, force := []string{"ux", "uy", "rz"}, []string{"fx", "fy", "mz"}
-		if r.Problem == "thermal" {
+		switch r.Problem {
+		case "thermal":
 			dof, force = []string{"T"}, []string{"Q"}
-		} else if r.Problem == "electrical" {
+		case "electrical":
 			dof, force = []string{"V"}, []string{"I"}
 		}
 		for i, f := range ref.F {

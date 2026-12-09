@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/cmplx"
 	"sort"
@@ -110,9 +111,7 @@ func (s *system) newResponse(ctx context.Context) (*response, error) {
 	// The stations of a bar show the jumps of the loads of every case.
 	for k, f := range s.frames {
 		for _, c := range r.cases {
-			for i, v := range c.sys.frames[k].point {
-				f.point[i] = v
-			}
+			maps.Copy(f.point, c.sys.frames[k].point)
 		}
 	}
 	s.pieces = s.pieces[:s.nElem]
@@ -649,8 +648,7 @@ func (s *system) transient(ctx context.Context) (*Result, error) {
 	if d.fromStatic {
 		fact := r.k.clone()
 		if _, err := fact.factorise(ctx); err != nil {
-			var pivot *pivotError
-			if errors.As(err, &pivot) {
+			if pivot, ok := errors.AsType[*pivotError](err); ok {
 				return nil, &SolveError{"initial: static needs a static solution, but " + s.free(s.dofOf[pivot.eq])}
 			}
 			return nil, interrupted(err)
@@ -1008,7 +1006,7 @@ func (s *system) highestFrequency() (float64, error) {
 		t.Mul(&li, k)
 		red.Mul(&t, li.T())
 		sym := mat.NewSymDense(n, nil)
-		for a := 0; a < n; a++ {
+		for a := range n {
 			for b := a; b < n; b++ {
 				sym.SetSym(a, b, (red.At(a, b)+red.At(b, a))/2)
 			}

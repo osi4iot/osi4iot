@@ -41,7 +41,7 @@ func rcm(adj [][]int) []int {
 			continue
 		}
 		depth, next := farthest(root)
-		for tries := 0; tries < 10; tries++ {
+		for range 10 {
 			d, other := farthest(next)
 			if d <= depth {
 				break

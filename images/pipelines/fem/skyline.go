@@ -105,7 +105,7 @@ func (s *skyline[T]) factorise(ctx context.Context) (negative int, err error) {
 			}
 		}
 		d := cj[h]
-		for k := 0; k < h; k++ {
+		for k := range h {
 			u := cj[k]
 			l := u / s.diag(fj+k)
 			d -= l * u

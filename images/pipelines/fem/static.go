@@ -143,7 +143,7 @@ func finite(v reflect.Value) bool {
 			}
 		}
 	case reflect.Slice:
-		if x, ok := v.Interface().([]float64); ok {
+		if x, ok := reflect.TypeAssert[[]float64](v); ok {
 			for _, f := range x {
 				if math.IsNaN(f) || math.IsInf(f, 0) {
 					return false
@@ -417,8 +417,7 @@ func (s *system) static(ctx context.Context) error {
 	}
 	a := s.k.clone()
 	_, err := s.k.factorise(ctx)
-	var pivot *pivotError
-	if errors.As(err, &pivot) {
+	if pivot, ok := errors.AsType[*pivotError](err); ok {
 		return &SolveError{s.free(s.dofOf[pivot.eq])}
 	} else if err != nil {
 		return &SolveError{"the analysis was interrupted: " + err.Error()}

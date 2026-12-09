@@ -3,6 +3,7 @@ package fem
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -126,10 +127,8 @@ func selectsByNumber(v any) bool {
 		}
 		for _, k := range []string{"union", "minus"} {
 			if list, ok := x[k].([]any); ok {
-				for _, s := range list {
-					if selectsByNumber(s) {
-						return true
-					}
+				if slices.ContainsFunc(list, selectsByNumber) {
+					return true
 				}
 			}
 		}

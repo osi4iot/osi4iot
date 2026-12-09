@@ -66,8 +66,8 @@ func grid(nx, ny int, other bool, f func(u, v float64) vec3) *shellMesh {
 			g.nodes = append(g.nodes, f(float64(i)/float64(nx), float64(j)/float64(ny)))
 		}
 	}
-	for j := 0; j < ny; j++ {
-		for i := 0; i < nx; i++ {
+	for j := range ny {
+		for i := range nx {
 			a := j*(nx+1) + i
 			b, c, d := a+1, a+nx+2, a+nx+1
 			if other {
@@ -126,7 +126,7 @@ func TestShellPatch(t *testing.T) {
 	s := r.Shells
 	// κ = −w'': Mx = −D(w,xx + ν·w,yy)…
 	for k := range elems {
-		for p := 0; p < 4; p++ {
+		for p := range 4 {
 			near(t, "Nx", s.Nx[k][p], c*(2-nu), 1e-5)
 			near(t, "Ny", s.Ny[k][p], c*(-1+2*nu), 1e-5)
 			near(t, "Nxy", s.Nxy[k][p], c*(1-nu)/2*4, 1e-5)
@@ -300,7 +300,7 @@ func TestStiffenedPlate(t *testing.T) {
 		var bars []string
 		first := len(g.elems)
 		elems := g.elems
-		for i := 0; i < n; i++ {
+		for i := range n {
 			elems = append(elems, []int{n + 1 + i, n + 2 + i})
 			bars = append(bars, fmt.Sprint(first+i))
 		}
@@ -387,9 +387,9 @@ func TestShellWarnings(t *testing.T) {
 	g := grid(2, 2, false, flat(1, 1))
 	g.elems[3] = []int{g.elems[3][0], g.elems[3][2], g.elems[3][1]}
 	elems := append(g.elems, []int{0, 2})
-	m, err := ParseJSON([]byte(fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{"m":{"E":1}},
+	m, err := ParseJSON(fmt.Appendf(nil, `{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{"m":{"E":1}},
 	"sections":{"s":{"t":0.1},"b":{"A":1,"Iz":1,"Iy":1,"J":1}},"properties":[{"elements":"all","section":"s"},{"elements":8,"elemType":"FRAME3D","section":"b"}]}`,
-		js(g.nodes), js(elems))))
+		js(g.nodes), js(elems)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestShellMassRotation(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := m.shellMass(m.elems[0])
-		for c := 0; c < 6; c++ {
+		for c := range 6 {
 			sum := 0.0
 			for i := c; i < 18; i += 6 {
 				for j := c; j < 18; j += 6 {
@@ -503,7 +503,7 @@ func TestShellInPlaneStress(t *testing.T) {
 	}
 	r := solve(t, g.model(1000, 0, 1, `"supports":[`+onlyMembrane+`,{"nodes":{"x":0},"fix":["ux","rz"]},{"nodes":0,"fix":["uy"]}],"loads":[`+strings.Join(loads, ",")+`]`))
 	worst, constant := 0.0, 0.0
-	for j := 0; j < 8; j++ {
+	for j := range 8 {
 		for _, k := range []int{2 * (32*j + 16), 2*(32*j+16) + 1} {
 			for c, n := range g.elems[k] {
 				want := g.nodes[n][1] - 4

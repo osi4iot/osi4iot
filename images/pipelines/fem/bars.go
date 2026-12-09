@@ -2,6 +2,7 @@ package fem
 
 import (
 	"math"
+	"slices"
 )
 
 // piece is the contribution of an element (or part of one, or a load) to the
@@ -120,11 +121,11 @@ func (m *Model) trussPiece(el *element) *piece {
 	ea := el.mat.E * el.sec.A / el.bar.L
 	n0 := m.thermalForce(el)
 	w := el.loads.body.scale(el.sec.A * el.bar.L / 2)
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		si := float64(2*(i/3) - 1)
 		p.dofs[i] = 6*el.nodes[i/3] + i%3
 		p.f[i] = w[i%3] + si*x[i%3]*n0
-		for j := 0; j < 6; j++ {
+		for j := range 6 {
 			sj := float64(2*(j/3) - 1)
 			p.k[i*6+j] = si * sj * ea * x[i%3] * x[j%3]
 		}
@@ -176,7 +177,7 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 		} else {
 			arm[1] = g.arm[1]
 		}
-		for c := 0; c < 3; c++ {
+		for c := range 3 {
 			s.q0[c], s.q1[c] = body[c], body[c]
 		}
 		for _, d := range el.loads.dist {
@@ -216,7 +217,7 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 		p := b.subs[i].piece
 		v := g.toGlobal(vec3{f[0], f[1], f[2]})
 		w := g.toGlobal(vec3{f[3], f[4], f[5]})
-		for c := 0; c < 3; c++ {
+		for c := range 3 {
 			p.f[6+c] += v[c]
 			p.f[9+c] += w[c]
 		}
@@ -294,12 +295,12 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 	s.f[10] += my
 
 	// u_end = u + θ × r, in local axes.
-	for end := 0; end < 2; end++ {
+	for end := range 2 {
 		r := arm[end]
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			ax := el.bar.axes[i]
 			lever := r.cross(ax) // axes[i]·(θ × r) = θ·(r × axes[i])
-			for j := 0; j < 3; j++ {
+			for j := range 3 {
 				s.t[6*end+i][6*end+j] = ax[j]
 				s.t[6*end+i][6*end+3+j] = lever[j]
 				s.t[6*end+3+i][6*end+3+j] = ax[j]
@@ -310,20 +311,20 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 	var kt [12][12]float64
 	for i := range kt {
 		for j := range kt {
-			for l := 0; l < 12; l++ {
+			for l := range 12 {
 				kt[i][j] += s.k[i][l] * s.t[l][j]
 			}
 		}
 	}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		node := n0
 		if i >= 6 {
 			node = n1
 		}
 		p.dofs[i] = 6*node + i%6
-		for l := 0; l < 12; l++ {
+		for l := range 12 {
 			p.f[i] += s.t[l][i] * s.f[l]
-			for j := 0; j < 12; j++ {
+			for j := range 12 {
 				p.k[i*12+j] += s.t[l][i] * kt[l][j]
 			}
 		}
@@ -352,8 +353,8 @@ type poly []float64
 
 func (p poly) at(x float64) float64 {
 	v := 0.0
-	for i := len(p) - 1; i >= 0; i-- {
-		v = v*x + p[i]
+	for _, v0 := range slices.Backward(p) {
+		v = v*x + v0
 	}
 	return v
 }
@@ -401,7 +402,7 @@ func (p poly) roots(L float64) []float64 {
 		fb := p.at(b)
 		if fa*fb < 0 {
 			lo, hi, flo := a, b, fa
-			for k := 0; k < 60; k++ {
+			for range 60 {
 				mid := (lo + hi) / 2
 				if f := p.at(mid); f*flo > 0 {
 					lo = mid
