@@ -467,7 +467,7 @@ func TestGuiaHeaterSimulator(t *testing.T) {
 
 	// 10 days later at 5 %/day: health ~50 % (the floor)
 	runScript(t, h.setpoint, map[string]any{"simulate": map[string]any{"level": "ok"}})
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		temp += 2.0 / 12
 		p = rpi(t0.Add(10*24*time.Hour+time.Duration(i*5)*time.Second), temp)
 	}
@@ -541,7 +541,7 @@ func TestGuiaOC4Chain(t *testing.T) {
 	rest := map[string]float64{"red": 330, "blue": 90, "yellow": 210}
 	var state *poseState
 	var lastViewer, lastMeasure map[string]any
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		tm := float64(i) / 10
 		ms := int64(1_700_000_000_000 + tm*1000)
 		pose := lookAtY(eyeAt(tm), viewerTarget())
@@ -649,4 +649,3 @@ func samplePoseResult() map[string]any {
 		"parts":  map[string]any{"rotor": map[string]any{"ready": true, "rpm": -60.0, "angle": 10.0}},
 	}
 }
-

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -52,9 +53,7 @@ func femTest(t *testing.T) (*femTools, *femDrawn, func(tool string, args map[str
 					if lines := m.Structure().LineLoads; len(lines) > 0 {
 						full["expected_lines"] = lines
 					}
-					for k, v := range args {
-						full[k] = v
-					}
+					maps.Copy(full, args)
 					args = full
 				}
 			}
@@ -182,7 +181,7 @@ func TestFemToolErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < femMaxModels; i++ {
+	for range femMaxModels {
 		if _, err := call("solve", map[string]any{"model": femBeamModel}); err != nil {
 			t.Fatal(err)
 		}
@@ -308,13 +307,13 @@ func TestFemToolModeInsideBar(t *testing.T) {
 // other servers.
 func TestFemToolsAreChosen(t *testing.T) {
 	for _, c := range []struct {
-		settings map[string]interface{}
+		settings map[string]any
 		want     bool
 	}{
-		{map[string]interface{}{}, false},
-		{map[string]interface{}{"mcpServers": []interface{}{}}, false},
-		{map[string]interface{}{"mcpServers": []interface{}{"sensor_history"}}, false},
-		{map[string]interface{}{"mcpServers": []interface{}{"sensor_history", "fem_solver"}}, true},
+		{map[string]any{}, false},
+		{map[string]any{"mcpServers": []any{}}, false},
+		{map[string]any{"mcpServers": []any{"sensor_history"}}, false},
+		{map[string]any{"mcpServers": []any{"sensor_history", "fem_solver"}}, true},
 	} {
 		selected, unknown := parseAiAgentMcpServers(c.settings)
 		n := &AiAgentNode{mcpSelected: selected}
@@ -518,7 +517,7 @@ func TestFemToolLastModel(t *testing.T) {
 		t.Error(err)
 	}
 	// the models of a user do not push out those of the others
-	for i := 0; i < femMaxModels+3; i++ {
+	for range femMaxModels + 3 {
 		if _, err := call("solve", map[string]any{"model": femBeamModel}); err != nil {
 			t.Fatal(err)
 		}

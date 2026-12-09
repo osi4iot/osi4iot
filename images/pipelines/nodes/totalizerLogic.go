@@ -370,12 +370,6 @@ func roundSignificant(v float64) float64 {
 	if v == 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 		return v
 	}
-	digits := 10 - int(math.Ceil(math.Log10(math.Abs(v))))
-	if digits < 0 {
-		digits = 0
-	}
-	if digits > 12 {
-		digits = 12
-	}
+	digits := min(max(10-int(math.Ceil(math.Log10(math.Abs(v)))), 0), 12)
 	return roundTo(v, digits)
 }

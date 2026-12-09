@@ -16,6 +16,7 @@ package nodes
 import (
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -557,9 +558,9 @@ func tidyMath(s string) string {
 	var b strings.Builder
 	lastNonSpace := func() rune {
 		out := []rune(b.String())
-		for i := len(out) - 1; i >= 0; i-- {
-			if out[i] != ' ' {
-				return out[i]
+		for _, o := range slices.Backward(out) {
+			if o != ' ' {
+				return o
 			}
 		}
 		return 0

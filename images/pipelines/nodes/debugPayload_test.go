@@ -58,7 +58,7 @@ func TestDebugPayloadCutsLongTextsAndGivesUpOnHugeOnes(t *testing.T) {
 		t.Fatalf("text: %d", len(s))
 	}
 	many := map[string]any{}
-	for i := 0; i < 5000; i++ {
+	for i := range 5000 {
 		many[strings.Repeat("k", 60)+string(rune('a'+i%26))+strings.Repeat("x", i%50)+string(rune(i))] = strings.Repeat("v", 300)
 	}
 	out = debugPayload(many)

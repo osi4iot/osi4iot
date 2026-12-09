@@ -5,6 +5,7 @@ package nodes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"time"
 )
@@ -99,13 +100,9 @@ func (c *deadbandConfig) decide(state *deadbandState, topic string, payload map[
 
 	next := &deadbandState{Last: map[string]any{}, SentAt: at.UnixMilli()}
 	if state != nil {
-		for path, value := range state.Last {
-			next.Last[path] = value
-		}
+		maps.Copy(next.Last, state.Last)
 	}
-	for path, value := range current {
-		next.Last[path] = value
-	}
+	maps.Copy(next.Last, current)
 	return true, next
 }
 

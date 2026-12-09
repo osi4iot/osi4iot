@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 	"time"
@@ -350,9 +351,7 @@ func (n *AlarmNode) updateSummary(kvKey, entryKey string, entry alarmRegistryEnt
 	err := modifyState(n.Ctx, n.state, kvKey, func(current *alarmRegistry) (*alarmRegistry, error) {
 		next := &alarmRegistry{Entries: map[string]alarmRegistryEntry{}}
 		if current != nil {
-			for k, v := range current.Entries {
-				next.Entries[k] = v
-			}
+			maps.Copy(next.Entries, current.Entries)
 		}
 		oldStatus, oldDesc = assetStatusOf(next.Entries)
 		if entry.Level == alarmNone {
@@ -439,8 +438,8 @@ func (n *AlarmNode) pruneAssetRegistry(log *logger.Logger) {
 		next := &alarmRegistry{Entries: map[string]alarmRegistryEntry{}}
 		for k, v := range current.Entries {
 			uid := k
-			if i := strings.Index(k, "|"); i >= 0 {
-				uid = k[:i]
+			if before, _, ok := strings.Cut(k, "|"); ok {
+				uid = before
 			}
 			if alive[uid] {
 				next.Entries[k] = v

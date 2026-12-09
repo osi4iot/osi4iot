@@ -469,7 +469,7 @@ func edgeTTSSynthesizePiece(ctx context.Context, escapedText, voice string) ([]b
 }
 
 func edgeTTSHeader(head, name string) string {
-	for _, line := range strings.Split(head, "\r\n") {
+	for line := range strings.SplitSeq(head, "\r\n") {
 		if key, value, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(key), name) {
 			return strings.TrimSpace(value)
 		}

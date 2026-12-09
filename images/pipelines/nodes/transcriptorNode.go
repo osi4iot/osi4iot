@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"pipelines/common"
@@ -78,8 +79,8 @@ func CreateTranscriptorNode(node common.NodeData, fm common.Manager, p common.Pi
 			Ctx:        nil,
 			status:     common.NodeStatusCreated,
 		},
-		Language:   language,
-		APIKey:     providerApiKey,
+		Language: language,
+		APIKey:   providerApiKey,
 		// metered: the audio seconds (and tokens) of each transcription are recorded (llmusage)
 		httpClient: llmusage.Client(0),
 	}, nil
@@ -150,9 +151,7 @@ func (n *TranscriptorNode) processMessage(msg common.Message, log *logger.Logger
 	// (the fields that came with the audio and, for a NATS request, where to
 	// reply: a Publish node with "Reply" answers the sender).
 	outMsg := message.NewMessageFromPayload(map[string]any{})
-	for key, value := range msg.GetPayload() {
-		outMsg.Payload[key] = value
-	}
+	maps.Copy(outMsg.Payload, msg.GetPayload())
 	outMsg.Payload["message"] = transcription
 	outMsg.Topic = msg.GetTopic()
 	outMsg.SetReplyContext(msg.GetReplyContext())

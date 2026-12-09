@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -127,9 +128,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if opts.Materials == nil {
 			opts.Materials = map[string]any{}
 		}
-		for name, v := range m {
-			opts.Materials[name] = v
-		}
+		maps.Copy(opts.Materials, m)
 	}
 	mesh, err := femJSON(args, "mesh")
 	if err != nil {
@@ -152,9 +151,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		if opts.MeshSizes == nil {
 			opts.MeshSizes = map[string]float64{}
 		}
-		for name, h := range asked.Sizes {
-			opts.MeshSizes[name] = h
-		}
+		maps.Copy(opts.MeshSizes, asked.Sizes)
 		if asked.Refine != nil { // the zones given take the place of the earlier ones
 			opts.Refine = asked.Refine
 		}

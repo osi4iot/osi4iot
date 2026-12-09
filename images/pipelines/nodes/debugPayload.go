@@ -105,7 +105,7 @@ func compactDebugValue(v any, lim debugLimits, depth int) any {
 			return summariseDebugList(rv, n, depth)
 		}
 		out := make([]any, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			out[i] = compactDebugValue(rv.Index(i).Interface(), lim, depth+1)
 		}
 		return out
@@ -123,12 +123,9 @@ func finiteOrText(f float64) any {
 // summariseDebugList: type, length, the first values and, for numbers, min and max (the first values with
 // their own small limits: a summary stays short whatever the limits of the rest of the payload)
 func summariseDebugList(rv reflect.Value, n int, depth int) map[string]any {
-	firstN := 8
-	if firstN > n {
-		firstN = n
-	}
+	firstN := min(8, n)
 	first := make([]any, firstN)
-	for i := 0; i < firstN; i++ {
+	for i := range firstN {
 		first[i] = compactDebugValue(rv.Index(i).Interface(), debugLimits{items: 4, text: 80}, depth+1)
 	}
 	out := map[string]any{
@@ -144,7 +141,7 @@ func summariseDebugList(rv reflect.Value, n int, depth int) map[string]any {
 
 func numericRange(rv reflect.Value, n int) (float64, float64, bool) {
 	min, max := math.Inf(1), math.Inf(-1)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		e := rv.Index(i)
 		if e.Kind() == reflect.Interface {
 			e = e.Elem()

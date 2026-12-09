@@ -35,7 +35,7 @@ type InjectNode struct {
 	DaysOfWeek           []int   // days of the week for specific times (0=Sunday, 6=Saturday)
 	Timezone             string  // timezone for time-based intervals
 	InjectionType        string
-	Json                 map[string]interface{}
+	Json                 map[string]any
 	MsgChan              chan common.Message
 	isCurrentlyLeader    bool
 	leadershipMutex      sync.RWMutex
@@ -149,7 +149,7 @@ func CreateInjectNode(node common.NodeData, fm common.Manager, p common.Pipeline
 		return nil, fmt.Errorf("a File injection is sent from the node's button: repeat must be 'none'")
 	}
 
-	jsonMessage := map[string]interface{}{}
+	jsonMessage := map[string]any{}
 	if injectionType == "JSON" {
 		if err := json.Unmarshal([]byte(node.Settings["json"].(string)), &jsonMessage); err != nil {
 			fm.Log().Errorf("InjectNode %s: failed to unmarshal json: %v", node.NodeUid, err)
@@ -309,12 +309,7 @@ func (n *InjectNode) isValidDay(now time.Time) bool {
 	}
 
 	currentWeekday := int(now.Weekday()) // 0=Sunday, 1=Monday, ..., 6=Saturday
-	for _, day := range n.DaysOfWeek {
-		if day == currentWeekday {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(n.DaysOfWeek, currentWeekday)
 }
 
 func (n *InjectNode) runIntervalBetweenTimes(periodicCtx context.Context, interval time.Duration) {
@@ -410,11 +405,11 @@ func (n *InjectNode) getNextSpecificTime(loc *time.Location) time.Time {
 }
 
 func (n *InjectNode) sendMessage() {
-	var payload map[string]interface{}
+	var payload map[string]any
 	if len(n.Json) > 0 {
 		payload = n.Json
 	} else {
-		payload = map[string]interface{}{
+		payload = map[string]any{
 			"timestamp": time.Now().UnixMilli(),
 		}
 	}
@@ -626,7 +621,7 @@ func injectedMessage(msg *nats.Msg) (*message.Message, error) {
 		}
 	}
 	if contentType == "application/json" {
-		var rawMessage map[string]interface{}
+		var rawMessage map[string]any
 		if err := json.Unmarshal(msg.Data, &rawMessage); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal message: %w", err)
 		}

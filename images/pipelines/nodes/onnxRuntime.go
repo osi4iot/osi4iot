@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -365,9 +366,9 @@ func localGpuLib() string {
 	}
 	matches, _ := filepath.Glob(filepath.Join(localGpuLibDir, "libonnxruntime.so.*.*.*"))
 	sort.Strings(matches)
-	for i := len(matches) - 1; i >= 0; i-- {
-		if isRealLib(matches[i]) {
-			return matches[i]
+	for _, matche := range slices.Backward(matches) {
+		if isRealLib(matche) {
+			return matche
 		}
 	}
 	return ""

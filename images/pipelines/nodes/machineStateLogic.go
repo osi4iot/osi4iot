@@ -6,6 +6,7 @@ package nodes
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -202,9 +203,7 @@ func (c *machineConfig) newState(state, topic string, now time.Time) *machineSta
 func cloneMachineState(s *machineState) *machineState {
 	c := *s
 	c.Durations = make(map[string]float64, len(s.Durations))
-	for k, v := range s.Durations {
-		c.Durations[k] = v
-	}
+	maps.Copy(c.Durations, s.Durations)
 	return &c
 }
 

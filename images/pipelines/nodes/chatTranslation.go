@@ -187,20 +187,22 @@ func restoreChatMath(text string, segments []string) string {
 		return text
 	}
 	used := make([]bool, len(segments))
-	restored := chatPlaceholderRe.ReplaceAllStringFunc(text, func(m string) string {
+	var restored strings.Builder
+	restored.WriteString(chatPlaceholderRe.ReplaceAllStringFunc(text, func(m string) string {
 		i, err := strconv.Atoi(chatPlaceholderRe.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(segments) {
 			return m
 		}
 		used[i] = true
 		return segments[i]
-	})
+	}))
 	for i, seg := range segments {
 		if !used[i] {
-			restored += "\n\n" + seg
+			restored.WriteString("\n\n")
+			restored.WriteString(seg)
 		}
 	}
-	return restored
+	return restored.String()
 }
 
 // chatTranslationOf: the text in its other language. The original is the version closer to the text (the model

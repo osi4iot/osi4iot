@@ -13,6 +13,7 @@ package nodes
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"time"
 
@@ -166,9 +167,7 @@ func cloneRainflowState(s *rainflowState) *rainflowState {
 	c := *s
 	c.Counter.Residue = append([]float64(nil), s.Counter.Residue...)
 	c.Histogram = make(map[int]float64, len(s.Histogram))
-	for k, v := range s.Histogram {
-		c.Histogram[k] = v
-	}
+	maps.Copy(c.Histogram, s.Histogram)
 	return &c
 }
 

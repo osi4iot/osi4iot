@@ -24,6 +24,7 @@ package nodes
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -222,9 +223,7 @@ func (c *oeeConfig) newState(topic string, now time.Time) *oeeState {
 func cloneOeeState(s *oeeState) *oeeState {
 	c := *s
 	c.DownByState = make(map[string]float64, len(s.DownByState))
-	for k, v := range s.DownByState {
-		c.DownByState[k] = v
-	}
+	maps.Copy(c.DownByState, s.DownByState)
 	c.Counters = make(map[string]*oeeCounter, len(s.Counters))
 	for k, v := range s.Counters {
 		counter := *v

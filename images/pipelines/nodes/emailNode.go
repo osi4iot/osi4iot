@@ -65,20 +65,20 @@ func CreateEmailNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 
 	return &EmailNode{
 		BaseNode: BaseNode{
-			NodeUid:        node.NodeUid,
-			Name:           node.Name,
-			Xpos:           node.Xpos,
-			Ypos:           node.Ypos,
-			NumOutputs:     node.NumOutputs,
-			Debug:          node.Debug,
-			Settings:       node.Settings,
-			Type:           "Email",
-			LogSubject:     logSubject,
-			Fm:             fm,
-			Pipeline:       p,
-			Cancel:         nil,
-			Ctx:            nil,
-			status:         common.NodeStatusCreated,
+			NodeUid:    node.NodeUid,
+			Name:       node.Name,
+			Xpos:       node.Xpos,
+			Ypos:       node.Ypos,
+			NumOutputs: node.NumOutputs,
+			Debug:      node.Debug,
+			Settings:   node.Settings,
+			Type:       "Email",
+			LogSubject: logSubject,
+			Fm:         fm,
+			Pipeline:   p,
+			Cancel:     nil,
+			Ctx:        nil,
+			status:     common.NodeStatusCreated,
 		},
 		SMTPServer:      "smtp.gmail.com",
 		From:            fm.GetPlatformEmailUsername(),
@@ -98,8 +98,8 @@ func (n *EmailNode) Start(ctx context.Context, log *logger.Logger, needReinitial
 	}
 
 	nodectx, nodeCancel := context.WithCancel(ctx)
-    n.Ctx = nodectx
-    n.Cancel = nodeCancel
+	n.Ctx = nodectx
+	n.Cancel = nodeCancel
 
 	n.SetStatus(common.NodeStatusRunning)
 	log.Infof("Starting EmailNode with UID: %s", n.NodeUid)

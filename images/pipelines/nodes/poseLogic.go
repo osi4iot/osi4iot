@@ -21,6 +21,7 @@ package nodes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -553,9 +554,7 @@ func parsePosePart(pm map[string]any, points map[string]geometry.Vec3, toViewer,
 		} else if len(restAngles) > 0 {
 			return nil, fmt.Errorf("restAngles need zeroDirection (where 0° is)")
 		}
-		for k, a := range restAngles {
-			part.RestAngle[k] = a
-		}
+		maps.Copy(part.RestAngle, restAngles)
 		for k, p := range part.Rest {
 			d := p.Sub(part.Origin)
 			radial := d.Sub(part.Axis.Scale(d.Dot(part.Axis)))

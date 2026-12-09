@@ -56,8 +56,8 @@ func (r aiAgentSkillRef) String() string { return r.scope + ":" + r.name }
 
 // parseAiAgentSkills reads the node's "skills" setting. Entries that are
 // not "platform:<name>" or "group:<name>" are returned apart, for the log.
-func parseAiAgentSkills(settings map[string]interface{}) (refs []aiAgentSkillRef, invalid []string) {
-	list, _ := settings["skills"].([]interface{})
+func parseAiAgentSkills(settings map[string]any) (refs []aiAgentSkillRef, invalid []string) {
+	list, _ := settings["skills"].([]any)
 	seen := map[aiAgentSkillRef]bool{}
 	for _, v := range list {
 		s, _ := v.(string)

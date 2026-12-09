@@ -241,13 +241,11 @@ func (b *blenderTurns) serve() {
 		if err != nil {
 			return
 		}
-		b.wg.Add(1)
-		go func() {
-			defer b.wg.Done()
+		b.wg.Go(func() {
 			defer conn.Close()
 			_ = conn.SetDeadline(time.Now().Add(blenderCallTimeout))
 			_, _ = conn.Write(append(b.handle(conn), 0))
-		}()
+		})
 	}
 }
 

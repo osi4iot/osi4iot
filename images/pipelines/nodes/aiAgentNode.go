@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"pipelines/common"
@@ -16,6 +17,7 @@ import (
 	"pipelines/message"
 	"pipelines/utils"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,7 +61,7 @@ type AiAgentNode struct {
 	// base documents it may read change (see reloadIfToolsChanged).
 	hostMu           sync.Mutex
 	agentHost        *llmagent.Host
-	blender          *blenderTurns // the proxy of blender-mcp, when the node chose it (aiAgentBlenderTurns.go)
+	blender          *blenderTurns   // the proxy of blender-mcp, when the node chose it (aiAgentBlenderTurns.go)
 	hostDone         chan struct{}   // closed when agentHost's Run returns
 	femResultsServer aiAgentServer   // without --results_path
 	documentsServer  aiAgentServer   // without the knowledge base arguments
@@ -125,21 +127,15 @@ func aiAgentOptInServer(name string) bool {
 // parseAiAgentMcpServers reads the node's "mcpServers" setting: nil when
 // the node has none (all the servers), else the ones chosen. Unknown
 // names are returned apart, for the log.
-func parseAiAgentMcpServers(settings map[string]interface{}) (selected map[string]bool, unknown []string) {
-	list, ok := settings["mcpServers"].([]interface{})
+func parseAiAgentMcpServers(settings map[string]any) (selected map[string]bool, unknown []string) {
+	list, ok := settings["mcpServers"].([]any)
 	if !ok {
 		return nil, nil
 	}
 	selected = map[string]bool{}
 	for _, v := range list {
 		name, _ := v.(string)
-		known := false
-		for _, s := range aiAgentMcpServers {
-			if s == name {
-				known = true
-				break
-			}
-		}
+		known := slices.Contains(aiAgentMcpServers, name)
 		if known {
 			selected[name] = true
 		} else {
@@ -522,9 +518,7 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 	// the AI Tool nodes of the pipeline, read at each prompt, and the finite element tools
 	cfg.LocalTools = n.localTools
 	cfg.MCPServers = make(map[string]llmagent.ServerConfig, len(n.agentConfig.MCPServers)+1)
-	for name, srv := range n.agentConfig.MCPServers {
-		cfg.MCPServers[name] = srv
-	}
+	maps.Copy(cfg.MCPServers, n.agentConfig.MCPServers)
 	if tools.femVersion != "" && len(n.femResultsServer.command) > 0 {
 		var sets []common.FemResultsSet
 		_ = json.Unmarshal([]byte(tools.femSets), &sets)
@@ -573,9 +567,7 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 	n.agentHost, n.hostDone, n.tools = host, done, tools
 
 	parentCtx := n.parentCtx
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		defer close(done)
 		defer log.Infof("AI agent goroutine terminated for UID: %s", n.NodeUid)
 
@@ -592,7 +584,7 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 				_ = n.Pipeline.RestartNode(parentCtx, n.NodeUid)
 			}()
 		}
-	}()
+	})
 
 	names := make([]string, 0, len(cfg.MCPServers))
 	for name := range cfg.MCPServers {
@@ -784,9 +776,7 @@ func (n *AiAgentNode) deliver(prompt llmagent.Prompt, sender *common.Sender, log
 // a prompt is still unanswered: the LLM or one of the tools it called
 // has not replied.
 func (n *AiAgentNode) watchPendingPrompt(log *logger.Logger) {
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		ticker := time.NewTicker(aiAgentAnswerWarnEvery)
 		defer ticker.Stop()
 		for {
@@ -803,7 +793,7 @@ func (n *AiAgentNode) watchPendingPrompt(log *logger.Logger) {
 				}
 			}
 		}
-	}()
+	})
 }
 
 // answered clears the pending prompt and returns who sent it and how
@@ -916,9 +906,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 }
 
 func (n *AiAgentNode) handleAgentAnswers(log *logger.Logger) {
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		defer log.Infof("AI agent answer handler terminated for UID: %s", n.NodeUid)
 
 		for {
@@ -934,7 +922,7 @@ func (n *AiAgentNode) handleAgentAnswers(log *logger.Logger) {
 				n.handleAgentAnswer(answer, log)
 			}
 		}
-	}()
+	})
 }
 
 // handleAgentAnswer sends an answer to the node's outputs. An error (a

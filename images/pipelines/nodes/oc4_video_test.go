@@ -87,7 +87,7 @@ func TestOC4RealVideo(t *testing.T) {
 	for i, m := range meta {
 		n := int(m["len"].(float64))
 		out := make([]float32, n)
-		for k := 0; k < n; k++ {
+		for k := range n {
 			out[k] = math.Float32frombits(binary.LittleEndian.Uint32(bin[(offset+k)*4:]))
 		}
 		offset += n

@@ -17,9 +17,9 @@ type TriggerNode struct {
 	BaseNode
 	SendMode                   string // "wait_for", "resend_every", "wait_to_be_reset"
 	FirstMessageType           string // "Timestamp", "first_message", "JSON", "nothing"
-	FirstMessagePayload        map[string]interface{}
+	FirstMessagePayload        map[string]any
 	SecondMessageType          string // "Timestamp", "first_message", "latest_message", "JSON", "nothing"
-	SecondMessagePayload       map[string]interface{}
+	SecondMessagePayload       map[string]any
 	Delay                      int    // Delay in milliseconds
 	ResendInterval             int    // Resend interval in milliseconds (for resend_every mode)
 	ExtendDelay                bool   // Extend delay if new message arrives
@@ -46,16 +46,16 @@ type localTimerState struct {
 // TriggerState representa el estado persistente de un trigger en KV store
 // Note: Mode is not stored here because all instances share the same configuration
 type TriggerState struct {
-	StreamKey       string                 `json:"stream_key"`
-	OriginalPayload map[string]interface{} `json:"original_payload"`
-	OriginalTopic   string                 `json:"original_topic"`
-	FirstPayload    map[string]interface{} `json:"first_payload"`  // Store first message payload
-	LatestPayload   map[string]interface{} `json:"latest_payload"` // Store latest message payload
-	StartTime       time.Time              `json:"start_time"`
-	LastSentTime    time.Time              `json:"last_sent_time"`
-	DelayMs         int                    `json:"delay_ms"`
-	IsWaitingReset  bool                   `json:"is_waiting_reset"`
-	SecondMsgSent   bool                   `json:"second_msg_sent"`
+	StreamKey       string         `json:"stream_key"`
+	OriginalPayload map[string]any `json:"original_payload"`
+	OriginalTopic   string         `json:"original_topic"`
+	FirstPayload    map[string]any `json:"first_payload"`  // Store first message payload
+	LatestPayload   map[string]any `json:"latest_payload"` // Store latest message payload
+	StartTime       time.Time      `json:"start_time"`
+	LastSentTime    time.Time      `json:"last_sent_time"`
+	DelayMs         int            `json:"delay_ms"`
+	IsWaitingReset  bool           `json:"is_waiting_reset"`
+	SecondMsgSent   bool           `json:"second_msg_sent"`
 }
 
 func CreateTriggerNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*TriggerNode, error) {
@@ -81,7 +81,7 @@ func CreateTriggerNode(node common.NodeData, fm common.Manager, p common.Pipelin
 		return nil, fmt.Errorf("invalid firstMessageType: %s", firstMessageType)
 	}
 
-	firstMessagePayload := map[string]interface{}{}
+	firstMessagePayload := map[string]any{}
 	if firstMessageType == "JSON" {
 		if err := json.Unmarshal([]byte(node.Settings["firstMessagePayload"].(string)), &firstMessagePayload); err != nil {
 			fm.Log().Errorf("TriggerNode %s: failed to unmarshal firstMessagePayload: %w", node.NodeUid, err)
@@ -92,7 +92,7 @@ func CreateTriggerNode(node common.NodeData, fm common.Manager, p common.Pipelin
 	// Validate SecondMessage and related settings
 	secondMessageType := "nothing"
 	validSecondMessageTypes := []string{"Timestamp", "first_message", "latest_message", "JSON", "nothing"}
-	secondMessagePayload := map[string]interface{}{}
+	secondMessagePayload := map[string]any{}
 	var delay int
 
 	if sendMode == "wait_for" {
@@ -224,8 +224,8 @@ func (n *TriggerNode) Start(ctx context.Context, log *logger.Logger, needReiniti
 	}
 
 	nodectx, nodeCancel := context.WithCancel(ctx)
-    n.Ctx = nodectx
-    n.Cancel = nodeCancel
+	n.Ctx = nodectx
+	n.Cancel = nodeCancel
 
 	n.SetStatus(common.NodeStatusRunning)
 	log.Infof("Starting TriggerNode with UID: %s", n.NodeUid)
@@ -275,9 +275,9 @@ func (n *TriggerNode) Stop(log *logger.Logger) {
 		log.Errorf("TriggerNode %s: Failed to delete all trigger states: %v", n.NodeUid, err)
 	}
 
-    n.wg.Wait()
-    n.SetStatus(common.NodeStatusStopped)
-    log.Infof("Node %s stopped successfully", n.NodeUid)
+	n.wg.Wait()
+	n.SetStatus(common.NodeStatusStopped)
+	log.Infof("Node %s stopped successfully", n.NodeUid)
 
 }
 
@@ -314,68 +314,65 @@ func (n *TriggerNode) monitorLeadershipChanges(log *logger.Logger) {
 }
 
 func (n *TriggerNode) startPeriodicCheck(log *logger.Logger) {
-    ctx, cancel := context.WithCancel(n.Ctx)
-    n.periodicCheckCancel = cancel
+	ctx, cancel := context.WithCancel(n.Ctx)
+	n.periodicCheckCancel = cancel
 
-    switch n.SendMode {
-    case "wait_for":
-        // Solo recuperar timers, no necesita polling
-        n.recoverPendingTimers(ctx, log)
-        return
-        
-    case "resend_every":
-        // Iniciar polling solo para resend_every
-        n.wg.Add(1)
-        go n.runResendEveryLoop(ctx, log)
-        
-    case "wait_to_be_reset":
-        // No necesita nada
-        return
-    }
+	switch n.SendMode {
+	case "wait_for":
+		// Solo recuperar timers, no necesita polling
+		n.recoverPendingTimers(ctx, log)
+		return
+
+	case "resend_every":
+		// Iniciar polling solo para resend_every
+		n.wg.Add(1)
+		go n.runResendEveryLoop(ctx, log)
+
+	case "wait_to_be_reset":
+		// No necesita nada
+		return
+	}
 }
 
 func (n *TriggerNode) runResendEveryLoop(ctx context.Context, log *logger.Logger) {
-    defer n.wg.Done()
+	defer n.wg.Done()
 
-    checkInterval := time.Duration(n.ResendInterval/10) * time.Millisecond
-    if checkInterval < 100*time.Millisecond {
-        checkInterval = 100 * time.Millisecond
-    }
+	checkInterval := max(time.Duration(n.ResendInterval/10)*time.Millisecond, 100*time.Millisecond)
 
-    ticker := time.NewTicker(checkInterval)
-    defer ticker.Stop()
+	ticker := time.NewTicker(checkInterval)
+	defer ticker.Stop()
 
-    for {
-        select {
-        case <-ticker.C:
-            if n.isCurrentLeader() {
-                n.checkAllResendEveryTriggers(ctx, log)
-            }
-        case <-ctx.Done():
-            return
-        }
-    }
+	for {
+		select {
+		case <-ticker.C:
+			if n.isCurrentLeader() {
+				n.checkAllResendEveryTriggers(ctx, log)
+			}
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (n *TriggerNode) checkAllResendEveryTriggers(ctx context.Context, log *logger.Logger) {
-    kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
-    if err != nil {
-        return
-    }
+	kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
+	if err != nil {
+		return
+	}
 
-    keys, err := kvStore.ListKeys(ctx, n.getTriggerKvStorePrefix())
-    if err != nil {
-        return
-    }
+	keys, err := kvStore.ListKeys(ctx, n.getTriggerKvStorePrefix())
+	if err != nil {
+		return
+	}
 
-    now := time.Now()
-    for _, key := range keys {
-        state, err := n.getTriggerStateByKey(key)
-        if err != nil || state == nil {
-            continue
-        }
-        n.checkResendEveryTrigger(state, now, log)
-    }
+	now := time.Now()
+	for _, key := range keys {
+		state, err := n.getTriggerStateByKey(key)
+		if err != nil || state == nil {
+			continue
+		}
+		n.checkResendEveryTrigger(state, now, log)
+	}
 }
 
 func (n *TriggerNode) stopPeriodicCheck() {
@@ -637,9 +634,7 @@ func (n *TriggerNode) startLocalTimer(streamKey string, state *TriggerState, log
 	n.localTimers[streamKey] = localState
 	n.localTimerMutex.Unlock()
 
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		select {
 		case <-timer.C:
 			n.localTimerMutex.Lock()
@@ -666,7 +661,7 @@ func (n *TriggerNode) startLocalTimer(streamKey string, state *TriggerState, log
 		case <-ctx.Done():
 			log.Infof("TriggerNode %s: Local timer cancelled for stream %s", n.NodeUid, streamKey)
 		}
-	}()
+	})
 }
 
 func (n *TriggerNode) cleanupLocalTimer(state *localTimerState) {
@@ -713,7 +708,7 @@ func (n *TriggerNode) getTriggerStateByKey(kvKey string) (*TriggerState, error) 
 		state.StreamKey = streamKey
 	}
 
-	if originalPayload, ok := stateData["original_payload"].(map[string]interface{}); ok {
+	if originalPayload, ok := stateData["original_payload"].(map[string]any); ok {
 		state.OriginalPayload = originalPayload
 	}
 
@@ -721,11 +716,11 @@ func (n *TriggerNode) getTriggerStateByKey(kvKey string) (*TriggerState, error) 
 		state.OriginalTopic = originalTopic
 	}
 
-	if firstPayload, ok := stateData["first_payload"].(map[string]interface{}); ok {
+	if firstPayload, ok := stateData["first_payload"].(map[string]any); ok {
 		state.FirstPayload = firstPayload
 	}
 
-	if latestPayload, ok := stateData["latest_payload"].(map[string]interface{}); ok {
+	if latestPayload, ok := stateData["latest_payload"].(map[string]any); ok {
 		state.LatestPayload = latestPayload
 	}
 
@@ -820,7 +815,7 @@ func (n *TriggerNode) sendSecondMessage(msg common.Message, log *logger.Logger) 
 func (n *TriggerNode) buildMessage(
 	originalMsg common.Message,
 	msgType string,
-	customPayload map[string]interface{},
+	customPayload map[string]any,
 	isFirst bool,
 	streamKey string,
 ) common.Message {

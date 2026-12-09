@@ -66,7 +66,7 @@ func testSkillMd(name, description string) string {
 }
 
 func TestParseAiAgentSkills(t *testing.T) {
-	refs, invalid := parseAiAgentSkills(map[string]interface{}{"skills": []interface{}{
+	refs, invalid := parseAiAgentSkills(map[string]any{"skills": []any{
 		"platform:fem-analysis", "group:max-load", "group:max-load", "bad", "platform:Bad_Name", "other:x", 3,
 	}})
 	if len(refs) != 2 || refs[0].String() != "platform:fem-analysis" || refs[1].String() != "group:max-load" {
@@ -75,7 +75,7 @@ func TestParseAiAgentSkills(t *testing.T) {
 	if len(invalid) != 4 {
 		t.Fatalf("invalid = %v", invalid)
 	}
-	if refs, _ := parseAiAgentSkills(map[string]interface{}{}); len(refs) != 0 {
+	if refs, _ := parseAiAgentSkills(map[string]any{}); len(refs) != 0 {
 		t.Fatalf("no setting: %v", refs)
 	}
 }
@@ -98,7 +98,7 @@ func TestSkillsFromBucket(t *testing.T) {
 		Credentials: aws.AnonymousCredentials{},
 	})
 	ctx := context.Background()
-	refs, _ := parseAiAgentSkills(map[string]interface{}{"skills": []interface{}{
+	refs, _ := parseAiAgentSkills(map[string]any{"skills": []any{
 		"platform:fem-analysis", "group:max-load", "group:broken", "group:fem-dup", "group:missing",
 	}})
 

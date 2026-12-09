@@ -132,7 +132,8 @@ func csvPreview(data []byte) string {
 			l = string(r[:chatTablePreviewWidth]) + "…"
 		}
 		if strings.TrimSpace(l) != "" {
-			b.WriteString(l);b.WriteString("\n")
+			b.WriteString(l)
+			b.WriteString("\n")
 		}
 	}
 	return b.String()

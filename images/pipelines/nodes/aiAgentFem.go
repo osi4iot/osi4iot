@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -121,7 +122,7 @@ func (f *femTools) tools() []interfaces.Tool {
 			"Use consistent units (SI). For other results of the digital twin use fem_results."},
 		&femTool{name: "chart", run: f.chart, params: map[string]interfaces.ParameterSpec{
 			"model_id": {Type: "string", Description: "The model_id that fem_solver__solve returned, or \"last\".", Required: true},
-			"kind": {Type: "string", Required: true, Enum: []interface{}{"deformed", "mode", "diagram", "history", "frequency_response"},
+			"kind": {Type: "string", Required: true, Enum: []any{"deformed", "mode", "diagram", "history", "frequency_response"},
 				Description: "deformed shape; vibration mode; diagram of an internal force along the bars; history of a transient; frequency response of a harmonic."},
 			"field":    {Type: "string", Description: "diagram: N, Vy, Vz, T, My, Mz (default), ux, uy, uz."},
 			"elements": {Type: "string", Description: "diagram: the bars, as a JSON selection (all by default)."},
@@ -257,9 +258,7 @@ func mergePatch(target, patch any) any {
 	}
 	out := map[string]any{}
 	if t, ok := target.(map[string]any); ok {
-		for k, v := range t {
-			out[k] = v
-		}
+		maps.Copy(out, t)
 	}
 	for k, v := range p {
 		if v == nil {

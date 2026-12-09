@@ -57,7 +57,7 @@ func TestBlenderIsOptIn(t *testing.T) {
 	if all.mcpChosen(blenderServer) || !chosen.mcpChosen(blenderServer) || other.mcpChosen(blenderServer) || !all.mcpChosen("current_date") {
 		t.Error("blender must be opt-in")
 	}
-	if selected, unknown := parseAiAgentMcpServers(map[string]interface{}{"mcpServers": []interface{}{"blender"}}); !selected[blenderServer] || len(unknown) != 0 {
+	if selected, unknown := parseAiAgentMcpServers(map[string]any{"mcpServers": []any{"blender"}}); !selected[blenderServer] || len(unknown) != 0 {
 		t.Errorf("%v %v", selected, unknown)
 	}
 }

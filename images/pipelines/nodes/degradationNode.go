@@ -53,11 +53,9 @@ func (n *DegradationNode) Start(ctx context.Context, log *logger.Logger, needRei
 		return
 	}
 	if n.cfg.HistoryTopic != "" {
-		n.wg.Add(1)
-		go func() {
-			defer n.wg.Done()
+		n.wg.Go(func() {
 			n.loadHistoryWhenLeader(log)
-		}()
+		})
 	}
 }
 

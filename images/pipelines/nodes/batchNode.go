@@ -23,8 +23,8 @@ type BatchNode struct {
 }
 
 type BatchData struct {
-	InitialTime time.Time                `json:"initial_time"`
-	Messages    []map[string]interface{} `json:"messages"`
+	InitialTime time.Time        `json:"initial_time"`
+	Messages    []map[string]any `json:"messages"`
 }
 
 func CreateBatchNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*BatchNode, error) {
@@ -165,7 +165,7 @@ func (n *BatchNode) InitializeBatchData(ctx context.Context, log *logger.Logger)
 	kvKey := n.getBatchNodeKvStoreKey()
 	batchData := &BatchData{
 		InitialTime: time.Time{},
-		Messages:    []map[string]interface{}{},
+		Messages:    []map[string]any{},
 	}
 	err = kvStore.SetValue(ctx, kvKey, batchData)
 	if err != nil {
@@ -187,7 +187,7 @@ func (n *BatchNode) GetBatchData(log *logger.Logger) (*BatchData, error) {
 		if err.Error() == fmt.Sprintf("key %s not found", kvKey) {
 			return &BatchData{
 				InitialTime: time.Time{},
-				Messages:    []map[string]interface{}{},
+				Messages:    []map[string]any{},
 			}, nil
 		}
 		log.Errorf("Failed to get batch data for node %s: %v", n.NodeUid, err)
@@ -205,15 +205,15 @@ func (n *BatchNode) GetBatchData(log *logger.Logger) (*BatchData, error) {
 		return nil, fmt.Errorf("failed to parse initial_time for batch data of node %s: %v", n.NodeUid, err)
 	}
 
-	messagesValue, ok := batchDataEntry["messages"].([]interface{})
+	messagesValue, ok := batchDataEntry["messages"].([]any)
 	if !ok {
 		log.Errorf("Failed to get messages for batch data of node %s", n.NodeUid)
 		return nil, fmt.Errorf("failed to get messages for batch data of node %s", n.NodeUid)
 	}
 
-	messages := make([]map[string]interface{}, 0, len(messagesValue))
+	messages := make([]map[string]any, 0, len(messagesValue))
 	for _, msg := range messagesValue {
-		msgMap, ok := msg.(map[string]interface{})
+		msgMap, ok := msg.(map[string]any)
 		if !ok {
 			log.Errorf("Invalid message format in batch data of node %s", n.NodeUid)
 			return nil, fmt.Errorf("invalid message format in batch data of node %s", n.NodeUid)
@@ -227,7 +227,7 @@ func (n *BatchNode) GetBatchData(log *logger.Logger) (*BatchData, error) {
 	}, nil
 }
 
-func (n *BatchNode) AddMessageToBatchData(message map[string]interface{}, log *logger.Logger) (*BatchData, error) {
+func (n *BatchNode) AddMessageToBatchData(message map[string]any, log *logger.Logger) (*BatchData, error) {
 	kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
 	if err != nil {
 		return nil, err

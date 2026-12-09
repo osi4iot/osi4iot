@@ -432,7 +432,7 @@ func (n *FuncNode) returnVM(vm *goja.Runtime) {
 	}
 }
 
-func (n *FuncNode) processGojaFunc(message common.Message, log *logger.Logger) (interface{}, error) {
+func (n *FuncNode) processGojaFunc(message common.Message, log *logger.Logger) (any, error) {
 	vm, err := n.getVM()
 	if err != nil {
 		return nil, err
@@ -554,11 +554,11 @@ func (n *FuncNode) convertMessageToJS(vm *goja.Runtime, msg common.Message) goja
 	return jsObj
 }
 
-func (n *FuncNode) convertFromJSToMessage(jsValue goja.Value) (interface{}, error) {
+func (n *FuncNode) convertFromJSToMessage(jsValue goja.Value) (any, error) {
 	exported := jsValue.Export()
 
 	switch v := exported.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		if goMsg, ok := v["__goMsg"].(common.Message); ok {
 			return n.mapToMessageFromOriginal(v, goMsg), nil
 		}
@@ -566,14 +566,14 @@ func (n *FuncNode) convertFromJSToMessage(jsValue goja.Value) (interface{}, erro
 			return n.mapToMessageDirect(v), nil
 		}
 		return v, nil
-	case []interface{}:
+	case []any:
 		return n.convertArrayToMessagesDirect(v), nil
 	default:
 		return exported, nil
 	}
 }
 
-func (n *FuncNode) mapToMessageFromOriginal(data map[string]interface{}, original common.Message) common.Message {
+func (n *FuncNode) mapToMessageFromOriginal(data map[string]any, original common.Message) common.Message {
 	msg := original.(*message.Message)
 
 	if t, ok := data["topic"].(string); ok {
@@ -601,12 +601,12 @@ func (n *FuncNode) mapToMessageFromOriginal(data map[string]interface{}, origina
 	return msg
 }
 
-func (n *FuncNode) isMessageLike(data map[string]interface{}) bool {
+func (n *FuncNode) isMessageLike(data map[string]any) bool {
 	_, hasPayload := data["payload"]
 	return hasPayload
 }
 
-func (n *FuncNode) mapToMessageDirect(data map[string]interface{}) common.Message {
+func (n *FuncNode) mapToMessageDirect(data map[string]any) common.Message {
 	var topic, contentType string
 	var payload, state map[string]any
 
@@ -647,13 +647,13 @@ func (n *FuncNode) mapToMessageDirect(data map[string]interface{}) common.Messag
 	return msg
 }
 
-func (n *FuncNode) convertArrayToMessagesDirect(array []interface{}) interface{} {
+func (n *FuncNode) convertArrayToMessagesDirect(array []any) any {
 	if len(array) == 0 {
 		return array
 	}
 
 	messages := make([]common.Message, 0, len(array))
-	mixedArray := make([]interface{}, 0, len(array))
+	mixedArray := make([]any, 0, len(array))
 	allMessages := true
 
 	for _, item := range array {
@@ -666,7 +666,7 @@ func (n *FuncNode) convertArrayToMessagesDirect(array []interface{}) interface{}
 		// the message the function received (msg), returned in one of the outputs: the same
 		// message, as with a single output, so that it keeps its reply context (an AiTool's
 		// call, answered by Publish Reply) and its file
-		if mapData, ok := item.(map[string]interface{}); ok {
+		if mapData, ok := item.(map[string]any); ok {
 			if goMsg, isOriginal := mapData["__goMsg"].(common.Message); isOriginal {
 				msg := n.mapToMessageFromOriginal(mapData, goMsg)
 				messages = append(messages, msg)
@@ -674,7 +674,7 @@ func (n *FuncNode) convertArrayToMessagesDirect(array []interface{}) interface{}
 				continue
 			}
 		}
-		if mapData, ok := item.(map[string]interface{}); ok && n.isMessageLike(mapData) {
+		if mapData, ok := item.(map[string]any); ok && n.isMessageLike(mapData) {
 			msg := n.mapToMessageDirect(mapData)
 			messages = append(messages, msg)
 			mixedArray = append(mixedArray, msg)
@@ -691,7 +691,7 @@ func (n *FuncNode) convertArrayToMessagesDirect(array []interface{}) interface{}
 }
 
 func (n *FuncNode) handleProcessedData(
-	processedData interface{},
+	processedData any,
 	originalMessage common.Message,
 	nodeOutputWires [][]*common.Wire,
 	log *logger.Logger,
@@ -754,7 +754,7 @@ func (n *FuncNode) handleProcessedData(
 					sendToWires(wireArray, msgs[idx], sent)
 				}
 			}
-		} else if msgs, ok := processedData.([]interface{}); ok {
+		} else if msgs, ok := processedData.([]any); ok {
 			for _, msg := range msgs {
 				if msg == nil {
 					continue

@@ -5,6 +5,7 @@ package nodes
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"time"
 )
@@ -138,9 +139,7 @@ func (c *joinConfig) add(state *joinState, topic string, payload map[string]any,
 
 	next := &joinState{Values: map[string]joinValue{}}
 	if state != nil {
-		for k, v := range state.Values {
-			next.Values[k] = v
-		}
+		maps.Copy(next.Values, state.Values)
 		next.SetStart = state.SetStart
 	}
 	t := at.UnixMilli()
@@ -176,9 +175,7 @@ func (c *joinConfig) closeDue(state *joinState, now time.Time) joinOutcome {
 		return joinOutcome{Next: state}
 	}
 	next := &joinState{Values: map[string]joinValue{}, Topic: state.Topic}
-	for k, v := range state.Values {
-		next.Values[k] = v
-	}
+	maps.Copy(next.Values, state.Values)
 	c.dropOld(next, now)
 	if len(next.Values) == 0 {
 		return joinOutcome{Next: nil}
@@ -229,9 +226,7 @@ func (c *joinConfig) result(s *joinState, partial bool) map[string]any {
 		stamps[alias] = isoTime(time.UnixMilli(v.T))
 		if c.Output == "flat" {
 			if m, ok := cloneJSON(v.V).(map[string]any); ok {
-				for k, field := range m {
-					out[k] = field
-				}
+				maps.Copy(out, m)
 				continue
 			}
 		}

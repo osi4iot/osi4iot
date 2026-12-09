@@ -3,6 +3,7 @@ package nodes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"strings"
@@ -39,7 +40,7 @@ func oc4Points() map[string]any {
 		out[name] = []any{p[0], p[1], p[2]}
 	}
 	hub := oc4Blender["Hub"]
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		// blade i at 90° + i*120° in the rotor plane (Blender X-Z), turning about +Y
 		a := math.Pi/2 + float64(i)*2*math.Pi/3
 		// in the rotor plane (Blender X-Z)
@@ -73,9 +74,7 @@ func oc4Settings(extra map[string]any) map[string]any {
 	for k, v := range extra {
 		if k == "part" {
 			part := s["parts"].([]any)[0].(map[string]any)
-			for pk, pv := range v.(map[string]any) {
-				part[pk] = pv
-			}
+			maps.Copy(part, v.(map[string]any))
 			continue
 		}
 		s[k] = v
@@ -151,7 +150,7 @@ func runRotor(t *testing.T, cfg *poseConfig, fps float64, speed float64, seconds
 	var offset float64
 	first := true
 	frames := int(seconds * fps)
-	for i := 0; i < frames; i++ {
+	for i := range frames {
 		tm := float64(i) / fps
 		ms := int64(1_700_000_000_000 + tm*1000)
 		eye := eyeAt(tm)
@@ -287,7 +286,7 @@ func TestPoseObjectMode(t *testing.T) {
 	cam := lookAtY(geometry.Vec3{0.5, 0.8, 2.5}, viewerTarget())
 	var state *poseState
 	var f poseFrame
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		// the platform pitches 5° about the viewer X axis and heaves 3 cm
 		pitch := 5 * math.Pi / 180 * float64(i) / 19
 		heave := 0.03 * float64(i) / 19
@@ -553,7 +552,7 @@ func TestPoseLeavesOutJumps(t *testing.T) {
 		return f
 	}
 	here := eyeAt(0)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		if f := frame(here); !f.ok {
 			t.Fatal(f.reason)
 		}

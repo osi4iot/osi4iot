@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -189,7 +191,7 @@ func parseAiToolEnum(raw any) []string {
 			}
 		}
 	case string:
-		for _, e := range strings.Split(v, ",") {
+		for e := range strings.SplitSeq(v, ",") {
 			if s := strings.TrimSpace(e); s != "" {
 				values = append(values, s)
 			}
@@ -251,7 +253,7 @@ func (n *AiToolNode) ToolParameters() map[string]interfaces.ParameterSpec {
 			spec.Items = &interfaces.ParameterSpec{Type: p.Items}
 		}
 		if len(p.Enum) > 0 {
-			spec.Enum = make([]interface{}, len(p.Enum))
+			spec.Enum = make([]any, len(p.Enum))
 			for i, e := range p.Enum {
 				spec.Enum[i] = e
 			}
@@ -381,12 +383,7 @@ func convertAiToolValue(value any, typ, items string) (any, error) {
 }
 
 func containsString(list []string, s string) bool {
-	for _, e := range list {
-		if e == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 // Call runs the flow with the arguments (already validated) and returns what its Publish "Reply" node
@@ -411,9 +408,7 @@ func (n *AiToolNode) Call(ctx context.Context, args map[string]any, userName str
 	defer func() { _ = sub.Unsubscribe() }()
 
 	payload := make(map[string]any, len(args)+2)
-	for k, v := range args {
-		payload[k] = v
-	}
+	maps.Copy(payload, args)
 	payload[aiToolToolNameField] = n.ToolName
 	if userName != "" {
 		payload[aiToolUserNameField] = userName

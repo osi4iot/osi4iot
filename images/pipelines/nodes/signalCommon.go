@@ -33,7 +33,7 @@ func lookupPath(topic string, payload map[string]any, path string) (any, bool) {
 		path = strings.TrimPrefix(path, "payload.")
 	}
 	var current any = payload
-	for _, segment := range strings.Split(path, ".") {
+	for segment := range strings.SplitSeq(path, ".") {
 		switch node := current.(type) {
 		case map[string]any:
 			value, ok := node[segment]
@@ -283,7 +283,7 @@ func settingStrings(settings map[string]any, key string) []string {
 			}
 		}
 	case string:
-		for _, s := range strings.Split(v, ",") {
+		for s := range strings.SplitSeq(v, ",") {
 			if strings.TrimSpace(s) != "" {
 				out = append(out, strings.TrimSpace(s))
 			}

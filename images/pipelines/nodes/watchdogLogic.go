@@ -154,7 +154,7 @@ func humanDuration(d time.Duration) string {
 
 func roundTo(v float64, decimals int) float64 {
 	p := 1.0
-	for i := 0; i < decimals; i++ {
+	for range decimals {
 		p *= 10
 	}
 	if v < 0 {

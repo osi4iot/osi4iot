@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"pipelines/common"
@@ -78,9 +79,7 @@ func (n *PoseEstimationNode) processMessage(msg common.Message, log *logger.Logg
 		if anim == nil {
 			anim = map[string]any{}
 		}
-		for k, v := range frame.animated {
-			anim[k] = v
-		}
+		maps.Copy(anim, frame.animated)
 		outPayload["customAnimation"] = anim
 	}
 	if w, ok := frame.result["warnings"].([]string); ok {

@@ -158,7 +158,7 @@ func (n *IoTDbNode) processMessage(msg common.Message, log *logger.Logger) error
 	case "static_query":
 		action = n.Params.Action
 		params = n.Params
-		
+
 	case "query_from_payload":
 		sqlRaw, ok := msg.GetFieldFromPayload("sql")
 		if !ok {
@@ -280,59 +280,59 @@ func (n *IoTDbNode) processReadQuery(msg common.Message, params IotDbParams, log
 }
 
 var internalPayloadKeys = map[string]struct{}{
-    "sql":                   {},
-    "eventTriggerTopicType": {},
-    "timestamp":             {},
-    SlideField:              {}, // the slide of the Viewer the message came from
+	"sql":                   {},
+	"eventTriggerTopicType": {},
+	"timestamp":             {},
+	SlideField:              {}, // the slide of the Viewer the message came from
 }
 
 func (n *IoTDbNode) CreateAndSendRow(msg common.Message, params IotDbParams, log *logger.Logger) error {
-    var timestamp time.Time
-    var err error
+	var timestamp time.Time
+	var err error
 
-    if ts, ok := msg.GetStringFromPayload("timestamp"); ok {
-        timestamp, err = time.Parse(time.RFC3339, ts)
-        if err != nil {
-            return fmt.Errorf("failed to parse timestamp for node %s: %w", n.NodeUid, err)
-        }
-    } else {
-        timestamp = time.Now()
-    }
+	if ts, ok := msg.GetStringFromPayload("timestamp"); ok {
+		timestamp, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return fmt.Errorf("failed to parse timestamp for node %s: %w", n.NodeUid, err)
+		}
+	} else {
+		timestamp = time.Now()
+	}
 
 	// Filter internal keys before persisting
-    payload := msg.GetPayload()
-    filtered := make(map[string]any, len(payload))
-    for k, v := range payload {
-        if _, excluded := internalPayloadKeys[k]; !excluded {
-            filtered[k] = v
-        }
-    }
+	payload := msg.GetPayload()
+	filtered := make(map[string]any, len(payload))
+	for k, v := range payload {
+		if _, excluded := internalPayloadKeys[k]; !excluded {
+			filtered[k] = v
+		}
+	}
 
-    // a field with a dot in its name ("v.1") can never be named by the measurements of a sensor: warn once
-    if keys := n.dottedKeys.fresh(dottedKeys(filtered)); len(keys) > 0 {
-        warning := fmt.Sprintf("IoTDbNode %s: fields with a dot in their name are stored but can never be charted or "+
-            "read by the agents (the measurements of the sensors use dots between levels): %s. Rename them "+
-            "(e.g. v_1, or an object: {\"v\": {\"1\": …}})", n.NodeUid, strings.Join(keys, ", "))
-        log.Warnf("%s", warning)
-        n.HandleWarn(warning)
-    }
+	// a field with a dot in its name ("v.1") can never be named by the measurements of a sensor: warn once
+	if keys := n.dottedKeys.fresh(dottedKeys(filtered)); len(keys) > 0 {
+		warning := fmt.Sprintf("IoTDbNode %s: fields with a dot in their name are stored but can never be charted or "+
+			"read by the agents (the measurements of the sensors use dots between levels): %s. Rename them "+
+			"(e.g. v_1, or an object: {\"v\": {\"1\": …}})", n.NodeUid, strings.Join(keys, ", "))
+		log.Warnf("%s", warning)
+		n.HandleWarn(warning)
+	}
 
-    payloadBytes, err := json.Marshal(filtered)
-    if err != nil {
-        return fmt.Errorf("failed to marshal message for node %s: %w", n.NodeUid, err)
-    }
+	payloadBytes, err := json.Marshal(filtered)
+	if err != nil {
+		return fmt.Errorf("failed to marshal message for node %s: %w", n.NodeUid, err)
+	}
 
-    topicUid := strings.Split(params.InsertTopic, "_")[1]
-    n.Fm.SendToIotDataChannel(common.ThingData{
-        GroupUID:  params.GroupUID,
-        TopicUID:  topicUid,
-        Topic:     params.InsertTopic,
-        Payload:   payloadBytes,
-        Timestamp: timestamp,
-        Deleted:   0,
-    })
+	topicUid := strings.Split(params.InsertTopic, "_")[1]
+	n.Fm.SendToIotDataChannel(common.ThingData{
+		GroupUID:  params.GroupUID,
+		TopicUID:  topicUid,
+		Topic:     params.InsertTopic,
+		Payload:   payloadBytes,
+		Timestamp: timestamp,
+		Deleted:   0,
+	})
 
-    return nil
+	return nil
 }
 
 func (n *IoTDbNode) handleSuccessfullyInsertedQuery(msg common.Message, log *logger.Logger) {

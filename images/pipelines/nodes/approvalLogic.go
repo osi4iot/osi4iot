@@ -22,6 +22,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -189,9 +190,7 @@ func (r *approvalRequest) notification(channel string) map[string]any {
 // decision ("approved", "rejected" or "expired"), who decided and how.
 func (r *approvalRequest) decisionPayload(decision, by, via, comment string, at time.Time) map[string]any {
 	payload := make(map[string]any, len(r.Payload)+1)
-	for k, v := range r.Payload {
-		payload[k] = v
-	}
+	maps.Copy(payload, r.Payload)
 	approval := map[string]any{
 		"requestId": r.Id,
 		"decision":  decision,
@@ -231,17 +230,21 @@ func (r *approvalRequest) telegramText(decision, by string, at time.Time, loc *t
 	}
 	b.WriteString(r.Title)
 	if r.Detail != "" {
-		b.WriteString("\n");b.WriteString(r.Detail)
+		b.WriteString("\n")
+		b.WriteString(r.Detail)
 	}
 	if decision == "" {
 		if r.Expires > 0 {
-			b.WriteString("\nExpires: ");b.WriteString(time.UnixMilli(r.Expires).In(loc).Format("2006-01-02 15:04"))
+			b.WriteString("\nExpires: ")
+			b.WriteString(time.UnixMilli(r.Expires).In(loc).Format("2006-01-02 15:04"))
 		}
 		b.WriteString("\nOnly group editors and administrators with a linked Telegram account can decide.")
 	} else {
-		b.WriteString("\n");b.WriteString(at.In(loc).Format("2006-01-02 15:04"))
+		b.WriteString("\n")
+		b.WriteString(at.In(loc).Format("2006-01-02 15:04"))
 		if by != "" {
-			b.WriteString(" by ");b.WriteString(by)
+			b.WriteString(" by ")
+			b.WriteString(by)
 		}
 	}
 	return b.String()

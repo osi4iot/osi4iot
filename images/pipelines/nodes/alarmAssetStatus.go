@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"time"
 
 	"pipelines/common"
@@ -82,9 +83,7 @@ func (n *BaseNode) projectEntry(section, key string, entry map[string]any) error
 	var value any
 	if entry != nil {
 		e := make(map[string]any, len(entry)+3)
-		for k, v := range entry {
-			e[k] = v
-		}
+		maps.Copy(e, entry)
 		e["node"] = n.Name
 		e["digitalTwinUid"] = n.GetDigitalTwinUid()
 		e["updatedAt"] = isoTime(time.Now())

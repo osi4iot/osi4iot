@@ -220,9 +220,7 @@ func (s *signalState) handleReset(msg common.Message, log *logger.Logger) bool {
 // replica that is the pipeline's leader (so that a clock event is emitted
 // once).
 func (n *BaseNode) runLeaderClock(period time.Duration, tick func(now time.Time)) {
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		ticker := time.NewTicker(period)
 		defer ticker.Stop()
 		for {
@@ -235,7 +233,7 @@ func (n *BaseNode) runLeaderClock(period time.Duration, tick func(now time.Time)
 				}
 			}
 		}
-	}()
+	})
 }
 
 // onceWarner sends a warning to the pipeline logs once per text, not on

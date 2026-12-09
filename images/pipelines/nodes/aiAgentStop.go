@@ -109,12 +109,10 @@ func (n *AiAgentNode) listenStops(log *logger.Logger) {
 		log.Errorf("AiAgentNode %s: the Stop button of the chat will not work: %v", n.NodeUid, err)
 		return
 	}
-	n.wg.Add(1)
-	go func() {
-		defer n.wg.Done()
+	n.wg.Go(func() {
 		<-n.Ctx.Done()
 		_ = sub.Unsubscribe()
-	}()
+	})
 }
 
 // sendStopped tells the chat that a question was stopped.

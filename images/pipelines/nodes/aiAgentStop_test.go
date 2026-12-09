@@ -55,8 +55,7 @@ func TestPromptStops(t *testing.T) {
 
 // A prompt stopped while it waits for the agent is told to the user, and the agent does not get it.
 func TestSendPromptStopped(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	n := &AiAgentNode{agentIn: make(chan llmagent.Prompt)}
 	n.Ctx, n.status = ctx, common.NodeStatusRunning
 	var sent []common.Message

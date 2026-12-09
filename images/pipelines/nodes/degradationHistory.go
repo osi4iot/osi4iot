@@ -38,9 +38,9 @@ func degradationHistorySQL(c *degradationConfig, groupUid, storedTopic, liveSubj
 	view := "iot_datasource.Table_" + groupUid
 	args := []any{c.bucketInterval(), c.Location.String(), jsonPath(c.HistoryField), storedTopic, from, to}
 	keyExpr := "''"
-	switch key := strings.TrimSpace(c.KeyPath); {
-	case key == "":
-	case key == "topic":
+	switch key := strings.TrimSpace(c.KeyPath); key {
+	case "":
+	case "topic":
 		args = append(args, liveSubject)
 		keyExpr = "$7::text"
 	default:

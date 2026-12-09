@@ -18,7 +18,7 @@ type SplitterNode struct {
 
 func CreateSplitterNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*SplitterNode, error) {
 	// Leer weights desde settings
-	rawWeights, ok := node.Settings["weights"].([]interface{})
+	rawWeights, ok := node.Settings["weights"].([]any)
 	if !ok || len(rawWeights) == 0 {
 		return nil, fmt.Errorf("weights setting is required and must be a non-empty array")
 	}
