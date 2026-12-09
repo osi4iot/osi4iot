@@ -40,13 +40,14 @@ const scaleFor = (base: FemResultData, mesh: number, scale: number): number => {
 const MAX_SCALE_CHANGE = 4;
 export const fitsModel = (base: FemResultData | null | undefined, update: any): boolean => {
     const data = applyFemModelUpdate(base, update);
-    if (!data || !base) return false;
+    const taken = meshesOf(base, update);
+    if (!data || !base || !taken) return false;
     return data.meshResults.every((mesh, m) => {
         const before = base.meshResults[m];
         // (the arrows of the loads change with them)
         if (mesh.symbols) return true;
         if (!mesh.diagram) return mesh.elemConnectivities.array.length === before.elemConnectivities.array.length;
-        const [a, b] = [before.diagram?.scale ?? 0, update.meshes[m].diagram.scale];
+        const [a, b] = [before.diagram?.scale ?? 0, update.meshes[taken[m]].diagram.scale];
         return mesh.diagram.fixed || !a || !b || (a / b <= MAX_SCALE_CHANGE && b / a <= MAX_SCALE_CHANGE);
     });
 };
@@ -57,21 +58,32 @@ export const shownFemModel = (data: any): Record<string, unknown> | null => {
     return model && typeof model === "object" && !Array.isArray(model) ? model : null;
 };
 
+// The mesh of the update that each mesh of the model shown takes, by name and in order; null when one is not in it (another
+// model). The update may have more: a model saved before a newer go.fem added meshes (the reactions) still follows
+// the pipeline, without them
+const meshesOf = (base: FemResultData | null | undefined, update: any): number[] | null => {
+    if (!base?.meshResults || update?.version !== 1 || !Array.isArray(update.meshes)) return null;
+    const out: number[] = [];
+    let next = 0;
+    for (const mesh of base.meshResults) {
+        while (next < update.meshes.length && update.meshes[next]?.name !== mesh.name) next++;
+        if (next === update.meshes.length) return null;
+        out.push(next++);
+    }
+    return out;
+};
+
 // Whether an update is of the model shown (its meshes, by name), without reading its values
-export const sameMeshes = (base: FemResultData | null | undefined, update: any): boolean =>
-    !!base?.meshResults &&
-    update?.version === 1 &&
-    Array.isArray(update.meshes) &&
-    update.meshes.length === base.meshResults.length &&
-    update.meshes.every((mesh: any, m: number) => mesh?.name === base.meshResults[m].name);
+export const sameMeshes = (base: FemResultData | null | undefined, update: any): boolean => meshesOf(base, update) !== null;
 
 // The results of the model with those of the update; null when it is of another model (other meshes) or is not valid
 export const applyFemModelUpdate = (base: FemResultData | null | undefined, update: any): FemResultData | null => {
     try {
-        if (!base?.meshResults || update?.version !== 1 || update.meshes.length !== base.meshResults.length) return null;
+        const taken = meshesOf(base, update);
+        if (!base?.meshResults || !taken) return null;
         const modes: number = update.coefs.length;
-        const meshResults: FemMeshResult[] = update.meshes.map((mesh: any, m: number) => {
-            if (mesh.name !== base.meshResults[m].name) throw new Error("another model");
+        const meshResults: FemMeshResult[] = taken.map((k, m) => {
+            const mesh = update.meshes[k];
             const points = floats(mesh.points);
             const index = integers(mesh.index);
             const count = points.length / 3;

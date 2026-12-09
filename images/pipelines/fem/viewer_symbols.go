@@ -289,7 +289,7 @@ func (x *viewerExporter) boundaryNormals() {
 	for _, sp := range m.springs {
 		held[sp.node] = true
 	}
-	all, onHeld := map[int]vec3{}, map[int]vec3{}
+	all, onHeld := map[int][]vec3{}, map[int][]vec3{}
 	for _, e := range sides {
 		corners := e.nodes[:2]
 		if e.face {
@@ -327,9 +327,9 @@ func (x *viewerExporter) boundaryNormals() {
 			if len(x.barsAt[n]) > 0 {
 				continue
 			}
-			all[n] = all[n].add(normal)
+			all[n] = append(all[n], normal)
 			if allHeld {
-				onHeld[n] = onHeld[n].add(normal)
+				onHeld[n] = append(onHeld[n], normal)
 				for _, o := range corners {
 					if d := m.Nodes[o].sub(m.Nodes[n]).norm(); o != n && d > 0 {
 						if s, ok := x.spacing[n]; !ok || d < s {
@@ -340,14 +340,44 @@ func (x *viewerExporter) boundaryNormals() {
 			}
 		}
 	}
-	for n, v := range all {
-		if w := onHeld[n]; w.norm() > 1e-9 {
-			v = w
+	down := x.down()
+	for n, normals := range all {
+		if held := onHeld[n]; len(held) > 0 {
+			normals = held
 		}
-		if l := v.norm(); l > 1e-9 {
-			x.outward[n] = v.scale(1 / l)
+		if v, ok := outwardOf(normals, down); ok {
+			x.outward[n] = v
 		}
 	}
+}
+
+// outwardOf is the outward direction of a node from the normals of its sides: their mean on a smooth boundary (all
+// within 30° of it); at a corner, where they meet at an angle, the one nearest to down, so that a support there stands
+// on one of its sides (under the bottom of a rectangle, not across its corner).
+func outwardOf(normals []vec3, down vec3) (vec3, bool) {
+	var sum vec3
+	for _, v := range normals {
+		sum = sum.add(v)
+	}
+	l := sum.norm()
+	if l < 1e-9 {
+		return vec3{}, false
+	}
+	mean := sum.scale(1 / l)
+	smooth := true
+	for _, v := range normals {
+		smooth = smooth && v.dot(mean) >= math.Cos(math.Pi/6)
+	}
+	if smooth {
+		return mean, true
+	}
+	best := normals[0]
+	for _, v := range normals[1:] {
+		if v.dot(down) > best.dot(down)+1e-9 {
+			best = v
+		}
+	}
+	return best, true
 }
 
 // supportSize is the half size of the support symbol of a node: h, smaller on a held side of the continuum so that

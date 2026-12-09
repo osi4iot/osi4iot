@@ -462,7 +462,7 @@ const x = fem.ToViewer(
 checkTrue(x.results.metadata.animation.frames.length === 37);
 ```
 
-To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names):
+To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out):
 
 ```js
 const { fem } = Go().All();

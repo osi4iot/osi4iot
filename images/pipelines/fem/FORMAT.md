@@ -678,7 +678,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 **In real time.** `fem.ViewerUpdate(model, options)` analyses the model and returns a message that shows it, with the options of `ToViewer`. It goes in `dtm2sim`, as `femModelUpdate` (not in `dtm2pdb`, which is stored).
 
 - It has everything: geometry, results, diagrams and colour ranges (those of this calculation, unless `range` sets them). The mesh may be another, with other nodes.
-- The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it.
+- The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it. The update may have more (a model saved before a newer version added meshes, such as the reactions): the viewer takes those of the model and leaves the rest out.
 - It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
 - At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
 - Format: `{version: 1, fields, deformationFields, modeScales, coefs, animation, meshes: [{name, points, index, values[field][mode], rings, axisShift, barAxes, localX, diagram: {field, offsets, scale, fixed}, symbols}]}`, with the arrays as little endian float32 (uint32 in `index` and `rings`) in base64; `""` is zeros.

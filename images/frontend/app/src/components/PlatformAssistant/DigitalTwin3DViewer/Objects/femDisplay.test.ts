@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
-import { applyFemModelUpdate, fitsModel, femModelUpdateOf, shownFemModel } from "./femUpdate";
+import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
 import { femProbeLabel, femProbeValue } from "./femProbe";
@@ -396,6 +396,25 @@ describe("a FEM model in a message", () => {
         };
         expect([scaled(1), scaled(0.3), scaled(3.9), scaled(0.1), scaled(10), scaled(10, true)]).toEqual([true, true, true, false, false, true]);
         expect(fitsModel(data(), { ...same, meshes: [] })).toBe(false);
+    });
+
+    it("fits a model saved before a newer go.fem added meshes: those it has, by name", () => {
+        const base = data();
+        const same = update();
+        same.meshes[0].index = U(Array.from({ length: base.meshResults[0].elemConnectivities.array.length }, () => 1));
+        same.meshes[0].values = same.meshes[0].values.map(() => [""]);
+        same.meshes[1].diagram.scale = (base as any).meshResults[1].diagram.scale;
+        // the reactions, after the mesh of the bar and at the end
+        const reactions = { name: "m_reactions", symbols: "reactions", points: F([0, 0, 0]), index: U([1, 1, 1]), values: same.meshes[0].values.map(() => [""]) };
+        const newer = { ...same, meshes: [same.meshes[0], { ...reactions, name: "m_loads" }, same.meshes[1], reactions] };
+        expect(sameMeshes(base, newer)).toBe(true);
+        const live = applyFemModelUpdate(base, newer)!;
+        expect(live.meshResults.map((m) => m.name)).toEqual(["m", "m_Mz"]);
+        expect(live.meshResults[1].diagram?.field).toBe("M");
+        expect(fitsModel(base, newer)).toBe(true);
+        // a mesh of the model that the update lacks, or in another order: another model
+        expect(sameMeshes(base, { ...same, meshes: [same.meshes[0], reactions] })).toBe(false);
+        expect(sameMeshes(base, { ...same, meshes: [same.meshes[1], same.meshes[0]] })).toBe(false);
     });
 
     it("is read from the message, and does not reach the panels", () => {

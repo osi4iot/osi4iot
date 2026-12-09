@@ -429,3 +429,33 @@ func TestViewerSymbolsOutsideTheContinuum(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// At a corner of the continuum a support stands on one of its sides, the nearest to down, not across the corner.
+func TestViewerSupportsAtCornersOfTheContinuum(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","mesh":{"rect":{"lx":2,"ly":1,"nx":4,"ny":2,"elemType":"TR03"}},
+"materials":{"m":{"E":2.1e11,"nu":0.3,"alpha":1.2e-5}},"sections":{"s":{"t":0.1}},
+"supports":[{"nodes":"bl","fix":"pinned"},{"nodes":"br","fix":"rollerX"}],"loads":[{"nodes":"all","dT":20}]}`)
+	err := buildViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}}, func(x *viewerExporter, _ *Result) error {
+		at := func(px, py float64) int {
+			for i, p := range x.m.Nodes {
+				if math.Abs(p[0]-px) < 1e-9 && math.Abs(p[1]-py) < 1e-9 {
+					return i
+				}
+			}
+			t.Fatalf("no node at %g, %g", px, py)
+			return -1
+		}
+		for _, c := range []struct {
+			x, y float64
+			want vec3
+		}{{0, 0, vec3{0, -1, 0}}, {2, 0, vec3{0, -1, 0}}, {1, 0, vec3{0, -1, 0}}, {0, 1, vec3{-1, 0, 0}}, {2, 0.5, vec3{1, 0, 0}}} {
+			if got := x.outward[at(c.x, c.y)]; got.sub(c.want).norm() > 1e-9 {
+				t.Errorf("outward at (%g, %g): %v, want %v", c.x, c.y, got, c.want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
