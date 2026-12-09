@@ -395,7 +395,7 @@ func (n *BaseNode) sendToOutputs(msg common.Message, log *logger.Logger) {
 				log.Infof("Context cancelled while sending message from node %s", n.NodeUid)
 				return
 			default:
-				log.Warnf("Output channel full for node %s, dropping message", n.NodeUid)
+				n.dropped(wire, outputIndex, log)
 			}
 		}
 	}

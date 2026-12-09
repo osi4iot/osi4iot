@@ -76,7 +76,7 @@ func (n *BaseNode) sendToOutput(msg common.Message, outputIndex int, log *logger
 		case <-n.Ctx.Done():
 			return
 		default:
-			log.Warnf("Output channel full for node %s output %d, dropping message", n.NodeUid, outputIndex)
+			n.dropped(wire, outputIndex, log)
 		}
 	}
 }

@@ -116,7 +116,7 @@ func (n *SplitterNode) processMessage(msg common.Message, log *logger.Logger) er
 			log.Infof("Context cancelled while sending message from SplitterNode %s", n.NodeUid)
 			return nil
 		default:
-			log.Warnf("Output channel full for SplitterNode %s output %d, dropping message", n.NodeUid, outputIndex)
+			n.dropped(wire, outputIndex, log)
 		}
 	}
 
