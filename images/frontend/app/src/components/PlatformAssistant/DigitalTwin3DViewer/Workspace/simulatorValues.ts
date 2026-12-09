@@ -2,7 +2,13 @@
 // simulator, with its own format: when another one is in use, its values come back (or start from the first ones).
 // The format reaches the scene a render later than the scope (DigitalTwin3DViewer gives it with the twin's data), and
 // meanwhile nothing is sent: the values of a simulator never go with the scope ("$slide") of another.
+// A slider being dragged changes its value at each step: at most one message each SEND_INTERVAL_MS is sent, and the last
+// value always goes, at the end of the interval. The pipeline handles the messages of a node one after another, and
+// drops the new ones when ten are waiting: without it, the steps of a drag would queue calculations that nobody looks
+// at, and the value where the slider was left could be the one dropped.
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
+
+export const SEND_INTERVAL_MS = 200;
 import { SLIDE_FIELD } from "./liveValues";
 
 // (a parameter of a list has texts: its options, and its value is one of them)
@@ -72,21 +78,59 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
     const key = formatKey(format);
     const sceneKey = formatKey(sceneFormat);
 
+    // when the last message was sent (0: none yet in this scope, so the next one goes at once), and the one waiting for
+    // the end of the interval
+    const sentAt = useRef(0);
+    const waiting = useRef<{ message: string; send: (message: string) => void; timer: ReturnType<typeof setTimeout> } | null>(null);
+    const sendNow = (send: (message: string) => void, message: string) => {
+        send(message);
+        setLastSent(message);
+        sentAt.current = Date.now();
+    };
+    const cancelWaiting = () => {
+        if (waiting.current) clearTimeout(waiting.current.timer);
+        waiting.current = null;
+    };
+    // the message waiting goes now (another scope is shown: it is that of the one left)
+    const flushWaiting = () => {
+        const w = waiting.current;
+        cancelWaiting();
+        if (w) sendNow(w.send, w.message);
+    };
+    useEffect(() => cancelWaiting, []);
+
     // before the effect of the scope: in the render that changes it, the values are still those of the one left
     const canSend = params.send !== null;
     useLayoutEffect(() => {
-        if (!params.send || scopeRef.current !== scope || key !== sceneKey) return;
+        // the simulation stopped: what was waiting is not sent
+        if (!params.send) return cancelWaiting();
+        if (scopeRef.current !== scope || key !== sceneKey) return;
         const message = simulatorMessage(format, values, scope);
-        if (message === null || message === lastSent) return;
-        params.send(message);
-        setLastSent(message);
+        if (message === null) return;
+        // back to the values sent last: nothing to send
+        if (message === lastSent) return cancelWaiting();
+        const wait = sentAt.current + SEND_INTERVAL_MS - Date.now();
+        if (wait <= 0) {
+            cancelWaiting();
+            sendNow(params.send, message);
+        } else if (waiting.current) {
+            waiting.current.message = message;
+            waiting.current.send = params.send;
+        } else {
+            const send = params.send;
+            waiting.current = { message, send, timer: setTimeout(flushWaiting, wait) };
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [canSend, values, scope, key, sceneKey, lastSent]);
 
     useLayoutEffect(() => {
         const left = scopeRef.current;
         if (left === scope) return;
-        if (left && values) memory.current.set(left, { values, sent: lastSent });
+        // the last values of the one left go before anything of this one; this one's first message goes at once
+        const leftSent = waiting.current?.message ?? lastSent;
+        flushWaiting();
+        sentAt.current = 0;
+        if (left && values) memory.current.set(left, { values, sent: leftSent });
         scopeRef.current = scope;
         if (!left) return;
         if (params.send) params.stop?.();
@@ -101,7 +145,13 @@ export const useSimulatorValues = (params: SimulatorValuesParams) => {
     const press = (name: string) => {
         if (!params.send || scopeRef.current !== scope || key !== sceneKey || format[name]?.type !== "button") return;
         const message = simulatorMessage(format, { ...firstValues(format, values, initialOf()), ...values, [name]: 1 }, scope);
-        if (message !== null) params.send(message);
+        if (message === null) return;
+        // at once, with the values of the slider being dragged (what was waiting is in it)
+        const waited = waiting.current?.message;
+        cancelWaiting();
+        params.send(message);
+        sentAt.current = Date.now();
+        if (waited) setLastSent(waited);
     };
 
     // the format of the scene, or the initial values, changed. By what they hold: the scene gives them again, as new

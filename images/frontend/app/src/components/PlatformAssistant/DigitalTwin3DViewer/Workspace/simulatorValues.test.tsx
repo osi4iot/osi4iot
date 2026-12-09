@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { useCallback, useEffect, useRef, useState } from "react";
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { firstValues, formatKey, simulatorMessage, useSimulatorValues, type SimulatorFormat, type SimulatorValues } from "./simulatorValues";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { firstValues, formatKey, SEND_INTERVAL_MS, simulatorMessage, useSimulatorValues, type SimulatorFormat, type SimulatorValues } from "./simulatorValues";
 
 const formatOf = (values: Record<string, number>): SimulatorFormat =>
     Object.fromEntries(Object.entries(values).map(([name, defaultValue]) => [name, { defaultValue }]));
@@ -61,10 +61,16 @@ const Stopping = ({ scope }: { scope: string }) => {
     return <Scene scope={scope} slideFormat={SLIDES[scope]} sceneFormat={format ?? twin} on={on} onFormat={setFormat} stop={() => setOn(false)} />;
 };
 
+beforeEach(() => {
+    vi.useFakeTimers();
+});
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     sent = [];
 });
+// the end of the interval of the messages of a slider being dragged
+const later = (ms = SEND_INTERVAL_MS) => act(() => vi.advanceTimersByTime(ms));
 
 // every message has the fields of the format of its slide, and no other
 const expectOwnFields = () => {
@@ -78,6 +84,7 @@ describe("the simulator of each slide", () => {
         act(() => press("save"));
         expect(sent.slice(1)).toEqual([{ L: 4, save: 1, $slide: "saving" }]);
         act(() => setValue({ L: 6 }));
+        later();
         expect(sent.slice(2)).toEqual([{ L: 6, save: 0, $slide: "saving" }]);
         act(() => press("L"));
         expect(sent).toHaveLength(3);
@@ -165,6 +172,7 @@ describe("the simulator of each slide", () => {
         render(<Reloading />);
         act(() => setInitial({ L: 4, F: 10 }, beam));
         act(() => setValue({ F: 20 }));
+        later();
         act(() => setInitial({ L: 4, F: 10 }, beam));
         act(() => reload());
         expect(current).toEqual({ L: 4, F: 20 });
@@ -172,6 +180,51 @@ describe("the simulator of each slide", () => {
         // other initial values (the last measurements) do come
         act(() => setInitial({ L: 6, F: 10 }, beam));
         expect(current).toEqual({ L: 6, F: 10 });
+    });
+
+    it("a slider being dragged sends at most one message each interval, and always the value where it is left", () => {
+        render(<Viewer scope="beam" />);
+        expect(sent).toEqual([{ L: 4, F: 10, $slide: "beam" }]);
+        // the steps of a drag, one each 20 ms
+        for (let F = 11; F <= 30; F++) {
+            act(() => setValue({ F }));
+            later(20);
+        }
+        later();
+        const Fs = sent.slice(1).map((m) => m.F);
+        expect(Fs.length).toBeLessThanOrEqual(Math.ceil((20 * 20) / SEND_INTERVAL_MS) + 1);
+        expect(Fs[Fs.length - 1]).toBe(30);
+        // after a quiet interval the next one goes at once
+        later(1000);
+        act(() => setValue({ F: 31 }));
+        expect(sent[sent.length - 1]).toEqual({ L: 4, F: 31, $slide: "beam" });
+    });
+
+    it("a button goes at once, with the values of the drag; the stop of the simulation drops what was waiting", () => {
+        const { rerender } = render(<Viewer scope="saving" />);
+        act(() => setValue({ L: 5 }));
+        act(() => setValue({ L: 6 }));
+        act(() => press("save"));
+        expect(sent.slice(1)).toEqual([{ L: 6, save: 1, $slide: "saving" }]);
+        later();
+        expect(sent).toHaveLength(2);
+        // L = 7 goes at once (the interval is over); L = 8 waits, and the simulation is stopped meanwhile
+        act(() => setValue({ L: 7 }));
+        act(() => setValue({ L: 8 }));
+        rerender(<Viewer scope="saving" on={false} />);
+        later();
+        expect(sent.slice(2)).toEqual([{ L: 7, save: 0, $slide: "saving" }]);
+    });
+
+    it("the values waiting of a slide left go before the first message of the new one", () => {
+        const { rerender } = render(<Viewer scope="beam" />);
+        act(() => setValue({ F: 20 }));
+        rerender(<Viewer scope="modes" />);
+        expect(sent).toEqual([
+            { L: 4, F: 10, $slide: "beam" },
+            { L: 4, F: 20, $slide: "beam" },
+            { E: 69, F: 5, $slide: "modes" },
+        ]);
     });
 
     it("sends nothing until the simulation starts", () => {
