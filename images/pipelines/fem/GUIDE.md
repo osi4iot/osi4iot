@@ -198,6 +198,63 @@ check(plate.summary.max.uz.value, (-0.00126532 * 1000) / D, 0.02);
 
 A beam below a slab is a `FRAME3D` along the sides of the shell with an `offset`. Use 8 or more sides per span: with few, it is too flexible.
 
+## Solids
+
+`TETRA4`, the linear tetrahedron, is the 3D continuum: three displacements a node, no section. There is no generator for it; a script writes the mesh, here a box of cubes, each cut into 6 tetrahedra about its diagonal (so neighbours share their faces), with the nodes of each in the order that gives a positive volume.
+
+```js
+const { fem } = Go().All();
+
+function brick(lx, ly, lz, nx, ny, nz) {
+    const nodes = [], elements = [];
+    const id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i;
+    for (let k = 0; k <= nz; k++)
+        for (let j = 0; j <= ny; j++)
+            for (let i = 0; i <= nx; i++) nodes.push([(lx * i) / nx, (ly * j) / ny, (lz * k) / nz]);
+    // the corners of a cube: bit 1 is x, 2 is y, 4 is z; each tetrahedron goes from corner 0 to corner 7
+    const six = [[0, 1, 3, 7], [0, 1, 7, 5], [0, 2, 7, 3], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 7, 6]];
+    for (let k = 0; k < nz; k++)
+        for (let j = 0; j < ny; j++)
+            for (let i = 0; i < nx; i++) {
+                const c = [0, 1, 2, 3, 4, 5, 6, 7].map((b) => id(i + (b & 1), j + ((b >> 1) & 1), k + ((b >> 2) & 1)));
+                for (const t of six) elements.push(t.map((b) => c[b]));
+            }
+    return { elemType: "TETRA4", nodes, elements };
+}
+
+// in tension the stress is uniform, which a tetrahedron gives exactly
+const bar = fem.Solve({
+    ...brick(1, 0.2, 0.2, 5, 1, 1),
+    problem: "structural",
+    materials: { steel: { E: 210e9, nu: 0.3 } },
+    // free to contract: x held on the face x = 0, and two nodes against the rigid body motions
+    supports: [{ nodes: { x: 0 }, fix: ["ux"] }, { nodes: 0, fix: "fixed" }, { nodes: 6, fix: ["uz"] }],
+    loads: [{ boundary: { x: 1 }, qx: 1e6 }], // N/m² on the faces outside with all their nodes at x = 1
+});
+check(bar.summary.max.ux.value, 1e6 / 210e9);
+check(bar.nodes.sxx[5], 1e6);
+
+// in bending it is too stiff: a cantilever 2 m long, 0.2 × 0.3 m, with 4 elements in its depth
+const [L, b, h, F] = [2, 0.2, 0.3, 5e4];
+const cantilever = {
+    ...brick(L, b, h, 27, 3, 4),
+    problem: "structural",
+    materials: { steel: { E: 210e9, nu: 0.3 } },
+    supports: [{ nodes: { x: 0 }, fix: "fixed" }],
+    loads: [{ boundary: { x: L }, qz: -F / (b * h) }],
+};
+const r = fem.Solve(cantilever);
+const I = (b * h ** 3) / 12;
+const beam = (F * L ** 3) / (3 * 210e9 * I) + (F * L) / ((5 / 6) * (210e9 / 2.6) * b * h);
+const tip = -r.nodes.uz[cantilever.nodes.length - 1];
+checkTrue(tip / beam > 0.7 && tip / beam < 0.85);
+```
+
+- Its strain and stress are constant in each element (`gauss.sxx`…, one value), and `nodes.sxx`… the average of the elements of each node. Put at least four across the depth of anything that bends, and expect it still to bend less than it should (the cantilever above, 21 % less; with six, 11 %).
+- Loads on its faces take the `boundary` selector: the faces outside (of one tetrahedron) whose three nodes are selected, with `qx`, `qy`, `qz` per unit area, `p` normal to them or `hydrostatic`.
+- Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
+- From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
+
 ## Modes
 
 ```js

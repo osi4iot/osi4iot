@@ -721,7 +721,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 12. Out of scope
 
-3D solids, axisymmetry, radiation, two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity, contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation, two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity, contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
 
 ## 13. The structure of a 3D scene
 
