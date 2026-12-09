@@ -109,8 +109,11 @@ func (f *Fem) context() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, f.timeout)
 }
 
-// Solve analyses a model: fem.Solve(model).
+// Solve analyses a model: fem.Solve(model, {results?}). results lists the
+// parts of the result the script reads ("nodes.uz", "reactions"…): handing
+// the whole result over costs about as much as solving a small model.
 func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	paths, picked := solveResults(vm, call.Argument(1))
 	ctx, cancel := f.context()
 	defer cancel()
 	m, err := fem.Parse(argument(call, vm, 0))
@@ -121,7 +124,54 @@ func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	if err != nil {
 		throwFem(vm, err)
 	}
-	return plainValue(vm, r)
+	if !picked {
+		return plainValue(vm, r)
+	}
+	p, err := fem.PickResult(r, paths)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, p)
+}
+
+// solveResults reads the options of fem.Solve: picked is false without
+// results, when the whole result is given.
+func solveResults(vm *goja.Runtime, options goja.Value) (paths []string, picked bool) {
+	if goja.IsUndefined(options) || goja.IsNull(options) {
+		return nil, false
+	}
+	plain, err := fem.Plain(options.Export())
+	if err != nil {
+		throwFem(vm, err)
+	}
+	mistake := func(path, message string) {
+		throwFem(vm, &fem.ValidationError{Errors: []fem.FieldError{{Path: path, Message: message}}})
+	}
+	o, ok := plain.(map[string]any)
+	if !ok {
+		mistake("options", "the options of fem.Solve are an object: {results: [\"nodes.uz\", …]}")
+	}
+	for k := range o {
+		if k != "results" {
+			mistake("options."+k, "fem.Solve has only the option results")
+		}
+	}
+	list, ok := o["results"]
+	if !ok {
+		return nil, false
+	}
+	items, ok := list.([]any)
+	if !ok {
+		mistake("options.results", "a list of keys of the result, such as [\"nodes.uz\", \"reactions\"]")
+	}
+	for i, x := range items {
+		s, ok := x.(string)
+		if !ok {
+			mistake(fmt.Sprintf("options.results[%d]", i), "a key of the result, such as \"nodes.uz\"")
+		}
+		paths = append(paths, s)
+	}
+	return paths, true
 }
 
 // Check tells in what a model is not the structure that was asked for: fem.Check(model,

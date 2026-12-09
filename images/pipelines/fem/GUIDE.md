@@ -62,6 +62,12 @@ check(r.nodes.uy[1], (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
 
 `r.summary` is the short version: maxima, reactions and their balance with the loads.
 
+A script that solves many models, for a curve or a convergence study, should ask only for what it reads: the whole result is handed to the script, and that costs about as much as solving a small model.
+
+```js
+const tip = fem.Solve(model, { results: ["nodes.uy"] }).nodes.uy[1];
+```
+
 ## When something is wrong
 
 `fem.Solve` throws. `e.errors` lists every mistake of the model with its path; it is empty when the model is right but has no solution (a mechanism, for example). `fem.Validate` gives the list without solving.

@@ -268,3 +268,25 @@ func TestFemViewerCarriesTheModel(t *testing.T) {
 		t.Error("a large model goes with the viewer's files")
 	}
 }
+
+func TestFemSolveResults(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(femCantilever + `
+	const all = fem.Solve(model);
+	const some = fem.Solve(model, {results: ["nodes.uy", "reactions"]});
+	const out = [some.nodes.uy[2] === all.nodes.uy[2], some.nodes.ux === undefined, some.reactions.fy["0"] === all.reactions.fy["0"],
+		some.summary === undefined, some.elements === undefined, some.problem, Array.isArray(some.warnings),
+		fem.Solve(model, {}).summary !== undefined];
+	for (const bad of [{results: ["node.uy"]}, {results: "nodes.uy"}, {result: ["nodes"]}, [1]]) {
+		try { fem.Solve(model, bad); out.push("solved"); } catch (e) { out.push(e.errors[0].path); }
+	}
+	JSON.stringify(out);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[true,true,true,true,true,"structural",true,true,"results[0]","options.results","options.result","options"]`
+	if v.String() != want {
+		t.Errorf("got %s\nwant %s", v.String(), want)
+	}
+}
