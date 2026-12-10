@@ -23,10 +23,7 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case p.animation != nil:
-		return nil, &ValidationError{[]FieldError{{"options.animation", "a membrane analysis has one state: there is nothing to animate"}}}
-	case p.hasTime:
+	if p.hasTime {
 		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
 	}
 	r := takeMembrane(m) // solved just now by the script
@@ -35,16 +32,39 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 			return nil, err
 		}
 	}
+	// the states written: the result, or, animated, the fabric as cut (unstressed), inflated and under every load
+	states := []*Result{r}
+	if p.animation != nil {
+		states = []*Result{nil}
+		if r.inflated != nil {
+			states = append(states, r.inflated)
+		}
+		states = append(states, r)
+	}
+	ns := len(states)
 	mm := m.mem
-	x := &viewerExporter{m: m, s: &system{m: m, per: 3}, p: p, plain: true, states: []viewerState{{r: r}},
-		scales: []float64{1}, coefs: []float64{1}, combos: [][]float64{{1}}}
-	disp := func(n int) vec3 { return vec3{r.Nodes["ux"][n], r.Nodes["uy"][n], r.Nodes["uz"][n]} }
-	value := func(list []*float64, k int) float64 {
-		if k < len(list) && list[k] != nil {
-			return *list[k]
+	x := &viewerExporter{m: m, s: &system{m: m, per: 3}, p: p, plain: true, states: make([]viewerState, ns)}
+	for i := range x.states {
+		x.states[i] = viewerState{r: r}
+	}
+	disp := func(st *Result, n int) vec3 {
+		if st == nil {
+			return vec3{}
+		}
+		return vec3{st.Nodes["ux"][n], st.Nodes["uy"][n], st.Nodes["uz"][n]}
+	}
+	value := func(st *Result, list func(*Result) []*float64, k int) float64 {
+		if st == nil || st.Membranes == nil {
+			return 0
+		}
+		if l := list(st); k < len(l) && l[k] != nil {
+			return *l[k]
 		}
 		return 0
 	}
+	n1 := func(r *Result) []*float64 { return r.Membranes.N1 }
+	n2 := func(r *Result) []*float64 { return r.Membranes.N2 }
+	state := func(r *Result) []*float64 { return r.Membranes.State }
 	// the fabric: a point per node
 	var fabric *viewerMesh
 	pointOf := map[int]int{}
@@ -62,15 +82,19 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 			if !ok {
 				i = fabric.point(m.Nodes[n])
 				pointOf[n] = i
-				fabric.displace(0, disp(n))
+				for s, st := range states {
+					fabric.displace(s, disp(st, n))
+				}
 			}
 			q[a] = i
 		}
 		fabric.triangle(q[0], q[1], q[2])
 		for range 3 {
-			fabric.push(fabric.onVertex, "Membrane_N1", 0, value(r.Membranes.N1, k))
-			fabric.push(fabric.onVertex, "Membrane_N2", 0, value(r.Membranes.N2, k))
-			fabric.push(fabric.onVertex, "Membrane_State", 0, value(r.Membranes.State, k))
+			for s, st := range states {
+				fabric.push(fabric.onVertex, "Membrane_N1", s, value(st, n1, k))
+				fabric.push(fabric.onVertex, "Membrane_N2", s, value(st, n2, k))
+				fabric.push(fabric.onVertex, "Membrane_State", s, value(st, state, k))
+			}
 		}
 	}
 	// the cables: square prisms, of the radius asked for or 1/500 of the size of the structure
@@ -107,19 +131,25 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 		for end, n := range []int{e.n[0], e.n[1]} {
 			for c, off := range corners {
 				at[end][c] = cables.point(m.Nodes[n].add(off))
-				cables.displace(0, disp(n))
+				for s, st := range states {
+					cables.displace(s, disp(st, n))
+				}
 			}
 		}
-		T := 0.0
-		if k < len(r.Elements.N) && len(r.Elements.N[k]) > 0 {
-			T = r.Elements.N[k][0]
+		T := make([]float64, ns)
+		for s, st := range states {
+			if st != nil && st.Elements != nil && k < len(st.Elements.N) && len(st.Elements.N[k]) > 0 {
+				T[s] = st.Elements.N[k][0]
+			}
 		}
 		for c := range 4 {
 			c2 := (c + 1) % 4
 			cables.triangle(at[0][c], at[0][c2], at[1][c2])
 			cables.triangle(at[0][c], at[1][c2], at[1][c])
 			for range 6 {
-				cables.push(cables.onVertex, "Cable_Tension", 0, T)
+				for s := range states {
+					cables.push(cables.onVertex, "Cable_Tension", s, T[s])
+				}
 			}
 		}
 	}
@@ -127,9 +157,36 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 	for _, v := range x.meshes {
 		for _, f := range membraneViewerFields {
 			if v.onVertex[f.ResultName] == nil {
-				v.onVertex[f.ResultName] = [][]float64{make([]float64, len(v.vertices))}
+				z := make([][]float64, ns)
+				for s := range z {
+					z[s] = make([]float64, len(v.vertices))
+				}
+				v.onVertex[f.ResultName] = z
 			}
 		}
+	}
+	// each state is a "mode" of the file, written at its size; what is shown first is the last, and the colour
+	// ranges are those of all of them, so that the frames can be compared
+	x.scales, x.coefs = make([]float64, ns), make([]float64, ns)
+	for s := range states {
+		x.scales[s] = 1
+		q := make([]float64, ns)
+		q[s] = 1
+		x.combos = append(x.combos, q)
+	}
+	x.coefs[ns-1] = 1
+	if a := p.animation; a != nil {
+		anim := &ViewerAnimation{Kind: "transient", Loop: a.loop, Duration: a.duration}
+		for s := range states {
+			f := make([]float64, ns)
+			f[s] = 1
+			anim.Frames = append(anim.Frames, f)
+			anim.Times = append(anim.Times, float64(s))
+		}
+		if anim.Duration == 0 {
+			anim.Duration = 6
+		}
+		x.animation = anim
 	}
 	res, err := x.write()
 	if err != nil {

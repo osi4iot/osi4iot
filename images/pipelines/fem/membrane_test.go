@@ -353,6 +353,30 @@ func TestMembraneViewer(t *testing.T) {
 	if x.Layout.Meshes != 2 || len(x.GLB) == 0 {
 		t.Fatalf("layout %+v", x.Layout)
 	}
+	// animated: the fabric as cut, inflated (here the last state too: there are no other loads) and the result
+	a, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"name": "tube", "animation": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anim := a.Results.Metadata.Animation
+	if anim == nil || len(anim.Frames) != 3 || len(a.Layout.ModeScales) != 3 {
+		t.Fatalf("animation %+v, scales %v", anim, a.Layout.ModeScales)
+	}
+	for _, mesh := range a.Results.MeshResults {
+		f, ok := mesh.ResultFields["Membrane_N1"]
+		if !ok {
+			continue
+		}
+		cut, last := f.ModalValues["Membrane_N1__1"].Array, f.ModalValues["Membrane_N1__3"].Array
+		if len(cut) == 0 || len(last) != len(cut) {
+			t.Fatalf("%s: states of %d and %d values", mesh.Name, len(cut), len(last))
+		}
+		for i := range cut {
+			if cut[i] != 0 {
+				t.Fatalf("the fabric as cut carries N1 %g", cut[i])
+			}
+		}
+	}
 }
 
 // Near the time limit of the call the analysis stops and gives the last load it reached, with a warning, instead of

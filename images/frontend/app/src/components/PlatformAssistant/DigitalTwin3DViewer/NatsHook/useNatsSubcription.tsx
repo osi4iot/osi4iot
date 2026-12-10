@@ -308,6 +308,9 @@ const updateObjectsState = (
     );
     const messageTopicId = natsSubjectsData[natsSubjectIndex].topicId;
     const messageTopicRef = natsSubjectsData[natsSubjectIndex].topicRef;
+    // the values that move the objects of the scene whatever the simulator does: those sent for it (dev2sim) and
+    // those the pipeline computes (dtm2sim: a field of the message, as hangar.PT1)
+    const fromTwinOrDevice = dev2simTopicId === messageTopicId || messageTopicRef === "dtm2sim";
     let natsMessage: any;
     try {
         natsMessage = JSON.parse(recievedMessage.message as string);
@@ -398,8 +401,8 @@ const updateObjectsState = (
             }
 
             if (
-                ((messageTopicRef.slice(0, 7) === "dev2pdb" || messageTopicRef === "dev2sim") &&
-                    !digitalTwinSimulatorSendData) ||
+                (messageTopicRef.slice(0, 7) === "dev2pdb" && !digitalTwinSimulatorSendData) ||
+                fromTwinOrDevice ||
                 (messageTopicRef === "sim2dtm" && digitalTwinSimulatorSendData)
             ) {
                 sensorObjects.forEach((obj) => {
@@ -409,7 +412,7 @@ const updateObjectsState = (
                     if (
                         sensorTopicId === messageTopicId ||
                         sim2dtmTopicId === messageTopicId ||
-                        dev2simTopicId === messageTopicId
+                        fromTwinOrDevice
                     ) {
                         const fieldName = obj.node.userData.fieldName;
                         const value = objectFieldValue(natsMessage, fieldName);
@@ -418,7 +421,7 @@ const updateObjectsState = (
                             if (
                                 isSensorValue(value)
                             ) {
-                                if (sensorTopicId === messageTopicId) stateString = "on";
+                                if (sensorTopicId === messageTopicId || messageTopicRef === "dtm2sim") stateString = "on";
                                 sensorsNewState[objName] = {
                                     ...sensorsNewState[objName],
                                     stateString,
@@ -430,13 +433,14 @@ const updateObjectsState = (
                         }
                     }
                     const animationType = obj.node.userData.animationType;
-                    if (animationType === "blenderTemporary") {
+                    // an endless clip with a value plays at that speed (0 stops it: a fan that turns while its motor runs)
+                    if (animationType === "blenderTemporary" || animationType === "blenderEndless") {
                         const clipSensorRef = obj.node.userData.clipSensorRef;
                         const clipTopicId = topicIdBySensorRef[clipSensorRef];
                         if (
                             (clipTopicId !== undefined && clipTopicId === messageTopicId) ||
                             sim2dtmTopicId === messageTopicId ||
-                            dev2simTopicId === messageTopicId
+                            fromTwinOrDevice
                         ) {
                             let clipValue = sensorsNewState[objName].clipValue;
                             const fieldName = obj.node.userData.clipFieldName;
@@ -461,7 +465,7 @@ const updateObjectsState = (
                         if (
                             (clipTopicId !== undefined && clipTopicId === messageTopicId) ||
                             sim2dtmTopicId === messageTopicId ||
-                            dev2simTopicId === messageTopicId
+                            fromTwinOrDevice
                         ) {
                             let clipValue = assestsNewState[objName].clipValue;
                             const fieldName = obj.node.userData.clipFieldName;
@@ -486,7 +490,7 @@ const updateObjectsState = (
                         if (
                             (clipTopicId !== undefined && clipTopicId === messageTopicId) ||
                             sim2dtmTopicId === messageTopicId ||
-                            dev2simTopicId === messageTopicId
+                            fromTwinOrDevice
                         ) {
                             let clipValue = genericObjectNewState[objName].clipValue;
                             const fieldName = obj.node.userData.clipFieldName;
@@ -508,7 +512,7 @@ const updateObjectsState = (
                     if (
                         (clipTopicId !== undefined && clipTopicId === messageTopicId) ||
                         sim2dtmTopicId === messageTopicId ||
-                        dev2simTopicId === messageTopicId
+                        fromTwinOrDevice
                     ) {
                         if (
                             femSimulationObjectsNewState[index] !== undefined &&

@@ -515,6 +515,10 @@ type Result struct {
 	Rayleigh       *Rayleigh          `json:"rayleigh,omitempty"`
 
 	Warnings []string `json:"warnings"`
+
+	// membrane analysis: the result when the chambers were inflated, before the other loads (the animation of
+	// fem.ToViewer)
+	inflated *Result
 }
 
 // ElementResults of bars, trusses and frames. The lists of elements without

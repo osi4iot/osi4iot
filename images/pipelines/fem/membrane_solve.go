@@ -118,6 +118,12 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 			}
 		}
 	}
+	// the inflated structure, for the animation of the viewer (only when other loads come after)
+	var atInflation *Result
+	if inflated && len(mm.chambers) > 0 {
+		s.forces(false)
+		atInflation = s.results(m, v0, conv)
+	}
 	s.dead = make([]vec3, len(s.x))
 	for k, p := range mm.p {
 		if x := &mm.el[k]; p != 0 && !x.cable {
@@ -142,6 +148,7 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 		s.forcesScaled(inflated, map[bool]float64{true: conv.Load, false: inflation}[inflated])
 	}
 	r := s.results(m, v0, conv)
+	r.inflated = atInflation
 	switch {
 	case conv.Converged:
 	case !inflated && conv.TimedOut:
