@@ -80,9 +80,30 @@ export interface OrgOverviewGroup {
         deployed: number;
         failures: number;
         nodeErrors: number;
+        // the CPU seconds their nodes used in the kept logs (absent from an older admin_api)
+        cpuSeconds?: number;
         statusSubjects: { digitalTwinId: number; description: string; subject: string }[];
     };
 }
+
+export interface OrgOverviewTwinCpu {
+    digitalTwinId: number;
+    description: string;
+    groupId: number;
+    group: string;
+    cpuSeconds: number;
+    // the most of its pipelines replica's cores it used in a minute (%), and the minutes it used more than half
+    peakPercent: number;
+    busyMinutes: number;
+}
+
+// CPU time, as "45 s", "12 min" or "3.4 h"
+export const formatCpu = (seconds: number) => {
+    if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
+    if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+    const hours = seconds / 3600;
+    return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} h`;
+};
 
 export interface OrgOverviewS3 {
     folders: number;
@@ -107,11 +128,13 @@ export interface OrgOverviewData {
     unavailableStatuses: string[];
     totals: Omit<OrgOverviewGroup, "id" | "name" | "statusTime" | "noDataSeconds" | "ai" | "pipelines"> & {
         groups: number;
-        pipelines: { deployed: number; failures: number; nodeErrors: number };
+        pipelines: { deployed: number; failures: number; nodeErrors: number; cpuSeconds?: number };
     };
     ai: OrgOverviewAi;
-    // the days of pipeline logs the failures count (the period, at most 7)
+    // the days of pipeline logs the failures and the CPU count (the period, at most 7)
     pipelineLogDays: number;
+    // the digital twins whose pipelines used the most CPU in those days (absent from an older admin_api)
+    pipelineCpu?: OrgOverviewTwinCpu[];
     groups: OrgOverviewGroup[];
     series: { start: string; availability: number | null; alarms: Record<string, number> }[];
     topAlarms: { groupId: number; group: string; name: string; asset: string; node: string; count: number }[];

@@ -7,6 +7,7 @@ import {
     availabilityTone,
     axisLabels,
     coverageText,
+    formatCpu,
     formatHours,
     formatMinutes,
     formatPercent,
@@ -47,6 +48,16 @@ const group = (over: Partial<OrgOverviewGroup>): OrgOverviewGroup => ({
 });
 
 describe("Organization overview", () => {
+    it("writes CPU time in seconds, minutes or hours", () => {
+        expect([formatCpu(0.25), formatCpu(42.4), formatCpu(90), formatCpu(5400), formatCpu(90_000)]).toEqual([
+            "0.3 s",
+            "42 s",
+            "2 min",
+            "1.5 h",
+            "25 h",
+        ]);
+    });
+
     it("formats the indicators", () => {
         expect(formatPercent(0.97412)).toBe("97.4%");
         expect(formatPercent(1)).toBe("100%");

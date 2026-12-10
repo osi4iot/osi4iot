@@ -121,6 +121,22 @@ var writer = sync.OnceValue(func() *zap.SugaredLogger {
 	return l.Sugar()
 })
 
+// CPUEvent is the "event" of the lines with the CPU a digital twin used in its pipelines replica (nodes/cpuUsage.go)
+const CPUEvent = "pipeline_cpu"
+
+// KeepCPU writes the line of the CPU a digital twin used: fields are its pairs of key and value, with
+// "digitalTwinUid". Its message names the digital twin, so that the sampling of the writer, by message, does not
+// leave out some of the many digital twins of a replica that report in the same second.
+func KeepCPU(fields ...any) {
+	uid := ""
+	for i := 0; i+1 < len(fields); i += 2 {
+		if fields[i] == "digitalTwinUid" {
+			uid, _ = fields[i+1].(string)
+		}
+	}
+	writer().Infow("Pipeline CPU of the digital twin "+uid, append([]any{"event", CPUEvent}, fields...)...)
+}
+
 // Keep writes the line of a message published on subject, if it is a pipeline log worth keeping
 func Keep(subject string, data []byte) {
 	if !strings.HasPrefix(subject, "dtmlog.") {

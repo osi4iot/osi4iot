@@ -39,6 +39,7 @@ import {
     coverageText,
     formatBytes,
     formatHours,
+    formatCpu,
     formatTokens,
     formatMinutes,
     formatPercent,
@@ -510,8 +511,9 @@ const KeyCards: FC<{
                 )}
                 <span className="sub">
                     {t.pipelines.failures} {t.pipelines.failures === 1 ? "failure" : "failures"} · {t.pipelines.nodeErrors} node{" "}
-                    {t.pipelines.nodeErrors === 1 ? "error" : "errors"} in {data.pipelineLogDays}{" "}
-                    {data.pipelineLogDays === 1 ? "day" : "days"}
+                    {t.pipelines.nodeErrors === 1 ? "error" : "errors"}
+                    {t.pipelines.cpuSeconds !== undefined ? ` · ${formatCpu(t.pipelines.cpuSeconds)} of CPU` : ""} in{" "}
+                    {data.pipelineLogDays} {data.pipelineLogDays === 1 ? "day" : "days"}
                 </span>
             </Card>
             <Card>
@@ -1030,6 +1032,57 @@ const StatusTime: FC<{ data: OrgOverviewData }> = ({ data }) => {
 // ---------------------------------------------------------------------------------------------------------
 // The panel
 
+// The digital twins whose pipelines used the most CPU: the replicas of pipelines share their cores among all the
+// digital twins, so one that takes much leaves less to the others
+const PipelineCpu: FC<{ data: OrgOverviewData }> = ({ data }) => {
+    const twins = data.pipelineCpu ?? [];
+    const max = Math.max(1e-9, ...twins.map((t) => t.cpuSeconds));
+    return (
+        <Section aria-labelledby="org-cpu">
+            <div className="head">
+                <h2 id="org-cpu">Pipeline CPU by digital twin</h2>
+                <span className="muted">
+                    The last {data.pipelineLogDays} {data.pipelineLogDays === 1 ? "day" : "days"}
+                </span>
+            </div>
+            {twins.length === 0 ? (
+                <Muted>{data.pipelineCpu ? "No pipeline used CPU in these days." : "Not measured by this version of the platform."}</Muted>
+            ) : (
+                twins.map((t) => (
+                    <div
+                        key={t.digitalTwinId}
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "minmax(0, 1fr) minmax(60px, 120px) 64px",
+                            gap: 8,
+                            alignItems: "center",
+                        }}
+                        title={
+                            `Up to ${Math.round(t.peakPercent)}% of the cores of its pipelines replica in a minute` +
+                            (t.busyMinutes > 0
+                                ? `; more than half of them in ${t.busyMinutes} ${t.busyMinutes === 1 ? "minute" : "minutes"}`
+                                : "")
+                        }
+                    >
+                        <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                            <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</span>
+                            <span style={{ color: "#7d848d", fontSize: 11, whiteSpace: "nowrap" }}>
+                                {t.group} · peak {Math.round(t.peakPercent)}%
+                            </span>
+                        </div>
+                        {meter(t.cpuSeconds / max, t.busyMinutes > 0 ? "warning" : "info")}
+                        <span style={{ textAlign: "right", color: "#9aa1aa", fontSize: 12 }}>{formatCpu(t.cpuSeconds)}</span>
+                    </div>
+                ))
+            )}
+            <Muted>
+                The CPU their nodes used handling messages. A replica of pipelines shares its cores among all the digital twins it runs:
+                one over half of them in a minute is warned in its pipeline logs.
+            </Muted>
+        </Section>
+    );
+};
+
 export const OrgOverviewContent: FC<{
     data: OrgOverviewData;
     period: OrgOverviewPeriod;
@@ -1076,6 +1129,7 @@ export const OrgOverviewContent: FC<{
                 <TopAlarms data={data} />
                 <StatusTime data={data} />
                 <AiByModel data={data} />
+                <PipelineCpu data={data} />
             </Grid>
         </Wrap>
     );

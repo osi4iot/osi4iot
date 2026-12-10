@@ -107,6 +107,27 @@ describe("Organization overview panel", () => {
         expect(screen.getByText("1 error")).toBeInTheDocument();
     });
 
+    it("lists the digital twins by the CPU of their pipelines, and says when the platform does not measure it", async () => {
+        const measured: OrgOverviewData = {
+            ...data,
+            totals: { ...data.totals, pipelines: { ...data.totals.pipelines, cpuSeconds: 5400 } },
+            pipelineCpu: [
+                { digitalTwinId: 11, description: "Pump 1 twin", groupId: 1, group: "Pumping station", cpuSeconds: 5000, peakPercent: 81.5, busyMinutes: 12 },
+                { digitalTwinId: 12, description: "Pump 2 twin", groupId: 1, group: "Pumping station", cpuSeconds: 400, peakPercent: 9, busyMinutes: 0 },
+            ],
+        };
+        const { unmount } = render(<OrgOverviewPanel panel={panel} groupId={4} digitalTwinId={9} load={vi.fn().mockResolvedValue(measured)} />);
+        expect(await screen.findByText("Pipeline CPU by digital twin")).toBeInTheDocument();
+        expect(screen.getByText("1.4 h")).toBeInTheDocument();
+        expect(screen.getByText("7 min")).toBeInTheDocument();
+        expect(screen.getByText("Pumping station · peak 82%")).toBeInTheDocument();
+        expect(screen.getByTitle(/more than half of them in 12 minutes/)).toHaveTextContent("Pump 1 twin");
+        expect(screen.getByText(/1.5 h of CPU in/)).toBeInTheDocument();
+        unmount();
+        render(<OrgOverviewPanel panel={panel} groupId={4} digitalTwinId={9} load={vi.fn().mockResolvedValue(data)} />);
+        expect(await screen.findByText("Not measured by this version of the platform.")).toBeInTheDocument();
+    });
+
     it("asks with the statuses of the panel and tells who may see it", async () => {
         const load = vi.fn().mockRejectedValue({ response: { status: 403, data: { message: "no" } } });
         render(<OrgOverviewPanel panel={{ ...panel, unavailableStatuses: ["Alarm", "Stopped"], period: "7d" }} groupId={4} digitalTwinId={9} load={load} />);

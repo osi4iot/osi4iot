@@ -13,11 +13,19 @@
 // - The resources: the LLM tokens of the month (UTC) against the limits (iot_data.llm_usage), the S3 archives
 //   (grafanadb.s3_folder), and the pipelines: how many are deployed, the NATS subjects where they say their status
 //   (the panel listens to them), and their failures and the nodes' errors in the kept pipeline logs
-//   (observability.log_entries, 7 days).
+//   (observability.log_entries, 7 days); and the CPU their nodes used, from the lines each pipelines replica writes
+//   once a minute for each digital twin (event "pipeline_cpu", pipelines/nodes/cpuUsage.go), also kept 7 days.
 import pool from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import { natsSubject } from "./controlRoomData";
 import { PIPELINE_LOG_DAYS, PIPELINE_LOG_EVENT } from "./controlRoomLogs";
+
+// the "event" of the lines with the CPU a digital twin used in its pipelines replica in a minute
+export const PIPELINE_CPU_EVENT = "pipeline_cpu";
+// the digital twins listed by their CPU
+const TOP_CPU_TWINS = 10;
+// over this share of a replica's cores in a minute, a digital twin is warned in its pipeline logs (as pipelines)
+const BUSY_PERCENT = 50;
 
 export const OVERVIEW_PERIODS = ["7d", "30d", "90d", "12m"] as const;
 export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
@@ -210,6 +218,8 @@ export interface IOverviewPipelines {
 	// themselves (creation, start, stop, no GPU…) and the errors of their nodes
 	failures: number;
 	nodeErrors: number;
+	// the CPU seconds their nodes used in the kept logs
+	cpuSeconds: number;
 	// where each one says its status every second while it runs (state2sim)
 	statusSubjects: { digitalTwinId: number; description: string; subject: string }[];
 }
@@ -217,7 +227,7 @@ export interface IOverviewPipelines {
 const emptyResources = (): Pick<IOverviewGroup, "ai" | "s3" | "pipelines"> => ({
 	ai: { monthTokens: 0, monthlyTokenLimit: 0 },
 	s3: { folders: 0, bytes: 0, lastStorage: null },
-	pipelines: { deployed: 0, failures: 0, nodeErrors: 0, statusSubjects: [] },
+	pipelines: { deployed: 0, failures: 0, nodeErrors: 0, cpuSeconds: 0, statusSubjects: [] },
 });
 
 const MONTH_START_SQL = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
@@ -233,6 +243,18 @@ interface IOverviewResources {
 		byModel: { model: string; providerType: string; tokens: number }[];
 	};
 	pipelineLogDays: number;
+	pipelineCpu: IOverviewTwinCpu[];
+}
+
+// The CPU used by the nodes of a digital twin's pipeline in the kept logs
+export interface IOverviewTwinCpu {
+	digitalTwinId: number;
+	description: string;
+	groupId: number;
+	cpuSeconds: number;
+	// the most of its replica's cores it used in a minute (%), and in how many minutes it used more than BUSY_PERCENT
+	peakPercent: number;
+	busyMinutes: number;
 }
 
 // The resources of the groups of an organization (the logs from `from`, at most PIPELINE_LOG_DAYS back)
@@ -257,10 +279,11 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			groupId: number;
 			groupUid: string;
 			description: string;
+			digitalTwinUid: string;
 			topicType: string | null;
 			topicUid: string | null;
 		}>(
-			`SELECT dt.id, dt.group_id AS "groupId", g.group_uid AS "groupUid", dt.description,
+			`SELECT dt.id, dt.group_id AS "groupId", g.group_uid AS "groupUid", dt.description, dt.digital_twin_uid AS "digitalTwinUid",
 			        t.topic_type AS "topicType", t.topic_uid AS "topicUid"
 			 FROM grafanadb.digital_twin dt
 			 INNER JOIN grafanadb.group g ON g.id = dt.group_id
@@ -277,7 +300,7 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 	]);
 	const groupIds = groups.rows.map((g) => Number(g.id));
 	const groupUids = groups.rows.map((g) => g.groupUid);
-	const [tokens, models, logs] = await Promise.all([
+	const [tokens, models, logs, cpu] = await Promise.all([
 		groupIds.length
 			? timescaledbReadQuery<{ groupId: number; tokens: string }>(
 					`SELECT group_id AS "groupId", COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
@@ -305,6 +328,21 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 					[logsFrom, PIPELINE_LOG_EVENT, groupUids]
 			  )
 			: Promise.resolve({ rows: [] as { groupUid: string; failures: number; nodeErrors: number }[] }),
+		groupUids.length
+			? timescaledbReadQuery<{ digitalTwinUid: string; cpuSeconds: string; peakPercent: string; busyMinutes: number }>(
+					`SELECT metadata->>'digitalTwinUid' AS "digitalTwinUid",
+					        SUM((metadata->>'cpuSeconds')::float8) AS "cpuSeconds",
+					        MAX((metadata->>'percent')::float8) AS "peakPercent",
+					        count(*) FILTER (WHERE (metadata->>'percent')::float8 > $4)::int AS "busyMinutes"
+					 FROM observability.log_entries
+					 WHERE time > $1 AND service LIKE '%pipelines%'
+					   AND metadata->>'event' = $2 AND metadata->>'groupUid' = ANY($3::text[])
+					 GROUP BY 1`,
+					[logsFrom, PIPELINE_CPU_EVENT, groupUids, BUSY_PERCENT]
+			  )
+			: Promise.resolve({
+					rows: [] as { digitalTwinUid: string; cpuSeconds: string; peakPercent: string; busyMinutes: number }[],
+			  }),
 	]);
 	const byGroup = new Map(
 		groups.rows.map((g) => {
@@ -347,6 +385,26 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			r.pipelines.nodeErrors = l.nodeErrors;
 		}
 	}
+	// the CPU of each digital twin (of those with a pipeline now), and of each group
+	const twinOfUid = new Map(twins.rows.map((t) => [t.digitalTwinUid, t]));
+	const pipelineCpu: IOverviewTwinCpu[] = [];
+	for (const c of cpu.rows) {
+		const t = twinOfUid.get(c.digitalTwinUid);
+		const seconds = Number(c.cpuSeconds) || 0;
+		if (!t || seconds <= 0) continue;
+		const r = byGroup.get(Number(t.groupId));
+		if (r) r.pipelines.cpuSeconds = roundTo(r.pipelines.cpuSeconds + seconds, 3);
+		pipelineCpu.push({
+			digitalTwinId: Number(t.id),
+			description: t.description,
+			groupId: Number(t.groupId),
+			cpuSeconds: roundTo(seconds, 3),
+			peakPercent: Number(c.peakPercent) || 0,
+			busyMinutes: Number(c.busyMinutes) || 0,
+		});
+	}
+	pipelineCpu.sort((a, b) => b.cpuSeconds - a.cpuSeconds);
+
 	// the org's tokens: those of its groups (a usage without a group counts only in the organization's)
 	const orgTokens = await timescaledbReadQuery<{ tokens: string }>(
 		`SELECT COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens FROM iot_data.llm_usage WHERE org_id = $1 AND created_at >= ${MONTH_START_SQL}`,
@@ -366,6 +424,7 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			})),
 		},
 		pipelineLogDays: Math.max(1, Math.round((Date.now() - logsFrom.getTime()) / 86_400_000)),
+		pipelineCpu: pipelineCpu.slice(0, TOP_CPU_TWINS),
 	};
 };
 
@@ -382,8 +441,10 @@ export interface IOrganizationOverview {
 	};
 	// the LLM tokens of the organization this month (UTC) against its limit, by model
 	ai: IOverviewResources["ai"];
-	// how many days of pipeline logs the failures and node errors count (the period, at most 7)
+	// how many days of pipeline logs the failures, node errors and CPU count (the period, at most 7)
 	pipelineLogDays: number;
+	// the digital twins whose pipelines used the most CPU in those days, with their group's name
+	pipelineCpu: (IOverviewTwinCpu & { group: string })[];
 	groups: IOverviewGroup[];
 	series: { start: string; availability: number | null; alarms: Record<string, number> }[];
 	topAlarms: { groupId: number; group: string; name: string; asset: string; node: string; count: number }[];
@@ -697,8 +758,9 @@ export const getOrganizationOverview = async (
 			deployed: t.deployed + g.pipelines.deployed,
 			failures: t.failures + g.pipelines.failures,
 			nodeErrors: t.nodeErrors + g.pipelines.nodeErrors,
+			cpuSeconds: roundTo(t.cpuSeconds + g.pipelines.cpuSeconds, 3),
 		}),
-		{ deployed: 0, failures: 0, nodeErrors: 0 }
+		{ deployed: 0, failures: 0, nodeErrors: 0, cpuSeconds: 0 }
 	);
 	const groupName = new Map(groups.map((g) => [g.id, g.name]));
 
@@ -728,6 +790,7 @@ export const getOrganizationOverview = async (
 		},
 		ai: resources.ai,
 		pipelineLogDays: resources.pipelineLogDays,
+		pipelineCpu: resources.pipelineCpu.map((c) => ({ ...c, group: groupName.get(c.groupId) ?? "" })),
 		groups,
 		series: buckets.map((b, i) => {
 			const availability = availabilitySeries[i];

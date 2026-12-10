@@ -366,7 +366,8 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 						continue
 					}
 
-					if err := processor(msg, log); err != nil {
+					// the CPU it takes counts for its digital twin (cpuUsage.go)
+					if err := n.measured(func() error { return processor(msg, log) }); err != nil {
 						n.HandleError(err)
 					}
 				}
