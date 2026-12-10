@@ -10,6 +10,7 @@ import (
 //   - transient by modal superposition: the modal coordinates along the response;
 //   - direct or thermal transient: the full fields at instants evenly spread, a state each (each frame is one of
 //     them alone).
+//   - membrane: the fabric as cut, inflated and under every load, a state each (membrane_viewer.go).
 
 // ViewerAnimation is what the viewer plays (metadata.animation).
 type ViewerAnimation struct {

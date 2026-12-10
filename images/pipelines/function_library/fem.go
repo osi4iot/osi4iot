@@ -109,13 +109,21 @@ func (f *Fem) context() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, f.timeout)
 }
 
-// Solve analyses a model: fem.Solve(model, {results?}). results lists the
-// parts of the result the script reads ("nodes.uz", "reactions"…): handing
-// the whole result over costs about as much as solving a small model.
+// Solve analyses a model: fem.Solve(model, {results?, timeLimit?}). results
+// lists the parts of the result the script reads ("nodes.uz", "reactions"…):
+// handing the whole result over costs about as much as solving a small model.
+// timeLimit (seconds) lowers the time limit of this call, so that a script can
+// share its time between several (a membrane analysis then gives the last load
+// it reached; the others fail).
 func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
-	paths, picked := solveResults(vm, call.Argument(1))
+	paths, picked, limit := solveResults(vm, call.Argument(1))
 	ctx, cancel := f.context()
 	defer cancel()
+	if limit > 0 {
+		var cancelLimit context.CancelFunc
+		ctx, cancelLimit = context.WithTimeout(ctx, limit)
+		defer cancelLimit()
+	}
 	m, err := fem.Parse(argument(call, vm, 0))
 	if err != nil {
 		throwFem(vm, err)
@@ -135,10 +143,10 @@ func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 }
 
 // solveResults reads the options of fem.Solve: picked is false without
-// results, when the whole result is given.
-func solveResults(vm *goja.Runtime, options goja.Value) (paths []string, picked bool) {
+// results, when the whole result is given; limit 0 without timeLimit.
+func solveResults(vm *goja.Runtime, options goja.Value) (paths []string, picked bool, limit time.Duration) {
 	if goja.IsUndefined(options) || goja.IsNull(options) {
-		return nil, false
+		return nil, false, 0
 	}
 	plain, err := fem.Plain(options.Export())
 	if err != nil {
@@ -152,13 +160,20 @@ func solveResults(vm *goja.Runtime, options goja.Value) (paths []string, picked 
 		mistake("options", "the options of fem.Solve are an object: {results: [\"nodes.uz\", …]}")
 	}
 	for k := range o {
-		if k != "results" {
-			mistake("options."+k, "fem.Solve has only the option results")
+		if k != "results" && k != "timeLimit" {
+			mistake("options."+k, "fem.Solve has the options results and timeLimit")
 		}
+	}
+	if v, has := o["timeLimit"]; has {
+		t, ok := v.(float64)
+		if !ok || !(t > 0) {
+			mistake("options.timeLimit", "seconds (> 0); it can only lower the time limit of the call")
+		}
+		limit = time.Duration(t * float64(time.Second))
 	}
 	list, ok := o["results"]
 	if !ok {
-		return nil, false
+		return nil, false, limit
 	}
 	items, ok := list.([]any)
 	if !ok {
@@ -171,7 +186,7 @@ func solveResults(vm *goja.Runtime, options goja.Value) (paths []string, picked 
 		}
 		paths = append(paths, s)
 	}
-	return paths, true
+	return paths, true, limit
 }
 
 // Check tells in what a model is not the structure that was asked for: fem.Check(model,

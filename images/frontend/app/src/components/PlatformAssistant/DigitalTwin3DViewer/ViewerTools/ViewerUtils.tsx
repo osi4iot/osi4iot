@@ -1302,7 +1302,18 @@ export const onMouseMove = (event: MouseEvent) => {
 	processMouseEvent("mesh_mouse_move", event)
 }
 
-export const onMouseLeave = () => hideProbe();
+// Leaving the canvas ends the hover of the object under the pointer too: otherwise it stays highlighted (and
+// named in the panel) until the pointer comes back over the empty background
+export const onMouseLeave = () => {
+	hideProbe();
+	if (mouse.isInsideObject) sendCustomEvent("mesh_mouse_exit", { type: mouse.type, name: mouse.objName });
+	mouse.isInsideObject = false;
+	mouse.objName = "";
+	mouse.type = "";
+	mouse.collectionName = "";
+	mouse.objSelectable = false;
+	mouse.sensorDashboardUrl = "";
+};
 
 export const onMeshMouseEnter = (e: any) => {
 	if (container) container.style.cursor = "pointer";

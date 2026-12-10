@@ -195,6 +195,28 @@ func TestFemTimeout(t *testing.T) {
 	}
 }
 
+// timeLimit lowers the limit of one call: the big transient fails at it, and is checked.
+func TestFemTimeLimit(t *testing.T) {
+	vm, _ := femVM(t)
+	if _, err := vm.RunString(femCantilever); err != nil {
+		t.Fatal(err)
+	}
+	begin := time.Now()
+	_, err := vm.RunString(`fem.Solve({...model, analysis: {type: "transient", dt: 0.001, steps: 20000, frameDivisions: 300}}, {timeLimit: 0.1})`)
+	if err == nil || !strings.Contains(err.Error(), "deadline") || time.Since(begin) > 2*time.Second {
+		t.Fatalf("stopped after %v: %v", time.Since(begin), err)
+	}
+	for _, bad := range []string{`{timeLimit: 0}`, `{timeLimit: "1"}`, `{time: 1}`} {
+		if _, err := vm.RunString(`fem.Solve(model, ` + bad + `)`); err == nil {
+			t.Errorf("%s must be refused", bad)
+		}
+	}
+	v, err := vm.RunString(`fem.Solve(model, {timeLimit: 5, results: ["nodes.uy"]}).nodes.uy[2]`)
+	if err != nil || v.ToFloat() == 0 {
+		t.Fatal(v, err)
+	}
+}
+
 func TestFemIsInGo(t *testing.T) {
 	if _, ok := (&Golang{node: femNode{}}).All()["fem"].(*Fem); !ok {
 		t.Error("go.All() has no fem")
