@@ -4,6 +4,9 @@ Documento de diseño, redactado el 2026-12-10. No hay nada de esto implementado 
 existe». Recoge los planes, los datos en que se apoyan, las decisiones tomadas, las que faltan y un orden de trabajo,
 para retomarlo cuando se decida implementarlo.
 
+El trabajo va en la rama `multi_account`. Las imágenes propias de la plataforma (admin_api, frontend, auth_callout,
+pipelines, Blender y system_manager) pasan a la versión **2.0.0**, por tratarse de un cambio grande.
+
 ## 1. Objetivos
 
 1. **Una capa nueva, la cuenta (*account*), encima de las organizaciones.** Una cuenta tiene varias organizaciones y una
@@ -64,15 +67,24 @@ para retomarlo cuando se decida implementarlo.
 
 ### 3.1 Plan para eliminarla
 
-1. **Esquema propio.** Un esquema `platform` (nombre a decidir) con todas las tablas de la plataforma, `account` incluida.
+1. **Esquema propio.** Un esquema `platform` (decidido) con todas las tablas de la plataforma, `account` incluida.
    Las tablas propias que hoy están en `grafanadb` se mueven con una migración `migrate…` idempotente
    (`ALTER TABLE … SET SCHEMA`).
 2. **Identidad propia.**
    - Tablas `user`, `org`, `org_member`, `group_member` (con rol) en `platform`, pobladas desde las de Grafana una sola
      vez.
-   - Las contraseñas se copian con su hash. El formato de Grafana es PBKDF2-SHA256 con sal, que admin_api ya sabe
-     verificar, así que nadie tiene que cambiarla. Las nuevas se guardan con el algoritmo que se decida (argon2id o
-     PBKDF2 con más iteraciones), con un campo de algoritmo por usuario para convivir.
+   - Las contraseñas se copian con su hash. El formato de Grafana es PBKDF2-SHA256 con sal, que admin_api
+     (`verifiyPassword`) y auth_callout (`password.go`) ya saben verificar, así que nadie tiene que cambiarla.
+   - **Contraseñas nuevas: argon2id** (recomendado; pendiente de confirmar), el primero que recomienda OWASP:
+     - Parámetros iniciales: 19 MiB de memoria, 2 iteraciones y paralelismo 1 (el mínimo de OWASP).
+     - Se guarda en formato PHC (`$argon2id$v=19$m=19456,t=2,p=1$<sal>$<hash>`), que lleva sus parámetros: se pueden
+       subir más adelante sin romper los hashes antiguos.
+     - Las de Grafana se marcan como `grafana_pbkdf2`. Al entrar con éxito, se vuelven a calcular con argon2id, así que
+       migran solas, sin que nadie tenga que hacer nada.
+     - Lo verifican dos servicios: admin_api (Node: `@node-rs/argon2`, sin compilar en la imagen) y auth_callout (Go:
+       `golang.org/x/crypto/argon2`; ya usa `x/crypto` para PBKDF2).
+     - Cuidado en auth_callout: cada verificación usa 19 MiB y decenas de ms. Si muchos clientes NATS se reconectan a la
+       vez con usuario y contraseña, hay que limitar cuántas verificaciones van en paralelo.
    - admin_api deja de llamar a la API de Grafana para usuarios, organizaciones y teams.
 3. **auth_callout y pipelines** leen el esquema nuevo. Se hace en el mismo despliegue que la migración, o con vistas de
    compatibilidad en `grafanadb` durante la transición.
@@ -102,8 +114,9 @@ Account (paga; tiene un plan de recursos)
   - aplicar *row-level security*.
 - **Rol nuevo:** administrador de cuenta (planes, facturación, alta de organizaciones), por encima del administrador de
   organización. Afecta a los cuatro sitios donde se aplican los permisos: admin_api, auth_callout, pipelines y frontend.
-- **Usuarios:** decidir si un usuario pertenece a una sola cuenta o a varias (por ejemplo, un consultor). Ver la
-  sección 11.
+- **Usuarios: pueden pertenecer a varias cuentas** (decidido), aunque no será lo habitual (por ejemplo, un consultor).
+  Un usuario es único por correo electrónico y tiene una pertenencia por cuenta, organización y grupo, cada una con su
+  rol.
 - **NATS:** cada cuenta de la plataforma es una cuenta de NATS, asignada por `auth_callout`. Los subjects
   (`<topicType>.Group_<uid>.Topic_<uid>`) no cambian; el aislamiento lo da la cuenta de NATS. pipelines, al ser
   compartido, se conecta con un usuario de sistema que importa los subjects de las cuentas que atiende, o bien una
@@ -311,13 +324,17 @@ Go no sabe cuánta memoria usa cada goroutine, así que no hay garantía estrict
 - **Por qué con `accountId` en todas las tablas:** mover una cuenta de celda es exportar e importar sus filas por
   `accountId` (más sus objetos de S3 y sus streams de NATS).
 - **Dentro de una celda,** `accountId` permite *row-level security* como segunda barrera.
-- **Identidad:** si un usuario puede pertenecer a varias cuentas en celdas distintas, la identidad tiene que estar en el
-  plano global (decisión abierta).
+- **Identidad en el plano global:** como un usuario puede pertenecer a varias cuentas, y estas pueden estar en celdas
+  distintas, los usuarios, sus contraseñas y la lista de sus cuentas van en el plano global. Cada celda guarda solo las
+  pertenencias y los roles de sus cuentas. Hasta que existan las celdas (etapa 8), todo vive en la misma base, pero
+  separado: tablas de identidad por un lado y pertenencias por otro, para poder moverlas sin rehacer.
 
 ## 11. Decisiones abiertas
 
-1. ¿Un usuario puede pertenecer a varias cuentas? Si sí, la identidad va al plano global.
-2. Nombre del esquema nuevo y algoritmo de las contraseñas nuevas.
+1. ~~¿Un usuario puede pertenecer a varias cuentas?~~ **Decidido: sí**, aunque no será lo habitual. La identidad va al
+   plano global (sección 10).
+2. ~~Nombre del esquema nuevo~~ **Decidido: `platform`.** Algoritmo de las contraseñas nuevas: **argon2id recomendado**
+   (sección 3.1), pendiente de confirmar.
 3. Facturación: ¿por recursos reservados (el plan), por consumo medido o ambos (plan más excedente)?
 4. En compartido, ¿solo reparto proporcional cuando hay competencia o también un techo fijo por cuenta?
 5. NATS: ¿un usuario de sistema que importa los subjects de las cuentas, o una conexión de pipelines por cuenta?
