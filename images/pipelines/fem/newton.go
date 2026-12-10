@@ -1,0 +1,282 @@
+package fem
+
+import (
+	"context"
+	"errors"
+	"math"
+	"time"
+)
+
+// The equilibrium of a nonlinear analysis by Newton–Raphson on the tangent stiffness, shared by the analyses that
+// have one (the membrane analysis first). The problem gives its out-of-balance forces in its current state and its
+// tangent; the solver keeps:
+//   - Levenberg–Marquardt: mu·I (relative to the largest diagonal) is added to the tangent; it grows while the steps
+//     do not lower the out-of-balance forces and falls when they do, down to plain Newton near the equilibrium. It
+//     gives a stiffness to what has none yet (a flat or slack fabric, an unstretched cable) without changing the
+//     equilibrium found: mu enters the direction of the step only, never the forces.
+//   - a cap on the step (no node moves more than maxStep in one) and a line search along it;
+//   - load steps: all the load at once, a quarter of the step where Newton does not converge, twice it after one
+//     that does;
+//   - a soft time limit, past which it stops and gives the last load it reached.
+//
+// The tangent must be symmetric (it is factorised as a skyline LDLᵀ); a problem whose exact tangent is not (follower
+// loads, corotational elements away from the equilibrium) gives its symmetric part. A term of low rank that would
+// fill the profile (the air of a closed chamber) is left out of the tangent and applied by the problem in correct,
+// with the factors of the rest.
+
+// nlProblem is a nonlinear problem the Newton solver brings to equilibrium. Its state (the coordinates, and the
+// rotations of nodes that have them) changes only through restore and advance.
+type nlProblem interface {
+	// evaluate computes the out-of-balance forces (external − internal) in the current state, under the loads of
+	// the stage times lambda.
+	evaluate(lambda float64)
+	// residual is the measure of convergence of the last evaluation, compared with the tolerance (the largest
+	// out-of-balance force on a free degree of freedom over the largest load, say).
+	residual() float64
+	// outOfBalance is the norm of the out-of-balance forces of the last evaluation, which a step must lower.
+	outOfBalance() float64
+	// outOfBalanceOn writes the out-of-balance forces of the last evaluation on the equations.
+	outOfBalanceOn(r []float64)
+	// tangent assembles the tangent stiffness of the last evaluation into k, cleared.
+	tangent(k *skyline[float64])
+	// correct turns du = K⁻¹·r (k factorised) into the solution with the terms left out of k; most do nothing.
+	correct(k *skyline[float64], du []float64)
+	// save gives a copy of the state, for restore and advance.
+	save() any
+	restore(state any)
+	// advance sets the state to the saved one moved by alpha·du (du on the equations): added to the coordinates,
+	// composed with the rotations.
+	advance(from any, du []float64, alpha float64)
+	// stepLength is the largest move of a node in du, compared with the solver's maxStep.
+	stepLength(du []float64) float64
+}
+
+// nlSolver holds the system of equations and the controls of the iterations.
+type nlSolver struct {
+	n       int   // equations
+	first   []int // the profile: the first equation coupled with each one
+	k       *skyline[float64]
+	tol     float64
+	maxIter int       // per load step
+	maxStep float64   // the largest move of a node in a step (0: no cap)
+	soft    time.Time // when to stop and give the last load reached (zero: never)
+	what    string    // the name of the analysis, for its errors
+}
+
+var errNoConvergence = errors.New("no convergence")
+
+// numberDofs numbers the free degrees of freedom of the nodes in the order of Reverse Cuthill–McKee on adj (each
+// node's neighbours), dofs a node, fixed telling the ones held; eq is −1 on those. first is the profile of the
+// stiffness of elements on the nodes of each of cliques.
+func numberDofs(adj [][]int, dofs int, fixed func(nd, d int) bool, cliques [][]int) (eq [][]int, n int, first []int) {
+	eq = make([][]int, len(adj))
+	for _, nd := range rcm(adj) {
+		eq[nd] = make([]int, dofs)
+		for d := range dofs {
+			if fixed(nd, d) {
+				eq[nd][d] = -1
+			} else {
+				eq[nd][d] = n
+				n++
+			}
+		}
+	}
+	first = make([]int, n)
+	for i := range first {
+		first[i] = i
+	}
+	for _, nodes := range cliques {
+		lo := math.MaxInt
+		for _, nd := range nodes {
+			for _, e := range eq[nd] {
+				if e >= 0 && e < lo {
+					lo = e
+				}
+			}
+		}
+		for _, nd := range nodes {
+			for _, e := range eq[nd] {
+				if e >= 0 && lo < first[e] {
+					first[e] = lo
+				}
+			}
+		}
+	}
+	return eq, n, first
+}
+
+// ramp applies the loads of the problem's stage, from none to all of them, in one step or in smaller ones where
+// Newton does not converge. conv.Load is the fraction reached; errNoConvergence when it is not all of them.
+func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) error {
+	conv.Stages++
+	lambda, step := 0.0, 1.0
+	for lambda < 1 {
+		try := math.Min(1, lambda+step)
+		err := ns.newton(ctx, p, try, conv)
+		if err == nil {
+			lambda = try
+			step *= 2
+			continue
+		}
+		if err != errNoConvergence {
+			return err
+		}
+		if conv.TimedOut {
+			conv.Load = lambda
+			return errNoConvergence
+		}
+		if step /= 4; step < 1e-3 {
+			conv.Load = lambda
+			return errNoConvergence
+		}
+	}
+	conv.Load = 1
+	return nil
+}
+
+// newton brings the problem to equilibrium under its loads times lambda. It returns errNoConvergence, leaving the
+// state as it was, when it does not get there.
+func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, conv *Convergence) error {
+	start := p.save()
+	fail := func() error {
+		p.restore(start)
+		p.evaluate(lambda)
+		return errNoConvergence
+	}
+	if ns.k == nil {
+		ns.k = newSkyline[float64](ns.first)
+	}
+	p.evaluate(lambda)
+	res := p.residual()
+	mu := 1e-9
+	for it := 0; it < ns.maxIter; it++ {
+		if err := ns.interrupted(ctx, conv); err != nil {
+			if conv.TimedOut {
+				return fail()
+			}
+			return err
+		}
+		conv.Residual = res
+		if res <= ns.tol {
+			return nil
+		}
+		conv.Iterations++
+		clear(ns.k.v)
+		p.tangent(ns.k)
+		maxd := 0.0
+		for j := 0; j < ns.n; j++ {
+			maxd = math.Max(maxd, math.Abs(ns.k.diag(j)))
+		}
+		k0 := ns.k.clone()
+		r := make([]float64, ns.n)
+		p.outOfBalanceOn(r)
+		before := p.save()
+		norm0 := p.outOfBalance()
+		accepted := false
+		for tries := 0; tries < 14 && !accepted; tries++ {
+			if tries > 0 {
+				copy(ns.k.v, k0.v)
+			}
+			for j := 0; j < ns.n; j++ {
+				ns.k.add(j, j, mu*maxd)
+			}
+			if _, err := ns.k.factorise(ctx); err != nil {
+				if err := ns.interrupted(ctx, conv); err != nil {
+					if conv.TimedOut {
+						return fail()
+					}
+					return err
+				}
+				mu *= 16
+				continue
+			}
+			du := append([]float64{}, r...)
+			ns.k.solve(du)
+			p.correct(ns.k, du)
+			alpha := 1.0
+			if big := p.stepLength(du); ns.maxStep > 0 && big > ns.maxStep {
+				alpha = ns.maxStep / big
+			}
+			// a line search along the step (an evaluation of the forces is much cheaper than a factorisation): the
+			// step, half, a quarter; if none lowers the out-of-balance forces, a larger mu
+			for ls := 0; ls < 3 && !accepted; ls, alpha = ls+1, alpha/2 {
+				p.advance(before, du, alpha)
+				p.evaluate(lambda)
+				if n := p.outOfBalance(); n < norm0 && !math.IsNaN(n) {
+					accepted = true
+				}
+			}
+			if accepted {
+				mu = math.Max(mu/4, 1e-12)
+			} else {
+				mu *= 16
+			}
+		}
+		if !accepted {
+			p.restore(before)
+			return fail()
+		}
+		res = p.residual()
+		if math.IsNaN(res) {
+			return fail()
+		}
+	}
+	conv.Residual = res
+	if res <= ns.tol {
+		return nil
+	}
+	return fail()
+}
+
+// interrupted tells whether to stop: past the soft limit, or at the deadline of a call that has one (TimedOut: give
+// the last load reached), or when the call is cancelled (an error).
+func (ns *nlSolver) interrupted(ctx context.Context, conv *Convergence) error {
+	err := ctx.Err()
+	if !ns.soft.IsZero() && (err == context.DeadlineExceeded || err == nil && time.Now().After(ns.soft)) {
+		conv.TimedOut = true
+		return errNoConvergence
+	}
+	if err != nil {
+		return &SolveError{"the " + ns.what + " analysis was stopped: it took too long (" + err.Error() + ")"}
+	}
+	return nil
+}
+
+func dotf(a, b []float64) float64 {
+	s := 0.0
+	for i := range a {
+		s += a[i] * b[i]
+	}
+	return s
+}
+
+// solveSmall solves a small dense system by Gaussian elimination with partial pivoting.
+func solveSmall(a [][]float64, b []float64) []float64 {
+	n := len(b)
+	for c := 0; c < n; c++ {
+		p := c
+		for r := c + 1; r < n; r++ {
+			if math.Abs(a[r][c]) > math.Abs(a[p][c]) {
+				p = r
+			}
+		}
+		a[c], a[p] = a[p], a[c]
+		b[c], b[p] = b[p], b[c]
+		for r := c + 1; r < n; r++ {
+			f := a[r][c] / a[c][c]
+			for k := c; k < n; k++ {
+				a[r][k] -= f * a[c][k]
+			}
+			b[r] -= f * b[c]
+		}
+	}
+	x := make([]float64, n)
+	for r := n - 1; r >= 0; r-- {
+		s := b[r]
+		for k := r + 1; k < n; k++ {
+			s -= a[r][k] * x[k]
+		}
+		x[r] = s / a[r][r]
+	}
+	return x
+}

@@ -1,28 +1,21 @@
 package fem
 
-import (
-	"context"
-	"errors"
-	"math"
-	"time"
-)
+import "math"
 
-// The equilibrium of the membrane analysis by Newton–Raphson on the tangent stiffness: the fabric (its material,
-// with the wrinkled stiffness of membrane_solve.go's stress, and its stresses), the cables (axial when taut, and
-// their tension) and the pressures that follow the surface (the symmetric part of their stiffness, which is all of
-// it on a closed surface with its edges held). The air of a closed chamber adds (p + patm)/V·g·gᵀ, g = ∂V/∂x, a
-// matrix of rank one over all its walls: it is solved with the factors of the rest (Sherman–Morrison–Woodbury) and
-// so does not fill the profile. Each step is cut short if it would move a node too far, and halved while the
-// out-of-balance forces grow; a stage that does not converge is applied in smaller load steps.
+// The membrane analysis as a problem of the Newton solver (newton.go): the tangent stiffness of the fabric (its
+// material, with the wrinkled stiffness of membrane_solve.go's stress, and its stresses), the cables (axial when
+// taut, and their tension) and the pressures that follow the surface (the symmetric part of their stiffness, which is
+// all of it on a closed surface with its edges held). The air of a closed chamber adds (p + patm)/V·g·gᵀ, g = ∂V/∂x, a
+// matrix of rank one over all its walls: it is solved with the factors of the rest (Sherman–Morrison–Woodbury) and so
+// does not fill the profile.
 
 type memSystem struct {
-	eq    [][3]int // equation of each degree of freedom, −1 fixed
-	n     int
-	first []int
-	k     *skyline[float64]
+	eq [][]int // equation of each degree of freedom, −1 fixed
+	n  int
 }
 
-func (s *memState) numbering(m *Model) *memSystem {
+// numbering numbers the equations of the membrane analysis and gives the Newton solver of its stages.
+func (s *memState) numbering(m *Model) (*memSystem, *nlSolver) {
 	mm := s.mm
 	nn := len(m.Nodes)
 	adj := make([][]int, nn)
@@ -30,67 +23,72 @@ func (s *memState) numbering(m *Model) *memSystem {
 		adj[a] = append(adj[a], b)
 		adj[b] = append(adj[b], a)
 	}
-	for _, x := range mm.el {
+	cliques := make([][]int, len(mm.el))
+	for k, x := range mm.el {
 		if x.cable {
 			link(x.n[0], x.n[1])
+			cliques[k] = x.n[:2]
 		} else {
 			link(x.n[0], x.n[1])
 			link(x.n[1], x.n[2])
 			link(x.n[2], x.n[0])
+			cliques[k] = x.n[:]
 		}
 	}
-	order := rcm(adj)
-	sys := &memSystem{eq: make([][3]int, nn)}
-	for _, nd := range order {
-		for d := 0; d < 3; d++ {
-			if mm.fixed[nd][d] {
-				sys.eq[nd][d] = -1
-			} else {
-				sys.eq[nd][d] = sys.n
-				sys.n++
-			}
-		}
-	}
-	sys.first = make([]int, sys.n)
-	for i := range sys.first {
-		sys.first[i] = i
-	}
-	couple := func(nodes []int) {
-		lo := math.MaxInt
-		for _, nd := range nodes {
-			for _, e := range sys.eq[nd] {
-				if e >= 0 && e < lo {
-					lo = e
-				}
-			}
-		}
-		for _, nd := range nodes {
-			for _, e := range sys.eq[nd] {
-				if e >= 0 && lo < sys.first[e] {
-					sys.first[e] = lo
-				}
-			}
-		}
-	}
-	for _, x := range mm.el {
-		if x.cable {
-			couple(x.n[:2])
-		} else {
-			couple(x.n[:])
-		}
-	}
-	return sys
+	eq, n, first := numberDofs(adj, 3, func(nd, d int) bool { return mm.fixed[nd][d] }, cliques)
+	return &memSystem{eq: eq, n: n}, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane"}
 }
 
-// tangent assembles the tangent stiffness in the shape of the last forces().
-func (s *memState) tangent(sys *memSystem, pr []float64) {
-	mm := s.mm
-	if sys.k == nil {
-		sys.k = newSkyline[float64](sys.first)
-	} else {
-		clear(sys.k.v)
+// memProblem is a stage of the membrane analysis for the Newton solver: all its loads, or (not all) the chambers
+// being inflated and the own weight.
+type memProblem struct {
+	s   *memState
+	sys *memSystem
+	all bool
+}
+
+func (p *memProblem) evaluate(lambda float64) { p.s.forcesScaled(p.all, lambda) }
+func (p *memProblem) residual() float64       { return p.s.residual() }
+func (p *memProblem) outOfBalance() float64   { return p.s.outOfBalance() }
+
+func (p *memProblem) outOfBalanceOn(r []float64) {
+	for nd := range p.s.x {
+		for d := 0; d < 3; d++ {
+			if e := p.sys.eq[nd][d]; e >= 0 {
+				r[e] = p.s.f[nd][d]
+			}
+		}
 	}
-	k := sys.k
+}
+
+func (p *memProblem) tangent(k *skyline[float64])               { p.s.tangent(p.sys, k, p.s.pressures()) }
+func (p *memProblem) correct(k *skyline[float64], du []float64) { p.s.woodbury(p.sys, k, du) }
+func (p *memProblem) save() any                                 { return append([]vec3{}, p.s.x...) }
+func (p *memProblem) restore(state any)                         { copy(p.s.x, state.([]vec3)) }
+
+func (p *memProblem) advance(from any, du []float64, alpha float64) {
+	x0 := from.([]vec3)
+	for nd := range p.s.x {
+		for d := 0; d < 3; d++ {
+			if e := p.sys.eq[nd][d]; e >= 0 {
+				p.s.x[nd][d] = x0[nd][d] + alpha*du[e]
+			}
+		}
+	}
+}
+
+// stepLength: every degree of freedom is a translation.
+func (p *memProblem) stepLength(du []float64) float64 {
+	big := 0.0
+	for _, v := range du {
+		big = math.Max(big, math.Abs(v))
+	}
+	return big
+}
+
+// tangent assembles the tangent stiffness in the shape of the last forces() into k, cleared.
+func (s *memState) tangent(sys *memSystem, k *skyline[float64], pr []float64) {
+	mm := s.mm
 	block := func(a, b int, m [3][3]float64) {
 		for i := 0; i < 3; i++ {
 			ei := sys.eq[a][i]
@@ -229,7 +227,7 @@ func (x *memElem) tangentD(state int8, F [2]vec3, hint float64) [3][3]float64 {
 }
 
 // pressures along the normal of each membrane now (loads and chambers).
-func (s *memState) pressures(all bool, lambda float64) []float64 {
+func (s *memState) pressures() []float64 {
 	mm := s.mm
 	pr := make([]float64, len(mm.el))
 	for i, ch := range mm.chambers {
@@ -261,134 +259,6 @@ func (s *memState) chamberGradient(sys *memSystem, i int) []float64 {
 	return g
 }
 
-var errNoConvergence = errors.New("no convergence")
-
-// newton brings the structure to equilibrium under the loads of the stage (all: every load times lambda; else the
-// chambers and the own weight). It returns errNoConvergence, leaving x as it was, when it does not get there.
-func (s *memState) newton(ctx context.Context, sys *memSystem, all bool, lambda float64, conv *Convergence, size float64) error {
-	mm := s.mm
-	start := append([]vec3{}, s.x...)
-	fail := func() error {
-		copy(s.x, start)
-		s.forcesScaled(all, lambda)
-		return errNoConvergence
-	}
-	s.forcesScaled(all, lambda)
-	res := s.residual()
-	// Levenberg–Marquardt: mu·I (relative to the largest diagonal) is added to the tangent; it grows while the steps
-	// do not lower the out-of-balance forces and falls when they do, down to plain Newton near the equilibrium. It
-	// gives a stiffness to what has none yet (a flat or slack fabric, an unstretched cable) without changing the
-	// equilibrium found.
-	mu := 1e-9
-	for it := 0; it < mm.maxIter; it++ {
-		if err := s.interrupted(ctx, conv); err != nil {
-			if conv.TimedOut {
-				return fail()
-			}
-			return err
-		}
-		conv.Residual = res
-		if res <= mm.tol {
-			return nil
-		}
-		conv.Iterations++
-		s.tangent(sys, s.pressures(all, lambda))
-		maxd := 0.0
-		for j := 0; j < sys.n; j++ {
-			maxd = math.Max(maxd, math.Abs(sys.k.diag(j)))
-		}
-		k0 := sys.k.clone()
-		r := make([]float64, sys.n)
-		for nd := range s.x {
-			for d := 0; d < 3; d++ {
-				if e := sys.eq[nd][d]; e >= 0 {
-					r[e] = s.f[nd][d]
-				}
-			}
-		}
-		before := append([]vec3{}, s.x...)
-		norm0 := s.outOfBalance()
-		accepted := false
-		for tries := 0; tries < 14 && !accepted; tries++ {
-			if tries > 0 {
-				copy(sys.k.v, k0.v)
-			}
-			for j := 0; j < sys.n; j++ {
-				sys.k.add(j, j, mu*maxd)
-			}
-			if _, err := sys.k.factorise(ctx); err != nil {
-				if err := s.interrupted(ctx, conv); err != nil {
-					if conv.TimedOut {
-						return fail()
-					}
-					return err
-				}
-				mu *= 16
-				continue
-			}
-			du := append([]float64{}, r...)
-			sys.k.solve(du)
-			s.woodbury(sys, du)
-			// a step that would move a node more than size is cut to that
-			big := 0.0
-			for _, v := range du {
-				big = math.Max(big, math.Abs(v))
-			}
-			alpha := 1.0
-			if big > size {
-				alpha = size / big
-			}
-			// a line search along the step (an evaluation of the forces is much cheaper than a factorisation): the
-			// step, half, a quarter; if none lowers the out-of-balance forces, a larger mu
-			for ls := 0; ls < 3 && !accepted; ls, alpha = ls+1, alpha/2 {
-				for nd := range s.x {
-					for d := 0; d < 3; d++ {
-						if e := sys.eq[nd][d]; e >= 0 {
-							s.x[nd][d] = before[nd][d] + alpha*du[e]
-						}
-					}
-				}
-				s.forcesScaled(all, lambda)
-				if n := s.outOfBalance(); n < norm0 && !math.IsNaN(n) {
-					accepted = true
-				}
-			}
-			if accepted {
-				mu = math.Max(mu/4, 1e-12)
-			} else {
-				mu *= 16
-			}
-		}
-		if !accepted {
-			copy(s.x, before)
-			return fail()
-		}
-		res = s.residual()
-		if math.IsNaN(res) {
-			return fail()
-		}
-	}
-	conv.Residual = res
-	if res <= mm.tol {
-		return nil
-	}
-	return fail()
-}
-
-// interrupted tells whether to stop: past the soft limit, or at the deadline of a call that has one (TimedOut: give
-// the last load reached), or when the call is cancelled (an error).
-func (s *memState) interrupted(ctx context.Context, conv *Convergence) error {
-	err := ctx.Err()
-	if !s.soft.IsZero() && (err == context.DeadlineExceeded || err == nil && time.Now().After(s.soft)) {
-		conv.TimedOut = true
-		return errNoConvergence
-	}
-	if err != nil {
-		return &SolveError{"the membrane analysis was stopped: it took too long (" + err.Error() + ")"}
-	}
-	return nil
-}
-
 // outOfBalance is the norm of the out-of-balance forces on the free degrees of freedom.
 func (s *memState) outOfBalance() float64 {
 	sum := 0.0
@@ -404,7 +274,7 @@ func (s *memState) outOfBalance() float64 {
 
 // woodbury corrects the solution of K·du = r for the air of the closed chambers: (K + Σ cᵢ·gᵢ·gᵢᵀ)·du = r, with
 // cᵢ = (pᵢ + patm)/Vᵢ, K already factorised and du = K⁻¹·r on entry.
-func (s *memState) woodbury(sys *memSystem, du []float64) {
+func (s *memState) woodbury(sys *memSystem, k *skyline[float64], du []float64) {
 	mm := s.mm
 	var G [][]float64 // the gradients
 	var W [][]float64 // K⁻¹·gᵢ
@@ -416,7 +286,7 @@ func (s *memState) woodbury(sys *memSystem, du []float64) {
 		v := math.Abs(mm.volume(s.x, &mm.chambers[i]))
 		g := s.chamberGradient(sys, i)
 		w := append([]float64{}, g...)
-		sys.k.solve(w)
+		k.solve(w)
 		G, W, c = append(G, g), append(W, w), append(c, (s.p[i]+mm.patm)/v)
 	}
 	q := len(G)
@@ -440,43 +310,4 @@ func (s *memState) woodbury(sys *memSystem, du []float64) {
 			du[e] -= W[i][e] * y[i]
 		}
 	}
-}
-
-func dotf(a, b []float64) float64 {
-	s := 0.0
-	for i := range a {
-		s += a[i] * b[i]
-	}
-	return s
-}
-
-// solveSmall solves a small dense system by Gaussian elimination with partial pivoting.
-func solveSmall(a [][]float64, b []float64) []float64 {
-	n := len(b)
-	for c := 0; c < n; c++ {
-		p := c
-		for r := c + 1; r < n; r++ {
-			if math.Abs(a[r][c]) > math.Abs(a[p][c]) {
-				p = r
-			}
-		}
-		a[c], a[p] = a[p], a[c]
-		b[c], b[p] = b[p], b[c]
-		for r := c + 1; r < n; r++ {
-			f := a[r][c] / a[c][c]
-			for k := c; k < n; k++ {
-				a[r][k] -= f * a[c][k]
-			}
-			b[r] -= f * b[c]
-		}
-	}
-	x := make([]float64, n)
-	for r := n - 1; r >= 0; r-- {
-		s := b[r]
-		for k := r + 1; k < n; k++ {
-			s -= a[r][k] * x[k]
-		}
-		x[r] = s / a[r][r]
-	}
-	return x
 }

@@ -61,7 +61,6 @@ type memState struct {
 	// closed surface have a tangent that is not symmetric; the deflections under them are small against the size
 	// of a structure that carries them, so their change of direction is neglected.
 	dead  []vec3
-	soft  time.Time // when to stop and give the last load reached (zero: never)
 	S     [][3]float64
 	state []int8
 	e1    []float64
@@ -91,7 +90,8 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 		}
 	}
 	size = 0.25 * size / float64(sides)
-	sys := s.numbering(m)
+	sys, ns := s.numbering(m)
+	ns.maxStep = size
 	v0 := make([]float64, len(mm.chambers))
 	for i := range mm.chambers {
 		v0[i] = math.Abs(mm.volume(s.x, &mm.chambers[i]))
@@ -101,11 +101,11 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	// loads come
 	// past soft (85 % of the time of the call) it stops and gives the last load it reached
 	if dl, ok := ctx.Deadline(); ok {
-		s.soft = begin.Add(dl.Sub(begin) * 85 / 100)
+		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	inflated, inflation := true, 1.0
 	if len(mm.chambers) > 0 {
-		err := s.stage(ctx, sys, false, &conv, size)
+		err := ns.ramp(ctx, &memProblem{s, sys, false}, &conv)
 		if err != nil && err != errNoConvergence {
 			return nil, err
 		}
@@ -136,7 +136,7 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	}
 	conv.Load = 0
 	if inflated {
-		if err := s.stage(ctx, sys, true, &conv, size); err != nil && err != errNoConvergence {
+		if err := ns.ramp(ctx, &memProblem{s, sys, true}, &conv); err != nil && err != errNoConvergence {
 			return nil, err
 		}
 	}
@@ -171,35 +171,6 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	}
 	r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
 	return r, nil
-}
-
-// stage applies the loads of a stage (all: every load; else the chambers, inflated, and the own weight) in one step,
-// or in smaller ones where Newton does not converge.
-func (s *memState) stage(ctx context.Context, sys *memSystem, all bool, conv *Convergence, size float64) error {
-	conv.Stages++
-	lambda, step := 0.0, 1.0
-	for lambda < 1 {
-		try := math.Min(1, lambda+step)
-		err := s.newton(ctx, sys, all, try, conv, size)
-		if err == nil {
-			lambda = try
-			step *= 2
-			continue
-		}
-		if err != errNoConvergence {
-			return err
-		}
-		if conv.TimedOut {
-			conv.Load = lambda
-			return errNoConvergence
-		}
-		if step /= 4; step < 1e-3 {
-			conv.Load = lambda
-			return errNoConvergence
-		}
-	}
-	conv.Load = 1
-	return nil
 }
 
 // residual is the largest out-of-balance force on a free degree of freedom, as a fraction of the largest load on a
@@ -246,7 +217,7 @@ func (s *memState) forcesScaled(all bool, lambda float64) {
 			}
 		}
 	}
-	pr := s.pressures(all, lambda) // along the normal of each membrane
+	pr := s.pressures() // along the normal of each membrane
 	// the own weight grows with the pressure while the chambers are inflated (a fabric without air cannot carry
 	// it), and with the other loads if there are no chambers; then it is all there
 	gravity := mm.gravity
