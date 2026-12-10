@@ -348,6 +348,9 @@ func (v *viewerMesh) displace(mode int, d vec3) {
 
 // ExportViewer analyses a model and writes its results for the viewer.
 func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
+	if m.mem != nil {
+		return exportMembraneViewer(ctx, m, opt, options)
+	}
 	var out *ViewerExport
 	err := buildViewer(ctx, m, opt, options, func(x *viewerExporter, r *Result) error {
 		res, err := x.write()
@@ -1293,6 +1296,8 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Axial_Force", Units: "N"}, {ResultName: "Shear_Y", Units: "N"}, {ResultName: "Shear_Z", Units: "N"},
 	{ResultName: "Torsion", Units: "N·m"}, {ResultName: "Bending_Moment_Y", Units: "N·m"}, {ResultName: "Bending_Moment_Z", Units: "N·m"},
 	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
+	// of a membrane analysis (membrane_viewer.go)
+	membraneViewerFields[0], membraneViewerFields[1], membraneViewerFields[2], membraneViewerFields[3],
 }
 
 func isDisplacement(field string) bool {

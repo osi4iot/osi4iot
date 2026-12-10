@@ -105,6 +105,8 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `TR03`, `TR06` | 3, 6 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–0. |
 | `QU04`, `QU08`, `QU09` | 4, 8, 9 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–3, 3–0, then the centre (`QU09`). |
 | `TETRA4` | 4 | 3 | structural, thermal, thermomechanical | u, v, w or T | Linear tetrahedron, the 3D continuum: constant strain and flux. Node 3 on the side of face 0 1 2 from which 0 1 2 are counter-clockwise (a positive volume), else an error. No section (`t` is not used). Stiff in bending: put at least three or four across the depth of anything that bends, and expect it to bend somewhat less than it should. |
+| `MEMBRANE3` | 3 | 3 | structural, `membrane` analysis only | u, v, w | Fabric: a triangle that carries tension only (wrinkles and slackens), large displacements. §6.8. |
+| `CABLE3D` | 2 | 3 | structural, `membrane` analysis only | u, v, w | A cable or a strap: tension only, large displacements. §6.8. |
 
 The element orientation is checked: a 2D element with a non-positive Jacobian at a Gauss point (clockwise or distorted) is an error that names it.
 
@@ -316,7 +318,7 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 
 ## 6. Analyses
 
-`analysis.type`: `static` (default), `modal`, `harmonic`, `transient`, `thermalTransient`, `thermomechanical`. Common keys:
+`analysis.type`: `static` (default), `modal`, `harmonic`, `transient`, `thermalTransient`, `thermomechanical`, `membrane` (§6.8, which has its own keys). Common keys:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -425,6 +427,40 @@ A static analysis of such a structure is still an error naming the free motions.
 - ΔT is nodal in the 2D continuum and `TETRA4`, and the mean of its nodes in each bar, frame and shell. The gradients of frames and shells are only given by loads (`dTy`, `dTz`).
 - The histories can ask for `T` together with the fields of the structure; the snapshots have `nodes.T`.
 
+### 6.8 `membrane`
+
+The only nonlinear analysis: inflatable structures, tents and cable nets, which take their shape and their stiffness from their tension. Fabric (`MEMBRANE3`) and cables or straps (`CABLE3D`), in one mesh; large displacements (total Lagrangian), and tension only. It is a separate analysis with its own keys; what is not in this section (frames, shells, springs, masses, thermal loads, `output`) is not accepted.
+
+```json
+{
+  "problem": "structural", "elemType": "MEMBRANE3",
+  "nodes": [[0, 0, 0], …], "elements": [[0, 1, 2], …, [40, 41]],
+  "materials": { "fabric": { "E1": 1.0e6, "E2": 0.8e6, "nu": 0.3, "G": 5e4, "rho": 0.59 },
+                 "strap": { "E": 3e5, "rho": 0.1 } },
+  "sections": { "fabric": { "t": 1 }, "strap": { "A": 1 } },
+  "properties": [{ "elements": { "from": 0, "to": 799 }, "material": "fabric", "section": "fabric", "orientation": [0, 1, 0] },
+                 { "elements": { "from": 800, "to": 863 }, "elemType": "CABLE3D", "material": "strap", "section": "strap" }],
+  "supports": [{ "nodes": "feet", "fix": "pinned" }],
+  "chambers": [{ "name": "tube 1", "elements": { "from": 0, "to": 399 }, "p": 4000, "closed": true, "ground": 0 }],
+  "loads": [{ "gravity": [0, 0, -9.81] }, { "elements": [3, 4, 5], "p": -350 }],
+  "analysis": { "type": "membrane", "tolerance": 1e-4, "maxIterations": 60 }
+}
+```
+
+- **Elements.** `MEMBRANE3`: three nodes; its normal is (1−0) × (2−0). `CABLE3D`: two nodes, in a mixed mesh given by `elemType` in `properties` (§4.5). A membrane wrinkles where its smaller principal stress would be compressive and slackens where it has no tension at all; a cable is slack when shorter than its length at rest (the geometry given). Slack and wrinkled fabric, and slack cables, keep 10⁻³ of their stiffness, so that a part without tension does not make the structure a mechanism; even so, a structure that only stands by its tension needs it (a pressure, a pretension of the supports) before other loads.
+- **Materials.** `E` (isotropic), or `E1` (warp) and `E2` (weft) of an orthotropic fabric, `nu` (ν12; ν21 = ν12·E2/E1), `G` (default √(E1·E2)/(2(1+ν))), `rho`. For fabric they are **per unit width with `t` = 1** as is usual (E·t in N/m from the elongation of the card: E·t ≈ the load / the elongation), or per volume with the real `t`. Cables: `E`, `A` (or E·A in N with `A` = 1), `rho` (`rho`·`A` is the mass per length).
+- **Warp.** The local x of each membrane is the projection on its plane of `orientation` (in `properties`): one vector, or a list with one vector per element selected, for a curved fabric whose warp turns with the surface (around a tube, along a roof). Default: as `SHELL3D`, global Z × the normal, or global X if the element is horizontal. With an orthotropic fabric, and above all with a small `G`, the warp matters: the warp of the cloths of an inflated tube goes around it.
+- **Supports.** `fix`: `pinned` (or `fixed`: there are no rotations), `ux`, `uy`, `uz`, or a list. Prescribed values are not accepted. Nodes of no element are fixed (and warned).
+- **Loads.** `gravity` (own weight from `rho`), `nodes` with `fx`, `fy`, `fz`, and `elements` with `p`, a pressure along the normal of the membranes (Pa; positive along their normal). The pressures of `loads` (wind, snow) are applied on the shape of the structure after inflating and keep their direction (the deflections under them are small against the size of the structure); those of the chambers follow the fabric.
+- **Chambers** (`chambers`): the air inside. `elements`, the membranes of its walls; `p`, its gauge pressure (Pa); `ground`, the height of its floor (default: the lowest node of its walls). The floor is not meshed: the volume is that between the walls and the plane z = `ground` (Σ (z̄ − ground)·the area projected on the floor), so the walls may be open towards it (a tube anchored to the ground). The normals of the walls may look all outwards or all inwards. `closed: false` (default) keeps `p` (a fan that holds the pressure); `closed: true` closes the air after inflating to `p`, and then (p + `patm`)·V stays constant (Boyle, isothermal): the pressure rises when the wind squeezes the chamber.
+- **Stages.** First the chambers are inflated to their `p`, with the own weight, from the geometry given, which is the shape of the fabric at rest (cut). Then the chambers are closed (`closed: true`) and the other loads are applied. Each stage is applied in one step, or in smaller ones where Newton does not converge.
+- **Solution.** Newton–Raphson with the consistent tangent (material, geometric and of the pressures), with a line search (the step, half of it, a quarter) and, if none of them lowers the out-of-balance forces, regularised (Levenberg–Marquardt); steps of a quarter of the mean length of the sides at most; skyline LDLᵀ with RCM, and the closed chambers by Sherman–Morrison–Woodbury (their pressure couples all their nodes). Wrinkles by tension field theory (Roddeman): a wrinkled fabric carries a tension along one direction only, found so that the stress does not jump at the onset of the wrinkles, also for an orthotropic fabric with little shear stiffness. `analysis`: `tolerance` (the largest out-of-balance force on a free node over the largest load on one; default 10⁻⁴), `maxIterations` (per step, default 60), `patm` (101325 Pa).
+- **Without equilibrium** (a mechanism, or loads that the tension cannot carry) the result is that of the last fraction of the loads it reached (`convergence.load` < 1), with a warning; it is not an error.
+- **Time limit.** At 85 % of the time of the call (the limit of the scripts, or `timeLimit` of `fem.Solve`), or at its end, the analysis stops and gives the last fraction of the loads it reached, with `convergence.timedOut` and a warning, and not an error. If it was still inflating, the other loads are not applied (`load` 0).
+- **Time.** A hangar of three tubes of 2400 nodes and 6200 elements takes 0.3 s inflated and 1 to 2.5 s with a strong wind that wrinkles a fifth of its fabric (each closed chamber adds a solution per iteration, by Woodbury; what costs is the factorisation, one per iteration). The time grows with the square of the number of nodes across the structure.
+
+The results are in §7.8.
+
 ## 7. Results
 
 The result is an object; arrays indexed by node or element use the model's indices.
@@ -506,6 +542,17 @@ The full field of every step does not fit in the result of a long run, so transi
 - The result has `history`, with a series per selection and field: `values` `[step][k]`, `max`, `tMax`, `min`, `tMin`, or `amplitude` and `phase`. Full fields are in `snapshots` (`time`, `nodes`, `reactions`, `elements`, `gauss`), at the step nearest to each time. Reactions include inertia and damping.
 - Without `history`, it keeps the translation that moves most under the loads applied statically, and warns.
 
+### 7.8 Membrane
+
+`analysis: "membrane"`, `solver: "Newton-Raphson"`.
+
+- `nodes`: `ux`, `uy`, `uz` and `u` (from the geometry given, inflation included); `reactions`: `fx`, `fy`, `fz`.
+- `membranes`: per element (`null` for cables), the forces per width in N/m: `Nx`, `Ny`, `Nxy` in the axes of the material (x the warp), `N1`, `N2` the principal ones and `angle`, of N1 from the warp in degrees; `state`: 0 taut, 1 wrinkled (only N1 is carried, along the wrinkles), 2 slack; `strain`, the largest principal strain (Green–Lagrange). They are second Piola–Kirchhoff forces, per width of the geometry given: with the strains of a fabric (a few per cent) they are the true ones within those per cent.
+- `elements.N`: the tension of each cable, at both ends (`null` for membranes).
+- `chambers`: per chamber `{name, closed, p, V, p0, V0}`: the pressure and the volume at the end, and when it was closed (after inflating; for one not closed, the start).
+- `convergence`: `{iterations, residual, converged, stages, load}`.
+- `summary`: `max` and `range` of `ux`…`u`, `N1`, `N2` (with the element) and `N` (cables); `reactions` and `applied`, the sum per direction (`applied` with the pressures, on the final shape: the air of a chamber open to the floor pushes on the ground too, so `reactions` does not balance `applied` there); `membrane`: `{wrinkledArea, slackArea}` (fractions of the area of fabric) and `slackCables`.
+
 ### 7.7 `summary`
 
 What an LLM receives first; the tools of the agent return only this unless the full arrays are asked:
@@ -547,7 +594,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 
 | Function | Returns |
 |---|---|
-| `fem.Solve(model, {results?})` | the result (§7). `results` lists the parts the script reads, by their keys joined by dots (`["nodes.uz", "reactions", "elements.extremes"]`): only those come, with `problem`, `analysis`, the sizes, `timeMs` and `warnings`. A part this result does not have is left out, as in the whole result; a key no result has is an error. Handing over the whole result costs about as much as solving a small model, so a script that solves many models (a curve, a convergence study) should ask only for what it reads |
+| `fem.Solve(model, {results?, timeLimit?})` | the result (§7). `results` lists the parts the script reads, by their keys joined by dots (`["nodes.uz", "reactions", "elements.extremes"]`): only those come, with `problem`, `analysis`, the sizes, `timeMs` and `warnings`. A part this result does not have is left out, as in the whole result; a key no result has is an error. Handing over the whole result costs about as much as solving a small model, so a script that solves many models (a curve, a convergence study) should ask only for what it reads. `timeLimit` (seconds) lowers the time limit of this call, to share the time of a script among several: an analysis that reaches it fails, except a `membrane` analysis, which gives the last fraction of the loads it reached (§6.8) |
 | `fem.Validate(model)` | `[{path, message}]`, empty when the model is right |
 | `fem.Beam({L, n, elemType?, direction?, origin?})` | mesh of a straight line (`FRAME2D` by default); sets `start`, `end` |
 | `fem.Frame({x, y?, z, origin?, slabs?})` | mesh of a building frame: `x`, `y` are the spans of its bays and `z` the heights of its storeys (lists, or a number). `FRAME3D` with z vertical; without `y`, `FRAME2D` with y vertical. One element per column and beam, none at the base. Node sets `base`, `top`, `level1`… (the nodes of the column lines); element sets `columns`, `beams`, `beamsX`, `beamsY`, `columns1`, `beams1`… (by storey). `slabs` (3D only): a slab on each storey, `SHELL3D` in the plane of the beams (no offset), two triangles a cell no larger than `cell` m (by default 1 m, and at least 10 cells in each direction; at least two a bay), the beams cut at its points so that they share its nodes; `true`, a thickness, or `{t, cell}` (`t` 0.25 m when not given). It adds the element sets `slabs`, `slabs1`…, the section `slab` (`{t}`; a section `slab` of the model replaces it) and a property that makes them `SHELL3D` with it, before those of the model. A load on them is per unit area: `{"elements": "slabs", "qz": -10000}` |
@@ -558,7 +605,7 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.SdofNewmark({m, k, xi, dt, f or ag, u0?, v0?, gamma?, beta?})` | `{t, u, v, a}` of one degree of freedom |
 | `fem.SdofDuhamel({…})` | the same, by exact recurrence for piecewise-linear loads |
 | `fem.Amplification(beta, xi)` | `{D, phase}` |
-| `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11) |
+| `fem.ToViewer(model, options)` | `{glb, results, layout, result}` (§11). Of a `membrane` model solved by the script in the last two minutes, it takes that result without solving again |
 | `fem.SaveToSlide(export, {slide, fem?, update?})` | `{saved, reason, version}` (§11): only in the Function nodes |
 | `fem.RemoveFromSlide({slide, fem})` | `{removed}`: removes a FEM model of a slide, with the permission of `SaveToSlide` (§11) |
 | `fem.ViewerUpdate(model, options)` | the `femModelUpdate` of a message (§11) |
@@ -721,7 +768,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 12. Out of scope
 
-Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation, two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity, contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation, two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity other than the `membrane` analysis (§6.8: no plasticity, buckling of frames and shells, or creep of fabric), contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
 
 ## 13. The structure of a 3D scene
 

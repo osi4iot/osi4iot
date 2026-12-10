@@ -67,6 +67,13 @@ type system struct {
 
 // Solve analyses a validated model.
 func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
+	if m.mem != nil {
+		r, err := solveMembrane(ctx, m)
+		if err == nil {
+			keepMembrane(m, r)
+		}
+		return r, err
+	}
 	s, r, err := run(ctx, m, opt)
 	if err != nil {
 		return nil, err
@@ -82,6 +89,10 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 // caller must release it.
 func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
 	begin := time.Now()
+	if m.mem != nil {
+		// the exports that need a linear system (drawings, live updates, stresses in cross sections)
+		return nil, nil, &ValidationError{[]FieldError{{"analysis.type", "this function does not take a membrane analysis: fem.Solve and fem.ToViewer do"}}}
+	}
 	if v := m.resultValues(); v > maxValues {
 		return nil, nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
 	}
@@ -487,7 +498,11 @@ type Result struct {
 	Elements        *ElementResults               `json:"elements,omitempty"`
 	Gauss           map[string][][]float64        `json:"gauss,omitempty"`
 	Shells          *ShellResults                 `json:"shells,omitempty"`
-	Summary         *Summary                      `json:"summary"`
+	// membrane analysis: the forces of the fabric, the air of the chambers and how the iterations went
+	Membranes   *MembraneResults `json:"membranes,omitempty"`
+	Chambers    []ChamberResult  `json:"chambers,omitempty"`
+	Convergence *Convergence     `json:"convergence,omitempty"`
+	Summary     *Summary         `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
 	TotalMass      map[string]float64 `json:"totalMass,omitempty"`
@@ -552,7 +567,8 @@ type Summary struct {
 	Modes []ModeSummary `json:"modes,omitempty"`
 	Peaks []SeriesPeak  `json:"peaks,omitempty"`
 
-	Structure *Structure `json:"structure,omitempty"` // what was analysed
+	Structure *Structure       `json:"structure,omitempty"` // what was analysed
+	Membrane  *MembraneSummary `json:"membrane,omitempty"`
 }
 
 func (s *system) result() *Result {

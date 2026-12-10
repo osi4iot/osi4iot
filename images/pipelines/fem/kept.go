@@ -116,3 +116,52 @@ func takeRun(m *Model) (s *system, r *Result, done func()) {
 	found.use.Lock()
 	return found.s, found.r, found.use.Unlock
 }
+
+// The membrane analysis keeps its last results the same way, always (they are small, and a twin solves the model and
+// then exports it): the export to the viewer of the same model in the next minutes takes them.
+var keptMembrane struct {
+	sync.Mutex
+	runs []keptMembraneRun
+}
+
+type keptMembraneRun struct {
+	print [32]byte
+	r     *Result
+	at    time.Time
+}
+
+func keepMembrane(m *Model, r *Result) {
+	print, ok := m.fingerprint()
+	if !ok {
+		return
+	}
+	keptMembrane.Lock()
+	defer keptMembrane.Unlock()
+	now := time.Now()
+	runs := keptMembrane.runs[:0]
+	for _, k := range keptMembrane.runs {
+		if k.print != print && now.Sub(k.at) < keptFor {
+			runs = append(runs, k)
+		}
+	}
+	runs = append(runs, keptMembraneRun{print, r, now})
+	if len(runs) > keptMax {
+		runs = runs[len(runs)-keptMax:]
+	}
+	keptMembrane.runs = runs
+}
+
+func takeMembrane(m *Model) *Result {
+	print, ok := m.fingerprint()
+	if !ok {
+		return nil
+	}
+	keptMembrane.Lock()
+	defer keptMembrane.Unlock()
+	for _, k := range keptMembrane.runs {
+		if k.print == print && time.Since(k.at) < keptFor {
+			return k.r
+		}
+	}
+	return nil
+}

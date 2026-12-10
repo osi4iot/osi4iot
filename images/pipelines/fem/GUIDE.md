@@ -16,6 +16,7 @@ How to use the finite element package of the Function nodes, with examples. Ever
 - [Thermal stresses](#thermal-stresses)
 - [The 3D viewer](#the-3d-viewer)
 - [Stresses in cross sections](#stresses-in-cross-sections)
+- [Fabric, cables and air](#fabric-cables-and-air)
 - [Calculating in a twin](#calculating-in-a-twin)
 - [Models of sopy_fem](#models-of-sopy_fem)
 - [Agents](#agents)
@@ -65,7 +66,18 @@ check(r.nodes.uy[1], (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
 A script that solves many models, for a curve or a convergence study, should ask only for what it reads: the whole result is handed to the script, and that costs about as much as solving a small model.
 
 ```js
+const { fem } = Go().All();
+
+const model = {
+    problem: "structural",
+    mesh: { beam: { L: 4, n: 1 } },
+    materials: { steel: { E: 210e9 } },
+    sections: { s: { shape: { rect: [0.1, 0.2] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ nodes: "end", fy: -1000 }],
+};
 const tip = fem.Solve(model, { results: ["nodes.uy"] }).nodes.uy[1];
+check(tip, (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
 ```
 
 ## When something is wrong
@@ -544,6 +556,44 @@ checkTrue(saved.saved && saved.models[1].fem === "sections--B");
 ```
 
 `sections` has, for each one, its forces (`N`, `Vy`, `Vz`, `T`, `My`, `Mz`) and `sigmaMin`, `sigmaMax`, `tauMax` and `vonMisesMax`. `at` is the fraction of the length (0.5 by default); at a point load, the forces are those just before it. Instead of `element` and `at`, `point` gives a point of the bar: `{ point: [2.5, 3] }` is the middle of that beam. `scale` enlarges the sections, `offset` places them (in the axes of the nodes, from their point of the bar, instead of beside it) and `flat: false` leaves them across the bar, as they are (by default in 3D). The sections of before that are not saved again go (`fem.RemoveFromSlide` of `sections` removes them all).
+
+## Fabric, cables and air
+
+Inflatable structures, tents and cable nets take their shape and their stiffness from their tension: the linear analyses do not apply. The `membrane` analysis ([FORMAT.md §6.8](FORMAT.md#68-membrane)) follows large displacements, lets the fabric (`MEMBRANE3`) wrinkle and slacken and the cables (`CABLE3D`) go slack, and keeps the air of the chambers.
+
+A cable stretched straight between two supports has no stiffness across it: a load at its middle sags it until the tension carries it. With E·A = 10⁵ N and 1 kN, it sags some 12.6 cm on each metre:
+
+```js
+const { fem } = Go().All();
+
+const EA = 1e5, P = 1000;
+const r = fem.Solve({
+    problem: "structural", elemType: "CABLE3D",
+    nodes: [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+    elements: [[0, 1], [1, 2]],
+    materials: { steel: { E: EA } },
+    sections: { c: { A: 1 } },
+    supports: [{ nodes: [0, 2], fix: "pinned" }, { nodes: 1, fix: "uy" }],
+    loads: [{ nodes: 1, fz: -P }],
+    analysis: { type: "membrane" },
+});
+
+const sag = -r.nodes.uz[1], T = r.elements.N[0][0];
+const sin = sag / Math.hypot(1, sag);
+check(2 * T * sin, P, 1e-3);                    // the two halves carry the load
+check(T, EA * (Math.hypot(1, sag) - 1), 1e-3);  // and are stretched by their tension
+check(r.convergence.converged, true);
+```
+
+An inflated structure is a mesh of `MEMBRANE3` (and its straps, `CABLE3D`), with:
+
+- **the fabric per unit width**: `t: 1` and E·t in N/m. The card of a fabric gives its strength (daN/5 cm: ×200 for N/m) and its elongation under load; E·t is roughly the load over the elongation. Its warp (`orientation`, one vector per element if it turns with the surface) matters when the fabric is orthotropic, above all for its small shear stiffness `G`.
+- **chambers**: the walls of each, its pressure and, if the valves are shut, `closed: true`: the wind that squeezes it raises its pressure (Boyle). The floor need not be meshed (`ground`).
+- **the geometry at rest**: that of the cut fabric. The analysis inflates it first and applies the wind, snow or weight afterwards, the wind as pressures on the elements (`p`, positive along their normal).
+
+What to look at: `membranes.N1` against the strength of the fabric, `summary.membrane.wrinkledArea` (a wrinkled fabric has lost its stiffness across the wrinkles: a large area is a structure close to folding), the tension of the straps (`elements.N`), the reactions of the anchors and the pressure of the chambers (`chambers`). If `convergence.converged` is false, the loads were more than the tension can carry from some fraction on (`convergence.load`), or the model is a mechanism (a cable network without supports in some direction).
+
+A hangar of 2400 nodes takes 0.3 s inflated and 1 to 2.5 s with a strong wind: fine every few minutes, not for every sample. A script that solves several cases shares the time of the script among them with `timeLimit` (`fem.Solve(model, {timeLimit: 2})`): a membrane analysis that reaches it gives the fraction of the loads it reached (`convergence.load`, `convergence.timedOut`) instead of failing. `fem.ToViewer` of the same model right after takes that result without solving again.
 
 ## Calculating in a twin
 

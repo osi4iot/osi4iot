@@ -191,6 +191,7 @@ type Model struct {
 	lineLoads   []segment          // where the distributed loads of the bars are
 	springs     []nodeSpring       // elastic supports of the nodes
 	foundations map[int]foundation // elastic ground under frames and shells
+	mem         *membraneModel     // the membrane analysis (membrane_model.go)
 }
 
 type pointMass struct {
@@ -273,6 +274,11 @@ func Parse(v any) (*Model, error) {
 		return nil, err
 	}
 	o.m = full
+	if isMembraneModel(o.m) {
+		m := parseMembrane(o)
+		m.source = v
+		return m, e.err()
+	}
 	if o.m["problem"] != "thermomechanical" {
 		m := parseProblem(o, "")
 		m.source = v
