@@ -10,7 +10,7 @@ import (
 // runs in pipelines. Optional: 'osi4iot service blender on|off' (PlatformInfo.BlenderEnabled).
 const (
 	BlenderServiceName  = "blender"
-	DefaultBlenderImage = "ghcr.io/osi4iot/blender:1.5.0"
+	DefaultBlenderImage = "ghcr.io/osi4iot/blender:2.0.0"
 	// BlenderPort is where the add-on of Blender listens (BLENDER_MCP_PORT of pipelines)
 	BlenderPort = "9876"
 )

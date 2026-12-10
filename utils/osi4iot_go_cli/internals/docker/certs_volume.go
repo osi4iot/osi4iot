@@ -158,7 +158,7 @@ func hasCertsVolume(dc *pt.DockerClient) (bool, error) {
 // valid. It uses system_manager's own image purely because that one is
 // guaranteed to be present on a node that has ever run the service.
 func withVolumeContainer(dc *pt.DockerClient, pd *pt.PlatformData, fn func(id string) error) error {
-	image := utils.GetServiceImage(pd, "system_manager", "ghcr.io/osi4iot/system_manager:1.0.0")
+	image := utils.GetServiceImage(pd, "system_manager", "ghcr.io/osi4iot/system_manager:2.0.0")
 
 	created, err := dc.Cli.ContainerCreate(dc.Ctx,
 		&container.Config{Image: image},

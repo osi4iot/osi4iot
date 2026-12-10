@@ -52,7 +52,7 @@ func TestBlenderService(t *testing.T) {
 		!slices.Contains(svc.TaskTemplate.Placement.Constraints, "node.labels.platform_worker==true") {
 		t.Errorf("placement %v", svc.TaskTemplate.Placement.Constraints)
 	}
-	if cs.Image != "ghcr.io/osi4iot/blender:1.5.0" || !slices.Contains(cs.Env, "BLENDER_MCP_PORT=9876") {
+	if cs.Image != "ghcr.io/osi4iot/blender:2.0.0" || !slices.Contains(cs.Env, "BLENDER_MCP_PORT=9876") {
 		t.Errorf("image %s env %v", cs.Image, cs.Env)
 	}
 	// osi4iot run waits for every container to be healthy

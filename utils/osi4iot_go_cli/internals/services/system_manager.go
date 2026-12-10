@@ -91,7 +91,7 @@ func SystemManagerService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "system_manager", "ghcr.io/osi4iot/system_manager:1.0.0")
+	image := utils.GetServiceImage(pd, "system_manager", "ghcr.io/osi4iot/system_manager:2.0.0")
 
 	return NewService("system_manager", pd, sd).
 		WithImage(image).
