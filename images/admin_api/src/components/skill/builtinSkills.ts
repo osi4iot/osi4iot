@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.36"
+version: "1.37"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1219,8 +1219,10 @@ loads are given by their x, y, and its supports as they were confirmed.
   harmonic (frequency), step, ramp. Earthquake: "base": {"direction": "x",
   "function": "quake", "scale": 9.81}.
 - **thermalTransient** (problem thermal): dt, steps, T0. Loads: {nodes, Q},
-  {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}; temperatures:
-  [{nodes, T}]. Without analysis, the steady state.
+  {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}, radiation
+  {boundary, emissivity, Tsur} (absolute temperatures: with °C add
+  "absoluteZero": -273.15 to analysis); temperatures: [{nodes, T}]. Without
+  analysis, the steady state.
 - **thermomechanical** (problem and analysis): also Tref, and the supports and
   loads of both.
 

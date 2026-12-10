@@ -136,6 +136,14 @@ type thermalRun struct {
 	before   []float64 // at the previous step
 	load     []float64 // of the equations, at the last instant
 	t        float64
+	// radiation: its terms, C/dt + θ·K not factorised, the matrix of its iterations (with θ times the diagonal of
+	// the radiation, diag) and the first error of a step
+	rad  []radTerm
+	a    *skyline[float64]
+	radM *skyline[float64]
+	diag []float64
+	err  error
+	ctx  context.Context
 }
 
 // couplingTerm is an entry of the matrices between an equation and a prescribed
@@ -210,6 +218,12 @@ func (s *system) newThermalRun(ctx context.Context) (*thermalRun, error) {
 		}
 	}
 	r.fact = combine(1/d.dt, r.c, d.theta, r.k)
+	if r.rad = m.radiationTerms(); len(r.rad) > 0 {
+		if err := m.checkRadiation(r.rad); err != nil {
+			return nil, err
+		}
+		r.a, r.ctx = r.fact.clone(), ctx
+	}
 	var pivot *pivotError
 	if _, err := r.fact.factorise(ctx); errors.As(err, &pivot) {
 		return nil, &SolveError{s.free(s.dofOf[pivot.eq])}
@@ -268,7 +282,11 @@ func (r *thermalRun) step(t float64) {
 	for _, f := range r.fixed {
 		x[f.eq] -= f.c/d.dt*(next[f.dof]-r.temp[f.dof]) + f.k*(d.theta*next[f.dof]+(1-d.theta)*r.temp[f.dof])
 	}
-	r.fact.solve(x)
+	if len(r.rad) > 0 {
+		x = r.radiate(x)
+	} else {
+		r.fact.solve(x)
+	}
 	for e, dof := range s.dofOf {
 		next[dof] = x[e]
 	}
@@ -307,8 +325,16 @@ func (r *thermalRun) result() *Result {
 			}
 		}
 	}
+	// the stored heat and the radiated one may cancel at each node: the scale of the balance is theirs
+	stored := s.extra
+	s.extra = make([]float64, len(s.u))
+	s.addRadiation(r.rad, r.temp, s.extra)
+	for d, v := range stored {
+		s.extraScale = math.Max(s.extraScale, math.Max(math.Abs(v), math.Abs(s.extra[d])))
+		s.extra[d] += v
+	}
 	x := s.result()
-	s.extra = nil
+	s.extra, s.extraScale = nil, 0
 	return x
 }
 
@@ -378,7 +404,9 @@ func (s *system) thermalTransient(ctx context.Context) (*Result, error) {
 		}
 		t := float64(i) * d.dt
 		if i > 0 {
-			r.step(t)
+			if r.step(t); r.err != nil {
+				return nil, r.err
+			}
 		}
 		for _, v := range r.temp {
 			lo, hi = math.Min(lo, v), math.Max(hi, v)
@@ -646,10 +674,16 @@ func (s *system) thermomechanical(ctx context.Context, opt Options) (*Result, er
 		}
 	}
 	res, err := r.integrate(ctx, st, ray, func(t float64, kept bool) {
+		if th.err != nil {
+			return
+		}
 		th.step(t)
 		r.heat.temp = th.temp
 		track(temps, th.values(temps), false, t, kept)
 	})
+	if err == nil {
+		err = th.err
+	}
 	if err != nil {
 		return nil, err
 	}

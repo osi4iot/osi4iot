@@ -244,7 +244,7 @@ func (m *Model) readLoads(o *object, s *selector) {
 	o.objects("loads", func(c *object) {
 		if m.coupled {
 			isThermal := false
-			for _, k := range []string{"Q", "q", "qv", "h", "Tinf"} {
+			for _, k := range []string{"Q", "q", "qv", "h", "Tinf", "emissivity", "Tsur"} {
 				isThermal = isThermal || c.has(k)
 			}
 			if isThermal == m.structural() { // a load of the other problem
@@ -742,14 +742,20 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 		t, _ := c.num("Tinf")
 		conv = &convection{h, t, m.current}
 	}
+	rad := readRadiation(c, conv)
 	switch {
 	case c.has("boundary"):
 		q, ok := c.num("q")
-		if !ok && conv == nil {
-			c.e.add(c.path, "needs q (flux) or h and Tinf (convection)")
+		if !ok && conv == nil && rad == nil {
+			c.e.add(c.path, "needs q (flux), h and Tinf (convection) or emissivity (radiation)")
 		}
 		for _, x := range s.boundary(c, "boundary") {
-			m.edges = append(m.edges, edgeLoad{edge: x, flux: q, conv: conv})
+			if ok || conv != nil {
+				m.edges = append(m.edges, edgeLoad{edge: x, flux: q, conv: conv})
+			}
+			if rad != nil {
+				m.rad = append(m.rad, radSource{edge: &x, elem: -1, node: -1, radiation: *rad})
+			}
 		}
 	case c.has("elements"):
 		qv, ok := c.num("qv")
@@ -757,12 +763,28 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 		if m.Dim == 3 {
 			face = c.oneOf("face", "both", "top", "bottom", "both")
 		}
-		if !ok && conv == nil {
-			c.e.add(c.path, "needs qv (generation) or h and Tinf (convection)")
+		if !ok && conv == nil && rad == nil {
+			c.e.add(c.path, "needs qv (generation), h and Tinf (convection) or emissivity (radiation)")
 		}
 		for _, k := range s.elements(c, "elements") {
 			el := m.elems[k]
 			el.loads.qv += qv
+			if rad != nil {
+				switch {
+				case el.typ.kind == kindSolid:
+					c.fail("elements", "element %d is a continuum (%s): its radiation goes on a boundary", k, el.typ.name)
+				case el.typ.kind == kindShell:
+					sides := 1.0
+					if face == "both" {
+						sides = 2
+					}
+					m.rad = append(m.rad, radSource{elem: k, node: -1, sides: sides, radiation: *rad})
+				case math.IsNaN(el.sec.P):
+					c.fail("elements", "the section of element %d needs P (perimeter)", k)
+				default:
+					m.rad = append(m.rad, radSource{elem: k, node: -1, radiation: *rad})
+				}
+			}
 			if conv == nil {
 				continue
 			}
@@ -782,12 +804,12 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 		}
 	case c.has("nodes"):
 		q, ok := c.num("Q")
-		if !ok && conv == nil {
-			c.e.add(c.path, "needs Q (heat) or h and Tinf (convection)")
+		if !ok && conv == nil && rad == nil {
+			c.e.add(c.path, "needs Q (heat), h and Tinf (convection) or emissivity (radiation)")
 		}
 		for _, n := range s.nodes(c, "nodes") {
 			m.nodalQ[n] += q
-			if conv == nil {
+			if conv == nil && rad == nil {
 				continue
 			}
 			var at []*element
@@ -802,7 +824,12 @@ func (m *Model) readFieldLoad(c *object, s *selector) {
 				c.fail("nodes", "node %d is not the free end of one bar", n)
 				continue
 			}
-			m.nodeConv = append(m.nodeConv, nodeConvection{n, at[0].sec.A, *conv})
+			if conv != nil {
+				m.nodeConv = append(m.nodeConv, nodeConvection{n, at[0].sec.A, *conv})
+			}
+			if rad != nil {
+				m.rad = append(m.rad, radSource{elem: -1, node: n, area: at[0].sec.A, radiation: *rad})
+			}
 		}
 	default:
 		c.e.add(c.path, "needs nodes, elements or boundary")

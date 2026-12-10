@@ -192,6 +192,9 @@ type Model struct {
 	springs     []nodeSpring       // elastic supports of the nodes
 	foundations map[int]foundation // elastic ground under frames and shells
 	mem         *membraneModel     // the membrane analysis (membrane_model.go)
+	rad         []radSource        // radiation (radiation.go)
+	zero        float64            // absolute zero on the scale of the temperatures
+	sigma       float64            // the Stefan–Boltzmann constant
 }
 
 type pointMass struct {
@@ -452,10 +455,21 @@ func lookupType(o *object, key, name string) *elemType {
 }
 
 func (m *Model) readAnalysis(o *object) (divisions int) {
-	divisions, m.Analysis = 4, "static"
+	divisions, m.Analysis, m.sigma = 4, "static", stefanBoltzmannSI
 	if o.has("analysis") {
 		a := newObject("analysis", o.get("analysis"), o.e)
 		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical")
+		// the constants of radiation, for the thermal problems
+		for _, k := range []string{"absoluteZero", "stefanBoltzmann"} {
+			if a.has(k) && !m.coupled && m.Problem != "thermal" {
+				a.used[k] = true
+				a.fail(k, "applies to thermal problems only")
+			}
+		}
+		m.zero = a.numOr("absoluteZero", 0)
+		if a.has("stefanBoltzmann") {
+			m.sigma = positive(a, "stefanBoltzmann")
+		}
 		divisions = a.integer("frameDivisions", 4, 1, 1000)
 		m.dyn.lumped = a.oneOf("mass", "consistent", "consistent", "lumped") == "lumped"
 		m.readDynamics(a)

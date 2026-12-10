@@ -63,6 +63,7 @@ type system struct {
 	nElem       int               // the first pieces are those of the elements
 	springs     []*piece          // the elastic supports: stiffness only
 	extra       []float64         // inertia and damping forces, for the reactions
+	extraScale  float64           // the largest of the terms summed in extra, when they may cancel
 }
 
 // Solve analyses a validated model.
@@ -108,7 +109,14 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	}
 	switch m.Analysis {
 	case "static":
-		if err = s.static(ctx); err == nil {
+		if terms := m.radiationTerms(); len(terms) > 0 {
+			var conv *Convergence
+			if conv, err = s.staticRadiation(ctx, terms); err == nil {
+				r = s.result()
+				r.Solver, r.Convergence = "Newton-Raphson", conv
+				s.warnRadiation(terms, r)
+			}
+		} else if err = s.static(ctx); err == nil {
 			r = s.result()
 		}
 	case "modal":
@@ -403,7 +411,9 @@ func profile(first []int) int {
 	return p
 }
 
-func (s *system) static(ctx context.Context) error {
+// staticRHS assembles the stiffness into s.k and gives the loads on the equations, with those of the prescribed
+// values.
+func (s *system) staticRHS() []float64 {
 	rhs := make([]float64, s.k.n)
 	for e, d := range s.dofOf {
 		rhs[e] = s.nodal[d]
@@ -426,6 +436,11 @@ func (s *system) static(ctx context.Context) error {
 			}
 		}
 	}
+	return rhs
+}
+
+func (s *system) static(ctx context.Context) error {
+	rhs := s.staticRHS()
 	a := s.k.clone()
 	_, err := s.k.factorise(ctx)
 	if pivot, ok := errors.AsType[*pivotError](err); ok {
@@ -625,6 +640,7 @@ func (s *system) nodalResults(r *Result) {
 	// The internal forces also count for the scale of the equilibrium error: a
 	// self-equilibrated state has no external ones.
 	var worst, scale float64
+	scale = s.extraScale
 	for d, f := range s.extra {
 		react[d] += f
 		scale = math.Max(scale, math.Abs(f))
