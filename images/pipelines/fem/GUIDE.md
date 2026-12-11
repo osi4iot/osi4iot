@@ -267,6 +267,31 @@ check(beam.reactions.mz["0"], M, 1e-9);
 check(-beam.hinges[0].moment.rz, M, 1e-9); // the moment of the bar on its node, opposite to the support's
 ```
 
+A hinge at the end of a rigid offset (§4.6 of the format) is at the end of the offset, which turns with its node: a beam between the faces of its columns, hinged there, is simply supported over the clear span.
+
+`lineHinges` does the same for shells along a line of nodes: the shells of each side turn freely about the line (or, with `k`, through a stiffness per metre of line).
+
+```js
+const { fem } = Go().All();
+
+// a slab strip clamped at x = 0, hinged across at x = 2 and on a line support at x = 4: statically determinate
+const q = 1e4, a = 2, b = 1;
+const slab = fem.Solve({
+    ...fem.Rect({ lx: 2 * a, ly: b, nx: 8, ny: 2, elemType: "SHELL3D" }),
+    problem: "structural",
+    materials: { concrete: { E: 3e10, nu: 0 } },
+    sections: { slab: { t: 0.2 } },
+    lineHinges: [{ nodes: { x: a } }],
+    supports: [{ nodes: "left", fix: "fixed" }, { nodes: "right", fix: ["uz"] }],
+    loads: [{ elements: "all", qz: -q }],
+});
+const sum = (o) => Object.values(o).reduce((s, v) => s + v, 0);
+check(sum(slab.reactions.fz), q * 2 * a * b, 1e-9);
+// the hinge carries the shear q·a/2 per metre to the cantilever: the clamp takes q·a² per metre
+check(Math.abs(sum(slab.reactions.my)), q * a * a * b, 1e-9);
+check(slab.hinges.length, 3, 0);
+```
+
 ## Plates, walls and shells
 
 ```js

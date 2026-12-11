@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.48"
+version: "1.49"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1086,10 +1086,17 @@ Nodes and elements are numbered from 0. A beam:
   axes (a pinned beam frees ["ry", "rz"], never rx at both ends). Release
   the BAR's end, not the node: at a joint of several bars release all but
   one (releasing all is the same as all but one). A clamped support and a
-  released end is a pinned bar. Not with an offset at the same end. Exact in
-  every analysis (FRAME3D nonlinear by a stiff spring); hinges gives the
-  rotation of each released end relative to its node and the moment of the
+  released end is a pinned bar. With an offset the hinge is at the end of
+  the offset (a beam hinged at the faces of its columns). Exact in every
+  analysis (FRAME3D nonlinear by a stiff spring); hinges gives the rotation
+  of each released end relative to its node and the moment of the
   semi-rigid ones. A mechanism is an error naming the released end.
+- **Line hinges of shells**: "lineHinges": [{"nodes": <the nodes of the
+  line, along sides of SHELL3D>, "k"?: N·m/rad per metre}]: the shells of
+  each side turn freely about the line (a hinged slab, a folded plate hinged
+  at its fold); where 3+ leaves meet, "elements" names the shells that turn.
+  A line ending inside the plate separates nothing at its end. hinges gives
+  the rotation about the line (rx) at each node, and the moment per metre.
 - **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
   N·m/rad, global axes, or local ones with "angle" / "axes" as the supports
   (a spring across an inclined bearing); a foundation (Winkler ground) {elements, k: {uy: 5e7}}

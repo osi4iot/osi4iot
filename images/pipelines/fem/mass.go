@@ -55,7 +55,7 @@ func (s *system) massPieces() []*piece {
 			}
 			element(m.solidMass(el, rho*el.sec.T))
 		case kindShell:
-			element(m.shellMass(el))
+			element(s.onHidden(el, m.shellMass(el)))
 		case kindBar:
 			element(m.barMass(el, line))
 		case kindTruss:

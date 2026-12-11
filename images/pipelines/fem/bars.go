@@ -171,18 +171,18 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 	body := g.toLocal(el.loads.body.scale(el.sec.A))
 	for i := 0; i+1 < len(cuts); i++ {
 		s := &subElement{x0: cuts[i] * g.L, L: (cuts[i+1] - cuts[i]) * g.L}
+		// a released end is a node of its own at the end of the bar, which the joint ties to its node through the offset
 		var arm [2]vec3
 		end := el.nodes[1]
-		if i == 0 {
+		if i == 0 && !el.releases[0].set {
 			arm[0] = g.arm[0]
 		}
 		if i+2 < len(cuts) {
 			end = hidden()
+		} else if el.releases[1].set {
+			end = hidden()
 		} else {
 			arm[1] = g.arm[1]
-			if el.releases[1].set {
-				end = hidden()
-			}
 		}
 		for c := range 3 {
 			s.q0[c], s.q1[c] = body[c], body[c]
@@ -214,7 +214,7 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 				kt = math.Max(kt, el.mat.G*nz(el.sec.J))
 			}
 			b.joints = append(b.joints, frameJoint{elem: k, end: j, node: el.nodes[j], hidden: h,
-				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: el.releases[j], kTie: 1e6 * kt / s.L, size: s.L})
+				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: el.releases[j], kTie: 1e6 * kt / s.L, size: s.L, arm: g.arm[j]})
 		}
 		start = end
 	}

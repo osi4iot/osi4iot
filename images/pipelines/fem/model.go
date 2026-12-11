@@ -195,6 +195,8 @@ type Model struct {
 	points       []PointLoad        // the concentrated loads, as they were given
 	lineLoads    []segment          // where the distributed loads of the bars are
 	springs      []nodeSpring       // elastic supports of the nodes
+	lineJoints   []shellLineJoint   // the nodes of the line hinges of shells (shell_hinges.go)
+	lineHingesIn []lineHinge        // the line hinges as given
 	foundations  map[int]foundation // elastic ground under frames and shells
 	mem          *membraneModel     // the membrane analysis (membrane_model.go)
 	rad          []radSource        // radiation (radiation.go)
@@ -343,6 +345,7 @@ func parseProblem(o *object, part string) *Model {
 	m.readFunctions(o)
 	m.readSupports(o, s)
 	m.readSprings(o, s)
+	m.readLineHinges(o, s)
 	m.readMasses(o, s)
 	m.readLoads(o, s)
 	m.readDynamicsOfModel(o, s)
@@ -880,7 +883,7 @@ func newBarGeometry(m *Model, el *element) (*barGeometry, string) {
 }
 
 var modelKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "planeType": true, "nodes": true, "elements": true,
-	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "temperatures": true,
+	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "lineHinges": true, "temperatures": true,
 	"voltages": true, "loads": true, "masses": true, "initial": true, "functions": true, "analysis": true, "output": true,
 	// the options of FromScene that built it (§13)
 	"scene": true}

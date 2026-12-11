@@ -469,7 +469,7 @@ func (s *system) shellLocal(el *element) (um, up [9]float64) {
 		return um, up
 	}
 	var u [18]float64
-	for n, node := range el.nodes {
+	for n, node := range s.nodesOf(el) {
 		for c := 0; c < 6; c += 3 {
 			v := el.shell.toLocal(vec3{s.u[6*node+c], s.u[6*node+c+1], s.u[6*node+c+2]})
 			copy(u[6*n+c:], v[:])

@@ -178,7 +178,11 @@ func (s *system) setSkew() {
 			s.skew = append(s.skew, sk)
 		}
 	}
-	s.skew = append(s.skew, s.hingeTurns()...)
+	skewAxes := map[int]mat3{}
+	for _, sk := range s.skew {
+		skewAxes[sk.node] = sk.r
+	}
+	s.skew = append(s.skew, s.hingeTurns(skewAxes)...)
 	if len(s.skew) == 0 {
 		return
 	}

@@ -123,11 +123,6 @@ func (m *Model) settleReleases(e *errorList) {
 				return
 			}
 		}
-		for i := range 2 {
-			if el.releases[i].set && el.offset[i] != nil && (el.offset[i][0] != 0 || el.offset[i][1] != 0 || (len(el.offset[i]) > 2 && el.offset[i][2] != 0)) {
-				e.add(fmt.Sprintf("elements[%d]", k), "releases and an offset at its %s: a hinge at the end of a rigid offset is not supported; release the end of a short stiff bar in its place", [2]string{"start", "end"}[i])
-			}
-		}
 		if el.typ.kind == kindFrame && el.releases[0].released[0] && el.releases[1].released[0] &&
 			el.releases[0].k[0] == 0 && el.releases[1].k[0] == 0 {
 			e.add(fmt.Sprintf("elements[%d]", k), "releases rx at both ends: nothing holds its twist (a mechanism); keep rx at one end, or give it a stiffness")
@@ -258,12 +253,14 @@ func (m *Model) freeRotations(span []vec3) []vec3 {
 
 // frameJoint joins a released end of a frame (its hidden node) to the node of the model.
 type frameJoint struct {
-	elem, end    int
+	elem, end    int // the element (a line hinge: the first shell of the side), its end (a line hinge: −1)
+	line         int // the line hinge
 	node, hidden int
 	axes         mat3 // rows: the local axes of the bar
 	rel          endRelease
 	kTie         float64 // the stiffness of the penalty that ties the rotations not released (3D, geometry nonlinear)
 	size         float64 // the length of the sub-element at the end
+	arm          vec3    // the rigid offset from the node to the end of the bar, where the hinge is (§4.6)
 }
 
 // nz is v, or 0 where it is not given.
@@ -285,17 +282,18 @@ func (s *system) setJoints() {
 			keys = append(keys, k)
 		}
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 && len(s.lineJoints) == 0 {
 		return
 	}
 	sort.Ints(keys)
 	s.partner = map[int]int{}
 	s.penalty = m.geo.on && m.Dim == 3
 	for _, k := range keys {
-		for _, j := range s.frames[k].joints {
-			s.joints = append(s.joints, j)
-			s.partner[j.hidden] = j.node
-		}
+		s.joints = append(s.joints, s.frames[k].joints...)
+	}
+	s.joints = append(s.joints, s.lineJoints...)
+	for _, j := range s.joints {
+		s.partner[j.hidden] = j.node
 	}
 	if s.penalty {
 		return
@@ -349,51 +347,39 @@ func (s *system) withPartners(dofs []int) []int {
 	return out
 }
 
-// tieJoints makes the node of each joint have the degrees of freedom of its bar, and its hidden node held where the
-// node is (a support of the node holds the bar's end too).
+// tieJoints makes the hidden node of each joint held where its node is: a support of the node holds the bar's end too
+// (through the rigid offset, where there is one, by the turn of the joint).
 func (s *system) tieJoints() error {
-	m := s.m
-	var dofs [][6]bool
-	if len(m.axes) > 0 {
-		dofs = m.nodeDOFs()
-	}
 	for _, j := range s.joints {
-		if dofs != nil && m.skewed(j.node, dofs) {
-			return &SolveError{fmt.Sprintf("element %d: a released end at node %d, which has a support in local axes: give the support in global axes, or the release to another bar", j.elem, j.node)}
-		}
 		for c := range 3 {
 			n, h := 6*j.node+c, 6*j.hidden+c
-			if s.eq[n] == -1 && s.eq[h] != -2 {
+			if s.eq[n] != -1 || s.eq[h] == -2 {
+				continue
+			}
+			if j.arm == (vec3{}) {
 				s.eq[h], s.u[h] = -1, s.u[n]
+			} else if s.u[n] != 0 {
+				return &SolveError{fmt.Sprintf("element %d: a released end with an offset at node %d, whose displacement is prescribed to a value other than 0", j.elem, j.node)}
 			}
 		}
 		if s.penalty {
 			continue
 		}
-		fixed, free, tied := 0, 0, false
 		for c := range 3 {
-			switch s.eq[6*j.node+3+c] {
-			case -1:
-				fixed++
-				if v := s.u[6*j.node+3+c]; v != 0 {
-					return &SolveError{fmt.Sprintf("element %d: a released end at node %d, whose rotation is prescribed to a value other than 0", j.elem, j.node)}
-				}
-			case -2:
-			default:
-				free++
+			if s.eq[6*j.node+3+c] == -1 && s.u[6*j.node+3+c] != 0 {
+				return &SolveError{fmt.Sprintf("element %d: a released end at node %d, whose rotation is prescribed to a value other than 0", j.elem, j.node)}
 			}
-			tied = tied || (s.eq[6*j.hidden+3+c] != -2 && j.rel.tied(c))
-		}
-		if tied && fixed > 0 && free > 0 {
-			return &SolveError{fmt.Sprintf("element %d: a released end at node %d, whose rotations are held in part: hold all of them or none, or release all the rotations of the end", j.elem, j.node)}
 		}
 	}
 	return nil
 }
 
-// hingeTurns are the turns of the equations of the joints (exact ties): u_H = u_N + δ, θ_H = θ_N + Rᵀ·β, with δ and
-// the components of β that are not released held.
-func (s *system) hingeTurns() skewSet {
+// hingeTurns are the turns of the equations of the joints. Exact ties: the end of the bar H moves with its node N
+// through the offset r, u_H = u_N + θ_N × r + δ, θ_H = θ_N + Rᵀ·β (β about the axes of the bar), with δ and the
+// components of β not released held; q = C·q', A = Cᵀ. With the penalty (3D, geometry nonlinear; no offsets there)
+// only the translations are tied. A node held in local axes has been turned first: its variables are local, q_N =
+// diag(Rₛᵀ, Rₛᵀ)·q_N', and T takes that in.
+func (s *system) hingeTurns(skew map[int]mat3) skewSet {
 	var out skewSet
 	eqOr := func(d int) int {
 		if e := s.eq[d]; e >= 0 {
@@ -401,75 +387,115 @@ func (s *system) hingeTurns() skewSet {
 		}
 		return -1
 	}
-	pair := func(r, ri mat3) ([][]float64, [][]float64) {
-		a, ai := make([][]float64, 6), make([][]float64, 6)
-		for i := range 6 {
-			a[i], ai[i] = make([]float64, 6), make([]float64, 6)
-		}
-		for i := range 3 {
-			a[i][i], a[i][3+i], ai[i][i] = 1, 1, 1
-			for j := range 3 {
-				a[3+i][3+j], ai[3+i][3+j], ai[i][3+j] = r[i][j], ri[i][j], -ri[i][j]
-			}
-		}
-		return a, ai
-	}
 	for _, j := range s.joints {
 		t := skewNode{node: -1}
-		for c := range 3 {
-			t.eqs = append(t.eqs, eqOr(6*j.node+c))
+		n := 6
+		if s.penalty {
+			n = 3
 		}
-		for c := range 3 {
-			e := eqOr(6*j.hidden + c)
-			t.eqs = append(t.eqs, e)
-			if e >= 0 {
+		for _, base := range []int{6 * j.node, 6 * j.hidden} {
+			for c := range n {
+				t.eqs = append(t.eqs, eqOr(base+c)) // N, then H: translations (and rotations)
+			}
+		}
+		for c := range n {
+			e := t.eqs[n+c]
+			if e >= 0 && (c < 3 || j.rel.tied(c-3)) {
 				t.held = append(t.held, e)
 			}
 		}
-		if len(t.held) > 0 {
-			t.a, t.ai = pair(identity3, identity3)
-			out = append(out, t)
-		}
-		if s.penalty {
+		if len(t.held) == 0 {
 			continue
 		}
 		r := j.axes
 		if s.m.Dim == 2 {
 			r = identity3
 		}
-		var held []int
-		for c := range 3 {
-			if e := eqOr(6*j.hidden + 3 + c); e >= 0 && j.rel.tied(c) {
-				held = append(held, e)
+		// C = [[I, 0], [T, G]]: T = [[I, −S(r)], [0, I]], G = diag(I, Rᵀ)
+		c := make([][]float64, 2*n)
+		for i := range c {
+			c[i] = make([]float64, 2*n)
+			c[i][i] = 1
+		}
+		if n == 6 {
+			sk := spinOf(j.arm)
+			for a := range 3 {
+				for b := range 3 {
+					c[6+a][3+b] = -sk[a][b]
+					c[9+a][9+b] = r[b][a]
+				}
+				c[6+a][a], c[9+a][3+a] = 1, 1
+			}
+		} else {
+			for a := range 3 {
+				c[3+a][a] = 1
 			}
 		}
-		if len(held) == 0 {
-			continue
-		}
-		t = skewNode{node: -1, held: held}
-		nodeFree := false
-		for c := range 3 {
-			nodeFree = nodeFree || s.eq[6*j.node+3+c] >= 0
-		}
-		if nodeFree {
-			for c := range 3 {
-				t.eqs = append(t.eqs, eqOr(6*j.node+3+c))
-			}
-			for c := range 3 {
-				t.eqs = append(t.eqs, eqOr(6*j.hidden+3+c))
-			}
-			t.a, t.ai = pair(r, r.t())
-		} else { // the node's rotations held: those of the end, along the axes of the bar, are held where tied
-			for c := range 3 {
-				t.eqs = append(t.eqs, eqOr(6*j.hidden+3+c))
-			}
-			t.a, t.ai = make([][]float64, 3), make([][]float64, 3)
-			for i := range 3 {
-				t.a[i], t.ai[i] = r[i][:], []float64{r[0][i], r[1][i], r[2][i]}
-				t.a[i] = append([]float64(nil), t.a[i]...)
+		if rs, ok := skew[j.node]; ok { // the block of T times diag(Rₛᵀ, Rₛᵀ)
+			for row := n; row < 2*n; row++ {
+				old := append([]float64(nil), c[row][:n]...)
+				for b := 0; b < n; b += 3 {
+					for col := range 3 {
+						v := 0.0
+						for k := range 3 {
+							v += old[b+k] * rs[col][k]
+						}
+						c[row][b+col] = v
+					}
+				}
 			}
 		}
+		t.a = transposeSmall(c)
+		t.ai = transposeSmall(invertSmall(c))
 		out = append(out, t)
+	}
+	return out
+}
+
+func transposeSmall(a [][]float64) [][]float64 {
+	out := make([][]float64, len(a[0]))
+	for i := range out {
+		out[i] = make([]float64, len(a))
+		for j := range a {
+			out[i][j] = a[j][i]
+		}
+	}
+	return out
+}
+
+// invertSmall inverts a small square matrix by Gauss–Jordan with partial pivoting.
+func invertSmall(a [][]float64) [][]float64 {
+	n := len(a)
+	w := make([][]float64, n)
+	for i := range w {
+		w[i] = make([]float64, 2*n)
+		copy(w[i], a[i])
+		w[i][n+i] = 1
+	}
+	for col := range n {
+		p := col
+		for i := col + 1; i < n; i++ {
+			if math.Abs(w[i][col]) > math.Abs(w[p][col]) {
+				p = i
+			}
+		}
+		w[col], w[p] = w[p], w[col]
+		d := w[col][col]
+		for k := range w[col] {
+			w[col][k] /= d
+		}
+		for i := range n {
+			if i != col && w[i][col] != 0 {
+				f := w[i][col]
+				for k := range w[i] {
+					w[i][k] -= f * w[col][k]
+				}
+			}
+		}
+	}
+	out := make([][]float64, n)
+	for i := range out {
+		out[i] = w[i][n:]
 	}
 	return out
 }
@@ -478,9 +504,21 @@ func (s *system) hingeTurns() skewSet {
 // is held through it (and where it is free both are nothing).
 func (s *system) jointReactions(react []float64) {
 	for _, j := range s.joints {
+		var f vec3
+		for c := range 3 {
+			f[c] = react[6*j.hidden+c]
+		}
+		mo := j.arm.cross(f) // through the offset, the force at the end is a moment on the node
 		for c := range 6 {
 			react[6*j.node+c] += react[6*j.hidden+c]
 			react[6*j.hidden+c] = 0
+		}
+		if s.m.Dim == 3 {
+			for c := range 3 {
+				react[6*j.node+3+c] += mo[c]
+			}
+		} else {
+			react[6*j.node+5] += mo[2]
 		}
 	}
 }
@@ -632,6 +670,7 @@ type HingeResult struct {
 	Node     int                `json:"node"`
 	Rotation map[string]float64 `json:"rotation"`
 	Moment   map[string]float64 `json:"moment,omitempty"`
+	Line     *int               `json:"line,omitempty"`
 }
 
 func (s *system) hingeResults() []HingeResult {
@@ -653,7 +692,13 @@ func (s *system) hingeResults() []HingeResult {
 			}
 			rel = j.axes.vec(d)
 		}
-		h := HingeResult{Element: j.elem, End: [2]string{"start", "end"}[j.end], Node: j.node, Rotation: map[string]float64{}}
+		h := HingeResult{Element: j.elem, Node: j.node, Rotation: map[string]float64{}}
+		if j.end < 0 {
+			line := j.line
+			h.End, h.Line = "line", &line
+		} else {
+			h.End = [2]string{"start", "end"}[j.end]
+		}
 		for c := range 3 {
 			if !j.rel.released[c] {
 				continue
@@ -665,6 +710,9 @@ func (s *system) hingeResults() []HingeResult {
 					h.Moment = map[string]float64{}
 				}
 				h.Moment[name] = k * rel[c]
+				if j.end < 0 { // per unit length of the line
+					h.Moment[name] /= j.size
+				}
 			}
 		}
 		out = append(out, h)

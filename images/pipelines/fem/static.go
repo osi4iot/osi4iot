@@ -71,11 +71,13 @@ type system struct {
 	geo          *geoProblem // the nonlinear analysis that gave u, whose elements give the forces
 	skew         skewSet     // the nodes whose equations are in local axes (local_axes.go)
 	skewOf       map[int]int
-	globalMass   *skyline[float64] // the mass of a dynamic analysis in the global axes, with supports in local ones
-	joints       []frameJoint      // the released ends of the frames (hinges.go)
-	partner      map[int]int       // the node of each hidden node of a joint
-	jointK       []*piece          // the springs of the semi-rigid joints
-	penalty      bool              // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
+	globalMass   *skyline[float64]  // the mass of a dynamic analysis in the global axes, with supports in local ones
+	joints       []frameJoint       // the released ends of the frames and the nodes of the line hinges (hinges.go)
+	lineJoints   []frameJoint       // those of the line hinges of shells (shell_hinges.go)
+	shellNodes   map[*element][]int // the nodes of the shells on a line hinge, some of them hidden
+	partner      map[int]int        // the node of each hidden node of a joint
+	jointK       []*piece           // the springs of the semi-rigid joints
+	penalty      bool               // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
 }
 
 // Solve analyses a validated model.
@@ -264,13 +266,16 @@ func newSystem(m *Model) *system {
 		s.per = 6
 	}
 	hidden := func() int { s.nodes++; return s.nodes - 1 }
+	if m.structural() {
+		s.lineHingeNodes(hidden)
+	}
 	for k, el := range m.elems {
 		var p *piece
 		switch {
 		case el.typ.kind == kindSolid:
 			p = m.solidPiece(el)
 		case el.typ.kind == kindShell:
-			p = m.shellPiece(el)
+			p = s.onHidden(el, m.shellPiece(el))
 		case !m.structural():
 			p = m.fieldLine(el)
 		case el.typ.kind == kindBar:
@@ -345,6 +350,11 @@ func (s *system) number(ctx context.Context, opt Options) error {
 					exists(j.node, d)
 					exists(j.hidden, d)
 				}
+			}
+		}
+		for _, j := range s.lineJoints {
+			for d := range 6 {
+				exists(j.hidden, d)
 			}
 		}
 	}
@@ -541,8 +551,10 @@ func (s *system) free(d int) string {
 	if node >= len(s.m.Nodes) {
 		where = "of an internal point of a bar"
 		for _, j := range s.joints {
-			if j.hidden == node {
+			if j.hidden == node && j.end >= 0 {
 				where = fmt.Sprintf("of the released %s of element %d at node %d (a mechanism through its hinges)", [2]string{"start", "end"}[j.end], j.elem, j.node)
+			} else if j.hidden == node {
+				where = fmt.Sprintf("of the shells of line hinge %d at node %d (a mechanism through its hinges)", j.line, j.node)
 			}
 		}
 	}

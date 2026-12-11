@@ -1884,7 +1884,7 @@ interface FemModel {
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, shape}} */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, divisions}] */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes */
     properties?: any[];
     /** Named node selections */
     sets?: any;
@@ -1894,6 +1894,8 @@ interface FemModel {
     supports?: any[];
     /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes}] (springs, in global or local axes) or [{elements, k, axes: "global" | "local"}] (a foundation) */
     springs?: any[];
+    /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
+    lineHinges?: any[];
     /** Thermal problem: [{nodes, T}] */
     temperatures?: any[];
     /** Electrical problem: [{nodes, V}] */
@@ -1931,8 +1933,8 @@ interface FemResult {
     reactions: any;
     /** Supports in local axes: their reactions along the local axes held, {fx: {node: value}} */
     localReactions?: any;
-    /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones} */
-    hinges?: { element: number; end: "start" | "end"; node: number; rotation: Record<string, number>; moment?: Record<string, number> }[];
+    /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones}; line hinges of shells: end "line", line (its index), rotation.rx about the line, moment.rx per metre */
+    hinges?: { element: number; end: "start" | "end" | "line"; node: number; rotation: Record<string, number>; moment?: Record<string, number>; line?: number }[];
     /** Bars: x, N, Vy, Vz, T, My, Mz, ux, uy, uz at the stations, and extremes */
     elements: any;
     /** 2D continuum: stresses and strains at the Gauss points */

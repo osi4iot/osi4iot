@@ -147,7 +147,7 @@ func (s *system) positions() []vec3 {
 		}
 	}
 	for _, j := range s.joints { // the hidden node of a released end is at its node
-		x[j.hidden] = x[j.node]
+		x[j.hidden] = x[j.node].add(j.arm)
 	}
 	return x
 }

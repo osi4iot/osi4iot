@@ -178,14 +178,14 @@ func (s *system) newGeoProblem() *geoProblem {
 			for i := range 18 {
 				kl = append(kl, kk[i][:]...)
 			}
-			c := &geoCorot{el: el, n: el.nodes[:3], E0: el.shell.axes, k: kl, fth: append([]float64(nil), fth[:]...)}
+			c := &geoCorot{el: el, n: s.nodesOf(el)[:3], E0: el.shell.axes, k: kl, fth: append([]float64(nil), fth[:]...)}
 			unload(s.byElem[k].dofs, c.E0, c.fth)
 			p.corots = append(p.corots, c)
 			p.corotOf[el] = c
 		}
 	}
 	for _, j := range s.joints { // the hidden node of a released end is at its node
-		p.x0[j.hidden] = p.x0[j.node]
+		p.x0[j.hidden] = p.x0[j.node].add(j.arm)
 	}
 	p.imperfect(s.imperfectX)
 	// the lengths and the local positions, as the positions give them (the chords are measured from those)

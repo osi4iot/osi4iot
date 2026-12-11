@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -310,11 +311,7 @@ func TestHingeErrors(t *testing.T) {
 		{beam(`{"elements":0,"releases":{"middle":["rz"]}}`, ss), "unknown key"},
 		{beam(`{"elements":0,"releases":{"end":["rz"]}}`, ss), "released ends"},
 		{beam(`{"elements":0,"releases":{"start":["rz"]}}`, `[{"nodes":0,"fix":{"ux":0,"uy":0,"rz":0.01}},{"nodes":2,"fix":["uy"]}]`), "other than 0"},
-		{beam(`{"elements":0,"releases":{"end":["rz"]}}`, `[{"nodes":0,"fix":"fixed"},{"nodes":1,"fix":["uy"],"angle":30},{"nodes":2,"fix":["uy"]}]`), "local axes"},
 		{strings.Replace(spaceHinges, `{"elements":1,"releases":{"end":["ry","rz"]}}`, `{"elements":1,"releases":{"end":["rx"],"start":["rx"]}}`, 1), "twist"},
-		{beam(`{"elements":0,"releases":{"end":["rz"]},"offset":[0,0.2]}`, ss), "offset"},
-		{strings.Replace(strings.Replace(spaceHinges, `{"nodes":[0,4],"fix":"fixed"}`, `{"nodes":4,"fix":"fixed"},{"nodes":0,"fix":["ux","uy","uz","rx"]}`, 1),
-			`{"elements":2,`, `{"elements":0,"releases":{"start":["ry"]}},{"elements":2,`, 1), "held in part"},
 	} {
 		_, err := SolveJSON(context.Background(), []byte(c.model), Options{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -400,6 +397,80 @@ func TestHingeViewer(t *testing.T) {
 		"Hinge (element 5, start at node 5): rz semi-rigid, k = 800 N·m/rad"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("labels %q, want %q", s, want)
+		}
+	}
+}
+
+// A beam between the faces of two clamped columns, on rigid offsets, hinged at the ends of the offsets: a simply
+// supported span of the clear length, whose shears reach the nodes as moments through the offsets.
+func TestHingeOffset(t *testing.T) {
+	q, L, e := 10.0, 6.0, 0.5
+	r := solve(t, `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[6,0]],"elements":[[0,1]],
+		"materials":{"m":{"E":2e8}},"sections":{"s":{"A":0.01,"Iz":1e-4}},
+		"properties":[{"elements":0,"offset":{"start":[0.5,0],"end":[-0.5,0]},"releases":{"start":["rz"],"end":["rz"]}}],
+		"supports":[{"nodes":[0,1],"fix":"fixed"}],"loads":[{"elements":0,"qy":-10}],"analysis":{"type":"static"}}`)
+	l := L - 2*e
+	near(t, "reaction", r.Reactions["fy"]["0"], q*l/2, 1e-9)
+	near(t, "moment at the node", r.Reactions["mz"]["0"], q*l/2*e, 1e-9)
+	m := r.Elements.Mz[0]
+	near(t, "midspan", m[len(m)/2], q*l*l/8, 1e-9)
+	if math.Abs(m[0]) > 1e-9 || math.Abs(m[len(m)-1]) > 1e-9 {
+		t.Errorf("moments at the hinges: %g, %g", m[0], m[len(m)-1])
+	}
+	// the end turns, its node does not
+	near(t, "hinge rotation", r.Hinges[0].Rotation["rz"], -q*l*l*l/(24*2e8*1e-4), 1e-9)
+
+	// semi-rigid at the end of a vertical offset (a beam below the axis of the columns' node), against the same
+	// connection on a short bar a thousand times stiffer in place of the offset
+	semi := `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[0,3],[5,3],[5,0]%s],"elements":[[0,1],%s,[2,3]],
+		"materials":{"m":{"E":2e8}},"sections":{"s":{"A":0.01,"Iz":1e-4},"stiff":{"A":10,"Iz":0.1}},
+		"properties":[{"elements":"all","section":"s"},%s],"supports":[{"nodes":[0,3],"fix":"fixed"}],
+		"loads":[{"elements":1,"qy":-8},{"nodes":1,"fx":3}],"analysis":{"type":"static"}}`
+	a := solve(t, fmt.Sprintf(semi, "", "[1,2]", `{"elements":1,"offset":[0,-0.4],"releases":{"start":{"rz":4000},"end":["rz"]}}`))
+	b := solve(t, fmt.Sprintf(semi, ",[0,2.6],[5,2.6]", "[4,5],[1,4],[2,5]",
+		`{"elements":[2,3],"section":"stiff"},{"elements":1,"releases":{"start":{"rz":4000},"end":["rz"]}}`))
+	for _, f := range []string{"ux", "uy", "rz"} {
+		for n := range 4 {
+			near(t, f, a.Nodes[f][n]+1, b.Nodes[f][n]+1, 2e-4)
+		}
+	}
+	near(t, "semi-rigid moment", a.Hinges[0].Moment["rz"], b.Hinges[0].Moment["rz"], 2e-3)
+}
+
+// Offsets, hinges at their ends and a node held in part of its rotations, in a space frame turned as a whole.
+func TestHingeOffsetTurned3D(t *testing.T) {
+	model := strings.NewReplacer(`{"nodes":[0,4],"fix":"fixed"}`, `{"nodes":4,"fix":"fixed"},{"nodes":0,"fix":["ux","uy","uz","rx"]}`,
+		`{"elements":2,"releases":{"start":["rz"]}}`, `{"elements":2,"releases":{"start":["rz"]},"offset":{"start":[0.1,0.2,-0.15]},"offsetAxes":"local"},{"elements":0,"releases":{"start":["ry"]}}`,
+		`{"elements":1,"releases":{"end":["ry","rz"]}}`, `{"elements":1,"releases":{"end":["ry","rz"]},"offset":{"end":[-0.2,0.1,-0.2]},"offsetAxes":"local"}`).Replace(spaceHinges)
+	r := turnAbout(vec3{-1, 2, 1}, 1.1)
+	for _, an := range []string{`{"type":"static"}`, `{"type":"modal","modes":4}`, `{"type":"transient","dt":0.002,"steps":30},"output":{"fields":"last"}`} {
+		m := withAnalysis(model, an)
+		a, b := solve(t, m), solve(t, turnedModel(t, m, r))
+		switch {
+		case a.Modes != nil:
+			for i := range a.Modes {
+				near(t, "frequency", b.Modes[i].F, a.Modes[i].F, 1e-8)
+			}
+		case a.Snapshots != nil:
+			sameTurned(t, "transient", a.Snapshots[0].Nodes, b.Snapshots[0].Nodes, nil, nil, r, 1e-7)
+		default:
+			sameTurned(t, "static", a.Nodes, b.Nodes, nil, nil, r, 1e-9)
+			for k := range a.Elements.My {
+				last := len(a.Elements.My[k]) - 1
+				for _, i := range []int{0, last} {
+					if math.Abs(a.Elements.My[k][i]-b.Elements.My[k][i]) > 1e-7 || math.Abs(a.Elements.Mz[k][i]-b.Elements.Mz[k][i]) > 1e-7 {
+						t.Fatalf("element %d station %d: My %g %g, Mz %g %g", k, i, a.Elements.My[k][i], b.Elements.My[k][i], a.Elements.Mz[k][i], b.Elements.Mz[k][i])
+					}
+				}
+			}
+			m1 := a.Elements.My[1]
+			if math.Abs(m1[len(m1)-1]) > 1e-8 || math.Abs(a.Elements.Mz[1][len(m1)-1]) > 1e-8 || math.Abs(a.Elements.My[0][0]) > 1e-8 {
+				t.Errorf("moments at hinges: %g %g %g", m1[len(m1)-1], a.Elements.Mz[1][len(m1)-1], a.Elements.My[0][0])
+			}
+			// equilibrium: the summary's balance of forces
+			if len(a.Warnings) > 0 {
+				t.Logf("warnings %v", a.Warnings)
+			}
 		}
 	}
 }
