@@ -170,6 +170,7 @@ func (s *system) newGeoProblem() *geoProblem {
 			p.corotOf[el] = c
 		}
 	}
+	p.imperfect(s.imperfectX)
 	// the lengths and the local positions, as the positions give them (the chords are measured from those)
 	for _, t := range p.trusses {
 		t.L = p.x0[t.n[1]].sub(p.x0[t.n[0]]).norm()
@@ -704,8 +705,10 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	conv := &Convergence{}
 	// the path: the load factor and a displacement at each step reached
 	var path []PathPoint
+	st := newStability(ctx, ns, p, m.geo.branch)
+	ns.after = st.after
 	onStep := func(lambda float64) {
-		path = append(path, PathPoint{Load: lambda, Value: p.monitored()})
+		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last})
 	}
 	var err error
 	peak := 0.0
@@ -717,6 +720,9 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	}
 	if err != nil && err != errNoConvergence {
 		return nil, err
+	}
+	if st.err != nil {
+		return nil, interrupted(st.err)
 	}
 	p.evaluate(1)
 	conv.Residual = p.residual()
@@ -748,7 +754,21 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	s.geo = p
 	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
 	r := s.result()
-	r.Solver, r.Convergence, r.Path = "Newton-Raphson", conv, path
+	r.Solver, r.Convergence, r.Path, r.Critical, r.Imperfection = "Newton-Raphson", conv, path, st.points, s.imperfection
+	if len(st.points) > 0 {
+		r.Summary.CriticalFactor = &st.points[0].Load
+	}
+	for i, c := range st.points {
+		switch {
+		case c.Kind == "bifurcation" && m.geo.branch && i == 0:
+			r.Warnings = append(r.Warnings, fmt.Sprintf("the path met a bifurcation at %.4g times the loads and went on along the other "+
+				"path (branch secondary)", c.Load))
+		case c.Kind == "bifurcation":
+			r.Warnings = append(r.Warnings, fmt.Sprintf("the path went through a bifurcation at %.4g times the loads and stayed on its "+
+				"own branch, unstable past it (%d unstable directions): a real structure would buckle there; give it an imperfection "+
+				"(analysis.imperfection) or follow the other path (branch \"secondary\", control arcLength)", c.Load, c.Unstable))
+		}
+	}
 	if m.geo.arc {
 		r.Solver = "arc-length"
 	}
@@ -918,14 +938,17 @@ type geoOptions struct {
 	increments int
 	arc        bool // control "arcLength"
 	maxSteps   int
-	monitor    int // the degree of freedom of the path (6·node + component), or −1: the largest translation
+	monitor    int            // the degree of freedom of the path (6·node + component), or −1: the largest translation
+	branch     bool           // branch "secondary": leave the path at the first bifurcation (stability.go)
+	imperfect  []imperfection // the shapes of linear buckling added to the geometry (imperfection.go)
 }
 
 // PathPoint is a point of the path of equilibrium of a nonlinear analysis: the fraction of the loads and the
 // displacement monitored (analysis.monitor), or the largest translation of a node.
 type PathPoint struct {
-	Load  float64 `json:"load"`
-	Value float64 `json:"value"`
+	Load     float64 `json:"load"`
+	Value    float64 `json:"value"`
+	Unstable int     `json:"unstable,omitempty"` // the negative eigenvalues of the tangent: 0, stable
 }
 
 // monitored is the value of the path in the current state.
@@ -943,7 +966,7 @@ func (p *geoProblem) monitored() float64 {
 // readGeometry reads analysis.geometry and its keys.
 func (m *Model) readGeometry(a *object) {
 	if !a.has("geometry") {
-		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor"} {
+		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor", "branch", "imperfection"} {
 			if a.has(k) && m.Analysis != "membrane" {
 				a.used[k] = true
 				a.fail(k, "applies to geometry nonlinear only")
@@ -959,7 +982,7 @@ func (m *Model) readGeometry(a *object) {
 		return
 	}
 	if m.Analysis == "transient" {
-		for _, k := range []string{"increments", "control", "maxSteps", "monitor"} {
+		for _, k := range []string{"increments", "control", "maxSteps", "monitor", "branch", "imperfection"} {
 			if a.has(k) && k != "increments" {
 				a.used[k] = true
 				a.fail(k, "applies to the static analysis")
@@ -976,6 +999,13 @@ func (m *Model) readGeometry(a *object) {
 		a.fail("maxSteps", "applies to control arcLength only")
 	}
 	m.geo.maxSteps = a.integer("maxSteps", 200, 1, 100000)
+	if m.Analysis == "static" {
+		m.geo.branch = a.oneOf("branch", "primary", "primary", "secondary") == "secondary"
+		if m.geo.branch && !m.geo.arc {
+			a.fail("branch", "secondary needs control arcLength (the path after a bifurcation may fall)")
+		}
+		m.readImperfection(a)
+	}
 	if a.has("monitor") {
 		o := newObject(a.at("monitor"), a.get("monitor"), a.e)
 		if o.m != nil {

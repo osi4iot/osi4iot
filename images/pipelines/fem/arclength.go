@@ -45,8 +45,9 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		return true
 	}
 	var dl, dlMin, dlMax float64
-	var last []float64 // the last step, for the direction of the next
-	const wanted = 5   // iterations a step should take
+	var last []float64   // the last step, for the direction of the next
+	var branch []float64 // the direction of the first step on a new branch
+	const wanted = 5     // iterations a step should take
 	for step := 0; step < maxSteps; step++ {
 		if err := ns.interrupted(ctx, conv); err != nil {
 			conv.Load = lam
@@ -75,6 +76,13 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		total := make([]float64, n)
 		for i := range total {
 			total[i] = dlam * uF[i]
+		}
+		if branch != nil { // along the branch, at the same load
+			f := dl / math.Sqrt(dotf(branch, branch))
+			for i := range total {
+				total[i] = f * branch[i]
+			}
+			dlam = 0
 		}
 		p.advance(start, total, 1)
 		now := lam + dlam
@@ -136,12 +144,33 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 			continue
 		}
 		before := lam
-		lam, last = now, total
+		lam, last, branch = now, total, nil
+		if ns.after != nil {
+			if sw := ns.after(lam); sw != nil {
+				p.restore(sw.state)
+				lam, last, branch = sw.lam, nil, sw.dir
+				p.evaluate(lam)
+				// the steps of the new path: a fortieth of a "large" step of the problem, whatever the old ones were
+				// (along a stiff path, its axial shortening, they may be far smaller than a buckled shape needs)
+				if big := p.stepLength(branch) / math.Sqrt(dotf(branch, branch)); big > 0 {
+					dl = 0.025 / big
+					dlMin, dlMax = math.Min(dlMin, dl*1e-4), math.Max(dlMax, 8*dl)
+				}
+				peak = math.Max(peak, lam)
+				if onStep != nil {
+					onStep(lam)
+				}
+				continue
+			}
+		}
 		peak = math.Max(peak, lam)
 		if before < 1 && lam >= 1 {
 			// past all the loads: bring it back to them at constant load
 			if err := ns.newton(ctx, p, 1, conv); err == nil {
 				conv.Load = 1
+				if ns.after != nil {
+					ns.after(1)
+				}
 				if onStep != nil {
 					onStep(1)
 				}

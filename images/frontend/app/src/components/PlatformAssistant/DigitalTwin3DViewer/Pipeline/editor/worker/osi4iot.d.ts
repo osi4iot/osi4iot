@@ -1937,6 +1937,8 @@ interface FemResult {
     modes: any[];
     /** Buckling: [{factor, shape}], the lowest factor first (also summary.criticalFactor) */
     buckling?: any[];
+    /** Geometry nonlinear: the critical points of the path, [{load, value, kind: "limit" | "bifurcation", unstable, shape}] */
+    critical?: any[];
     /** Harmonic analysis */
     frequencies: number[];
     /** Transient analysis: times of the histories */

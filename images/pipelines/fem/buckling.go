@@ -108,23 +108,7 @@ func (s *system) buckling(ctx context.Context, opt Options) (*Result, error) {
 	r := s.emptyResult()
 	for i := range out {
 		p := &out[i]
-		// the largest translation 1, positive
-		big := 0.0
-		for e, d := range s.dofOf {
-			if d%6 < 3 && math.Abs(p.phi[e]) > math.Abs(big)*(1+1e-9) {
-				big = p.phi[e]
-			}
-		}
-		if big == 0 {
-			for _, v := range p.phi {
-				if math.Abs(v) > math.Abs(big)*(1+1e-9) {
-					big = v
-				}
-			}
-		}
-		for j := range p.phi {
-			p.phi[j] /= big
-		}
+		p.phi = s.unitShapeVector(p.phi)
 		r.Buckling = append(r.Buckling, BucklingMode{Factor: p.lambda, Shape: s.shape(p.phi)})
 	}
 	s.pairs = out

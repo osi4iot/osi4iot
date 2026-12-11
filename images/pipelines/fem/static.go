@@ -60,11 +60,14 @@ type system struct {
 	release     func()            // gives back the memory reserved
 	start       func([][]float64) // changes the start vectors of the modes, in the tests
 	denseMax    int               // up to these equations the modes come from a dense solution
-	nElem       int               // the first pieces are those of the elements
-	springs     []*piece          // the elastic supports: stiffness only
-	extra       []float64         // inertia and damping forces, for the reactions
-	extraScale  float64           // the largest of the terms summed in extra, when they may cancel
-	geo         *geoProblem       // the nonlinear analysis that gave u, whose elements give the forces
+	// geometry nonlinear with analysis.imperfection: the positions of the hidden nodes of the frames, and the shapes
+	imperfectX   map[int]vec3
+	imperfection []ImperfectionUsed
+	nElem        int         // the first pieces are those of the elements
+	springs      []*piece    // the elastic supports: stiffness only
+	extra        []float64   // inertia and damping forces, for the reactions
+	extraScale   float64     // the largest of the terms summed in extra, when they may cancel
+	geo          *geoProblem // the nonlinear analysis that gave u, whose elements give the forces
 }
 
 // Solve analyses a validated model.
@@ -98,7 +101,17 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	if v := m.resultValues(); v > maxValues {
 		return nil, nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
 	}
+	var hidden map[int]vec3
+	var used []ImperfectionUsed
+	if m.geo.on && m.Analysis == "static" && len(m.geo.imperfect) > 0 {
+		var restore func()
+		if restore, hidden, used, err = m.applyImperfection(ctx, opt); err != nil {
+			return nil, nil, err
+		}
+		defer restore()
+	}
 	s = newSystem(m)
+	s.imperfectX, s.imperfection = hidden, used
 	sys := s // the results named below are nil on error
 	defer func() {
 		if err != nil {
@@ -524,9 +537,12 @@ type Result struct {
 	Membranes   *MembraneResults `json:"membranes,omitempty"`
 	Chambers    []ChamberResult  `json:"chambers,omitempty"`
 	Convergence *Convergence     `json:"convergence,omitempty"`
-	Path        []PathPoint      `json:"path,omitempty"`   // geometry nonlinear: the path of equilibrium
-	Energy      *EnergyHistory   `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
-	Summary     *Summary         `json:"summary"`
+	Path        []PathPoint      `json:"path,omitempty"`     // geometry nonlinear: the path of equilibrium
+	Critical    []CriticalPoint  `json:"critical,omitempty"` // geometry nonlinear: the critical points of the path (stability.go)
+	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
+	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`
+	Energy       *EnergyHistory     `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
+	Summary      *Summary           `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
 	Buckling       []BucklingMode     `json:"buckling,omitempty"` // the buckling factors and shapes (buckling.go)

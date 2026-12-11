@@ -315,7 +315,32 @@ const EI = (210e9 * 0.05 ** 4) / 12, q = 7850 * 0.05 ** 2 * 9.81;
 check(r.summary.criticalFactor * 10000, (Math.PI ** 2 * EI) / (4 * 3 ** 2) - 0.3 * q * 3, 5e-3);
 ```
 
-`type: "buckling"` gives the factors by which the loads must be multiplied for the structure to buckle (`r.buckling`, each with its `factor` and `shape`; the lowest in `r.summary.criticalFactor`), from a linear static analysis and the geometric stiffness of each element ([FORMAT.md §6.2b](FORMAT.md#62b-buckling)). The loads marked `fixed: true` (the weight, a prestress) are not multiplied. Frames, trusses, shells and the continuum buckle, including a frame that turns sideways (lateral–torsional). A factor below 1 means the loads already buckle it. It is the load of the perfect structure: imperfections and plasticity lower it, much in thin shells; for the path after it use a static analysis with `geometry: "nonlinear"` and `control: "arcLength"`. The viewer animates the shapes as it does the modes.
+`type: "buckling"` gives the factors by which the loads must be multiplied for the structure to buckle (`r.buckling`, each with its `factor` and `shape`; the lowest in `r.summary.criticalFactor`), from a linear static analysis and the geometric stiffness of each element ([FORMAT.md §6.2b](FORMAT.md#62b-buckling)). The loads marked `fixed: true` (the weight, a prestress) are not multiplied. Frames, trusses, shells and the continuum buckle, including a frame that turns sideways (lateral–torsional). A factor below 1 means the loads already buckle it. It is the load of the perfect structure: imperfections and plasticity lower it, much in thin shells; The viewer animates the shapes as it does the modes.
+
+Past the linear factor, the path itself: a static analysis with `geometry: "nonlinear"` tells at each step whether the equilibrium is stable (`r.path[i].unstable`, the directions in which it is not) and finds where it stops being so (`r.critical`: `limit` where the load peaks and the structure snaps, `bifurcation` where another path crosses, as a perfect column's buckled one).
+
+```js
+const { fem } = Go().All();
+
+const column = (P, analysis) => ({
+    ...fem.Beam({ L: 3, n: 2, direction: [0, 1] }),
+    problem: "structural",
+    materials: { steel: { E: 210e9 } },
+    sections: { s: { shape: { rect: [0.05, 0.05] } } },
+    supports: [{ nodes: "start", fix: "pinned" }, { nodes: "end", fix: ["ux"] }],
+    loads: [{ nodes: "end", fy: -P }],
+    analysis: { frameDivisions: 8, ...analysis },
+});
+const PE = fem.Solve(column(1000, { type: "buckling", modes: 1 })).summary.criticalFactor * 1000; // Euler's load
+// the perfect column, past Euler's load: a bifurcation, and the column stays straight (unstable)
+const perfect = fem.Solve(column(1.5 * PE, { type: "static", geometry: "nonlinear", increments: 4 }));
+checkTrue(perfect.critical[0].kind === "bifurcation" && Math.abs(perfect.critical[0].load * 1.5 - 1) < 0.01);
+// bowed by L/500 in its buckling shape, at 0.8·PE its middle goes out about 4 times as much
+const bowed = fem.Solve(column(0.8 * PE, { type: "static", geometry: "nonlinear", increments: 4, imperfection: { mode: 1, amplitude: 3 / 500 } }));
+check(Math.abs(bowed.nodes.ux[1]), ((3 / 500) * 0.8) / (1 - 0.8), 0.02);
+```
+
+`imperfection` adds the shapes of linear buckling (`mode`, from 1) to the geometry, each with its largest translation `amplitude`; the structure then bends from the first load, as a real one, and with `control: "arcLength"` the path shows its limit load if it has one (a shell, an arch), below the linear factor. Or keep it perfect and add `branch: "secondary"` (with `control: "arcLength"`): at the first bifurcation the path leaves along the buckled shape and follows it ([FORMAT.md §6.1](FORMAT.md#61-static), stability).
 
 ## Response to harmonic loads
 

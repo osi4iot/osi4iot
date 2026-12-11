@@ -83,11 +83,22 @@ type nlSolver struct {
 	// watchdog: a plain Newton step that the line search rejects gets a chance with a few more (watch)
 	watchdog bool
 	onStep   func(lambda float64) // told of each load step reached (ramp)
-	soft     time.Time            // when to stop and give the last load reached (zero: never)
-	what     string               // the name of the analysis, for its errors
+	// after, if not nil, is told of each step reached, the problem in equilibrium at lambda, before onStep; it may
+	// move the problem and give where the arc length goes on from (a branch), else it leaves it as it was
+	after func(lambda float64) *branchStart
+	soft  time.Time // when to stop and give the last load reached (zero: never)
+	what  string    // the name of the analysis, for its errors
 }
 
 var errNoConvergence = errors.New("no convergence")
+
+// branchStart is where the arc length goes on from after a branch switch: a state in equilibrium at lam, and the
+// direction of the first step (on the equations).
+type branchStart struct {
+	state any
+	lam   float64
+	dir   []float64
+}
 
 // numberDofs numbers the free degrees of freedom of the nodes in the order of Reverse Cuthill–McKee on adj (each
 // node's neighbours), dofs a node, fixed telling the ones held; eq is −1 on those. first is the profile of the
@@ -142,6 +153,9 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 		err := ns.newton(ctx, p, try, conv)
 		if err == nil {
 			lambda = try
+			if ns.after != nil {
+				ns.after(lambda)
+			}
 			if ns.onStep != nil {
 				ns.onStep(lambda)
 			}
