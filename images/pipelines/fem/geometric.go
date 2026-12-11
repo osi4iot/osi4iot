@@ -17,6 +17,7 @@ import (
 //     M₂)/l²·(r·zᵀ + z·rᵀ), which is symmetric.
 //   - FRAME3D and SHELL3D: the element-independent co-rotational formulation of Felippa and Haugen (corotational.go),
 //     with the rotations of the nodes as matrices.
+//   - the 2D continuum and TETRA4: total Lagrangian, with Saint Venant–Kirchhoff's material (continuum.go).
 //
 // The loads are dead: they keep the size and direction they have on the geometry given (the distributed loads of the
 // frames enter as their nodal equivalents there). They, the prescribed displacements and the changes of temperature
@@ -53,6 +54,8 @@ type geoProblem struct {
 	trusses  []*geoTruss
 	beams    []*geoBeam
 	corots   []*geoCorot
+	solids   []*geoSolid
+	solidOf  map[*element]*geoSolid
 	beamOf   map[*subElement]*geoBeam
 	trussOf  map[int]*geoTruss
 	corotOf  map[*element]*geoCorot // SHELL3D
@@ -75,7 +78,7 @@ type geoProblem struct {
 func (s *system) newGeoProblem() *geoProblem {
 	m := s.m
 	p := &geoProblem{s: s, x0: make([]vec3, s.nodes), beamOf: map[*subElement]*geoBeam{}, trussOf: map[int]*geoTruss{},
-		corotOf: map[*element]*geoCorot{}, corotSub: map[*subElement]*geoCorot{}, fixedRot: map[int]vec3{},
+		corotOf: map[*element]*geoCorot{}, corotSub: map[*subElement]*geoCorot{}, fixedRot: map[int]vec3{}, solidOf: map[*element]*geoSolid{},
 		F: append([]float64(nil), s.nodal...), fixed: make([]float64, len(s.u)), u: make([]float64, len(s.u)),
 		fint: make([]float64, len(s.u)), r: make([]float64, s.k.n)}
 	copy(p.x0, m.Nodes)
@@ -143,6 +146,14 @@ func (s *system) newGeoProblem() *geoProblem {
 				p.corots = append(p.corots, c)
 				p.corotSub[sub] = c
 			}
+		case kindSolid:
+			e := m.newSolid(el)
+			// without displacements its internal forces are those of its thermal strain, which its piece has as loads
+			for i, f := range p.solid(e, 1, nil) {
+				p.F[e.dofs[i]] += f
+			}
+			p.solids = append(p.solids, e)
+			p.solidOf[el] = e
 		case kindShell:
 			kk, _, fth := m.shellMatrices(el)
 			kl := make([]float64, 0, 324)
@@ -385,6 +396,11 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.fint[d] += f[i]
 		}
 	}
+	for _, e := range p.solids {
+		for i, f := range p.solid(e, lambda, nil) {
+			p.fint[e.dofs[i]] += f
+		}
+	}
 	for _, sp := range s.springs {
 		for i, di := range sp.dofs {
 			for j, dj := range sp.dofs {
@@ -443,6 +459,12 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 		kt := make([]float64, m*m)
 		p.corot(c, p.lam, kt)
 		add(corotDofs(c), func(i, j int) float64 { return kt[i*m+j] })
+	}
+	for _, e := range p.solids {
+		m := len(e.dofs)
+		kt := make([]float64, m*m)
+		p.solid(e, p.lam, kt)
+		add(e.dofs, func(i, j int) float64 { return kt[i*m+j] })
 	}
 	for _, sp := range s.springs {
 		add(sp.dofs, func(i, j int) float64 { return sp.k[i*sp.n+j] })
@@ -798,8 +820,8 @@ func (m *Model) checkGeometry(e *errorList) {
 	for k, el := range m.elems {
 		path := fmt.Sprintf("elements[%d]", k)
 		switch {
-		case el.typ.kind != kindTruss && el.typ.kind != kindFrame && el.typ.kind != kindShell:
-			e.add(path, "geometry nonlinear takes TRUSS2D, TRUSS3D, FRAME2D, FRAME3D and SHELL3D elements, not %s", el.typ.name)
+		case el.typ.kind == kindBar:
+			e.add(path, "geometry nonlinear does not take %s elements", el.typ.name)
 			return
 		case el.bar != nil && el.bar.arm != [2]vec3{}:
 			e.add(path, "geometry nonlinear takes no offsets")

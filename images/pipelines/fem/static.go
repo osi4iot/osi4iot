@@ -997,8 +997,12 @@ func (s *system) solidResults(r *Result) {
 		if extra[el.typ] == nil {
 			extra[el.typ] = el.typ.extrapolation()
 		}
-		for _, g := range el.typ.stiffnessPoints() {
-			for c, v := range s.pointValues(el, g) {
+		for q, g := range el.typ.stiffnessPoints() {
+			values := s.pointValues(el, g)
+			if s.geo != nil {
+				values = s.geo.solidValues(el, q)
+			}
+			for c, v := range values {
 				gauss[c][k] = append(gauss[c][k], v)
 			}
 		}
