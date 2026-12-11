@@ -296,6 +296,9 @@ func (s *system) commitPlastic(lam, value float64) {
 	for _, e := range s.j2 {
 		e.commit()
 	}
+	for _, e := range s.j2s {
+		e.commit()
+	}
 	last := &s.plasticLast
 	for _, j := range s.joints {
 		if j.plastic != nil {

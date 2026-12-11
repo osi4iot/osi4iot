@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.56"
+version: "1.57"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1062,7 +1062,8 @@ Nodes and elements are numbered from 0. A beam:
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **Deep beams and thick plates**: "analysis": {"shearDeformation": true}
-  makes frames Timoshenko beams (shear areas from shape: 5/6 of a rectangle;
+  makes frames Timoshenko beams, with rotary inertia and Engesser's buckling
+  (shear areas from shape: 5/6 of a rectangle;
   or Avy, Avz in the section, which always take it) and shells thick (DKMT;
   the thin result when thin). Use it for span/depth below about 10.
 - **Composites (shells)**: an orthotropic material {E (E1, along the
@@ -1135,7 +1136,10 @@ Nodes and elements are numbered from 0. A beam:
   mechanism. The tool gives plastic: the sequence of the hinges that yielded
   with the load factor of each, mechanism and peak_factor (the collapse load
   factor). Other analyses take the hinges as rigid.
-- **Plasticity of the continuum** (2D elements and solids; not shells):
+- **Plasticity of the continuum and of shells** (2D elements, solids and
+  SHELL3D of one isotropic material: seven points through the thickness, so
+  bending limits come out about 4 % low; a plate clamped along an edge
+  carries up to 2/√3 more there):
   "plasticity": true or {"fy"?, "hardening"?: H in Pa (from a tangent
   modulus Et: H = E·Et/(E − Et)), "kinematic"?: 0..1} in properties: von
   Mises (J2), fy by default the material's. The static analysis goes step by

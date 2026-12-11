@@ -503,7 +503,26 @@ check(p0.bottom[0] > 5 * r.shells.plies[0][1].bottom[0], true); // the fibres al
 ```
 
 - With `layers`, the section needs no material: its weight is that of the mean density. `B` couples stretching and bending in an unsymmetric laminate (it curls when heated).
-- The shear deformation of frames does not change their mass nor their buckling stiffness (those of Euler–Bernoulli); the shears `Qx`, `Qy` of shells come from the moments as before.
+- With the shear deformation frames also have the rotary inertia of their sections in their mass, and the geometric stiffness of their exact shapes: Timoshenko's frequencies and Engesser's buckling load. The shears `Qx`, `Qy` of shells come from the moments as before.
+- A shell of one isotropic material may yield (`"plasticity": {fy}` in `properties`): seven points across its thickness, the static analysis to its limit load:
+
+```js
+const { fem } = Go().All();
+
+// a steel plate 1 × 0.2 m, 50 mm thick, clamped at one end and held in plane strain (εy = 0), pushed at the other
+const r = fem.Solve({
+    problem: "structural", mesh: { rect: { lx: 1, ly: 0.2, nx: 16, ny: 2, elemType: "SHELL3D" } },
+    materials: { s: { E: 2e11, nu: 0 } }, sections: { p: { t: 0.05 } },
+    properties: [{ elements: "all", plasticity: { fy: 250e6 } }],
+    supports: [{ nodes: "all", fix: ["uy", "rx"] }, { nodes: { x: 0 }, fix: "fixed" }],
+    loads: [{ boundary: { x: 1 }, qz: -1e4 }],
+    analysis: { type: "static", collapse: true },
+});
+const Mp = (250e6 * 0.2 * 0.05 ** 2) / 4 * (2 / Math.sqrt(3)); // the plastic moment in plane strain
+const ratio = (r.plastic.peakFactor * 1e4 * 0.2 * 1) / Mp;
+check(ratio > 0.96 && ratio < 1.0, true); // seven points through the thickness: about 4 % under it
+check(r.summary.max.plasticStrain.value > 0, true);
+```
 
 ## Response spectrum
 

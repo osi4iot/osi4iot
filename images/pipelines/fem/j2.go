@@ -72,8 +72,12 @@ func (m *Model) settleJ2(e *errorList) {
 			continue
 		}
 		path := fmt.Sprintf("elements[%d]", k)
-		if el.typ.kind != kindSolid || m.Problem != "structural" {
-			e.add(path, "%s has plasticity: it is for the 2D and 3D continuum of a structural problem (frames: plasticHinges)", el.typ.name)
+		if el.typ.kind != kindSolid && el.typ.kind != kindShell || m.Problem != "structural" {
+			e.add(path, "%s has plasticity: it is for the 2D and 3D continuum and shells of a structural problem (frames: plasticHinges)", el.typ.name)
+			return
+		}
+		if el.typ.kind == kindShell && (el.mat.isOrtho() || len(el.sec.layers) > 0) {
+			e.add(path, "its plasticity (von Mises) is for a shell of one isotropic material, not orthotropic nor of layers")
 			return
 		}
 		fy := sp.fy
@@ -241,6 +245,19 @@ func (s *system) linearJ2() {
 	planeStrain := m.planeType == "planeStrain"
 	zero := make([]float64, len(s.u))
 	for k, el := range m.elems {
+		if el.j2 != nil && el.typ.kind == kindShell { // its piece keeps its loads less its thermal ones, its forces the law's
+			_, _, fth := m.shellMatrices(el)
+			piece := s.byElem[k]
+			ax := el.shell.axes
+			for i := range 18 {
+				for a := range 3 {
+					piece.f[i] -= ax[a][i%3] * fth[i-i%3+a]
+				}
+			}
+			clear(piece.k)
+			s.j2s = append(s.j2s, m.newShellJ2(el))
+			continue
+		}
 		if el.j2 == nil || el.typ.kind != kindSolid {
 			continue
 		}
@@ -271,6 +288,11 @@ func (s *system) j2Evaluate(u []float64, lam float64, fint []float64) {
 			fint[e.dofs[i]] += f
 		}
 	}
+	for _, e := range s.j2s {
+		for i, f := range e.eval(u, lam, nil) {
+			fint[e.dofs[i]] += f
+		}
+	}
 }
 
 // j2Tangent adds their tangents.
@@ -282,12 +304,17 @@ func (s *system) j2Tangent(u []float64, lam float64, add func(dofs []int, kk fun
 		e.eval(u, lam, k, planeStrain)
 		add(e.dofs, func(i, j int) float64 { return k[i*n+j] })
 	}
+	for _, e := range s.j2s {
+		k := make([]float64, 18*18)
+		e.eval(u, lam, k)
+		add(e.dofs, func(i, j int) float64 { return k[i*18+j] })
+	}
 }
 
 // j2Results adds the equivalent plastic strain of the continuum to the result (gauss and nodes.plasticStrain) and
 // counts its points.
 func (s *system) j2Results(r *Result, ps *PlasticSummary) {
-	if len(s.j2) == 0 {
+	if len(s.j2) == 0 && len(s.j2s) == 0 {
 		return
 	}
 	m := s.m
@@ -296,6 +323,27 @@ func (s *system) j2Results(r *Result, ps *PlasticSummary) {
 	count := make([]float64, len(m.Nodes))
 	extra := map[*elemType][][]float64{}
 	for k, el := range m.elems {
+		if sh := s.shellJ2Of(el); sh != nil { // the largest through the thickness at its three points (shell_plastic.go)
+			ps3 := sh.plasticStrain()
+			gauss[k] = ps3[:]
+			for p := range 3 {
+				for q := range 7 {
+					ps.Points++
+					if sh.ever[p][q] {
+						ps.YieldedPoints++
+					}
+					if sh.flowing[p][q] {
+						ps.YieldingPoints++
+					}
+				}
+				ps.MaxPlasticStrain = math.Max(ps.MaxPlasticStrain, ps3[p])
+			}
+			for i, node := range el.nodes {
+				count[node]++
+				nodal[node] += atPoint([3][]float64{ps3[0:1], ps3[1:2], ps3[2:3]}, shellPoints[i])[0]
+			}
+			continue
+		}
 		if el.typ.kind != kindSolid {
 			continue
 		}

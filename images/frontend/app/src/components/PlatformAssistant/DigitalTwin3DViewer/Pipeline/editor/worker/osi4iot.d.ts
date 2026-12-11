@@ -1887,7 +1887,7 @@ interface FemModel {
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum): true or {fy?, hardening?, kinematic?} (von Mises); only (trusses): "tension" or "compression" */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum, shells of one isotropic material): true or {fy?, hardening?, kinematic?} (von Mises); only (trusses): "tension" or "compression" */
     properties?: any[];
     /** Named node selections */
     sets?: any;

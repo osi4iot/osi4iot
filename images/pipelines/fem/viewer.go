@@ -858,6 +858,11 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
 				}
 			}
+			if ps := x.states[s].r.Nodes["plasticStrain"]; ps != nil { // shells with plasticity (shell_plastic.go)
+				for i := range 3 {
+					v.push(v.onVertex, "Plastic_Strain", s, ps[el.nodes[i]])
+				}
+			}
 		}
 	}
 }
@@ -1290,7 +1295,7 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
 	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Stress_YZ", Units: "Pa"}, {ResultName: "Stress_XZ", Units: "Pa"},
 	{ResultName: "Von_Mises", Units: "Pa"},
-	{ResultName: "Plastic_Strain", Units: "", Description: "the equivalent plastic strain of the continuum with plasticity"},
+	{ResultName: "Plastic_Strain", Units: "", Description: "the equivalent plastic strain of the continuum and shells with plasticity (in shells, the largest through the thickness)"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
 	// the moments of the shells are per unit length: N·m/m (as N, but it tells what they are)

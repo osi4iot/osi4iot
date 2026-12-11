@@ -250,7 +250,16 @@ func (s *system) geometricStiffness(add func(di, dj int, v float64)) {
 
 // beamGeometric is the consistent geometric stiffness of a beam of length L under the axial force N (tension
 // positive) for a deflection v and rotation θ = v′ at its ends (v₁, θ₁, v₂, θ₂).
-func beamGeometric(N, L float64) [4][4]float64 {
+func beamGeometric(N, L, phi float64) [4][4]float64 {
+	if phi != 0 { // Timoshenko: of its exact shape functions (timoshenko.go)
+		g, _, _ := timoMatrices(L, phi)
+		for i := range g {
+			for j := range g[i] {
+				g[i][j] *= N
+			}
+		}
+		return g
+	}
 	c := N / (30 * L)
 	return [4][4]float64{
 		{36 * c, 3 * L * c, -36 * c, 3 * L * c},
@@ -262,7 +271,7 @@ func beamGeometric(N, L float64) [4][4]float64 {
 
 // consistent2D adds the consistent geometric stiffness of a FRAME2D sub-element on (x₁, y₁, θ₁, x₂, y₂, θ₂).
 func consistent2D(b *geoBeam, N float64, add func(i, j int, v float64)) {
-	kg := beamGeometric(N, b.L)
+	kg := beamGeometric(N, b.L, b.sub.phi(b.el)[0])
 	c, s := math.Cos(b.beta0), math.Sin(b.beta0)
 	// v = −s·x + c·y at each end; θ as it is
 	var t [4][6]float64
@@ -351,6 +360,23 @@ func consistent3D(c *geoCorot, f []float64, add func(i, j int, v float64)) {
 	set(9, 11, -(My1-2*My2)/6)
 	set(10, 10, cc)
 	set(11, 11, cc)
+	// Timoshenko: the axial force's terms of each plane by its exact shape functions (timoshenko.go)
+	phi := c.sub.phi(c.el)
+	for plane, dofs := range [2][4]int{{1, 5, 7, 11}, {2, 4, 8, 10}} {
+		if phi[plane] == 0 {
+			continue
+		}
+		sg := [4]float64{1, 1, 1, 1}
+		if plane == 1 { // θy = −w′
+			sg = [4]float64{1, -1, 1, -1}
+		}
+		eb, tb := beamGeometric(F, L, 0), beamGeometric(F, L, phi[plane])
+		for i := range 4 {
+			for j := range 4 {
+				kl[dofs[i]][dofs[j]] += sg[i] * sg[j] * (tb[i][j] - eb[i][j])
+			}
+		}
+	}
 	e := c.E0
 	for ba := range 4 {
 		for bb := range 4 {

@@ -67,10 +67,10 @@ func (s *system) massPieces() []*piece {
 				polar = rho * (el.sec.Iy + el.sec.Iz)
 			}
 			for i, sub := range f.subs {
-				element(sub.mass(line, polar, m.dyn.lumped, el.typ.dim == 3))
+				element(sub.mass(line, polar, m.dyn.lumped, el.typ.dim == 3, sub.timoMass(el, rho)))
 				for _, p := range m.massPoint[k] {
 					if p.inside && p.at >= el.cuts[i] && (p.at < el.cuts[i+1] || i+1 == len(f.subs)) {
-						out = append(out, sub.massAt(p.m, p.at*el.bar.L-sub.x0, el.typ.dim == 3))
+						out = append(out, sub.massAt(p.m, p.at*el.bar.L-sub.x0, el.typ.dim == 3, sub.phi(el)))
 					}
 				}
 				if i+1 == len(f.subs) {
@@ -171,17 +171,31 @@ func (m *Model) trussMass(el *element, line float64) *piece {
 }
 
 // mass of a sub-element: Euler–Bernoulli, with the polar inertia of torsion.
-func (s *subElement) mass(line, polar float64, lumped, space bool) *piece {
+func (s *subElement) mass(line, polar float64, lumped, space bool, timo timoMass) *piece {
 	var k [12][12]float64
 	set := func(i, j int, v float64) { k[i][j], k[j][i] = v, v }
 	L := s.L
 	a := line * L
 	bend := func(v, r int, sg float64) {
+		plane := 0 // (xy: v = 1, θz = 5; xz: w = 2, θy = 4)
+		if v == 2 {
+			plane = 1
+		}
 		if lumped {
 			set(v, v, a/2)
 			set(v+6, v+6, a/2)
-			set(r, r, a*L*L/78)
-			set(r+6, r+6, a*L*L/78)
+			set(r, r, a*L*L/78+timo.rotary[plane]*L/2)
+			set(r+6, r+6, a*L*L/78+timo.rotary[plane]*L/2)
+			return
+		}
+		if timo.on[plane] { // Timoshenko: the exact shape functions, with the rotary inertia (timoshenko.go)
+			_, mw, mt := timoMatrices(L, timo.phi[plane])
+			idx, sgn := [4]int{v, r, v + 6, r + 6}, [4]float64{1, sg, 1, sg}
+			for i := range 4 {
+				for j := range 4 {
+					k[idx[i]][idx[j]] = sgn[i] * sgn[j] * (line*mw[i][j] + timo.rotary[plane]*mt[i][j])
+				}
+			}
 			return
 		}
 		c := a / 420
@@ -233,13 +247,14 @@ func (s *subElement) mass(line, polar float64, lumped, space bool) *piece {
 }
 
 // massAt is a point mass inside a sub-element: m·Nᵀ·N, with its shape functions.
-func (s *subElement) massAt(m, x float64, space bool) *piece {
+func (s *subElement) massAt(m, x float64, space bool, phi [2]float64) *piece {
 	e, L := x/s.L, s.L
-	h := [4]float64{1 - 3*e*e + 2*e*e*e, L * (e - 2*e*e + e*e*e), 3*e*e - 2*e*e*e, L * (e*e*e - e*e)}
+	h, _, _ := timoShapes(e, L, phi[0]) // (Hermite's without shear deformation)
 	var n [3][12]float64
 	n[0][0], n[0][6] = 1-e, e
 	n[1][1], n[1][5], n[1][7], n[1][11] = h[0], h[1], h[2], h[3]
 	if space { // θy = −w'
+		h, _, _ = timoShapes(e, L, phi[1])
 		n[2][2], n[2][4], n[2][8], n[2][10] = h[0], -h[1], h[2], -h[3]
 	}
 	p := newPiece(12)

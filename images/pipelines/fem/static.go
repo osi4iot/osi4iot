@@ -81,6 +81,8 @@ type system struct {
 	plasticOrder int                // the plastic hinges yielded so far (plastic.go)
 	j2           []*geoSolid        // the elastoplastic elements of the continuum (j2.go)
 	j2By         map[*element]*geoSolid
+	j2s          []*shellJ2 // the elastoplastic shells (shell_plastic.go)
+	j2sBy        map[*element]*shellJ2
 	plasticLast  plasticSteps // the last step reached
 }
 

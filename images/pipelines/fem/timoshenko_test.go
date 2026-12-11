@@ -2,6 +2,7 @@ package fem
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -97,4 +98,64 @@ func TestTimoshenkoErrors(t *testing.T) {
 			t.Errorf("%v, want %q", err, c.want)
 		}
 	}
+}
+
+// Without shear the matrices are those of Euler–Bernoulli: N/(30L)·[36, 3L, 4L², −L²] and ρAL/420·[156, 22L, 4L², …].
+func TestTimoshenkoMatricesEuler(t *testing.T) {
+	L := 1.7
+	g, mw, _ := timoMatrices(L, 0)
+	e := beamGeometric(1, L, 0)
+	want := [4][4]float64{{156, 22 * L, 54, -13 * L}, {22 * L, 4 * L * L, 13 * L, -3 * L * L}, {54, 13 * L, 156, -22 * L}, {-13 * L, -3 * L * L, -22 * L, 4 * L * L}}
+	for i := range 4 {
+		for j := range 4 {
+			near(t, "geometric", g[i][j], e[i][j], 1e-12)
+			near(t, "mass", mw[i][j], want[i][j]*L/420, 1e-12)
+		}
+	}
+}
+
+// A deep simply supported beam vibrates at the frequencies of Timoshenko's equation (shear and rotary inertia), and
+// a deep pinned column buckles at Engesser's load Pe/(1 + Pe/(κGA)); FRAME3D in both planes as FRAME2D.
+func TestTimoshenkoDynamicsBuckling(t *testing.T) {
+	const L, b, h, E, nu, rho = 3.0, 0.3, 0.6, 2e11, 0.3, 7850.0
+	G := E / (2 * (1 + nu))
+	A, I, kGA := b*h, b*h*h*h/12, 5.0/6*G*b*h
+	model := func(analysis string) string {
+		return fmt.Sprintf(`{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[%g,0]],"elements":[[0,1]],
+			"materials":{"m":{"E":%g,"nu":%g,"rho":%g}},"sections":{"s":{"shape":{"rect":[%g,%g]}}},
+			"supports":[{"nodes":0,"fix":"pinned"},{"nodes":1,"fix":["uy"]}],"loads":[{"nodes":1,"fx":-1}],
+			"properties":[{"elements":0,"divisions":24}],"analysis":%s}`, L, E, nu, rho, b, h, analysis)
+	}
+	r := solve(t, model(`{"type":"modal","modes":4,"shearDeformation":true}`))
+	var bending []float64
+	for _, md := range r.Modes { // the bending modes: those without axial participation
+		if md.EffectiveMass["x"] < 1e-6*rho*A*L {
+			bending = append(bending, md.Omega)
+		}
+	}
+	for n := 1; n <= 2; n++ {
+		k := float64(n) * math.Pi / L
+		// (ρ²I/κG)·λ² − (ρA + ρI·k²·(1 + E/κG))·λ + EI·k⁴ = 0, with κG = kGA/A
+		kg := kGA / A
+		a2, a1, a0 := rho*rho*I/kg, rho*A+rho*I*k*k*(1+E/kg), E*I*k*k*k*k
+		lam := (a1 - math.Sqrt(a1*a1-4*a2*a0)) / (2 * a2)
+		near(t, fmt.Sprintf("mode %d", n), bending[n-1], math.Sqrt(lam), 2e-3)
+	}
+	euler := solve(t, model(`{"type":"modal","modes":1}`))
+	if !(euler.Modes[0].Omega > bending[0]*1.05) {
+		t.Errorf("Euler %g, Timoshenko %g", euler.Modes[0].Omega, bending[0])
+	}
+	Pe := math.Pi * math.Pi * E * I / (L * L)
+	bk := solve(t, model(`{"type":"buckling","modes":1,"shearDeformation":true}`))
+	near(t, "Engesser", bk.Buckling[0].Factor, Pe/(1+Pe/kGA), 1e-3)
+	// FRAME3D: the weak plane xz (rect [0.3, 0.6]: Iy the smaller) and xy (rect [0.6, 0.3])
+	d3 := func(bz, hy float64) float64 {
+		return solve(t, fmt.Sprintf(`{"problem":"structural","elemType":"FRAME3D","nodes":[[0,0,0],[%g,0,0]],"elements":[[0,1]],
+			"materials":{"m":{"E":%g,"nu":%g,"rho":%g}},"sections":{"s":{"shape":{"rect":[%g,%g]}}},
+			"supports":[{"nodes":0,"fix":["ux","uy","uz","rx"]},{"nodes":1,"fix":["uy","uz"]}],"loads":[{"nodes":1,"fx":-1}],
+			"properties":[{"elements":0,"divisions":24}],"analysis":{"type":"buckling","modes":1,"shearDeformation":true}}`,
+			L, E, nu, rho, bz, hy)).Buckling[0].Factor
+	}
+	near(t, "3D, plane xz", d3(b, h), Pe*b*b/(h*h)/(1+Pe*b*b/(h*h)/kGA), 1e-3)
+	near(t, "3D, plane xy", d3(h, b), Pe*b*b/(h*h)/(1+Pe*b*b/(h*h)/kGA), 1e-3)
 }

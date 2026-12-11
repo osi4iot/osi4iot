@@ -484,6 +484,9 @@ func (m *Model) shellEdge(x edgeLoad) *piece {
 // shellState are the forces and moments per unit length at a point, in the
 // local axes: Nx, Ny, Nxy, Mx, My, Mxy. A positive moment has tension on top (+z).
 func (s *system) shellState(el *element, z [3]float64) (r [6]float64) {
+	if e := s.shellJ2Of(el); e != nil { // elastoplastic: the law's (shell_plastic.go)
+		return e.resultantsAt(z)
+	}
 	um, up := s.shellLocal(el)
 	g, law := el.shell, el.law
 	e := newMembrane(g.x, g.y).strains(um, z)
@@ -675,14 +678,14 @@ func (s *system) shellResults(r *Result) {
 	}
 	// average is a symmetric tensor at a node, the mean of those of the shells
 	// that continue el: not across folds, nor changes of thickness or material.
-	average := func(el *element, node int, part func(*element, [6]float64) (x, y, xy float64)) (sum [3][3]float64) {
+	average := func(el *element, node int, part func(*element, int, [6]float64) (x, y, xy float64)) (sum [3][3]float64) {
 		count := 0.0
 		for _, o := range at[node] {
 			other := m.elems[o[0]]
 			if !continues(el, other) {
 				continue
 			}
-			x, y, xy := part(other, state[index[o[0]]][o[1]])
+			x, y, xy := part(other, o[1], state[index[o[0]]][o[1]])
 			a, b := other.shell.axes[0], other.shell.axes[1]
 			for i := range sum {
 				for j := range sum {
@@ -708,7 +711,7 @@ func (s *system) shellResults(r *Result) {
 		dx, dy := el.shell.gradients()
 		var qx, qy float64
 		for i, node := range el.nodes {
-			t := average(el, node, func(_ *element, r [6]float64) (x, y, xy float64) { return r[3], r[4], r[5] })
+			t := average(el, node, func(_ *element, _ int, r [6]float64) (x, y, xy float64) { return r[3], r[4], r[5] })
 			in := func(a, b vec3) (v float64) {
 				for p := range t {
 					for q := range t {
@@ -734,7 +737,7 @@ func (s *system) shellResults(r *Result) {
 		a, b := el.shell.axes[0], el.shell.axes[1]
 		for _, node := range el.nodes {
 			for c := 0; c < 6; c += 3 { // forces, moments
-				t := average(el, node, func(_ *element, r [6]float64) (x, y, xy float64) { return r[c], r[c+1], r[c+2] })
+				t := average(el, node, func(_ *element, _ int, r [6]float64) (x, y, xy float64) { return r[c], r[c+1], r[c+2] })
 				in := func(a, b vec3) (v float64) {
 					for p := range t {
 						for q := range t {
@@ -756,15 +759,15 @@ func (s *system) shellResults(r *Result) {
 				continue
 			}
 			elem := k
-			for _, st := range state[index[k]] {
-				x, y, xy := el.faceStress(st, side)
+			for i, st := range state[index[k]] {
+				x, y, xy := s.shellFace(el, i, st, side)
 				vm := vonMises(x, y, 0, xy)
 				to.Sxx[k], to.Syy[k] = append(to.Sxx[k], x), append(to.Syy[k], y)
 				to.Sxy[k], to.VonMises[k] = append(to.Sxy[k], xy), append(to.VonMises[k], vm)
 				r.peak("shell vonMises", vm, Peak{Element: &elem})
 			}
 			for _, node := range el.nodes {
-				t := average(el, node, func(o *element, r [6]float64) (x, y, xy float64) { return o.faceStress(r, side) })
+				t := average(el, node, func(o *element, i int, r [6]float64) (x, y, xy float64) { return s.shellFace(o, i, r, side) })
 				v := 0.0
 				for i := range t {
 					j := (i + 1) % 3

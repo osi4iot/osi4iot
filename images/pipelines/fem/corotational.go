@@ -163,6 +163,9 @@ type geoCorot struct {
 	B        []float64
 	stress   []float64
 	geomOnly bool
+	// an elastoplastic shell (shell_plastic.go): its forces and tangent in its axes are the law's, not K̄'s
+	j2 *shellJ2
+	kt []float64
 }
 
 func (c *geoCorot) size() int { return 6 * len(c.n) }
@@ -323,10 +326,20 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 		c.ud[0], c.ud[6] = -dl/2, dl/2
 	}
 	pb := make([]float64, m)
-	for i := range m {
-		pb[i] = -lam * c.fth[i]
-		for j := range m {
-			pb[i] += c.k[i*m+j] * c.ud[j]
+	kbar := c.k
+	if c.j2 != nil {
+		if len(c.kt) != m*m {
+			c.kt = make([]float64, m*m)
+		}
+		clear(c.kt)
+		pb = c.j2.evalLocal(c.ud, lam, c.kt)
+		kbar = c.kt
+	} else {
+		for i := range m {
+			pb[i] = -lam * c.fth[i]
+			for j := range m {
+				pb[i] += c.k[i*m+j] * c.ud[j]
+			}
 		}
 	}
 	if c.stress != nil {
@@ -404,7 +417,7 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 			for j := range m {
 				v := 0.0
 				for l := range m {
-					v += c.k[i*m+l] * hp[l*m+j]
+					v += kbar[i*m+l] * hp[l*m+j]
 				}
 				tmp[i*m+j] = v
 			}

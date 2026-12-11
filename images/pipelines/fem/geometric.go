@@ -192,6 +192,10 @@ func (s *system) newGeoProblem() *geoProblem {
 				kl = append(kl, kk[i][:]...)
 			}
 			c := &geoCorot{el: el, n: s.nodesOf(el)[:3], E0: el.shell.axes, k: kl, fth: append([]float64(nil), fth[:]...)}
+			if el.j2 != nil && m.plasticRun() { // its forces in its axes by the law (shell_plastic.go)
+				c.j2 = m.newShellJ2(el)
+				s.j2s = append(s.j2s, c.j2)
+			}
 			unload(s.byElem[k].dofs, c.E0, c.fth)
 			p.corots = append(p.corots, c)
 			p.corotOf[el] = c
