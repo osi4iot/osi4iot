@@ -596,7 +596,7 @@ check(beam.reactions.fy["0"], (-q * L) / 2);
 
 ## Ground and contact
 
-The ground under a surface is a spring per unit area along its normal: `springs` with `boundary` (the sides and faces of the continuum) or `elements` (shells) and `k: {n}`, linear, or only pushing (`unilateral`), with a `gap` or a `curve` of pressure against penetration. Two bodies that may touch are a pair of `contacts`: a slave surface (the finer one) and a master, without friction; the static analysis finds where they touch.
+The ground under a surface is a spring per unit area along its normal: `springs` with `boundary` (the sides and faces of the continuum) or `elements` (shells) and `k: {n}`, linear, or only pushing (`unilateral`), with a `gap` or a `curve` of pressure against penetration. Two bodies that may touch are a pair of `contacts`: a slave surface (the finer one) and a master; the static analysis finds where they touch. With `friction` (Coulomb's μ), `self` (one surface touching itself), geometry nonlinear (large sliding) or the transient analysis (geometry nonlinear) the contact goes by a penalty, in load steps or time steps.
 
 ```js
 const { fem } = Go().All();
@@ -629,10 +629,26 @@ const blocks = fem.Solve({
     contacts: [{ slave: { elements: "upper", boundary: { y: 0.5 } }, master: { elements: "lower", boundary: { y: 0.5 } } }],
 });
 check(blocks.contact.pairs[0].maxPressure, 1e6, 1e-9);
+
+// the upper block, pressed, dragged by its top 1 cm with friction 0.3: it slides, and the friction is μ·N
+const dragged = fem.Solve({
+    problem: "structural", elemType: "QU04", planeType: "planeStress",
+    nodes: [...lower.nodes, ...upper.nodes],
+    elements: [...lower.elements, ...upper.elements.map((el) => el.map((k) => k + n0))],
+    elementSets: { lower: [...Array(e0).keys()], upper: upper.elements.map((_, i) => e0 + i) },
+    materials: { m: { E: 1e9, nu: 0.3 } }, sections: { s: { t: 1 } },
+    supports: [{ nodes: { y: 0 }, fix: ["ux", "uy"] }, { nodes: { y: 1 }, fix: { ux: 0.01 } }],
+    loads: [{ boundary: { y: 1 }, p: 1e6 }],
+    contacts: [{ slave: { elements: "upper", boundary: { y: 0.5 } }, master: { elements: "lower", boundary: { y: 0.5 } }, friction: 0.3 }],
+    analysis: { type: "static", increments: 4 },
+});
+check(-dragged.contact.pairs[0].force[0], 0.3e6, 1e-6);
 ```
 
 - Both surfaces of a pair are at the same place: `elements` with `boundary` tells which body each one is of.
-- Contact is for the static analysis with geometry linear (small sliding); the ground supports that are not linear too (other analyses take them linear).
+- Without friction nor `self`, static and geometry linear, the contact is exact (dual mortar); otherwise by the penalty: `penalty` (default 100, times E/h) sets how stiff, a pressure p going through by p·h/(100·E). The ground supports that are not linear are for the static analysis (other analyses take them linear).
+- Friction depends on the path: give the loads in the order they come (`fixed` loads first), and enough `increments`. `contact.pairs[].points[]` has `shear` and `slip`.
+- In the transient analysis contact needs `geometry: "nonlinear"`; a little stiffness damping (`damping: { rayleigh: { alpha: 0, beta: … } }`) calms the vibrations the penalty and friction excite.
 - `nodes.contactPressure` and `nodes.groundPressure`, and in the viewer `Contact_Pressure` and `Ground_Pressure`.
 
 ## Modes

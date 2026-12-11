@@ -79,6 +79,7 @@ type system struct {
 	jointK       []*piece           // the springs of the semi-rigid joints
 	penalty      bool               // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
 	tie          *tieSet            // the slave nodes in contact (contact.go)
+	con          *contactRun        // the contact by the penalty (contact_nl.go)
 	tied         []*piece           // the pieces of the stiffness on the unknowns, with them
 	plasticOrder int                // the plastic hinges yielded so far (plastic.go)
 	j2           []*geoSolid        // the elastoplastic elements of the continuum (j2.go)
@@ -172,7 +173,7 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 	case "static":
 		if m.geo.on {
 			r, err = s.geometric(ctx, opt)
-		} else if m.plastic {
+		} else if m.plastic || m.contactNL {
 			r, err = s.plasticStatic(ctx, opt)
 		} else if terms := m.radiationTerms(); len(terms) > 0 {
 			var conv *Convergence
@@ -346,7 +347,7 @@ func newSystem(m *Model) *system {
 	if m.structural() {
 		s.springs = s.springPieces()
 		s.setJoints()
-		if len(m.contacts) > 0 {
+		if len(m.contacts) > 0 && !m.contactNL {
 			s.tie = m.newTies()
 		}
 	}
@@ -437,6 +438,11 @@ func (s *system) number(ctx context.Context, opt Options) error {
 			}
 		}
 	}
+	for _, group := range s.contactGroups() { // the contact may couple any of their nodes: a chain keeps them near
+		for i := 1; i < len(group); i++ {
+			near[group[i-1]][group[i]], near[group[i]][group[i-1]] = true, true
+		}
+	}
 	adj := make([][]int, s.nodes)
 	for i, set := range near {
 		for j := range set {
@@ -493,6 +499,23 @@ func (s *system) assign(order []int) []int {
 		}
 	}
 	first := sequence(0, len(s.dofOf)-1, 1)
+	for _, group := range s.contactGroups() { // all the translations of a group coupled
+		lo := math.MaxInt
+		for _, n := range group {
+			for d := range 3 {
+				if e := s.eq[6*n+d]; e >= 0 && e < lo {
+					lo = e
+				}
+			}
+		}
+		for _, n := range group {
+			for d := range 3 {
+				if e := s.eq[6*n+d]; e >= 0 && lo < first[e] {
+					first[e] = lo
+				}
+			}
+		}
+	}
 	for _, p := range s.stiffness() {
 		dofs := s.withPartners(p.dofs)
 		lo := math.MaxInt
@@ -817,7 +840,7 @@ func (s *system) nodalResults(r *Result) {
 		}
 	}
 	s.jointReactions(react)
-	if s.tie != nil || len(m.contacts) > 0 {
+	if (s.tie != nil || len(m.contacts) > 0) && !m.contactNL {
 		s.contactForces(react)
 	}
 	springs := s.springForces()
@@ -923,6 +946,8 @@ func (s *system) nodalResults(r *Result) {
 	}
 	if s.per == 6 && m.structural() && m.Analysis == "static" {
 		m.surfaceResults(r, s.u)
+	}
+	if s.per == 6 && m.structural() && (m.Analysis == "static" || m.contactNL) {
 		m.contactResults(r)
 	}
 	if s.per == 6 && m.structural() {

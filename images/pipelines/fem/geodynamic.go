@@ -329,6 +329,9 @@ func (p *geoProblem) roundingFloor() float64 {
 		X, u := p.x0[b.n[1]].sub(p.x0[b.n[0]]).norm(), p.disp(b.n[1]).sub(p.disp(b.n[0])).norm()
 		floor = math.Max(floor, eps*b.ea*(X+u)*u/(2*b.L))
 	}
+	if p.s.con != nil {
+		floor = math.Max(floor, p.s.con.rounding(p.u))
+	}
 	return floor / p.s.m.geo.tol
 }
 
@@ -363,6 +366,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	conv := &Convergence{Stages: 1}
+	s.con = newContactRun(m, len(s.u))
 	// the initial state
 	v := make([]float64, n)
 	for e, dof := range s.dofOf {
@@ -382,7 +386,14 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 			p.F[dof] = f0[e]
 		}
 		st := &nlSolver{n: n, first: s.k.first, k: ns.k, tol: m.geo.tol, maxIter: m.geo.maxIter, maxStep: 1, what: "nonlinear",
-			maxLoad: 1 / float64(m.geo.increments), scaled: true, energy: true, watchdog: true, soft: ns.soft}
+			maxLoad: 1 / float64(m.geo.increments), scaled: true, energy: s.con == nil, watchdog: true, soft: ns.soft}
+		if s.con != nil {
+			st.after = func(lam float64) *branchStart {
+				p.evaluate(lam)
+				s.con.commit(p.u)
+				return nil
+			}
+		}
 		if err := st.ramp(ctx, p, conv); err != nil {
 			if err == errNoConvergence {
 				return nil, &SolveError{fmt.Sprintf("initial: static found no equilibrium beyond %.0f%% of the loads at t = 0", 100*conv.Load)}

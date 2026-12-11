@@ -35,6 +35,14 @@ type contactPair struct {
 	// the middle nodes of the slave's triangles of 6 nodes: the ends of their sides (their displacements are those of
 	// the basis of Popp et al., ũ = (u − α·(u₁ + u₂))/(1 − 2α), mortar.go)
 	mids map[int][2]int
+	// the penalty (contact_nl.go): the friction coefficient, the penalty given (times E/h) and that of the pair, self
+	// contact (slave and master the same surface), the tangential traction of each slave node at the last state reached
+	mu, penalty, eps float64
+	size             float64 // the lesser mean size of the facets of the two surfaces
+	self             bool
+	held             map[int]vec3
+	slid             map[int]bool  // the slave nodes that slipped to the state reached
+	pen              []penaltyNode // the slave nodes that meet the master (contact_nl.go)
 }
 
 // contactNode is a node of the slave surface with the master within reach.
@@ -49,6 +57,8 @@ type contactNode struct {
 	// the last solution: the pressure (λ, positive pushing), the gap and the force of the master on the node
 	pressure, gap float64
 	force         vec3
+	shear         float64 // the tangential traction (friction), and whether the node slips (contact_nl.go)
+	slip          bool
 }
 
 // readContacts reads the pairs of surfaces in contact.
@@ -119,10 +129,34 @@ func (m *Model) readContacts(o *object, s *selector) {
 			}
 			return out
 		}
-		pair.slave, pair.master = surface("slave"), surface("master")
+		if c.has("self") {
+			if c.has("slave") || c.has("master") {
+				c.fail("self", "self contact is of one surface: give self, or slave and master")
+				return
+			}
+			pair.self = true
+			pair.slave = surface("self")
+			for _, f := range pair.slave {
+				if f.shell {
+					c.fail("self", "self contact is of the free sides or faces of the continuum, not of shells")
+					return
+				}
+			}
+			pair.master = pair.slave
+		} else {
+			pair.slave, pair.master = surface("slave"), surface("master")
+		}
 		pair.search = c.numOr("search", 0)
 		if pair.search < 0 {
 			c.fail("search", "must be positive")
+		}
+		pair.mu = c.numOr("friction", 0)
+		if pair.mu < 0 {
+			c.fail("friction", "is the coefficient of friction μ: 0 or more")
+		}
+		pair.penalty = c.numOr("penalty", defaultContactPenalty)
+		if pair.penalty <= 0 {
+			c.fail("penalty", "must be positive: the penalty is that times E/h")
 		}
 		if len(pair.slave) > 0 && len(pair.master) > 0 {
 			m.contacts = append(m.contacts, pair)
@@ -136,14 +170,25 @@ func (m *Model) settleContacts(e *errorList) {
 		return
 	}
 	switch {
-	case m.Analysis != "static":
-		e.add("contacts", "contact is for the static analysis (the %s analysis does not take it)", m.Analysis)
+	case m.Analysis == "transient" && !m.geo.on:
+		e.add("contacts", "contact in the transient analysis needs geometry nonlinear (analysis.geometry)")
 		return
-	case m.geo.on:
-		e.add("contacts", "contact is for geometry linear (small sliding)")
+	case m.Analysis == "transient" && m.thermal != nil:
+		e.add("contacts", "contact is not taken in the thermomechanical analysis")
 		return
-	case m.plastic:
-		e.add("contacts", "contact is not taken with plastic hinges or plasticity")
+	case m.Analysis != "static" && m.Analysis != "transient":
+		e.add("contacts", "contact is for the static and transient analyses (the %s analysis does not take it)", m.Analysis)
+		return
+	}
+	m.contactNL = m.contactNonlinear()
+	if m.contactNL {
+		for _, pair := range m.contacts {
+			m.contactPenalty(pair)
+			m.penaltyIntegrals(pair) // the nodes in reach at the start, and the search
+			if len(pair.pen) == 0 && !pair.self {
+				e.add(pair.path, "no node of the slave surface has the master within reach (search %g): give a larger search, or check the surfaces", pair.search)
+			}
+		}
 		return
 	}
 	slaveOf := map[int]int{}
@@ -205,16 +250,16 @@ func (m *Model) facetFrame(f *facet, a, b float64) (n []float64, x, ta, tb vec3)
 		var dn []float64
 		n, dn = lineShape(len(f.nodes), a)
 		for i, k := range f.nodes {
-			x = x.add(m.Nodes[k].scale(n[i]))
-			ta = ta.add(m.Nodes[k].scale(dn[i]))
+			x = x.add(m.pos(k).scale(n[i]))
+			ta = ta.add(m.pos(k).scale(dn[i]))
 		}
 		return n, x, ta, vec3{}
 	}
 	n, da, db := f.ft.shape(a, b)
 	for i, k := range f.nodes {
-		x = x.add(m.Nodes[k].scale(n[i]))
-		ta = ta.add(m.Nodes[k].scale(da[i]))
-		tb = tb.add(m.Nodes[k].scale(db[i]))
+		x = x.add(m.pos(k).scale(n[i]))
+		ta = ta.add(m.pos(k).scale(da[i]))
+		tb = tb.add(m.pos(k).scale(db[i]))
 	}
 	return n, x, ta, tb
 }
@@ -269,10 +314,10 @@ func (m *Model) project(f *facet, x, dir vec3) (a, b, alpha float64, ok bool) {
 
 // facetBox is the box of the nodes of a facet.
 func (m *Model) facetBox(f *facet) (lo, hi vec3) {
-	lo, hi = m.Nodes[f.nodes[0]], m.Nodes[f.nodes[0]]
+	lo, hi = m.pos(f.nodes[0]), m.pos(f.nodes[0])
 	for _, k := range f.nodes {
 		for c := range 3 {
-			lo[c], hi[c] = math.Min(lo[c], m.Nodes[k][c]), math.Max(hi[c], m.Nodes[k][c])
+			lo[c], hi[c] = math.Min(lo[c], m.pos(k)[c]), math.Max(hi[c], m.pos(k)[c])
 		}
 	}
 	return lo, hi
@@ -332,16 +377,23 @@ func modifiedTR6(n []float64) []float64 {
 func (pair *contactPair) modifiedAt(m *Model, k int) vec3 {
 	ends, mid := pair.mids[k]
 	if !mid {
-		return m.Nodes[k]
+		return m.pos(k)
 	}
-	return m.Nodes[k].sub(m.Nodes[ends[0]].add(m.Nodes[ends[1]]).scale(quadAlpha)).scale(1 / (1 - 2*quadAlpha))
+	return m.pos(k).sub(m.pos(ends[0]).add(m.pos(ends[1])).scale(quadAlpha)).scale(1 / (1 - 2*quadAlpha))
 }
 
-// mortarCells is how many parts each side of a slave facet is cut into to integrate the mortar matrices.
-const mortarCells = 4
+// contactSearch is what the integrals of a pair need: the master point that a line from a slave point meets, and the
+// normals of the slave nodes (in the configuration now).
+type contactSearch struct {
+	dim     int
+	own     []int // the nodes of the slave facet being integrated (self contact leaves out the master facets with them)
+	hit     func(x, dir vec3) (facet int, a, b, alpha float64, ok bool)
+	normals map[int]vec3 // unit, of the slave nodes not held along all of it
+	order   []int        // the slave nodes, as found
+}
 
-// mortar builds the nodes of the slave of a pair, with their weights, masters and gaps.
-func (m *Model) mortar(pair *contactPair) {
+// contactSearch prepares the search of a pair (and sets its search if not given, and the side of its slave shells).
+func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 	dim := m.surfaceDim()
 	size := 0.0
 	for i := range pair.master {
@@ -362,14 +414,34 @@ func (m *Model) mortar(pair *contactPair) {
 	}
 	reach := pair.search + thick
 	grid := m.newFacetGrid(pair.master, math.Max(size, reach), reach)
-	// the master point that the line x + α·dir meets nearest to x, within reach
+	cs := &contactSearch{dim: dim}
+	// the master point that the line x + α·dir meets nearest to x, within reach; in self contact not on the facets
+	// that share a node with the slave's (own), facing it, and no deeper than a third of the slave's facets
 	hit := func(x, dir vec3) (int, float64, float64, float64, bool) {
 		best, ba, bb, bal := -1, 0.0, 0.0, math.Inf(1)
+	next:
 		for _, i := range grid.cells[grid.at(x)] {
-			a, b, al, ok := m.project(&pair.master[i], x, dir)
-			if ok && math.Abs(al) <= reach && math.Abs(al) < math.Abs(bal) {
-				best, ba, bb, bal = i, a, b, al
+			mf := &pair.master[i]
+			if pair.self {
+				for _, k := range mf.nodes {
+					for _, o := range cs.own {
+						if k == o {
+							continue next
+						}
+					}
+				}
 			}
+			a, b, al, ok := m.project(mf, x, dir)
+			if !ok || math.Abs(al) > reach || math.Abs(al) >= math.Abs(bal) {
+				continue
+			}
+			if pair.self {
+				_, _, nm := m.facetAt(mf, a, b)
+				if nm.dot(dir) >= 0 || al < -slaveSize/3 {
+					continue
+				}
+			}
+			best, ba, bb, bal = i, a, b, al
 		}
 		return best, ba, bb, bal, best >= 0
 	}
@@ -404,8 +476,8 @@ func (m *Model) mortar(pair *contactPair) {
 	}
 	for k, n := range normals {
 		for d := range dim {
-			if _, held := m.fixed[k][d]; held {
-				n[d] = 0
+			if _, held := m.fixed[k][d]; held && !pair.penaltyMode() {
+				n[d] = 0 // the exact contact ties the normal displacement: not along a direction held
 			}
 		}
 		if n.norm() < 1e-9 {
@@ -414,6 +486,17 @@ func (m *Model) mortar(pair *contactPair) {
 		}
 		normals[k] = n.scale(1 / n.norm())
 	}
+	cs.hit, cs.normals, cs.order = hit, normals, order
+	return cs
+}
+
+// mortarCells is how many parts each side of a slave facet is cut into to integrate the mortar matrices.
+const mortarCells = 4
+
+// mortar builds the nodes of the slave of a pair, with their weights, masters and gaps.
+func (m *Model) mortar(pair *contactPair) {
+	cs := m.contactSearch(pair)
+	hit, normals, order := cs.hit, cs.normals, cs.order
 	type sums struct {
 		d, full, off float64
 		m            map[int]float64
@@ -424,6 +507,7 @@ func (m *Model) mortar(pair *contactPair) {
 	}
 	for _, f := range pair.slave {
 		nn := len(f.nodes)
+		cs.own = f.nodes
 		modified := f.ft != nil && f.ft.name == "TR06"
 		if modified {
 			if pair.mids == nil {
@@ -536,7 +620,7 @@ func (m *Model) mortar(pair *contactPair) {
 				continue
 			}
 			node.masters, node.c = append(node.masters, km), append(node.c, c)
-			xm = xm.add(m.Nodes[km].scale(c))
+			xm = xm.add(m.pos(km).scale(c))
 		}
 		node.g0 = n.dot(xm.sub(pair.modifiedAt(m, k))) - s.off/s.d
 		pair.nodes = append(pair.nodes, node)
@@ -877,6 +961,7 @@ type ContactPairResult struct {
 	Nodes       int                 `json:"nodes"`
 	OutOfReach  int                 `json:"outOfReach"`
 	Active      int                 `json:"active"`
+	Slipping    int                 `json:"slipping,omitempty"` // of those in contact, the ones that slip (friction)
 	MaxPressure float64             `json:"maxPressure"`
 	Force       [3]float64          `json:"force"`
 	Points      []ContactNodeResult `json:"points"`
@@ -887,6 +972,9 @@ type ContactNodeResult struct {
 	Node     int     `json:"node"`
 	Pressure float64 `json:"pressure"`
 	Gap      float64 `json:"gap"`
+	// with friction: the tangential traction and whether the node slips
+	Shear float64 `json:"shear,omitempty"`
+	Slip  bool    `json:"slip,omitempty"`
 }
 
 // contactResults adds the contact to a result: contact, nodes.contactPressure and its peak.
@@ -909,7 +997,10 @@ func (m *Model) contactResults(r *Result) {
 			nodal[c.node] = c.pressure
 			node := c.node
 			r.peak("contactPressure", c.pressure, Peak{Node: &node})
-			pr.Points = append(pr.Points, ContactNodeResult{c.node, c.pressure, c.gap})
+			pr.Points = append(pr.Points, ContactNodeResult{c.node, c.pressure, c.gap, c.shear, c.slip})
+			if c.slip {
+				pr.Slipping++
+			}
 		}
 		out.Pairs = append(out.Pairs, pr)
 	}

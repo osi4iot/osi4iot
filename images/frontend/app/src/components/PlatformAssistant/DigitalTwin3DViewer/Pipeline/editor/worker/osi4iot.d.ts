@@ -1897,8 +1897,15 @@ interface FemModel {
     supports?: any[];
     /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing), [{elements, k, axes: "global" | "local"}] (a foundation) or the ground under a surface [{boundary | elements, k: {n, t}, unilateral, gap, curve: [[δ, p], …]}] (sides and faces of the continuum, or shells with unilateral "+"/"-") */
     springs?: any[];
-    /** Contact between surfaces, frictionless, small sliding (static, geometry linear): [{slave, master, search?}], each surface {boundary?, elements?} */
-    contacts?: { slave: { boundary?: any; elements?: any }; master: { boundary?: any; elements?: any }; search?: number }[];
+    /** Contact between surfaces (static, or transient with geometry nonlinear): [{slave, master, search?, friction?, penalty?}] or [{self, ...}], each surface {boundary?, elements?}; exact without friction, self or nonlinearity, else by a penalty (penalty·E/h, default 100) */
+    contacts?: {
+        slave?: { boundary?: any; elements?: any };
+        master?: { boundary?: any; elements?: any };
+        self?: { boundary?: any; elements?: any };
+        search?: number;
+        friction?: number;
+        penalty?: number;
+    }[];
     /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
     lineHinges?: any[];
     /** Load cases for the rules of EN 1990: {name: {type: "permanent" | "variable", gamma?, gammaInf?, psi0?, psi1?, psi2?, group?}} (each load names its case with "case") */
@@ -1966,16 +1973,17 @@ interface FemResult {
         damping: number;
         directions: Record<string, number>;
     };
-    /** Contact (static): each pair's slave nodes in reach and out of it, those in contact, the greatest pressure, the force of the master on the slave and each node's pressure and gap */
+    /** Contact: each pair's slave nodes in reach and out of it, those in contact and slipping, the greatest pressure, the force of the master on the slave and each node's pressure, gap, tangential traction and slip */
     contact?: {
         pairs: {
             path: string;
             nodes: number;
             outOfReach: number;
             active: number;
+            slipping?: number;
             maxPressure: number;
             force: number[];
-            points: { node: number; pressure: number; gap: number }[];
+            points: { node: number; pressure: number; gap: number; shear?: number; slip?: boolean }[];
         }[];
     };
     /** Ground supports on surfaces (static): their points, those that push, the greatest pressure and the force on the structure */

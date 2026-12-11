@@ -45,14 +45,14 @@ func (m *Model) facetAt(f *facet, a, b float64) (n []float64, x, normal vec3) {
 		n, dn = lineShape(len(f.nodes), a)
 		var t vec3
 		for i, k := range f.nodes {
-			x = x.add(m.Nodes[k].scale(n[i]))
-			t = t.add(m.Nodes[k].scale(dn[i]))
+			x = x.add(m.pos(k).scale(n[i]))
+			t = t.add(m.pos(k).scale(dn[i]))
 		}
 		return n, x, vec3{t[1], -t[0], 0}.scale(f.t) // the outward normal of a counter-clockwise side
 	}
 	pos := make([]vec3, len(f.nodes))
 	for i, k := range f.nodes {
-		pos[i] = m.Nodes[k]
+		pos[i] = m.pos(k)
 	}
 	n, _, _, _, _, normal = facePoint(pos, f.ft, gaussPoint{a, b, 0, 0})
 	for i, p := range pos {
@@ -547,4 +547,13 @@ func (m *Model) checkSurfaces(e *errorList) {
 	case m.Analysis != "static" && m.Analysis != "buckling":
 		m.warnings = append(m.warnings, fmt.Sprintf("the %s analysis takes the ground supports on surfaces as linear, with their stiffness at no penetration, both ways", m.Analysis))
 	}
+}
+
+// pos is the position of a node: where the contact is being evaluated (cur, the configuration now in a nonlinear
+// analysis), or as given.
+func (m *Model) pos(k int) vec3 {
+	if m.cur != nil {
+		return m.cur[k]
+	}
+	return m.Nodes[k]
 }

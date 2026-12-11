@@ -84,7 +84,7 @@ func (m *Model) settleUnilateral(e *errorList) {
 	for _, sp := range m.springs {
 		oneWaySprings = oneWaySprings || sp.sign != 0
 	}
-	others := len(m.contacts) > 0 // contact and the ground supports of surfaces that are not linear (contact.go, surface.go)
+	others := len(m.contacts) > 0 && !m.contactNL // contact and the ground supports of surfaces that are not linear (contact.go, surface.go)
 	for _, sup := range m.surfaceSupports {
 		others = others || !sup.linear
 	}

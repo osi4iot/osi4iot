@@ -855,8 +855,12 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if c := r.Contact; c != nil {
 		pairs := make([]map[string]any, 0, len(c.Pairs))
 		for _, p := range c.Pairs {
-			pairs = append(pairs, map[string]any{"path": p.Path, "slave_nodes_in_reach": p.Nodes, "out_of_reach": p.OutOfReach,
-				"in_contact": p.Active, "max_pressure": p.MaxPressure, "force_on_slave": p.Force})
+			one := map[string]any{"path": p.Path, "slave_nodes_in_reach": p.Nodes, "out_of_reach": p.OutOfReach,
+				"in_contact": p.Active, "max_pressure": p.MaxPressure, "force_on_slave": p.Force}
+			if p.Slipping > 0 {
+				one["slipping"] = p.Slipping
+			}
+			pairs = append(pairs, one)
 		}
 		out["contact"] = pairs
 	}

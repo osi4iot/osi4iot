@@ -549,6 +549,10 @@ func (p *plasticProblem) evaluate(lambda float64) {
 	clear(p.fh)
 	s.plasticEvaluate(p.u, p.fh)
 	s.j2Evaluate(p.u, lambda, p.fh)
+	if s.con != nil {
+		s.con.evaluate(p.u)
+		s.con.forces(p.fh)
+	}
 	fe := make([]float64, len(p.r))
 	for e, d := range s.dofOf {
 		fe[e] = p.fh[d]
@@ -598,8 +602,16 @@ func (p *plasticProblem) tangent(k *skyline[float64]) {
 	}
 	s.plasticTangent(add)
 	s.j2Tangent(p.u, p.lam, add)
+	if s.con != nil {
+		s.con.symmetric(add)
+	}
 	localMatrix(s.skew, k, true)
 }
+
+func (p *plasticProblem) skewed() bool { return p.s.con != nil && p.s.con.slip }
+
+// skew adds the part of the contact's tangent that is not symmetric (friction slipping).
+func (p *plasticProblem) skew(add func(i, j int, x float64)) { p.s.contactSkew(add) }
 
 func (p *plasticProblem) correct(linSolver, []float64) {}
 func (p *plasticProblem) save() any                    { return append([]float64{}, p.x...) }
@@ -689,15 +701,19 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	if p.fixed, err = s.linearFixed(ctx, opt); err != nil {
 		return nil, err
 	}
-	ns := &nlSolver{n: s.k.n, k: s.k, tol: m.geo.tol, maxIter: m.geo.maxIter, what: "plastic", scaled: true, energy: true,
+	ns := &nlSolver{n: s.k.n, k: s.k, tol: m.geo.tol, maxIter: m.geo.maxIter, what: "plastic", scaled: true, energy: m.plastic, watchdog: s.m.contactNL,
 		maxLoad: 1 / float64(m.geo.increments)}
 	if dl, ok := ctx.Deadline(); ok {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	conv := &Convergence{}
+	s.con = newContactRun(m, len(s.u))
 	ns.after = func(lam float64) *branchStart {
 		p.evaluate(lam)
 		s.commitPlastic(lam, m.monitoredOf(p.u))
+		if s.con != nil {
+			s.con.commit(p.u)
+		}
 		return nil
 	}
 	fixedReached := 1.0
@@ -726,8 +742,13 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	} else {
 		p.evaluate(0)
 		w.lastV = m.monitoredOf(p.u)
-		ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
-		peak, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
+		if m.plastic {
+			ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
+			peak, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
+		} else { // contact alone: in load steps
+			ns.onStep = onStep
+			err = ns.ramp(ctx, p, conv)
+		}
 	}
 	if err != nil && err != errNoConvergence {
 		return nil, err
@@ -748,6 +769,10 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	s.scaleLoads(lam, p.mu, p.fixed)
 	r := s.result()
 	r.Solver, r.Convergence, r.Path = "arc-length", conv, path
+	if !m.plastic {
+		r.Solver = "Newton-Raphson"
+		return r, nil
+	}
 	s.plasticSummary(r, w, peak, lam, fixedReached, err)
 	return r, nil
 }
@@ -1004,9 +1029,9 @@ func (m *Model) checkSteps(e *errorList) {
 	if m.Analysis != "static" || m.Problem != "structural" {
 		return
 	}
-	if !m.geo.on && !m.plastic {
+	if !m.geo.on && !m.plastic && !m.contactNL {
 		for _, k := range m.geo.given {
-			e.add("analysis."+k, "applies to geometry nonlinear, or to a model with plastic hinges")
+			e.add("analysis."+k, "applies to geometry nonlinear, to a model with plastic hinges, or to contact with friction or self contact")
 		}
 		for i, lc := range m.cases {
 			if lc.fixed {

@@ -210,6 +210,52 @@ func TestContactPatch3D(t *testing.T) {
 		}
 		near(t, "plate", r.Nodes["uz"][start+5], -q*0.5/E, 0.02)
 	})
+	t.Run("shell penalty", func(t *testing.T) { // the same by the penalty, with friction
+		const h = 0.02
+		g, err := Generate("brick", map[string]any{"lx": 1, "ly": 1, "lz": 0.5, "nx": 2, "ny": 2, "nz": 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes, elems := g["nodes"].([]any), g["elements"].([]any)
+		start, nBlock := len(nodes), len(elems)
+		const n = 3
+		for j := 0; j <= n; j++ {
+			for i := 0; i <= n; i++ {
+				nodes = append(nodes, []any{float64(i) / n, float64(j) / n, 0.5 + h/2})
+			}
+		}
+		for j := range n {
+			for i := range n {
+				a := start + j*(n+1) + i
+				elems = append(elems, []any{a, a + 1, a + n + 2}, []any{a, a + n + 2, a + n + 1})
+			}
+		}
+		r := solveModel(t, map[string]any{"problem": "structural", "elemType": "HEXA8", "nodes": nodes, "elements": elems,
+			"materials": map[string]any{"m": map[string]any{"E": E, "nu": 0.3}}, "sections": map[string]any{"plate": map[string]any{"t": h}},
+			"properties": []any{map[string]any{"elements": indexRange(0, nBlock), "elemType": "HEXA8"},
+				map[string]any{"elements": indexRange(nBlock, len(elems)), "elemType": "SHELL3D", "section": "plate"}},
+			"supports": []any{map[string]any{"nodes": map[string]any{"z": 0}, "fix": []any{"uz"}},
+				map[string]any{"nodes": 0, "fix": []any{"ux", "uy"}}, map[string]any{"nodes": map[string]any{"near": []any{1, 0, 0}}, "fix": []any{"uy"}},
+				map[string]any{"nodes": indexRange(start, len(nodes)), "fix": []any{"rz"}},
+				map[string]any{"nodes": start, "fix": []any{"ux", "uy"}}, map[string]any{"nodes": start + n, "fix": []any{"uy"}}},
+			"loads": []any{map[string]any{"elements": indexRange(nBlock, len(elems)), "p": -q}},
+			"contacts": []any{map[string]any{"slave": map[string]any{"elements": indexRange(nBlock, len(elems))},
+				"master": map[string]any{"boundary": map[string]any{"z": 0.5}}, "friction": 0.2}},
+			"analysis": map[string]any{"type": "static"}})
+		p := r.Contact.Pairs[0]
+		if p.Active != p.Nodes || p.Nodes != (n+1)*(n+1) {
+			t.Fatalf("%+v", p)
+		}
+		near(t, "force", p.Force[2], q, 1e-6)
+		worst := 0.0
+		for _, x := range p.Points {
+			worst = math.Max(worst, math.Abs(x.Pressure/q-1))
+		}
+		if worst > 1e-5 { // the penalty: the plate bends a little over its stiff penetration
+			t.Errorf("pressure %g from the load", worst)
+		}
+		near(t, "plate", r.Nodes["uz"][start+5], -q*0.5/E, 0.02)
+	})
 }
 
 // A block above another with a gap, held by springs: a load the springs carry within the gap leaves the contact open;
@@ -274,8 +320,11 @@ func TestContactErrors(t *testing.T) {
 		extra map[string]any
 		want  string
 	}{
-		{map[string]any{"contacts": pair, "analysis": map[string]any{"type": "modal"}}, "static analysis"},
-		{map[string]any{"contacts": pair, "analysis": map[string]any{"type": "static", "geometry": "nonlinear"}}, "geometry linear"},
+		{map[string]any{"contacts": pair, "analysis": map[string]any{"type": "modal"}}, "static and transient analyses"},
+		{map[string]any{"contacts": pair, "analysis": map[string]any{"type": "transient", "dt": 0.1, "steps": 10}}, "needs geometry nonlinear"},
+		{map[string]any{"contacts": []any{map[string]any{"self": map[string]any{"elements": []int{1}}, "master": map[string]any{"elements": []int{0}}}}}, "give self, or slave and master"},
+		{map[string]any{"contacts": []any{map[string]any{"slave": map[string]any{"elements": []int{1}, "boundary": map[string]any{"y": 0.5}}, "master": map[string]any{"elements": []int{0}, "boundary": map[string]any{"y": 0.5}}, "friction": -1}}}, "friction"},
+		{map[string]any{"contacts": []any{map[string]any{"slave": map[string]any{"elements": []int{1}, "boundary": map[string]any{"y": 0.5}}, "master": map[string]any{"elements": []int{0}, "boundary": map[string]any{"y": 0.5}}, "penalty": 0}}}, "penalty"},
 		{map[string]any{"contacts": []any{map[string]any{"slave": map[string]any{"boundary": map[string]any{"y": 0.5}}, "master": map[string]any{"elements": []int{0}, "boundary": map[string]any{"y": 0.5}}}}}, "on a master surface too"},
 		{map[string]any{"contacts": []any{map[string]any{"slave": map[string]any{"elements": []int{1}}}}}, "master: is required"},
 		{map[string]any{"contacts": []any{map[string]any{"slave": map[string]any{"elements": []int{1}, "boundary": map[string]any{"y": 1}}, "master": map[string]any{"elements": []int{0}, "boundary": map[string]any{"y": 0}}, "search": 0.1}}}, "within reach"},

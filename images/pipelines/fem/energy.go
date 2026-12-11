@@ -80,6 +80,16 @@ type ecFollower interface {
 	addFollowers(scale func(cas int) float64, f []float64, add func(i, j int, x float64))
 }
 
+// ecContact is a body with contact (contact_nl.go): addContact adds to f (on the equations, if not nil) the forces of
+// the contact on the structure in the state now, and with add their derivative ∂f/∂q; commitContact keeps the state
+// now as the one reached (its friction). In a step the contact acts in the shape at mid-step, as the followers; its
+// work goes with the damping's (lost): the energy its penalty keeps for a while, and what its friction takes.
+type ecContact interface {
+	contacting() bool
+	addContact(f []float64, add func(i, j int, x float64))
+	commitContact()
+}
+
 type ecPart struct {
 	item   ecItem
 	eqs    []int
@@ -125,6 +135,8 @@ type ecDynamics struct {
 	follower ecFollower
 	fscale   func(cas int) float64
 	fol      []float64
+	contact  ecContact
+	con      []float64 // the forces of the contact, of the last evaluation
 	// the supports in local axes: the step is in the global axes, its equations (the residual, the Jacobian and
 	// what solves them) in the local ones, without the components held; the body's increment and advance in the local ones
 	axes skewSet
@@ -144,6 +156,9 @@ func newECDynamics(body ecBody, n int, first []int, m *skyline[float64], lumped 
 	}
 	if f, ok := body.(ecFollower); ok && f.following() {
 		ec.follower, ec.fol = f, make([]float64, n)
+	}
+	if c, ok := body.(ecContact); ok && c.contacting() {
+		ec.contact, ec.con = c, make([]float64, n)
 	}
 	return ec
 }
@@ -289,6 +304,10 @@ func (ec *ecDynamics) evaluate() {
 		clear(ec.fol)
 		ec.follower.addFollowers(ec.fscale, ec.fol, nil)
 	}
+	if ec.contact != nil {
+		clear(ec.con)
+		ec.contact.addContact(ec.con, nil)
+	}
 	body.restore(now)
 	// the residual: F̄ − f̃ − M·(v₁ − v₀)/Δt − C·v̄, v₁ = 2·Δq/Δt − v₀
 	dt := ec.dt
@@ -303,6 +322,9 @@ func (ec *ecDynamics) evaluate() {
 		f := ec.fbar[i]
 		if ec.follower != nil {
 			f += ec.fol[i]
+		}
+		if ec.contact != nil {
+			f += ec.con[i]
 		}
 		ec.r[i] = f - alg[i] - ma[i] - damp
 		ec.scale = math.Max(ec.scale, math.Max(math.Abs(f), math.Max(math.Abs(alg[i]), math.Abs(ma[i]))))
@@ -451,6 +473,9 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 	}
 	if ec.follower != nil { // they act in the shape at mid-step: ∂/∂Δq is half their derivative
 		ec.follower.addFollowers(ec.fscale, nil, func(i, j int, x float64) { a.add(i, j, -0.5*x) })
+	}
+	if ec.contact != nil {
+		ec.contact.addContact(nil, func(i, j int, x float64) { a.add(i, j, -0.5*x) })
 	}
 	body.restore(now)
 	k := 2/(ec.dt*ec.dt) + ec.alpha/ec.dt
@@ -603,6 +628,9 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 		ec.body.restore(ec.start)
 		return nil, nil, 0, 0, err
 	}
+	if ec.contact != nil {
+		ec.contact.commitContact()
+	}
 	v, a = make([]float64, ec.n), make([]float64, ec.n)
 	cv := make([]float64, ec.n)
 	for i := range v {
@@ -617,6 +645,9 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 			work += ec.fol[i] * ec.dq[i]
 		}
 		lost += ec.alpha*mv[i]*ec.dq[i] + ec.beta*(ec.fint1[i]-ec.fint0[i])/dt*ec.dq[i]
+		if ec.contact != nil {
+			lost -= ec.con[i] * ec.dq[i]
+		}
 	}
 	return v, a, work, lost, nil
 }
@@ -636,6 +667,13 @@ func (ec *ecDynamics) initial(ctx context.Context, f0, v []float64) []float64 {
 		ff := make([]float64, ec.n)
 		ec.follower.addFollowers(func(cas int) float64 { return ec.factorAt(0, cas) }, ff, nil)
 		for i, x := range ff {
+			acc[i] += x
+		}
+	}
+	if ec.contact != nil {
+		fc := make([]float64, ec.n)
+		ec.contact.addContact(fc, nil)
+		for i, x := range fc {
 			acc[i] += x
 		}
 	}

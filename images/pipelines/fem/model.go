@@ -232,6 +232,8 @@ type Model struct {
 	uni             *unilateral        // one-way trusses, supports and springs (unilateral.go)
 	surfaceSupports []*surfaceSupport  // the ground under surfaces (surface.go)
 	contacts        []*contactPair     // pairs of surfaces in contact (contact.go)
+	contactNL       bool               // contact by the penalty in the configuration now (contact_nl.go)
+	cur             []vec3             // the positions of the nodes where contact is evaluated (nil: as given)
 	shear           bool               // analysis.shearDeformation: Timoshenko frames (timoshenko.go)
 	loadCount       int                // the entries of loads
 	uniSupports     []uniSupport       // the one-way supports as read

@@ -478,6 +478,10 @@ func (p *geoProblem) evaluate(lambda float64) {
 			}
 		}
 	}
+	if s.con != nil {
+		s.con.evaluate(p.u)
+		s.con.forces(p.fint)
+	}
 	p.followLoads()
 	// the scale of the forces: the loads and the internal forces, also those on the supports (the reactions: a
 	// structure moved only by its supports has no loads)
@@ -492,6 +496,9 @@ func (p *geoProblem) evaluate(lambda float64) {
 	}
 	localVector(s.skew, p.r)
 	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
+	if s.con != nil {
+		p.scale = math.Max(p.scale, s.con.rounding(p.u)/s.m.geo.tol)
+	}
 }
 
 // external is the load on a degree of freedom now: the load factor times the loads, and the fixed ones.
@@ -528,7 +535,7 @@ func (p *geoProblem) followLoads() {
 	}
 }
 
-func (p *geoProblem) skewed() bool { return len(p.follow) > 0 }
+func (p *geoProblem) skewed() bool { return len(p.follow) > 0 || p.s.con != nil && p.s.con.slip }
 
 func (p *geoProblem) following() bool { return len(p.follow) > 0 }
 
@@ -568,6 +575,7 @@ func (p *geoProblem) addFollowers(scale func(cas int) float64, f []float64, add 
 
 // skew adds −λ·∂f/∂u of the follower loads, all of it (tangent has none of it).
 func (p *geoProblem) skew(add func(i, j int, x float64)) {
+	p.s.contactSkew(add)
 	scale := func(cas int) float64 { return -p.lam * p.followScale(cas) }
 	if len(p.s.skew) == 0 {
 		p.addFollowers(scale, nil, add)
@@ -632,6 +640,9 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 		_, _, gm, _, _ := p.jointState(g)
 		kt := p.jointTangent(g, gm, true)
 		add(g.dofs(), func(i, j int) float64 { return (kt[i*6+j] + kt[j*6+i]) / 2 })
+	}
+	if s.con != nil {
+		s.con.symmetric(add)
 	}
 	localMatrix(s.skew, k, true)
 }
@@ -819,9 +830,16 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	if err := s.fixedLoads(ctx, opt, p); err != nil {
 		return nil, err
 	}
-	if m.plasticRun() { // the state of the plastic hinges is kept at each step reached
+	s.con = newContactRun(m, len(s.u))
+	if m.plasticRun() || s.con != nil { // the state of the plastic hinges and of the contact is kept at each step reached
 		ns.after = func(lam float64) *branchStart {
-			s.commitPlastic(lam, p.monitored())
+			if s.con != nil {
+				p.evaluate(lam)
+				s.con.commit(p.u)
+			}
+			if m.plasticRun() {
+				s.commitPlastic(lam, p.monitored())
+			}
 			return nil
 		}
 	}
@@ -846,7 +864,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	var path []PathPoint
 	var st *stability
 	plastic := m.plasticRun()
-	if fixedReached == 1 && !plastic {
+	if fixedReached == 1 && !plastic && s.con == nil {
 		st = newStability(ctx, ns, p, m.geo.branch)
 		ns.after = st.after
 	} else {

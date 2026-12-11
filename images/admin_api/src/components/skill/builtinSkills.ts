@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.59"
+version: "1.60"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1168,15 +1168,23 @@ Nodes and elements are numbered from 0. A beam:
   it linear. The tool gives ground_supports (points pressing, max
   pressure, force); field groundPressure.
 - **Contact** between surfaces: "contacts": [{"slave": S, "master": M,
-  "search"?: m}], S and M {"boundary": nodes} (sides/faces of the
-  continuum), {"elements": set} (shells, or all free faces of continuum
-  elements) or both (the faces of those elements on that boundary: needed
-  when two bodies touch at the same place). Frictionless, small sliding,
-  static analysis with geometry linear only; dual mortar, exact (no
-  penalty); the slave should be the finer or more curved surface. Slave
-  nodes may be held only in global axes at 0 (symmetry planes). The tool
-  gives contact per pair (in_contact, max_pressure, force_on_slave); field
-  contactPressure. A body held only by contact must touch somewhere.
+  "search"?: m, "friction"?: mu, "penalty"?: 100}] or [{"self": S, ...}]
+  (one surface touching itself, continuum only), S and M {"boundary":
+  nodes} (sides/faces of the continuum), {"elements": set} (shells, or all
+  free faces of continuum elements) or both (the faces of those elements
+  on that boundary: needed when two bodies touch at the same place). The
+  slave should be the finer or more curved surface. Frictionless, static,
+  geometry linear: dual mortar, exact (no penalty; slave nodes held only
+  in global axes at 0). With friction (Coulomb), self contact, geometry
+  "nonlinear" (large sliding), plasticity or the transient analysis (needs
+  geometry "nonlinear"): a penalty, eps = penalty*E/h (pressure p goes
+  through by p*h/(penalty*E)), by load steps ("increments": friction
+  depends on the path) or time steps; in dynamics a little rayleigh beta
+  calms the vibrations, the contact's work is in energy.dissipated. Not in
+  modal, buckling, harmonic, spectrum or thermomechanical analyses. The
+  tool gives contact per pair (in_contact, max_pressure, force_on_slave,
+  slipping); points carry shear and slip; field contactPressure. A body
+  held only by contact must touch somewhere.
 - **Load cases and combinations** (static and buckling): each load takes
   "case": "G"; when one has a case, all must. "loadCases": {"G": {"type":
   "permanent"}, "Q": {"type": "variable", "psi0": 0.7, "psi1": 0.5, "psi2":
