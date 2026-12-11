@@ -15,6 +15,8 @@ import (
 //   - FRAME2D: the co-rotational Euler–Bernoulli beam (§7.3): the linear beam in axes that follow the chord of each
 //     sub-element; local u = (l² − L²)/(l + L), θᵢ = rᵢ − (β − β₀), the consistent tangent Bᵀ·D·B + N/l·z·zᵀ + (M₁ +
 //     M₂)/l²·(r·zᵀ + z·rᵀ), which is symmetric.
+//   - FRAME3D and SHELL3D: the element-independent co-rotational formulation of Felippa and Haugen (corotational.go),
+//     with the rotations of the nodes as matrices.
 //
 // The loads are dead: they keep the size and direction they have on the geometry given (the distributed loads of the
 // frames enter as their nodal equivalents there). They, the prescribed displacements and the changes of temperature
@@ -46,26 +48,34 @@ type geoBeam struct {
 }
 
 type geoProblem struct {
-	s       *system
-	x0      []vec3 // the position of every node, hidden ones included
-	trusses []*geoTruss
-	beams   []*geoBeam
-	beamOf  map[*subElement]*geoBeam
-	trussOf map[int]*geoTruss
-	F       []float64 // the loads on every degree of freedom, at full load
-	fixed   []float64 // the prescribed values, at full load
-	u       []float64 // the displacements now
-	fint    []float64 // the internal forces of the last evaluation (springs included)
-	r       []float64 // the out-of-balance forces on the equations
-	scale   float64
-	lam     float64
-	size    float64 // the length of a step that is "large", for stepLength
+	s        *system
+	x0       []vec3 // the position of every node, hidden ones included
+	trusses  []*geoTruss
+	beams    []*geoBeam
+	corots   []*geoCorot
+	beamOf   map[*subElement]*geoBeam
+	trussOf  map[int]*geoTruss
+	corotOf  map[*element]*geoCorot // SHELL3D
+	corotSub map[*subElement]*geoCorot
+	F        []float64 // the loads on every degree of freedom, at full load
+	fixed    []float64 // the prescribed values, at full load
+	u        []float64 // the displacements now (in 3D, the rotation vectors of rot)
+	rot      []mat3    // in 3D, the rotation of every node
+	fixedRot map[int]vec3
+	fint     []float64 // the internal forces of the last evaluation (springs included)
+	r        []float64 // the out-of-balance forces on the equations
+	scale    float64
+	floor    float64 // a scale of the forces at full load from the prescribed values, for a structure without loads
+	noise    float64 // the rounding of the internal forces, over the tolerance: a residual below it is converged
+	lam      float64
+	size     float64 // the length of a step that is "large", for stepLength
 }
 
 // newGeoProblem gathers the elements of the nonlinear analysis from the linear system, whose loads it takes.
 func (s *system) newGeoProblem() *geoProblem {
 	m := s.m
 	p := &geoProblem{s: s, x0: make([]vec3, s.nodes), beamOf: map[*subElement]*geoBeam{}, trussOf: map[int]*geoTruss{},
+		corotOf: map[*element]*geoCorot{}, corotSub: map[*subElement]*geoCorot{}, fixedRot: map[int]vec3{},
 		F: append([]float64(nil), s.nodal...), fixed: make([]float64, len(s.u)), u: make([]float64, len(s.u)),
 		fint: make([]float64, len(s.u)), r: make([]float64, s.k.n)}
 	copy(p.x0, m.Nodes)
@@ -74,72 +84,159 @@ func (s *system) newGeoProblem() *geoProblem {
 			p.fixed[d] = s.u[d]
 		}
 	}
+	// the loads: those of the pieces (elements, sides, the point loads inside the frames) without the thermal actions,
+	// which are the elements' own and are taken away below
+	for _, piece := range s.pieces {
+		for i, d := range piece.dofs {
+			p.F[d] += piece.f[i]
+		}
+	}
+	unload := func(dofs []int, axes [3]vec3, local []float64) {
+		for b := 0; b < len(local); b += 3 {
+			v := fromAxes(axes, vec3{local[b], local[b+1], local[b+2]})
+			for c := range 3 {
+				p.F[dofs[b+c]] -= v[c]
+			}
+		}
+	}
 	for k, el := range m.elems {
 		switch el.typ.kind {
 		case kindTruss:
-			piece := s.byElem[k]
-			t := &geoTruss{el: el, k: k, n: [2]int{el.nodes[0], el.nodes[1]}, L: el.bar.L, ea: el.mat.E * el.sec.A,
-				n0: m.thermalForce(el)}
+			t := &geoTruss{el: el, k: k, n: [2]int{el.nodes[0], el.nodes[1]}, ea: el.mat.E * el.sec.A, n0: m.thermalForce(el)}
 			x := el.bar.axes[0]
 			for i := range 6 {
-				t.load[i] = piece.f[i] - float64(2*(i/3)-1)*x[i%3]*t.n0
+				p.F[6*t.n[i/3]+i%3] -= float64(2*(i/3)-1) * x[i%3] * t.n0
 			}
 			p.trusses = append(p.trusses, t)
 			p.trussOf[k] = t
 		case kindFrame:
 			f := s.frames[k]
 			g := el.bar
-			n, _, mz := thermalActions(el, el.loads.dT)
+			n, my, mz := thermalActions(el, el.loads.dT)
+			// the thermal actions of a sub-element as local loads (as build puts them)
+			var fth [12]float64
+			fth[0], fth[6], fth[5], fth[11], fth[4], fth[10] = -n, n, -mz, mz, -my, my
 			for _, sub := range f.subs {
-				b := &geoBeam{el: el, sub: sub, n: [2]int{sub.piece.dofs[0] / 6, sub.piece.dofs[6] / 6}, L: sub.L,
-					beta0: math.Atan2(g.axes[0][1], g.axes[0][0]), ea: el.mat.E * el.sec.A / sub.L, ei: el.mat.E * el.sec.Iz / sub.L,
-					n0: n, mz0: mz}
-				p.x0[b.n[1]] = g.a.add(g.axes[0].scale(sub.x0 + sub.L))
-				// the local loads of the sub-element without its thermal actions (those follow the element)
-				b.load = sub.f
-				b.load[0] += n
-				b.load[6] -= n
-				b.load[5] += mz
-				b.load[11] -= mz
+				nodes := []int{sub.piece.dofs[0] / 6, sub.piece.dofs[6] / 6}
+				p.x0[nodes[1]] = g.a.add(g.axes[0].scale(sub.x0 + sub.L))
+				unload(sub.piece.dofs, g.axes, fth[:])
+				if el.typ.dim == 2 {
+					b := &geoBeam{el: el, sub: sub, n: [2]int{nodes[0], nodes[1]}, beta0: math.Atan2(g.axes[0][1], g.axes[0][0]),
+						ea: el.mat.E * el.sec.A / sub.L, ei: el.mat.E * el.sec.Iz / sub.L, n0: n, mz0: mz}
+					for i := range 12 {
+						b.load[i] = sub.f[i] - fth[i]
+					}
+					p.beams = append(p.beams, b)
+					p.beamOf[sub] = b
+					continue
+				}
+				kl := make([]float64, 144)
 				for i := range 12 {
-					for l := range 12 {
-						p.F[sub.piece.dofs[i]] += sub.t[l][i] * b.load[l]
+					for j := range 12 {
+						kl[i*12+j] = sub.k[i][j]
 					}
 				}
-				// the point loads on its end (an internal node of the bar), which are not part of sub.f
-				if q, ok := f.point[indexOf(f.subs, sub)]; ok {
-					v, w := g.toGlobal(vec3{q[0], q[1], q[2]}), g.toGlobal(vec3{q[3], q[4], q[5]})
-					for c := range 3 {
-						p.F[sub.piece.dofs[6+c]] += v[c]
-						p.F[sub.piece.dofs[9+c]] += w[c]
-					}
+				c := &geoCorot{el: el, sub: sub, n: nodes, E0: g.axes, k: kl, fth: append([]float64(nil), fth[:]...)}
+				for i := range 12 {
+					c.load = append(c.load, sub.f[i]-fth[i])
 				}
-				p.beams = append(p.beams, b)
-				p.beamOf[sub] = b
+				p.corots = append(p.corots, c)
+				p.corotSub[sub] = c
 			}
+		case kindShell:
+			kk, _, fth := m.shellMatrices(el)
+			kl := make([]float64, 0, 324)
+			for i := range 18 {
+				kl = append(kl, kk[i][:]...)
+			}
+			c := &geoCorot{el: el, n: el.nodes[:3], E0: el.shell.axes, k: kl, fth: append([]float64(nil), fth[:]...)}
+			unload(s.byElem[k].dofs, c.E0, c.fth)
+			p.corots = append(p.corots, c)
+			p.corotOf[el] = c
 		}
 	}
-	for _, t := range p.trusses {
-		for i := range 6 {
-			p.F[6*t.n[i/3]+i%3] += t.load[i]
-		}
-	}
-	// the lengths, as the positions give them (the chords are measured from those)
+	// the lengths and the local positions, as the positions give them (the chords are measured from those)
 	for _, t := range p.trusses {
 		t.L = p.x0[t.n[1]].sub(p.x0[t.n[0]]).norm()
 	}
 	for _, b := range p.beams {
 		b.L = p.x0[b.n[1]].sub(p.x0[b.n[0]]).norm()
 	}
-	// a large step: a tenth of the size of the structure
+	for _, c := range p.corots {
+		p.place(c)
+	}
+	if len(p.corots) > 0 {
+		p.rot = make([]mat3, s.nodes)
+		for i := range p.rot {
+			p.rot[i] = identity3
+		}
+		for n := range s.nodes {
+			if s.eq[6*n+3] == -1 && s.eq[6*n+4] == -1 && s.eq[6*n+5] == -1 {
+				if v := (vec3{p.fixed[6*n+3], p.fixed[6*n+4], p.fixed[6*n+5]}); v != (vec3{}) {
+					p.fixedRot[n] = v
+				}
+			}
+		}
+	}
+	// a large step: a fifth of the size of the structure
 	lo, hi := p.x0[0], p.x0[0]
 	for _, x := range p.x0 {
 		for c := range 3 {
 			lo[c], hi[c] = math.Min(lo[c], x[c]), math.Max(hi[c], x[c])
 		}
 	}
-	p.size = 0.1 * hi.sub(lo).norm()
+	p.size = 0.2 * hi.sub(lo).norm()
+	// what the linear stiffness (assembled in s.k) makes of the prescribed values, as if the structure did not follow
+	// them: the scale of the forces of a structure moved only by its supports, whose forces may all be nothing (a
+	// rigid motion)
+	var kt, kr, dt, dr float64
+	for d, e := range s.eq {
+		switch {
+		case e >= 0 && d%6 < 3:
+			kt = math.Max(kt, math.Abs(s.k.diag(e)))
+		case e >= 0:
+			kr = math.Max(kr, math.Abs(s.k.diag(e)))
+		case e == -1 && d%6 < 3:
+			dt = math.Max(dt, math.Abs(p.fixed[d]))
+		case e == -1:
+			dr = math.Max(dr, math.Abs(p.fixed[d]))
+		}
+	}
+	p.floor = math.Max(kt*(dt+5*p.size*dr), kr*dr)
+	// the rounding of the internal forces of the co-rotational elements: that of their positions in their frame
+	// (eps·h) times their stiffness (the trusses and the FRAME2D measure their stretch without it)
+	noise := 0.0
+	for _, c := range p.corots {
+		h, kmax := 0.0, 0.0
+		for _, x := range c.x0 {
+			h = math.Max(h, 2*x.norm())
+		}
+		for _, v := range c.k {
+			kmax = math.Max(kmax, math.Abs(v))
+		}
+		noise = math.Max(noise, kmax*h)
+	}
+	p.noise = 16 * 0x1p-52 * noise / m.geo.tol
 	return p
+}
+
+// prescribedRotations tells of a prescribed rotation the 3D analysis does not take: one that is not zero on a node
+// whose three rotations are not all prescribed (rotations do not add: it would not say about which axes it turns).
+func (p *geoProblem) prescribedRotations() string {
+	if p.rot == nil {
+		return ""
+	}
+	s := p.s
+	for n := range s.nodes {
+		for c := 3; c < 6; c++ {
+			if d := 6*n + c; s.eq[d] == -1 && p.fixed[d] != 0 {
+				if _, ok := p.fixedRot[n]; !ok {
+					return fmt.Sprintf("geometry nonlinear: node %d has a prescribed rotation, which needs its three rotations prescribed", n)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func indexOf(subs []*subElement, sub *subElement) int {
@@ -272,12 +369,22 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.u[d] = lambda * p.fixed[d]
 		}
 	}
+	for n, v := range p.fixedRot {
+		p.rot[n] = expRot(v.scale(lambda))
+	}
+	p.rotations()
 	clear(p.fint)
 	p.each(lambda, false, func(dofs [6]int, f [6]float64, _ *[36]float64) {
 		for i, d := range dofs {
 			p.fint[d] += f[i]
 		}
 	})
+	for _, c := range p.corots {
+		f := p.corot(c, lambda, nil)
+		for i, d := range corotDofs(c) {
+			p.fint[d] += f[i]
+		}
+	}
 	for _, sp := range s.springs {
 		for i, di := range sp.dofs {
 			for j, dj := range sp.dofs {
@@ -285,13 +392,18 @@ func (p *geoProblem) evaluate(lambda float64) {
 			}
 		}
 	}
+	// the scale of the forces: the loads and the internal forces, also those on the supports (the reactions: a
+	// structure moved only by its supports has no loads)
 	p.scale = 0
 	for d, e := range s.eq {
 		if e >= 0 {
 			p.r[e] = lambda*p.F[d] - p.fint[d]
+		}
+		if e != -2 {
 			p.scale = math.Max(p.scale, math.Max(math.Abs(lambda*p.F[d]), math.Abs(p.fint[d])))
 		}
 	}
+	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
 }
 
 func (p *geoProblem) residual() float64 {
@@ -326,26 +438,134 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 	p.each(p.lam, true, func(dofs [6]int, _ [6]float64, kt *[36]float64) {
 		add(dofs[:], func(i, j int) float64 { return kt[i*6+j] })
 	})
+	for _, c := range p.corots {
+		m := c.size()
+		kt := make([]float64, m*m)
+		p.corot(c, p.lam, kt)
+		add(corotDofs(c), func(i, j int) float64 { return kt[i*m+j] })
+	}
 	for _, sp := range s.springs {
 		add(sp.dofs, func(i, j int) float64 { return sp.k[i*sp.n+j] })
 	}
 }
 
-func (p *geoProblem) correct(*skyline[float64], []float64) {}
-func (p *geoProblem) save() any                            { return append([]float64(nil), p.u...) }
-func (p *geoProblem) restore(state any)                    { copy(p.u, state.([]float64)) }
-
-func (p *geoProblem) advance(from any, du []float64, alpha float64) {
-	u0 := from.([]float64)
-	for d, e := range p.s.eq {
-		if e >= 0 {
-			p.u[d] = u0[d] + alpha*du[e]
+// correct adds to the step, in 3D, the part of the tangent that is not symmetric at the equilibrium: with the moments
+// conjugate to the spins, the elements' tangents are symmetric at a node where their moments balance, and at one
+// where an external moment M acts their sum has the skew part −½·Spin(M) (B. Nour-Omid and C. C. Rankin, CMAME 93
+// (1991)). The symmetric tangent alone makes Newton diverge under a large moment (past a quarter of a turn of a
+// cantilever rolled up by one). It enters by Woodbury's formula, with the factors of the symmetric part:
+// (S + E·B·Eᵀ)⁻¹·r = y − Z·c, y = S⁻¹·r, Z = S⁻¹·E, (I + B·Eᵀ·Z)·c = B·Eᵀ·y.
+func (p *geoProblem) correct(k *skyline[float64], du []float64) {
+	if p.rot == nil {
+		return
+	}
+	s := p.s
+	var eqs []int
+	var at []int // the node and component of each
+	for n := range s.nodes {
+		m := vec3{p.F[6*n+3], p.F[6*n+4], p.F[6*n+5]}
+		if m == (vec3{}) {
+			continue
+		}
+		for c := range 3 {
+			if e := s.eq[6*n+3+c]; e >= 0 {
+				eqs, at = append(eqs, e), append(at, 6*n+3+c)
+			}
+		}
+	}
+	const most = 60 // the solutions it costs: with more moments, the symmetric tangent
+	q := len(eqs)
+	if q == 0 || q > most {
+		return
+	}
+	b := make([][]float64, q)
+	for i := range b {
+		b[i] = make([]float64, q)
+		for j := range b {
+			if at[i]/6 != at[j]/6 {
+				continue
+			}
+			n := at[i] / 6
+			sp := spinOf(vec3{p.F[6*n+3], p.F[6*n+4], p.F[6*n+5]}.scale(p.lam))
+			b[i][j] = -0.5 * sp[at[i]%6-3][at[j]%6-3]
+		}
+	}
+	z := make([][]float64, q)
+	for j, e := range eqs {
+		z[j] = make([]float64, s.k.n)
+		z[j][e] = 1
+		k.solve(z[j])
+	}
+	a := make([][]float64, q)
+	rhs := make([]float64, q)
+	for i := range q {
+		a[i] = make([]float64, q)
+		a[i][i] = 1
+		for j := range q {
+			for l := range q {
+				a[i][j] += b[i][l] * z[j][eqs[l]]
+			}
+			rhs[i] += b[i][j] * du[eqs[j]]
+		}
+	}
+	c := solveSmall(a, rhs)
+	for j := range q {
+		for i := range du {
+			du[i] -= z[j][i] * c[j]
 		}
 	}
 }
 
-// stepLength: the largest translation against a tenth of the size of the structure, and the largest rotation against
-// half a radian (the solver's maxStep is 1).
+// geoState is the state of the solution: the displacements and, in 3D, the rotations of the nodes.
+type geoState struct {
+	u   []float64
+	rot []mat3
+}
+
+func (p *geoProblem) save() any {
+	return geoState{append([]float64(nil), p.u...), append([]mat3(nil), p.rot...)}
+}
+
+func (p *geoProblem) restore(state any) {
+	st := state.(geoState)
+	copy(p.u, st.u)
+	copy(p.rot, st.rot)
+}
+
+// advance adds a step to a state: to the translations (and the rotations in 2D, which add), and in 3D composes the
+// rotation of each node with the spin of the step, Rₐ ← exp(α·δωₐ)·Rₐ.
+func (p *geoProblem) advance(from any, du []float64, alpha float64) {
+	st := from.(geoState)
+	for d, e := range p.s.eq {
+		if e >= 0 {
+			p.u[d] = st.u[d] + alpha*du[e]
+		}
+	}
+	if p.rot == nil {
+		return
+	}
+	for n := range p.rot {
+		var w vec3
+		for c := range 3 {
+			if e := p.s.eq[6*n+3+c]; e >= 0 {
+				w[c] = alpha * du[e]
+			}
+		}
+		p.rot[n] = expRot(w).mul(st.rot[n])
+	}
+	p.rotations()
+}
+
+// rotations sets the rotations of the displacements, in 3D, as the rotation vectors of the nodes' rotations.
+func (p *geoProblem) rotations() {
+	for n, r := range p.rot {
+		v := logRot(r)
+		copy(p.u[6*n+3:6*n+6], v[:])
+	}
+}
+
+// stepLength: the largest translation against a fifth of the size of the structure, and the largest rotation against
+// a radian (the solver's maxStep is 1).
 func (p *geoProblem) stepLength(du []float64) float64 {
 	big := 0.0
 	for d, e := range p.s.eq {
@@ -355,7 +575,7 @@ func (p *geoProblem) stepLength(du []float64) float64 {
 		if d%6 < 3 {
 			big = math.Max(big, math.Abs(du[e])/p.size)
 		} else {
-			big = math.Max(big, math.Abs(du[e])/0.5)
+			big = math.Max(big, math.Abs(du[e]))
 		}
 	}
 	return big
@@ -367,8 +587,11 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	begin := time.Now()
 	s.staticRHS() // the profile of the tangent, and the pieces' loads
 	p := s.newGeoProblem()
+	if msg := p.prescribedRotations(); msg != "" {
+		return nil, &SolveError{msg}
+	}
 	ns := &nlSolver{n: s.k.n, k: s.k, tol: m.geo.tol, maxIter: m.geo.maxIter, maxStep: 1, what: "nonlinear", maxLoad: 1 / float64(m.geo.increments),
-		scaled: true, energy: true}
+		scaled: true, energy: true, watchdog: true}
 	if dl, ok := ctx.Deadline(); ok {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
@@ -405,6 +628,7 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 		s.nodal[d] = lam * p.F[d]
 	}
 	s.geo = p
+	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
 	r := s.result()
 	r.Solver, r.Convergence = "Newton-Raphson", conv
 	switch {
@@ -428,6 +652,10 @@ func (p *geoProblem) axial(k int) (x, n []float64) {
 // recover sets the fields along a FRAME2D sub-element: the forces in the axes of its chord now, with its loads turned
 // with it, and the displacements in the axes given.
 func (p *geoProblem) recover(sub *subElement) {
+	if c, ok := p.corotSub[sub]; ok {
+		p.recover3D(c)
+		return
+	}
 	b := p.beamOf[sub]
 	lam := p.lam
 	alpha := b.beta - b.beta0
@@ -477,6 +705,58 @@ func (p *geoProblem) recover(sub *subElement) {
 	sub.fields = &barFields{f: [10]poly{n, vy, nil, nil, nil, mz, disp(g.axes[0]), disp(g.axes[1]), nil, nil}}
 }
 
+// recover3D sets the fields along a FRAME3D sub-element: the forces in its CR frame now, with its loads turned into
+// it, and the displacements in the axes given: the chord, and the cubics of the local rotations about y and z on it.
+func (p *geoProblem) recover3D(c *geoCorot) {
+	sub, lam := c.sub, p.lam
+	turn := func(v []float64) vec3 { return toAxes(c.E, fromAxes(c.E0, vec3{v[0], v[1], v[2]})) }
+	var end [12]float64
+	for b := 0; b < 12; b += 3 {
+		l := turn(c.load[b : b+3])
+		for i := range 3 {
+			end[b+i] = c.nl[b+i] - lam*l[i]
+		}
+	}
+	var q0, q1 [6]float64
+	for b := 0; b < 6; b += 3 {
+		a, z := turn(sub.q0[b:b+3]), turn(sub.q1[b:b+3])
+		copy(q0[b:b+3], a[:])
+		copy(q1[b:b+3], z[:])
+	}
+	load := func(c int) poly { return poly{lam * q0[c], lam * (q1[c] - q0[c]) / sub.L} }
+	n := load(0).integral(end[0]).scale(-1)
+	vy := load(1).integral(end[1])
+	vz := load(2).integral(end[2])
+	tq := load(3).integral(end[3]).scale(-1)
+	mz := vy.integral(-end[5]).add(load(5).integral(0).scale(-1))
+	my := vz.integral(end[4]).add(load(4).integral(0)).scale(-1)
+	// the displacement of a point at ξ = x/L: u₁ + ξ·u₂₁ + v(ξ)·e₂ + w(ξ)·e₃, with v′ = θ̄z and w′ = −θ̄y
+	g := c.el.bar
+	a, b := c.n[0], c.n[1]
+	u1 := p.disp(a)
+	u21 := p.disp(b).sub(u1)
+	l := p.x0[b].add(p.disp(b)).sub(p.x0[a].add(u1)).norm()
+	cubic := func(t1, t2 float64) [4]float64 { return [4]float64{0, l * t1, -l * (2*t1 + t2), l * (t1 + t2)} }
+	vc, wc := cubic(c.ud[5], c.ud[11]), cubic(-c.ud[4], -c.ud[10])
+	r1, r2 := vec3{p.u[6*a+3], p.u[6*a+4], p.u[6*a+5]}, vec3{p.u[6*b+3], p.u[6*b+4], p.u[6*b+5]}
+	scaled := func(out poly) poly {
+		for i := range out {
+			out[i] /= math.Pow(sub.L, float64(i))
+		}
+		return out
+	}
+	disp := func(axis vec3) poly {
+		out := make(poly, 4)
+		out[0], out[1] = u1.dot(axis), u21.dot(axis)
+		for i := range 4 {
+			out[i] += vc[i]*c.E[1].dot(axis) + wc[i]*c.E[2].dot(axis)
+		}
+		return scaled(out)
+	}
+	rx := scaled(poly{r1.dot(g.axes[0]), r2.sub(r1).dot(g.axes[0])})
+	sub.fields = &barFields{f: [10]poly{n, vy, vz, tq, my, mz, disp(g.axes[0]), disp(g.axes[1]), disp(g.axes[2]), rx}}
+}
+
 // geoOptions are the keys of a static analysis with geometry "nonlinear".
 type geoOptions struct {
 	on         bool
@@ -518,10 +798,10 @@ func (m *Model) checkGeometry(e *errorList) {
 	for k, el := range m.elems {
 		path := fmt.Sprintf("elements[%d]", k)
 		switch {
-		case el.typ.name != "TRUSS2D" && el.typ.name != "TRUSS3D" && el.typ.name != "FRAME2D":
-			e.add(path, "geometry nonlinear takes TRUSS2D, TRUSS3D and FRAME2D elements, not %s", el.typ.name)
+		case el.typ.kind != kindTruss && el.typ.kind != kindFrame && el.typ.kind != kindShell:
+			e.add(path, "geometry nonlinear takes TRUSS2D, TRUSS3D, FRAME2D, FRAME3D and SHELL3D elements, not %s", el.typ.name)
 			return
-		case el.bar.arm != [2]vec3{}:
+		case el.bar != nil && el.bar.arm != [2]vec3{}:
 			e.add(path, "geometry nonlinear takes no offsets")
 			return
 		}

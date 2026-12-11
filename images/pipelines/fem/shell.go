@@ -266,13 +266,33 @@ func shellThermal(el *element) (n0, m0 float64) {
 }
 
 func (m *Model) shellPiece(el *element) *piece {
-	g := el.shell
-	t := el.sec.T
 	if !m.structural() {
 		return m.shellField(el)
 	}
-	var k [18][18]float64
-	var f [18]float64
+	g := el.shell
+	k, f, _ := m.shellMatrices(el)
+	p := newPiece(18)
+	for i := range 18 {
+		p.dofs[i] = 6*el.nodes[i/6] + i%6
+		for a := range 3 {
+			la := i - i%3 + a
+			r := g.axes[a][i%3]
+			p.f[i] += r * f[la]
+			for j := range 18 {
+				for b := range 3 {
+					p.k[i*18+j] += r * k[la][j-j%3+b] * g.axes[b][j%3]
+				}
+			}
+		}
+	}
+	return p
+}
+
+// shellMatrices are the stiffness and the loads of a shell in its local axes, and the part of those loads that are its
+// thermal actions.
+func (m *Model) shellMatrices(el *element) (k [18][18]float64, f, fth [18]float64) {
+	g := el.shell
+	t := el.sec.T
 	mem := newMembrane(g.x, g.y)
 	kb, kh := mem.stiffness(el.mat.E, el.mat.Nu, t)
 	n0, m0 := shellThermal(el)
@@ -281,6 +301,7 @@ func (m *Model) shellPiece(el *element) *piece {
 			k[a][b] = kb[i][j] + kh[i][j]
 		}
 		f[a] += n0 * (mem.l[i][0] + mem.l[i][1]) / 2
+		fth[a] += n0 * (mem.l[i][0] + mem.l[i][1]) / 2
 	}
 	pl := newPlate(g.x, g.y, g.area)
 	var kp [9][9]float64
@@ -290,6 +311,7 @@ func (m *Model) shellPiece(el *element) *piece {
 		addBtDB(&kp, transpose(b), d, t*t*t/12*g.area/3)
 		for i, a := range plateDOF {
 			f[a] += m0 * (b[0][i] + b[1][i]) * g.area / 3
+			fth[a] += m0 * (b[0][i] + b[1][i]) * g.area / 3
 		}
 	}
 	for i, a := range plateDOF {
@@ -307,21 +329,7 @@ func (m *Model) shellPiece(el *element) *piece {
 		// a pressure linear over the element: A/12·(2p_n + p_others) to each corner
 		f[6*n+2] += g.area / 12 * (pc[n] + pc[0] + pc[1] + pc[2])
 	}
-	p := newPiece(18)
-	for i := range 18 {
-		p.dofs[i] = 6*el.nodes[i/6] + i%6
-		for a := range 3 {
-			la := i - i%3 + a
-			r := g.axes[a][i%3]
-			p.f[i] += r * f[la]
-			for j := range 18 {
-				for b := range 3 {
-					p.k[i*18+j] += r * k[la][j-j%3+b] * g.axes[b][j%3]
-				}
-			}
-		}
-	}
-	return p
+	return k, f, fth
 }
 
 // shellField is the conduction in the surface.
@@ -453,6 +461,13 @@ func (s *system) shellState(el *element, z [3]float64) (r [6]float64) {
 }
 
 func (s *system) shellLocal(el *element) (um, up [9]float64) {
+	if s.geo != nil { // the deformation of the element, in the axes it turned to
+		c := s.geo.corotOf[el]
+		for i := range um {
+			um[i], up[i] = c.ud[membraneDOF[i]], c.ud[plateDOF[i]]
+		}
+		return um, up
+	}
 	var u [18]float64
 	for n, node := range el.nodes {
 		for c := 0; c < 6; c += 3 {

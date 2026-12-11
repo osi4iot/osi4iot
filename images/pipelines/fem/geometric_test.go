@@ -104,7 +104,7 @@ func TestGeometricSmall(t *testing.T) {
 func TestGeometricErrors(t *testing.T) {
 	for name, c := range map[string]struct{ model, path string }{
 		"modal":     {beam(clamped, `[]`, `,"analysis":{"type":"modal","geometry":"nonlinear"}`), "analysis.geometry"},
-		"frame3D":   {`{"problem":"structural","elemType":"FRAME3D","nodes":[[0,0,0],[1,0,0]],"elements":[[0,1]],"materials":{"m":{"E":1,"G":1}},"sections":{"s":{"A":1,"Iz":1,"Iy":1,"J":1}},"supports":[{"nodes":0,"fix":"fixed"}],"analysis":{"geometry":"nonlinear"}}`, "elements[0]"},
+		"tetra":     {`{"problem":"structural","elemType":"TETRA4","nodes":[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],"elements":[[0,1,2,3]],"materials":{"m":{"E":1,"nu":0.3}},"supports":[{"nodes":[0,1,2],"fix":"pinned"}],"analysis":{"geometry":"nonlinear"}}`, "elements[0]"},
 		"no geo":    {beam(clamped, `[]`, `,"analysis":{"increments":3}`), "analysis.increments"},
 		"tolerance": {beam(clamped, `[]`, `,"analysis":{"geometry":"nonlinear","tolerance":2}`), "analysis.tolerance"},
 	} {

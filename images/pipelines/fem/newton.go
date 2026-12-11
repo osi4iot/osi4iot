@@ -68,8 +68,10 @@ type nlSolver struct {
 	// 0.8·du·r(0) (Crisfield, §9.5), instead of their norm: the norm of a slender frame jumps with its axial forces
 	// on steps that are good
 	energy bool
-	soft   time.Time // when to stop and give the last load reached (zero: never)
-	what   string    // the name of the analysis, for its errors
+	// watchdog: a plain Newton step that the line search rejects gets a chance with a few more (watch)
+	watchdog bool
+	soft     time.Time // when to stop and give the last load reached (zero: never)
+	what     string    // the name of the analysis, for its errors
 }
 
 var errNoConvergence = errors.New("no convergence")
@@ -219,6 +221,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 			// a line search along the step (an evaluation of the forces is much cheaper than a factorisation): the
 			// step, half, a quarter; if none lowers the out-of-balance forces, a larger mu
 			work0 := dotf(du, r)
+			full := alpha
 			for ls := 0; ls < 3 && !accepted; ls, alpha = ls+1, alpha/2 {
 				p.advance(before, du, alpha)
 				p.evaluate(lambda)
@@ -231,6 +234,9 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				default:
 					accepted = n < norm0
 				}
+			}
+			if !accepted && tries == 0 && ns.watchdog {
+				accepted = ns.watch(ctx, p, lambda, before, du, full, norm0, conv)
 			}
 			if accepted {
 				mu = math.Max(mu/4, 1e-12)
@@ -252,6 +258,44 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		return nil
 	}
 	return fail()
+}
+
+// watch is the watchdog of Chamberlain, Powell, Lemarechal and Pedersen (1982): a Newton step that the line search
+// rejects is taken all the same, followed by up to six more without damping, if they bring the out-of-balance
+// forces below where they began. A step that turns a stiff member stretches its chord (the predictor moves its end
+// along the tangent of its arc), and its axial forces jump; the next step takes the stretch back, which a line search
+// on a single step cannot see, and Levenberg–Marquardt would only shorten the steps.
+func (ns *nlSolver) watch(ctx context.Context, p nlProblem, lambda float64, before any, du []float64, alpha, norm0 float64,
+	conv *Convergence) bool {
+	p.advance(before, du, alpha)
+	p.evaluate(lambda)
+	r := make([]float64, ns.n)
+	for range 6 {
+		if ctx.Err() != nil || (!ns.soft.IsZero() && time.Now().After(ns.soft)) {
+			break
+		}
+		clear(ns.k.v)
+		p.tangent(ns.k)
+		if _, err := ns.k.factorise(ctx); err != nil {
+			break
+		}
+		p.outOfBalanceOn(r)
+		ns.k.solve(r)
+		p.correct(ns.k, r)
+		a := 1.0
+		if big := p.stepLength(r); ns.maxStep > 0 && big > ns.maxStep {
+			a = ns.maxStep / big
+		}
+		conv.Iterations++
+		p.advance(p.save(), r, a)
+		p.evaluate(lambda)
+		if p.outOfBalance() < norm0 {
+			return true
+		}
+	}
+	p.restore(before)
+	p.evaluate(lambda)
+	return false
 }
 
 // interrupted tells whether to stop: past the soft limit, or at the deadline of a call that has one (TimedOut: give
