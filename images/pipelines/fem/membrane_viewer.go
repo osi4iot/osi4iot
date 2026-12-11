@@ -32,9 +32,14 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 			return nil, err
 		}
 	}
-	// the states written: the result, or, animated, the fabric as cut (unstressed), inflated and under every load
+	// the states written: the result, or, animated, the fabric as cut (unstressed), inflated and under every load;
+	// in the dynamics, the frames it kept, at their times
 	states := []*Result{r}
-	if p.animation != nil {
+	var times []float64
+	switch {
+	case p.animation != nil && r.frames != nil:
+		states, times = r.frames, r.frameTimes
+	case p.animation != nil:
 		states = []*Result{nil}
 		if r.inflated != nil {
 			states = append(states, r.inflated)
@@ -181,7 +186,11 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 			f := make([]float64, ns)
 			f[s] = 1
 			anim.Frames = append(anim.Frames, f)
-			anim.Times = append(anim.Times, float64(s))
+			if times != nil {
+				anim.Times = append(anim.Times, times[s])
+			} else {
+				anim.Times = append(anim.Times, float64(s))
+			}
 		}
 		if anim.Duration == 0 {
 			anim.Duration = 6

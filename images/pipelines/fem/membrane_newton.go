@@ -202,9 +202,21 @@ func (x *memElem) tangentD(state int8, F [2]vec3, hint float64) [3][3]float64 {
 	if state == 0 {
 		return x.D
 	}
-	// wrinkled or slack: dS/dE by central differences of stress (its wrinkles have no closed form), symmetrised (the
-	// stress of tension field theory derives from a relaxed energy)
-	E := [3]float64{(F[0].dot(F[0]) - 1) / 2, (F[1].dot(F[1]) - 1) / 2, F[0].dot(F[1])}
+	return x.dStressOf(state, [3]float64{(F[0].dot(F[0]) - 1) / 2, (F[1].dot(F[1]) - 1) / 2, F[0].dot(F[1])}, hint)
+}
+
+// dStress is dS/dE of the fabric under the strain E.
+func (x *memElem) dStress(E [3]float64, hint float64) [3][3]float64 {
+	_, state, _, _ := x.stressHint(E, hint)
+	if state == 0 {
+		return x.D
+	}
+	return x.dStressOf(state, E, hint)
+}
+
+// dStressOf: wrinkled or slack, dS/dE by central differences of stress (its wrinkles have no closed form),
+// symmetrised (the stress of tension field theory derives from a relaxed energy).
+func (x *memElem) dStressOf(state int8, E [3]float64, hint float64) [3][3]float64 {
 	h := 1e-7 * math.Max(math.Max(math.Abs(E[0]), math.Abs(E[1])), math.Max(math.Abs(E[2]), 1e-3))
 	var d [3][3]float64
 	for j := 0; j < 3; j++ {

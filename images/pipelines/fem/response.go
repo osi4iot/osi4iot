@@ -311,7 +311,11 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 			i++
 		}
 		sub := s.frames[k].subs[i]
-		sub.recover(el, s.u)
+		if s.geo != nil {
+			s.geo.recover(sub)
+		} else {
+			sub.recover(el, s.u)
+		}
 		for c, name := range barFieldNames {
 			if name == field {
 				return sub.fields.f[c].at(at*el.bar.L - sub.x0)
@@ -332,8 +336,11 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 		return vonMises(x, y, 0, xy)
 	case kindSolid:
 		sum, points := 0.0, el.typ.stiffnessPoints()
-		for _, g := range points {
+		for q, g := range points {
 			v := s.pointValues(el, g)
+			if s.geo != nil {
+				v = s.geo.solidValues(el, q)
+			}
 			for c, name := range s.m.solidNames() {
 				if name == field {
 					sum += v[c]

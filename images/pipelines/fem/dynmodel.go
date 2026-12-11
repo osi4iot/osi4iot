@@ -469,7 +469,7 @@ func (m *Model) varies() bool {
 // readFunctions is called before the loads, which refer to them.
 func (m *Model) readFunctions(o *object) {
 	m.dyn.functions = map[string]*timeFunction{}
-	if !m.varies() {
+	if !m.varies() && (m.mem == nil || m.mem.dyn == nil) {
 		return
 	}
 	eachNamed(o, "functions", func(name string, c *object) {

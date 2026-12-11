@@ -69,27 +69,12 @@ type memState struct {
 }
 
 func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
+	if m.mem.dyn != nil {
+		return solveMembraneDynamics(ctx, m)
+	}
 	begin := time.Now()
 	mm := m.mem
-	n := len(m.Nodes)
-	s := &memState{mm: mm, x: append([]vec3{}, m.Nodes...), f: make([]vec3, n), ext: make([]vec3, n),
-		p: make([]float64, len(mm.chambers)), closed: make([]bool, len(mm.chambers)), pv: make([]float64, len(mm.chambers)),
-		S: make([][3]float64, len(mm.el)), state: make([]int8, len(mm.el)), e1: make([]float64, len(mm.el)), th: nanSlice(len(mm.el)),
-		T: make([]float64, len(mm.el))}
-	// the largest move of a node in a step: a quarter of the mean length of the sides of the elements (a pressure on
-	// an unstressed fabric bends it far in a linear step: only its tension stiffens it)
-	size, sides := 0.0, 0
-	for _, x := range mm.el {
-		k := 3
-		if x.cable {
-			k = 2
-		}
-		for a := 0; a < k; a++ {
-			size += m.Nodes[x.n[(a+1)%k]].sub(m.Nodes[x.n[a]]).norm()
-			sides++
-		}
-	}
-	size = 0.25 * size / float64(sides)
+	s, size := newMemState(m)
 	sys, ns := s.numbering(m)
 	ns.maxStep = size
 	v0 := make([]float64, len(mm.chambers))
@@ -171,6 +156,31 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	}
 	r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
 	return r, nil
+}
+
+// newMemState is the structure as given, and the largest move of a node in a step of Newton: a quarter of the mean
+// length of the sides of the elements (a pressure on an unstressed fabric bends it far in a linear step: only its
+// tension stiffens it).
+func newMemState(m *Model) (*memState, float64) {
+	mm := m.mem
+	n := len(m.Nodes)
+	s := &memState{mm: mm, x: append([]vec3{}, m.Nodes...), f: make([]vec3, n), ext: make([]vec3, n),
+		p: make([]float64, len(mm.chambers)), closed: make([]bool, len(mm.chambers)), pv: make([]float64, len(mm.chambers)),
+		S: make([][3]float64, len(mm.el)), state: make([]int8, len(mm.el)), e1: make([]float64, len(mm.el)), th: nanSlice(len(mm.el)),
+		T: make([]float64, len(mm.el))}
+	size, sides := 0.0, 0
+	for _, x := range mm.el {
+		k := 3
+		if x.cable {
+			k = 2
+		}
+		for a := 0; a < k; a++ {
+			size += m.Nodes[x.n[(a+1)%k]].sub(m.Nodes[x.n[a]]).norm()
+			sides++
+		}
+	}
+	size = 0.25 * size / float64(sides)
+	return s, size
 }
 
 // residual is the largest out-of-balance force on a free degree of freedom, as a fraction of the largest load on a

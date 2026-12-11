@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.41"
+version: "1.42"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1226,7 +1226,11 @@ limit load.
   {"rayleigh": {"f1": 2, "xi1": 0.02, "f2": 20, "xi2": 0.02}}}. The loads may
   have "function", from functions: {"type": "table", "t": [], "v": []},
   harmonic (frequency), step, ramp. Earthquake: "base": {"direction": "x",
-  "function": "quake", "scale": 9.81}.
+  "function": "quake", "scale": 9.81}. Large displacements and rotations (a
+  pendulum, a whipping mast): add "geometry": "nonlinear" (the elements of the
+  static one; no modal method, newmark or prescribed motion): each step keeps
+  the energy exactly, stable with any dt; result.energy has kinetic, strain,
+  work and dissipated at each kept step, and balance (about 1e-8).
 - **thermalTransient** (problem thermal): dt, steps, T0. Loads: {nodes, Q},
   {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}, radiation
   {boundary, emissivity, Tsur} (absolute temperatures: with °C add

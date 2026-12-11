@@ -157,6 +157,12 @@ type geoCorot struct {
 	E  [3]vec3
 	ud []float64 // ū, θ̄
 	nl []float64 // Pᵀ·Hᵀ·p̄: its forces on the nodes, in E
+	// the dynamics asks for B = ∂(ū, θ̄)/∂(u, ω), 6N × 6N by rows, in global axes, and for the geometric part of the
+	// tangent alone (without K̄) with the stresses given instead of K̄·ū − f̄ₜ
+	wantB    bool
+	B        []float64
+	stress   []float64
+	geomOnly bool
 }
 
 func (c *geoCorot) size() int { return 6 * len(c.n) }
@@ -323,6 +329,9 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 			pb[i] += c.k[i*m+j] * c.ud[j]
 		}
 	}
+	if c.stress != nil {
+		copy(pb, c.stress)
+	}
 	// h = Hᵀ·p̄
 	h := append([]float64(nil), pb...)
 	for a := range nn {
@@ -360,7 +369,7 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 		v := fromAxes(e, vec3{c.nl[3*b], c.nl[3*b+1], c.nl[3*b+2]})
 		copy(f[3*b:3*b+3], v[:])
 	}
-	if k == nil {
+	if k == nil && !c.wantB {
 		return f
 	}
 	// H·P
@@ -373,24 +382,41 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 			}
 		}
 	}
-	kl := make([]float64, m*m)
-	tmp := make([]float64, m*m) // K̄·H·P
-	for i := range m {
-		for j := range m {
-			v := 0.0
-			for l := range m {
-				v += c.k[i*m+l] * hp[l*m+j]
+	if c.wantB { // B = H·P·T: the variation of ū, θ̄ on the global translations and spins
+		if len(c.B) != m*m {
+			c.B = make([]float64, m*m)
+		}
+		for i := range m {
+			for bj := range 2 * nn {
+				for cc := range 3 { // the local component l of a vector is e[l]·v
+					c.B[i*m+3*bj+cc] = hp[i*m+3*bj]*e[0][cc] + hp[i*m+3*bj+1]*e[1][cc] + hp[i*m+3*bj+2]*e[2][cc]
+				}
 			}
-			tmp[i*m+j] = v
 		}
 	}
-	for i := range m {
-		for j := range m {
-			v := 0.0
-			for l := range m {
-				v += hp[l*m+i] * tmp[l*m+j]
+	if k == nil {
+		return f
+	}
+	kl := make([]float64, m*m)
+	if !c.geomOnly {
+		tmp := make([]float64, m*m) // K̄·H·P
+		for i := range m {
+			for j := range m {
+				v := 0.0
+				for l := range m {
+					v += c.k[i*m+l] * hp[l*m+j]
+				}
+				tmp[i*m+j] = v
 			}
-			kl[i*m+j] = v
+		}
+		for i := range m {
+			for j := range m {
+				v := 0.0
+				for l := range m {
+					v += hp[l*m+i] * tmp[l*m+j]
+				}
+				kl[i*m+j] = v
+			}
 		}
 	}
 	// K_GR = −Fₙₘ·G: the forces turn with the frame

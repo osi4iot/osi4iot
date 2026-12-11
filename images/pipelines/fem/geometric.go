@@ -300,29 +300,11 @@ func (p *geoProblem) truss(t *geoTruss, lam float64, k *[36]float64) (f [6]float
 // beam evaluates a co-rotational sub-element on (ux₁, uy₁, rz₁, ux₂, uy₂, rz₂): its internal forces and, if k is not
 // nil, its tangent.
 func (p *geoProblem) beam(b *geoBeam, lam float64, k *[36]float64) (f [6]float64) {
-	_, x21, dl2 := p.chord(b.n[0], b.n[1])
-	l := math.Hypot(x21[0], x21[1])
-	c, s := x21[0]/l, x21[1]/l
-	r1, r2 := p.u[6*b.n[0]+5], p.u[6*b.n[1]+5]
-	// the rotation of the chord, on the turn nearest to that of the nodes (a bar may turn more than once)
-	alpha := math.Atan2(s, c) - b.beta0
-	mean := (r1 + r2) / 2
-	alpha += 2 * math.Pi * math.Round((mean-alpha)/(2*math.Pi))
-	th1, th2 := r1-alpha, r2-alpha
-	ul := dl2 / (l + b.L)
+	d, B, rv, zv := p.beamStrain(b)
+	ul, th1, th2, l := d[0], d[1], d[2], b.l
 	b.N = b.ea*ul - lam*b.n0
 	b.M1 = b.ei*(4*th1+2*th2) + lam*b.mz0
 	b.M2 = b.ei*(2*th1+4*th2) - lam*b.mz0
-	b.l, b.beta, b.th = l, b.beta0+alpha, [2]float64{th1, th2}
-	rv := [6]float64{-c, -s, 0, c, s, 0}
-	zv := [6]float64{s, -c, 0, -s, c, 0}
-	var B [3][6]float64
-	B[0] = rv
-	for i := range 6 {
-		B[1][i] = -zv[i] / l
-		B[2][i] = -zv[i] / l
-	}
-	B[1][2], B[2][5] = 1, 1
 	q := [3]float64{b.N, b.M1, b.M2}
 	for i := range 6 {
 		f[i] = B[0][i]*q[0] + B[1][i]*q[1] + B[2][i]*q[2]
@@ -345,6 +327,31 @@ func (p *geoProblem) beam(b *geoBeam, lam float64, k *[36]float64) (f [6]float64
 		}
 	}
 	return f
+}
+
+// beamStrain gives the local deformations of a FRAME2D sub-element, (u, θ₁, θ₂), their variation B on its degrees of
+// freedom, and the vectors r and z of its chord; it keeps its length, angle and local rotations.
+func (p *geoProblem) beamStrain(b *geoBeam) (d [3]float64, B [3][6]float64, rv, zv [6]float64) {
+	_, x21, dl2 := p.chord(b.n[0], b.n[1])
+	l := math.Hypot(x21[0], x21[1])
+	c, s := x21[0]/l, x21[1]/l
+	r1, r2 := p.u[6*b.n[0]+5], p.u[6*b.n[1]+5]
+	// the rotation of the chord, on the turn nearest to that of the nodes (a bar may turn more than once)
+	alpha := math.Atan2(s, c) - b.beta0
+	mean := (r1 + r2) / 2
+	alpha += 2 * math.Pi * math.Round((mean-alpha)/(2*math.Pi))
+	th1, th2 := r1-alpha, r2-alpha
+	ul := dl2 / (l + b.L)
+	b.l, b.beta, b.th = l, b.beta0+alpha, [2]float64{th1, th2}
+	rv = [6]float64{-c, -s, 0, c, s, 0}
+	zv = [6]float64{s, -c, 0, -s, c, 0}
+	B[0] = rv
+	for i := range 6 {
+		B[1][i] = -zv[i] / l
+		B[2][i] = -zv[i] / l
+	}
+	B[1][2], B[2][5] = 1, 1
+	return [3]float64{ul, th1, th2}, B, rv, zv
 }
 
 // beamDofs are the degrees of freedom of a FRAME2D sub-element.
@@ -845,9 +852,17 @@ func (m *Model) readGeometry(a *object) {
 	if a.oneOf("geometry", "linear", "linear", "nonlinear") != "nonlinear" {
 		return
 	}
-	if m.Analysis != "static" || m.Problem != "structural" {
-		a.fail("geometry", "nonlinear applies to the static analysis of a structural problem")
+	if m.Analysis != "static" && m.Analysis != "transient" || m.Problem != "structural" {
+		a.fail("geometry", "nonlinear applies to the static and transient analyses of a structural problem")
 		return
+	}
+	if m.Analysis == "transient" {
+		for _, k := range []string{"increments", "control", "maxSteps", "monitor"} {
+			if a.has(k) && k != "increments" {
+				a.used[k] = true
+				a.fail(k, "applies to the static analysis")
+			}
+		}
 	}
 	m.geo = geoOptions{on: true, increments: a.integer("increments", 1, 1, 10000), maxIter: a.integer("maxIterations", 50, 1, 10000),
 		tol: a.numOr("tolerance", 1e-8), arc: a.oneOf("control", "load", "load", "arcLength") == "arcLength", monitor: -1}
@@ -884,6 +899,9 @@ func (m *Model) checkGeometry(e *errorList) {
 	}
 	if d := m.geo.monitor; d >= 0 && d/6 >= len(m.Nodes) {
 		e.add("analysis.monitor.node", "there is no node %d", d/6)
+	}
+	if m.Analysis == "transient" {
+		m.checkGeoTransient(e)
 	}
 	for k, el := range m.elems {
 		path := fmt.Sprintf("elements[%d]", k)

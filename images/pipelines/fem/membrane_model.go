@@ -32,6 +32,7 @@ type membraneModel struct {
 	maxIter  int
 	tol      float64
 	patm     float64
+	dyn      *memDynamics // the dynamics (analysis dt and steps), or nil (membrane_dynamics.go)
 }
 
 type memElem struct {
@@ -68,7 +69,7 @@ func isMembraneModel(m map[string]any) bool {
 
 var membraneKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "nodes": true, "elements": true,
 	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true,
-	"loads": true, "chambers": true, "analysis": true, "scene": true}
+	"loads": true, "chambers": true, "analysis": true, "scene": true, "functions": true, "output": true}
 
 func parseMembrane(o *object) *Model {
 	e := o.e
@@ -132,6 +133,16 @@ func parseMembrane(o *object) *Model {
 	s := newSelector(m, readSets(o, "sets"), readSets(o, "elementSets"))
 	m.sel = s
 	mm.readAnalysis(o)
+	if mm.dyn == nil {
+		for _, k := range []string{"functions", "output"} {
+			if o.has(k) {
+				o.used[k] = true
+				e.add(k, "is for the membrane dynamics (analysis dt and steps)")
+			}
+		}
+	} else {
+		m.readFunctions(o)
+	}
 	mm.readProperties(m, o, s)
 	if len(e.list) > 0 {
 		return m
@@ -142,6 +153,9 @@ func parseMembrane(o *object) *Model {
 	mm.readSupports(m, o, s)
 	mm.readLoads(m, o, s)
 	mm.readChambers(m, o, s)
+	if mm.dyn != nil {
+		mm.readOutput(m, o, s)
+	}
 	o.done()
 	if len(e.list) == 0 {
 		mm.check(m, e)
@@ -152,8 +166,13 @@ func parseMembrane(o *object) *Model {
 func (mm *membraneModel) readAnalysis(o *object) {
 	a := newObject("analysis", o.get("analysis"), o.e)
 	a.str("type")
+	mm.readDynamics(a)
 	mm.maxIter = a.integer("maxIterations", 60, 1, 10000)
-	mm.tol = a.numOr("tolerance", 1e-4)
+	tol := 1e-4
+	if mm.dyn != nil {
+		tol = 1e-7 // of the out-of-balance forces of each step against its inertia and its forces
+	}
+	mm.tol = a.numOr("tolerance", tol)
 	if mm.tol <= 0 || mm.tol >= 1 {
 		a.fail("tolerance", "must be between 0 and 1 (a fraction of the largest load on a node)")
 	}
@@ -444,8 +463,12 @@ func (mm *membraneModel) readLoads(m *Model, o *object, s *selector) {
 		case c.has("nodes"):
 			nodes := s.nodes(c, "nodes")
 			f := vec3{c.numOr("fx", 0), c.numOr("fy", 0), c.numOr("fz", 0)}
+			to := mm.nodal
+			if x := mm.loadFunction(m, c); x != nil {
+				to = x.nodal
+			}
 			for _, n := range nodes {
-				mm.nodal[n] = mm.nodal[n].add(f)
+				to[n] = to[n].add(f)
 			}
 		case c.has("elements"):
 			sel := s.elements(c, "elements")
@@ -453,17 +476,39 @@ func (mm *membraneModel) readLoads(m *Model, o *object, s *selector) {
 			if !ok {
 				c.fail("p", "is required: the pressure along the normal of the membranes (Pa), positive along +z local")
 			}
+			to := mm.p
+			if x := mm.loadFunction(m, c); x != nil {
+				to = x.p
+			}
 			for _, k := range sel {
 				if mm.el[k].cable {
 					c.fail("elements", "element %d is a cable: pressures act on membranes", k)
 					return
 				}
-				mm.p[k] += p
+				to[k] += p
 			}
 		default:
 			c.fail("nodes", "a load has nodes (fx, fy, fz), elements (p) or gravity")
 		}
 	})
+}
+
+// loadFunction is the sum of the loads of the function of a load (c.function), or nil if it has none.
+func (mm *membraneModel) loadFunction(m *Model, c *object) *memTimed {
+	name := c.str("function")
+	if name == "" {
+		return nil
+	}
+	if mm.dyn == nil {
+		c.fail("function", "loads vary in time only in the membrane dynamics (analysis dt and steps)")
+		return nil
+	}
+	f := m.dyn.functions[name]
+	if f == nil {
+		c.fail("function", "there is no function %q", name)
+		return nil
+	}
+	return mm.timed(name, f, len(m.Nodes), len(m.elems))
 }
 
 func (mm *membraneModel) readChambers(m *Model, o *object, s *selector) {
@@ -505,6 +550,14 @@ func (mm *membraneModel) check(m *Model, e *errorList) {
 	}
 	if !supported {
 		e.add("supports", "the membrane analysis needs supports")
+	}
+	if mm.dyn != nil {
+		for k, x := range mm.el {
+			if x.mu <= 0 {
+				e.add(fmt.Sprintf("elements[%d]", k), "the membrane dynamics needs the mass of every element: rho in its material")
+				break
+			}
+		}
 	}
 	for i := range mm.chambers {
 		ch := &mm.chambers[i]

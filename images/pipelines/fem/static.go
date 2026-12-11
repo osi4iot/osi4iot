@@ -129,6 +129,8 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	case "transient":
 		if m.thermal != nil {
 			r, err = s.thermomechanical(ctx, opt)
+		} else if m.geo.on {
+			r, err = s.geoTransient(ctx)
 		} else {
 			r, err = s.transient(ctx)
 		}
@@ -520,7 +522,8 @@ type Result struct {
 	Membranes   *MembraneResults `json:"membranes,omitempty"`
 	Chambers    []ChamberResult  `json:"chambers,omitempty"`
 	Convergence *Convergence     `json:"convergence,omitempty"`
-	Path        []PathPoint      `json:"path,omitempty"` // geometry nonlinear: the path of equilibrium
+	Path        []PathPoint      `json:"path,omitempty"`   // geometry nonlinear: the path of equilibrium
+	Energy      *EnergyHistory   `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
 	Summary     *Summary         `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
@@ -538,6 +541,9 @@ type Result struct {
 	// membrane analysis: the result when the chambers were inflated, before the other loads (the animation of
 	// fem.ToViewer)
 	inflated *Result
+	// the membrane dynamics: the states the viewer animates, and their times
+	frames     []*Result
+	frameTimes []float64
 }
 
 // ElementResults of bars, trusses and frames. The lists of elements without

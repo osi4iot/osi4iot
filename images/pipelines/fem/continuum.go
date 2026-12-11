@@ -87,27 +87,11 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 		b[i] = make([]float64, nd)
 	}
 	for q, pt := range e.pts {
-		// F = I + Σ uᵢ ⊗ ∇Nᵢ
-		var F [3][3]float64
-		for a := range 3 {
-			F[a][a] = 1
-		}
-		for i, g := range pt.grad {
-			for a := range dim {
-				u := p.u[e.dofs[dim*i+a]]
-				for c := range dim {
-					F[a][c] += u * g[c]
-				}
-			}
-		}
-		// E (engineering shears) and S = D·(E − E₀)
-		var E, S [6]float64
+		F, E := p.solidPoint(e, q, b)
+		// S = D·(E − E₀)
+		var S [6]float64
 		for v, ab := range vg {
-			for c := range dim {
-				E[v] += F[c][ab[0]] * F[c][ab[1]]
-			}
 			if ab[0] == ab[1] {
-				E[v] = (E[v] - 1) / 2
 				E[v] -= lam * e.th * pt.a
 			}
 		}
@@ -117,18 +101,6 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 			}
 		}
 		e.F[q], e.S[q] = F, S
-		// B: δE of each degree of freedom
-		for v, ab := range vg {
-			for i, g := range pt.grad {
-				for c := range dim {
-					x := F[c][ab[0]] * g[ab[1]]
-					if ab[0] != ab[1] {
-						x += F[c][ab[1]] * g[ab[0]]
-					}
-					b[v][dim*i+c] = x
-				}
-			}
-		}
 		for j := range nd {
 			for v := range nv {
 				f[j] += pt.w * b[v][j] * S[v]
@@ -174,6 +146,48 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 		}
 	}
 	return f
+}
+
+// solidPoint gives, at a point of a solid, F = I + Σ uᵢ ⊗ ∇Nᵢ, the Green strain E (engineering shears) and in b its
+// variation on the degrees of freedom of the element (δE = B·δu).
+func (p *geoProblem) solidPoint(e *geoSolid, q int, b [][]float64) (F [3][3]float64, E [6]float64) {
+	dim, pt, vg := e.dim, e.pts[q], e.voigt()
+	// H = ∇₀u, F = I + H; E = ½·(H + Hᵀ + Hᵀ·H) from H, without the cancellation of FᵀF − I under small strains
+	var H [3][3]float64
+	for i, g := range pt.grad {
+		for a := range dim {
+			u := p.u[e.dofs[dim*i+a]]
+			for c := range dim {
+				H[a][c] += u * g[c]
+			}
+		}
+	}
+	F = H
+	for a := range 3 {
+		F[a][a]++
+	}
+	for v, ab := range vg {
+		a, c := ab[0], ab[1]
+		E[v] = H[a][c] + H[c][a]
+		for k := range dim {
+			E[v] += H[k][a] * H[k][c]
+		}
+		if a == c {
+			E[v] /= 2
+		}
+	}
+	for v, ab := range vg {
+		for i, g := range pt.grad {
+			for c := range dim {
+				x := F[c][ab[0]] * g[ab[1]]
+				if ab[0] != ab[1] {
+					x += F[c][ab[1]] * g[ab[0]]
+				}
+				b[v][dim*i+c] = x
+			}
+		}
+	}
+	return F, E
 }
 
 // solidValues are the results of a point of an element of the last evaluation, as pointValues and tetraValues give
