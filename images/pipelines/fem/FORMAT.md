@@ -329,10 +329,15 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 | `frameDivisions` | 4 | Sub-elements per frame bar, unless its `properties` say otherwise (§4.1). |
 | `absoluteZero` | 0 | Thermal problems: absolute zero on the scale of the temperatures, for the radiation (0 for K, −273.15 for °C). |
 | `stefanBoltzmann` | 5.670374419e-8 | Thermal problems: σ of the radiation, W/(m²·K⁴) in SI. |
+| `geometry` | `linear` | `nonlinear`: large displacements and rotations in a static structural analysis (§6.1). |
+| `increments` | 1 | geometry nonlinear: the loads in at least this many equal steps (more where Newton needs them). |
+| `tolerance`, `maxIterations` | 1e-8, 50 | geometry nonlinear: the largest out-of-balance force over the largest force, and the iterations of each load step. |
 
 ### 6.1 `static`
 
 Structural, thermal or electrical, with all the loads of §5. Results in §7.2.
+
+**`geometry: "nonlinear"`** (structural): large displacements and rotations with small strains, as M. A. Crisfield, *Non-linear Finite Element Analysis of Solids and Structures*, vol. 1. `TRUSS2D` and `TRUSS3D` are total Lagrangian (Green strain, EA·(ε − α·ΔT) the second Piola–Kirchhoff force; `elements.N` is the true one, that times l/L); `FRAME2D` is the co-rotational Euler–Bernoulli beam, each sub-element a linear beam in axes that follow its chord (more `frameDivisions`, closer to the continuous bar). Other elements, offsets and elastic foundations are not taken yet; springs stay linear. The loads are dead: they keep the size and direction they have on the geometry given (distributed loads by their nodal equivalents there); loads, prescribed displacements and ΔT grow together with the load factor, in `increments` steps or more. Newton–Raphson on the consistent tangent, with Levenberg–Marquardt scaled by each equation's stiffness and a line search on the work of the out-of-balance forces. `solver` is `Newton-Raphson` and the result has `convergence` (§7.8); past a limit load (buckling, snap-through) it stops and gives the fraction it reached, with a warning. The frames' `N`, `Vy` and `Mz` are in the axes of the chord of each sub-element now; `ux`, `uy` along the bar, in the axes given (from the nodes and the bending of each sub-element), are the displacement from the geometry given.
 
 With radiation (§5.4) the thermal problem is nonlinear: `solver` is `Newton-Raphson`, from the solution with the radiation linearised about `Tsur`, and the result has `convergence` (§7.8). One that does not converge is an error. The reactions and the balance count the heat radiated.
 
@@ -774,7 +779,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 12. Out of scope
 
-Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric or material non-linearity other than the `membrane` analysis (§6.8: no plasticity, buckling of frames and shells, or creep of fabric), contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, geometric non-linearity of elements other than trusses, `FRAME2D` (§6.1) and the `membrane` analysis (§6.8), limit loads followed past their peak (arc length), material non-linearity (plasticity, creep of fabric), contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
 
 ## 13. The structure of a 3D scene
 

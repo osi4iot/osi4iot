@@ -64,6 +64,7 @@ type system struct {
 	springs     []*piece          // the elastic supports: stiffness only
 	extra       []float64         // inertia and damping forces, for the reactions
 	extraScale  float64           // the largest of the terms summed in extra, when they may cancel
+	geo         *geoProblem       // the nonlinear analysis that gave u, whose elements give the forces
 }
 
 // Solve analyses a validated model.
@@ -109,7 +110,9 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	}
 	switch m.Analysis {
 	case "static":
-		if terms := m.radiationTerms(); len(terms) > 0 {
+		if m.geo.on {
+			r, err = s.geometric(ctx)
+		} else if terms := m.radiationTerms(); len(terms) > 0 {
 			var conv *Convergence
 			if conv, err = s.staticRadiation(ctx, terms); err == nil {
 				r = s.result()
@@ -848,6 +851,9 @@ func (s *system) lineResults(r *Result) {
 			continue
 		}
 		x, force := s.axial(el, s.byElem[k])
+		if s.geo != nil {
+			x, force = s.geo.axial(k)
+		}
 		mean := 0.0
 		for i, f := range force {
 			at := x[i]
@@ -900,7 +906,11 @@ func (s *system) axial(el *element, p *piece) (x, n []float64) {
 func (s *system) frameResults(r *Result, out *ElementResults, k int, list func(*[][]float64) [][]float64) {
 	f := s.frames[k]
 	for _, sub := range f.subs {
-		sub.recover(f.el, s.u)
+		if s.geo != nil {
+			s.geo.recover(sub)
+		} else {
+			sub.recover(f.el, s.u)
+		}
 	}
 	st := f.stations(s.m.Stations)
 	xs := make([]float64, len(st))

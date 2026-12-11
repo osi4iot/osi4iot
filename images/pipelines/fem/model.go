@@ -195,6 +195,7 @@ type Model struct {
 	rad         []radSource        // radiation (radiation.go)
 	zero        float64            // absolute zero on the scale of the temperatures
 	sigma       float64            // the Stefan–Boltzmann constant
+	geo         geoOptions         // geometry nonlinear (geometric.go)
 }
 
 type pointMass struct {
@@ -341,6 +342,7 @@ func parseProblem(o *object, part string) *Model {
 	m.readLoads(o, s)
 	m.readDynamicsOfModel(o, s)
 	m.checkShells()
+	m.checkGeometry(e)
 	o.done()
 	if len(e.list) == 0 {
 		m.cut(e)
@@ -466,6 +468,7 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 				a.fail(k, "applies to thermal problems only")
 			}
 		}
+		m.readGeometry(a)
 		m.zero = a.numOr("absoluteZero", 0)
 		if a.has("stefanBoltzmann") {
 			m.sigma = positive(a, "stefanBoltzmann")

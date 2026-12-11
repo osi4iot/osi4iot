@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.37"
+version: "1.38"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1207,7 +1207,10 @@ loads are given by their x, y, and its supports as they were confirmed.
 
 ## Analyses
 
-\`analysis\` is {"type": "static"} by default.
+\`analysis\` is {"type": "static"} by default. Large displacements and
+rotations of TRUSS2D, TRUSS3D and FRAME2D: {"type": "static", "geometry":
+"nonlinear", "increments": 10} (dead loads; past a limit load it gives the
+fraction reached, in convergence.load, with a warning).
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
 - **harmonic**: {"type": "harmonic", "method": "modal", "modes": 6,

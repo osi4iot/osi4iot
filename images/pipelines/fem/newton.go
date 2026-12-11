@@ -57,10 +57,19 @@ type nlSolver struct {
 	first   []int // the profile: the first equation coupled with each one
 	k       *skyline[float64]
 	tol     float64
-	maxIter int       // per load step
-	maxStep float64   // the largest move of a node in a step (0: no cap)
-	soft    time.Time // when to stop and give the last load reached (zero: never)
-	what    string    // the name of the analysis, for its errors
+	maxIter int     // per load step
+	maxStep float64 // the largest move of a node in a step (0: no cap)
+	maxLoad float64 // the largest load step, as a fraction of the loads (0: no cap)
+	// scaled: mu times the diagonal of each equation (Marquardt) instead of times the largest one, for structures
+	// whose degrees of freedom have stiffnesses far apart (the axial and the bending of a frame); those with none
+	// still get mu times a millionth of the largest
+	scaled bool
+	// energy: the line search accepts a step that lowers the work of the out-of-balance forces along it, |du·r(α)| ≤
+	// 0.8·du·r(0) (Crisfield, §9.5), instead of their norm: the norm of a slender frame jumps with its axial forces
+	// on steps that are good
+	energy bool
+	soft   time.Time // when to stop and give the last load reached (zero: never)
+	what   string    // the name of the analysis, for its errors
 }
 
 var errNoConvergence = errors.New("no convergence")
@@ -110,12 +119,17 @@ func numberDofs(adj [][]int, dofs int, fixed func(nd, d int) bool, cliques [][]i
 func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) error {
 	conv.Stages++
 	lambda, step := 0.0, 1.0
+	if ns.maxLoad > 0 {
+		step = math.Min(1, ns.maxLoad)
+	}
 	for lambda < 1 {
 		try := math.Min(1, lambda+step)
 		err := ns.newton(ctx, p, try, conv)
 		if err == nil {
 			lambda = try
-			step *= 2
+			if step *= 2; ns.maxLoad > 0 {
+				step = math.Min(step, ns.maxLoad)
+			}
 			continue
 		}
 		if err != errNoConvergence {
@@ -170,6 +184,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		k0 := ns.k.clone()
 		r := make([]float64, ns.n)
 		p.outOfBalanceOn(r)
+		trial := make([]float64, ns.n)
 		before := p.save()
 		norm0 := p.outOfBalance()
 		accepted := false
@@ -178,7 +193,11 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				copy(ns.k.v, k0.v)
 			}
 			for j := 0; j < ns.n; j++ {
-				ns.k.add(j, j, mu*maxd)
+				if ns.scaled {
+					ns.k.add(j, j, mu*math.Max(math.Abs(k0.diag(j)), 1e-6*maxd))
+				} else {
+					ns.k.add(j, j, mu*maxd)
+				}
 			}
 			if _, err := ns.k.factorise(ctx); err != nil {
 				if err := ns.interrupted(ctx, conv); err != nil {
@@ -199,11 +218,18 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 			}
 			// a line search along the step (an evaluation of the forces is much cheaper than a factorisation): the
 			// step, half, a quarter; if none lowers the out-of-balance forces, a larger mu
+			work0 := dotf(du, r)
 			for ls := 0; ls < 3 && !accepted; ls, alpha = ls+1, alpha/2 {
 				p.advance(before, du, alpha)
 				p.evaluate(lambda)
-				if n := p.outOfBalance(); n < norm0 && !math.IsNaN(n) {
-					accepted = true
+				n := p.outOfBalance()
+				switch {
+				case math.IsNaN(n):
+				case ns.energy && work0 > 0:
+					p.outOfBalanceOn(trial)
+					accepted = math.Abs(dotf(du, trial)) <= 0.8*work0
+				default:
+					accepted = n < norm0
 				}
 			}
 			if accepted {
