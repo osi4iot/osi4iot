@@ -468,15 +468,28 @@ func (m *Model) shellEdge(x edgeLoad) *piece {
 		}
 		return p
 	}
-	out := d.cross(el.shell.axes[2]) // outward normal times the length
+	z := el.shell.axes[2]
+	out := d.cross(z) // outward normal times the length
 	f := x.q.scale(L / 2).sub(out.scale(x.p * el.sec.T / 2))
-	p := newPiece(6)
-	for i := range p.f {
+	// The drilling moments of the membrane (Felippa's OPT): its forces of a uniform stress are its row of L, the
+	// sides' tractions lumped with αb = 3/2, which give the normal traction pₙ of a side from a to b (counter-clockwise)
+	// the moments −αb·ℓ²·pₙ/12 at a and +αb·ℓ²·pₙ/12 at b about the normal. A free edge loaded with them is in the
+	// state of a uniform stress; without them it is not (the drilling freedoms take what the sides do not cancel).
+	// The order of a and b does not matter: the other way round, pₙ by this out changes sign too.
+	pn := (x.q.dot(out) - x.p*el.sec.T*L) / L // the normal traction (per length), outward
+	mz := 1.5 / 12 * L * L * pn
+	p := newPiece(12)
+	for i := range 6 {
 		n := a
 		if i > 2 {
 			n = b
 		}
 		p.dofs[i], p.f[i] = 6*n+i%3, f[i%3]
+		sg := -1.0
+		if i > 2 {
+			sg = 1
+		}
+		p.dofs[6+i], p.f[6+i] = 6*n+3+i%3, sg*mz*z[i%3]
 	}
 	return p
 }

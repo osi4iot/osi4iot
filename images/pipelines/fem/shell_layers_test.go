@@ -164,8 +164,7 @@ func TestShellOffAxisTension(t *testing.T) {
 	law := lawOf(t, cfrp, fmt.Sprintf(`{"t":%g,"angle":30}`, h))
 	e, _ := law.strains([6]float64{nx, 0, 0, 0, 0, 0}, [3]float64{})
 	corner := n*(n+1) + n
-	// (with the drilling rotations held: the uniform strain without rotation, u = εx·x + γ·y/2, v = εy·y + γ·x/2; the
-	// edge loads of a free edge are not those of a uniform stress in the drilling freedoms)
+	// (with the drilling rotations held: the uniform strain without rotation, u = εx·x + γ·y/2, v = εy·y + γ·x/2)
 	near(t, "ux", r.Nodes["ux"][corner], e[0]*a+e[2]*a/2, 1e-6)
 	near(t, "uy", r.Nodes["uy"][corner], e[1]*a+e[2]*a/2, 1e-6)
 	near(t, "Nx", r.Shells.Nx[0][3], nx, 1e-6)
@@ -268,4 +267,35 @@ func TestShellLayersErrors(t *testing.T) {
 	}
 	// a layered section takes its material from its layers
 	solve(t, strings.Replace(model(cfrp, `{"layers":[{"material":"cfrp","t":0.001},{"material":"cfrp","t":0.001,"angle":90}]}`, `,"analysis":{"type":"modal","modes":1}`), `"nodes":"all","fix":"fixed"`, `"nodes":0,"fix":"fixed"`, 1))
+}
+
+// A free edge loaded carries the drilling moments of the membrane: a patch of distorted shells with free drilling
+// rotations, loaded on its four edges with the tractions of a uniform stress (normal and tangential), is in that
+// stress exactly, isotropic and orthotropic at 30°.
+func TestShellEdgeDrilling(t *testing.T) {
+	const a, nx, ny, nxy = 0.1, 1e5, -4e4, 3e4
+	ns := [][]float64{{0, 0, 0}, {0.05, 0, 0}, {0.1, 0, 0}, {0, 0.05, 0}, {0.062, 0.041, 0}, {0.1, 0.05, 0}, {0, 0.1, 0}, {0.05, 0.1, 0}, {0.1, 0.1, 0}}
+	nodes, _ := json.Marshal(ns)
+	_, elems := plateGrid(2, a, a)
+	for _, c := range []struct{ mats, sec string }{{`"m":{"E":2e11,"nu":0.3}`, `{"t":0.002}`}, {cfrp, `{"t":0.002,"angle":30}`}} {
+		r := solve(t, fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{%s},"sections":{"s":%s},
+			"supports":[{"nodes":"all","fix":["uz","rx","ry"]},{"nodes":0,"fix":["ux","uy"]},{"nodes":2,"fix":["uy"]}],
+			"loads":[{"boundary":{"x":%g},"qx":%g,"qy":%g},{"boundary":{"x":0},"qx":%g,"qy":%g},
+				{"boundary":{"y":%g},"qx":%g,"qy":%g},{"boundary":{"y":0},"qx":%g,"qy":%g}]}`,
+			nodes, elems, c.mats, c.sec, a, nx, nxy, -nx, -nxy, a, nxy, ny, -nxy, -ny))
+		for k := range r.Shells.Nx {
+			for i := range 4 {
+				near(t, "Nx", r.Shells.Nx[k][i], nx, 1e-8)
+				near(t, "Ny", r.Shells.Ny[k][i], ny, 1e-8)
+				near(t, "Nxy", r.Shells.Nxy[k][i], nxy, 1e-8)
+			}
+		}
+		if len(r.Reactions["fx"]) > 0 {
+			for n, v := range r.Reactions["fx"] {
+				if math.Abs(v) > 1e-6*nx*a {
+					t.Errorf("reaction fx at %s: %g", n, v)
+				}
+			}
+		}
+	}
 }
