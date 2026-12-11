@@ -520,6 +520,7 @@ type Result struct {
 	Membranes   *MembraneResults `json:"membranes,omitempty"`
 	Chambers    []ChamberResult  `json:"chambers,omitempty"`
 	Convergence *Convergence     `json:"convergence,omitempty"`
+	Path        []PathPoint      `json:"path,omitempty"` // geometry nonlinear: the path of equilibrium
 	Summary     *Summary         `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`

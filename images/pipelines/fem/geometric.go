@@ -618,7 +618,19 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	conv := &Convergence{}
-	err := ns.ramp(ctx, p, conv)
+	// the path: the load factor and a displacement at each step reached
+	var path []PathPoint
+	onStep := func(lambda float64) {
+		path = append(path, PathPoint{Load: lambda, Value: p.monitored()})
+	}
+	var err error
+	peak := 0.0
+	if m.geo.arc {
+		peak, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
+	} else {
+		ns.onStep = onStep
+		err = ns.ramp(ctx, p, conv)
+	}
 	if err != nil && err != errNoConvergence {
 		return nil, err
 	}
@@ -652,9 +664,19 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	s.geo = p
 	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
 	r := s.result()
-	r.Solver, r.Convergence = "Newton-Raphson", conv
+	r.Solver, r.Convergence, r.Path = "Newton-Raphson", conv, path
+	if m.geo.arc {
+		r.Solver = "arc-length"
+	}
 	switch {
 	case conv.Converged:
+	case m.geo.arc && conv.TimedOut:
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit after %d iterations, at %.0f%% of the loads "+
+			"(the most on the path: %.0f%%): the results are those of that point", conv.Iterations, 100*lam, 100*peak))
+	case m.geo.arc:
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the path did not reach all the loads (after %d steps): it stopped at %.0f%% of them, "+
+			"and the most it carried was %.0f%% (a limit load, if the path fell from it); the results are those of the last point",
+			len(path), 100*lam, 100*peak))
 	case conv.TimedOut:
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit after %d iterations, at %.0f%% of the loads: "+
 			"the results are those of that fraction", conv.Iterations, 100*lam))
@@ -785,12 +807,34 @@ type geoOptions struct {
 	tol        float64
 	maxIter    int
 	increments int
+	arc        bool // control "arcLength"
+	maxSteps   int
+	monitor    int // the degree of freedom of the path (6·node + component), or −1: the largest translation
+}
+
+// PathPoint is a point of the path of equilibrium of a nonlinear analysis: the fraction of the loads and the
+// displacement monitored (analysis.monitor), or the largest translation of a node.
+type PathPoint struct {
+	Load  float64 `json:"load"`
+	Value float64 `json:"value"`
+}
+
+// monitored is the value of the path in the current state.
+func (p *geoProblem) monitored() float64 {
+	if d := p.s.m.geo.monitor; d >= 0 {
+		return p.u[d]
+	}
+	big := 0.0
+	for n := range len(p.s.m.Nodes) {
+		big = math.Max(big, p.disp(n).norm())
+	}
+	return big
 }
 
 // readGeometry reads analysis.geometry and its keys.
 func (m *Model) readGeometry(a *object) {
 	if !a.has("geometry") {
-		for _, k := range []string{"increments", "tolerance", "maxIterations"} {
+		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor"} {
 			if a.has(k) && m.Analysis != "membrane" {
 				a.used[k] = true
 				a.fail(k, "applies to geometry nonlinear only")
@@ -806,9 +850,30 @@ func (m *Model) readGeometry(a *object) {
 		return
 	}
 	m.geo = geoOptions{on: true, increments: a.integer("increments", 1, 1, 10000), maxIter: a.integer("maxIterations", 50, 1, 10000),
-		tol: a.numOr("tolerance", 1e-8)}
+		tol: a.numOr("tolerance", 1e-8), arc: a.oneOf("control", "load", "load", "arcLength") == "arcLength", monitor: -1}
 	if m.geo.tol <= 0 || m.geo.tol >= 1 {
 		a.fail("tolerance", "must be between 0 and 1")
+	}
+	if a.has("maxSteps") && !m.geo.arc {
+		a.used["maxSteps"] = true
+		a.fail("maxSteps", "applies to control arcLength only")
+	}
+	m.geo.maxSteps = a.integer("maxSteps", 200, 1, 100000)
+	if a.has("monitor") {
+		o := newObject(a.at("monitor"), a.get("monitor"), a.e)
+		if o.m != nil {
+			node := o.integer("node", -1, 0, 1<<30)
+			dof := o.oneOf("dof", "", dofNames...)
+			for c, name := range dofNames {
+				if name == dof && node >= 0 {
+					m.geo.monitor = 6*node + c
+				}
+			}
+			if !o.has("node") || !o.has("dof") {
+				o.fail("node", "the monitor needs node and dof")
+			}
+			o.done()
+		}
 	}
 }
 
@@ -816,6 +881,9 @@ func (m *Model) readGeometry(a *object) {
 func (m *Model) checkGeometry(e *errorList) {
 	if !m.geo.on {
 		return
+	}
+	if d := m.geo.monitor; d >= 0 && d/6 >= len(m.Nodes) {
+		e.add("analysis.monitor.node", "there is no node %d", d/6)
 	}
 	for k, el := range m.elems {
 		path := fmt.Sprintf("elements[%d]", k)

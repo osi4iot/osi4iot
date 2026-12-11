@@ -70,8 +70,9 @@ type nlSolver struct {
 	energy bool
 	// watchdog: a plain Newton step that the line search rejects gets a chance with a few more (watch)
 	watchdog bool
-	soft     time.Time // when to stop and give the last load reached (zero: never)
-	what     string    // the name of the analysis, for its errors
+	onStep   func(lambda float64) // told of each load step reached (ramp)
+	soft     time.Time            // when to stop and give the last load reached (zero: never)
+	what     string               // the name of the analysis, for its errors
 }
 
 var errNoConvergence = errors.New("no convergence")
@@ -129,6 +130,9 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 		err := ns.newton(ctx, p, try, conv)
 		if err == nil {
 			lambda = try
+			if ns.onStep != nil {
+				ns.onStep(lambda)
+			}
 			if step *= 2; ns.maxLoad > 0 {
 				step = math.Min(step, ns.maxLoad)
 			}

@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.40"
+version: "1.41"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1210,8 +1210,13 @@ loads are given by their x, y, and its supports as they were confirmed.
 \`analysis\` is {"type": "static"} by default. Large displacements and
 rotations (small strains) of trusses, frames, shells, the 2D continuum and
 TETRA4: {"type": "static", "geometry": "nonlinear", "increments": 10} (dead
-loads: pressures do not follow the surface; past a limit load it gives the
-fraction reached, in convergence.load, with a warning; no offsets).
+loads: pressures do not follow the surface; no offsets). Past a limit load
+(buckling, snap-through) load steps stop at the fraction reached
+(convergence.load, with a warning); add "control": "arcLength" to follow the
+path over it (maxSteps 200 by default). result.path is [{load, value}] at each
+step: the load fraction and the displacement of "monitor": {"node": n, "dof":
+"uy"} (default the largest translation); its peak before it falls is the
+limit load.
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
 - **harmonic**: {"type": "harmonic", "method": "modal", "modes": 6,
