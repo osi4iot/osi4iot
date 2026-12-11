@@ -265,11 +265,18 @@ func (m *Model) readLoads(o *object, s *selector) {
 }
 
 func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
+	follow := m.readFollower(c)
+	dead := func(what string) {
+		if follow {
+			c.fail("follower", "%s does not turn with the structure: give it without follower", what)
+		}
+	}
 	switch {
 	case c.has("gravity"):
+		dead("the weight")
 		m.readGravity(c, s)
 	case c.has("point"):
-		m.readPointLoad(c, has)
+		m.readPointLoad(c, has, follow)
 	case c.has("boundary"):
 		var q vec3
 		q[0], q[1] = c.numOr("qx", 0), c.numOr("qy", 0)
@@ -287,6 +294,9 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 		if m.Dim == 2 {
 			up = 1
 		}
+		if follow && q != (vec3{}) {
+			c.fail("follower", "only the pressure on a boundary follows it (p, hydrostatic): give qx, qy, qz in a load without follower")
+		}
 		for _, x := range s.boundary(c, "boundary") {
 			load := edgeLoad{edge: x, q: q, p: p}
 			if hydro && fluid != nil && !m.facesTowards(x, vec3{fluid[0], fluid[1], fluid[2]}) {
@@ -299,8 +309,16 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 				}
 			}
 			m.edges = append(m.edges, load)
+			if follow {
+				f := followLoad{kind: followSide, side: x, elem: x.elem, p: p}
+				if hydro {
+					f.hydro = &followHydro{level: level, gamma: gamma, sign: 1, up: up}
+				}
+				m.addFollow(f)
+			}
 		}
 	case c.has("nodes") && c.has("dT"):
+		dead("a temperature")
 		dT, _ := c.num("dT")
 		for _, n := range s.nodes(c, "nodes") {
 			m.dT[n] += dT
@@ -339,9 +357,12 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 				m.nodal[n][k] += v
 			}
 			m.notePoint(m.Nodes[n], "node", f)
+			if follow {
+				m.followNode(c, has, n, f)
+			}
 		}
 	case c.has("elements"):
-		m.readElementLoad(c, s.elements(c, "elements"))
+		m.readElementLoad(c, s.elements(c, "elements"), follow)
 	default:
 		c.e.add(c.path, "needs point, nodes, elements, boundary or gravity")
 	}
@@ -349,7 +370,7 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 
 // readPointLoad reads a concentrated load by its position: {point: [x, y], fx, fy…}. It
 // goes to the node that is there or, if there is none, inside the bar that passes by it.
-func (m *Model) readPointLoad(c *object, has [][6]bool) {
+func (m *Model) readPointLoad(c *object, has [][6]bool, follow bool) {
 	v := c.vector("point", m.Dim)
 	var f [6]float64
 	any := false
@@ -383,6 +404,9 @@ func (m *Model) readPointLoad(c *object, has [][6]bool) {
 			m.nodal[best][k] += x
 		}
 		m.notePoint(m.Nodes[best], "node", f)
+		if follow {
+			m.followNode(c, has, best, f)
+		}
 		return
 	}
 	var bars []int
@@ -417,6 +441,9 @@ func (m *Model) readPointLoad(c *object, has [][6]bool) {
 		at := p.sub(a).dot(d) / d.dot(d)
 		el.loads.point = append(el.loads.point, pointLoad{at, m.localLoad(el, f, false)})
 		m.notePoint(m.alongBar(bars[0], at), "bar", f)
+		if follow {
+			m.followPoint(c, bars[0], at, m.localLoad(el, f, false))
+		}
 	}
 }
 
@@ -440,7 +467,12 @@ func (m *Model) noteLine(k int, a, b float64, q0, q1 [6]float64) {
 	}
 }
 
-func (m *Model) readElementLoad(c *object, sel []int) {
+func (m *Model) readElementLoad(c *object, sel []int, follow bool) {
+	dead := func(what string) {
+		if follow {
+			c.fail("follower", "%s does not turn with the structure: give it without follower", what)
+		}
+	}
 	switch {
 	case c.has("at") || c.has("atDistance"):
 		var f [6]float64
@@ -456,6 +488,9 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 				el := m.elems[k]
 				q := m.localLoad(el, f, local)
 				el.loads.point = append(el.loads.point, pointLoad{at, q})
+				if follow {
+					m.followPoint(c, k, at, q)
+				}
 				g := f
 				if local && el.bar != nil {
 					a, b := el.bar.toGlobal(vec3{q[0], q[1], q[2]}), el.bar.toGlobal(vec3{q[3], q[4], q[5]})
@@ -465,6 +500,7 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 			}
 		}
 	case c.has("dT") || c.has("dTy") || c.has("dTz"):
+		dead("a temperature")
 		dT := [3]float64{c.numOr("dT", 0), c.numOr("dTy", 0), c.numOr("dTz", 0)}
 		for _, k := range sel {
 			el := m.elems[k]
@@ -489,6 +525,7 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 			}
 		}
 	case c.has("bx") || c.has("by") || c.has("bz"):
+		dead("a body force")
 		b := vec3{c.numOr("bx", 0), c.numOr("by", 0), c.numOr("bz", 0)}
 		if m.Dim == 2 && b[2] != 0 {
 			c.fail("bz", "has no meaning in 2D")
@@ -497,7 +534,7 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 			m.elems[k].loads.body = m.elems[k].loads.body.add(b)
 		}
 	case c.has("hydrostatic"):
-		m.readHydrostatic(c, sel)
+		m.readHydrostatic(c, sel, follow)
 	case c.has("p"):
 		p, _ := c.num("p")
 		for _, k := range sel {
@@ -507,9 +544,12 @@ func (m *Model) readElementLoad(c *object, sel []int) {
 				continue
 			}
 			el.loads.surface[2] += p
+			if follow {
+				m.addFollow(followLoad{kind: followFace, elem: k, p: p})
+			}
 		}
 	default:
-		m.readLineLoad(c, sel)
+		m.readLineLoad(c, sel, follow)
 	}
 }
 
@@ -541,7 +581,7 @@ func (m *Model) hydrostatic(c *object) (level, gamma float64, fluid []float64, o
 // readHydrostatic reads the pressure of a liquid on shells: {elements, hydrostatic: {level, gamma, fluid}}.
 // p = gamma·(level − z) below the level (z is the vertical of 3D models) and 0 above, at each corner, linear over
 // the element; it pushes away from the point fluid, inside the liquid, whatever the normals of the elements.
-func (m *Model) readHydrostatic(c *object, sel []int) {
+func (m *Model) readHydrostatic(c *object, sel []int, follow bool) {
 	level, gamma, fluid, ok := m.hydrostatic(c)
 	if fluid == nil && ok {
 		c.fail("hydrostatic", "needs fluid: a point [x, y, z] inside the liquid, which the pressure pushes away from")
@@ -579,6 +619,9 @@ func (m *Model) readHydrostatic(c *object, sel []int) {
 		if centre.sub(inside).dot(normal) < 0 {
 			sign = -1 // the liquid is on the side of +z: it pushes towards −z
 		}
+		if follow {
+			m.addFollow(followLoad{kind: followFace, elem: k, hydro: &followHydro{level: level, gamma: gamma, sign: sign, up: 2}})
+		}
 		mean := 0.0
 		for i, n := range el.nodes[:3] {
 			if depth := level - m.Nodes[n][2]; depth > 0 {
@@ -592,7 +635,7 @@ func (m *Model) readHydrostatic(c *object, sel []int) {
 	}
 }
 
-func (m *Model) readLineLoad(c *object, sel []int) {
+func (m *Model) readLineLoad(c *object, sel []int, follow bool) {
 	var q0, q1 [6]float64
 	any := false
 	for k, name := range lineKeys {
@@ -622,6 +665,10 @@ func (m *Model) readLineLoad(c *object, sel []int) {
 		if el.typ.kind == kindShell {
 			if q0 != q1 || q0[3] != 0 || q0[4] != 0 || q0[5] != 0 || span != nil || dist != nil {
 				c.e.add(c.path, "element %d is SHELL3D, which only takes uniform qx, qy and qz", k)
+				continue
+			}
+			if follow {
+				c.fail("follower", "on shells only the pressure follows them (p, hydrostatic)")
 				continue
 			}
 			q := vec3{q0[0], q0[1], q0[2]}
@@ -662,6 +709,9 @@ func (m *Model) readLineLoad(c *object, sel []int) {
 		}
 		el.loads.dist = append(el.loads.dist, barLoad{a, math.Min(b, 1), m.localLoad(el, q0, local), m.localLoad(el, q1, local)})
 		m.noteLine(k, a, math.Min(b, 1), q0, q1)
+		if follow {
+			m.addFollow(followLoad{kind: followBar, elem: k, a: a, b: math.Min(b, 1), q0: m.localLoad(el, q0, local), q1: m.localLoad(el, q1, local)})
+		}
 	}
 }
 

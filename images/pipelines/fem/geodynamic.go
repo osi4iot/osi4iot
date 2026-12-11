@@ -372,6 +372,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 	}
 	if d.fromStatic { // in equilibrium under the loads at t = 0
 		f0 := r.load(0, false)
+		p.fscale = r.factors(0)
 		clear(p.F)
 		for e, dof := range s.dofOf {
 			p.F[dof] = f0[e]
@@ -387,6 +388,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		conv.Stages++
 	}
 	ec := newECDynamics(p, n, s.k.first, r.m, nil, ray.Alpha, ray.Beta)
+	ec.factor = func(t float64, cas int) float64 { return r.cases[cas].function.at(t) }
 	load := func(t float64) []float64 { return r.load(t, true) }
 	energy := &EnergyHistory{}
 	work, lost := 0.0, 0.0
@@ -405,6 +407,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 	// and inertia forces (the reactions are those less the loads)
 	refresh := func(t float64, v, a []float64) {
 		factors := r.factors(t)
+		p.fscale = factors
 		r.mixAll(factors, nil)
 		for _, b := range p.beams {
 			copy(b.load[:], b.sub.f[:])
@@ -445,6 +448,9 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 			s.nodal[dof] = 0
 			for c, f := range factors {
 				s.nodal[dof] += f * caseLoads[c][dof]
+			}
+			if p.fol != nil {
+				s.nodal[dof] += p.fol[dof]
 			}
 		}
 		for i, piece := range s.pieces {

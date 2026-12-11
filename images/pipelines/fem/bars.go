@@ -262,29 +262,8 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 	if el.typ.dim == 3 {
 		bend(2, 4, e*el.sec.Iy, -1)
 	}
-	axial := func(c int) {
-		s.f[c] += L * (2*s.q0[c] + s.q1[c]) / 6
-		s.f[c+6] += L * (s.q0[c] + 2*s.q1[c]) / 6
-	}
-	axial(0)
-	axial(3)
-	cross := func(v, r int, sg float64) {
-		a, b := s.q0[v], s.q1[v]
-		s.f[v] += L * (7*a + 3*b) / 20
-		s.f[v+6] += L * (3*a + 7*b) / 20
-		s.f[r] += sg * L * L * (3*a + 2*b) / 60
-		s.f[r+6] -= sg * L * L * (2*a + 3*b) / 60
-		// Distributed moments, with the rotation sg·w'.
-		a, b = sg*s.q0[r], sg*s.q1[r]
-		s.f[v] -= (a + b) / 2
-		s.f[v+6] += (a + b) / 2
-		s.f[r] += sg * L * (a - b) / 12
-		s.f[r+6] -= sg * L * (a - b) / 12
-	}
-	cross(1, 5, 1)
-	if el.typ.dim == 3 {
-		cross(2, 4, -1)
-	}
+	// the loads along it (s.f is empty until now)
+	s.f = barEquivalents(L, s.q0, s.q1, el.typ.dim)
 	s.dT = el.loads.dT
 	n, my, mz := thermalActions(el, s.dT)
 	s.f[0] -= n

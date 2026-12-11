@@ -73,6 +73,13 @@ type ecBody interface {
 	roundingFloor() float64 // the rounding of the internal forces, over the tolerance (a floor of the scale)
 }
 
+// ecFollower is a body with follower loads: addFollowers adds to f (on the equations, if not nil) what they add in the state
+// now to the dead loads, the loads of each case times scale(case), and with add their derivative ∂f/∂u.
+type ecFollower interface {
+	following() bool
+	addFollowers(scale func(cas int) float64, f []float64, add func(i, j int, x float64))
+}
+
 type ecPart struct {
 	item   ecItem
 	eqs    []int
@@ -111,6 +118,13 @@ type ecDynamics struct {
 	fint1     []float64
 	scale     float64
 	strainNow float64 // the strain energy of the last evaluation
+	// the follower loads: factor is the factor of the loads of a case at an instant (nil: 1); in a step they act with
+	// the mean of their factors at its ends, in the shape at mid-step (fol, of the last evaluation), so their work
+	// in it is fol·Δq
+	factor   func(t float64, cas int) float64
+	follower ecFollower
+	fscale   func(cas int) float64
+	fol      []float64
 }
 
 func newECDynamics(body ecBody, n int, first []int, m *skyline[float64], lumped []float64, alpha, beta float64) *ecDynamics {
@@ -125,7 +139,18 @@ func newECDynamics(body ecBody, n int, first []int, m *skyline[float64], lumped 
 		}
 		ec.parts = append(ec.parts, pt)
 	}
+	if f, ok := body.(ecFollower); ok && f.following() {
+		ec.follower, ec.fol = f, make([]float64, n)
+	}
 	return ec
+}
+
+// factorAt is the factor of the loads of a case at t.
+func (ec *ecDynamics) factorAt(t float64, cas int) float64 {
+	if ec.factor == nil {
+		return 1
+	}
+	return ec.factor(t, cas)
 }
 
 // mass is M·x.
@@ -256,6 +281,10 @@ func (ec *ecDynamics) evaluate() {
 			alg[e] += v
 		}
 	}
+	if ec.follower != nil {
+		clear(ec.fol)
+		ec.follower.addFollowers(ec.fscale, ec.fol, nil)
+	}
 	body.restore(now)
 	// the residual: F̄ − f̃ − M·(v₁ − v₀)/Δt − C·v̄, v₁ = 2·Δq/Δt − v₀
 	dt := ec.dt
@@ -267,8 +296,12 @@ func (ec *ecDynamics) evaluate() {
 	ec.scale = 0
 	for i := range ec.r {
 		damp := ec.beta * (ec.fint1[i] - ec.fint0[i]) / dt
-		ec.r[i] = ec.fbar[i] - alg[i] - ma[i] - damp
-		ec.scale = math.Max(ec.scale, math.Max(math.Abs(ec.fbar[i]), math.Max(math.Abs(alg[i]), math.Abs(ma[i]))))
+		f := ec.fbar[i]
+		if ec.follower != nil {
+			f += ec.fol[i]
+		}
+		ec.r[i] = f - alg[i] - ma[i] - damp
+		ec.scale = math.Max(ec.scale, math.Max(math.Abs(f), math.Max(math.Abs(alg[i]), math.Abs(ma[i]))))
 	}
 	ec.scale = math.Max(ec.scale, body.roundingFloor())
 }
@@ -411,6 +444,9 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 			}
 		})
 	}
+	if ec.follower != nil { // they act in the shape at mid-step: ∂/∂Δq is half their derivative
+		ec.follower.addFollowers(ec.fscale, nil, func(i, j int, x float64) { a.add(i, j, -0.5*x) })
+	}
 	body.restore(now)
 	k := 2/(ec.dt*ec.dt) + ec.alpha/ec.dt
 	if ec.m == nil {
@@ -528,6 +564,7 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	load func(t float64) []float64, depth int) (v, a []float64, work, lost float64, err error) {
 	f0, f1 := load(t0), load(t0+dt)
 	ec.dt = dt
+	ec.fscale = func(cas int) float64 { return (ec.factorAt(t0, cas) + ec.factorAt(t0+dt, cas)) / 2 }
 	ec.begin(v0)
 	for i := range ec.fbar {
 		ec.fbar[i] = (f0[i] + f1[i]) / 2
@@ -562,6 +599,9 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	mv := ec.mass(cv)
 	for i := range ec.dq {
 		work += ec.fbar[i] * ec.dq[i]
+		if ec.follower != nil {
+			work += ec.fol[i] * ec.dq[i]
+		}
 		lost += ec.alpha*mv[i]*ec.dq[i] + ec.beta*(ec.fint1[i]-ec.fint0[i])/dt*ec.dq[i]
 	}
 	return v, a, work, lost, nil
@@ -577,6 +617,13 @@ func (ec *ecDynamics) initial(ctx context.Context, f0, v []float64) []float64 {
 	acc := make([]float64, ec.n)
 	for i := range acc {
 		acc[i] = f0[i] - f[i] - ec.alpha*mv[i]
+	}
+	if ec.follower != nil {
+		ff := make([]float64, ec.n)
+		ec.follower.addFollowers(func(cas int) float64 { return ec.factorAt(0, cas) }, ff, nil)
+		for i, x := range ff {
+			acc[i] += x
+		}
 	}
 	if ec.m == nil {
 		for i, m := range ec.lumped {

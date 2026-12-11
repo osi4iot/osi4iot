@@ -61,10 +61,10 @@ func (p *memProblem) outOfBalanceOn(r []float64) {
 	}
 }
 
-func (p *memProblem) tangent(k *skyline[float64])               { p.s.tangent(p.sys, k, p.s.pressures()) }
-func (p *memProblem) correct(k *skyline[float64], du []float64) { p.s.woodbury(p.sys, k, du) }
-func (p *memProblem) save() any                                 { return append([]vec3{}, p.s.x...) }
-func (p *memProblem) restore(state any)                         { copy(p.s.x, state.([]vec3)) }
+func (p *memProblem) tangent(k *skyline[float64])       { p.s.tangent(p.sys, k, p.s.pressures()) }
+func (p *memProblem) correct(k linSolver, du []float64) { p.s.woodbury(p.sys, k, du) }
+func (p *memProblem) save() any                         { return append([]vec3{}, p.s.x...) }
+func (p *memProblem) restore(state any)                 { copy(p.s.x, state.([]vec3)) }
 
 func (p *memProblem) advance(from any, du []float64, alpha float64) {
 	x0 := from.([]vec3)
@@ -247,7 +247,56 @@ func (s *memState) pressures() []float64 {
 			pr[k] += ch.sign * s.p[i]
 		}
 	}
+	if s.pf != nil && s.flam != 0 {
+		for k, p := range s.pf {
+			pr[k] += s.flam * p
+		}
+	}
 	return pr
+}
+
+func (p *memProblem) skewed() bool { return p.s.pf != nil && p.s.flam != 0 }
+
+// skew adds the part of the stiffness of the follower pressures that tangent leaves out: the stiffness of p·c/6 at
+// each node (c = (x₁ − x₀) × (x₂ − x₀)) is −(p/6)·Spin(e_b) on the block of nodes a, b (e_b = x_{b+2} − x_{b+1}); its
+// symmetric part is in tangent, the rest is −(p/12)·Spin(e_a + e_b).
+func (p *memProblem) skew(add func(i, j int, x float64)) {
+	s := p.s
+	for k, pk := range s.pf {
+		x := &s.mm.el[k]
+		if pk == 0 || x.cable {
+			continue
+		}
+		s.pressureBlocks(x, s.flam*pk, true, func(a, b int, m mat3) {
+			for i := range 3 {
+				ei := p.sys.eq[x.n[a]][i]
+				if ei < 0 {
+					continue
+				}
+				for j := range 3 {
+					if ej := p.sys.eq[x.n[b]][j]; ej >= 0 && m[i][j] != 0 {
+						add(ei, ej, m[i][j])
+					}
+				}
+			}
+		})
+	}
+}
+
+// pressureBlocks gives, for each pair of nodes a, b of membrane x, the derivative of the nodal forces p·c/6 at a with
+// the position of b, (p/6)·Spin(e_b); with skew, instead the part of −(that) that is not symmetric.
+func (s *memState) pressureBlocks(x *memElem, p float64, skew bool, out func(a, b int, m mat3)) {
+	p0, p1, p2 := s.x[x.n[0]], s.x[x.n[1]], s.x[x.n[2]]
+	e := [3]vec3{p2.sub(p1), p0.sub(p2), p1.sub(p0)}
+	for a := range 3 {
+		for b := range 3 {
+			if skew {
+				out(a, b, spinOf(e[a].add(e[b]).scale(-p/12)))
+			} else {
+				out(a, b, spinOf(e[b].scale(p/6)))
+			}
+		}
+	}
 }
 
 // chamberGradient is ∂V/∂x of a chamber on the equations: a third of the area vector of each wall at its nodes (the
@@ -286,7 +335,7 @@ func (s *memState) outOfBalance() float64 {
 
 // woodbury corrects the solution of K·du = r for the air of the closed chambers: (K + Σ cᵢ·gᵢ·gᵢᵀ)·du = r, with
 // cᵢ = (pᵢ + patm)/Vᵢ, K already factorised and du = K⁻¹·r on entry.
-func (s *memState) woodbury(sys *memSystem, k *skyline[float64], du []float64) {
+func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
 	mm := s.mm
 	var G [][]float64 // the gradients
 	var W [][]float64 // K⁻¹·gᵢ

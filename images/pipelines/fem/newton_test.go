@@ -51,9 +51,9 @@ func (p *toyProblem) tangent(k *skyline[float64]) {
 	}
 }
 
-func (p *toyProblem) correct(*skyline[float64], []float64) {}
-func (p *toyProblem) save() any                            { return append([]float64{}, p.u...) }
-func (p *toyProblem) restore(state any)                    { copy(p.u, state.([]float64)) }
+func (p *toyProblem) correct(linSolver, []float64) {}
+func (p *toyProblem) save() any                    { return append([]float64{}, p.u...) }
+func (p *toyProblem) restore(state any)            { copy(p.u, state.([]float64)) }
 func (p *toyProblem) advance(from any, du []float64, alpha float64) {
 	u0 := from.([]float64)
 	for i := range p.u {

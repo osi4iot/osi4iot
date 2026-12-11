@@ -20,8 +20,8 @@ import (
 //   - the 2D continuum and TETRA4: total Lagrangian, with Saint Venant–Kirchhoff's material (continuum.go).
 //
 // The loads are dead: they keep the size and direction they have on the geometry given (the distributed loads of the
-// frames enter as their nodal equivalents there). They, the prescribed displacements and the changes of temperature
-// all grow together with the load factor. Springs stay linear.
+// frames enter as their nodal equivalents there), unless they are followers (follower.go). They, the prescribed
+// displacements and the changes of temperature all grow together with the load factor. Springs stay linear.
 
 // geoTruss is a truss element of the nonlinear analysis.
 type geoTruss struct {
@@ -72,6 +72,10 @@ type geoProblem struct {
 	noise    float64 // the rounding of the internal forces, over the tolerance: a residual below it is converged
 	lam      float64
 	size     float64 // the length of a step that is "large", for stepLength
+	follow   []*follower
+	followOf map[*subElement][]*follower // the follower loads along each sub-element of a frame
+	fscale   []float64                   // the factor of each load case now (transient); nil: 1
+	fol      []float64                   // what the follower loads add now to the dead loads F (f − f on the shape given), at full load
 }
 
 // newGeoProblem gathers the elements of the nonlinear analysis from the linear system, whose loads it takes.
@@ -188,6 +192,10 @@ func (s *system) newGeoProblem() *geoProblem {
 				}
 			}
 		}
+	}
+	if len(m.follows) > 0 {
+		p.fol = make([]float64, len(p.F))
+		p.followers()
 	}
 	// a large step: a fifth of the size of the structure
 	lo, hi := p.x0[0], p.x0[0]
@@ -415,18 +423,87 @@ func (p *geoProblem) evaluate(lambda float64) {
 			}
 		}
 	}
+	p.followLoads()
 	// the scale of the forces: the loads and the internal forces, also those on the supports (the reactions: a
 	// structure moved only by its supports has no loads)
 	p.scale = 0
 	for d, e := range s.eq {
 		if e >= 0 {
-			p.r[e] = lambda*p.F[d] - p.fint[d]
+			p.r[e] = lambda*p.load(d) - p.fint[d]
 		}
 		if e != -2 {
-			p.scale = math.Max(p.scale, math.Max(math.Abs(lambda*p.F[d]), math.Abs(p.fint[d])))
+			p.scale = math.Max(p.scale, math.Max(math.Abs(lambda*p.load(d)), math.Abs(p.fint[d])))
 		}
 	}
 	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
+}
+
+// load is the load on a degree of freedom now, at full load: the dead one and what the followers add to it.
+func (p *geoProblem) load(d int) float64 {
+	if p.fol == nil {
+		return p.F[d]
+	}
+	return p.F[d] + p.fol[d]
+}
+
+// followLoads sets what the follower loads add to the dead ones in the state now.
+func (p *geoProblem) followLoads() {
+	if p.fol == nil {
+		return
+	}
+	clear(p.fol)
+	for _, fl := range p.follow {
+		sc := p.followScale(fl.cas)
+		if sc == 0 {
+			continue
+		}
+		for i, v := range p.followForce(fl, nil) {
+			p.fol[fl.dofs[i]] += sc * (v - fl.ref[i])
+		}
+	}
+}
+
+func (p *geoProblem) skewed() bool { return len(p.follow) > 0 }
+
+func (p *geoProblem) following() bool { return len(p.follow) > 0 }
+
+// addFollowers adds what the follower loads add to the dead ones now, on the equations (ecFollower).
+func (p *geoProblem) addFollowers(scale func(cas int) float64, f []float64, add func(i, j int, x float64)) {
+	eq := p.s.eq
+	for _, fl := range p.follow {
+		sc := scale(fl.cas)
+		if sc == 0 {
+			continue
+		}
+		nd := len(fl.dofs)
+		var k []float64
+		if add != nil {
+			k = make([]float64, nd*nd)
+		}
+		v := p.followForce(fl, k)
+		for i, di := range fl.dofs {
+			ei := eq[di]
+			if ei < 0 {
+				continue
+			}
+			if f != nil {
+				f[ei] += sc * (v[i] - fl.ref[i])
+			}
+			if add == nil {
+				continue
+			}
+			for j, dj := range fl.dofs {
+				if ej := eq[dj]; ej >= 0 && k[i*nd+j] != 0 {
+					add(ei, ej, sc*k[i*nd+j])
+				}
+			}
+		}
+	}
+}
+
+// skew adds −λ·∂f/∂u of the follower loads, all of it (tangent has none of it).
+func (p *geoProblem) skew(add func(i, j int, x float64)) {
+	p.addFollowers(func(cas int) float64 { return -p.lam * p.followScale(cas) }, nil, add)
 }
 
 func (p *geoProblem) residual() float64 {
@@ -484,7 +561,7 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 // (1991)). The symmetric tangent alone makes Newton diverge under a large moment (past a quarter of a turn of a
 // cantilever rolled up by one). It enters by Woodbury's formula, with the factors of the symmetric part:
 // (S + E·B·Eᵀ)⁻¹·r = y − Z·c, y = S⁻¹·r, Z = S⁻¹·E, (I + B·Eᵀ·Z)·c = B·Eᵀ·y.
-func (p *geoProblem) correct(k *skyline[float64], du []float64) {
+func (p *geoProblem) correct(k linSolver, du []float64) {
 	if p.rot == nil {
 		return
 	}
@@ -666,7 +743,7 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 		s.pieces[i] = &q
 	}
 	for d := range p.F {
-		s.nodal[d] = lam * p.F[d]
+		s.nodal[d] = lam * p.load(d)
 	}
 	s.geo = p
 	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
@@ -711,21 +788,25 @@ func (p *geoProblem) recover(sub *subElement) {
 	lam := p.lam
 	alpha := b.beta - b.beta0
 	ca, sa := math.Cos(alpha), math.Sin(alpha)
-	// a vector in the local axes given, in those of the chord now
-	turn := func(x, y float64) (float64, float64) { return ca*x + sa*y, -sa*x + ca*y }
+	// a vector of the dead loads in the local axes given, in those of the chord now; the follower loads turn with it
+	fl, fq0, fq1 := p.followLocal(sub)
+	turn := func(x, y float64, f []float64) (float64, float64) {
+		x, y = x-f[0], y-f[1]
+		return ca*x + sa*y + f[0], -sa*x + ca*y + f[1]
+	}
 	var end [12]float64
 	v := (b.M1 + b.M2) / b.l
 	end[0], end[1], end[5] = -b.N, v, b.M1
 	end[6], end[7], end[11] = b.N, -v, b.M2
 	for _, at := range []int{0, 6} {
-		x, y := turn(b.load[at], b.load[at+1])
+		x, y := turn(b.load[at], b.load[at+1], fl[at:at+2])
 		end[at] -= lam * x
 		end[at+1] -= lam * y
 		end[at+5] -= lam * b.load[at+5]
 	}
 	var q0, q1 [6]float64
-	q0[0], q0[1] = turn(sub.q0[0], sub.q0[1])
-	q1[0], q1[1] = turn(sub.q1[0], sub.q1[1])
+	q0[0], q0[1] = turn(sub.q0[0], sub.q0[1], fq0[:2])
+	q1[0], q1[1] = turn(sub.q1[0], sub.q1[1], fq1[:2])
 	q0[5], q1[5] = sub.q0[5], sub.q1[5]
 	load := func(c int) poly {
 		return poly{lam * q0[c], lam * (q1[c] - q0[c]) / sub.L}
@@ -756,21 +837,42 @@ func (p *geoProblem) recover(sub *subElement) {
 	sub.fields = &barFields{f: [10]poly{n, vy, nil, nil, nil, mz, disp(g.axes[0]), disp(g.axes[1]), nil, nil}}
 }
 
+// followLocal is the part of the loads of a sub-element that follows it: its nodal equivalents and the loads at its
+// ends, local, at full load.
+func (p *geoProblem) followLocal(sub *subElement) (f [12]float64, q0, q1 [6]float64) {
+	for _, fl := range p.followOf[sub] {
+		sc := p.followScale(fl.cas)
+		for i := range f {
+			f[i] += sc * fl.local[i]
+		}
+		for i := range q0 {
+			q0[i] += sc * fl.q0[i]
+			q1[i] += sc * fl.q1[i]
+		}
+	}
+	return f, q0, q1
+}
+
 // recover3D sets the fields along a FRAME3D sub-element: the forces in its CR frame now, with its loads turned into
 // it, and the displacements in the axes given: the chord, and the cubics of the local rotations about y and z on it.
 func (p *geoProblem) recover3D(c *geoCorot) {
 	sub, lam := c.sub, p.lam
-	turn := func(v []float64) vec3 { return toAxes(c.E, fromAxes(c.E0, vec3{v[0], v[1], v[2]})) }
+	fl, fq0, fq1 := p.followLocal(sub)
+	// the dead loads turned into the frame now; the follower loads are in it
+	turn := func(v, f []float64) vec3 {
+		d := toAxes(c.E, fromAxes(c.E0, vec3{v[0] - f[0], v[1] - f[1], v[2] - f[2]}))
+		return d.add(vec3{f[0], f[1], f[2]})
+	}
 	var end [12]float64
 	for b := 0; b < 12; b += 3 {
-		l := turn(c.load[b : b+3])
+		l := turn(c.load[b:b+3], fl[b:b+3])
 		for i := range 3 {
 			end[b+i] = c.nl[b+i] - lam*l[i]
 		}
 	}
 	var q0, q1 [6]float64
 	for b := 0; b < 6; b += 3 {
-		a, z := turn(sub.q0[b:b+3]), turn(sub.q1[b:b+3])
+		a, z := turn(sub.q0[b:b+3], fq0[b:b+3]), turn(sub.q1[b:b+3], fq1[b:b+3])
 		copy(q0[b:b+3], a[:])
 		copy(q1[b:b+3], z[:])
 	}

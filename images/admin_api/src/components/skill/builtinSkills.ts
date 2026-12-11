@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.42"
+version: "1.43"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1209,8 +1209,14 @@ loads are given by their x, y, and its supports as they were confirmed.
 
 \`analysis\` is {"type": "static"} by default. Large displacements and
 rotations (small strains) of trusses, frames, shells, the 2D continuum and
-TETRA4: {"type": "static", "geometry": "nonlinear", "increments": 10} (dead
-loads: pressures do not follow the surface; no offsets). Past a limit load
+TETRA4: {"type": "static", "geometry": "nonlinear", "increments": 10} (no
+offsets). Loads keep their direction unless they have "follower": true:
+pressures (p, hydrostatic) then act on the surface as it is now, forces at a
+node of a frame or shell turn with the node, and the loads of frames turn with
+the bar (not the weight, dT, body forces, 3D moments or the qx, qy, qz of
+boundaries and shells). Use it for loads from what moves with the structure (a
+fluid, a thruster); in time a column pushed along its axis by a follower load
+flutters instead of buckling. Past a limit load
 (buckling, snap-through) load steps stop at the fraction reached
 (convergence.load, with a warning); add "control": "arcLength" to follow the
 path over it (maxSteps 200 by default). result.path is [{load, value}] at each

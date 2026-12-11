@@ -60,7 +60,11 @@ type memState struct {
 	// stage of the loads starts (inflated) and keeping their direction. Follower loads that are not uniform over a
 	// closed surface have a tangent that is not symmetric; the deflections under them are small against the size
 	// of a structure that carries them, so their change of direction is neglected.
-	dead  []vec3
+	dead []vec3
+	// pf is the pressure that follows each membrane now, of the loads that do (nil: none); it acts on the shape now
+	// with the factor flam of the last forces (that of the loads; 0 while the chambers are inflated)
+	pf    []float64
+	flam  float64
 	S     [][3]float64
 	state []int8
 	e1    []float64
@@ -164,7 +168,7 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 func newMemState(m *Model) (*memState, float64) {
 	mm := m.mem
 	n := len(m.Nodes)
-	s := &memState{mm: mm, x: append([]vec3{}, m.Nodes...), f: make([]vec3, n), ext: make([]vec3, n),
+	s := &memState{mm: mm, x: append([]vec3{}, m.Nodes...), f: make([]vec3, n), ext: make([]vec3, n), pf: mm.pf,
 		p: make([]float64, len(mm.chambers)), closed: make([]bool, len(mm.chambers)), pv: make([]float64, len(mm.chambers)),
 		S: make([][3]float64, len(mm.el)), state: make([]int8, len(mm.el)), e1: make([]float64, len(mm.el)), th: nanSlice(len(mm.el)),
 		T: make([]float64, len(mm.el))}
@@ -210,6 +214,10 @@ func (s *memState) forces(all bool) { s.forcesScaled(all, 1) }
 // pressure of the chambers being inflated (not all).
 func (s *memState) forcesScaled(all bool, lambda float64) {
 	mm := s.mm
+	s.flam = 0
+	if all {
+		s.flam = lambda
+	}
 	for i := range s.f {
 		s.ext[i] = vec3{}
 		if all {

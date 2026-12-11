@@ -190,9 +190,9 @@ func (p *radProblem) tangent(k *skyline[float64]) {
 	}
 }
 
-func (p *radProblem) correct(*skyline[float64], []float64) {}
-func (p *radProblem) save() any                            { return append([]float64{}, p.x...) }
-func (p *radProblem) restore(state any)                    { copy(p.x, state.([]float64)) }
+func (p *radProblem) correct(linSolver, []float64) {}
+func (p *radProblem) save() any                    { return append([]float64{}, p.x...) }
+func (p *radProblem) restore(state any)            { copy(p.x, state.([]float64)) }
 
 func (p *radProblem) advance(from any, du []float64, alpha float64) {
 	x0 := from.([]float64)

@@ -27,6 +27,7 @@ type membraneModel struct {
 	fixed    [][3]bool
 	nodal    []vec3
 	p        []float64 // pressure along the normal of each membrane (its nodes counter-clockwise), from loads
+	pf       []float64 // the same, of the loads that follow the membranes (follower: true; nil: none)
 	gravity  vec3
 	chambers []chamber
 	maxIter  int
@@ -454,6 +455,19 @@ func (mm *membraneModel) readSupports(m *Model, o *object, s *selector) {
 
 func (mm *membraneModel) readLoads(m *Model, o *object, s *selector) {
 	o.objects("loads", func(c *object) {
+		follow := false
+		if c.has("follower") {
+			b, ok := c.get("follower").(bool)
+			if !ok {
+				c.fail("follower", "must be true or false")
+			}
+			follow = b
+		} else {
+			c.used["follower"] = true
+		}
+		if follow && !c.has("elements") {
+			c.fail("follower", "only the pressures on the membranes follow them (elements, p): the nodes of a membrane do not turn")
+		}
 		switch {
 		case c.has("gravity"):
 			g := c.vector("gravity", 3)
@@ -477,8 +491,18 @@ func (mm *membraneModel) readLoads(m *Model, o *object, s *selector) {
 				c.fail("p", "is required: the pressure along the normal of the membranes (Pa), positive along +z local")
 			}
 			to := mm.p
-			if x := mm.loadFunction(m, c); x != nil {
+			x := mm.loadFunction(m, c)
+			if x != nil {
 				to = x.p
+			}
+			if follow {
+				if mm.pf == nil {
+					mm.pf = make([]float64, len(m.elems))
+				}
+				to = mm.pf
+				if x != nil {
+					to = x.pf
+				}
 			}
 			for _, k := range sel {
 				if mm.el[k].cable {

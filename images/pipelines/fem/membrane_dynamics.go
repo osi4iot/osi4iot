@@ -44,6 +44,7 @@ type memTimed struct {
 	name  string
 	nodal []vec3
 	p     []float64
+	pf    []float64 // the pressures that follow the membranes
 }
 
 // timed gives the loads of a function, made on first use.
@@ -53,7 +54,7 @@ func (mm *membraneModel) timed(name string, f *timeFunction, nn, ne int) *memTim
 			return x
 		}
 	}
-	x := &memTimed{fn: f, name: name, nodal: make([]vec3, nn), p: make([]float64, ne)}
+	x := &memTimed{fn: f, name: name, nodal: make([]vec3, nn), p: make([]float64, ne), pf: make([]float64, ne)}
 	mm.dyn.timed = append(mm.dyn.timed, x)
 	return x
 }
@@ -414,6 +415,80 @@ type memBody struct {
 	floor float64
 }
 
+// following tells whether there are pressures that follow the membranes (ecFollower); their load cases are 0 (those
+// without a function) and i + 1 (those of the function dyn.timed[i]).
+func (b *memBody) following() bool {
+	if b.s.mm.pf != nil {
+		return true
+	}
+	for _, x := range b.s.mm.dyn.timed {
+		for _, p := range x.pf {
+			if p != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// followAt is the pressure that follows each membrane with the factors of the cases given.
+func (b *memBody) followAt(scale func(cas int) float64) []float64 {
+	mm := b.s.mm
+	out := make([]float64, len(mm.el))
+	if mm.pf != nil {
+		sc := scale(0)
+		for k, p := range mm.pf {
+			out[k] = sc * p
+		}
+	}
+	for i, x := range mm.dyn.timed {
+		if sc := scale(i + 1); sc != 0 {
+			for k, p := range x.pf {
+				out[k] += sc * p
+			}
+		}
+	}
+	return out
+}
+
+// addFollowers adds the forces of the follower pressures on the shape now, p·c/6 at each node, and their derivative.
+func (b *memBody) addFollowers(scale func(cas int) float64, f []float64, add func(i, j int, x float64)) {
+	s, eq := b.s, b.sys.eq
+	for k, pk := range b.followAt(scale) {
+		x := &s.mm.el[k]
+		if pk == 0 || x.cable {
+			continue
+		}
+		if f != nil {
+			p0, p1, p2 := s.x[x.n[0]], s.x[x.n[1]], s.x[x.n[2]]
+			an := p1.sub(p0).cross(p2.sub(p0)).scale(pk / 6)
+			for _, nd := range x.n {
+				for c := range 3 {
+					if e := eq[nd][c]; e >= 0 {
+						f[e] += an[c]
+					}
+				}
+			}
+		}
+		if add == nil {
+			continue
+		}
+		s.pressureBlocks(x, pk, false, func(a, c int, m mat3) {
+			for i := range 3 {
+				ei := eq[x.n[a]][i]
+				if ei < 0 {
+					continue
+				}
+				for j := range 3 {
+					if ej := eq[x.n[c]][j]; ej >= 0 && m[i][j] != 0 {
+						add(ei, ej, m[i][j])
+					}
+				}
+			}
+		})
+	}
+}
+
 func (b *memBody) items() []ecItem        { return b.parts }
 func (b *memBody) equation(dof int) int   { return b.sys.eq[dof/3][dof%3] }
 func (b *memBody) component(dof int) int  { return dof % 3 }
@@ -567,8 +642,21 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 		}
 		return out
 	}
+	// the factors of the load cases of the follower pressures at t (memBody.following)
+	factor := func(t float64, cas int) float64 {
+		if cas == 0 {
+			return 1
+		}
+		return d.timed[cas-1].fn.at(t)
+	}
+	followAt := func(t float64) []float64 {
+		if mm.pf == nil && len(d.timed) == 0 {
+			return nil
+		}
+		return (&memBody{memProblem: memProblem{s, sys, true}}).followAt(func(cas int) float64 { return factor(t, cas) })
+	}
 	if d.fromStatic {
-		s.dead = dead(0)
+		s.dead, s.pf = dead(0), followAt(0)
 		conv.Load = 0
 		if err := ns.ramp(ctx, &memProblem{s, sys, true}, conv); err != nil {
 			if err == errNoConvergence {
@@ -603,6 +691,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 	body := newMemBody(m, s, sys)
 	ray := d.rayleigh()
 	ec := newECDynamics(body, sys.n, ns.first, nil, s.lumpedMass(sys), ray.Alpha, ray.Beta)
+	ec.factor = factor
 	ns.tol = mm.tol
 
 	res := &Result{Time: []float64{}}
@@ -632,7 +721,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 	v := make([]float64, sys.n)
 	var acc []float64
 	record := func(i int, t float64) {
-		s.dead = dead(t)
+		s.dead, s.pf = dead(t), followAt(t)
 		s.forces(true) // the stresses, and the direction of the wrinkles where the next step looks for them
 		keep := i%d.every == 0 || i == d.steps
 		vel, ac := nodeVec(v), nodeVec(acc)
@@ -692,7 +781,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 	}
 	conv.Converged = reached == d.steps
 	conv.Load = float64(reached) / float64(d.steps)
-	s.dead = dead(float64(reached) * d.dt)
+	s.dead, s.pf = dead(float64(reached)*d.dt), followAt(float64(reached)*d.dt)
 	s.forces(true)
 	r := s.results(m, v0, *conv)
 	r.Solver, r.Time, r.History, r.Energy = "energy-conserving", res.Time, series, energy

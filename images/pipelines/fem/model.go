@@ -184,7 +184,8 @@ type Model struct {
 	usual       map[string]UsualMaterial // the materials given by their name
 	coupled     bool                     // it is one of the two problems of a thermomechanical analysis
 	dyn         dynamics
-	cases       []loadCase // the loads, grouped by time function and phase
+	cases       []loadCase   // the loads, grouped by time function and phase
+	follows     []followLoad // the loads that turn with the structure (follower.go)
 	current     int
 	sel         *selector
 	points      []PointLoad        // the concentrated loads, as they were given

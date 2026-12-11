@@ -30,16 +30,18 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 	// factorise the tangent of the current state; q and δuF with it
 	r, q := make([]float64, n), make([]float64, n)
 	uF := make([]float64, n)
+	var fact linSolver
 	prepare := func(lambda float64) bool {
 		clear(ns.k.v)
 		p.tangent(ns.k)
-		if _, err := ns.k.factorise(ctx); err != nil {
+		var err error
+		if fact, _, err = ns.factorise(ctx, p); err != nil {
 			return false
 		}
 		ns.load(p, lambda, q)
 		copy(uF, q)
-		ns.k.solve(uF)
-		p.correct(ns.k, uF)
+		fact.solve(uF)
+		p.correct(fact, uF)
 		return true
 	}
 	var dl, dlMin, dlMax float64
@@ -89,8 +91,8 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 			}
 			conv.Iterations++
 			p.outOfBalanceOn(r)
-			ns.k.solve(r)
-			p.correct(ns.k, r)
+			fact.solve(r)
+			p.correct(fact, r)
 			// ‖total + r + δλ·uF‖² = Δl²
 			var a, b, c, d float64
 			for i := range n {

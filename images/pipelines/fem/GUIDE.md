@@ -342,6 +342,8 @@ checkTrue(h.min[0] < 0 && h.tMin[0] > 0);
 
 With large displacements and rotations (a pendulum, a mast that whips, a cable that swings) add `geometry: "nonlinear"` to the analysis: each step is then solved by Newton with a scheme that keeps the energy exactly ([FORMAT.md §6.4](FORMAT.md#64-transient)), stable with any `dt` where Newmark's would blow up. `r.energy` has the kinetic and strain energy, the work of the loads and what the damping took at each kept step; without damping `r.energy.balance` (about 10⁻⁸) tells that nothing was lost. It costs a few factorisations per step instead of one for the whole run.
 
+With `geometry: "nonlinear"`, static or in time, a load with `"follower": true` turns with the structure ([FORMAT.md §5.2](FORMAT.md#52-structural-loads)): a pressure acts on the surface as it is now (the water on a roof that sags gets deeper), a force at a node of a frame or shell turns with the node, and the loads of a frame turn with the bar. Use it where the load comes from something that moves with the structure (a fluid, a thruster, a cable fixed to it); the others (weight, a load hung from a fixed point) are dead. A column pushed along its axis by a load that follows its top does not buckle; in time it flutters.
+
 ## Earthquakes
 
 The base moves; displacements are relative to it.
@@ -591,7 +593,7 @@ An inflated structure is a mesh of `MEMBRANE3` (and its straps, `CABLE3D`), with
 
 - **the fabric per unit width**: `t: 1` and E·t in N/m. The card of a fabric gives its strength (daN/5 cm: ×200 for N/m) and its elongation under load; E·t is roughly the load over the elongation. Its warp (`orientation`, one vector per element if it turns with the surface) matters when the fabric is orthotropic, above all for its small shear stiffness `G`.
 - **chambers**: the walls of each, its pressure and, if the valves are shut, `closed: true`: the wind that squeezes it raises its pressure (Boyle). The floor need not be meshed (`ground`).
-- **the geometry at rest**: that of the cut fabric. The analysis inflates it first and applies the wind, snow or weight afterwards, the wind as pressures on the elements (`p`, positive along their normal).
+- **the geometry at rest**: that of the cut fabric. The analysis inflates it first and applies the wind, snow or weight afterwards, the wind as pressures on the elements (`p`, positive along their normal); with `"follower": true` they push along the normal the fabric has now, as the air does, where the deflections are large enough to turn it.
 
 What to look at: `membranes.N1` against the strength of the fabric, `summary.membrane.wrinkledArea` (a wrinkled fabric has lost its stiffness across the wrinkles: a large area is a structure close to folding), the tension of the straps (`elements.N`), the reactions of the anchors and the pressure of the chambers (`chambers`). If `convergence.converged` is false, the loads were more than the tension can carry from some fraction on (`convergence.load`), or the model is a mechanism (a cable network without supports in some direction).
 

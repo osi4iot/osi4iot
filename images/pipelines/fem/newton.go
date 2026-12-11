@@ -19,10 +19,11 @@ import (
 //     that does;
 //   - a soft time limit, past which it stops and gives the last load it reached.
 //
-// The tangent must be symmetric (it is factorised as a skyline LDLᵀ); a problem whose exact tangent is not (follower
-// loads, corotational elements away from the equilibrium) gives its symmetric part. A term of low rank that would
-// fill the profile (the air of a closed chamber) is left out of the tangent and applied by the problem in correct,
-// with the factors of the rest.
+// The tangent is symmetric (it is factorised as a skyline LDLᵀ), or the problem gives its symmetric part (corotational
+// elements away from the equilibrium). A problem with follower loads (nlSkewed) adds what is not symmetric of their
+// stiffness, and the tangent is factorised as L·U in the same profile. A term of low rank that would fill the profile
+// (the air of a closed chamber) is left out of the tangent and applied by the problem in correct, with the factors of
+// the rest.
 
 // nlProblem is a nonlinear problem the Newton solver brings to equilibrium. Its state (the coordinates, and the
 // rotations of nodes that have them) changes only through restore and advance.
@@ -40,7 +41,7 @@ type nlProblem interface {
 	// tangent assembles the tangent stiffness of the last evaluation into k, cleared.
 	tangent(k *skyline[float64])
 	// correct turns du = K⁻¹·r (k factorised) into the solution with the terms left out of k; most do nothing.
-	correct(k *skyline[float64], du []float64)
+	correct(k linSolver, du []float64)
 	// save gives a copy of the state, for restore and advance.
 	save() any
 	restore(state any)
@@ -51,11 +52,22 @@ type nlProblem interface {
 	stepLength(du []float64) float64
 }
 
+// nlSkewed is a problem whose tangent has a part that is not symmetric (the stiffness of follower loads): skewed tells
+// whether it has one now, and skew adds it (on both sides of the diagonal) to the symmetric part tangent gave.
+type nlSkewed interface {
+	skewed() bool
+	skew(add func(i, j int, x float64))
+}
+
+// linSolver is a factorised matrix.
+type linSolver interface{ solve(b []float64) }
+
 // nlSolver holds the system of equations and the controls of the iterations.
 type nlSolver struct {
 	n       int   // equations
 	first   []int // the profile: the first equation coupled with each one
 	k       *skyline[float64]
+	lu      *luSkyline // the tangent of a problem that is not symmetric
 	tol     float64
 	maxIter int     // per load step
 	maxStep float64 // the largest move of a node in a step (0: no cap)
@@ -205,7 +217,8 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 					ns.k.add(j, j, mu*maxd)
 				}
 			}
-			if _, err := ns.k.factorise(ctx); err != nil {
+			fact, _, err := ns.factorise(ctx, p)
+			if err != nil {
 				if err := ns.interrupted(ctx, conv); err != nil {
 					if conv.TimedOut {
 						return fail()
@@ -216,8 +229,8 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				continue
 			}
 			du := append([]float64{}, r...)
-			ns.k.solve(du)
-			p.correct(ns.k, du)
+			fact.solve(du)
+			p.correct(fact, du)
 			alpha := 1.0
 			if big := p.stepLength(du); ns.maxStep > 0 && big > ns.maxStep {
 				alpha = ns.maxStep / big
@@ -264,6 +277,34 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 	return fail()
 }
 
+// factorise factorises the tangent assembled in ns.k, with the part that is not symmetric of a problem that has one
+// (then as L·U, in ns.lu). It gives the factors and the number of negative pivots.
+func (ns *nlSolver) factorise(ctx context.Context, p nlProblem) (linSolver, int, error) {
+	if sk, ok := p.(nlSkewed); ok && sk.skewed() {
+		if ns.lu == nil {
+			ns.lu = newLUSkyline(ns.k.first)
+		}
+		copy(ns.lu.u, ns.k.v) // the profiles are the same: (i, j) and (j, i) at the same place
+		copy(ns.lu.l, ns.k.v)
+		sk.skew(ns.lu.add)
+		if err := ns.lu.factorise(ctx); err != nil {
+			return nil, 0, err
+		}
+		neg := 0
+		for j := range ns.n {
+			if ns.lu.u[ns.lu.start[j+1]-1] < 0 {
+				neg++
+			}
+		}
+		return ns.lu, neg, nil
+	}
+	neg, err := ns.k.factorise(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	return ns.k, neg, nil
+}
+
 // watch is the watchdog of Chamberlain, Powell, Lemarechal and Pedersen (1982): a Newton step that the line search
 // rejects is taken all the same, followed by up to six more without damping, if they bring the out-of-balance
 // forces below where they began. A step that turns a stiff member stretches its chord (the predictor moves its end
@@ -280,12 +321,13 @@ func (ns *nlSolver) watch(ctx context.Context, p nlProblem, lambda float64, befo
 		}
 		clear(ns.k.v)
 		p.tangent(ns.k)
-		if _, err := ns.k.factorise(ctx); err != nil {
+		fact, _, err := ns.factorise(ctx, p)
+		if err != nil {
 			break
 		}
 		p.outOfBalanceOn(r)
-		ns.k.solve(r)
-		p.correct(ns.k, r)
+		fact.solve(r)
+		p.correct(fact, r)
 		a := 1.0
 		if big := p.stepLength(r); ns.maxStep > 0 && big > ns.maxStep {
 			a = ns.maxStep / big
