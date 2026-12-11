@@ -469,6 +469,36 @@ checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too 
 - Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
 - From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
 
+## Response spectrum
+
+`"type": "spectrum"` takes the modes and excites each with the acceleration that a spectrum gives at its period: a table `[[T, Sa], …]` or that of EN 1998-1 (`{"ec8": {ag, ground, type, importance, q}}`: elastic, or of design with the behaviour factor `q`). The peaks of each result are combined over the modes (CQC) and the directions (SRSS or the 30 % rule): magnitudes, without sign. `spectrum` in the result has each mode's period, Sa and base shear, the base shear along each direction and the share of the mass that the modes take (it should be 90 %).
+
+```js
+const { fem } = Go().All();
+
+// a water tower: a mass of 20 t on a steel column 12 m high, ground C, ag 0.16 g, elastic spectrum
+const [m, H, EI] = [20000, 12, 2e11 * 8e-4];
+const r = fem.Solve({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [0, H]], elements: [[0, 1]],
+    materials: { steel: { E: 2e11, rho: 1e-6 } }, // the column's own mass left out
+    sections: { s: { A: 0.03, Iz: 8e-4 } },
+    supports: [{ nodes: 0, fix: "fixed" }],
+    masses: [{ nodes: 1, m }],
+    analysis: { type: "spectrum", modes: 2, spectrum: { ec8: { ag: 0.16 * 9.81, ground: "C" } } },
+});
+const T = 2 * Math.PI * Math.sqrt(m / ((3 * EI) / H ** 3)); // one mass on a cantilever
+check(r.spectrum.modes[0].period, T, 1e-3);
+const Sa = r.spectrum.modes[0].Sa.x; // here between TC and TD: ag·S·2.5·TC/T
+check(Sa, 0.16 * 9.81 * 1.15 * 2.5 * (0.6 / T), 1e-3);
+check(r.spectrum.baseShear.x, m * Sa, 1e-3);
+check(r.reactions.mz["0"], m * Sa * H, 1e-3); // the moment at its foot
+check(r.nodes.ux[1], Sa / (2 * Math.PI / T) ** 2, 1e-3);
+```
+
+- Gravity is not part of it: analyse the gravity loads statically and add the seismic result (with both signs) as the code asks.
+- With `q` the design spectrum (no damping correction); `directions: {x: 1, y: 1}` excites both horizontals, and z (y in 2D) takes the vertical spectrum.
+
 ## One-way parts
 
 Cables and slender braces work only in tension, struts and contacts only in compression, the ground only pushes. `only` in `properties` makes trusses one way; `unilateral: "+"` makes a support (or a spring of nodes) push only along +, the node free to lift off. The static analysis finds which work, solving again until none works the wrong way; `unilateral` in the result tells which are out.

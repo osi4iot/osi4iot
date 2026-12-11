@@ -851,6 +851,16 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		}
 		out["unilateral"] = one
 	}
+	// the response spectrum: the base shear, the share of the mass and each mode's period, Sa and base shear
+	if sp := r.Spectrum; sp != nil {
+		rows := sp.Modes
+		if len(rows) > 30 {
+			rows = rows[:30]
+		}
+		out["spectrum"] = map[string]any{"base_shear": sp.BaseShear, "mass_ratio": sp.MassRatio, "modal_combination": sp.ModalCombination,
+			"direction_combination": sp.DirectionCombination, "damping": sp.Damping, "directions": sp.Directions, "modes": rows,
+			"note": "the values of nodes, reactions and forces are peaks combined over the modes and directions: magnitudes without sign"}
+	}
 	// load combinations: which was analysed, each one and, in the static analysis, the one that governs each field
 	if len(r.Combinations) > 0 {
 		out["combination_shown"] = *r.Combination

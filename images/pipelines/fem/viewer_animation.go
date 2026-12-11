@@ -155,7 +155,7 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 			anim.Times = append(anim.Times, r.Time[k])
 		}
 		x.animation = anim
-	case x.m.Analysis == "modal" || x.m.Analysis == "buckling":
+	case x.m.Analysis == "modal" || x.m.Analysis == "buckling" || x.m.Analysis == "spectrum":
 		k := a.mode - 1
 		if a.mode == 0 {
 			for i, p := range x.s.pairs {

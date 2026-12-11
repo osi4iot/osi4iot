@@ -1915,7 +1915,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "buckling" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target} */
+    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping} */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
@@ -1954,6 +1954,16 @@ interface FemResult {
         plastic?: { yielded: boolean; load?: number; order?: number; rotation?: Record<string, number>; ratio: number; beyondCapacity?: boolean };
     }[];
     /** One-way trusses (only), supports and springs (unilateral): the solutions of the active set, the slack trusses, those that work, the supports lifted off (gap along the way they push), those that push, the springs that do not push */
+    /** Response spectrum: each mode's period, spectral acceleration and base shear (N) along each direction excited; the base shear combined over the modes and the share of the mass of the modes */
+    spectrum?: {
+        modes: { mode: number; period: number; Sa: Record<string, number>; baseShear: Record<string, number> }[];
+        baseShear: Record<string, number>;
+        massRatio: Record<string, number>;
+        modalCombination: string;
+        directionCombination: string;
+        damping: number;
+        directions: Record<string, number>;
+    };
     unilateral?: {
         iterations: number;
         slack: number[];

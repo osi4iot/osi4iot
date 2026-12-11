@@ -287,6 +287,7 @@ func (m *Model) component(k int) bool { return m.Dim == 3 || k == 0 || k == 1 ||
 func (m *Model) readLoads(o *object, s *selector) {
 	has := m.nodeDOFs()
 	o.objects("loads", func(c *object) {
+		m.loadCount++
 		if m.coupled {
 			isThermal := false
 			for _, k := range []string{"Q", "q", "qv", "h", "Tinf", "emissivity", "Tsur"} {

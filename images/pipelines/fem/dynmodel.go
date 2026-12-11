@@ -259,6 +259,7 @@ type dynamics struct {
 	frequencies []float64
 	damping     dampingSpec
 	base        *baseSpec
+	spectrum    *spectrumSpec // the response spectrum analysis (spectrum.go)
 	theta, tRef float64
 	t0          any // initial temperatures, read with the selections
 	temp0       []float64
@@ -292,6 +293,10 @@ func (m *Model) readDynamics(a *object) {
 	}
 	if a.has("modes") {
 		d.modes = a.integer("modes", 0, 1, 1000)
+	}
+	if m.Analysis == "spectrum" {
+		m.readSpectrum(a)
+		return
 	}
 	if m.Analysis == "modal" || m.Analysis == "buckling" {
 		if d.modes == 0 {
@@ -582,11 +587,11 @@ func (m *Model) readDynamicsOfModel(o *object, s *selector) {
 	if m.Analysis == "thermalTransient" {
 		m.readInitialTemperature(o, s)
 	}
-	if m.Analysis == "harmonic" || m.Analysis == "modal" {
+	if m.Analysis == "harmonic" || m.Analysis == "modal" || m.Analysis == "spectrum" {
 		for _, n := range sortedKeys(m.fixed) {
 			for _, v := range m.fixed[n] {
-				if v != 0 && m.Analysis == "harmonic" {
-					o.fail("supports", "a harmonic analysis takes no prescribed displacements (node %d)", n)
+				if v != 0 && m.Analysis != "modal" {
+					o.fail("supports", "a %s analysis takes no prescribed displacements (node %d)", m.Analysis, n)
 				}
 			}
 		}

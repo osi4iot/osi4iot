@@ -218,6 +218,7 @@ type Model struct {
 	reuse        *staticFactor
 	plastic      bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
 	uni          *unilateral        // one-way trusses, supports and springs (unilateral.go)
+	loadCount    int                // the entries of loads
 	uniSupports  []uniSupport       // the one-way supports as read
 	bilateral    map[[2]int]bool    // the degrees of freedom held both ways by a support
 	lineHingesIn []lineHinge        // the line hinges as given
@@ -507,7 +508,7 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 	}
 	if o.has("analysis") {
 		a := newObject("analysis", o.get("analysis"), o.e)
-		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical", "buckling")
+		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical", "buckling", "spectrum")
 		// the constants of radiation, for the thermal problems
 		for _, k := range []string{"absoluteZero", "stefanBoltzmann"} {
 			if a.has(k) && !m.coupled && m.Problem != "thermal" {

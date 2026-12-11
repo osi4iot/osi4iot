@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.54"
+version: "1.55"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1317,6 +1317,16 @@ pushover.peakBaseShear). With geometry nonlinear the curve falls after its
 peak (P-Δ).
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
+- **spectrum** (seismic, response spectrum): {"type": "spectrum", "modes": 12,
+  "spectrum": {"ec8": {"ag": 1.57, "ground": "C", "type": 1, "importance": 1,
+  "q": 3}} (EN 1998-1; ag in m/s²; without q the elastic spectrum) or a table
+  [[T, Sa], …] (s, m/s²), "directions": {"x": 1, "y": 1} (z, or y in 2D, takes
+  the vertical spectrum), "modalCombination": "CQC" | "SRSS",
+  "directionCombination": "SRSS" | "30%", "damping": 0.05}. Needs rho or
+  masses. Results are peaks without sign; the tool gives spectrum: base_shear,
+  mass_ratio (want 0.9: else more modes) and each mode's period, Sa and base
+  shear. The loads of the model are not taken: solve gravity statically and
+  add ± the seismic result.
 - **buckling**: {"type": "buckling", "modes": 4} (linear buckling, structural):
   the factors by which the loads must be multiplied for the structure to buckle
   (result.buckling [{factor, shape}], summary.criticalFactor the lowest; below 1

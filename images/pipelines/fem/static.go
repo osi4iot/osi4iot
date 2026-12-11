@@ -182,6 +182,8 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 		}
 	case "modal":
 		r, err = s.modalAnalysis(ctx)
+	case "spectrum":
+		r, err = s.spectrumAnalysis(ctx)
 	case "buckling":
 		r, err = s.buckling(ctx, opt)
 	case "harmonic":
@@ -639,6 +641,7 @@ type Result struct {
 	Path        []PathPoint       `json:"path,omitempty"`       // geometry nonlinear: the path of equilibrium
 	Plastic     *PlasticSummary   `json:"plastic,omitempty"`    // plastic hinges: the collapse, the sequence of yielding, the pushover
 	Unilateral  *UnilateralResult `json:"unilateral,omitempty"` // one-way trusses, supports and springs: which work
+	Spectrum    *SpectrumResult   `json:"spectrum,omitempty"`   // the response spectrum: each mode and the base shear
 	Critical    []CriticalPoint   `json:"critical,omitempty"`   // geometry nonlinear: the critical points of the path (stability.go)
 	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
 	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`
