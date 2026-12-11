@@ -167,8 +167,15 @@ func (s *system) newGeoProblem() *geoProblem {
 		case kindSolid:
 			e := m.newSolid(el)
 			// without displacements its internal forces are those of its thermal strain, which its piece has as loads
+			// (elastic, as the piece's)
+			law := e.law
+			e.law = nil
 			for i, f := range p.solid(e, 1, nil) {
 				p.F[e.dofs[i]] += f
+			}
+			e.law = law
+			if law != nil {
+				s.j2 = append(s.j2, e)
 			}
 			p.solids = append(p.solids, e)
 			p.solidOf[el] = e

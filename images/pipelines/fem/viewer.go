@@ -688,7 +688,7 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 }
 
 var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"},
-	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
+	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Plastic_Strain", "plasticStrain"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
 
 // solids draws the 2D continuum, on its plane or with its thickness, and the outside of the tetrahedra.
 func (x *viewerExporter) solids(v *viewerMesh) {
@@ -1288,6 +1288,7 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
 	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Stress_YZ", Units: "Pa"}, {ResultName: "Stress_XZ", Units: "Pa"},
 	{ResultName: "Von_Mises", Units: "Pa"},
+	{ResultName: "Plastic_Strain", Units: "", Description: "the equivalent plastic strain of the continuum with plasticity"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
 	// the moments of the shells are per unit length: N·m/m (as N, but it tells what they are)

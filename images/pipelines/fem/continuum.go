@@ -23,6 +23,17 @@ type geoSolid struct {
 	// the last evaluation, per point
 	F [][3][3]float64
 	S [][6]float64
+	// J2 plasticity (j2.go): the law, the state of each point at the last step reached and that of the last
+	// evaluation, σzz of the 2D points and whether each yields now; linear: geometry linear (the strain ε, the
+	// stress σ, no geometric stiffness)
+	law     *j2Law
+	linear  bool
+	state   []j2State
+	trial   []j2State
+	sz      []float64
+	yielded []bool
+	ever    []bool // it has yielded at a step reached
+	flowing []bool // it yielded in the last step reached
 }
 
 // solidPoint is a point of integration: the gradients of the shape functions in the geometry given, its weight
@@ -72,12 +83,35 @@ func (m *Model) newSolid(el *element) *geoSolid {
 		}
 	}
 	e.F, e.S = make([][3][3]float64, len(e.pts)), make([][6]float64, len(e.pts))
+	if el.j2 != nil && m.plasticRun() {
+		n := len(e.pts)
+		e.law, e.state, e.trial, e.sz, e.yielded, e.ever, e.flowing = el.j2, make([]j2State, n), make([]j2State, n), make([]float64, n), make([]bool, n),
+			make([]bool, n), make([]bool, n)
+	}
 	return e
+}
+
+// commit keeps the state of the last evaluation, a step reached.
+func (e *geoSolid) commit() {
+	if e.law == nil {
+		return
+	}
+	copy(e.state, e.trial)
+	copy(e.flowing, e.yielded)
+	for q, y := range e.yielded {
+		e.ever[q] = e.ever[q] || y
+	}
 }
 
 // solid evaluates an element: its internal forces on its degrees of freedom and, if k is not nil, its tangent there
 // (by rows).
 func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
+	return e.eval(p.u, lam, k, p.s.m.planeType == "planeStrain")
+}
+
+// eval evaluates an element for the displacements u (of every degree of freedom) at the load factor lam: its internal
+// forces and, if k is not nil, its tangent (by rows).
+func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool) []float64 {
 	dim, nd := e.dim, len(e.dofs)
 	vg := e.voigt()
 	nv := len(vg)
@@ -87,17 +121,39 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 		b[i] = make([]float64, nd)
 	}
 	for q, pt := range e.pts {
-		F, E := p.solidPoint(e, q, b)
-		// S = D·(E − E₀)
+		F, E := e.point(u, q, b)
 		var S [6]float64
-		for v, ab := range vg {
-			if ab[0] == ab[1] {
-				E[v] -= lam * e.th * pt.a
+		d := &e.d
+		if e.law != nil { // the law of the point, from its state at the last step reached
+			var c [6][6]float64
+			if dim == 2 {
+				var s2 [3]float64
+				var c2 [3][3]float64
+				s2, c2, e.sz[q], e.trial[q], e.yielded[q] = e.law.plane([3]float64{E[0], E[1], E[2]}, lam*pt.a, planeStrain, e.state[q])
+				copy(S[:3], s2[:])
+				for i := range 3 {
+					copy(c[i][:3], c2[i][:])
+				}
+			} else {
+				var e3 [6]float64
+				copy(e3[:], E[:])
+				for i := range 3 {
+					e3[i] -= lam * pt.a
+				}
+				S, c, e.trial[q], e.yielded[q] = e.law.update(e3, e.state[q])
 			}
-		}
-		for v := range nv {
-			for w := range nv {
-				S[v] += e.d[v][w] * E[w]
+			d = &c
+		} else {
+			// S = D·(E − E₀)
+			for v, ab := range vg {
+				if ab[0] == ab[1] {
+					E[v] -= lam * e.th * pt.a
+				}
+			}
+			for v := range nv {
+				for w := range nv {
+					S[v] += e.d[v][w] * E[w]
+				}
 			}
 		}
 		e.F[q], e.S[q] = F, S
@@ -118,7 +174,7 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 			db[v] = make([]float64, nd)
 			for w := range nv {
 				for j := range nd {
-					db[v][j] += e.d[v][w] * b[w][j]
+					db[v][j] += d[v][w] * b[w][j]
 				}
 			}
 		}
@@ -130,6 +186,9 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 				}
 				k[i*nd+j] += pt.w * x
 			}
+		}
+		if e.linear {
+			continue
 		}
 		for i, gi := range pt.grad {
 			for j, gj := range pt.grad {
@@ -150,27 +209,32 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 
 // solidPoint gives, at a point of a solid, F = I + Σ uᵢ ⊗ ∇Nᵢ, the Green strain E (engineering shears) and in b its
 // variation on the degrees of freedom of the element (δE = B·δu).
-func (p *geoProblem) solidPoint(e *geoSolid, q int, b [][]float64) (F [3][3]float64, E [6]float64) {
+func (e *geoSolid) point(u []float64, q int, b [][]float64) (F [3][3]float64, E [6]float64) {
 	dim, pt, vg := e.dim, e.pts[q], e.voigt()
 	// H = ∇₀u, F = I + H; E = ½·(H + Hᵀ + Hᵀ·H) from H, without the cancellation of FᵀF − I under small strains
 	var H [3][3]float64
 	for i, g := range pt.grad {
 		for a := range dim {
-			u := p.u[e.dofs[dim*i+a]]
+			ui := u[e.dofs[dim*i+a]]
 			for c := range dim {
-				H[a][c] += u * g[c]
+				H[a][c] += ui * g[c]
 			}
 		}
 	}
 	F = H
+	if e.linear { // the small strain: F = I in E and B
+		F = [3][3]float64{}
+	}
 	for a := range 3 {
 		F[a][a]++
 	}
 	for v, ab := range vg {
 		a, c := ab[0], ab[1]
 		E[v] = H[a][c] + H[c][a]
-		for k := range dim {
-			E[v] += H[k][a] * H[k][c]
+		if !e.linear {
+			for k := range dim {
+				E[v] += H[k][a] * H[k][c]
+			}
 		}
 		if a == c {
 			E[v] /= 2
@@ -193,7 +257,13 @@ func (p *geoProblem) solidPoint(e *geoSolid, q int, b [][]float64) (F [3][3]floa
 // solidValues are the results of a point of an element of the last evaluation, as pointValues and tetraValues give
 // them: Cauchy's stresses (szz of plane strain too), von Mises and Green's strains.
 func (p *geoProblem) solidValues(el *element, q int) []float64 {
-	e := p.solidOf[el]
+	return p.solidOf[el].values(q, p.s.m.planeType == "planeStrain", p.lam)
+}
+
+// values are the results of a point of the last evaluation: Cauchy's stresses (σ in geometry linear), von Mises and
+// the strains.
+func (e *geoSolid) values(q int, planeStrain bool, lam float64) []float64 {
+	el := e.el
 	F, S := e.F[q], e.S[q]
 	var st [3][3]float64
 	for v, ab := range e.voigt() {
@@ -211,8 +281,11 @@ func (p *geoProblem) solidValues(el *element, q int) []float64 {
 	}
 	if e.dim == 2 {
 		F[2][2] = 1
-		if p.s.m.planeType == "planeStrain" {
-			st[2][2] = el.mat.Nu*(S[0]+S[1]) - el.mat.E*p.lam*e.pts[q].a
+		switch {
+		case e.law != nil:
+			st[2][2] = e.sz[q]
+		case planeStrain:
+			st[2][2] = el.mat.Nu*(S[0]+S[1]) - el.mat.E*lam*e.pts[q].a
 		}
 	}
 	J := F[0][0]*(F[1][1]*F[2][2]-F[1][2]*F[2][1]) - F[0][1]*(F[1][0]*F[2][2]-F[1][2]*F[2][0]) + F[0][2]*(F[1][0]*F[2][1]-F[1][1]*F[2][0])

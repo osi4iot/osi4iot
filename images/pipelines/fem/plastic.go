@@ -293,6 +293,9 @@ type plasticSteps struct {
 
 // commitPlastic keeps the state of every hinge at a step reached.
 func (s *system) commitPlastic(lam, value float64) {
+	for _, e := range s.j2 {
+		e.commit()
+	}
 	last := &s.plasticLast
 	for _, j := range s.joints {
 		if j.plastic != nil {
@@ -542,6 +545,7 @@ func (p *plasticProblem) evaluate(lambda float64) {
 	}
 	clear(p.fh)
 	s.plasticEvaluate(p.u, p.fh)
+	s.j2Evaluate(p.u, lambda, p.fh)
 	fe := make([]float64, len(p.r))
 	for e, d := range s.dofOf {
 		fe[e] = p.fh[d]
@@ -576,7 +580,7 @@ func (p *plasticProblem) outOfBalanceOn(r []float64) { copy(r, p.r) }
 func (p *plasticProblem) tangent(k *skyline[float64]) {
 	s := p.s
 	copy(k.v, p.global.v)
-	s.plasticTangent(func(dofs []int, kk func(i, j int) float64) {
+	add := func(dofs []int, kk func(i, j int) float64) {
 		for i, di := range dofs {
 			ei := s.eq[di]
 			if ei < 0 {
@@ -588,7 +592,9 @@ func (p *plasticProblem) tangent(k *skyline[float64]) {
 				}
 			}
 		}
-	})
+	}
+	s.plasticTangent(add)
+	s.j2Tangent(p.u, p.lam, add)
 	localMatrix(s.skew, k, true)
 }
 
@@ -669,6 +675,7 @@ func (w *pathWatch) stop(lam float64) bool {
 func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error) {
 	m := s.m
 	begin := time.Now()
+	s.linearJ2()
 	rhs := s.staticRHS()
 	global := s.k.clone()
 	localMatrix(s.skew, s.k, true)
@@ -797,6 +804,12 @@ type PlasticSummary struct {
 	Sequence []PlasticEvent  `json:"sequence,omitempty"`
 	Pushover *PushoverResult `json:"pushover,omitempty"`
 	Beyond   []int           `json:"beyondCapacity,omitempty"` // the elements with a hinge past its capacity
+	// the continuum with plasticity: its points of integration, those that have yielded and those yielding at the end,
+	// and the largest equivalent plastic strain
+	Points           int     `json:"points,omitempty"`
+	YieldedPoints    int     `json:"yieldedPoints,omitempty"`
+	YieldingPoints   int     `json:"yieldingPoints,omitempty"`
+	MaxPlasticStrain float64 `json:"maxPlasticStrain,omitempty"`
 }
 
 // PlasticEvent is a hinge yielding: its place in the sequence, the load factor and the displacement monitored then.
@@ -855,6 +868,7 @@ func (s *system) plasticSummary(r *Result, w *pathWatch, peak, lam, fixedReached
 		ps.Sequence = append(ps.Sequence, ev)
 	}
 	sort.Slice(ps.Sequence, func(a, b int) bool { return ps.Sequence[a].Order < ps.Sequence[b].Order })
+	s.j2Results(r, ps)
 	sort.Ints(ps.Beyond)
 	if push := m.geo.push; push != nil {
 		c := push.dof % 6
@@ -866,8 +880,15 @@ func (s *system) plasticSummary(r *Result, w *pathWatch, peak, lam, fixedReached
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the fixed loads alone could not be reached: the analysis stopped at %.0f%% of them; "+
 			"the structure collapses under them, or is a mechanism", 100*fixedReached))
 	case w.mechanism:
+		what := fmt.Sprintf("%d plastic hinges yielded", ps.Yielded)
+		if ps.Points > 0 {
+			what = fmt.Sprintf("%d of %d points of the continuum yielding", ps.YieldingPoints, ps.Points)
+			if ps.Hinges > 0 {
+				what = fmt.Sprintf("%d plastic hinges yielded, %s", ps.Yielded, what)
+			}
+		}
 		r.Warnings = append(r.Warnings, fmt.Sprintf("plastic collapse: the structure became a mechanism (or reached a limit load) at %.4g "+
-			"times the loads (%d plastic hinges yielded); the results are those of that point", ps.Peak, ps.Yielded))
+			"times the loads (%s); the results are those of that point", ps.Peak, what))
 	case m.geo.push != nil && !w.reached:
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the pushover did not reach its target (%g) after %d steps: it stopped at %g, at %.4g "+
 			"times the loads (raise maxSteps)", m.geo.push.target, len(r.Path), ps.Value, lam))

@@ -818,6 +818,9 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		if len(ps.Beyond) > 0 {
 			pl["beyond_capacity"] = ps.Beyond
 		}
+		if ps.Points > 0 { // the continuum with plasticity
+			pl["points"], pl["yielded_points"], pl["yielding_points"], pl["max_plastic_strain"] = ps.Points, ps.YieldedPoints, ps.YieldingPoints, ps.MaxPlasticStrain
+		}
 		if ps.Pushover != nil {
 			pl["pushover"] = ps.Pushover
 			curve := make([][2]float64, 0, 41)

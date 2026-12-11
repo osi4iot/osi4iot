@@ -96,6 +96,8 @@ type element struct {
 	cuts      []float64     // frames: ends of the sub-elements, as fractions
 	releases  [2]endRelease // frames: the rotations released at each end (hinges.go)
 	plastic   *plasticSpec  // frames: their plastic hinges (plastic.go)
+	j2spec    *j2Spec       // the continuum: its plasticity (j2.go)
+	j2        *j2Law
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -210,7 +212,7 @@ type Model struct {
 	baseCases    []loadCase   // the cases as read, while a combination is in the model
 	baseFollows  []followLoad // the same for the follower loads
 	reuse        *staticFactor
-	plastic      bool               // some frames have plastic hinges (plastic.go)
+	plastic      bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
 	lineHingesIn []lineHinge        // the line hinges as given
 	foundations  map[int]foundation // elastic ground under frames and shells
 	mem          *membraneModel     // the membrane analysis (membrane_model.go)
@@ -375,6 +377,7 @@ func parseProblem(o *object, part string) *Model {
 	if len(e.list) == 0 {
 		m.settleReleases(e)
 		m.settlePlastic(e)
+		m.settleJ2(e)
 		m.checkSteps(e)
 	}
 	if len(e.list) == 0 {
@@ -571,12 +574,16 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		div := c.integer("divisions", -1, 1, 1000)
 		releases, hasReleases := m.readReleases(c)
 		plastic, hasPlastic := m.readPlastic(c)
+		j2, hasJ2 := m.readPlasticity(c)
 		for _, k := range sel {
 			if hasReleases {
 				m.elems[k].releases = releases
 			}
 			if hasPlastic {
 				m.elems[k].plastic = plastic
+			}
+			if hasJ2 {
+				m.elems[k].j2spec = j2
 			}
 			el := m.elems[k]
 			if mat != "" {

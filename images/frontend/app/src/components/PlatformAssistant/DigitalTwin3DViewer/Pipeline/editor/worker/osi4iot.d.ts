@@ -1884,7 +1884,7 @@ interface FemModel {
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, shape}} */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z) */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D continuum, TETRA4): true or {fy?, hardening?, kinematic?} (von Mises) */
     properties?: any[];
     /** Named node selections */
     sets?: any;
@@ -1959,6 +1959,11 @@ interface FemResult {
         sequence?: { order: number; element: number; end: string; node: number; at?: number; load: number; value: number }[];
         pushover?: { node: number; dof: string; target: number; reached: boolean; peakBaseShear: number };
         beyondCapacity?: number[];
+        /** The continuum with plasticity: its points of integration, those that have yielded, those yielding at the end, the largest equivalent plastic strain (nodes.plasticStrain, gauss.plasticStrain) */
+        points?: number;
+        yieldedPoints?: number;
+        yieldingPoints?: number;
+        maxPlasticStrain?: number;
     };
     /** With load combinations: the combination of these fields */
     combination?: string;

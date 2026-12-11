@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.51"
+version: "1.52"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1057,7 +1057,7 @@ Nodes and elements are numbered from 0. A beam:
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
-  elemType, orientation, offset, releases, plasticHinges, divisions}]. Types that can be mixed:
+  elemType, orientation, offset, releases, plasticHinges, plasticity, divisions}]. Types that can be mixed:
   TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and TETRA4 (a bar or a
   shell on one node of a TETRA4 is hinged: clamp it with stiff arms to two
   more nodes, not in line); TR03 with QU04. Loads on the faces of TETRA4 go
@@ -1111,6 +1111,15 @@ Nodes and elements are numbered from 0. A beam:
   mechanism. The tool gives plastic: the sequence of the hinges that yielded
   with the load factor of each, mechanism and peak_factor (the collapse load
   factor). Other analyses take the hinges as rigid.
+- **Plasticity of the continuum** (2D elements and TETRA4; not shells):
+  "plasticity": true or {"fy"?, "hardening"?: H in Pa (from a tangent
+  modulus Et: H = E·Et/(E − Et)), "kinematic"?: 0..1} in properties: von
+  Mises (J2), fy by default the material's. The static analysis goes step by
+  step as with plastic hinges (to all the loads, or the limit load with a
+  warning; "collapse": true to the limit). The tool gives plastic: points,
+  yielded_points, yielding_points, max_plastic_strain, and the field
+  plasticStrain (nodes, gauss). Plane strain and coarse meshes give limit
+  loads a few percent high: refine where it yields.
 - **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
   N·m/rad, global axes, or local ones with "angle" / "axes" as the supports
   (a spring across an inclined bearing); a foundation (Winkler ground) {elements, k: {uy: 5e7}}

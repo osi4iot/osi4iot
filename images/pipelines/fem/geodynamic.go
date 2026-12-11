@@ -157,7 +157,7 @@ func (it solidItem) strain() ([]float64, []float64) {
 	}
 	var d, out []float64
 	for q := range e.pts {
-		_, E := it.p.solidPoint(e, q, b)
+		_, E := e.point(it.p.u, q, b)
 		d = append(d, E[:nv]...)
 		for _, row := range b {
 			out = append(out, row...)

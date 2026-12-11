@@ -341,6 +341,8 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 			v := s.pointValues(el, g)
 			if s.geo != nil {
 				v = s.geo.solidValues(el, q)
+			} else if e := s.j2Of(el); e != nil {
+				v = e.values(q, s.m.planeType == "planeStrain", 1)
 			}
 			for c, name := range s.m.solidNames() {
 				if name == field {

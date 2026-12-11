@@ -372,6 +372,29 @@ check(last.value >= 0.15 ? 1 : 0, 1, 0); // the capacity curve: [{load, value}],
 
 With `geometry: "nonlinear"` the hinges turn with the bars and the capacity curve falls after its peak (P-Δ). In `FRAME3D` the hinges bend about both axes of the bar, on the ellipse (My/Mpy)² + (Mz/Mpz)² = 1.
 
+`plasticity` in `properties` does it for the continuum (the 2D elements and `TETRA4`): von Mises' yield surface with `fy` (or the material's), a linear `hardening` H and, if wanted, part of it `kinematic`. `plastic` counts the points that yield and `nodes.plasticStrain` (`gauss.plasticStrain`) is the equivalent plastic strain; the viewer draws it as `Plastic_Strain`.
+
+```js
+const { fem } = Go().All();
+
+// a strip pulled to 1.2·fy: the plastic strain is 0.2·fy/H, and the strip contracts across by half of it (no change
+// of volume) plus ν times the elastic strain
+const E = 2e11, nu = 0.3, fy = 250e6, H = 2e9, t = 0.01, b = 0.1, L = 1;
+const strip = fem.Solve({
+    ...fem.Rect({ lx: L, ly: b, nx: 4, ny: 1, elemType: "QU04" }),
+    problem: "structural",
+    materials: { steel: { E, nu } }, sections: { s: { t } },
+    properties: [{ elements: "all", plasticity: { fy, hardening: H } }],
+    supports: [{ nodes: "left", fix: ["ux"] }, { nodes: 0, fix: ["uy"] }],
+    loads: [{ boundary: "right", qx: 1.2 * fy * t }],
+});
+const sigma = 1.2 * fy, ep = (0.2 * fy) / H;
+check(Math.max(...strip.nodes.ux), L * (sigma / E + ep), 1e-6);
+check(-Math.min(...strip.nodes.uy), b * ((nu * sigma) / E + ep / 2), 1e-6);
+check(strip.plastic.maxPlasticStrain, ep, 1e-6);
+check(strip.plastic.yieldingPoints, strip.plastic.points, 0);
+```
+
 ## Plates, walls and shells
 
 ```js

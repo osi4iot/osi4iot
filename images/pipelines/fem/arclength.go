@@ -148,7 +148,8 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		}
 		before := lam
 		lam, last, branch = now, total, nil
-		if ns.after != nil {
+		crossing := before < 1 && lam >= 1 && !ns.past // told of after it is brought back to the loads
+		if ns.after != nil && !crossing {
 			if sw := ns.after(lam); sw != nil {
 				p.restore(sw.state)
 				lam, last, branch = sw.lam, nil, sw.dir

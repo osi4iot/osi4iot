@@ -79,7 +79,9 @@ type system struct {
 	jointK       []*piece           // the springs of the semi-rigid joints
 	penalty      bool               // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
 	plasticOrder int                // the plastic hinges yielded so far (plastic.go)
-	plasticLast  plasticSteps       // the last step reached
+	j2           []*geoSolid        // the elastoplastic elements of the continuum (j2.go)
+	j2By         map[*element]*geoSolid
+	plasticLast  plasticSteps // the last step reached
 }
 
 // Solve analyses a validated model.
@@ -1128,6 +1130,8 @@ func (s *system) solidResults(r *Result) {
 			values := s.pointValues(el, g)
 			if s.geo != nil {
 				values = s.geo.solidValues(el, q)
+			} else if e := s.j2Of(el); e != nil {
+				values = e.values(q, m.planeType == "planeStrain", 1)
 			}
 			for c, v := range values {
 				gauss[c][k] = append(gauss[c][k], v)
