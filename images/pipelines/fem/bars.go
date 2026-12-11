@@ -282,8 +282,10 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 	}
 	// bend fills the bending in a plane: sg is the sign of the rotation against
 	// the derivative of the displacement.
-	bend := func(v, r int, ei, sg float64) {
-		a, b, c := 12*ei/(L*L*L), sg*6*ei/(L*L), ei/L
+	// (Timoshenko, timoshenko.go: Φ the shear flexibility; Euler–Bernoulli with Φ = 0)
+	bend := func(v, r int, ei, sg, phi float64) {
+		c := ei / (L * (1 + phi))
+		a, b := 12*c/(L*L), sg*6*c/L
 		set(v, v, a)
 		set(v+6, v+6, a)
 		set(v, v+6, -a)
@@ -291,16 +293,17 @@ func (s *subElement) build(el *element, n0, n1 int, arm [2]vec3) {
 		set(v, r+6, b)
 		set(r, v+6, -b)
 		set(v+6, r+6, -b)
-		set(r, r, 4*c)
-		set(r+6, r+6, 4*c)
-		set(r, r+6, 2*c)
+		set(r, r, (4+phi)*c)
+		set(r+6, r+6, (4+phi)*c)
+		set(r, r+6, (2-phi)*c)
 	}
-	bend(1, 5, e*el.sec.Iz, 1)
+	phi := s.phi(el)
+	bend(1, 5, e*el.sec.Iz, 1, phi[0])
 	if el.typ.dim == 3 {
-		bend(2, 4, e*el.sec.Iy, -1)
+		bend(2, 4, e*el.sec.Iy, -1, phi[1])
 	}
 	// the loads along it (s.f is empty until now)
-	s.f = barEquivalents(L, s.q0, s.q1, el.typ.dim)
+	s.f = barEquivalents(L, s.q0, s.q1, el.typ.dim, phi)
 	s.dT = el.loads.dT
 	n, my, mz := thermalActions(el, s.dT)
 	s.f[0] -= n
@@ -476,9 +479,16 @@ func (s *subElement) recover(el *element, u []float64) {
 	e := el.mat.E
 	ux := n.add(poly{n0}).scale(1 / (e * el.sec.A)).integral(local[0])
 	uy := mz.add(poly{mz0}).scale(1 / (e * el.sec.Iz)).integral(local[5]).integral(local[1])
+	// the shear strain: v' = θ − V/(G·Av) (timoshenko.go)
+	if g := el.gav[0]; g > 0 {
+		uy = uy.add(vy.scale(-1 / g).integral(0))
+	}
 	b.f = [10]poly{n, vy, nil, nil, nil, mz, ux, uy, nil, nil}
 	if el.typ.dim == 3 {
 		uz := my.add(poly{my0}).scale(1 / (e * el.sec.Iy)).integral(local[4]).scale(-1).integral(local[2])
+		if g := el.gav[1]; g > 0 {
+			uz = uz.add(vz.scale(-1 / g).integral(0))
+		}
 		rx := tq.scale(1 / (el.mat.G * el.sec.J)).integral(local[3])
 		b.f[2], b.f[3], b.f[4], b.f[8], b.f[9] = vz, tq, my, uz, rx
 	}

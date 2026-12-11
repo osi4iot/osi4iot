@@ -947,6 +947,9 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 				if shells.Top != nil && shells.Top.VonMises[k] != nil {
 					v["vonMises_top"], v["vonMises_bottom"] = shells.Top.VonMises[k], shells.Bottom.VonMises[k]
 				}
+				if shells.Plies != nil && shells.Plies[k] != nil {
+					v["plies"] = shells.Plies[k] // σ1, σ2, τ12 at the bottom and top of each layer, the Tsai–Wu index
+				}
 			}
 			if len(v) > 0 {
 				list[strconv.Itoa(k)] = v

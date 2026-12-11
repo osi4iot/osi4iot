@@ -60,17 +60,26 @@ func (a vec3) cross(b vec3) vec3 {
 type Material struct {
 	E, Nu, G, Rho, Alpha, K, C, Sigma float64
 	fy                                float64 // the yield strength (NaN: not given), for the plastic hinges (plastic.go)
+	// orthotropic shells (shell_layers.go), 0 where not given: E is E1, Nu ν12 and G G12
+	E2, G13, G23, Alpha2 float64
+	Xt, Xc, Yt, Yc, S12  float64 // the strengths, for the Tsai–Wu index
 }
 
 // Section has NaN in the properties that were not given.
 type Section struct {
 	A, Iz, Iy, J, Hy, Hz, P, T float64
 	Zy, Zz                     float64 // the plastic moduli, for bending about local y and z (plastic.go)
-	round                      bool    // a circle or a tube
+	// the shear areas along local y and z (Timoshenko, timoshenko.go): given, and those of the shape
+	Avy, Avz, shapeAvy, shapeAvz float64
+	round                        bool // a circle or a tube
 	// the shape it was given with (rect, circle or tube) and its sizes, as in shape: the stresses in the section
 	// (section_stresses.go)
 	shape string
 	dims  []float64
+	// shells (shell_layers.go): the layers, the angle of an orthotropic material, the material of a layered one
+	layers []layerSpec
+	angle  float64
+	mean   *Material
 }
 
 // RigidLinkMaterial is the material of the rigid arms and ties that join the parts of a model (FromScene): they are
@@ -100,8 +109,10 @@ type element struct {
 	plastic   *plasticSpec  // frames: their plastic hinges (plastic.go)
 	j2spec    *j2Spec       // the continuum: its plasticity (j2.go)
 	j2        *j2Law
-	only      float64 // trusses: +1 tension only, −1 compression only (unilateral.go)
-	slack     bool    // a truss with only that does not work now
+	only      float64    // trusses: +1 tension only, −1 compression only (unilateral.go)
+	gav       [2]float64 // frames: G times the shear area along local y and z (Timoshenko); 0: Euler–Bernoulli
+	law       *shellLaw  // structural shells: the law through the thickness (shell_layers.go)
+	slack     bool       // a truss with only that does not work now
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -218,6 +229,7 @@ type Model struct {
 	reuse        *staticFactor
 	plastic      bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
 	uni          *unilateral        // one-way trusses, supports and springs (unilateral.go)
+	shear        bool               // analysis.shearDeformation: Timoshenko frames (timoshenko.go)
 	loadCount    int                // the entries of loads
 	uniSupports  []uniSupport       // the one-way supports as read
 	bilateral    map[[2]int]bool    // the degrees of freedom held both ways by a support
@@ -387,6 +399,8 @@ func parseProblem(o *object, part string) *Model {
 		m.settlePlastic(e)
 		m.settleJ2(e)
 		m.settleUnilateral(e)
+		m.settleShear(e)
+		m.settleShells(e)
 		m.checkSteps(e)
 	}
 	if len(e.list) == 0 {
@@ -524,6 +538,13 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 		}
 		divisions = a.integer("frameDivisions", 4, 1, 1000)
 		m.dyn.lumped = a.oneOf("mass", "consistent", "consistent", "lumped") == "lumped"
+		if a.has("shearDeformation") {
+			a.used["shearDeformation"] = true
+			m.shear, _ = a.get("shearDeformation").(bool)
+			if _, ok := a.get("shearDeformation").(bool); !ok {
+				a.fail("shearDeformation", "must be true or false")
+			}
+		}
 		m.readDynamics(a)
 	}
 	if o.has("output") {
@@ -553,6 +574,7 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 	eachNamed(o, "sections", func(name string, c *object) {
 		secs[name], oneSec = readSection(c), name
 	})
+	resolveLayers(o, mats, secs)
 	for _, el := range m.elems {
 		if len(mats) == 1 {
 			el.matName = oneMat
@@ -639,11 +661,14 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 				el.divisions = 1
 			}
 		}
-		if el.mat = mats[el.matName]; el.mat == nil {
+		el.sec = secs[el.secName]
+		if el.mat = mats[el.matName]; el.mat == nil && el.sec != nil && el.sec.mean != nil {
+			el.mat = el.sec.mean
+		}
+		if el.mat == nil {
 			o.e.add(path, "has no material (see properties)")
 			continue
 		}
-		el.sec = secs[el.secName]
 		if el.sec == nil {
 			if el.typ.kind != kindSolid {
 				o.e.add(path, "%s needs a section (see properties)", el.typ.name)
@@ -672,6 +697,7 @@ func (m *Model) checkProperties(e *errorList, path string, el *element) {
 	if el.typ.kind == kindShell {
 		need(el.sec.T, sec, "t")
 	}
+	m.checkOrtho(e, path, el)
 	if line {
 		need(el.sec.A, sec, "A")
 	}
@@ -762,8 +788,30 @@ func positive(c *object, key string) float64 {
 func readMaterial(c *object) *Material {
 	mat := &Material{E: positive(c, "E"), Nu: c.numOr("nu", 0.3), G: positive(c, "G"), Rho: positive(c, "rho"),
 		Alpha: c.numOr("alpha", math.NaN()), K: positive(c, "k"), C: positive(c, "c"), Sigma: positive(c, "sigma"), fy: positive(c, "fy")}
-	if mat.Nu <= -1 || mat.Nu >= 0.5 {
-		c.fail("nu", "must be between -1 and 0.5")
+	zero := func(key string) float64 {
+		if v := positive(c, key); v > 0 {
+			return v
+		}
+		return 0
+	}
+	mat.E2, mat.G13, mat.G23, mat.Alpha2 = zero("E2"), zero("G13"), zero("G23"), zero("alpha2")
+	mat.Xt, mat.Xc, mat.Yt, mat.Yc, mat.S12 = zero("Xt"), zero("Xc"), zero("Yt"), zero("Yc"), zero("S12")
+	if mat.isOrtho() {
+		if math.IsNaN(mat.G) {
+			c.fail("G", "an orthotropic material (E2) needs G, its G12")
+		}
+		if mat.Nu < 0 {
+			c.fail("nu", "of an orthotropic material (ν12) must not be negative")
+		}
+	} else {
+		for _, k := range []string{"G13", "G23", "alpha2"} {
+			if c.has(k) {
+				c.fail(k, "applies to an orthotropic material (with E2)")
+			}
+		}
+		if mat.Nu <= -1 || mat.Nu >= 0.5 {
+			c.fail("nu", "must be between -1 and 0.5")
+		}
 	}
 	if math.IsNaN(mat.G) {
 		mat.G = mat.E / (2 * (1 + mat.Nu))
@@ -773,7 +821,9 @@ func readMaterial(c *object) *Material {
 
 func readSection(c *object) *Section {
 	s := &Section{A: positive(c, "A"), Iz: positive(c, "Iz"), Iy: positive(c, "Iy"), J: positive(c, "J"),
-		Hy: positive(c, "hy"), Hz: positive(c, "hz"), P: positive(c, "P"), T: positive(c, "t"), Zy: positive(c, "Zy"), Zz: positive(c, "Zz")}
+		Hy: positive(c, "hy"), Hz: positive(c, "hz"), P: positive(c, "P"), T: positive(c, "t"), Zy: positive(c, "Zy"), Zz: positive(c, "Zz"),
+		Avy: positive(c, "Avy"), Avz: positive(c, "Avz")}
+	readLayers(c, s)
 	if c.has("I") {
 		if c.has("Iz") {
 			c.fail("I", "is the same as Iz: give only one")
@@ -803,12 +853,14 @@ func readSection(c *object) *Section {
 		j := hi * lo * lo * lo * (1.0/3 - 64*lo/(math.Pow(math.Pi, 5)*hi)*sum)
 		f = Section{A: b * h, Iz: b * h * h * h / 12, Iy: h * b * b * b / 12, J: j, Hy: h, Hz: b, P: 2 * (b + h), Zz: b * h * h / 4, Zy: h * b * b / 4}
 		s.shape, s.dims = "rect", []float64{b, h}
+		s.shapeAvy, s.shapeAvz = 5*b*h/6, 5*b*h/6
 	case sh.has("circle"):
 		s.round = true
 		d := positive(sh, "circle")
 		i := math.Pi * math.Pow(d, 4) / 64
 		f = Section{A: math.Pi * d * d / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d, Zy: d * d * d / 6, Zz: d * d * d / 6}
 		s.shape, s.dims = "circle", []float64{d}
+		s.shapeAvy, s.shapeAvz = 0.9*f.A, 0.9*f.A
 	case sh.has("tube"):
 		s.round = true
 		v := sh.vector("tube", 2)
@@ -821,6 +873,7 @@ func readSection(c *object) *Section {
 		z := (d*d*d - in*in*in) / 6
 		f = Section{A: math.Pi * (d*d - in*in) / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d, Zy: z, Zz: z}
 		s.shape, s.dims = "tube", []float64{d, v[1]}
+		s.shapeAvy, s.shapeAvz = 0.5*f.A, 0.5*f.A
 	default:
 		sh.e.add(sh.path, "must be {rect: [b, h]}, {circle: d} or {tube: [d, t]}")
 	}

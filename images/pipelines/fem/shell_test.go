@@ -12,7 +12,7 @@ import (
 // The stiffness that the paper prints for "cloning tests" (eqs. 50 to 52).
 func TestMembraneClone(t *testing.T) {
 	m := newMembrane([3]float64{0, 4.08, 3.4}, [3]float64{0, -3.44, 1.14})
-	kb, kh := m.stiffness(120, 0.25, 0.125)
+	kb, kh := m.stiffness(membraneA(120, 0.25, 0.125))
 	wantB := [9][9]float64{
 		{10.350, 0.95258, 7.7327, -2.1309, 1.7629, 2.1745, -8.2194, -2.7155, -9.9073},
 		{0.95258, 4.0758, 8.1695, 2.7629, 0.17327, -5.7458, -3.7155, -4.2491, -2.4237},
@@ -438,8 +438,8 @@ func BenchmarkShell(b *testing.B) {
 func TestMembraneMinimum(t *testing.T) {
 	// Near ν = 1/2 the higher order part keeps its minimum factor, 0.01.
 	m := newMembrane([3]float64{0, 1, 0}, [3]float64{0, 0, 1})
-	_, a := m.stiffness(1, 0.499, 1)
-	_, b := m.stiffness(1, 0, 1)
+	_, a := m.stiffness(membraneA(1, 0.499, 1))
+	_, b := m.stiffness(membraneA(1, 0, 1))
 	trace := func(k [9][9]float64) (s float64) {
 		for i := range k {
 			s += k[i][i]
@@ -558,4 +558,15 @@ func TestShellDefaultAxes(t *testing.T) {
 	if g, _ := newShellGeometry(m, level); g == nil || g.axes[0] != (vec3{1, 0, 0}) {
 		t.Errorf("level axes %v", g)
 	}
+}
+
+// membraneA is E·t/(1 − ν²)… of an isotropic membrane.
+func membraneA(e, nu, t float64) (a [3][3]float64) {
+	d := planeStress(e, nu)
+	for i := range d {
+		for j := range d {
+			a[i][j] = d[i][j] * t
+		}
+	}
+	return a
 }

@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.55"
+version: "1.56"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1061,6 +1061,17 @@ Nodes and elements are numbered from 0. A beam:
   SI: not with other units. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
+- **Deep beams and thick plates**: "analysis": {"shearDeformation": true}
+  makes frames Timoshenko beams (shear areas from shape: 5/6 of a rectangle;
+  or Avy, Avz in the section, which always take it) and shells thick (DKMT;
+  the thin result when thin). Use it for span/depth below about 10.
+- **Composites (shells)**: an orthotropic material {E (E1, along the
+  fibres), E2, nu (ν12), G (G12), G13?, G23?, rho, alpha?, alpha2?, Xt, Xc,
+  Yt, Yc, S12 (strengths, for Tsai–Wu)}; the section {t, angle} (degrees from
+  the element's local x: set orientation) or {layers: [{material, t, angle},
+  …]} from the bottom (no material needed in properties). Results:
+  shells.plies[element] σ1, σ2, τ12 of each ply at its bottom and top and
+  tsaiWu (≥ 1 fails, a warning names the worst).
 - **properties**, when there are several: [{elements, material, section,
   elemType, orientation, offset, releases, plasticHinges, plasticity, only, divisions}]. Types that can be mixed:
   TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and the solids (a bar or a

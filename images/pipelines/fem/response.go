@@ -333,7 +333,7 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 		if field == "vonMisesBottom" {
 			side = -1
 		}
-		x, y, xy := face(st, el.sec.T, side)
+		x, y, xy := el.faceStress(st, side)
 		return vonMises(x, y, 0, xy)
 	case kindSolid:
 		sum, points := 0.0, el.typ.stiffnessPoints()

@@ -1883,9 +1883,9 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}, or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu); or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
-    /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, shape}} */
+    /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
     /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum): true or {fy?, hardening?, kinematic?} (von Mises); only (trusses): "tension" or "compression" */
     properties?: any[];
@@ -1915,7 +1915,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping} */
+    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; shearDeformation: true (Timoshenko frames, thick shells); spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping} */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
@@ -1999,7 +1999,7 @@ interface FemResult {
     elements: any;
     /** 2D continuum: stresses and strains at the Gauss points */
     gauss: any;
-    /** Shells: Nx…Mxy, Qx, Qy, and the stresses of top, mid and bottom */
+    /** Shells: Nx…Mxy, Qx, Qy, and the stresses of top, mid and bottom; plies[element][layer] {layer, bottom: [σ1, σ2, τ12], top, tsaiWu?} of orthotropic and layered shells */
     shells: any;
     /** Modes: f, omega, period, participation, effectiveMass, shape */
     modes: any[];

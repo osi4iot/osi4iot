@@ -68,13 +68,13 @@ func (it beamItem) strain() ([]float64, []float64) {
 func (it beamItem) law(d []float64) ([]float64, float64) {
 	b := it.b
 	u, t1, t2 := d[0], d[1], d[2]
-	s := []float64{b.ea*u - b.n0, b.ei*(4*t1+2*t2) + b.mz0, b.ei*(2*t1+4*t2) - b.mz0}
-	w := b.ea*u*u/2 - b.n0*u + b.ei*(2*t1*t1+2*t1*t2+2*t2*t2) + b.mz0*(t1-t2)
+	s := []float64{b.ea*u - b.n0, b.k4*t1 + b.k2*t2 + b.mz0, b.k2*t1 + b.k4*t2 - b.mz0}
+	w := b.ea*u*u/2 - b.n0*u + (b.k4*t1*t1+2*b.k2*t1*t2+b.k4*t2*t2)/2 + b.mz0*(t1-t2)
 	return s, w
 }
 func (it beamItem) stiffness([]float64) []float64 {
 	b := it.b
-	return []float64{b.ea, 0, 0, 0, 4 * b.ei, 2 * b.ei, 0, 2 * b.ei, 4 * b.ei}
+	return []float64{b.ea, 0, 0, 0, b.k4, b.k2, 0, b.k2, b.k4}
 }
 
 // geometric: ∂²l = z·zᵀ/l and ∂²θᵢ = −∂²β = (r·zᵀ + z·rᵀ)/l².

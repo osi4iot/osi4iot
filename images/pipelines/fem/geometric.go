@@ -41,6 +41,7 @@ type geoBeam struct {
 	n         [2]int
 	L, beta0  float64
 	ea, ei    float64
+	k4, k2    float64     // the bending stiffness of the ends, ei·(4+Φ)/(1+Φ) and ei·(2−Φ)/(1+Φ) (Timoshenko; 4ei, 2ei)
 	n0, mz0   float64     // thermal actions, at full load
 	load      [12]float64 // the nodal equivalents of its loads in the local axes given, at full load
 	N, M1, M2 float64     // of the last evaluation
@@ -147,6 +148,8 @@ func (s *system) newGeoProblem() *geoProblem {
 				if el.typ.dim == 2 {
 					b := &geoBeam{el: el, sub: sub, n: [2]int{nodes[0], nodes[1]}, beta0: math.Atan2(g.axes[0][1], g.axes[0][0]),
 						ea: el.mat.E * el.sec.A / sub.L, ei: el.mat.E * el.sec.Iz / sub.L, n0: n, mz0: mz}
+					ph := sub.phi(el)[0]
+					b.k4, b.k2 = b.ei*(4+ph)/(1+ph), b.ei*(2-ph)/(1+ph)
 					for i := range 12 {
 						b.load[i] = sub.f[i] - fth[i]
 					}
@@ -340,8 +343,8 @@ func (p *geoProblem) beam(b *geoBeam, lam float64, k *[36]float64) (f [6]float64
 	d, B, rv, zv := p.beamStrain(b)
 	ul, th1, th2, l := d[0], d[1], d[2], b.l
 	b.N = b.ea*ul - lam*b.n0
-	b.M1 = b.ei*(4*th1+2*th2) + lam*b.mz0
-	b.M2 = b.ei*(2*th1+4*th2) - lam*b.mz0
+	b.M1 = b.k4*th1 + b.k2*th2 + lam*b.mz0
+	b.M2 = b.k2*th1 + b.k4*th2 - lam*b.mz0
 	q := [3]float64{b.N, b.M1, b.M2}
 	for i := range 6 {
 		f[i] = B[0][i]*q[0] + B[1][i]*q[1] + B[2][i]*q[2]
@@ -349,7 +352,7 @@ func (p *geoProblem) beam(b *geoBeam, lam float64, k *[36]float64) (f [6]float64
 	if k == nil {
 		return f
 	}
-	D := [3][3]float64{{b.ea, 0, 0}, {0, 4 * b.ei, 2 * b.ei}, {0, 2 * b.ei, 4 * b.ei}}
+	D := [3][3]float64{{b.ea, 0, 0}, {0, b.k4, b.k2}, {0, b.k2, b.k4}}
 	msum := (b.M1 + b.M2) / (l * l)
 	for i := range 6 {
 		for j := range 6 {

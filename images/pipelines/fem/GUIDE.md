@@ -469,6 +469,42 @@ checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too 
 - Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
 - From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
 
+## Deep beams, thick plates and composites
+
+A deep beam bends also by shear: `Avy`/`Avz` in the section, or `"shearDeformation": true` in the analysis (the shear areas then from `shape`), make the frames Timoshenko beams, exact with any division. The same key makes the shells thick (the DKMT, the DKT when thin). Shells take orthotropic materials (`E2`, with `E` = E1, `nu` = ν12, `G` = G12) at an `angle` from the local x, and sections of `layers`; the result has the stresses of each ply in its axes and the Tsai–Wu index.
+
+```js
+const { fem } = Go().All();
+
+// a deep cantilever, 2 m long and 0.6 m deep: shear adds P·L/(G·Av) to P·L³/(3EI)
+const [P, L, b, h, E, G] = [1e5, 2, 0.3, 0.6, 3e10, 1.25e10];
+const beam = fem.Solve({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [L, 0]], elements: [[0, 1]],
+    materials: { c: { E, G } }, sections: { s: { shape: { rect: [b, h] } } },
+    supports: [{ nodes: 0, fix: "fixed" }], loads: [{ nodes: 1, fy: -P }],
+    analysis: { type: "static", shearDeformation: true },
+});
+const I = (b * h ** 3) / 12, Av = (5 / 6) * b * h;
+check(-beam.nodes.uy[1], (P * L ** 3) / (3 * E * I) + (P * L) / (G * Av), 1e-9);
+
+// a strip of carbon fibre [0/90/90/0], 4 × 1 m in 8 × 2 cells, pulled along its fibres at 0°
+const cfrp = { E: 140e9, E2: 10e9, nu: 0.3, G: 5e9, rho: 1600, Xt: 1500e6, Xc: 1200e6, Yt: 50e6, Yc: 200e6, S12: 70e6 };
+const ply = (angle) => ({ material: "cfrp", t: 0.25e-3, angle });
+const r = fem.Solve({
+    problem: "structural", mesh: { rect: { lx: 4, ly: 1, nx: 8, ny: 2, elemType: "SHELL3D" } },
+    materials: { cfrp }, sections: { lam: { layers: [ply(0), ply(90), ply(90), ply(0)] } },
+    supports: [{ nodes: "all", fix: ["uz", "rx", "ry", "rz"] }, { nodes: { x: 0, y: 0 }, fix: ["ux", "uy"] }, { nodes: { x: 0 }, fix: ["ux"] }],
+    loads: [{ boundary: { x: 4 }, qx: 1e5 }],
+});
+const p0 = r.shells.plies[0][0]; // the bottom 0° ply of the first element
+check(r.shells.Nx[0][3], 1e5, 1e-6);
+check(p0.bottom[0] > 5 * r.shells.plies[0][1].bottom[0], true); // the fibres along the load take it
+```
+
+- With `layers`, the section needs no material: its weight is that of the mean density. `B` couples stretching and bending in an unsymmetric laminate (it curls when heated).
+- The shear deformation of frames does not change their mass nor their buckling stiffness (those of Euler–Bernoulli); the shears `Qx`, `Qy` of shells come from the moments as before.
+
 ## Response spectrum
 
 `"type": "spectrum"` takes the modes and excites each with the acceleration that a spectrum gives at its period: a table `[[T, Sa], …]` or that of EN 1998-1 (`{"ec8": {ag, ground, type, importance, q}}`: elastic, or of design with the behaviour factor `q`). The peaks of each result are combined over the modes (CQC) and the directions (SRSS or the 30 % rule): magnitudes, without sign. `spectrum` in the result has each mode's period, Sa and base shear, the base shear along each direction and the share of the mass that the modes take (it should be 90 %).

@@ -186,7 +186,7 @@ func (m *Model) readLineHinges(o *object, s *selector) {
 			}
 			for _, e := range touching[n] {
 				el := m.elems[e]
-				d = math.Max(d, el.mat.E*math.Pow(el.sec.T, 3)/(12*(1-el.mat.Nu*el.mat.Nu)))
+				d = math.Max(d, newShellLaw(el.mat, el.sec).d[0][0]) // (the laws are given later, in settleShells)
 			}
 			t := tangent[n]
 			normal := m.elems[sides[0][0]].shell.axes[2]

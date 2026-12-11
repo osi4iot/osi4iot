@@ -137,29 +137,32 @@ type follower struct {
 
 // barEquivalents are the nodal forces (local, at the ends of a sub-element of length L) of loads that go linearly from
 // q0 to q1 along it, as the linear frame takes them.
-func barEquivalents(L float64, q0, q1 [6]float64, dim int) (f [12]float64) {
+func barEquivalents(L float64, q0, q1 [6]float64, dim int, phi [2]float64) (f [12]float64) {
 	axial := func(c int) {
 		f[c] += L * (2*q0[c] + q1[c]) / 6
 		f[c+6] += L * (q0[c] + 2*q1[c]) / 6
 	}
 	axial(0)
 	axial(3)
-	cross := func(v, r int, sg float64) {
+	// the transverse loads by the shape functions of the Timoshenko beam (Φ = 0: Euler–Bernoulli's), its fixed-end
+	// forces
+	cross := func(v, r int, sg, ph float64) {
 		a, b := q0[v], q1[v]
-		f[v] += L * (7*a + 3*b) / 20
-		f[v+6] += L * (3*a + 7*b) / 20
-		f[r] += sg * L * L * (3*a + 2*b) / 60
-		f[r+6] -= sg * L * L * (2*a + 3*b) / 60
-		// distributed moments, with the rotation sg·w'
+		d := 1 + ph
+		f[v] += L * (a*(0.35+ph/3) + b*(0.15+ph/6)) / d
+		f[v+6] += L * (a*(0.15+ph/6) + b*(0.35+ph/3)) / d
+		f[r] += sg * L * L * (a*(1.0/20+ph/24) + b*(1.0/30+ph/24)) / d
+		f[r+6] -= sg * L * L * (a*(1.0/30+ph/24) + b*(1.0/20+ph/24)) / d
+		// distributed moments, on the rotation of the section (sg·w' without shear)
 		a, b = sg*q0[r], sg*q1[r]
-		f[v] -= (a + b) / 2
-		f[v+6] += (a + b) / 2
-		f[r] += sg * L * (a - b) / 12
-		f[r+6] -= sg * L * (a - b) / 12
+		f[v] -= (a + b) / (2 * d)
+		f[v+6] += (a + b) / (2 * d)
+		f[r] += sg * L * (a*(1.0/12+ph/3) + b*(-1.0/12+ph/6)) / d
+		f[r+6] += sg * L * (a*(-1.0/12+ph/6) + b*(1.0/12+ph/3)) / d
 	}
-	cross(1, 5, 1)
+	cross(1, 5, 1, phi[0])
 	if dim == 3 {
-		cross(2, 4, -1)
+		cross(2, 4, -1, phi[1])
 	}
 	return f
 }
@@ -264,7 +267,7 @@ func (p *geoProblem) followers() {
 					fs.q0[c] = f.q0[c] + slope*(a-f.a)
 					fs.q1[c] = f.q0[c] + slope*(b-f.a)
 				}
-				fs.local = barEquivalents(sub.L, fs.q0, fs.q1, el.typ.dim)
+				fs.local = barEquivalents(sub.L, fs.q0, fs.q1, el.typ.dim, sub.phi(el))
 				if p.followOf == nil {
 					p.followOf = map[*subElement][]*follower{}
 				}

@@ -380,6 +380,9 @@ func (s *system) spectrumAnalysis(ctx context.Context) (*Result, error) {
 	if r.Elements != nil {
 		r.Elements.Extremes = nil
 	}
+	if r.Shells != nil { // the stresses of the plies go by sign: not combined
+		r.Shells.Plies = nil
+	}
 	r.repeak()
 	r.Summary.Applied, r.Summary.Equilibrium, r.Summary.Springs = nil, 0, nil
 	r.Modes, r.TotalMass, r.RigidBodyModes = modal.Modes, modal.TotalMass, modal.RigidBodyModes
