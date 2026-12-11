@@ -63,16 +63,24 @@ func Draw(ctx context.Context, m *Model, opt Options, mode int) (*Drawing, error
 		d.Lines = append(d.Lines, l)
 	}
 	seen := map[[2]int]bool{}
-	// the tetrahedra: the sides of their faces outside
+	// the 3D continuum: the sides of its faces outside (through their middle nodes)
 	for _, f := range m.freeFaces() {
-		for i := range 3 {
-			n := []int{f.nodes[i], f.nodes[(i+1)%3]}
+		c := faceCorners(f)
+		for i := range c {
+			n := []int{f.nodes[i], f.nodes[(i+1)%c]}
 			key := [2]int{min(n[0], n[1]), max(n[0], n[1])}
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
-			add([]vec3{m.Nodes[n[0]], m.Nodes[n[1]]}, []vec3{x.nodeDisp(st, n[0]), x.nodeDisp(st, n[1])})
+			if len(f.nodes) > c {
+				n = []int{n[0], f.nodes[c+i], n[1]}
+			}
+			var points, disp []vec3
+			for _, k := range n {
+				points, disp = append(points, m.Nodes[k]), append(disp, x.nodeDisp(st, k))
+			}
+			add(points, disp)
 		}
 	}
 	for k, el := range m.elems {

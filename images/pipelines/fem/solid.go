@@ -7,14 +7,15 @@ import (
 	"gonum.org/v1/gonum/mat"
 )
 
-type gaussPoint struct{ xi, eta, w float64 }
+// gaussPoint is a point of integration: its natural coordinates (zeta, the third, in the 3D continuum) and weight.
+type gaussPoint struct{ xi, eta, w, zeta float64 }
 
 var line2 = []float64{-1 / math.Sqrt(3), 1 / math.Sqrt(3)}
 var line3x = []float64{-math.Sqrt(0.6), 0, math.Sqrt(0.6)}
 var line3w = []float64{5.0 / 9, 8.0 / 9, 5.0 / 9}
 
-var tri1 = []gaussPoint{{1.0 / 3, 1.0 / 3, 0.5}}
-var tri3 = []gaussPoint{{1.0 / 6, 1.0 / 6, 1.0 / 6}, {2.0 / 3, 1.0 / 6, 1.0 / 6}, {1.0 / 6, 2.0 / 3, 1.0 / 6}}
+var tri1 = []gaussPoint{{1.0 / 3, 1.0 / 3, 0.5, 0}}
+var tri3 = []gaussPoint{{1.0 / 6, 1.0 / 6, 1.0 / 6, 0}, {2.0 / 3, 1.0 / 6, 1.0 / 6, 0}, {1.0 / 6, 2.0 / 3, 1.0 / 6, 0}}
 var quad4 = product(line2, []float64{1, 1})
 var quad9 = product(line3x, line3w)
 
@@ -22,7 +23,7 @@ func product(x, w []float64) []gaussPoint {
 	var out []gaussPoint
 	for j := range x {
 		for i := range x {
-			out = append(out, gaussPoint{x[i], x[j], w[i] * w[j]})
+			out = append(out, gaussPoint{x[i], x[j], w[i] * w[j], 0})
 		}
 	}
 	return out
@@ -37,8 +38,9 @@ func (t *elemType) stiffnessPoints() []gaussPoint {
 		return tri3
 	case "QU04":
 		return quad4
-	case "TETRA4":
-		return tet1
+	}
+	if t3 := solid3Types[t.name]; t3 != nil {
+		return t3.stiff
 	}
 	return quad9
 }
@@ -174,7 +176,7 @@ func (m *Model) initialStrain(el *element, n []float64) float64 {
 
 func (m *Model) solidPiece(el *element) *piece {
 	if el.typ.dim == 3 {
-		return m.tetraPiece(el)
+		return m.solid3Piece(el)
 	}
 	nn := el.typ.nodes
 	if !m.structural() {
@@ -293,14 +295,19 @@ func lineShape(nn int, s float64) (n, dn []float64) {
 // extrapolation gives the matrix [node][gauss point] that takes the values at
 // the stiffness points to the nodes, with the polynomial that passes through them.
 func (t *elemType) extrapolation() [][]float64 {
-	basis := func(x, y float64) []float64 {
+	basis := func(x, y, z float64) []float64 {
 		switch len(t.stiffnessPoints()) {
 		case 1:
 			return []float64{1}
 		case 3:
 			return []float64{1, x, y}
 		case 4:
+			if t.dim == 3 {
+				return []float64{1, x, y, z}
+			}
 			return []float64{1, x, y, x * y}
+		case 8:
+			return []float64{1, x, y, z, x * y, y * z, x * z, x * y * z}
 		}
 		return []float64{1, x, y, x * y, x * x, y * y, x * x * y, x * y * y, x * x * y * y}
 	}
@@ -308,7 +315,7 @@ func (t *elemType) extrapolation() [][]float64 {
 	ng := len(points)
 	v := mat.NewDense(ng, ng, nil)
 	for i, g := range points {
-		v.SetRow(i, basis(g.xi, g.eta))
+		v.SetRow(i, basis(g.xi, g.eta, g.zeta))
 	}
 	var inv mat.Dense
 	if err := inv.Inverse(v); err != nil {
@@ -316,7 +323,13 @@ func (t *elemType) extrapolation() [][]float64 {
 	}
 	out := make([][]float64, t.nodes)
 	for k := range out {
-		b := basis(t.natural(k))
+		var b []float64
+		if t3 := solid3Types[t.name]; t3 != nil {
+			b = basis(t3.xi[k][0], t3.xi[k][1], t3.xi[k][2])
+		} else {
+			xi, eta := t.natural(k)
+			b = basis(xi, eta, 0)
+		}
 		out[k] = make([]float64, ng)
 		for g := range out[k] {
 			for i := range b {

@@ -455,7 +455,7 @@ type viewerExporter struct {
 	barsAt map[int][]int
 	// the box around the support symbols of each node, where the arrows of its reactions end
 	supportBox map[int][2]vec3
-	// the outward normal of the boundary of the continuum (2D elements, tetrahedra) at its nodes, and how far the
+	// the outward normal of the boundary of the continuum (2D and 3D elements) at its nodes, and how far the
 	// next node of the boundary is: the supports there are drawn outside it, side by side
 	outward map[int]vec3
 	spacing map[int]float64
@@ -690,7 +690,7 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"},
 	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Plastic_Strain", "plasticStrain"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
 
-// solids draws the 2D continuum, on its plane or with its thickness, and the outside of the tetrahedra.
+// solids draws the 2D continuum, on its plane or with its thickness, and the outside of the 3D one.
 func (x *viewerExporter) solids(v *viewerMesh) {
 	m := x.m
 	type key struct {
@@ -740,7 +740,9 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 	if m.Dim == 3 {
 		for _, f := range m.freeFaces() {
 			at := func(i int) int { return point([]int{f.nodes[i]}, []float64{1}, 0, f.nodes[i], 0) }
-			v.triangle(at(0), at(1), at(2))
+			for _, t := range faceTriangles(len(f.nodes)) {
+				v.triangle(at(t[0]), at(t[1]), at(t[2]))
+			}
 		}
 		return
 	}

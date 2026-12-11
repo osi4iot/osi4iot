@@ -1,7 +1,7 @@
 package fem
 
 // J2 plasticity of the continuum (von Mises): "plasticity" in properties makes the 2D elements (plane stress and
-// strain) and TETRA4 elastoplastic in the static analysis, with linear isotropic and kinematic hardening (Prager).
+// strain) and the 3D continuum (TETRA4, TETRA10, HEXA8) elastoplastic in the static analysis, with linear isotropic and kinematic hardening (Prager).
 // The return is radial (Wilkins; J. C. Simo and T. J. R. Hughes, Computational Inelasticity, §3.3), the tangent the
 // consistent one (Simo and Taylor, CMAME 48, 1985). Plane stress takes the three-dimensional return with εzz the
 // unknown that makes σzz = 0 (Newton at the point), and the tangent condensed. With geometry nonlinear the law acts
@@ -73,7 +73,7 @@ func (m *Model) settleJ2(e *errorList) {
 		}
 		path := fmt.Sprintf("elements[%d]", k)
 		if el.typ.kind != kindSolid || m.Problem != "structural" {
-			e.add(path, "%s has plasticity: it is for the 2D continuum and TETRA4 of a structural problem (frames: plasticHinges)", el.typ.name)
+			e.add(path, "%s has plasticity: it is for the 2D and 3D continuum of a structural problem (frames: plasticHinges)", el.typ.name)
 			return
 		}
 		fy := sp.fy

@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.52"
+version: "1.53"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1027,7 +1027,9 @@ Nodes and elements are numbered from 0. A beam:
 
 - **mesh** generates nodes, elements and sets: \`beam\` (one straight beam,
   and nothing else) {L, n, elemType, direction} (sets start, end); \`rect\` {lx, ly, nx, ny, elemType} (sets left,
-  right, bottom, top, bl, br, tl, tr); \`frame\`, columns and beams, {x, y, z}:
+  right, bottom, top, bl, br, tl, tr); \`brick\`, a block of solid elements,
+  {lx, ly, lz, nx, ny, nz, elemType: HEXA8 (default), TETRA10 or TETRA4}
+  (sets left, right (x), front, back (y), bottom, top (z)); \`frame\`, columns and beams, {x, y, z}:
   the spans of the bays along x and y and the heights of the storeys, as lists
   (without y, a plane frame: FRAME2D, y vertical). There are no beams at the
   base. Its sets: nodes base, top, level1, level2…; elements columns, beams,
@@ -1046,9 +1048,12 @@ Nodes and elements are numbered from 0. A beam:
   write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
 - **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
   SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
-  planeStress or planeStrain), TETRA4 (tetrahedra of a solid: node 3 on the
-  side from which 0 1 2 turn counter-clockwise; stiff in bending, so three or
-  four across what bends). Frames already have what happens inside each
+  planeStress or planeStrain); solids: TETRA10 (quadratic tetrahedra, corners
+  then the middles of edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3: the one for what
+  bends, two across its depth give the beam), HEXA8 (bricks, 0 1 2 3 and 4 5 6
+  7 over them; stiff in bending, four across what bends), TETRA4 (linear
+  tetrahedra: node 3 on the side from which 0 1 2 turn counter-clockwise;
+  much too stiff in bending). Use mesh brick for blocks. Frames already have what happens inside each
   bar: one element per bar is enough.
 - **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
   c (heat), or a name: steel, aluminium, concrete, timber, S355, HA-30,
@@ -1058,9 +1063,9 @@ Nodes and elements are numbered from 0. A beam:
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
   elemType, orientation, offset, releases, plasticHinges, plasticity, divisions}]. Types that can be mixed:
-  TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and TETRA4 (a bar or a
-  shell on one node of a TETRA4 is hinged: clamp it with stiff arms to two
-  more nodes, not in line); TR03 with QU04. Loads on the faces of TETRA4 go
+  TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and the solids (a bar or a
+  shell on one node of a solid is hinged: clamp it with stiff arms to two
+  more nodes, not in line); TR03 with QU04. Loads on the faces of solids go
   through boundary (qx, qy, qz, p), as the edges of the plane elements.
 - **Selections** (nodes, elements): 3, [0, 4], "all", the name of a set,
   {"x": 0}, {"near": [2, 1]}, {"from": 0, "to": 9}. Own ones in sets.
@@ -1111,7 +1116,7 @@ Nodes and elements are numbered from 0. A beam:
   mechanism. The tool gives plastic: the sequence of the hinges that yielded
   with the load factor of each, mechanism and peak_factor (the collapse load
   factor). Other analyses take the hinges as rigid.
-- **Plasticity of the continuum** (2D elements and TETRA4; not shells):
+- **Plasticity of the continuum** (2D elements and solids; not shells):
   "plasticity": true or {"fy"?, "hardening"?: H in Pa (from a tangent
   modulus Et: H = E·Et/(E − Et)), "kinematic"?: 0..1} in properties: von
   Mises (J2), fy by default the material's. The static analysis goes step by
@@ -1150,7 +1155,7 @@ Nodes and elements are numbered from 0. A beam:
   its surface; gamma 9810 by default; fluid: a point inside the liquid, which
   it pushes away from, in the model's coordinates: in a tank its centre; one
   entry for each set: bottom, walls); on solids
-  (TETRA4, faces) and plane elements (edges) {boundary, hydrostatic: {level,
+  (faces) and plane elements (edges) {boundary, hydrostatic: {level,
   gamma, fluid?}}: it pushes into the elements; with fluid only the faces
   turned towards that point get wet (a whole object selected: a dam);
   {"gravity": [0, -9.81]};
@@ -1270,7 +1275,7 @@ loads are given by their x, y, and its supports as they were confirmed.
 
 \`analysis\` is {"type": "static"} by default. Large displacements and
 rotations (small strains) of trusses, frames, shells, the 2D continuum and
-TETRA4: {"type": "static", "geometry": "nonlinear", "increments": 10} (no
+solids: {"type": "static", "geometry": "nonlinear", "increments": 10} (no
 offsets). Loads keep their direction unless they have "follower": true:
 pressures (p, hydrostatic) then act on the surface as it is now, forces at a
 node of a frame or shell turn with the node, and the loads of frames turn with

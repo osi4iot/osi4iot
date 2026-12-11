@@ -266,7 +266,7 @@ func (x *viewerExporter) symbols() {
 }
 
 // boundaryNormals finds the outward normal of the boundary of the continuum at its nodes (not those of bars): the
-// mean of the normals of the free edges of the 2D elements (the free faces of the tetrahedra) on the node, of those
+// mean of the normals of the free edges of the 2D elements (the free faces of the 3D ones) on the node, of those
 // whose nodes are all held if there are any (along a held side, the normal of that side, also at its ends), and the
 // distance to the nearest node of those sides.
 func (x *viewerExporter) boundaryNormals() {
@@ -294,10 +294,7 @@ func (x *viewerExporter) boundaryNormals() {
 	}
 	all, onHeld := map[int][]vec3{}, map[int][]vec3{}
 	for _, e := range sides {
-		corners := e.nodes[:2]
-		if e.face {
-			corners = e.nodes[:3]
-		}
+		corners := e.nodes[:faceCorners(e)]
 		a, b := m.Nodes[corners[0]], m.Nodes[corners[1]]
 		var normal, centre vec3
 		if e.face {
@@ -572,7 +569,7 @@ type arrowAt struct {
 	label  string
 	bars   []int // the bars whose surface the tip goes to
 	bar    int   // 1 + the bar it is on, whose deformed axis it moves with (0: it moves with its nodes)
-	// of a load on an edge of the 2D continuum or a face of a tetrahedron: the outward normal of the side, and its
+	// of a load on an edge of the 2D continuum or a face of the 3D one: the outward normal of the side, and its
 	// shortest side
 	out  vec3
 	side float64
@@ -901,16 +898,13 @@ func (x *viewerExporter) groundLabel(node int) string {
 	return "Ground"
 }
 
-// edgeArrow is the arrow of a load on a face of a tetrahedron or an edge of the 2D continuum, at its centre: per unit
+// edgeArrow is the arrow of a load on a face of the 3D continuum or an edge of the 2D continuum, at its centre: per unit
 // area (per unit length on an edge with qx, qy).
 func (m *Model) edgeArrow(e edgeLoad) (arrowAt, bool) {
 	if e.flux != 0 || e.conv != nil {
 		return arrowAt{}, false
 	}
-	k := len(e.nodes)
-	if !e.face && k == 3 {
-		k = 2 // (the middle node of a quadratic edge)
-	}
+	k := faceCorners(e.edge) // (not the middle nodes of quadratic sides and faces)
 	var centre vec3
 	for _, n := range e.nodes[:k] {
 		centre = centre.add(m.Nodes[n].scale(1 / float64(k)))

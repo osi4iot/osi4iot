@@ -4,7 +4,7 @@ import "math"
 
 // Follower loads (follower: true on a load) turn with the structure in the analyses with geometry nonlinear, static
 // and transient:
-//   - the pressures (p, hydrostatic) on shells, on the boundary of the 2D continuum and of TETRA4 and on the sides of
+//   - the pressures (p, hydrostatic) on shells, on the boundary of the 2D and 3D continuum and on the sides of
 //     shells act on the area and along the normal the surface has now; a hydrostatic pressure takes the depth of
 //     each point now (a roof that sags takes more water: ponding);
 //   - the forces at a node with rotations (frames, shells) turn with the node;
@@ -21,7 +21,7 @@ type followKind int8
 
 const (
 	followFace     followKind = iota // a pressure on a shell
-	followSide                       // a pressure on a boundary: a side of the 2D continuum or of a shell, a face of TETRA4
+	followSide                       // a pressure on a boundary: a side of the 2D continuum or of a shell, a face of the 3D continuum
 	followNode                       // forces at a node
 	followBar                        // the loads along a frame, local
 	followBarPoint                   // a point load inside a frame, local
@@ -201,7 +201,7 @@ func (p *geoProblem) followers() {
 				fl.sgn = math.Copysign(1, c.dot(el.shell.axes[2]))
 				fl.thick = el.sec.T
 				fl.dofs = translations(fl.tri, 3)
-			case f.side.face: // TETRA4: the outward normal of its nodes' order
+			case f.side.face: // the 3D continuum: the outward normal of its nodes' order
 				fl.nodes, fl.sgn = f.side.nodes, -1
 				fl.dofs = translations(fl.nodes, 3)
 			default:
@@ -322,9 +322,8 @@ func (p *geoProblem) followForce(fl *follower, k []float64) []float64 {
 		case fl.tri != nil:
 			p.shellSide(fl, f, k)
 		case fl.side.face:
-			var x [3]vec3
-			var P [3]float64
-			var dP [3]vec3
+			nn := len(fl.nodes)
+			x, P, dP := make([]vec3, nn), make([]float64, nn), make([]vec3, nn)
 			for a, n := range fl.nodes {
 				x[a] = p.pos(n)
 				P[a] = fl.p
@@ -334,7 +333,11 @@ func (p *geoProblem) followForce(fl *follower, k []float64) []float64 {
 					dP[a][fl.hydro.up] = d
 				}
 			}
-			facePressure(x, P, dP, fl.sgn, f, k)
+			if nn == 3 {
+				facePressure([3]vec3(x), [3]float64(P), [3]vec3(dP), fl.sgn, f, k)
+			} else {
+				facePressureN(x, P, dP, fl.sgn, f, k)
+			}
 		default:
 			p.side2D(fl, f, k)
 		}
@@ -396,6 +399,46 @@ func facePressure(x [3]vec3, P [3]float64, dP [3]vec3, sgn float64, f, k []float
 			for i := range 3 {
 				for j := range 3 {
 					k[(3*n+i)*9+3*m+j] += w*dc[i][j] + c[i]*dw*dP[m][j]
+				}
+			}
+		}
+	}
+}
+
+// facePressureN is facePressure on a face of 6 or 4 nodes, by points: fₐ = sgn·Σ Nₐ·P·n·w, n = x,ξ × x,η and P
+// interpolated from the nodes; ∂n/∂x_b = Nb,η·Spin(x,ξ) − Nb,ξ·Spin(x,η).
+func facePressureN(x []vec3, P []float64, dP []vec3, sgn float64, f, k []float64) {
+	nn := len(x)
+	ft := faceType(nn)
+	nd := 3 * nn
+	for _, g := range ft.massPoints() {
+		n, dx, dy, tx, ty, normal := facePoint(x, ft, g)
+		pr := 0.0
+		for i := range n {
+			pr += n[i] * P[i]
+		}
+		for a := range nn {
+			for i := range 3 {
+				f[3*a+i] += sgn * g.w * n[a] * pr * normal[i]
+			}
+		}
+		if k == nil {
+			continue
+		}
+		sx, sy := spinOf(tx), spinOf(ty)
+		for b := range nn {
+			var dn mat3
+			for i := range 3 {
+				for j := range 3 {
+					dn[i][j] = dy[b]*sx[i][j] - dx[b]*sy[i][j]
+				}
+			}
+			for a := range nn {
+				c := sgn * g.w * n[a]
+				for i := range 3 {
+					for j := range 3 {
+						k[(3*a+i)*nd+3*b+j] += c * (pr*dn[i][j] + normal[i]*n[b]*dP[b][j])
+					}
 				}
 			}
 		}

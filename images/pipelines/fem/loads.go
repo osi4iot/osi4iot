@@ -360,7 +360,7 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 			}
 		}
 		if !continuum {
-			c.fail("nodes", "only the continuum (2D, TETRA4) takes dT at nodes: give elements instead")
+			c.fail("nodes", "only the continuum (2D, 3D) takes dT at nodes: give elements instead")
 		}
 	case c.has("nodes"):
 		var f [6]float64

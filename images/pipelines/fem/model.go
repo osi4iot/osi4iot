@@ -39,6 +39,8 @@ var elemTypes = map[string]*elemType{
 	"QU08":    {"QU08", kindSolid, 8, 2, 4, "quadratic 2D continuum"},
 	"QU09":    {"QU09", kindSolid, 9, 2, 4, "quadratic 2D continuum"},
 	"TETRA4":  {"TETRA4", kindSolid, 4, 3, 0, "3D structures"},
+	"TETRA10": {"TETRA10", kindSolid, 10, 3, 0, "3D structures"},
+	"HEXA8":   {"HEXA8", kindSolid, 8, 3, 0, "3D structures"},
 }
 
 var typeAlias = map[string]string{"TRUSS02": "TRUSS2D", "FRAME02": "FRAME2D"}
@@ -828,7 +830,7 @@ func (m *Model) geometry(e *errorList) {
 		if el.typ.kind == kindSolid {
 			check := checkJacobian
 			if el.typ.dim == 3 {
-				check = checkTetra
+				check = checkSolid3
 			}
 			if msg := check(m, el); msg != "" {
 				e.add(path, "%s", msg)

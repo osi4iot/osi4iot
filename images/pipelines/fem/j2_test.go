@@ -194,7 +194,7 @@ func TestJ2Errors(t *testing.T) {
 		{strings.Replace(strip, `"hardening":2e9`, `"hardening":2e9,"kinematic":2`, 1), "from 0 to 1"},
 		{strings.Replace(strip, `"hardening":2e9`, `"hardening":-1`, 1), "negative"},
 		{strings.Replace(strip, `"hardening":2e9`, `"hardening":2e9,"x":1`, 1), "x"},
-		{strings.Replace(fill(plasticBeam, "", ""), `"plasticHinges":{"at":[0,0.5,1],"Mp":100}`, `"plasticity":true`, 1), "2D continuum and TETRA4"},
+		{strings.Replace(fill(plasticBeam, "", ""), `"plasticHinges":{"at":[0,0.5,1],"Mp":100}`, `"plasticity":true`, 1), "2D and 3D continuum"},
 	} {
 		_, err := SolveJSON(t.Context(), []byte(c.model), Options{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {

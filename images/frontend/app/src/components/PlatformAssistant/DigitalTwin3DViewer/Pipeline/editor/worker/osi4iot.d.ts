@@ -1838,6 +1838,9 @@ interface Fem {
     /** Mesh of a rectangle (QU04 by default), with the sets left, right, bottom, top, bl, br, tl and tr */
     Rect(options: FemRectOptions): FemMesh;
 
+    /** Block of the 3D continuum: HEXA8 by default, or TETRA4 / TETRA10 (6 per cell), with the sets left, right (x), front, back (y), bottom and top (z) */
+    Brick(options: FemBrickOptions): FemMesh;
+
     /** Box of shells (SHELL3D): its faces share the nodes of their edges, their normals point out, and an opening may be centred in the top. Sets (nodes and elements) bottom, top, front, back, left, right and walls */
     Box(options: FemBoxOptions): FemMesh;
 
@@ -1870,7 +1873,7 @@ interface FemMesh {
 interface FemModel {
     /** "structural", "thermal", "electrical" or "thermomechanical" */
     problem: string;
-    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TETRA4, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
+    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TETRA4, TETRA10, HEXA8, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
     elemType?: string;
     /** "planeStress" (default) or "planeStrain" */
     planeType?: string;
@@ -1884,7 +1887,7 @@ interface FemModel {
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, shape}} */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D continuum, TETRA4): true or {fy?, hardening?, kinematic?} (von Mises) */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum): true or {fy?, hardening?, kinematic?} (von Mises) */
     properties?: any[];
     /** Named node selections */
     sets?: any;
@@ -1921,6 +1924,8 @@ interface FemModel {
 interface FemMeshGenerator {
     beam?: FemBeamOptions;
     rect?: FemRectOptions;
+    brick?: FemBrickOptions;
+    box?: FemBoxOptions;
     truss?: FemTrussOptions;
     frame?: FemFrameOptions;
 }
@@ -2044,6 +2049,17 @@ interface FemRectOptions {
     ly: number;
     nx?: number;
     ny?: number;
+    elemType?: string;
+    origin?: number[];
+}
+
+interface FemBrickOptions {
+    lx: number;
+    ly: number;
+    lz: number;
+    nx?: number;
+    ny?: number;
+    nz?: number;
     elemType?: string;
     origin?: number[];
 }

@@ -30,6 +30,8 @@ func Generate(name string, args any) (map[string]any, error) {
 			out = rectMesh(o)
 		case "box":
 			out = boxMesh(o)
+		case "brick":
+			out = brickMesh(o)
 		default:
 			return nil, fmt.Errorf("there is no generator %q", name)
 		}
@@ -52,7 +54,7 @@ func expandMesh(model map[string]any) (map[string]any, error) {
 	e := &errorList{}
 	m, ok := v.(map[string]any)
 	if !ok || len(m) != 1 {
-		e.add("mesh", `must be {"beam": {…}}, {"frame": {…}}, {"rect": {…}}, {"box": {…}} or {"truss": {…}}`)
+		e.add("mesh", `must be {"beam": {…}}, {"frame": {…}}, {"rect": {…}}, {"brick": {…}}, {"box": {…}} or {"truss": {…}}`)
 		return nil, e.err()
 	}
 	out := map[string]any{}
@@ -451,6 +453,10 @@ func rectMesh(o *object) map[string]any {
 		o.used["origin"] = true
 		return nil
 	}
+	if t.kind == kindSolid && t.dim == 3 {
+		o.fail("elemType", "%s is a 3D element: fem.Brick generates blocks of them", t.name)
+		return nil
+	}
 	var origin vec3
 	copy(origin[:], o.vector("origin", t.dim))
 	if nx*ny > maxGenerated/6 {
@@ -522,6 +528,109 @@ func rectMesh(o *object) map[string]any {
 	side("top", 1, 2*ny, nx)
 	sets["bl"], sets["br"] = float64(index[[2]int{0, 0}]), float64(index[[2]int{2 * nx, 0}])
 	sets["tl"], sets["tr"] = float64(index[[2]int{0, 2 * ny}]), float64(index[[2]int{2 * nx, 2 * ny}])
+	return map[string]any{"elemType": t.name, "nodes": nodes, "elements": elems, "sets": sets}
+}
+
+// brickMesh is a block of the 3D continuum: nx × ny × nz cells of HEXA8, or each cut into 6 tetrahedra (TETRA4,
+// TETRA10) about its diagonal, all alike so that they meet face to face. Sets of nodes for its faces: left and right
+// (x), front and back (y), bottom and top (z).
+func brickMesh(o *object) map[string]any {
+	t := generatedType(o, "HEXA8", kindSolid)
+	l := vec3{required(o, "lx"), required(o, "ly"), required(o, "lz")}
+	n := [3]int{o.integer("nx", 1, 1, 1000), o.integer("ny", 1, 1, 1000), o.integer("nz", 1, 1, 1000)}
+	if t == nil {
+		o.used["origin"] = true
+		return nil
+	}
+	if t.dim != 3 {
+		o.fail("elemType", "%s is not a 3D element (HEXA8, TETRA4, TETRA10): fem.Rect generates the 2D ones", t.name)
+		o.used["origin"] = true
+		return nil
+	}
+	var origin vec3
+	copy(origin[:], o.vector("origin", 3))
+	cells := n[0] * n[1] * n[2]
+	if cells > maxGenerated/27 {
+		o.fail("nx", "there are too many cells (nx·ny·nz is limited to %d)", maxGenerated/27)
+		return nil
+	}
+	// the points on a grid twice as fine, where TETRA10 has its middle nodes; only those used are numbered
+	index := map[[3]int]int{}
+	nodes, elems := []any{}, []any{}
+	var pos []vec3
+	node := func(c [3]int) int {
+		if k, ok := index[c]; ok {
+			return k
+		}
+		var p vec3
+		for d := range 3 {
+			p[d] = l[d] * float64(c[d]) / float64(2*n[d])
+		}
+		p = origin.add(p)
+		index[c] = len(nodes)
+		nodes, pos = append(nodes, coords(p, 3)), append(pos, p)
+		return index[c]
+	}
+	// the corners first, in order, so that the numbering follows the grid
+	for k := 0; k <= n[2]; k++ {
+		for j := 0; j <= n[1]; j++ {
+			for i := 0; i <= n[0]; i++ {
+				node([3]int{2 * i, 2 * j, 2 * k})
+			}
+		}
+	}
+	paths := [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	for k := 0; k < n[2]; k++ {
+		for j := 0; j < n[1]; j++ {
+			for i := 0; i < n[0]; i++ {
+				c0 := [3]int{2 * i, 2 * j, 2 * k}
+				if t.name == "HEXA8" {
+					var at []int
+					for _, d := range [][3]int{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}, {0, 0, 2}, {2, 0, 2}, {2, 2, 2}, {0, 2, 2}} {
+						at = append(at, node([3]int{c0[0] + d[0], c0[1] + d[1], c0[2] + d[2]}))
+					}
+					elems = append(elems, indices(at...))
+					continue
+				}
+				for _, p := range paths {
+					c := c0
+					corner := [][3]int{c}
+					for _, ax := range p {
+						c[ax] += 2
+						corner = append(corner, c)
+					}
+					a := pos[node(corner[0])]
+					if pos[node(corner[1])].sub(a).dot(pos[node(corner[2])].sub(a).cross(pos[node(corner[3])].sub(a))) < 0 {
+						corner[1], corner[2] = corner[2], corner[1]
+					}
+					var at []int
+					for _, q := range corner {
+						at = append(at, node(q))
+					}
+					if t.name == "TETRA10" {
+						for _, e := range tet10Edges {
+							a, b := corner[e[0]], corner[e[1]]
+							at = append(at, node([3]int{(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2}))
+						}
+					}
+					elems = append(elems, indices(at...))
+				}
+			}
+		}
+	}
+	sets := map[string]any{}
+	for d, names := range [3][2]string{{"left", "right"}, {"front", "back"}, {"bottom", "top"}} {
+		for side, name := range names {
+			var at []int
+			for c, k := range index {
+				if c[d] == side*2*n[d] {
+					at = append(at, k)
+				}
+			}
+			slices.Sort(at)
+			sets[name] = indices(at...)
+		}
+	}
 	return map[string]any{"elemType": t.name, "nodes": nodes, "elements": elems, "sets": sets}
 }
 

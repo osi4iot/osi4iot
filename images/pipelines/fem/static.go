@@ -1121,7 +1121,7 @@ func (s *system) solidResults(r *Result) {
 	extra := map[*elemType][][]float64{}
 	for k, el := range m.elems {
 		if el.typ.kind != kindSolid {
-			continue // (bars and shells joined to tetrahedra)
+			continue // (bars and shells joined to the continuum)
 		}
 		if extra[el.typ] == nil {
 			extra[el.typ] = el.typ.extrapolation()
@@ -1187,7 +1187,7 @@ func vonMises(x, y, z, t float64) float64 {
 func (s *system) pointValues(el *element, g gaussPoint) []float64 {
 	m := s.m
 	if el.typ.dim == 3 {
-		return s.tetraValues(el)
+		return s.solid3Values(el, g)
 	}
 	n, dx, dy, _ := m.at(el, g.xi, g.eta)
 	if !m.structural() {

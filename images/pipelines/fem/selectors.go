@@ -258,8 +258,8 @@ func unique(a []int) []int {
 	return out
 }
 
-// edge is a side of a 2D element: its corners, and the mid-side node if any; or (face) a face of a tetrahedron,
-// seen from outside counter-clockwise.
+// edge is a side of a 2D element: its corners, and the mid-side node if any; or (face) a face of the 3D continuum,
+// seen from outside counter-clockwise: its corners, then the middles of its sides.
 type edge struct {
 	elem  int
 	nodes []int
@@ -314,7 +314,7 @@ func (s *selector) boundary(o *object, key string) []edge {
 		}
 	}
 	if len(out) == 0 {
-		o.fail(key, "no free edge of a 2D element (or face of a TETRA4) has all its nodes selected")
+		o.fail(key, "no free edge of a 2D element (or face of a 3D one) has all its nodes selected")
 	}
 	return out
 }

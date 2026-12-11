@@ -17,7 +17,7 @@ import (
 //     M₂)/l²·(r·zᵀ + z·rᵀ), which is symmetric.
 //   - FRAME3D and SHELL3D: the element-independent co-rotational formulation of Felippa and Haugen (corotational.go),
 //     with the rotations of the nodes as matrices.
-//   - the 2D continuum and TETRA4: total Lagrangian, with Saint Venant–Kirchhoff's material (continuum.go).
+//   - the 2D and 3D continuum: total Lagrangian, with Saint Venant–Kirchhoff's material (continuum.go).
 //
 // The loads are dead: they keep the size and direction they have on the geometry given (the distributed loads of the
 // frames enter as their nodal equivalents there), unless they are followers (follower.go). They, the prescribed

@@ -91,7 +91,7 @@ func (m *Model) readInitialTemperature(o *object, s *selector) {
 // capacity is the piece of C of an element.
 func (m *Model) capacity(el *element) *piece {
 	if el.typ.dim == 3 && el.typ.kind == kindSolid {
-		return m.tetraMass(el, el.mat.Rho*el.mat.C, 1)
+		return m.solid3Mass(el, el.mat.Rho*el.mat.C, 1)
 	}
 	p := newPiece(el.typ.nodes)
 	copy(p.dofs, el.nodes)

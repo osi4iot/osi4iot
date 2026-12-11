@@ -1,7 +1,7 @@
 package fem
 
 // The continuum in the nonlinear static analysis (geometric.go): the 2D elements (TR03, TR06, QU04, QU08, QU09, plane
-// stress or strain) and TETRA4, total Lagrangian (Crisfield vol. 1 §5; Bathe §6.2), with Saint Venant–Kirchhoff's
+// stress or strain) and the 3D one (TETRA4, TETRA10, HEXA8), total Lagrangian (Crisfield vol. 1 §5; Bathe §6.2), with Saint Venant–Kirchhoff's
 // material: the linear elasticity D between the Green strain and the second Piola–Kirchhoff stress, which is the
 // linear material for small strains with any rotation:
 //
@@ -64,8 +64,10 @@ func (m *Model) newSolid(el *element) *geoSolid {
 		}
 	}
 	if e.dim == 3 {
-		vol, grad := m.tetGeometry(el)
-		e.pts = []solidPoint{{grad: grad[:], w: vol, a: m.initialStrain(el, tetCentre)}}
+		for _, g := range el.typ.stiffnessPoints() {
+			n, grad, det := m.at3(el, g)
+			e.pts = append(e.pts, solidPoint{grad: grad, w: det * g.w, a: m.initialStrain(el, n)})
+		}
 		e.d, e.th = elasticity3(el.mat.E, el.mat.Nu), 1
 	} else {
 		d, th := m.elasticity(el)
@@ -254,7 +256,7 @@ func (e *geoSolid) point(u []float64, q int, b [][]float64) (F [3][3]float64, E 
 	return F, E
 }
 
-// solidValues are the results of a point of an element of the last evaluation, as pointValues and tetraValues give
+// solidValues are the results of a point of an element of the last evaluation, as pointValues and solid3Values give
 // them: Cauchy's stresses (szz of plane strain too), von Mises and Green's strains.
 func (p *geoProblem) solidValues(el *element, q int) []float64 {
 	return p.solidOf[el].values(q, p.s.m.planeType == "planeStrain", p.lam)

@@ -372,7 +372,7 @@ check(last.value >= 0.15 ? 1 : 0, 1, 0); // the capacity curve: [{load, value}],
 
 With `geometry: "nonlinear"` the hinges turn with the bars and the capacity curve falls after its peak (P-Δ). In `FRAME3D` the hinges bend about both axes of the bar, on the ellipse (My/Mpy)² + (Mz/Mpz)² = 1.
 
-`plasticity` in `properties` does it for the continuum (the 2D elements and `TETRA4`): von Mises' yield surface with `fy` (or the material's), a linear `hardening` H and, if wanted, part of it `kinematic`. `plastic` counts the points that yield and `nodes.plasticStrain` (`gauss.plasticStrain`) is the equivalent plastic strain; the viewer draws it as `Plastic_Strain`.
+`plasticity` in `properties` does it for the continuum (the 2D and 3D elements): von Mises' yield surface with `fy` (or the material's), a linear `hardening` H and, if wanted, part of it `kinematic`. `plastic` counts the points that yield and `nodes.plasticStrain` (`gauss.plasticStrain`) is the equivalent plastic strain; the viewer draws it as `Plastic_Strain`.
 
 ```js
 const { fem } = Go().All();
@@ -427,58 +427,45 @@ A beam below a slab is a `FRAME3D` along the sides of the shell with an `offset`
 
 ## Solids
 
-`TETRA4`, the linear tetrahedron, is the 3D continuum: three displacements a node, no section. There is no generator for it; a script writes the mesh, here a box of cubes, each cut into 6 tetrahedra about its diagonal (so neighbours share their faces), with the nodes of each in the order that gives a positive volume.
+The 3D continuum has three displacements a node and no section: `TETRA4`, the linear tetrahedron; `TETRA10`, the quadratic one (its corners, then the middles of the edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3); and `HEXA8`, the brick (a face 0 1 2 3, and 4 5 6 7 over it). `fem.Brick` meshes a block of any of them, with the node sets `left`, `right` (x), `front`, `back` (y), `bottom` and `top` (z).
 
 ```js
 const { fem } = Go().All();
 
-function brick(lx, ly, lz, nx, ny, nz) {
-    const nodes = [], elements = [];
-    const id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i;
-    for (let k = 0; k <= nz; k++)
-        for (let j = 0; j <= ny; j++)
-            for (let i = 0; i <= nx; i++) nodes.push([(lx * i) / nx, (ly * j) / ny, (lz * k) / nz]);
-    // the corners of a cube: bit 1 is x, 2 is y, 4 is z; each tetrahedron goes from corner 0 to corner 7
-    const six = [[0, 1, 3, 7], [0, 1, 7, 5], [0, 2, 7, 3], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 7, 6]];
-    for (let k = 0; k < nz; k++)
-        for (let j = 0; j < ny; j++)
-            for (let i = 0; i < nx; i++) {
-                const c = [0, 1, 2, 3, 4, 5, 6, 7].map((b) => id(i + (b & 1), j + ((b >> 1) & 1), k + ((b >> 2) & 1)));
-                for (const t of six) elements.push(t.map((b) => c[b]));
-            }
-    return { elemType: "TETRA4", nodes, elements };
+// in tension the stress is uniform, which all of them give exactly
+for (const elemType of ["TETRA4", "TETRA10", "HEXA8"]) {
+    const bar = fem.Solve({
+        ...fem.Brick({ lx: 1, ly: 0.2, lz: 0.2, nx: 5, elemType }),
+        problem: "structural",
+        materials: { steel: { E: 210e9, nu: 0.3 } },
+        // free to contract: x held on the face x = 0, and two nodes against the rigid body motions
+        supports: [{ nodes: "left", fix: ["ux"] }, { nodes: { near: [0, 0, 0] }, fix: "fixed" }, { nodes: { near: [0, 0.2, 0] }, fix: ["uz"] }],
+        loads: [{ boundary: "right", qx: 1e6 }], // N/m² on the faces outside with all their nodes on the right
+    });
+    check(bar.summary.max.ux.value, 1e6 / 210e9, 1e-9);
+    check(bar.summary.max.sxx.value, 1e6, 1e-9);
 }
 
-// in tension the stress is uniform, which a tetrahedron gives exactly
-const bar = fem.Solve({
-    ...brick(1, 0.2, 0.2, 5, 1, 1),
-    problem: "structural",
-    materials: { steel: { E: 210e9, nu: 0.3 } },
-    // free to contract: x held on the face x = 0, and two nodes against the rigid body motions
-    supports: [{ nodes: { x: 0 }, fix: ["ux"] }, { nodes: 0, fix: "fixed" }, { nodes: 6, fix: ["uz"] }],
-    loads: [{ boundary: { x: 1 }, qx: 1e6 }], // N/m² on the faces outside with all their nodes at x = 1
-});
-check(bar.summary.max.ux.value, 1e6 / 210e9);
-check(bar.nodes.sxx[5], 1e6);
-
-// in bending it is too stiff: a cantilever 2 m long, 0.2 × 0.3 m, with 4 elements in its depth
+// in bending: a cantilever 2 m long, 0.2 × 0.3 m, against the beam with its shear
 const [L, b, h, F] = [2, 0.2, 0.3, 5e4];
-const cantilever = {
-    ...brick(L, b, h, 27, 3, 4),
-    problem: "structural",
-    materials: { steel: { E: 210e9, nu: 0.3 } },
-    supports: [{ nodes: { x: 0 }, fix: "fixed" }],
-    loads: [{ boundary: { x: L }, qz: -F / (b * h) }],
-};
-const r = fem.Solve(cantilever);
 const I = (b * h ** 3) / 12;
 const beam = (F * L ** 3) / (3 * 210e9 * I) + (F * L) / ((5 / 6) * (210e9 / 2.6) * b * h);
-const tip = -r.nodes.uz[cantilever.nodes.length - 1];
-checkTrue(tip / beam > 0.7 && tip / beam < 0.85);
+const tip = (elemType, nx, ny, nz) =>
+    -fem.Solve({
+        ...fem.Brick({ lx: L, ly: b, lz: h, nx, ny, nz, elemType }),
+        problem: "structural",
+        materials: { steel: { E: 210e9, nu: 0.3 } },
+        supports: [{ nodes: "left", fix: "fixed" }],
+        loads: [{ boundary: "right", qz: -F / (b * h) }],
+    }).summary.max.uz.value / beam;
+checkTrue(tip("TETRA10", 10, 2, 2) > 0.97); // the quadratic tetrahedron: the beam
+checkTrue(tip("HEXA8", 20, 2, 3) < 0.95); // the brick locks somewhat in bending
+checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too stiff
 ```
 
-- Its strain and stress are constant in each element (`gauss.sxx`…, one value), and `nodes.sxx`… the average of the elements of each node. Put at least four across the depth of anything that bends, and expect it still to bend less than it should (the cantilever above, 21 % less; with six, 11 %).
-- Loads on its faces take the `boundary` selector: the faces outside (of one tetrahedron) whose three nodes are selected, with `qx`, `qy`, `qz` per unit area, `p` normal to them or `hydrostatic`.
+- `TETRA10` is the element for anything that bends: two cells (of 6 tetrahedra) across the depth give the beam within a percent, and its frequencies and buckling loads as close. `HEXA8` is fully integrated and locks in shear as it bends (with 2 across the depth, about 10 % too stiff; with 4, 3 %); `TETRA4` much more (half the deflection with 2 cells across).
+- Strains and stresses are those of the points of stiffness (`gauss.sxx`…: one in `TETRA4`, 4 in `TETRA10`, 8 in `HEXA8`), and `nodes.sxx`… the average of the values each element extrapolates to the node.
+- Loads on its faces take the `boundary` selector: the faces outside (of one element) whose nodes are all selected, with `qx`, `qy`, `qz` per unit area, `p` normal to them or `hydrostatic`; and `gravity`, `dT`, `plasticity`, geometry nonlinear, buckling, modes and dynamics as the 2D continuum.
 - Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
 - From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
 

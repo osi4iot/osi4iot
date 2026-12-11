@@ -424,6 +424,11 @@ func (f *Fem) Rect(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return f.generate("rect", call, vm)
 }
 
+// Brick generates a block of the 3D continuum: fem.Brick({lx, ly, lz, nx, ny, nz, elemType, origin}).
+func (f *Fem) Brick(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	return f.generate("brick", call, vm)
+}
+
 // Box generates a box of shells: fem.Box({lx, ly, lz, cell, nx, ny, nz, faces, opening, origin}).
 func (f *Fem) Box(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return f.generate("box", call, vm)

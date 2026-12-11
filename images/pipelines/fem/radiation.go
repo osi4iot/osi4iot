@@ -19,7 +19,7 @@ type radiation struct {
 	eps, tSur float64
 }
 
-// radSource is where a radiation load acts: a boundary (a side, a face of a tetrahedron, an edge of a shell), the
+// radSource is where a radiation load acts: a boundary (a side, a face of the 3D continuum, an edge of a shell), the
 // faces of a shell (sides 1 or 2) or the lateral surface of a bar (elem), or the free end of a bar (node, area).
 type radSource struct {
 	edge  *edge
