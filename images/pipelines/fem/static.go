@@ -124,7 +124,7 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 	switch m.Analysis {
 	case "static":
 		if m.geo.on {
-			r, err = s.geometric(ctx)
+			r, err = s.geometric(ctx, opt)
 		} else if terms := m.radiationTerms(); len(terms) > 0 {
 			var conv *Convergence
 			if conv, err = s.staticRadiation(ctx, terms); err == nil {

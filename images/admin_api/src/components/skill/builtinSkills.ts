@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.45"
+version: "1.46"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1230,6 +1230,10 @@ shape}; summary.criticalFactor is the first. To go on past a bifurcation, add
 "imperfection": {"mode": 1, "amplitude": L/500} (shapes of the linear
 buckling added to the geometry; with arcLength the path shows the real limit
 load) or "branch": "secondary" with arcLength (follows the buckled path).
+A load with "fixed": true (the weight, a dead load) is applied first, alone, in
+load steps, then stays while the load factor takes the rest from 0 to 1 (path,
+critical and convergence.load refer to the rest); if it cannot be reached the
+analysis stops with a warning. Not with follower or dT.
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
 - **buckling**: {"type": "buckling", "modes": 4} (linear buckling, structural):

@@ -76,6 +76,19 @@ type geoProblem struct {
 	followOf map[*subElement][]*follower // the follower loads along each sub-element of a frame
 	fscale   []float64                   // the factor of each load case now (transient); nil: 1
 	fol      []float64                   // what the follower loads add now to the dead loads F (f − f on the shape given), at full load
+	// the fixed loads (fixed: true), not multiplied by the load factor: on every degree of freedom, and along the
+	// sub-elements of the frames; mu is their factor now (1, or the load factor of the first stage, which applies them)
+	Ff     []float64
+	subF   map[*subElement]*fixedSub
+	stage1 bool
+	mu     float64
+}
+
+// fixedSub is what the fixed loads put on a sub-element of a frame: its nodal equivalents and the loads at its ends,
+// in the local axes given.
+type fixedSub struct {
+	f      [12]float64
+	q0, q1 [6]float64
 }
 
 // newGeoProblem gathers the elements of the nonlinear analysis from the linear system, whose loads it takes.
@@ -390,6 +403,14 @@ func (p *geoProblem) each(lam float64, tangent bool, out func(dofs [6]int, f [6]
 
 func (p *geoProblem) evaluate(lambda float64) {
 	s := p.s
+	// the first stage applies the fixed loads alone, with lambda their factor; then they stay and lambda multiplies the rest
+	p.mu = 0
+	if p.Ff != nil {
+		p.mu = 1
+		if p.stage1 {
+			lambda, p.mu = 0, lambda
+		}
+	}
 	p.lam = lambda
 	for d, e := range s.eq {
 		if e == -1 {
@@ -430,13 +451,22 @@ func (p *geoProblem) evaluate(lambda float64) {
 	p.scale = 0
 	for d, e := range s.eq {
 		if e >= 0 {
-			p.r[e] = lambda*p.load(d) - p.fint[d]
+			p.r[e] = p.external(d) - p.fint[d]
 		}
 		if e != -2 {
-			p.scale = math.Max(p.scale, math.Max(math.Abs(lambda*p.load(d)), math.Abs(p.fint[d])))
+			p.scale = math.Max(p.scale, math.Max(math.Abs(p.external(d)), math.Abs(p.fint[d])))
 		}
 	}
 	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
+}
+
+// external is the load on a degree of freedom now: the load factor times the loads, and the fixed ones.
+func (p *geoProblem) external(d int) float64 {
+	f := p.lam * p.load(d)
+	if p.Ff != nil {
+		f += p.mu * p.Ff[d]
+	}
+	return f
 }
 
 // load is the load on a degree of freedom now, at full load: the dead one and what the followers add to it.
@@ -570,8 +600,7 @@ func (p *geoProblem) correct(k linSolver, du []float64) {
 	var eqs []int
 	var at []int // the node and component of each
 	for n := range s.nodes {
-		m := vec3{p.F[6*n+3], p.F[6*n+4], p.F[6*n+5]}
-		if m == (vec3{}) {
+		if p.moment(n) == (vec3{}) {
 			continue
 		}
 		for c := range 3 {
@@ -593,7 +622,7 @@ func (p *geoProblem) correct(k linSolver, du []float64) {
 				continue
 			}
 			n := at[i] / 6
-			sp := spinOf(vec3{p.F[6*n+3], p.F[6*n+4], p.F[6*n+5]}.scale(p.lam))
+			sp := spinOf(p.moment(n))
 			b[i][j] = -0.5 * sp[at[i]%6-3][at[j]%6-3]
 		}
 	}
@@ -621,6 +650,18 @@ func (p *geoProblem) correct(k linSolver, du []float64) {
 			du[i] -= z[j][i] * c[j]
 		}
 	}
+}
+
+// moment is the dead external moment at a node now (the loads' and the fixed loads').
+func (p *geoProblem) moment(n int) vec3 {
+	var m vec3
+	for c := range 3 {
+		m[c] = p.lam * p.F[6*n+3+c]
+		if p.Ff != nil {
+			m[c] += p.mu * p.Ff[6*n+3+c]
+		}
+	}
+	return m
 }
 
 // geoState is the state of the solution: the displacements and, in 3D, the rotations of the nodes.
@@ -689,7 +730,7 @@ func (p *geoProblem) stepLength(du []float64) float64 {
 }
 
 // geometric is the static analysis with large displacements.
-func (s *system) geometric(ctx context.Context) (*Result, error) {
+func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	m := s.m
 	begin := time.Now()
 	s.staticRHS() // the profile of the tangent, and the pieces' loads
@@ -703,18 +744,44 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	conv := &Convergence{}
+	// the fixed loads first, alone, in load steps; then they stay and the load factor multiplies the rest
+	if err := s.fixedLoads(ctx, opt, p); err != nil {
+		return nil, err
+	}
+	fixedReached := 1.0
+	if p.Ff != nil {
+		p.stage1 = true
+		err := ns.ramp(ctx, p, conv)
+		p.stage1 = false
+		if err != nil && err != errNoConvergence {
+			return nil, err
+		}
+		if err != nil {
+			fixedReached = conv.Load
+		}
+		conv.Load = 0
+	}
 	// the path: the load factor and a displacement at each step reached
 	var path []PathPoint
-	st := newStability(ctx, ns, p, m.geo.branch)
-	ns.after = st.after
+	var st *stability
+	if fixedReached == 1 {
+		st = newStability(ctx, ns, p, m.geo.branch)
+		ns.after = st.after
+	} else {
+		st = &stability{}
+	}
+	unstableAtStart := st.prevNeg
 	onStep := func(lambda float64) {
 		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last})
 	}
 	var err error
 	peak := 0.0
-	if m.geo.arc {
+	switch {
+	case fixedReached < 1:
+		err = errNoConvergence
+	case m.geo.arc:
 		peak, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
-	} else {
+	default:
 		ns.onStep = onStep
 		err = ns.ramp(ctx, p, conv)
 	}
@@ -724,13 +791,18 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	if st.err != nil {
 		return nil, interrupted(st.err)
 	}
-	p.evaluate(1)
-	conv.Residual = p.residual()
-	conv.Converged = err == nil
 	lam := conv.Load
-	if !conv.Converged {
-		p.evaluate(lam)
+	if fixedReached < 1 {
+		p.stage1 = true
+		p.evaluate(fixedReached)
+	} else {
+		p.evaluate(1)
+		conv.Residual = p.residual()
+		if err != nil {
+			p.evaluate(lam)
+		}
 	}
+	conv.Converged = err == nil
 	// the results: the displacements reached; the internal forces as forces of the elements on the nodes (extra),
 	// and the elements' pieces with the loads reached only, so the reactions are internal − external forces
 	copy(s.u, p.u)
@@ -749,7 +821,7 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 		s.pieces[i] = &q
 	}
 	for d := range p.F {
-		s.nodal[d] = lam * p.load(d)
+		s.nodal[d] = p.external(d)
 	}
 	s.geo = p
 	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
@@ -772,8 +844,16 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	if m.geo.arc {
 		r.Solver = "arc-length"
 	}
+	if unstableAtStart > 0 {
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the fixed loads alone leave the structure unstable in %d directions: they passed a "+
+			"bifurcation, and the perfect structure stayed on its own path (give it an imperfection)", unstableAtStart))
+	}
 	switch {
 	case conv.Converged:
+	case fixedReached < 1:
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the fixed loads alone could not be reached: the analysis stopped at %.0f%% of them "+
+			"(after %d iterations): they buckle or snap the structure, or it is a mechanism; the other loads were not applied, and the "+
+			"results are those of that fraction", 100*fixedReached, conv.Iterations))
 	case m.geo.arc && conv.TimedOut:
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit after %d iterations, at %.0f%% of the loads "+
 			"(the most on the path: %.0f%%): the results are those of that point", conv.Iterations, 100*lam, 100*peak))
@@ -791,6 +871,62 @@ func (s *system) geometric(ctx context.Context) (*Result, error) {
 	return r, nil
 }
 
+// fixedLoads gathers the loads with fixed: true (a load case of their own) into p: on the degrees of freedom, and
+// along the sub-elements of the frames.
+func (s *system) fixedLoads(ctx context.Context, opt Options, p *geoProblem) error {
+	m := s.m
+	for i, lc := range m.cases {
+		if !lc.fixed {
+			continue
+		}
+		m.loadCase(i)
+		cs := newSystem(m)
+		err := cs.number(ctx, opt)
+		if err == nil {
+			cs.staticRHS()
+			if p.Ff == nil {
+				p.Ff, p.subF = make([]float64, len(p.F)), map[*subElement]*fixedSub{}
+			}
+			for d, v := range cs.nodal {
+				p.Ff[d] += v
+			}
+			for _, piece := range cs.pieces {
+				for j, d := range piece.dofs {
+					p.Ff[d] += piece.f[j]
+				}
+			}
+			for k, f := range cs.frames {
+				for i := range f.point { // the stations of the main system double at the fixed point loads too
+					if _, ok := s.frames[k].point[i]; !ok {
+						s.frames[k].point[i] = [6]float64{}
+					}
+				}
+				for j, sub := range f.subs {
+					own := s.frames[k].subs[j]
+					fs := p.subF[own]
+					if fs == nil {
+						fs = &fixedSub{}
+						p.subF[own] = fs
+					}
+					for c := range 12 {
+						fs.f[c] += sub.f[c]
+					}
+					for c := range 6 {
+						fs.q0[c] += sub.q0[c]
+						fs.q1[c] += sub.q1[c]
+					}
+				}
+			}
+		}
+		cs.release()
+		m.loadCase(0)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // axial is the axial force of a truss element at its ends.
 func (p *geoProblem) axial(k int) (x, n []float64) {
 	t := p.trussOf[k]
@@ -805,11 +941,11 @@ func (p *geoProblem) recover(sub *subElement) {
 		return
 	}
 	b := p.beamOf[sub]
-	lam := p.lam
 	alpha := b.beta - b.beta0
 	ca, sa := math.Cos(alpha), math.Sin(alpha)
 	// a vector of the dead loads in the local axes given, in those of the chord now; the follower loads turn with it
 	fl, fq0, fq1 := p.followLocal(sub)
+	bl, sq0, sq1 := p.subLoads(sub, b.load[:], fl[:], fq0[:], fq1[:])
 	turn := func(x, y float64, f []float64) (float64, float64) {
 		x, y = x-f[0], y-f[1]
 		return ca*x + sa*y + f[0], -sa*x + ca*y + f[1]
@@ -819,17 +955,17 @@ func (p *geoProblem) recover(sub *subElement) {
 	end[0], end[1], end[5] = -b.N, v, b.M1
 	end[6], end[7], end[11] = b.N, -v, b.M2
 	for _, at := range []int{0, 6} {
-		x, y := turn(b.load[at], b.load[at+1], fl[at:at+2])
-		end[at] -= lam * x
-		end[at+1] -= lam * y
-		end[at+5] -= lam * b.load[at+5]
+		x, y := turn(bl[at], bl[at+1], fl[at:at+2])
+		end[at] -= x
+		end[at+1] -= y
+		end[at+5] -= bl[at+5]
 	}
 	var q0, q1 [6]float64
-	q0[0], q0[1] = turn(sub.q0[0], sub.q0[1], fq0[:2])
-	q1[0], q1[1] = turn(sub.q1[0], sub.q1[1], fq1[:2])
-	q0[5], q1[5] = sub.q0[5], sub.q1[5]
+	q0[0], q0[1] = turn(sq0[0], sq0[1], fq0[:2])
+	q1[0], q1[1] = turn(sq1[0], sq1[1], fq1[:2])
+	q0[5], q1[5] = sq0[5], sq1[5]
 	load := func(c int) poly {
-		return poly{lam * q0[c], lam * (q1[c] - q0[c]) / sub.L}
+		return poly{q0[c], (q1[c] - q0[c]) / sub.L}
 	}
 	n := load(0).integral(end[0]).scale(-1)
 	vy := load(1).integral(end[1])
@@ -857,6 +993,32 @@ func (p *geoProblem) recover(sub *subElement) {
 	sub.fields = &barFields{f: [10]poly{n, vy, nil, nil, nil, mz, disp(g.axes[0]), disp(g.axes[1]), nil, nil}}
 }
 
+// subLoads gives the loads of a sub-element now, in the local axes given: its nodal equivalents and the loads at its
+// ends, the load factor times its own (load, sub.q0, sub.q1) and the fixed ones; the follower part of the loads (fl,
+// fq0, fq1, at full load) is scaled to the load factor in place.
+func (p *geoProblem) subLoads(sub *subElement, load, fl, fq0, fq1 []float64) (f [12]float64, q0, q1 [6]float64) {
+	lam := p.lam
+	for i := range f {
+		f[i] = lam * load[i]
+		fl[i] *= lam
+	}
+	for i := range q0 {
+		q0[i], q1[i] = lam*sub.q0[i], lam*sub.q1[i]
+		fq0[i] *= lam
+		fq1[i] *= lam
+	}
+	if fs := p.subF[sub]; fs != nil {
+		for i := range f {
+			f[i] += p.mu * fs.f[i]
+		}
+		for i := range q0 {
+			q0[i] += p.mu * fs.q0[i]
+			q1[i] += p.mu * fs.q1[i]
+		}
+	}
+	return f, q0, q1
+}
+
 // followLocal is the part of the loads of a sub-element that follows it: its nodal equivalents and the loads at its
 // ends, local, at full load.
 func (p *geoProblem) followLocal(sub *subElement) (f [12]float64, q0, q1 [6]float64) {
@@ -876,8 +1038,9 @@ func (p *geoProblem) followLocal(sub *subElement) (f [12]float64, q0, q1 [6]floa
 // recover3D sets the fields along a FRAME3D sub-element: the forces in its CR frame now, with its loads turned into
 // it, and the displacements in the axes given: the chord, and the cubics of the local rotations about y and z on it.
 func (p *geoProblem) recover3D(c *geoCorot) {
-	sub, lam := c.sub, p.lam
+	sub := c.sub
 	fl, fq0, fq1 := p.followLocal(sub)
+	bl, sq0, sq1 := p.subLoads(sub, c.load, fl[:], fq0[:], fq1[:])
 	// the dead loads turned into the frame now; the follower loads are in it
 	turn := func(v, f []float64) vec3 {
 		d := toAxes(c.E, fromAxes(c.E0, vec3{v[0] - f[0], v[1] - f[1], v[2] - f[2]}))
@@ -885,18 +1048,18 @@ func (p *geoProblem) recover3D(c *geoCorot) {
 	}
 	var end [12]float64
 	for b := 0; b < 12; b += 3 {
-		l := turn(c.load[b:b+3], fl[b:b+3])
+		l := turn(bl[b:b+3], fl[b:b+3])
 		for i := range 3 {
-			end[b+i] = c.nl[b+i] - lam*l[i]
+			end[b+i] = c.nl[b+i] - l[i]
 		}
 	}
 	var q0, q1 [6]float64
 	for b := 0; b < 6; b += 3 {
-		a, z := turn(sub.q0[b:b+3], fq0[b:b+3]), turn(sub.q1[b:b+3], fq1[b:b+3])
+		a, z := turn(sq0[b:b+3], fq0[b:b+3]), turn(sq1[b:b+3], fq1[b:b+3])
 		copy(q0[b:b+3], a[:])
 		copy(q1[b:b+3], z[:])
 	}
-	load := func(c int) poly { return poly{lam * q0[c], lam * (q1[c] - q0[c]) / sub.L} }
+	load := func(c int) poly { return poly{q0[c], (q1[c] - q0[c]) / sub.L} }
 	n := load(0).integral(end[0]).scale(-1)
 	vy := load(1).integral(end[1])
 	vz := load(2).integral(end[2])
@@ -1028,6 +1191,23 @@ func (m *Model) readGeometry(a *object) {
 func (m *Model) checkGeometry(e *errorList) {
 	if !m.geo.on && m.Analysis != "buckling" {
 		return
+	}
+	if m.geo.on {
+		for _, lc := range m.cases {
+			if !lc.fixed {
+				continue
+			}
+			hot := false
+			for _, t := range lc.dT {
+				hot = hot || t != 0
+			}
+			for _, el := range lc.elems {
+				hot = hot || el.dT != [3]float64{}
+			}
+			if hot {
+				e.add("loads", "a change of temperature is not a fixed load in geometry nonlinear: it grows with the load factor")
+			}
+		}
 	}
 	what := "geometry nonlinear"
 	if m.Analysis == "buckling" {

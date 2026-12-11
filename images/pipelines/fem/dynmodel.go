@@ -66,8 +66,9 @@ func (m *Model) caseOf(c *object) int {
 		switch {
 		case !ok:
 			c.fail("fixed", "must be true or false")
-		case m.Analysis != "buckling":
-			c.fail("fixed", "applies to the buckling analysis (the loads it does not multiply)")
+		case m.Analysis != "buckling" && (m.Analysis != "static" || !m.geo.on):
+			c.fail("fixed", "applies to the buckling analysis and to the static one with geometry nonlinear (the loads not multiplied "+
+				"by the load factor)")
 		default:
 			fixed = b
 		}

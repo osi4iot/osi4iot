@@ -77,6 +77,9 @@ func (m *Model) readFollower(c *object) bool {
 			m.warnings = append(m.warnings, "the linear buckling analysis takes the follower loads as dead (their stiffness is left out)")
 		}
 		return false
+	case b && m.geo.on && m.cases[m.current].fixed:
+		c.fail("follower", "a fixed load does not follow: only the loads that grow with the load factor may")
+		return false
 	case b && !m.geo.on:
 		c.fail("follower", "loads turn with the structure only with geometry nonlinear (analysis.geometry \"nonlinear\"): in a linear "+
 			"analysis every load keeps its direction")

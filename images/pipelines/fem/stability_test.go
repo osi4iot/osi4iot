@@ -209,3 +209,99 @@ func TestStabilityAgainstLinear(t *testing.T) {
 	t.Logf("cantilever: %.6g (linear %.6g, raised %.6g), %s", rb.Critical[0].Load*1.3*linB, linB, want, rb.Critical[0].Kind)
 	near(t, "cantilever", rb.Critical[0].Load*1.3*linB, want, 5e-3)
 }
+
+// Fixed loads in geometry nonlinear: applied first, alone, then constant while the load factor multiplies the rest. A
+// column carrying half its critical load fixed buckles when the other loads bring the other half; and as the path of
+// an elastic structure under dead loads does not matter, a frame with its weight (and a point load in a span) fixed
+// ends where it ends with every load multiplied.
+func TestStabilityFixedLoads(t *testing.T) {
+	columnArea = 1e3
+	defer func() { columnArea = 1 }()
+	perfect := solve(t, pinnedColumn(1.5, `,"increments":4`))
+	pc := perfect.Critical[0].Load * 1.5 // in units of π²
+	half := pc / 2 * math.Pi * math.Pi
+	r := solve(t, strings.Replace(pinnedColumn(1, `,"increments":4`), `"loads":[`, fmt.Sprintf(`"loads":[{"nodes":2,"fy":%g,"fixed":true},`, -half), 1))
+	if len(r.Critical) != 1 {
+		t.Fatalf("%+v", r.Critical)
+	}
+	t.Logf("fixed half: the rest at %.6f of π² (%.6f)", r.Critical[0].Load, pc/2)
+	near(t, "fixed half", r.Critical[0].Load, pc/2, 1e-5)
+	// with an imperfection: the linear buckling takes the fixed load as fixed
+	ri := solve(t, strings.Replace(pinnedColumn(0.3, `,"increments":4,"imperfection":{"mode":1,"amplitude":0.001}`), `"loads":[`,
+		fmt.Sprintf(`"loads":[{"nodes":2,"fy":%g,"fixed":true},`, -half), 1))
+	near(t, "imperfection factor", ri.Imperfection[0].Factor*0.3, 1-half/(math.Pi*math.Pi)/1.0000021, 2e-3)
+
+	for _, typ := range []string{"FRAME2D", "FRAME3D"} {
+		nodes, gravity, fy, q := `[[0,0],[1,0],[2,0]]`, `[0,-9.81]`, "fy", "qy"
+		sup := `[{"nodes":0,"fix":"pinned"},{"nodes":2,"fix":["uy"]}]`
+		if typ == "FRAME3D" {
+			nodes, gravity, fy, q = `[[0,0,0],[1,0,0],[2,0,0]]`, `[0,0,-9.81]`, "fz", "qz"
+			sup = `[{"nodes":0,"fix":"pinned"},{"nodes":2,"fix":["uy","uz"]},{"nodes":"all","fix":["rx"]}]`
+		}
+		model := func(fixed string) string {
+			return fmt.Sprintf(`{"problem":"structural","elemType":"%s","nodes":%s,"elements":[[0,1],[1,2]],
+			"materials":{"m":{"E":1e4,"rho":20,"nu":0.3}},"sections":{"s":{"A":0.01,"Iy":1e-5,"Iz":1e-5,"J":2e-5}},"supports":%s,
+			"loads":[{"gravity":%s%s},{"elements":0,"at":0.3,"%s":-0.5%s},{"nodes":1,"%s":-1},{"elements":1,"%s":-0.4}],
+			"analysis":{"type":"static","geometry":"nonlinear","increments":4}}`, typ, nodes, sup, gravity, fixed, fy, fixed, fy, q)
+		}
+		all := solve(t, model(""))
+		fixed := solve(t, model(`,"fixed":true`))
+		for _, k := range []string{"ux", "uy", "uz", "rz"} {
+			for i := range all.Nodes[k] {
+				near(t, typ+" "+k, fixed.Nodes[k][i]+1, all.Nodes[k][i]+1, 1e-8)
+			}
+		}
+		ae, fe := all.Elements, fixed.Elements
+		for k, pair := range map[string][2][][]float64{"N": {ae.N, fe.N}, "Mz": {ae.Mz, fe.Mz}, "My": {ae.My, fe.My}, "Vy": {ae.Vy, fe.Vy}} {
+			a, f := pair[0], pair[1]
+			for e := range a {
+				for i := range a[e] {
+					near(t, typ+" "+k, f[e][i], a[e][i], 1e-6*(1+math.Abs(a[e][i])))
+				}
+			}
+		}
+		for k, v := range all.Summary.Reactions {
+			near(t, typ+" reaction "+k, fixed.Summary.Reactions[k]+10, v+10, 1e-9)
+		}
+	}
+}
+
+func TestStabilityFixedLoadErrors(t *testing.T) {
+	// fixed loads that Newton cannot bring to equilibrium (one iteration a step): they are not reached, and the rest is
+	// not applied
+	const ea, a, h = 1e4, 1.0, 0.1
+	L := math.Hypot(a, h)
+	plim := 2 * ea * h * h * h / (3 * math.Sqrt(3) * L * L * L)
+	truss := func(loads string) string {
+		return fmt.Sprintf(`{"problem":"structural","elemType":"TRUSS2D","nodes":[[%g,0],[%g,0],[0,%g]],"elements":[[0,2],[1,2]],
+		"materials":{"m":{"E":%g}},"sections":{"s":{"A":1}},"supports":[{"nodes":[0,1],"fix":"pinned"},{"nodes":2,"fix":["ux"]}],
+		"loads":%s,"analysis":{"type":"static","geometry":"nonlinear","increments":4,"maxIterations":1}}`, -a, a, h, ea, loads)
+	}
+	r := solve(t, truss(fmt.Sprintf(`[{"nodes":2,"fy":%g,"fixed":true},{"nodes":2,"fy":-1}]`, -0.9*plim)))
+	if r.Convergence.Converged || !strings.Contains(strings.Join(r.Warnings, " "), "fixed loads alone could not be reached") {
+		t.Errorf("%+v %v", r.Convergence, r.Warnings)
+	}
+	// the fixed load alone past the column's critical load: the straight column is unstable from the start
+	columnArea = 1e3
+	defer func() { columnArea = 1 }()
+	rc := solve(t, strings.Replace(pinnedColumn(0.01, `,"increments":4`), `"loads":[`, fmt.Sprintf(`"loads":[{"nodes":2,"fy":%g,"fixed":true},`,
+		-1.2*math.Pi*math.Pi), 1))
+	if !strings.Contains(strings.Join(rc.Warnings, " "), "fixed loads alone leave the structure unstable") {
+		t.Errorf("%v", rc.Warnings)
+	}
+	for _, c := range []struct{ model, want string }{
+		{strings.Replace(pinnedColumn(1, ""), `"fy":`, `"fixed":true,"follower":true,"fy":`, 1), "a fixed load does not follow"},
+		{strings.Replace(strings.Replace(pinnedColumn(1, ""), `"loads":[`, `"loads":[{"elements":0,"dT":10,"fixed":true},`, 1), `"E":1e4`, `"E":1e4,"alpha":1e-5`, 1),
+			"change of temperature is not a fixed load"},
+		{strings.Replace(pinnedColumn(1, ""), `,"geometry":"nonlinear"`, ``, 1) + "", ""},
+		{strings.Replace(strings.Replace(pinnedColumn(1, ""), `,"geometry":"nonlinear"`, ``, 1), `"fy":`, `"fixed":true,"fy":`, 1), "applies to the buckling"},
+	} {
+		_, err := SolveJSON(context.Background(), []byte(c.model), Options{})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%v", err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%v, want %q", err, c.want)
+		}
+	}
+}

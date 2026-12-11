@@ -340,7 +340,7 @@ const bowed = fem.Solve(column(0.8 * PE, { type: "static", geometry: "nonlinear"
 check(Math.abs(bowed.nodes.ux[1]), ((3 / 500) * 0.8) / (1 - 0.8), 0.02);
 ```
 
-`imperfection` adds the shapes of linear buckling (`mode`, from 1) to the geometry, each with its largest translation `amplitude`; the structure then bends from the first load, as a real one, and with `control: "arcLength"` the path shows its limit load if it has one (a shell, an arch), below the linear factor. Or keep it perfect and add `branch: "secondary"` (with `control: "arcLength"`): at the first bifurcation the path leaves along the buckled shape and follows it ([FORMAT.md §6.1](FORMAT.md#61-static), stability).
+`imperfection` adds the shapes of linear buckling (`mode`, from 1) to the geometry, each with its largest translation `amplitude`; the structure then bends from the first load, as a real one, and with `control: "arcLength"` the path shows its limit load if it has one (a shell, an arch), below the linear factor. Or keep it perfect and add `branch: "secondary"` (with `control: "arcLength"`): at the first bifurcation the path leaves along the buckled shape and follows it ([FORMAT.md §6.1](FORMAT.md#61-static), stability). Here too a load may be `fixed: true` (the weight): it is applied first and stays, and the path, its critical points and the load factor are those of the other loads.
 
 ## Response to harmonic loads
 
