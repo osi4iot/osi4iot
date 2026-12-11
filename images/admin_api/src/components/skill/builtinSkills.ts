@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.58"
+version: "1.59"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1157,6 +1157,26 @@ Nodes and elements are numbered from 0. A beam:
   (N/m³ per unit area), only ux, uy, uz; "axes": "local" for those of the
   element. Their force is in the reactions (summary.springs, spring_reactions).
   A beam held only by the ground also needs something along its axis.
+- **Ground under surfaces**: springs {"boundary": nodes, "k": {"n": kn,
+  "t": kt}} on the free sides/faces of the continuum (N/m³ along the
+  normal, across it), or {"elements": shells, "k": {"n": kn}, "unilateral":
+  "+"} ("+": the ground pushes along the shells' normal, "-" against it).
+  "unilateral": true on a boundary (only pushes, lifts off), "gap": m,
+  "curve": [[δ, p], ...] (nonlinear, through [0, 0], pressures not falling,
+  a plateau past the last point = bearing capacity) instead of k.n. The
+  static analysis finds where it pushes (active set); other analyses take
+  it linear. The tool gives ground_supports (points pressing, max
+  pressure, force); field groundPressure.
+- **Contact** between surfaces: "contacts": [{"slave": S, "master": M,
+  "search"?: m}], S and M {"boundary": nodes} (sides/faces of the
+  continuum), {"elements": set} (shells, or all free faces of continuum
+  elements) or both (the faces of those elements on that boundary: needed
+  when two bodies touch at the same place). Frictionless, small sliding,
+  static analysis with geometry linear only; dual mortar, exact (no
+  penalty); the slave should be the finer or more curved surface. Slave
+  nodes may be held only in global axes at 0 (symmetry planes). The tool
+  gives contact per pair (in_contact, max_pressure, force_on_slave); field
+  contactPressure. A body held only by contact must touch somewhere.
 - **Load cases and combinations** (static and buckling): each load takes
   "case": "G"; when one has a case, all must. "loadCases": {"G": {"type":
   "permanent"}, "Q": {"type": "variable", "psi0": 0.7, "psi1": 0.5, "psi2":

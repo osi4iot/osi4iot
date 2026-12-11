@@ -84,7 +84,15 @@ func (m *Model) settleUnilateral(e *errorList) {
 	for _, sp := range m.springs {
 		oneWaySprings = oneWaySprings || sp.sign != 0
 	}
+	others := len(m.contacts) > 0 // contact and the ground supports of surfaces that are not linear (contact.go, surface.go)
+	for _, sup := range m.surfaceSupports {
+		others = others || !sup.linear
+	}
+	u.springs = append([]nodeSpring(nil), m.springs...)
 	if len(u.members) == 0 && len(u.supports) == 0 && !oneWaySprings {
+		if others && !m.plastic && !m.geo.on && (m.Analysis == "static" || m.Analysis == "buckling") {
+			m.uni = u
+		}
 		return
 	}
 	u.springs = append([]nodeSpring(nil), m.springs...)
@@ -134,6 +142,8 @@ func (u *unilateral) reset(m *Model) {
 	for _, k := range u.members {
 		m.elems[k].slack = false
 	}
+	m.resetSurfaces()
+	m.resetContacts()
 }
 
 // key names the state.
@@ -147,6 +157,17 @@ func (u *unilateral) key(m *Model) string {
 	}
 	for _, k := range u.members {
 		b.WriteByte("01"[btoi(m.elems[k].slack)])
+	}
+	for _, sup := range m.surfaceSupports {
+		for _, sp := range sup.points {
+			b.WriteString(strconv.Itoa(sp.state))
+			b.WriteByte(',')
+		}
+	}
+	for _, pair := range m.contacts {
+		for _, c := range pair.nodes {
+			b.WriteByte("01"[btoi(c.active)])
+		}
 	}
 	return b.String()
 }
@@ -254,6 +275,17 @@ func (u *unilateral) update(m *Model, r *Result, single bool) int {
 			changes = append(changes, uniChange{-v / nMax, func() { el.slack = true }})
 		}
 	}
+	if len(m.surfaceSupports) > 0 || len(m.contacts) > 0 {
+		disp := make([]float64, 6*len(m.Nodes))
+		for d, name := range dofNames[:3] {
+			for i, v := range r.Nodes[name] {
+				disp[6*i+d] = v
+			}
+		}
+		scale := math.Max(uMax, 1e-300)
+		changes = append(changes, m.updateSurfaces(disp, scale)...)
+		changes = append(changes, m.updateContacts(scale)...)
+	}
 	if single && len(changes) > 1 {
 		sort.Slice(changes, func(i, j int) bool { return changes[i].how > changes[j].how })
 		changes = changes[:1]
@@ -335,6 +367,9 @@ func (u *unilateral) describe(m *Model) string {
 	}
 	if len(lifted) > 0 {
 		parts = append(parts, "the nodes "+some(lifted)+" lifted off their supports")
+	}
+	if c := m.describeContacts(); c != "" {
+		parts = append(parts, c)
 	}
 	return strings.Join(parts, " and ")
 }

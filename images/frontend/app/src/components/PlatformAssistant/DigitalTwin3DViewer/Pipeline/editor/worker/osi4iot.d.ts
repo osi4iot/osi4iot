@@ -1895,8 +1895,10 @@ interface FemModel {
     elementSets?: any;
     /** [{nodes, fix, angle, axes, unilateral}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value}; angle (degrees about z) or axes {x, y} hold the node along local axes (an inclined roller); unilateral "+" or "-": it only pushes that way, the node free to lift off */
     supports?: any[];
-    /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing) or [{elements, k, axes: "global" | "local"}] (a foundation) */
+    /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing), [{elements, k, axes: "global" | "local"}] (a foundation) or the ground under a surface [{boundary | elements, k: {n, t}, unilateral, gap, curve: [[δ, p], …]}] (sides and faces of the continuum, or shells with unilateral "+"/"-") */
     springs?: any[];
+    /** Contact between surfaces, frictionless, small sliding (static, geometry linear): [{slave, master, search?}], each surface {boundary?, elements?} */
+    contacts?: { slave: { boundary?: any; elements?: any }; master: { boundary?: any; elements?: any }; search?: number }[];
     /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
     lineHinges?: any[];
     /** Load cases for the rules of EN 1990: {name: {type: "permanent" | "variable", gamma?, gammaInf?, psi0?, psi1?, psi2?, group?}} (each load names its case with "case") */
@@ -1964,6 +1966,20 @@ interface FemResult {
         damping: number;
         directions: Record<string, number>;
     };
+    /** Contact (static): each pair's slave nodes in reach and out of it, those in contact, the greatest pressure, the force of the master on the slave and each node's pressure and gap */
+    contact?: {
+        pairs: {
+            path: string;
+            nodes: number;
+            outOfReach: number;
+            active: number;
+            maxPressure: number;
+            force: number[];
+            points: { node: number; pressure: number; gap: number }[];
+        }[];
+    };
+    /** Ground supports on surfaces (static): their points, those that push, the greatest pressure and the force on the structure */
+    surfaceSupports?: { path: string; points: number; pressing: number; maxPressure: number; force: number[] }[];
     unilateral?: {
         iterations: number;
         slack: number[];

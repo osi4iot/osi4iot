@@ -220,27 +220,29 @@ type Model struct {
 	springs      []nodeSpring     // elastic supports of the nodes
 	lineJoints   []shellLineJoint // the nodes of the line hinges of shells (shell_hinges.go)
 	// load cases and combinations (combinations.go)
-	caseNames    map[string]bool
-	unnamedLoad  []string // the paths of the loads without a case
-	kinds        map[string]*caseKind
-	combos       []combination
-	showCombo    string
-	baseCases    []loadCase   // the cases as read, while a combination is in the model
-	baseFollows  []followLoad // the same for the follower loads
-	reuse        *staticFactor
-	plastic      bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
-	uni          *unilateral        // one-way trusses, supports and springs (unilateral.go)
-	shear        bool               // analysis.shearDeformation: Timoshenko frames (timoshenko.go)
-	loadCount    int                // the entries of loads
-	uniSupports  []uniSupport       // the one-way supports as read
-	bilateral    map[[2]int]bool    // the degrees of freedom held both ways by a support
-	lineHingesIn []lineHinge        // the line hinges as given
-	foundations  map[int]foundation // elastic ground under frames and shells
-	mem          *membraneModel     // the membrane analysis (membrane_model.go)
-	rad          []radSource        // radiation (radiation.go)
-	zero         float64            // absolute zero on the scale of the temperatures
-	sigma        float64            // the Stefan–Boltzmann constant
-	geo          geoOptions         // geometry nonlinear (geometric.go)
+	caseNames       map[string]bool
+	unnamedLoad     []string // the paths of the loads without a case
+	kinds           map[string]*caseKind
+	combos          []combination
+	showCombo       string
+	baseCases       []loadCase   // the cases as read, while a combination is in the model
+	baseFollows     []followLoad // the same for the follower loads
+	reuse           *staticFactor
+	plastic         bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
+	uni             *unilateral        // one-way trusses, supports and springs (unilateral.go)
+	surfaceSupports []*surfaceSupport  // the ground under surfaces (surface.go)
+	contacts        []*contactPair     // pairs of surfaces in contact (contact.go)
+	shear           bool               // analysis.shearDeformation: Timoshenko frames (timoshenko.go)
+	loadCount       int                // the entries of loads
+	uniSupports     []uniSupport       // the one-way supports as read
+	bilateral       map[[2]int]bool    // the degrees of freedom held both ways by a support
+	lineHingesIn    []lineHinge        // the line hinges as given
+	foundations     map[int]foundation // elastic ground under frames and shells
+	mem             *membraneModel     // the membrane analysis (membrane_model.go)
+	rad             []radSource        // radiation (radiation.go)
+	zero            float64            // absolute zero on the scale of the temperatures
+	sigma           float64            // the Stefan–Boltzmann constant
+	geo             geoOptions         // geometry nonlinear (geometric.go)
 }
 
 type pointMass struct {
@@ -383,6 +385,7 @@ func parseProblem(o *object, part string) *Model {
 	m.readFunctions(o)
 	m.readSupports(o, s)
 	m.readSprings(o, s)
+	m.readContacts(o, s)
 	m.readLineHinges(o, s)
 	m.readMasses(o, s)
 	m.readLoads(o, s)
@@ -399,6 +402,8 @@ func parseProblem(o *object, part string) *Model {
 		m.settleReleases(e)
 		m.settlePlastic(e)
 		m.settleJ2(e)
+		m.checkSurfaces(e)
+		m.settleContacts(e)
 		m.settleUnilateral(e)
 		m.settleShear(e)
 		m.settleShells(e)
@@ -989,7 +994,7 @@ func newBarGeometry(m *Model, el *element) (*barGeometry, string) {
 }
 
 var modelKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "planeType": true, "nodes": true, "elements": true,
-	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "lineHinges": true, "loadCases": true, "combinations": true, "temperatures": true,
+	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "contacts": true, "lineHinges": true, "loadCases": true, "combinations": true, "temperatures": true,
 	"voltages": true, "loads": true, "masses": true, "initial": true, "functions": true, "analysis": true, "output": true,
 	// the options of FromScene that built it (§13)
 	"scene": true}

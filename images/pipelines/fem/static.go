@@ -78,6 +78,8 @@ type system struct {
 	partner      map[int]int        // the node of each hidden node of a joint
 	jointK       []*piece           // the springs of the semi-rigid joints
 	penalty      bool               // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
+	tie          *tieSet            // the slave nodes in contact (contact.go)
+	tied         []*piece           // the pieces of the stiffness on the unknowns, with them
 	plasticOrder int                // the plastic hinges yielded so far (plastic.go)
 	j2           []*geoSolid        // the elastoplastic elements of the continuum (j2.go)
 	j2By         map[*element]*geoSolid
@@ -344,6 +346,9 @@ func newSystem(m *Model) *system {
 	if m.structural() {
 		s.springs = s.springPieces()
 		s.setJoints()
+		if len(m.contacts) > 0 {
+			s.tie = m.newTies()
+		}
 	}
 	s.nodal = make([]float64, s.per*s.nodes)
 	for i := range m.Nodes {
@@ -412,6 +417,11 @@ func (s *system) number(ctx context.Context, opt Options) error {
 	}
 	if err := s.tieJoints(); err != nil {
 		return err
+	}
+	if s.tie != nil {
+		for _, tn := range s.tie.nodes {
+			s.eq[tn.gone] = -3 // its normal displacement is the master's
+		}
 	}
 	near := make([]map[int]bool, s.nodes)
 	for i := range near {
@@ -513,7 +523,9 @@ func profile(first []int) int {
 func (s *system) staticRHS() []float64 {
 	rhs := make([]float64, s.k.n)
 	for e, d := range s.dofOf {
-		rhs[e] = s.nodal[d]
+		if !s.tie.tiedLoad(d) {
+			rhs[e] = s.nodal[d]
+		}
 	}
 	for _, p := range s.stiffness() {
 		for i, di := range p.dofs {
@@ -575,6 +587,9 @@ func (s *system) static(ctx context.Context) error {
 			return &SolveError{"the solution overflows: check the magnitudes of the model"}
 		}
 		s.u[d] = x[e]
+	}
+	if s.tie != nil {
+		s.tie.recover(s.u)
 	}
 	return nil
 }
@@ -643,8 +658,11 @@ type Result struct {
 	Path        []PathPoint       `json:"path,omitempty"`       // geometry nonlinear: the path of equilibrium
 	Plastic     *PlasticSummary   `json:"plastic,omitempty"`    // plastic hinges: the collapse, the sequence of yielding, the pushover
 	Unilateral  *UnilateralResult `json:"unilateral,omitempty"` // one-way trusses, supports and springs: which work
-	Spectrum    *SpectrumResult   `json:"spectrum,omitempty"`   // the response spectrum: each mode and the base shear
-	Critical    []CriticalPoint   `json:"critical,omitempty"`   // geometry nonlinear: the critical points of the path (stability.go)
+	Contact     *ContactResult    `json:"contact,omitempty"`    // the pairs of surfaces in contact (contact.go)
+	// the ground supports on surfaces (surface.go)
+	SurfaceSupports []SurfaceSupportResult `json:"surfaceSupports,omitempty"`
+	Spectrum        *SpectrumResult        `json:"spectrum,omitempty"` // the response spectrum: each mode and the base shear
+	Critical        []CriticalPoint        `json:"critical,omitempty"` // geometry nonlinear: the critical points of the path (stability.go)
 	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
 	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`
 	Energy       *EnergyHistory     `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
@@ -799,6 +817,9 @@ func (s *system) nodalResults(r *Result) {
 		}
 	}
 	s.jointReactions(react)
+	if s.tie != nil || len(m.contacts) > 0 {
+		s.contactForces(react)
+	}
 	springs := s.springForces()
 	sprung := map[int]bool{} // the degrees of freedom with a spring of their own
 	for _, sp := range m.springs {
@@ -899,6 +920,10 @@ func (s *system) nodalResults(r *Result) {
 	}
 	if scale > 0 {
 		r.Summary.Equilibrium = worst / scale
+	}
+	if s.per == 6 && m.structural() && m.Analysis == "static" {
+		m.surfaceResults(r, s.u)
+		m.contactResults(r)
 	}
 	if s.per == 6 && m.structural() {
 		r.Warnings = append(r.Warnings, s.idleSupports(react, scale)...)

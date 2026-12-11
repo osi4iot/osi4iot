@@ -851,6 +851,19 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		}
 		out["unilateral"] = one
 	}
+	// contact between surfaces: each pair's nodes in contact, the greatest pressure and the force
+	if c := r.Contact; c != nil {
+		pairs := make([]map[string]any, 0, len(c.Pairs))
+		for _, p := range c.Pairs {
+			pairs = append(pairs, map[string]any{"path": p.Path, "slave_nodes_in_reach": p.Nodes, "out_of_reach": p.OutOfReach,
+				"in_contact": p.Active, "max_pressure": p.MaxPressure, "force_on_slave": p.Force})
+		}
+		out["contact"] = pairs
+	}
+	// the ground under surfaces: the points that push, the greatest pressure and the force
+	if len(r.SurfaceSupports) > 0 {
+		out["ground_supports"] = r.SurfaceSupports
+	}
 	// the response spectrum: the base shear, the share of the mass and each mode's period, Sa and base shear
 	if sp := r.Spectrum; sp != nil {
 		rows := sp.Modes

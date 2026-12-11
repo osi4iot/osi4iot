@@ -594,6 +594,47 @@ check(beam.reactions.fy["0"], (-q * L) / 2);
 - Each load combination finds its own (one-way parts do not add up); buckling takes those that work under its loads.
 - A slack truss has `N` 0 and no stiffness: if what is left is a mechanism (a node held only by slack cables, a beam lifted off all its supports), the error tells which were out.
 
+## Ground and contact
+
+The ground under a surface is a spring per unit area along its normal: `springs` with `boundary` (the sides and faces of the continuum) or `elements` (shells) and `k: {n}`, linear, or only pushing (`unilateral`), with a `gap` or a `curve` of pressure against penetration. Two bodies that may touch are a pair of `contacts`: a slave surface (the finer one) and a master, without friction; the static analysis finds where they touch.
+
+```js
+const { fem } = Go().All();
+
+// a stiff footing 2 m wide on a ground that only pushes, loaded 0.6 m off its centre (beyond B/6): it lifts off, and
+// the ground presses along 3·(B/2 − e) = 1.2 m from the loaded edge, up to 2N/1.2 there
+const [B, N, e] = [2, 1e5, 0.6];
+const footing = fem.Solve({
+    ...fem.Rect({ lx: B, ly: 0.4, nx: 40, ny: 2 }),
+    problem: "structural",
+    materials: { concrete: { E: 1e14, nu: 0 } }, sections: { s: { t: 1 } },
+    supports: [{ nodes: 0, fix: ["ux"] }],
+    springs: [{ boundary: "bottom", k: { n: 1e8 }, unilateral: true }],
+    loads: [{ nodes: { near: [B / 2 + e, 0.4] }, fy: -N }],
+});
+check(footing.surfaceSupports[0].maxPressure, (2 * N) / 1.2, 0.03);
+
+// a block on another of a different mesh, pressed from above: the pressure goes through uniform
+const lower = fem.Rect({ lx: 1, ly: 0.5, nx: 4, ny: 2 });
+const upper = fem.Rect({ lx: 1, ly: 0.5, nx: 3, ny: 2, origin: [0, 0.5] });
+const n0 = lower.nodes.length, e0 = lower.elements.length;
+const blocks = fem.Solve({
+    problem: "structural", elemType: "QU04",
+    nodes: [...lower.nodes, ...upper.nodes],
+    elements: [...lower.elements, ...upper.elements.map((el) => el.map((k) => k + n0))],
+    elementSets: { lower: [...Array(e0).keys()], upper: upper.elements.map((_, i) => e0 + i) },
+    materials: { m: { E: 1e9, nu: 0.3 } }, sections: { s: { t: 1 } },
+    supports: [{ nodes: { y: 0 }, fix: ["uy"] }, { nodes: 0, fix: ["ux"] }, { nodes: { near: [0, 1] }, fix: ["ux"] }],
+    loads: [{ boundary: { y: 1 }, p: 1e6 }],
+    contacts: [{ slave: { elements: "upper", boundary: { y: 0.5 } }, master: { elements: "lower", boundary: { y: 0.5 } } }],
+});
+check(blocks.contact.pairs[0].maxPressure, 1e6, 1e-9);
+```
+
+- Both surfaces of a pair are at the same place: `elements` with `boundary` tells which body each one is of.
+- Contact is for the static analysis with geometry linear (small sliding); the ground supports that are not linear too (other analyses take them linear).
+- `nodes.contactPressure` and `nodes.groundPressure`, and in the viewer `Contact_Pressure` and `Ground_Pressure`.
+
 ## Modes
 
 ```js

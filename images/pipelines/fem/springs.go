@@ -41,6 +41,10 @@ func (m *Model) readSprings(o *object, s *selector) {
 	has := m.nodeDOFs()
 	o.objects("springs", func(c *object) {
 		onlyTransient(c)
+		if c.has("boundary") || c.has("elements") && (c.has("curve") || c.has("unilateral") || c.has("gap") || surfaceK(c)) {
+			m.readSurfaceSupport(c, s) // surface.go
+			return
+		}
 		byNodes, byElems := c.has("nodes"), c.has("elements")
 		if byNodes == byElems {
 			c.fail("nodes", "a spring has either nodes or elements")
@@ -327,6 +331,9 @@ func (s *system) springPieces() []*piece {
 		}
 		out = append(out, p)
 	}
+	for _, sup := range m.surfaceSupports {
+		out = append(out, sup.pieces(m.surfaceDim(), m.Analysis == "static" || m.Analysis == "buckling")...)
+	}
 	return out
 }
 
@@ -359,7 +366,17 @@ func (s *subElement) groundPiece() *piece {
 
 // stiffness is what makes the stiffness matrix: the elements and the springs.
 func (s *system) stiffness() []*piece {
-	return append(append(slices.Clip(s.pieces), s.springs...), s.jointK...)
+	all := append(append(slices.Clip(s.pieces), s.springs...), s.jointK...)
+	if s.tie == nil {
+		return all
+	}
+	if s.tied == nil { // contact: on the unknowns, with the loads of the slave nodes in it (contact.go)
+		for _, p := range all {
+			s.tied = append(s.tied, s.tie.transform(p))
+		}
+		s.tied = append(s.tied, s.tie.loads(s.nodal)...)
+	}
+	return s.tied
 }
 
 // springForces are the forces the springs and foundations make on the
@@ -371,6 +388,7 @@ func (s *system) springForces() []float64 {
 	out := make([]float64, len(s.u))
 	for _, p := range s.springs {
 		for i, d := range p.dofs {
+			out[d] += p.f[i]
 			for j, e := range p.dofs {
 				out[d] -= p.k[i*p.n+j] * s.u[e]
 			}
@@ -448,4 +466,12 @@ func (p *piece) index(d int) int {
 		}
 	}
 	return -1
+}
+
+// surfaceK tells whether the stiffness of springs is that of a surface: along its normal (n) and across it (t).
+func surfaceK(c *object) bool {
+	k, _ := c.m["k"].(map[string]any)
+	_, n := k["n"]
+	_, t := k["t"]
+	return n || t
 }
