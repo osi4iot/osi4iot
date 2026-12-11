@@ -996,8 +996,12 @@ func (m *Model) readGeometry(a *object) {
 
 // checkGeometry tells of what the nonlinear analysis does not take.
 func (m *Model) checkGeometry(e *errorList) {
-	if !m.geo.on {
+	if !m.geo.on && m.Analysis != "buckling" {
 		return
+	}
+	what := "geometry nonlinear"
+	if m.Analysis == "buckling" {
+		what = "the buckling analysis"
 	}
 	if d := m.geo.monitor; d >= 0 && d/6 >= len(m.Nodes) {
 		e.add("analysis.monitor.node", "there is no node %d", d/6)
@@ -1009,14 +1013,14 @@ func (m *Model) checkGeometry(e *errorList) {
 		path := fmt.Sprintf("elements[%d]", k)
 		switch {
 		case el.typ.kind == kindBar:
-			e.add(path, "geometry nonlinear does not take %s elements", el.typ.name)
+			e.add(path, "%s does not take %s elements", what, el.typ.name)
 			return
 		case el.bar != nil && el.bar.arm != [2]vec3{}:
-			e.add(path, "geometry nonlinear takes no offsets")
+			e.add(path, "%s takes no offsets", what)
 			return
 		}
 		if _, ok := m.foundations[k]; ok {
-			e.add(path, "geometry nonlinear takes no elastic foundation")
+			e.add(path, "%s takes no elastic foundation", what)
 			return
 		}
 	}

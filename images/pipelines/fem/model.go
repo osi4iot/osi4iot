@@ -169,34 +169,35 @@ type Model struct {
 	elems     []*element
 	barAxis   vec3 // BAR02, BAR03: direction of their degree of freedom
 
-	fixed       map[int]map[int]float64 // node → degree of freedom (0..5) → value
-	nodal       [][6]float64
-	nodalQ      []float64 // heat or current
-	edges       []edgeLoad
-	dT          []float64
-	nodeConv    []nodeConvection
-	nodeMass    []nodeMass
-	massLine    []float64 // extra mass per unit length of each element
-	massPoint   [][]pointMass
-	warnings    []string
-	fixedBy     map[int]string           // time function of the temperature of a node
-	thermal     *Model                   // thermomechanical: the thermal problem of the same mesh
-	usual       map[string]UsualMaterial // the materials given by their name
-	coupled     bool                     // it is one of the two problems of a thermomechanical analysis
-	dyn         dynamics
-	cases       []loadCase   // the loads, grouped by time function and phase
-	follows     []followLoad // the loads that turn with the structure (follower.go)
-	current     int
-	sel         *selector
-	points      []PointLoad        // the concentrated loads, as they were given
-	lineLoads   []segment          // where the distributed loads of the bars are
-	springs     []nodeSpring       // elastic supports of the nodes
-	foundations map[int]foundation // elastic ground under frames and shells
-	mem         *membraneModel     // the membrane analysis (membrane_model.go)
-	rad         []radSource        // radiation (radiation.go)
-	zero        float64            // absolute zero on the scale of the temperatures
-	sigma       float64            // the Stefan–Boltzmann constant
-	geo         geoOptions         // geometry nonlinear (geometric.go)
+	fixed        map[int]map[int]float64 // node → degree of freedom (0..5) → value
+	nodal        [][6]float64
+	nodalQ       []float64 // heat or current
+	edges        []edgeLoad
+	dT           []float64
+	nodeConv     []nodeConvection
+	nodeMass     []nodeMass
+	massLine     []float64 // extra mass per unit length of each element
+	massPoint    [][]pointMass
+	warnings     []string
+	fixedBy      map[int]string           // time function of the temperature of a node
+	thermal      *Model                   // thermomechanical: the thermal problem of the same mesh
+	usual        map[string]UsualMaterial // the materials given by their name
+	coupled      bool                     // it is one of the two problems of a thermomechanical analysis
+	dyn          dynamics
+	cases        []loadCase   // the loads, grouped by time function and phase
+	follows      []followLoad // the loads that turn with the structure (follower.go)
+	warnedFollow bool
+	current      int
+	sel          *selector
+	points       []PointLoad        // the concentrated loads, as they were given
+	lineLoads    []segment          // where the distributed loads of the bars are
+	springs      []nodeSpring       // elastic supports of the nodes
+	foundations  map[int]foundation // elastic ground under frames and shells
+	mem          *membraneModel     // the membrane analysis (membrane_model.go)
+	rad          []radSource        // radiation (radiation.go)
+	zero         float64            // absolute zero on the scale of the temperatures
+	sigma        float64            // the Stefan–Boltzmann constant
+	geo          geoOptions         // geometry nonlinear (geometric.go)
 }
 
 type pointMass struct {
@@ -461,7 +462,7 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 	divisions, m.Analysis, m.sigma = 4, "static", stefanBoltzmannSI
 	if o.has("analysis") {
 		a := newObject("analysis", o.get("analysis"), o.e)
-		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical")
+		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical", "buckling")
 		// the constants of radiation, for the thermal problems
 		for _, k := range []string{"absoluteZero", "stefanBoltzmann"} {
 			if a.has(k) && !m.coupled && m.Problem != "thermal" {

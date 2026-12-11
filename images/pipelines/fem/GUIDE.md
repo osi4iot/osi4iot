@@ -293,6 +293,30 @@ checkTrue(r.modes[0].effectiveMassRatio.y > 0.6);
 
 A structure without supports has rigid body modes (`f: 0`), which are added to the ones asked for.
 
+## Buckling
+
+```js
+const { fem } = Go().All();
+
+const r = fem.Solve({
+    ...fem.Beam({ L: 3, n: 1, direction: [0, 1] }),
+    problem: "structural",
+    materials: { steel: { E: 210e9, rho: 7850 } },
+    sections: { s: { shape: { rect: [0.05, 0.05] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [
+        { nodes: "end", fy: -10000 }, // multiplied by the factor
+        { gravity: [0, -9.81], fixed: true }, // there as it is
+    ],
+    analysis: { type: "buckling", modes: 2, frameDivisions: 8 },
+});
+const EI = (210e9 * 0.05 ** 4) / 12, q = 7850 * 0.05 ** 2 * 9.81;
+// Timoshenko: P + 0.3·q·L ≈ π²·EI/(4L²) for a cantilever with its weight
+check(r.summary.criticalFactor * 10000, (Math.PI ** 2 * EI) / (4 * 3 ** 2) - 0.3 * q * 3, 5e-3);
+```
+
+`type: "buckling"` gives the factors by which the loads must be multiplied for the structure to buckle (`r.buckling`, each with its `factor` and `shape`; the lowest in `r.summary.criticalFactor`), from a linear static analysis and the geometric stiffness of each element ([FORMAT.md §6.2b](FORMAT.md#62b-buckling)). The loads marked `fixed: true` (the weight, a prestress) are not multiplied. Frames, trusses, shells and the continuum buckle, including a frame that turns sideways (lateral–torsional). A factor below 1 means the loads already buckle it. It is the load of the perfect structure: imperfections and plasticity lower it, much in thin shells; for the path after it use a static analysis with `geometry: "nonlinear"` and `control: "arcLength"`. The viewer animates the shapes as it does the modes.
+
 ## Response to harmonic loads
 
 ```js

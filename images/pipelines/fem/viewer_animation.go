@@ -155,7 +155,7 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 			anim.Times = append(anim.Times, r.Time[k])
 		}
 		x.animation = anim
-	case x.m.Analysis == "modal":
+	case x.m.Analysis == "modal" || x.m.Analysis == "buckling":
 		k := a.mode - 1
 		if a.mode == 0 {
 			for i, p := range x.s.pairs {
@@ -180,6 +180,9 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 			frames = defaultModeFrames
 		}
 		f := p.omega() / (2 * math.Pi)
+		if x.m.Analysis == "buckling" {
+			f = 0.5 // a buckling shape does not vibrate: it is shown growing and shrinking every two seconds
+		}
 		anim := &ViewerAnimation{Kind: "mode", Loop: true, Duration: a.duration, Mode: k + 1, Frequency: f}
 		// a whole period: the last frame is the first again
 		for i := 0; i <= frames; i++ {

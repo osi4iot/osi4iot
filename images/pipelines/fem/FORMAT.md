@@ -266,7 +266,7 @@ Structural problems only. Each entry has either `nodes` or `elements`, and `k`, 
 
 They are part of the stiffness, so they act in every structural analysis (static, modal, harmonic, transient). Their force on the structure is in the reactions (§7.2). A structure held only by springs is valid when they hold every motion (a beam on the ground also needs something along its axis: a spring `ux`, a foundation `ux` or a support).
 
-In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
+In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). In a buckling analysis a load may take `"fixed": true`: it is not multiplied by the buckling factor (§6.2b). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
 
 ### 5.2 Structural loads
 
@@ -327,13 +327,13 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 
 ## 6. Analyses
 
-`analysis.type`: `static` (default), `modal`, `harmonic`, `transient`, `thermalTransient`, `thermomechanical`, `membrane` (§6.8, which has its own keys). Common keys:
+`analysis.type`: `static` (default), `modal`, `buckling` (§6.2b), `harmonic`, `transient`, `thermalTransient`, `thermomechanical`, `membrane` (§6.8, which has its own keys). Common keys:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `mass` | `consistent` | `consistent` or `lumped` (the diagonal of the consistent one, scaled to keep the mass of each direction: Hinton, Rock and Zienkiewicz; for frames, m·L/2 and a rotational m·L³/78 per end). |
 | `damping` | none | §6.5. |
-| `modes` | — | Number of modes (modal, and modal superposition). |
+| `modes` | — | Number of modes (modal, and modal superposition; 6 in a modal analysis), or of buckling factors (4). |
 | `frameDivisions` | 4 | Sub-elements per frame bar, unless its `properties` say otherwise (§4.1). |
 | `absoluteZero` | 0 | Thermal problems: absolute zero on the scale of the temperatures, for the radiation (0 for K, −273.15 for °C). |
 | `stefanBoltzmann` | 5.670374419e-8 | Thermal problems: σ of the radiation, W/(m²·K⁴) in SI. |
@@ -363,6 +363,17 @@ Solves K·φ = ω²·M·φ for the lowest `modes`, with the supports fixed (pres
 **Rigid body modes are valid** (a free or partly supported structure): K is singular, so the iteration works on K + σ·M with σ > 0 and subtracts σ from the eigenvalues. Modes with ω² below a tolerance relative to the model's stiffness are given with `f: 0`, `period: null` and `"rigid": true`, orthonormal in M and counted in `rigidBodyModes`; `modes` counts elastic modes, the rigid ones are added. The summary lists them, and warns that they may come from a forgotten support or a mechanism. DOFs without mass are allowed (they have infinite frequency). A mode is rigid when its energy is only round-off. Up to 200 equations, or when a third of the modes is asked for, the solution is dense.
 
 A static analysis of such a structure is still an error naming the free motions. A transient is valid (K_eff includes M); modal superposition integrates rigid modes as q̈ = p(t). A harmonic analysis is valid for f > 0.
+
+### 6.2b `buckling`
+
+```json
+"analysis": { "type": "buckling", "modes": 4 },
+"loads": [{ "nodes": "top", "fy": -1000 }, { "gravity": [0, -9.81], "fixed": true }]
+```
+
+Linear buckling (eigenvalue buckling) of a structural model: the factors λ by which the loads must be multiplied for the structure to lose its stability, and the shape it buckles in for each, the lowest `modes` (4) of them. The loads give, by a linear static analysis, the stresses of each element, and with them its geometric stiffness K_G (what makes a compressed member softer, a pulled one stiffer); the analysis solves (K + K_G(fixed) + λ·K_G)·φ = 0. A load with `"fixed": true` (the weight, a prestress) is not multiplied: it is there at each factor as it was given; the rest, prescribed displacements and ΔT included, are multiplied. K_G is that of each element's formulation in geometry nonlinear (§6.1): trusses N/L; `FRAME2D` and `FRAME3D` the consistent one of the cubic beam (Przemieniecki), so that a few `frameDivisions` give Euler's loads to a fraction of a percent (8 divisions: 0.1 % for the first, more for the higher ones), and in `FRAME3D` the terms of the torque and the end moments that couple bending and twist (Y.-B. Yang and W. McGuire, 1986), which give lateral–torsional buckling, and Wagner's term of torsion with the shear centre at the centroid (neither warping nor monosymmetric sections: open thin-walled sections come out stiffer in torsion than they are); `SHELL3D` the co-rotational one of §6.1 (a plate in compression within a percent with 12×12 elements); the 2D continuum and `TETRA4` ∫∇N·S·∇N. Springs take none. Follower loads (§5.2) are taken as dead, with a warning. Not with geometry nonlinear (for the nonlinear path, its limit load and the snap-throughs, the static analysis with `control: "arcLength"`), BAR02/BAR03, offsets or elastic foundations.
+
+Only positive factors are given (a load reversed may buckle the structure at the negative ones: reverse it). A factor below 1 means the loads given already buckle it, with a warning. Errors: no loads, loads that stress nothing that can buckle, only fixed loads, fixed loads that alone make the structure unstable, or no positive factor (the loads only pull). Linear buckling is the bifurcation of the perfect structure: imperfections, large displacements before it and the plasticity of the material lower the real load, often by much in shells (a cylinder under axial compression can carry a fraction of it); it is an upper bound and a mode shape to start from. Solved as the modes are (§6.2), the shapes scaled to a largest translation of 1.
 
 ### 6.3 `harmonic`
 
@@ -536,6 +547,15 @@ A structural model also warns of the supports of bars that take no force while t
 "totalMass": {"x": 2.05, "y": 2.05}
 ```
 
+### 7.3b Buckling
+
+```json
+"buckling": [{ "factor": 2.467, "shape": {"ux": [ … ], "uy": [ … ], "rz": [ … ]} }],
+"summary": { "criticalFactor": 2.467, … }
+```
+
+From the lowest factor up; the shapes, of arbitrary size and sign, with their largest translation 1. The viewer (§11) shows and animates them as the modes, with a nominal frequency of 0.5 Hz.
+
 ### 7.4 Harmonic
 
 `frequencies: [nf]`, and for each output (§7.6) `amplitude: [nf][k]` and `phase: [nf][k]` (degrees), where k runs over the selected nodes or elements.
@@ -587,6 +607,7 @@ What an LLM receives first; the tools of the agent return only this unless the f
 
 - static: `max`, the largest absolute value of each field (with its sign) and where; `range`, the lowest (`min`) and the highest (`max`) of each, with their sign and where (`node`, or `element` and `x` along it). The displacements are taken at the nodes and along the frames (at their stations, in the global axes, as the viewer draws them), the internal forces at their extremes in each bar; sum of reactions and of applied loads per direction (equilibrium check); the reactions include the springs and foundations, and `springs` gives their part;
 - modal: table of modes (f, T, effective mass ratios) and cumulative effective mass;
+- buckling: `criticalFactor`, the lowest factor (the factors and shapes in `buckling`);
 - harmonic: peaks of each FRF (frequency, amplitude);
 - transient: envelopes with their times;
 - thermal: minimum and maximum temperature, total heat through the constrained nodes.

@@ -124,6 +124,8 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 		}
 	case "modal":
 		r, err = s.modalAnalysis(ctx)
+	case "buckling":
+		r, err = s.buckling(ctx, opt)
 	case "harmonic":
 		r, err = s.harmonic(ctx)
 	case "transient":
@@ -527,6 +529,7 @@ type Result struct {
 	Summary     *Summary         `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`
+	Buckling       []BucklingMode     `json:"buckling,omitempty"` // the buckling factors and shapes (buckling.go)
 	TotalMass      map[string]float64 `json:"totalMass,omitempty"`
 	RigidBodyModes int                `json:"rigidBodyModes,omitempty"`
 	Frequencies    []float64          `json:"frequencies,omitempty"`
@@ -593,8 +596,9 @@ type Summary struct {
 	Springs     map[string]float64 `json:"springs,omitempty"`
 	Equilibrium float64            `json:"equilibriumError"`
 
-	Modes []ModeSummary `json:"modes,omitempty"`
-	Peaks []SeriesPeak  `json:"peaks,omitempty"`
+	Modes          []ModeSummary `json:"modes,omitempty"`
+	CriticalFactor *float64      `json:"criticalFactor,omitempty"` // buckling: the smallest factor of the loads
+	Peaks          []SeriesPeak  `json:"peaks,omitempty"`
 
 	Structure *Structure       `json:"structure,omitempty"` // what was analysed
 	Membrane  *MembraneSummary `json:"membrane,omitempty"`

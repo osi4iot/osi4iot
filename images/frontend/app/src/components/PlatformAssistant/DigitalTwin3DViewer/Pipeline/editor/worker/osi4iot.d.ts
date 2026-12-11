@@ -1904,7 +1904,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical", …} */
+    /** {type: "static" | "modal" | "buckling" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …} */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
@@ -1935,6 +1935,8 @@ interface FemResult {
     shells: any;
     /** Modes: f, omega, period, participation, effectiveMass, shape */
     modes: any[];
+    /** Buckling: [{factor, shape}], the lowest factor first (also summary.criticalFactor) */
+    buckling?: any[];
     /** Harmonic analysis */
     frequencies: number[];
     /** Transient analysis: times of the histories */

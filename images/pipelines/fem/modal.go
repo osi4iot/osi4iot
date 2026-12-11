@@ -426,6 +426,9 @@ func (s *system) emptyResult() *Result {
 		}
 	}
 	for k, el := range s.m.elems {
+		if s.m.Analysis == "buckling" {
+			break
+		}
 		if math.IsNaN(el.mat.Rho) && s.m.massLine[k] == 0 {
 			r.Warnings = append(r.Warnings, fmt.Sprintf("element %d (and maybe others) has no mass: its material has no rho", k))
 			break

@@ -71,6 +71,12 @@ func (m *Model) readFollower(c *object) bool {
 	case !ok:
 		c.fail("follower", "must be true or false")
 		return false
+	case b && m.Analysis == "buckling":
+		if !m.warnedFollow {
+			m.warnedFollow = true
+			m.warnings = append(m.warnings, "the linear buckling analysis takes the follower loads as dead (their stiffness is left out)")
+		}
+		return false
 	case b && !m.geo.on:
 		c.fail("follower", "loads turn with the structure only with geometry nonlinear (analysis.geometry \"nonlinear\"): in a linear "+
 			"analysis every load keeps its direction")

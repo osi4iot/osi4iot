@@ -10,6 +10,7 @@ import (
 type loadCase struct {
 	function string
 	phase    float64 // degrees
+	fixed    bool    // the loads that a buckling analysis does not multiply
 	nodal    [][6]float64
 	nodalQ   []float64
 	dT       []float64
@@ -59,6 +60,18 @@ func (m *Model) caseOf(c *object) int {
 	if m.Analysis == "harmonic" {
 		phase = c.numOr("phase", 0)
 	}
+	fixed := false
+	if c.has("fixed") {
+		b, ok := c.get("fixed").(bool)
+		switch {
+		case !ok:
+			c.fail("fixed", "must be true or false")
+		case m.Analysis != "buckling":
+			c.fail("fixed", "applies to the buckling analysis (the loads it does not multiply)")
+		default:
+			fixed = b
+		}
+	}
 	for _, k := range []string{"function", "phase"} {
 		if c.has(k) && !c.used[k] {
 			c.used[k] = true
@@ -66,12 +79,12 @@ func (m *Model) caseOf(c *object) int {
 		}
 	}
 	for i := range m.cases {
-		if m.cases[i].function == name && m.cases[i].phase == phase {
+		if m.cases[i].function == name && m.cases[i].phase == phase && m.cases[i].fixed == fixed {
 			return i
 		}
 	}
 	n := len(m.Nodes)
-	m.cases = append(m.cases, loadCase{function: name, phase: phase, nodal: make([][6]float64, n), nodalQ: make([]float64, n),
+	m.cases = append(m.cases, loadCase{function: name, phase: phase, fixed: fixed, nodal: make([][6]float64, n), nodalQ: make([]float64, n),
 		dT: make([]float64, n), elems: make([]elementLoads, len(m.elems))})
 	return len(m.cases) - 1
 }
@@ -275,9 +288,12 @@ func (m *Model) readDynamics(a *object) {
 	if a.has("modes") {
 		d.modes = a.integer("modes", 0, 1, 1000)
 	}
-	if m.Analysis == "modal" {
+	if m.Analysis == "modal" || m.Analysis == "buckling" {
 		if d.modes == 0 {
 			d.modes = 6
+			if m.Analysis == "buckling" {
+				d.modes = 4
+			}
 		}
 		return
 	}

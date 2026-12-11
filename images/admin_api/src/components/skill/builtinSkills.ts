@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.43"
+version: "1.44"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1225,6 +1225,15 @@ step: the load fraction and the displacement of "monitor": {"node": n, "dof":
 limit load.
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
+- **buckling**: {"type": "buckling", "modes": 4} (linear buckling, structural):
+  the factors by which the loads must be multiplied for the structure to buckle
+  (result.buckling [{factor, shape}], summary.criticalFactor the lowest; below 1
+  the loads already buckle it). A load with "fixed": true (the weight, a
+  prestress) is not multiplied. Trusses, frames (also lateral–torsional),
+  shells and the continuum; follower loads count as dead; no geometry
+  nonlinear, offsets or foundations. Give frames "frameDivisions": 8 or more.
+  It is the load of the perfect structure: imperfections lower it (much in thin
+  shells); for the path after it, the static nonlinear one with arcLength.
 - **harmonic**: {"type": "harmonic", "method": "modal", "modes": 6,
   "frequencies": {"from": 1, "to": 50, "steps": 200}, "damping": {"ratio":
   0.02}}. The loads are amplitudes.
