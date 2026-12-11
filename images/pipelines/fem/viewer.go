@@ -347,12 +347,14 @@ func (v *viewerMesh) displace(mode int, d vec3) {
 }
 
 // ExportViewer analyses a model and writes its results for the viewer.
-func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
+func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (_ *ViewerExport, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	if m.mem != nil {
 		return exportMembraneViewer(ctx, m, opt, options)
 	}
 	var out *ViewerExport
-	err := buildViewer(ctx, m, opt, options, func(x *viewerExporter, r *Result) error {
+	err = buildViewer(ctx, m, opt, options, func(x *viewerExporter, r *Result) error {
 		res, err := x.write()
 		if err != nil {
 			return err
@@ -1562,7 +1564,8 @@ func (x *viewerExporter) glb() ([]byte, error) {
 
 // ViewerCoordinates writes modal coordinates, as the analysis gives them, in the
 // form of the messages of the twin: femResultsModalValues[mesh][field][mode].
-func ViewerCoordinates(q []float64, l ViewerLayout) ([][][]float64, error) {
+func ViewerCoordinates(q []float64, l ViewerLayout) (_ [][][]float64, err error) {
+	defer caught(&err, nil)
 	if len(q) != len(l.ModeScales) {
 		return nil, fmt.Errorf("there are %d modal coordinates and the model has %d modes", len(q), len(l.ModeScales))
 	}

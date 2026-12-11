@@ -21,6 +21,7 @@ func (fm *FlowsManager) StartNodes(ctx context.Context) {
         needReinitialization := !isPipelineInitialized
 
         go func(dt *common.DigitalTwin, needReinitialization bool, isPipelineInitialized bool) {
+            defer common.Survive(fm.log, "start of the pipeline of digital twin "+dt.DigitalTwinUid)
             defer wg.Done()
             if dt.Pipeline != nil {
                 defer fm.setPipelineInitialization(ctx, dt, isPipelineInitialized) // ✅ ya es parámetro

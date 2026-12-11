@@ -14,7 +14,8 @@ import (
 const maxGenerated = 500_000
 
 // Generate runs a generator by its name: beam, frame, truss, rect or box.
-func Generate(name string, args any) (map[string]any, error) {
+func Generate(name string, args any) (_ map[string]any, err error) {
+	defer caught(&err, nil)
 	e := &errorList{}
 	o := newObject(name, args, e)
 	var out map[string]any
@@ -635,7 +636,8 @@ func brickMesh(o *object) map[string]any {
 }
 
 // ParseSDOF reads {m, k, xi, dt, f or ag, u0, v0, gamma, beta}.
-func ParseSDOF(v any) (SDOF, error) {
+func ParseSDOF(v any) (_ SDOF, err error) {
+	defer caught(&err, nil)
 	e := &errorList{}
 	o := newObject("sdof", v, e)
 	if o.m == nil {
@@ -659,4 +661,7 @@ func ParseSDOF(v any) (SDOF, error) {
 
 // Plain turns the data of a script (any kind of slice, map and number) into that
 // of decoded JSON, which is what the package reads.
-func Plain(v any) (any, error) { return plain(reflectValue(v), 0) }
+func Plain(v any) (_ any, err error) {
+	defer caught(&err, nil)
+	return plain(reflectValue(v), 0)
+}

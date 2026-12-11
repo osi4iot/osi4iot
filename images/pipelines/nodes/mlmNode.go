@@ -426,7 +426,10 @@ func (n *MlmNode) startOrtThread() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		for c := range calls {
-			c.done <- c.fn()
+			c.done <- func() (err error) { // a panic in the runtime is the error of its call: its caller does not wait for ever
+				defer common.Recovered(&err, nil, "ONNX runtime of node "+n.NodeUid)
+				return c.fn()
+			}()
 		}
 	}()
 }

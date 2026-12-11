@@ -265,6 +265,7 @@ func (n *BatchNode) setIsCurrentlyLeader(isLeader bool) {
 }
 
 func (n *BatchNode) monitorLeadershipChanges(log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
@@ -323,6 +324,7 @@ func (n *BatchNode) stopTimeIntervalCheck() {
 }
 
 func (n *BatchNode) runTimeIntervalCheck(ctx context.Context, interval time.Duration) {
+	defer common.Survive(n.Fm.Log(), "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

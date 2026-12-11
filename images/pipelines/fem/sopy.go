@@ -8,7 +8,8 @@ import (
 
 // FromSopy turns a model of sopy_fem (https://github.com/DanielDiCapua/sopy_fem)
 // into one of this package.
-func FromSopy(v any) (map[string]any, error) {
+func FromSopy(v any) (_ map[string]any, err error) {
+	defer caught(&err, nil)
 	e := &errorList{}
 	o := newObject("", v, e)
 	if o.m == nil {

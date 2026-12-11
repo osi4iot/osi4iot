@@ -24,7 +24,9 @@ type DrawingLine struct {
 
 // Draw analyses a model and gives its deformed shape: that of a static analysis (or
 // of the last instant of a direct transient), or a vibration mode (from 1).
-func Draw(ctx context.Context, m *Model, opt Options, mode int) (*Drawing, error) {
+func Draw(ctx context.Context, m *Model, opt Options, mode int) (_ *Drawing, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	if m.Problem != "structural" {
 		return nil, &SolveError{"only structures have a deformed shape"}
 	}

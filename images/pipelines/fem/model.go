@@ -299,7 +299,8 @@ func (t *elemType) dofs() []int {
 }
 
 // ParseJSON reads and validates a model.
-func ParseJSON(data []byte) (*Model, error) {
+func ParseJSON(data []byte) (_ *Model, err error) {
+	defer caught(&err, nil)
 	v, err := decodeJSON(data)
 	if err != nil {
 		return nil, err
@@ -309,7 +310,8 @@ func ParseJSON(data []byte) (*Model, error) {
 
 // Parse reads and validates a model already decoded from JSON. The error is a
 // *ValidationError with every mistake found.
-func Parse(v any) (*Model, error) {
+func Parse(v any) (_ *Model, err error) {
+	defer caught(&err, nil)
 	e := &errorList{}
 	o := newObject("", v, e)
 	if o.m == nil {

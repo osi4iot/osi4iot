@@ -282,6 +282,7 @@ func (n *TriggerNode) Stop(log *logger.Logger) {
 }
 
 func (n *TriggerNode) monitorLeadershipChanges(log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 
 	ticker := time.NewTicker(5 * time.Second)
@@ -335,6 +336,7 @@ func (n *TriggerNode) startPeriodicCheck(log *logger.Logger) {
 }
 
 func (n *TriggerNode) runResendEveryLoop(ctx context.Context, log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 
 	checkInterval := max(time.Duration(n.ResendInterval/10)*time.Millisecond, 100*time.Millisecond)

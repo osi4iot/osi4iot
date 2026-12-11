@@ -79,9 +79,11 @@ func packInts(list []int) string {
 
 // UpdateViewer analyses a model and writes the message that shows it in the
 // viewer, with the options of ExportViewer.
-func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerUpdate, error) {
+func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *ViewerUpdate, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	var out *ViewerUpdate
-	err := buildViewer(ctx, m, opt, options, func(x *viewerExporter, _ *Result) error {
+	err = buildViewer(ctx, m, opt, options, func(x *viewerExporter, _ *Result) error {
 		res, err := x.write()
 		if err != nil {
 			return err

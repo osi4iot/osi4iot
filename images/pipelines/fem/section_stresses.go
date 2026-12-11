@@ -406,7 +406,9 @@ func (m *Model) barAt(point []float64) (k int, at float64, msg string) {
 
 // ExportSectionStresses analyses a static model and writes the stresses in some cross sections of its frames and
 // trusses, for the viewer.
-func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections, options any) (*SectionExport, error) {
+func ExportSectionStresses(ctx context.Context, m *Model, opt Options, sections, options any) (_ *SectionExport, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	e := &errorList{}
 	reqs := readSectionRequests(sections, e)
 	p := readSectionOptions(options, e)

@@ -112,7 +112,8 @@ const (
 )
 
 // FromScene reads a glb and idealises its solids as a structure.
-func FromScene(glb []byte, opts SceneOptions) (*SceneModel, error) {
+func FromScene(glb []byte, opts SceneOptions) (_ *SceneModel, err error) {
+	defer caught(&err, nil)
 	meshes, err := readGLB(glb)
 	if err != nil {
 		return nil, err

@@ -580,9 +580,9 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 			n.handleAgentFailure(err)
 			host.Close()
 			n.Cancel()
-			go func() {
+			common.Go(log, "restart of node "+n.NodeUid, func() {
 				_ = n.Pipeline.RestartNode(parentCtx, n.NodeUid)
-			}()
+			})
 		}
 	})
 
@@ -634,7 +634,7 @@ func (n *AiAgentNode) reloadIfToolsChanged(log *logger.Logger) {
 		log.Errorf("AiAgentNode %s: failed to restart the AI agent: %v", n.NodeUid, err)
 		n.handleAgentFailure(err)
 		n.Cancel()
-		go func() { _ = n.Pipeline.RestartNode(n.parentCtx, n.NodeUid) }()
+		common.Go(log, "restart of node "+n.NodeUid, func() { _ = n.Pipeline.RestartNode(n.parentCtx, n.NodeUid) })
 		return
 	}
 	log.Infof("AiAgentNode %s: %s, AI agent restarted (MCP servers: %s)",
@@ -845,60 +845,70 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 						continue
 					}
 
-					// who asks: the sender pipelines knows (the user of the
-					// per-user sim2llm subject, the Telegram chat...), never
-					// the "userName" of the payload
-					var text string
-					userName := anonymousChatUser
-					sender := msg.GetSender()
-					if sender != nil && sender.User != "" {
-						userName = sender.User
-					} else {
-						sender = nil
-						log.Warnf("AiAgentNode %s: prompt without a known sender (not sent on the user's own %s.<user>.sim2llm... subject), answered without a conversation",
-							n.NodeUid, utils.UserChatSubjectPrefix)
-					}
-					text, ok = msg.GetStringFromPayload("message")
-					if !ok || text == "" {
-						text = "no prompt"
-					}
-					// the group reached its monthly LLM token limit: the answer says so, nothing goes to the provider
-					if refusal := n.llmLimitReached(); refusal != "" {
-						log.Warnf("AiAgentNode %s: prompt of %s not sent: the group reached its LLM token limit", n.NodeUid, userName)
-						out := message.NewMessageFromPayload(utils.CreateCommonMessage(utils.ParseMessage(refusal), nil))
-						out.SetSender(sender)
-						n.sendToOutputs(out, log)
-						continue
-					}
-					// The user's time zone: the chat sends it; else the group's.
-					userZone, _ := msg.GetStringFromPayload("timeZone")
-					// what the chat's 3D viewer holds, so that uiOpts name it exactly
-					viewer, _ := msg.GetFieldFromPayload("viewer")
-					// the FEM results the agent reads: those of the slide the
-					// prompt comes from (sent before reloadIfToolsChanged looks)
-					n.setFemSlide(promptSlide(msg.GetFieldFromPayload, viewer))
-					n.setFemModelSlide(promptModelSlide(msg.GetFieldFromPayload, viewer))
-					// the model of fem_solver that the viewer shows, if it is one (model_id "shown"); none: forgotten
-					femModel, _ := msg.GetFieldFromPayload("femModel")
-					n.femTools.setShown(userName, femModel)
-					// the prompt ends when the user stops it
-					promptCtx, done := n.stops.begin(n.Ctx, sender)
-					// files attached to the question: read once here, by the image model (aiAgentAttachments.go)
-					rawAttachments, _ := msg.GetFieldFromPayload("attachments")
-					attachments := utils.ParseChatAttachments(rawAttachments)
-					if len(attachments) > 0 {
-						if text == "no prompt" {
-							text = ""
+					// the prompt of one message: a panic in it is its error, not the end of the node's input
+					func() {
+						var err error
+						defer func() {
+							if err != nil {
+								n.HandleError(err)
+							}
+						}()
+						defer common.Recovered(&err, log, "node "+n.Type+" "+n.NodeUid)
+						// who asks: the sender pipelines knows (the user of the
+						// per-user sim2llm subject, the Telegram chat...), never
+						// the "userName" of the payload
+						var text string
+						userName := anonymousChatUser
+						sender := msg.GetSender()
+						if sender != nil && sender.User != "" {
+							userName = sender.User
+						} else {
+							sender = nil
+							log.Warnf("AiAgentNode %s: prompt without a known sender (not sent on the user's own %s.<user>.sim2llm... subject), answered without a conversation",
+								n.NodeUid, utils.UserChatSubjectPrefix)
 						}
-						text = withAttachments(text, n.withTableHandles(userName, n.readAttachments(promptCtx, userName, text, attachments, log)))
-					}
-					n.setPendingAttachments(userName, attachments)
-					prompt := llmagent.Prompt{Ctx: promptCtx, Done: done, UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
-						Slide:   promptModelSlide(msg.GetFieldFromPayload, viewer),
-						Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName, llmagent.ViewerHasSimulator(viewer))}
-					if err := processor(prompt, sender, log); err != nil {
-						n.HandleError(err)
-					}
+						text, ok = msg.GetStringFromPayload("message")
+						if !ok || text == "" {
+							text = "no prompt"
+						}
+						// the group reached its monthly LLM token limit: the answer says so, nothing goes to the provider
+						if refusal := n.llmLimitReached(); refusal != "" {
+							log.Warnf("AiAgentNode %s: prompt of %s not sent: the group reached its LLM token limit", n.NodeUid, userName)
+							out := message.NewMessageFromPayload(utils.CreateCommonMessage(utils.ParseMessage(refusal), nil))
+							out.SetSender(sender)
+							n.sendToOutputs(out, log)
+							return
+						}
+						// The user's time zone: the chat sends it; else the group's.
+						userZone, _ := msg.GetStringFromPayload("timeZone")
+						// what the chat's 3D viewer holds, so that uiOpts name it exactly
+						viewer, _ := msg.GetFieldFromPayload("viewer")
+						// the FEM results the agent reads: those of the slide the
+						// prompt comes from (sent before reloadIfToolsChanged looks)
+						n.setFemSlide(promptSlide(msg.GetFieldFromPayload, viewer))
+						n.setFemModelSlide(promptModelSlide(msg.GetFieldFromPayload, viewer))
+						// the model of fem_solver that the viewer shows, if it is one (model_id "shown"); none: forgotten
+						femModel, _ := msg.GetFieldFromPayload("femModel")
+						n.femTools.setShown(userName, femModel)
+						// the prompt ends when the user stops it
+						promptCtx, done := n.stops.begin(n.Ctx, sender)
+						// files attached to the question: read once here, by the image model (aiAgentAttachments.go)
+						rawAttachments, _ := msg.GetFieldFromPayload("attachments")
+						attachments := utils.ParseChatAttachments(rawAttachments)
+						if len(attachments) > 0 {
+							if text == "no prompt" {
+								text = ""
+							}
+							text = withAttachments(text, n.withTableHandles(userName, n.readAttachments(promptCtx, userName, text, attachments, log)))
+						}
+						n.setPendingAttachments(userName, attachments)
+						prompt := llmagent.Prompt{Ctx: promptCtx, Done: done, UserName: userName, Text: text, TimeZone: n.promptTimeZone(userZone),
+							Slide:   promptModelSlide(msg.GetFieldFromPayload, viewer),
+							Context: llmagent.ViewerContext(viewer) + n.femTools.context(userName, llmagent.ViewerHasSimulator(viewer))}
+						if err := processor(prompt, sender, log); err != nil {
+							n.HandleError(err)
+						}
+					}()
 				}
 			}
 		}(i, wire)
@@ -919,7 +929,10 @@ func (n *AiAgentNode) handleAgentAnswers(log *logger.Logger) {
 					log.Infof("Agent output closed for Node with UID: %s", n.NodeUid)
 					return
 				}
-				n.handleAgentAnswer(answer, log)
+				func() {
+					defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
+					n.handleAgentAnswer(answer, log)
+				}()
 			}
 		}
 	})

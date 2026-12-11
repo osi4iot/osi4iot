@@ -314,7 +314,10 @@ func (n *ApprovalNode) processTelegram(log *logger.Logger) {
 			if !ok {
 				continue
 			}
-			answer := n.telegramDecision(id, approve, msg, log)
+			answer := func() string {
+				defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
+				return n.telegramDecision(id, approve, msg, log)
+			}()
 			if err := telegram.AnswerCallbackQuery(n.botToken, msg.CallbackQueryID, answer); err != nil {
 				log.Warnf("ApprovalNode %s: answering Telegram: %v", n.NodeUid, err)
 			}

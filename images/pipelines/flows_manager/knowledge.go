@@ -66,6 +66,7 @@ func (fm *FlowsManager) applyRagPolicyChange(ctx context.Context, groupIDs []int
 		return
 	}
 	go func() {
+		defer common.Survive(fm.log, "knowledge")
 		ctx := context.WithoutCancel(ctx)
 		for _, id := range groupIDs {
 			group := fm.GetGroup(id)
@@ -114,6 +115,7 @@ func (fm *FlowsManager) knowledgeFileMessage(ctx context.Context, action string,
 
 	// Indexing a large PDF takes a while: not in the admin message loop.
 	go func() {
+		defer common.Survive(fm.log, "knowledge")
 		ctx := context.WithoutCancel(ctx)
 		release, ok := fm.lockKnowledgeDocument(ctx, key)
 		if !ok {
@@ -154,6 +156,7 @@ func (fm *FlowsManager) reconcileKnowledgeBases(ctx context.Context) {
 		return
 	}
 	go func() {
+		defer common.Survive(fm.log, "knowledge")
 		for wait := 10 * time.Second; ; wait = min(wait*2, 5*time.Minute) {
 			err := fm.Knowledge.Ready(ctx)
 			if err == nil {

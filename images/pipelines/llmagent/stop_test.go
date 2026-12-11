@@ -2,8 +2,12 @@ package llmagent
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
 )
 
 func TestAnswerStopped(t *testing.T) {
@@ -52,3 +56,22 @@ func TestGuardStopped(t *testing.T) {
 		t.Error("it was executed")
 	}
 }
+
+type panicTool struct{ interfaces.Tool }
+
+func (panicTool) Name() string { return "broken" }
+func (panicTool) Execute(context.Context, string) (string, error) {
+	return "", fmt.Errorf("%d", element(nil, 1)) // a fault of the program
+}
+
+// A tool that panics fails its call: the agent and the process go on.
+func TestGuardPanic(t *testing.T) {
+	tool := &guardedTool{Tool: panicTool{}, guard: newCallGuard(func(error) {})}
+	_, err := tool.Execute(context.Background(), `{}`)
+	if err == nil || !strings.Contains(err.Error(), "internal error") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// element is xs[i], out of range when the test wants a fault.
+func element(xs []int, i int) int { return xs[i] }

@@ -183,6 +183,7 @@ func (fm *FlowsManager) AddFemResultsInDigitalTwin(ctx context.Context, digitalT
 	}
 	// Long (a large mesh takes a while): not in the admin message loop.
 	go func() {
+		defer common.Survive(fm.log, "FEM results")
 		if err := fm.processFemResults(context.WithoutCancel(ctx), digitalTwin, slideId, fem); err != nil {
 			fm.log.Errorf("FEM results of digital twin %d (slide %q, FEM model %q): %v", digitalTwinId, slideId, fem, err)
 		}
@@ -201,6 +202,7 @@ func (fm *FlowsManager) AddFemResultsInDigitalTwins(ctx context.Context) error {
 	}
 	digitalTwins := fm.GetDigitalTwins()
 	go func() {
+		defer common.Survive(fm.log, "FEM results")
 		bg := context.WithoutCancel(ctx)
 		for _, dt := range digitalTwins {
 			models, err := fm.Admin.GetSlideModels(bg, dt.GroupId, dt.Id)

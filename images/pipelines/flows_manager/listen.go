@@ -11,6 +11,8 @@ import (
 
 func (fm *FlowsManager) Listen(ctx context.Context) {
 	consumeCtx, err := fm.JsConsumer.Consume(func(msg jetstream.Msg) {
+		// 0. a panic ends this message only (it is acknowledged by the defer below: it would fail again)
+		defer common.Survive(fm.log, "admin message")
 		// 1. Inmediate defer: decide Ack or Nak based on ctx at the end
 		defer func() {
 			select {

@@ -12,9 +12,11 @@ import (
 // Budget is the memory that the calls of a process share: a quarter of what is
 // free, under the limit of its container.
 type Budget struct {
-	mu   sync.Mutex
-	used float64
-	free func() float64
+	mu     sync.Mutex
+	used   float64
+	free   func() float64
+	parent *Budget // a scope of one call (scoped): what it takes is taken from its parent
+	gone   bool    // the scope was dropped: its releases do nothing
 }
 
 // NewBudget returns the budget of this process.
@@ -24,6 +26,23 @@ func NewBudget() *Budget { return &Budget{free: freeMemory} }
 func (b *Budget) take(bytes float64) (release func(), err error) {
 	if b == nil {
 		return func() {}, nil
+	}
+	if b.parent != nil {
+		up, err := b.parent.take(bytes)
+		if err != nil {
+			return nil, err
+		}
+		b.mu.Lock()
+		b.used += bytes
+		b.mu.Unlock()
+		return func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if !b.gone {
+				b.used -= bytes
+				up()
+			}
+		}, nil
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -37,6 +56,33 @@ func (b *Budget) take(bytes float64) (release func(), err error) {
 		b.used -= bytes
 		b.mu.Unlock()
 	}, nil
+}
+
+// scoped is a scope of the budget for one call, whose reservations drop gives back at once.
+func (b *Budget) scoped() *Budget {
+	if b == nil {
+		return nil
+	}
+	return &Budget{parent: b}
+}
+
+// drop gives back to the parent what a scope still holds (a call that broke off without its releases).
+func (b *Budget) drop() {
+	if b == nil || b.parent == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.gone {
+		return
+	}
+	b.gone = true
+	for p := b.parent; p != nil; p = p.parent { // each took it
+		p.mu.Lock()
+		p.used -= b.used
+		p.mu.Unlock()
+	}
+	b.used = 0
 }
 
 // freeMemory is that of the container (cgroup v2, then v1) or of the machine,

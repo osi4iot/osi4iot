@@ -141,6 +141,7 @@ func (n *AssetStateNode) Start(ctx context.Context, log *logger.Logger, needRein
 // writeDueGeolocation writes the last position received when its interval is
 // over (no message after it: a phone that stopped sending)
 func (n *AssetStateNode) writeDueGeolocation(ctx context.Context, log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {

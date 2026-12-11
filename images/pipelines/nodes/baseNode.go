@@ -367,7 +367,10 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 					}
 
 					// the CPU it takes counts for its digital twin (cpuUsage.go)
-					if err := n.measured(func() error { return processor(msg, log) }); err != nil {
+					if err := n.measured(func() (err error) {
+						defer common.Recovered(&err, log, "node "+n.Type+" "+n.NodeUid)
+						return processor(msg, log)
+					}); err != nil {
 						n.HandleError(err)
 					}
 				}
@@ -408,7 +411,10 @@ func (n *BaseNode) handleNatsSubscription(log *logger.Logger, subject string, me
 
 	queueName := fmt.Sprintf("node_%s", n.NodeUid)
 	sub, err := n.Fm.NatsQueueSubscribe(subject, queueName, func(msg *nats.Msg) {
-		if err := messageHandler(msg, log); err != nil {
+		if err := func() (err error) {
+			defer common.Recovered(&err, log, "node "+n.Type+" "+n.NodeUid)
+			return messageHandler(msg, log)
+		}(); err != nil {
 			n.HandleError(err)
 		}
 	})

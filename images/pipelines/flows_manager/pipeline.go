@@ -956,6 +956,7 @@ func (p *Pipeline) StartStatusPublisher(ctx context.Context) {
 
 	p.statusPublisherWg.Add(1)
 	go func() {
+		defer common.Survive(p.Fm.Log(), "status of a pipeline")
 		defer p.statusPublisherWg.Done()
 
 		ticker := time.NewTicker(1 * time.Second)

@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"pipelines/common"
 	"strconv"
 	"sync"
 	"time"
@@ -219,6 +220,7 @@ func (b *blenderTurns) open(t *blenderTurn) error {
 }
 
 func (b *blenderTurns) ping(ctx context.Context, addr, token string, stop <-chan struct{}) {
+	defer common.Survive(b.log, "Blender turns")
 	tick := time.NewTicker(blenderPingEvery)
 	defer tick.Stop()
 	for {
@@ -235,6 +237,7 @@ func (b *blenderTurns) ping(ctx context.Context, addr, token string, stop <-chan
 }
 
 func (b *blenderTurns) serve() {
+	defer common.Survive(b.log, "Blender turns")
 	defer b.wg.Done()
 	for {
 		conn, err := b.ln.Accept()
@@ -242,6 +245,7 @@ func (b *blenderTurns) serve() {
 			return
 		}
 		b.wg.Go(func() {
+			defer common.Survive(b.log, "Blender turns")
 			defer conn.Close()
 			_ = conn.SetDeadline(time.Now().Add(blenderCallTimeout))
 			_, _ = conn.Write(append(b.handle(conn), 0))

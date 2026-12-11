@@ -126,6 +126,7 @@ func (n *TelegramListenNode) Start(ctx context.Context, log *logger.Logger, need
 }
 
 func (n *TelegramListenNode) processListenMessage(log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	for {
 		select {
 		case <-n.Ctx.Done():

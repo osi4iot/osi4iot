@@ -101,6 +101,7 @@ func (fm *FlowsManager) SyncChatTelegramChannel(ctx context.Context, dt *common.
 	}
 	chatTelegramChannels.Store(dt.Id, channel)
 	go func() {
+		defer common.Survive(fm.log, "Telegram chat")
 		for {
 			select {
 			case <-channelCtx.Done():

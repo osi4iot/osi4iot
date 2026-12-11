@@ -29,7 +29,8 @@ type whole struct{ v any }
 // have (the springReactions of a model without springs, nodes.sxx of a
 // frame) is left out, as it is in the full result; a key that no result
 // has is a mistake, with its index in paths.
-func PickResult(r *Result, paths []string) (map[string]any, error) {
+func PickResult(r *Result, paths []string) (_ map[string]any, err error) {
+	defer caught(&err, nil)
 	if r == nil {
 		return nil, nil
 	}

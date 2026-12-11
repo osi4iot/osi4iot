@@ -330,8 +330,17 @@ func (fm *FlowsManager) GetNatsClient() *nats.Conn {
 	return fm.Nats
 }
 
+// surviving is a handler of NATS messages whose panic is written to the log and ends only that message (NATS runs
+// the handlers in its own goroutines: a panic there would end the process).
+func (fm *FlowsManager) surviving(subject string, handler nats.MsgHandler) nats.MsgHandler {
+	return func(msg *nats.Msg) {
+		defer common.Survive(fm.log, "message on "+subject)
+		handler(msg)
+	}
+}
+
 func (fm *FlowsManager) NatsSubscribe(subject string, handler nats.MsgHandler) (*nats.Subscription, error) {
-	subscription, err := fm.Nats.Subscribe(subject, handler)
+	subscription, err := fm.Nats.Subscribe(subject, fm.surviving(subject, handler))
 	if err != nil {
 		fm.log.Errorf("Failed to subscribe to subject %s: %v", subject, err)
 		return nil, err
@@ -340,7 +349,7 @@ func (fm *FlowsManager) NatsSubscribe(subject string, handler nats.MsgHandler) (
 }
 
 func (fm *FlowsManager) NatsQueueSubscribe(subject, queue string, handler nats.MsgHandler) (*nats.Subscription, error) {
-	subscription, err := fm.Nats.QueueSubscribe(subject, queue, handler)
+	subscription, err := fm.Nats.QueueSubscribe(subject, queue, fm.surviving(subject, handler))
 	if err != nil {
 		fm.log.Errorf("Failed to queue subscribe to subject %s with queue %s: %v", subject, queue, err)
 		return nil, err

@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+
+	"pipelines/common"
 )
 
 // A model may repeat a call that fails, with the same arguments, until the iterations
@@ -89,7 +91,10 @@ func (t *guardedTool) Execute(ctx context.Context, args string) (string, error) 
 	}
 	g.mu.Unlock()
 
-	result, err := t.Tool.Execute(ctx, args)
+	result, err := func() (_ string, err error) { // a panic of the tool is its error: the agent and the process go on
+		defer common.Recovered(&err, nil, "tool "+t.Name())
+		return t.Tool.Execute(ctx, args)
+	}()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if why := failure(result, err); why != "" {

@@ -178,7 +178,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 					digitalTwin.Id, msg.Subject)
 				return
 			}
-			go nodes.HandleChatVoiceRequest(ctx, fm, digitalTwin.Id, msg, userName)
+			common.Go(fm.log, "chat voice", func() { nodes.HandleChatVoiceRequest(ctx, fm, digitalTwin.Id, msg, userName) })
 			return
 		}
 		var rawMessage map[string]interface{}

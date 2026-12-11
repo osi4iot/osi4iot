@@ -359,7 +359,8 @@ type Expected struct {
 }
 
 // ReadExpected reads {size, bars, load, points, lines}.
-func ReadExpected(v any) (Expected, error) {
+func ReadExpected(v any) (_ Expected, err error) {
+	defer caught(&err, nil)
 	e := &errorList{}
 	var x Expected
 	o := newObject("expected", v, e)

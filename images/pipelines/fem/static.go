@@ -90,7 +90,9 @@ type system struct {
 }
 
 // Solve analyses a validated model.
-func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
+func Solve(ctx context.Context, m *Model, opt Options) (_ *Result, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	if m.mem != nil {
 		r, err := solveMembrane(ctx, m)
 		if err == nil {
@@ -294,7 +296,9 @@ func (m *Model) resultValues() int {
 }
 
 // SolveJSON reads, validates and analyses a model.
-func SolveJSON(ctx context.Context, data []byte, opt Options) (*Result, error) {
+func SolveJSON(ctx context.Context, data []byte, opt Options) (_ *Result, err error) {
+	opt.Budget = opt.Budget.scoped()
+	defer caught(&err, opt.Budget)
 	m, err := ParseJSON(data)
 	if err != nil {
 		return nil, err

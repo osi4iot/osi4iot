@@ -257,6 +257,7 @@ func (n *InjectNode) processMessage(msg common.Message, log *logger.Logger) erro
 }
 
 func (n *InjectNode) runPeriodicTask(periodicCtx context.Context, interval time.Duration) {
+	defer common.Survive(n.Fm.Log(), "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 
 	switch n.Repeat {
@@ -453,7 +454,12 @@ func (n *InjectNode) listenToPeriodicMessages(listenCtx context.Context, log *lo
 				log.Infof("InjectNode %s not running, discarding message", n.NodeUid)
 				continue
 			}
-			processor(msg, log)
+			if err := func() (err error) {
+				defer common.Recovered(&err, log, "node "+n.Type+" "+n.NodeUid)
+				return processor(msg, log)
+			}(); err != nil {
+				n.HandleError(err)
+			}
 		case <-listenCtx.Done():
 			log.Infof("InjectNode %s message listening stopped", n.NodeUid)
 			return
@@ -462,6 +468,7 @@ func (n *InjectNode) listenToPeriodicMessages(listenCtx context.Context, log *lo
 }
 
 func (n *InjectNode) monitorLeadershipChanges(log *logger.Logger) {
+	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	defer n.wg.Done()
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()

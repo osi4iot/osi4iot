@@ -229,7 +229,10 @@ func (n *BaseNode) runLeaderClock(period time.Duration, tick func(now time.Time)
 				return
 			case now := <-ticker.C:
 				if n.IsRunning() && n.IsLeader() {
-					tick(now)
+					func() {
+						defer common.Survive(n.Fm.Log(), "node "+n.Type+" "+n.NodeUid)
+						tick(now)
+					}()
 				}
 			}
 		}
