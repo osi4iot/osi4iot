@@ -101,7 +101,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `TRUSS2D` | 2 | 2 | structural, thermal, thermomechanical | u, v (thermal: T) | |
 | `TRUSS3D` | 2 | 3 | structural, thermal, thermomechanical | u, v, w (thermal: T) | |
 | `FRAME2D` | 2 | 2 | structural, thermal, thermomechanical | u, v, θz (thermal: T) | Euler–Bernoulli. |
-| `FRAME3D` | 2 | 3 | structural, thermal, thermomechanical | u, v, w, θx, θy, θz (thermal: T) | Euler–Bernoulli, Saint-Venant torsion (GJ), no shear deformation, no end releases. |
+| `FRAME3D` | 2 | 3 | structural, thermal, thermomechanical | u, v, w, θx, θy, θz (thermal: T) | Euler–Bernoulli, Saint-Venant torsion (GJ), no shear deformation; end releases §4.7. |
 | `SHELL3D` | 3 | 3 | structural, thermal, thermomechanical | u, v, w, θx, θy, θz (thermal: T) | Flat triangular shell, §4.4. |
 | `TR03`, `TR06` | 3, 6 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–0. |
 | `QU04`, `QU08`, `QU09` | 4, 8, 9 | 2 | structural, thermal, thermomechanical | u, v or T | Counter-clockwise corners, then mid-sides 0–1, 1–2, 2–3, 3–0, then the centre (`QU09`). |
@@ -873,7 +873,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 12. Out of scope
 
-Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, large strains (hyperelastic materials), material non-linearity (plasticity, creep of fabric), contact, end releases in frames, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, large strains (hyperelastic materials), material non-linearity (plasticity, creep of fabric), contact, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
 
 ## 13. The structure of a 3D scene
 
