@@ -292,6 +292,44 @@ check(Math.abs(sum(slab.reactions.my)), q * a * a * b, 1e-9);
 check(slab.hinges.length, 3, 0);
 ```
 
+## Load cases and combinations
+
+Each load names its `case`; `combinations` multiplies the cases by factors, one by one or by the rules of EN 1990 from the kind of each case in `loadCases`. Every combination is analysed; the result is that of one of them (`analysis.combination`, or the first), `combinations` sums up each one and `envelope` gives the least and greatest value of every field and the combination that gives it.
+
+```js
+const { fem } = Go().All();
+
+// a beam of two spans: the dead load on both, the live load on each span apart (a live load may be on one span
+// or on both: two cases, not a group)
+const model = {
+    ...fem.Beam({ L: 10, n: 2, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11 } },
+    sections: { s: { A: 0.01, Iz: 1e-4 } },
+    supports: [{ nodes: "start", fix: "pinned" }, { nodes: [1, 2], fix: ["uy"] }],
+    loads: [
+        { elements: [0, 1], qy: -10e3, case: "G" },
+        { elements: 0, qy: -20e3, case: "Q1" },
+        { elements: 1, qy: -20e3, case: "Q2" },
+    ],
+    loadCases: { G: { type: "permanent" }, Q1: { type: "variable" }, Q2: { type: "variable" } },
+    combinations: [{ rule: "ULS" }],
+};
+const r = fem.Solve(model);
+// 1.35 or 1.0 times G, alone or with Q1 or Q2 leading (1.5) and the other accompanying (1.5 × 0.7) or absent
+check(r.combinations.length, 10, 0);
+// over the middle support the moment is greatest with both spans loaded: 1.35·G + 1.5·Q1 + 1.05·Q2 (or the reverse)
+const Mz = r.envelope.elements.Mz;
+const over = Mz.min[0].length - 1, by = r.combinations[Mz.minBy[0][over]];
+check(by.factors.Q1 > 0 && by.factors.Q2 > 0 ? 1 : 0, 1, 0);
+// two equal spans under w1 and w2: M = (w1 + w2)·L²/16 over the support
+const w1 = 1.35 * 10e3 + 1.5 * 20e3, w2 = 1.35 * 10e3 + 1.05 * 20e3;
+check(-Mz.min[0][over], ((w1 + w2) * 25) / 16, 1e-9);
+// the sagging moment of span 1 is greatest with span 2 unloaded and 1.35·G
+const sag = Math.max(...Mz.max[0]);
+check(r.combinations[Mz.maxBy[0][Mz.max[0].indexOf(sag)]].factors.Q2 ?? 0, 0, 0);
+```
+
 ## Plates, walls and shells
 
 ```js

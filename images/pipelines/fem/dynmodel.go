@@ -8,6 +8,7 @@ import (
 
 // loadCase is the part of the loads that shares a time function and a phase.
 type loadCase struct {
+	name     string // the load case the loads name ("" none; combinations.go)
 	function string
 	phase    float64 // degrees
 	fixed    bool    // the loads that a buckling analysis does not multiply
@@ -50,6 +51,7 @@ func (m *Model) caseOf(c *object) int {
 	if len(m.cases) == 0 {
 		m.cases = []loadCase{{}}
 	}
+	named := m.readCase(c)
 	var name string
 	var phase float64
 	if m.varies() {
@@ -80,12 +82,12 @@ func (m *Model) caseOf(c *object) int {
 		}
 	}
 	for i := range m.cases {
-		if m.cases[i].function == name && m.cases[i].phase == phase && m.cases[i].fixed == fixed {
+		if m.cases[i].function == name && m.cases[i].phase == phase && m.cases[i].fixed == fixed && m.cases[i].name == named {
 			return i
 		}
 	}
 	n := len(m.Nodes)
-	m.cases = append(m.cases, loadCase{function: name, phase: phase, fixed: fixed, nodal: make([][6]float64, n), nodalQ: make([]float64, n),
+	m.cases = append(m.cases, loadCase{name: named, function: name, phase: phase, fixed: fixed, nodal: make([][6]float64, n), nodalQ: make([]float64, n),
 		dT: make([]float64, n), elems: make([]elementLoads, len(m.elems))})
 	return len(m.cases) - 1
 }

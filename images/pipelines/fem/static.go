@@ -103,12 +103,29 @@ func Solve(ctx context.Context, m *Model, opt Options) (*Result, error) {
 // run analyses a model and returns the system too, as the analysis leaves it. The
 // caller must release it.
 func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
+	if len(m.combos) > 0 && (m.Analysis == "static" || m.Analysis == "buckling") && m.mem == nil {
+		begin := time.Now()
+		s, r, err = runCombinations(ctx, m, opt)
+		if err == nil {
+			r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
+		}
+		return s, r, err
+	}
+	return runOne(ctx, m, opt)
+}
+
+// runOne analyses the loads in the model.
+func runOne(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
 	begin := time.Now()
 	if m.mem != nil {
 		// the exports that need a linear system (drawings, live updates, stresses in cross sections)
 		return nil, nil, &ValidationError{[]FieldError{{"analysis.type", "this function does not take a membrane analysis: fem.Solve and fem.ToViewer do"}}}
 	}
-	if v := m.resultValues(); v > maxValues {
+	v := m.resultValues()
+	if len(m.combos) > 0 && m.Analysis == "static" {
+		v *= 5 // the envelope: least, greatest and their combinations
+	}
+	if v > maxValues {
 		return nil, nil, &SolveError{fmt.Sprintf("the result would have about %d values and the limit is %d: use fewer divisions or stations", v, maxValues)}
 	}
 	var hidden map[int]vec3
@@ -501,12 +518,21 @@ func (s *system) static(ctx context.Context) error {
 	rhs := s.staticRHS()
 	localMatrix(s.skew, s.k, true)
 	localVector(s.skew, rhs)
-	a := s.k.clone()
-	_, err := s.k.factorise(ctx)
-	if pivot, ok := errors.AsType[*pivotError](err); ok {
-		return &SolveError{s.free(s.dofOf[pivot.eq])}
-	} else if err != nil {
-		return &SolveError{"the analysis was interrupted: " + err.Error()}
+	var a *skyline[float64]
+	linear := len(s.m.combos) > 0 && s.m.Analysis == "static" && !s.m.geo.on
+	if f := s.m.reuse; linear && f != nil && f.k.n == s.k.n { // a combination after the first: the same stiffness
+		s.k, a = f.k, f.a
+	} else {
+		a = s.k.clone()
+		_, err := s.k.factorise(ctx)
+		if pivot, ok := errors.AsType[*pivotError](err); ok {
+			return &SolveError{s.free(s.dofOf[pivot.eq])}
+		} else if err != nil {
+			return &SolveError{"the analysis was interrupted: " + err.Error()}
+		}
+		if linear {
+			s.m.reuse = &staticFactor{owner: s, k: s.k, a: a}
+		}
 	}
 	x := append([]float64(nil), rhs...)
 	s.k.solve(x)
@@ -611,6 +637,12 @@ type Result struct {
 	Rayleigh       *Rayleigh          `json:"rayleigh,omitempty"`
 
 	Warnings []string `json:"warnings"`
+
+	// load combinations (combinations.go): the one of these results, the summary of each and the envelope
+	Combination  *string             `json:"combination,omitempty"`
+	Combinations []CombinationResult `json:"combinations,omitempty"`
+	Envelope     *Envelope           `json:"envelope,omitempty"`
+	shown        int
 
 	// membrane analysis: the result when the chambers were inflated, before the other loads (the animation of
 	// fem.ToViewer)

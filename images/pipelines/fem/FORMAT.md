@@ -64,6 +64,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `sets` | `{name: NodeSelector}` | no | Named node selections (§3). The generators fill them. |
 | `supports`, `springs`, `loads`, `masses`, `initial` | arrays | no | §5. |
 | `lineHinges` | `[{nodes, k?, elements?}]` | no | Line hinges of shells (§4.8). |
+| `loadCases`, `combinations` | object, array | no | Load cases and their combinations (§5.6). |
 | `functions` | `{name: TimeFunction}` | no | Time functions for transient analyses (§6.6). |
 | `analysis` | object | no (`static`) | §6. |
 | `output` | object | no | What the result keeps (§7.6). |
@@ -312,7 +313,7 @@ Structural problems only. Each entry has either `nodes` or `elements`, and `k`, 
 
 They are part of the stiffness, so they act in every structural analysis (static, modal, harmonic, transient). Their force on the structure is in the reactions (§7.2). A structure held only by springs is valid when they hold every motion (a beam on the ground also needs something along its axis: a spring `ux`, a foundation `ux` or a support).
 
-In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). In a buckling analysis, and in a static one with geometry nonlinear, a load may take `"fixed": true`: it is not multiplied by the buckling factor (§6.2b) or the load factor (§6.1). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
+In static and buckling analyses of structures a load may take `"case": "name"`, its load case, which the combinations multiply (§5.6). In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). In a buckling analysis, and in a static one with geometry nonlinear, a load may take `"fixed": true`: it is not multiplied by the buckling factor (§6.2b) or the load factor (§6.1). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
 
 ### 5.2 Structural loads
 
@@ -370,6 +371,37 @@ In a `thermomechanical` problem ΔT = T − `Tref` comes from the thermal soluti
 ```
 
 Added to the masses of the elements (from `rho`). A point mass with `at`/`atDistance` goes on an internal node of a frame bar, as a point load does; with `"internalNode": false` it is distributed with the shape functions (m·NᵀN), which adds no DOFs: to study the effect of the divisions. `J` are rotational inertias about x, y, z (only `rz` in 2D). `mPerLength` uses the same mass type as the elements (consistent or lumped).
+
+### 5.6 Load cases and combinations
+
+```json
+"loads": [
+  { "gravity": [0, 0, -9.81], "case": "G" },
+  { "elements": "slabs", "qz": -3000, "case": "Q" },
+  { "nodes": "facade", "fx": 1200, "case": "Wx" },
+  { "nodes": "facade", "fx": -1200, "case": "Wx-" }
+],
+"loadCases": {
+  "G":   { "type": "permanent" },
+  "Q":   { "type": "variable", "psi0": 0.7, "psi1": 0.5, "psi2": 0.3 },
+  "Wx":  { "type": "variable", "psi0": 0.6, "psi1": 0.2, "psi2": 0, "group": "wind" },
+  "Wx-": { "type": "variable", "psi0": 0.6, "psi1": 0.2, "psi2": 0, "group": "wind" }
+},
+"combinations": [
+  { "rule": "ULS" },
+  { "rule": "SLS" },
+  { "name": "assembly", "factors": { "G": 1.1, "Q": 0.5 } }
+]
+```
+
+- In the static and buckling analyses of structures. Each load names its case (`case`); when some do, all must (the weight is a case too). Prescribed displacements are not in cases: they act, as given, in every combination.
+- `combinations`: each one `{name, factors}`, the factor of each case (those not named are 0), or `{rule, name?}`, the combinations of EN 1990 from the kinds of the cases in `loadCases` (every case needs its kind), named `name 1`, `name 2`… (`rule 1`… by default):
+  - `ULS` (6.10): the permanent cases all with `gamma` (1.35) or all with `gammaInf` (1.0); alone, or with each variable case leading with its `gamma` (1.5) and each one of the other groups accompanying with `gamma·psi0`, or absent.
+  - `SLS` (characteristic): permanent 1, the leading variable 1, the others `psi0`. `SLSfrequent`: the leading `psi1`, the others `psi2`. `SLSquasiPermanent`: the variables `psi2`.
+  - The variable cases of one `group` never act together (the directions of the wind, two positions of a crane): one of them, or none. Defaults: `psi0` 0.7, `psi1` 0.5, `psi2` 0.3 (EN 1990 Table A1.1, categories A and B). Repeated combinations are given once; more than 500 is an error (put exclusive cases in groups, or give the combinations one by one).
+- Without `combinations`, and with more than one case, each case is analysed alone (a combination with factor 1).
+- Each combination is a whole analysis of its loads: a linear static analysis factorises the stiffness once, for all; with geometry nonlinear each one follows its own path (no superposition); in buckling each one has its factors. Loads with `"fixed": true` are multiplied by the factor of their case and stay unmultiplied by the load or buckling factor.
+- The fields of the result (`nodes`, `reactions`, `elements`…, what the viewer shows) are those of one combination: `analysis.combination` (its name), or else the first (in buckling, the one with the lowest factor); `combination` names it. `combinations` sums up each one and, in the static analysis, `envelope` gives the least and greatest value of each field over all of them, and which combination gives it (§7.2).
 
 ## 6. Analyses
 
@@ -576,6 +608,8 @@ A structural model also warns of the supports of bars that take no force while t
 | `reactions.fx`, … `mz` / `reactions.Q` / `reactions.I` | `{node: value}` | only at constrained nodes |
 | `springReactions.fx`, … `mz` | `{node: value}` | structural: the force of the springs of the nodes on the structure, −k·u, at the DOFs that are not fixed (a spring in local axes: every global component of its force; at a node held in local axes, the reactions include its springs) |
 | `localReactions.fx`, … `mz` | `{node: value}` | structural, supports in local axes (§5.1): the reaction along each local axis held (`fx` along the local x) |
+| `combination`, `combinations` | name, `[{name, expression, factors, rule?, max, reactions, criticalFactor?, converged?, warnings?}]` | with load combinations (§5.6): the combination of the fields of the result; the summary of each one: its peaks (`max`, as `summary.max`), the sum of its reactions per direction, its lowest buckling factor, whether its nonlinear path reached all the loads |
+| `envelope` | `{nodes, reactions, elements, shells, gauss, governing}` | static analysis with load combinations: for each field, `min`, `max` and `minBy`, `maxBy` (the index in `combinations` that gives it), with the shapes of the field (`nodes.uy: {min: [n], …}`, `reactions.fy: {node: {min, max, minBy, maxBy}}`, `elements.Mz: {min: [e][stations], …}`, `shells.Mx`, `shells.vonMisesTop`, `vonMisesBottom`, `gauss.vonMises`…); `governing`: for each field of `summary.max`, the largest absolute value over the combinations, where, and its `combination` |
 | `hinges` | `[{element, end, node, rotation, moment?, line?}]` | frames with releases (§4.7): at each released end (`end` `start` or `end`), `rotation` `{rx…}` the rotation of the end relative to its node about each local axis released (rad; with geometry nonlinear in 3D, the components of the relative rotation vector), `moment` `{rz…}` k·rotation at the semi-rigid ones, the moment of the bar's end on its node. Line hinges of shells (§4.8): `end` `"line"`, `line` its index, `element` the first shell of the side, `rotation.rx` about the tangent of the line, `moment.rx` per metre |
 | `elements.N` | `[e][stations]` | bars, trusses, frames: axial force |
 | `elements.Vy`, `Vz`, `T`, `My`, `Mz` | `[e][stations]` | frames: shear, torsion, bending (local axes) |

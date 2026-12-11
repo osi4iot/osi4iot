@@ -1896,6 +1896,10 @@ interface FemModel {
     springs?: any[];
     /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
     lineHinges?: any[];
+    /** Load cases for the rules of EN 1990: {name: {type: "permanent" | "variable", gamma?, gammaInf?, psi0?, psi1?, psi2?, group?}} (each load names its case with "case") */
+    loadCases?: any;
+    /** Load combinations: [{name, factors: {case: factor}}] or [{rule: "ULS" | "SLS" | "SLSfrequent" | "SLSquasiPermanent", name?}] */
+    combinations?: any[];
     /** Thermal problem: [{nodes, T}] */
     temperatures?: any[];
     /** Electrical problem: [{nodes, V}] */
@@ -1935,6 +1939,12 @@ interface FemResult {
     localReactions?: any;
     /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones}; line hinges of shells: end "line", line (its index), rotation.rx about the line, moment.rx per metre */
     hinges?: { element: number; end: "start" | "end" | "line"; node: number; rotation: Record<string, number>; moment?: Record<string, number>; line?: number }[];
+    /** With load combinations: the combination of these fields */
+    combination?: string;
+    /** With load combinations: each one {name, expression, factors, rule?, max, reactions, criticalFactor?, converged?, warnings?} */
+    combinations?: any[];
+    /** Static analysis with load combinations: {nodes, reactions, elements, shells, gauss} each field {min, max, minBy, maxBy} (minBy: index in combinations), and governing {field: {value, node?, element?, combination}} */
+    envelope?: any;
     /** Bars: x, N, Vy, Vz, T, My, Mz, ux, uy, uz at the stations, and extremes */
     elements: any;
     /** 2D continuum: stresses and strains at the Gauss points */

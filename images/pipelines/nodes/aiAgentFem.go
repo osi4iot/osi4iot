@@ -805,6 +805,40 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 			out["hinges"] = fmt.Sprintf("%d released ends (too many to list)", len(r.Hinges))
 		}
 	}
+	// load combinations: which was analysed, each one and, in the static analysis, the one that governs each field
+	if len(r.Combinations) > 0 {
+		out["combination_shown"] = *r.Combination
+		if len(r.Combinations) <= 40 {
+			list := make([]map[string]any, 0, len(r.Combinations))
+			for _, c := range r.Combinations {
+				e := map[string]any{"name": c.Name, "expression": c.Expression}
+				if c.CriticalFactor != nil {
+					e["criticalFactor"] = *c.CriticalFactor
+				}
+				if c.Converged != nil && !*c.Converged {
+					e["converged"] = false
+				}
+				list = append(list, e)
+			}
+			out["combinations"] = list
+		} else {
+			out["combinations"] = fmt.Sprintf("%d combinations (too many to list)", len(r.Combinations))
+		}
+		if r.Envelope != nil {
+			gov := map[string]any{}
+			for name, g := range r.Envelope.Governing {
+				e := map[string]any{"value": g.Value, "combination": r.Combinations[g.Combination].Name}
+				if g.Node != nil {
+					e["node"] = *g.Node
+				}
+				if g.Element != nil {
+					e["element"] = *g.Element
+				}
+				gov[name] = e
+			}
+			out["governing"] = gov
+		}
+	}
 	if (len(nodes) > 0 || len(elems) > 0) && len(at) == 0 && len(r.Modes) == 0 {
 		out["note"] = `The values of nodes and elements need "output": {"fields": "last"} in this analysis; histories are in summary.peaks.`
 	}

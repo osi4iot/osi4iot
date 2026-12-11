@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.49"
+version: "1.50"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1104,6 +1104,18 @@ Nodes and elements are numbered from 0. A beam:
   (N/m³ per unit area), only ux, uy, uz; "axes": "local" for those of the
   element. Their force is in the reactions (summary.springs, spring_reactions).
   A beam held only by the ground also needs something along its axis.
+- **Load cases and combinations** (static and buckling): each load takes
+  "case": "G"; when one has a case, all must. "loadCases": {"G": {"type":
+  "permanent"}, "Q": {"type": "variable", "psi0": 0.7, "psi1": 0.5, "psi2":
+  0.3}, "W+": {"type": "variable", "group": "wind"}, ...} (cases of one group
+  never act together) and "combinations": [{"rule": "ULS"}, {"rule": "SLS"},
+  {"name": "mount", "factors": {"G": 1.1, "Q": 0.5}}] (rules of EN 1990: ULS,
+  SLS, SLSfrequent, SLSquasiPermanent). Without combinations each case is
+  analysed alone. The result's fields are those of analysis.combination (or
+  the first); the tool gives each combination and, in static, governing:
+  the combination that gives the largest value of each field. Use them
+  whenever the user speaks of load combinations, ULS/SLS, ELU/ELS or
+  envelopes.
 - **loads**, in global axes. A concentrated load ALWAYS by its position:
   {"point": [x, y], fx, fy, fz, mx, my, mz} (from the origin of the model),
   which goes to the node that is there or inside the bar; do not work out

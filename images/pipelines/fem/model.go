@@ -192,10 +192,19 @@ type Model struct {
 	warnedFollow bool
 	current      int
 	sel          *selector
-	points       []PointLoad        // the concentrated loads, as they were given
-	lineLoads    []segment          // where the distributed loads of the bars are
-	springs      []nodeSpring       // elastic supports of the nodes
-	lineJoints   []shellLineJoint   // the nodes of the line hinges of shells (shell_hinges.go)
+	points       []PointLoad      // the concentrated loads, as they were given
+	lineLoads    []segment        // where the distributed loads of the bars are
+	springs      []nodeSpring     // elastic supports of the nodes
+	lineJoints   []shellLineJoint // the nodes of the line hinges of shells (shell_hinges.go)
+	// load cases and combinations (combinations.go)
+	caseNames    map[string]bool
+	unnamedLoad  []string // the paths of the loads without a case
+	kinds        map[string]*caseKind
+	combos       []combination
+	showCombo    string
+	baseCases    []loadCase   // the cases as read, while a combination is in the model
+	baseFollows  []followLoad // the same for the follower loads
+	reuse        *staticFactor
 	lineHingesIn []lineHinge        // the line hinges as given
 	foundations  map[int]foundation // elastic ground under frames and shells
 	mem          *membraneModel     // the membrane analysis (membrane_model.go)
@@ -308,7 +317,7 @@ func Parse(v any) (*Model, error) {
 // parseProblem reads a model, or one of the two problems of a thermomechanical one.
 func parseProblem(o *object, part string) *Model {
 	e := o.e
-	m := &Model{Stations: 10, fixed: map[int]map[int]float64{}, fixedBy: map[int]string{}, coupled: part != ""}
+	m := &Model{Stations: 10, fixed: map[int]map[int]float64{}, fixedBy: map[int]string{}, coupled: part != "", caseNames: map[string]bool{}}
 	// The keys that no model has are told first: the rest of the reading may stop.
 	for k := range o.m {
 		if !modelKeys[k] && !o.used[k] {
@@ -348,6 +357,11 @@ func parseProblem(o *object, part string) *Model {
 	m.readLineHinges(o, s)
 	m.readMasses(o, s)
 	m.readLoads(o, s)
+	if m.coupled {
+		o.used["loadCases"], o.used["combinations"] = true, true
+	} else {
+		m.readCombinations(o)
+	}
 	m.readDynamicsOfModel(o, s)
 	m.checkShells()
 	m.checkGeometry(e)
@@ -480,6 +494,7 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 			}
 		}
 		m.readGeometry(a)
+		m.showCombo = a.str("combination")
 		m.zero = a.numOr("absoluteZero", 0)
 		if a.has("stefanBoltzmann") {
 			m.sigma = positive(a, "stefanBoltzmann")
@@ -883,7 +898,7 @@ func newBarGeometry(m *Model, el *element) (*barGeometry, string) {
 }
 
 var modelKeys = map[string]bool{"version": true, "problem": true, "elemType": true, "planeType": true, "nodes": true, "elements": true,
-	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "lineHinges": true, "temperatures": true,
+	"materials": true, "sections": true, "properties": true, "sets": true, "elementSets": true, "supports": true, "springs": true, "lineHinges": true, "loadCases": true, "combinations": true, "temperatures": true,
 	"voltages": true, "loads": true, "masses": true, "initial": true, "functions": true, "analysis": true, "output": true,
 	// the options of FromScene that built it (§13)
 	"scene": true}
