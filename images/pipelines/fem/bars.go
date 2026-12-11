@@ -120,6 +120,9 @@ func (m *Model) trussPiece(el *element) *piece {
 	x := el.bar.axes[0]
 	ea := el.mat.E * el.sec.A / el.bar.L
 	n0 := m.thermalForce(el)
+	if el.slack { // a one-way truss that does not work: only its loads
+		ea, n0 = 0, 0
+	}
 	w := el.loads.body.scale(el.sec.A * el.bar.L / 2)
 	for i := range 6 {
 		si := float64(2*(i/3) - 1)

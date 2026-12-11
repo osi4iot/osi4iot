@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.53"
+version: "1.54"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1062,7 +1062,7 @@ Nodes and elements are numbered from 0. A beam:
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
-  elemType, orientation, offset, releases, plasticHinges, plasticity, divisions}]. Types that can be mixed:
+  elemType, orientation, offset, releases, plasticHinges, plasticity, only, divisions}]. Types that can be mixed:
   TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and the solids (a bar or a
   shell on one node of a solid is hinged: clamp it with stiff arms to two
   more nodes, not in line); TR03 with QU04. Loads on the faces of solids go
@@ -1084,6 +1084,14 @@ Nodes and elements are numbered from 0. A beam:
   supports of a node in the same axes. Exact in every analysis (also
   nonlinear and membranes); results stay in global axes, and
   local_reactions gives the reactions along the local axes held.
+- **One way**: "only": "tension" or "compression" in properties for trusses
+  (cables, slender braces; struts); "unilateral": "+" in a support (fix
+  displacements, global axes) or a spring of nodes: it only pushes along +,
+  the node free to lift off (a footing: fix ["uz"], "+"). The static
+  analysis (and buckling) finds which work; the tool gives unilateral:
+  slack_trusses, lifted_supports (node, dof, gap), open_springs. Each
+  combination finds its own. A structure left a mechanism (lifted off
+  everything, a node only on slack cables) is an error naming them.
 - **Hinges and semi-rigid connections** of frames: "releases" in properties,
   {"elements": 4, "releases": {"end": ["rz"]}} frees the rotation of that
   end about the bar's local z (a list: hinge; {"rz": 2e6}: a connection of

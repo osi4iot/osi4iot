@@ -836,6 +836,21 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		}
 		out["plastic"] = pl
 	}
+	// one-way trusses, supports and springs: which do not work
+	if u := r.Unilateral; u != nil {
+		one := map[string]any{"iterations": u.Iterations, "slack_trusses": u.Slack, "working_trusses": u.Working,
+			"lifted_supports": u.Lifted, "bearing_supports": u.Bearing}
+		if len(u.OpenSprings) > 0 {
+			one["open_springs"] = u.OpenSprings
+		}
+		if len(u.Slack) > 50 {
+			one["slack_trusses"] = u.Slack[:50]
+		}
+		if len(u.Lifted) > 50 {
+			one["lifted_supports"] = u.Lifted[:50]
+		}
+		out["unilateral"] = one
+	}
 	// load combinations: which was analysed, each one and, in the static analysis, the one that governs each field
 	if len(r.Combinations) > 0 {
 		out["combination_shown"] = *r.Combination

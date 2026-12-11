@@ -469,6 +469,46 @@ checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too 
 - Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
 - From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
 
+## One-way parts
+
+Cables and slender braces work only in tension, struts and contacts only in compression, the ground only pushes. `only` in `properties` makes trusses one way; `unilateral: "+"` makes a support (or a spring of nodes) push only along +, the node free to lift off. The static analysis finds which work, solving again until none works the wrong way; `unilateral` in the result tells which are out.
+
+```js
+const { fem } = Go().All();
+
+// a square panel of trusses with two diagonals that work only in tension, pushed sideways: one is slack and the other
+// carries the shear
+const H = 1e4;
+const panel = fem.Solve({
+    problem: "structural", elemType: "TRUSS2D",
+    nodes: [[0, 0], [3, 0], [3, 3], [0, 3]],
+    elements: [[0, 3], [1, 2], [3, 2], [0, 1], [0, 2], [1, 3]],
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 1e-3 } },
+    properties: [{ elements: [4, 5], only: "tension" }],
+    supports: [{ nodes: [0, 1], fix: "pinned" }],
+    loads: [{ nodes: 3, fx: H }],
+});
+check(panel.elements.N[4][0], H * Math.SQRT2);
+check(panel.unilateral.slack[0], 5, 0);
+
+// a beam of two spans on supports that only push, loaded on its first span: the far end lifts off (with supports
+// that hold both ways it would pull down qL/16), and the first span is simply supported
+const [L, q, EI] = [4, -1e4, 2e11 * 1e-4];
+const beam = fem.Solve({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [L, 0], [2 * L, 0]], elements: [[0, 1], [1, 2]],
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
+    supports: [{ nodes: [0, 2], fix: ["uy"], unilateral: "+" }, { nodes: 1, fix: "pinned" }],
+    loads: [{ elements: 0, qy: q }],
+});
+check(beam.unilateral.lifted[0].node, 2, 0);
+check(beam.unilateral.lifted[0].gap, (-q * L ** 4) / (24 * EI));
+check(beam.reactions.fy["0"], (-q * L) / 2);
+```
+
+- Each load combination finds its own (one-way parts do not add up); buckling takes those that work under its loads.
+- A slack truss has `N` 0 and no stiffness: if what is left is a mechanism (a node held only by slack cables, a beam lifted off all its supports), the error tells which were out.
+
 ## Modes
 
 ```js

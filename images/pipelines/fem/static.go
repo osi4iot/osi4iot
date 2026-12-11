@@ -120,6 +120,18 @@ func run(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err 
 
 // runOne analyses the loads in the model.
 func runOne(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
+	if m.uni != nil && m.mem == nil {
+		begin := time.Now()
+		if s, r, err = m.runUnilateral(ctx, opt); err == nil {
+			r.TimeMs = float64(time.Since(begin).Microseconds()) / 1000
+		}
+		return s, r, err
+	}
+	return runSolve(ctx, m, opt)
+}
+
+// runSolve analyses the loads in the model as it is.
+func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result, err error) {
 	begin := time.Now()
 	if m.mem != nil {
 		// the exports that need a linear system (drawings, live updates, stresses in cross sections)
@@ -525,7 +537,7 @@ func (s *system) static(ctx context.Context) error {
 	localMatrix(s.skew, s.k, true)
 	localVector(s.skew, rhs)
 	var a *skyline[float64]
-	linear := len(s.m.combos) > 0 && s.m.Analysis == "static" && !s.m.geo.on
+	linear := len(s.m.combos) > 0 && s.m.Analysis == "static" && !s.m.geo.on && s.m.uni == nil
 	if f := s.m.reuse; linear && f != nil && f.k.n == s.k.n { // a combination after the first: the same stiffness
 		s.k, a = f.k, f.a
 	} else {
@@ -621,12 +633,13 @@ type Result struct {
 	Gauss           map[string][][]float64        `json:"gauss,omitempty"`
 	Shells          *ShellResults                 `json:"shells,omitempty"`
 	// membrane analysis: the forces of the fabric, the air of the chambers and how the iterations went
-	Membranes   *MembraneResults `json:"membranes,omitempty"`
-	Chambers    []ChamberResult  `json:"chambers,omitempty"`
-	Convergence *Convergence     `json:"convergence,omitempty"`
-	Path        []PathPoint      `json:"path,omitempty"`     // geometry nonlinear: the path of equilibrium
-	Plastic     *PlasticSummary  `json:"plastic,omitempty"`  // plastic hinges: the collapse, the sequence of yielding, the pushover
-	Critical    []CriticalPoint  `json:"critical,omitempty"` // geometry nonlinear: the critical points of the path (stability.go)
+	Membranes   *MembraneResults  `json:"membranes,omitempty"`
+	Chambers    []ChamberResult   `json:"chambers,omitempty"`
+	Convergence *Convergence      `json:"convergence,omitempty"`
+	Path        []PathPoint       `json:"path,omitempty"`       // geometry nonlinear: the path of equilibrium
+	Plastic     *PlasticSummary   `json:"plastic,omitempty"`    // plastic hinges: the collapse, the sequence of yielding, the pushover
+	Unilateral  *UnilateralResult `json:"unilateral,omitempty"` // one-way trusses, supports and springs: which work
+	Critical    []CriticalPoint   `json:"critical,omitempty"`   // geometry nonlinear: the critical points of the path (stability.go)
 	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
 	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`
 	Energy       *EnergyHistory     `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
@@ -1011,6 +1024,9 @@ func (s *system) axial(el *element, p *piece) (x, n []float64) {
 		a := vec3{res[0]}
 		b := vec3{res[1]}
 		if el.typ.kind == kindTruss {
+			if el.slack {
+				return []float64{0, L}, []float64{0, 0}
+			}
 			a, b = vec3{res[0], res[1], res[2]}, vec3{res[3], res[4], res[5]}
 			return []float64{0, L}, []float64{-a.dot(el.bar.axes[0]), b.dot(el.bar.axes[0])}
 		}

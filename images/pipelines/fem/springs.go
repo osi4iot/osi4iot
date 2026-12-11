@@ -16,7 +16,9 @@ import (
 type nodeSpring struct {
 	node, dof int
 	k         float64
-	axes      *mat3 // the local axes of dof, or nil: global
+	axes      *mat3   // the local axes of dof, or nil: global
+	sign      float64 // one way (unilateral.go): it only pushes along sign; 0 both ways
+	off       bool    // a one-way spring that does not push now
 }
 
 // foundation is the stiffness of the ground under an element, per unit length
@@ -72,6 +74,10 @@ func (m *Model) readSprings(o *object, s *selector) {
 			return
 		}
 		r, turned := m.readAxes(c)
+		sign := readOneWay(c)
+		if sign != 0 && (turned || byElems) {
+			c.fail("unilateral", "one-way springs are those of the nodes, in global axes (a foundation works both ways)")
+		}
 		local := false
 		if !turned {
 			local = c.oneOf("axes", "global", "global", "local") == "local"
@@ -91,7 +97,7 @@ func (m *Model) readSprings(o *object, s *selector) {
 						continue
 					}
 					if v > 0 {
-						m.springs = append(m.springs, nodeSpring{n, d, v, ax})
+						m.springs = append(m.springs, nodeSpring{node: n, dof: d, k: v, axes: ax, sign: sign})
 					}
 				}
 			}

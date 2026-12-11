@@ -124,6 +124,9 @@ func (s *system) newGeoProblem() *geoProblem {
 		switch el.typ.kind {
 		case kindTruss:
 			t := &geoTruss{el: el, k: k, n: [2]int{el.nodes[0], el.nodes[1]}, ea: el.mat.E * el.sec.A, n0: m.thermalForce(el)}
+			if el.slack { // a one-way truss that does not work (unilateral.go)
+				t.ea, t.n0 = 0, 0
+			}
 			x := el.bar.axes[0]
 			for i := range 6 {
 				p.F[6*t.n[i/3]+i%3] -= float64(2*(i/3)-1) * x[i%3] * t.n0

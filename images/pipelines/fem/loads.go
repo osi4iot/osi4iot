@@ -138,6 +138,18 @@ func (m *Model) readSupports(o *object, s *selector) {
 			c.fail("axes", `the local axes of a support: {"x": [..], "y": [..]} (in 2D x, or angle)`)
 		}
 		r, turned := m.readAxes(c)
+		sign := readOneWay(c)
+		if sign != 0 {
+			if turned {
+				c.fail("unilateral", "a one-way support is in global axes")
+			}
+			for d, v := range fix {
+				if v != 0 || d >= 3 {
+					c.fail("unilateral", "a one-way support holds displacements (ux, uy, uz) at 0")
+					break
+				}
+			}
+		}
 		if m.supportAxes == nil {
 			m.supportAxes = map[int]bool{}
 		}
@@ -162,6 +174,14 @@ func (m *Model) readSupports(o *object, s *selector) {
 			for d, v := range fix {
 				if has[n][d] {
 					m.setFixed(n, d, v)
+					if sign != 0 {
+						m.uniSupports = append(m.uniSupports, uniSupport{node: n, dof: d, sign: sign})
+					} else {
+						if m.bilateral == nil {
+							m.bilateral = map[[2]int]bool{}
+						}
+						m.bilateral[[2]int{n, d}] = true
+					}
 				} else if strict {
 					c.fail("fix", "node %d has no %s", n, dofNames[d])
 				}

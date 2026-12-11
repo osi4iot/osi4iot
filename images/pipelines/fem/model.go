@@ -100,6 +100,8 @@ type element struct {
 	plastic   *plasticSpec  // frames: their plastic hinges (plastic.go)
 	j2spec    *j2Spec       // the continuum: its plasticity (j2.go)
 	j2        *j2Law
+	only      float64 // trusses: +1 tension only, −1 compression only (unilateral.go)
+	slack     bool    // a truss with only that does not work now
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -215,6 +217,9 @@ type Model struct {
 	baseFollows  []followLoad // the same for the follower loads
 	reuse        *staticFactor
 	plastic      bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
+	uni          *unilateral        // one-way trusses, supports and springs (unilateral.go)
+	uniSupports  []uniSupport       // the one-way supports as read
+	bilateral    map[[2]int]bool    // the degrees of freedom held both ways by a support
 	lineHingesIn []lineHinge        // the line hinges as given
 	foundations  map[int]foundation // elastic ground under frames and shells
 	mem          *membraneModel     // the membrane analysis (membrane_model.go)
@@ -380,6 +385,7 @@ func parseProblem(o *object, part string) *Model {
 		m.settleReleases(e)
 		m.settlePlastic(e)
 		m.settleJ2(e)
+		m.settleUnilateral(e)
 		m.checkSteps(e)
 	}
 	if len(e.list) == 0 {
@@ -577,7 +583,11 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		releases, hasReleases := m.readReleases(c)
 		plastic, hasPlastic := m.readPlastic(c)
 		j2, hasJ2 := m.readPlasticity(c)
+		only, hasOnly := readOnly(c)
 		for _, k := range sel {
+			if hasOnly {
+				m.elems[k].only = only
+			}
 			if hasReleases {
 				m.elems[k].releases = releases
 			}

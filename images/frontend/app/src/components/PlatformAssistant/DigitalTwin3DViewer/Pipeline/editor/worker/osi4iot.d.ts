@@ -1887,15 +1887,15 @@ interface FemModel {
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, shape}} */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum): true or {fy?, hardening?, kinematic?} (von Mises) */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum): true or {fy?, hardening?, kinematic?} (von Mises); only (trusses): "tension" or "compression" */
     properties?: any[];
     /** Named node selections */
     sets?: any;
     /** Named element selections */
     elementSets?: any;
-    /** [{nodes, fix, angle, axes}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value}; angle (degrees about z) or axes {x, y} hold the node along local axes (an inclined roller) */
+    /** [{nodes, fix, angle, axes, unilateral}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value}; angle (degrees about z) or axes {x, y} hold the node along local axes (an inclined roller); unilateral "+" or "-": it only pushes that way, the node free to lift off */
     supports?: any[];
-    /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes}] (springs, in global or local axes) or [{elements, k, axes: "global" | "local"}] (a foundation) */
+    /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing) or [{elements, k, axes: "global" | "local"}] (a foundation) */
     springs?: any[];
     /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
     lineHinges?: any[];
@@ -1953,6 +1953,15 @@ interface FemResult {
         at?: number;
         plastic?: { yielded: boolean; load?: number; order?: number; rotation?: Record<string, number>; ratio: number; beyondCapacity?: boolean };
     }[];
+    /** One-way trusses (only), supports and springs (unilateral): the solutions of the active set, the slack trusses, those that work, the supports lifted off (gap along the way they push), those that push, the springs that do not push */
+    unilateral?: {
+        iterations: number;
+        slack: number[];
+        working: number;
+        lifted: { node: number; dof: string; gap: number }[];
+        bearing: number;
+        openSprings?: { node: number; dof: string; gap: number }[];
+    };
     /** Static analysis with plastic hinges: the hinges and those that yielded, mechanism (the path ended on one: peakFactor is the collapse factor), the load factor and monitored displacement at the end, the sequence of yielding and the pushover */
     plastic?: {
         hinges: number;
