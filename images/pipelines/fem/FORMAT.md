@@ -60,7 +60,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `elements` | `[[n0, n1, …]]` | yes | Connectivities, node indices from 0, in the order of §4. |
 | `materials` | `{name: Material}` | yes | §4.2. |
 | `sections` | `{name: Section}` | element-dependent | §4.3. |
-| `properties` | `[{elements, elemType?, material, section?, orientation?, offset?, divisions?}]` | yes | Assigns element type, material, section, (`FRAME3D`, `SHELL3D`) orientation and (frames) rigid offset (§4.6) and internal divisions (§4.1) to elements. Later entries override earlier ones; an element left without a material is an error. When there is a single material (and a single section), `properties` may be omitted. |
+| `properties` | `[{elements, elemType?, material, section?, orientation?, offset?, releases?, divisions?}]` | yes | Assigns element type, material, section, (`FRAME3D`, `SHELL3D`) orientation and (frames) rigid offset (§4.6), releases of the ends (hinges and semi-rigid connections, §4.7) and internal divisions (§4.1) to elements. Later entries override earlier ones; an element left without a material is an error. When there is a single material (and a single section), `properties` may be omitted. |
 | `sets` | `{name: NodeSelector}` | no | Named node selections (§3). The generators fill them. |
 | `supports`, `springs`, `loads`, `masses`, `initial` | arrays | no | §5. |
 | `functions` | `{name: TimeFunction}` | no | Time functions for transient analyses (§6.6). |
@@ -221,6 +221,24 @@ The nodes of `TETRA4` (and `TRUSS3D`) have no rotations: a frame or a shell join
 - `dT` expands the offset axis (so it bends a stiffened slab). The thermal problem ignores the offset: the bar has the temperatures of its nodes and the length between them.
 - **Accuracy on shells.** The axial strain of a bar is constant, so it misses the part of the coupling N·e that varies along it: an eccentric bar joined to another one or to a shell only at its ends is **too flexible**, with an error that falls as the square of the size (a cantilever with a load at its tip and a typical slab and beam: 52 % with one bar, 3 % with 4, 0.8 % with 8). Use 8 or more shell edges per span. Internal divisions do not help, as they are not connected to the shell.
 - Trusses and shells take no offset (error).
+
+### 4.7 Releases of frame ends (hinges and semi-rigid connections)
+
+```json
+"properties": [
+  { "elements": 4, "releases": { "end": ["rz"] } },
+  { "elements": [7, 8], "releases": { "start": ["ry", "rz"], "end": ["ry", "rz"] } },
+  { "elements": 9, "releases": { "start": { "rz": 2e6 }, "end": { "rz": 2e6 } } }
+]
+```
+
+- `start` and `end` (the first and the second node of the bar): a list of the rotations released, a **hinge** (the end turns freely about them), or `{rotation: k}`, a **semi-rigid connection** whose moment is k·(rotation of the end − rotation of the node), k ≥ 0 in N·m/rad (k = 0 is a hinge). One name alone may be a string (`"end": "rz"`).
+- The rotations are about the **local axes of the bar** (§4.1): `rx` its twist, `ry` and `rz` its bending. In `FRAME2D` only `rz`. A pinned connection of a beam in 3D usually releases `ry` and `rz` (bending in both planes) and keeps `rx`. The translations of the end are always those of the node.
+- The end becomes a node of its own at the node, tied to it in its translations and in the rotations not released. It is exact (the equations of the pair combined, the ones tied taken out) in every analysis: static, modal, buckling, harmonic, transient, with geometry nonlinear in `FRAME2D` (the rotations of the plane add). In `FRAME3D` with geometry nonlinear the rotations are tied by a stiff spring on the relative rotation of the pair, in the axes of the bar that turn with it (co-rotational; 10⁶ times the bending and torsional stiffness of the sub-element, an error of about 10⁻⁶), which also gives the semi-rigid connections at large rotations; also in the energy-conserving dynamics.
+- **Where nothing else holds the node.** At a node where every bar is released about a rotation and no support, spring or shell holds it, one of those ends is kept tied about it (the first bar), which is the same structure; a lone bar released at a free end changes nothing. A structure that becomes a mechanism (three hinges in a line, a beam released at both ends on a column released too) is an error that names the released end, when the motion goes through it.
+- A support of the node holds the end too: a clamped node and a released end is a pinned bar. The node may not be held in only some of its rotations (an error), nor have a prescribed rotation other than 0, nor a support in local axes (§5.1).
+- Errors: releases on elements that are not frames, a rotation that is not one of the element's (`ry` in `FRAME2D`), k < 0, `rx` released with k = 0 at both ends (nothing holds the twist), releases and an `offset` at the same end (a hinge at the end of a rigid offset is not supported: use a short stiff bar).
+- Results: `hinges` (§7.2) gives at each released end the rotation of the end relative to its node about the axes released and, at a semi-rigid one, its moment. The internal forces of the bar are 0 at a hinge (`Mz` at the end released about `rz`). The viewer draws a ring at each released end, in the plane in which it turns, labelled with its rotations and stiffness.
 
 ## 5. Boundary conditions and loads
 
@@ -540,6 +558,7 @@ A structural model also warns of the supports of bars that take no force while t
 | `reactions.fx`, … `mz` / `reactions.Q` / `reactions.I` | `{node: value}` | only at constrained nodes |
 | `springReactions.fx`, … `mz` | `{node: value}` | structural: the force of the springs of the nodes on the structure, −k·u, at the DOFs that are not fixed (a spring in local axes: every global component of its force; at a node held in local axes, the reactions include its springs) |
 | `localReactions.fx`, … `mz` | `{node: value}` | structural, supports in local axes (§5.1): the reaction along each local axis held (`fx` along the local x) |
+| `hinges` | `[{element, end, node, rotation, moment?}]` | frames with releases (§4.7): at each released end (`end` `start` or `end`), `rotation` `{rx…}` the rotation of the end relative to its node about each local axis released (rad; with geometry nonlinear in 3D, the components of the relative rotation vector), `moment` `{rz…}` k·rotation at the semi-rigid ones, the moment of the bar's end on its node |
 | `elements.N` | `[e][stations]` | bars, trusses, frames: axial force |
 | `elements.Vy`, `Vz`, `T`, `My`, `Mz` | `[e][stations]` | frames: shear, torsion, bending (local axes) |
 | `elements.ux`, `uy`, `uz`, `rx` | `[e][stations]` | frames: displacements along the bar in local axes (deflection curve) |

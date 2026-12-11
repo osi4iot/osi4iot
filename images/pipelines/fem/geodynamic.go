@@ -277,8 +277,11 @@ func (p *geoProblem) items() []ecItem {
 	for _, e := range p.solids {
 		out = append(out, solidItem{p, e})
 	}
-	for _, sp := range p.s.springs {
+	for _, sp := range p.s.linearSprings() {
 		out = append(out, springItem{p, sp})
+	}
+	for _, g := range p.joints {
+		out = append(out, jointItem{p, g})
 	}
 	return out
 }
@@ -309,7 +312,7 @@ func (p *geoProblem) increment(from any, dq []float64) {
 			}
 		}
 	}
-	localVector(p.s.skew, dq)
+	localDisp(p.s.skew, dq)
 }
 
 // roundingFloor is the rounding of the internal forces over the tolerance: that of the co-rotational elements, and
@@ -372,7 +375,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		p.rot[nd] = expRot(vec3{p.u[6*nd+3], p.u[6*nd+4], p.u[6*nd+5]})
 	}
 	if d.fromStatic { // in equilibrium under the loads at t = 0
-		f0 := globalCopy(s.skew, r.load(0, false))
+		f0 := globalForceCopy(s.skew, r.load(0, false))
 		p.fscale = r.factors(0)
 		clear(p.F)
 		for e, dof := range s.dofOf {
@@ -395,7 +398,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 	ec := newECDynamics(p, n, s.k.first, mass, nil, ray.Alpha, ray.Beta)
 	ec.axes = s.skew
 	ec.factor = func(t float64, cas int) float64 { return r.cases[cas].function.at(t) }
-	load := func(t float64) []float64 { return globalCopy(s.skew, r.load(t, true)) }
+	load := func(t float64) []float64 { return globalForceCopy(s.skew, r.load(t, true)) }
 	energy := &EnergyHistory{}
 	work, lost := 0.0, 0.0
 	acc := make([]float64, n)
@@ -434,7 +437,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		}
 		vel := full(v)
 		s.extra = append([]float64(nil), p.fint...)
-		for _, sp := range s.springs {
+		for _, sp := range s.linearSprings() {
 			for i, di := range sp.dofs {
 				for j, dj := range sp.dofs {
 					s.extra[di] -= sp.k[i*sp.n+j] * p.u[dj]

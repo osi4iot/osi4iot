@@ -89,7 +89,8 @@ type element struct {
 	shell     *shellGeometry
 	loads     elementLoads
 	conv      []convection
-	cuts      []float64 // frames: ends of the sub-elements, as fractions
+	cuts      []float64     // frames: ends of the sub-elements, as fractions
+	releases  [2]endRelease // frames: the rotations released at each end (hinges.go)
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -349,6 +350,9 @@ func parseProblem(o *object, part string) *Model {
 	m.checkGeometry(e)
 	o.done()
 	if len(e.list) == 0 {
+		m.settleReleases(e)
+	}
+	if len(e.list) == 0 {
 		m.cut(e)
 		if len(e.list) == 0 && !m.coupled {
 			m.warnStructure()
@@ -536,7 +540,11 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		offset, hasOffset := readOffset(c, m.Dim)
 		offLocal := c.oneOf("offsetAxes", "global", "global", "local") == "local"
 		div := c.integer("divisions", -1, 1, 1000)
+		releases, hasReleases := m.readReleases(c)
 		for _, k := range sel {
+			if hasReleases {
+				m.elems[k].releases = releases
+			}
 			el := m.elems[k]
 			if mat != "" {
 				el.matName = mat

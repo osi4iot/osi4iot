@@ -214,7 +214,7 @@ func (ec *ecDynamics) evaluate() {
 	})
 	// the variations of the measures in the configuration at mid-step
 	now := body.save()
-	body.advance(ec.start, localCopy(ec.axes, ec.dq), 0.5)
+	body.advance(ec.start, localDispCopy(ec.axes, ec.dq), 0.5)
 	alg := make([]float64, ec.n)
 	for _, pt := range ec.parts {
 		_, b := pt.item.strain()
@@ -355,7 +355,7 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 	c := 0.5 + ec.beta/ec.dt
 	var low lowRank
 	now := body.save()
-	body.advance(ec.start, localCopy(ec.axes, ec.dq), 0.5)
+	body.advance(ec.start, localDispCopy(ec.axes, ec.dq), 0.5)
 	for _, pt := range ec.parts {
 		nd, nm := len(pt.eqs), len(pt.d0)
 		dmat := ec.stressDerivative(pt)
@@ -588,7 +588,7 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	for i, x := range v0 {
 		pred[i] = dt * x
 	}
-	ec.body.advance(ec.start, localCopy(ec.axes, pred), 1)
+	ec.body.advance(ec.start, localDispCopy(ec.axes, pred), 1)
 	err = ec.solveStep(ctx, ns, conv)
 	if err == errNoConvergence && depth < 6 && !conv.TimedOut {
 		ec.body.restore(ec.start)

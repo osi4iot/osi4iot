@@ -151,9 +151,10 @@ type subElement struct {
 
 // frameBar is a frame element divided into sub-elements.
 type frameBar struct {
-	el    *element
-	subs  []*subElement
-	point map[int][6]float64 // loads at the end of sub-element i
+	el     *element
+	subs   []*subElement
+	point  map[int][6]float64 // loads at the end of sub-element i
+	joints []frameJoint       // its released ends (hinges.go)
 }
 
 // frame divides a bar at its cuts. hidden gives the number of a new internal node.
@@ -164,6 +165,9 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 	cuts := el.cuts
 	g := el.bar
 	start := el.nodes[0]
+	if el.releases[0].set {
+		start = hidden()
+	}
 	body := g.toLocal(el.loads.body.scale(el.sec.A))
 	for i := 0; i+1 < len(cuts); i++ {
 		s := &subElement{x0: cuts[i] * g.L, L: (cuts[i+1] - cuts[i]) * g.L}
@@ -176,6 +180,9 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 			end = hidden()
 		} else {
 			arm[1] = g.arm[1]
+			if el.releases[1].set {
+				end = hidden()
+			}
 		}
 		for c := range 3 {
 			s.q0[c], s.q1[c] = body[c], body[c]
@@ -197,6 +204,18 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 			s.groundK = s.foundationStiffness(f)
 		}
 		b.subs = append(b.subs, s)
+		for j, at := range [2]bool{i == 0, i+2 == len(cuts)} {
+			if !at || !el.releases[j].set {
+				continue
+			}
+			h := s.piece.dofs[6*j] / 6
+			kt := el.mat.E * math.Max(el.sec.Iz, nz(el.sec.Iy))
+			if el.typ.dim == 3 {
+				kt = math.Max(kt, el.mat.G*nz(el.sec.J))
+			}
+			b.joints = append(b.joints, frameJoint{elem: k, end: j, node: el.nodes[j], hidden: h,
+				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: el.releases[j], kTie: 1e6 * kt / s.L, size: s.L})
+		}
 		start = end
 	}
 	for _, p := range el.loads.point {

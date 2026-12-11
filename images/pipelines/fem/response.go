@@ -663,8 +663,8 @@ func (s *system) transient(ctx context.Context) (*Result, error) {
 	for e, dof := range s.dofOf {
 		u0[e], v0[e] = d.u0[dof], d.v0[dof]
 	}
-	localVector(s.skew, u0)
-	localVector(s.skew, v0)
+	localDisp(s.skew, u0)
+	localDisp(s.skew, v0)
 	if d.fromStatic {
 		fact := r.k.clone()
 		if _, err := fact.factorise(ctx); err != nil {

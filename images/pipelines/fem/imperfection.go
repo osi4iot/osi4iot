@@ -146,6 +146,9 @@ func (s *system) positions() []vec3 {
 			x[sub.piece.dofs[6]/6] = g.a.add(g.axes[0].scale(sub.x0 + sub.L))
 		}
 	}
+	for _, j := range s.joints { // the hidden node of a released end is at its node
+		x[j.hidden] = x[j.node]
+	}
 	return x
 }
 

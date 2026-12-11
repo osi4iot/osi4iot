@@ -503,7 +503,7 @@ func (b *memBody) increment(from any, dq []float64) {
 			}
 		}
 	}
-	localVector(b.sys.skew, dq)
+	localDisp(b.sys.skew, dq)
 }
 
 // newMemBody makes the parts, and the rounding of the internal forces over the tolerance: the Green strains come

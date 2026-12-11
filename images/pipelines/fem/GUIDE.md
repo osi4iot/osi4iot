@@ -227,6 +227,46 @@ const across = -Math.sin(a) * sprung.nodes.ux[2] + Math.cos(a) * sprung.nodes.uy
 check(across, -R / 5e6, 1e-6);
 ```
 
+## Hinges and semi-rigid connections
+
+`releases` in `properties` frees the rotations of the ends of a frame about the axes of the bar: a list is a hinge, `{rz: k}` a connection with a rotational stiffness k (N·m/rad). In `FRAME2D` only `rz`; in `FRAME3D` `rx`, `ry`, `rz` (a pinned beam usually frees `ry` and `rz`). It is exact in every analysis; in `FRAME3D` with geometry nonlinear the rotations kept are tied by a stiff spring that turns with the bar. `hinges` gives the rotation of each released end relative to its node, and the moment of the semi-rigid ones.
+
+```js
+const { fem } = Go().All();
+
+// a portal pinned at its feet with the beam hinged on the right column: that column only takes an axial force, and
+// the frame is statically determinate
+const q = 5, H = 2, h = 3, L = 4;
+const portal = fem.Solve({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [0, h], [L, h], [L, 0]], elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
+    properties: [{ elements: 1, releases: { end: ["rz"] } }],
+    supports: [{ nodes: [0, 3], fix: "pinned" }],
+    loads: [{ elements: 1, qy: -q }, { nodes: 1, fx: H }],
+});
+check(portal.reactions.fy["3"], q * L / 2 + H * h / L, 1e-9);
+check(1 + portal.reactions.fx["3"], 1, 1e-9);
+const Mz = portal.elements.Mz[1];
+check(1 + Mz[Mz.length - 1], 1, 1e-9); // no moment at the hinge
+check(portal.hinges[0].node, 2, 0);
+
+// a beam clamped at both ends through semi-rigid connections: the end moments fall from qL²/12 as
+// 1/(1 + 2EI/(kL))
+const EI = 2e11 * 1e-4, k = 5e7, Lb = 6, w = 1e4;
+const beam = fem.Solve({
+    ...fem.Beam({ L: Lb, n: 1, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
+    properties: [{ elements: 0, releases: { start: { rz: k }, end: { rz: k } } }],
+    supports: [{ nodes: "start", fix: "fixed" }, { nodes: "end", fix: "fixed" }],
+    loads: [{ elements: 0, qy: -w }],
+});
+const M = (w * Lb * Lb) / 12 / (1 + (2 * EI) / (k * Lb));
+check(beam.reactions.mz["0"], M, 1e-9);
+check(-beam.hinges[0].moment.rz, M, 1e-9); // the moment of the bar on its node, opposite to the support's
+```
+
 ## Plates, walls and shells
 
 ```js

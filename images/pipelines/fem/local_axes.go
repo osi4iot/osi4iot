@@ -96,16 +96,22 @@ func (m *Model) setAxes(c *object, n int, r mat3) {
 	m.axes[n] = r
 }
 
-// skewSet are the nodes whose equations are those of their local components, of a numbering of the equations.
+// skewSet are the turns of the equations of a system: the nodes held in local axes, whose equations are those of
+// their local components, and the hinges of frames, whose hidden node is tied to its node (hinges.go). Each turn
+// combines some equations by a matrix A: the matrices become A·K·Aᵀ, the forces A·f, the displacements solved come
+// back by Aᵀ; then the equations it holds are taken out. The turns apply one after the other, in order.
 type skewSet []skewNode
 
-// skewNode is a node whose equations are those of its local components.
+// skewNode is a turn: a node held in local axes (node ≥ 0, A the rotation R on its translations and its rotations),
+// or the pair of a hinge (node −1).
 type skewNode struct {
 	node   int
 	r      mat3
-	blocks [2][3]int // the equations of the translations and of the rotations, −1 where there is none
-	held   []int     // the equations of the components held
-	others [][]int   // the equations coupled with each block, outside it
+	blocks [2][3]int   // a node: the equations of its translations and of its rotations, −1 where there is none
+	eqs    []int       // the equations it combines, −1 where there is none
+	a, ai  [][]float64 // A and A⁻¹
+	held   []int       // the equations it takes out
+	others []int       // the equations coupled with those, outside them
 }
 
 // skewed tells whether a node needs its own equations: local axes, and a support that holds part of its translations
@@ -140,82 +146,101 @@ func (m *Model) skewed(n int, dofs [][6]bool) bool {
 	return false
 }
 
-// setSkew finds the skew nodes of the system, once its equations are numbered.
+// setSkew finds the turns of the system, once its equations are numbered: the skew nodes and the hinges.
 func (s *system) setSkew() {
 	m := s.m
 	s.skew, s.skewOf = nil, nil
-	if s.per != 6 || len(m.axes) == 0 {
+	if s.per != 6 {
 		return
 	}
-	dofs := m.nodeDOFs()
-	for _, n := range sortedKeys(m.axes) {
-		if !m.skewed(n, dofs) {
-			continue
-		}
-		sk := skewNode{node: n, r: m.axes[n]}
-		for b := range 2 {
-			for c := range 3 {
-				sk.blocks[b][c] = s.eq[6*n+3*b+c]
-				if sk.blocks[b][c] < 0 {
-					sk.blocks[b][c] = -1
+	if len(m.axes) > 0 {
+		dofs := m.nodeDOFs()
+		for _, n := range sortedKeys(m.axes) {
+			if !m.skewed(n, dofs) {
+				continue
+			}
+			sk := skewNode{node: n, r: m.axes[n]}
+			for b := range 2 {
+				for c := range 3 {
+					sk.blocks[b][c] = s.eq[6*n+3*b+c]
+					if sk.blocks[b][c] < 0 {
+						sk.blocks[b][c] = -1
+					}
 				}
 			}
-		}
-		for d := range m.fixed[n] {
-			if e := s.eq[6*n+d]; e >= 0 {
-				sk.held = append(sk.held, e)
+			sk.eqs = append(append([]int{}, sk.blocks[0][:]...), sk.blocks[1][:]...)
+			sk.a, sk.ai = blockMatrix(sk.r, false), blockMatrix(sk.r, true)
+			for d := range m.fixed[n] {
+				if e := s.eq[6*n+d]; e >= 0 {
+					sk.held = append(sk.held, e)
+				}
 			}
+			s.skew = append(s.skew, sk)
 		}
-		s.skew = append(s.skew, sk)
 	}
+	s.skew = append(s.skew, s.hingeTurns()...)
 	if len(s.skew) == 0 {
 		return
 	}
 	s.skew.link(s.k.first)
 	s.skewOf = map[int]int{}
 	for i, sk := range s.skew {
-		s.skewOf[sk.node] = i
+		if sk.node >= 0 {
+			s.skewOf[sk.node] = i
+		}
 	}
 }
 
-// link finds the equations coupled with each block, outside it, from the profile of the matrices.
-func (sk skewSet) link(first []int) {
-	blockOf := map[int][2]int{}
-	for i, nd := range sk {
-		for b := range 2 {
-			for _, e := range nd.blocks[b] {
-				if e >= 0 {
-					blockOf[e] = [2]int{i, b}
+// blockMatrix is diag(R, R), or its inverse diag(Rᵀ, Rᵀ).
+func blockMatrix(r mat3, inverse bool) [][]float64 {
+	a := make([][]float64, 6)
+	for i := range a {
+		a[i] = make([]float64, 6)
+	}
+	for b := range 2 {
+		for i := range 3 {
+			for j := range 3 {
+				if inverse {
+					a[3*b+i][3*b+j] = r[j][i]
+				} else {
+					a[3*b+i][3*b+j] = r[i][j]
 				}
 			}
 		}
 	}
-	seen := map[[2]int]map[int]bool{}
-	note := func(at [2]int, other int) {
-		if bl, ok := blockOf[other]; ok && bl == at {
-			return
+	return a
+}
+
+// link finds the equations coupled with those of each turn, outside them, from the profile of the matrices.
+func (sk skewSet) link(first []int) {
+	of := map[int][]int{}
+	for i, t := range sk {
+		for _, e := range t.eqs {
+			if e >= 0 {
+				of[e] = append(of[e], i)
+			}
 		}
-		if seen[at] == nil {
-			seen[at] = map[int]bool{}
-		}
-		seen[at][other] = true
+	}
+	seen := make([]map[int]bool, len(sk))
+	for i := range seen {
+		seen[i] = map[int]bool{}
 	}
 	for j := range first {
-		bj, inJ := blockOf[j]
+		in := of[j]
 		for i := first[j]; i < j; i++ {
-			if bi, ok := blockOf[i]; ok {
-				note(bi, j)
+			for _, t := range of[i] {
+				seen[t][j] = true
 			}
-			if inJ {
-				note(bj, i)
+			for _, t := range in {
+				seen[t][i] = true
 			}
 		}
 	}
 	for i := range sk {
-		sk[i].others = make([][]int, 2)
-		for b := range 2 {
-			sk[i].others[b] = sortedKeys(seen[[2]int{i, b}])
+		for _, e := range sk[i].eqs {
+			delete(seen[i], e)
 		}
+		sk[i].others = sortedKeys(seen[i])
 	}
 }
 
@@ -230,8 +255,8 @@ func fromReal[T scalar](r float64) T {
 	return z
 }
 
-// localMatrix turns a matrix on the equations (assembled in the global axes) to the local ones of the skew nodes and
-// takes out the components held: their rows and columns zero, the diagonal kept (a stiffness) or zero.
+// localMatrix turns a matrix on the equations (assembled in the global axes) by the turns, A·K·Aᵀ, and takes out the
+// equations held: their rows and columns zero, the diagonal kept (a stiffness) or zero.
 func localMatrix[T scalar](sk skewSet, a *skyline[T], keepDiag bool) {
 	if len(sk) == 0 {
 		return
@@ -245,79 +270,79 @@ func localMatrix[T scalar](sk skewSet, a *skyline[T], keepDiag bool) {
 		}
 		return &a.v[a.start[j]+i-a.first[j]]
 	}
-	for _, sk := range sk {
-		for b := range 2 {
-			e := sk.blocks[b]
-			if e[0] < 0 && e[1] < 0 && e[2] < 0 {
-				continue
-			}
-			mix := func(get func(c int) *T) {
-				var v, w [3]T
-				for c := range 3 {
-					if p := get(c); p != nil {
+	for _, t := range sk {
+		n := len(t.eqs)
+		v, w := make([]T, n), make([]T, n)
+		for _, o := range t.others {
+			for c, e := range t.eqs {
+				v[c] = 0
+				if e >= 0 {
+					if p := at(o, e); p != nil {
 						v[c] = *p
 					}
 				}
-				for l := range 3 {
-					for c := range 3 {
-						w[l] += fromReal[T](sk.r[l][c]) * v[c]
-					}
-				}
-				for c := range 3 {
-					if p := get(c); p != nil {
+			}
+			mulSmall(t.a, v, w)
+			for c, e := range t.eqs {
+				if e >= 0 {
+					if p := at(o, e); p != nil {
 						*p = w[c]
-					}
-				}
-			}
-			for _, o := range sk.others[b] {
-				mix(func(c int) *T {
-					if e[c] < 0 {
-						return nil
-					}
-					return at(o, e[c])
-				})
-			}
-			// the block itself: R·B·Rᵀ
-			var blk, out [3][3]T
-			for i := range 3 {
-				for j := range 3 {
-					if e[i] >= 0 && e[j] >= 0 {
-						blk[i][j] = *at(e[i], e[j])
-					}
-				}
-			}
-			for i := range 3 {
-				for j := range 3 {
-					var x T
-					for p := range 3 {
-						for q := range 3 {
-							x += fromReal[T](sk.r[i][p]*sk.r[j][q]) * blk[p][q]
-						}
-					}
-					out[i][j] = x
-				}
-			}
-			for i := range 3 {
-				for j := i; j < 3; j++ {
-					if e[i] >= 0 && e[j] >= 0 {
-						*at(e[i], e[j]) = out[i][j]
+					} else if modulus(w[c]) != 0 {
+						panic("fem: a turn of the equations outside the profile")
 					}
 				}
 			}
 		}
-		for _, h := range sk.held {
-			b := 0
-			if h == sk.blocks[1][0] || h == sk.blocks[1][1] || h == sk.blocks[1][2] {
-				b = 1
+		blk := make([][]T, n)
+		for i := range blk {
+			blk[i] = make([]T, n)
+			for j := range blk[i] {
+				if t.eqs[i] >= 0 && t.eqs[j] >= 0 {
+					if p := at(t.eqs[i], t.eqs[j]); p != nil {
+						blk[i][j] = *p
+					}
+				}
 			}
-			for _, o := range sk.others[b] {
+		}
+		for i := range n {
+			if t.eqs[i] < 0 {
+				continue
+			}
+			for j := i; j < n; j++ {
+				if t.eqs[j] < 0 {
+					continue
+				}
+				var x T
+				for p := range n {
+					if t.a[i][p] == 0 {
+						continue
+					}
+					for q := range n {
+						if t.a[j][q] != 0 {
+							x += fromReal[T](t.a[i][p]*t.a[j][q]) * blk[p][q]
+						}
+					}
+				}
+				if p := at(t.eqs[i], t.eqs[j]); p != nil {
+					*p = x
+				} else if modulus(x) != 0 {
+					panic("fem: a turn of the equations outside the profile")
+				}
+			}
+		}
+	}
+	for _, t := range sk {
+		for _, h := range t.held {
+			for _, o := range t.others {
 				if p := at(o, h); p != nil {
 					*p = 0
 				}
 			}
-			for _, e := range sk.blocks[b] {
+			for _, e := range t.eqs {
 				if e >= 0 && e != h {
-					*at(e, h) = 0
+					if p := at(e, h); p != nil {
+						*p = 0
+					}
 				}
 			}
 			if !keepDiag {
@@ -326,6 +351,19 @@ func localMatrix[T scalar](sk skewSet, a *skyline[T], keepDiag bool) {
 				*at(h, h) = 1
 			}
 		}
+	}
+}
+
+// mulSmall is w = A·v.
+func mulSmall[T scalar](a [][]float64, v, w []T) {
+	for i := range w {
+		var x T
+		for j, c := range a[i] {
+			if c != 0 {
+				x += fromReal[T](c) * v[j]
+			}
+		}
+		w[i] = x
 	}
 }
 
@@ -346,84 +384,82 @@ func localLU(sk skewSet, a *luSkyline, keepDiag bool) {
 		}
 		return &a.l[a.start[i]+j-a.first[i]]
 	}
-	for _, sk := range sk {
-		for b := range 2 {
-			e := sk.blocks[b]
-			if e[0] < 0 && e[1] < 0 && e[2] < 0 {
-				continue
-			}
-			mix := func(get func(c int) *float64) {
-				var v, w [3]float64
-				for c := range 3 {
-					if p := get(c); p != nil {
+	for _, t := range sk {
+		n := len(t.eqs)
+		v, w := make([]float64, n), make([]float64, n)
+		mix := func(get func(e int) *float64) {
+			for c, e := range t.eqs {
+				v[c] = 0
+				if e >= 0 {
+					if p := get(e); p != nil {
 						v[c] = *p
 					}
 				}
-				for l := range 3 {
-					for c := range 3 {
-						w[l] += sk.r[l][c] * v[c]
-					}
-				}
-				for c := range 3 {
-					if p := get(c); p != nil {
+			}
+			mulSmall(t.a, v, w)
+			for c, e := range t.eqs {
+				if e >= 0 {
+					if p := get(e); p != nil {
 						*p = w[c]
-					}
-				}
-			}
-			for _, o := range sk.others[b] {
-				mix(func(c int) *float64 { // the rows of the block
-					if e[c] < 0 {
-						return nil
-					}
-					return at(e[c], o)
-				})
-				mix(func(c int) *float64 { // its columns
-					if e[c] < 0 {
-						return nil
-					}
-					return at(o, e[c])
-				})
-			}
-			var blk, out [3][3]float64
-			for i := range 3 {
-				for j := range 3 {
-					if e[i] >= 0 && e[j] >= 0 {
-						blk[i][j] = *at(e[i], e[j])
-					}
-				}
-			}
-			for i := range 3 {
-				for j := range 3 {
-					for p := range 3 {
-						for q := range 3 {
-							out[i][j] += sk.r[i][p] * blk[p][q] * sk.r[j][q]
-						}
-					}
-				}
-			}
-			for i := range 3 {
-				for j := range 3 {
-					if e[i] >= 0 && e[j] >= 0 {
-						*at(e[i], e[j]) = out[i][j]
+					} else if w[c] != 0 {
+						panic("fem: a turn of the equations outside the profile")
 					}
 				}
 			}
 		}
-		for _, h := range sk.held {
-			b := 0
-			if h == sk.blocks[1][0] || h == sk.blocks[1][1] || h == sk.blocks[1][2] {
-				b = 1
+		for _, o := range t.others {
+			mix(func(e int) *float64 { return at(e, o) }) // the rows of the turn
+			mix(func(e int) *float64 { return at(o, e) }) // its columns
+		}
+		blk, out := make([][]float64, n), make([][]float64, n)
+		for i := range blk {
+			blk[i], out[i] = make([]float64, n), make([]float64, n)
+			for j := range blk[i] {
+				if t.eqs[i] >= 0 && t.eqs[j] >= 0 {
+					if p := at(t.eqs[i], t.eqs[j]); p != nil {
+						blk[i][j] = *p
+					}
+				}
 			}
-			for _, o := range sk.others[b] {
+		}
+		for i := range n {
+			for j := range n {
+				for p := range n {
+					if t.a[i][p] == 0 {
+						continue
+					}
+					for q := range n {
+						out[i][j] += t.a[i][p] * blk[p][q] * t.a[j][q]
+					}
+				}
+			}
+		}
+		for i := range n {
+			for j := range n {
+				if t.eqs[i] >= 0 && t.eqs[j] >= 0 {
+					if p := at(t.eqs[i], t.eqs[j]); p != nil {
+						*p = out[i][j]
+					}
+				}
+			}
+		}
+	}
+	for _, t := range sk {
+		for _, h := range t.held {
+			for _, o := range t.others {
 				for _, p := range []*float64{at(o, h), at(h, o)} {
 					if p != nil {
 						*p = 0
 					}
 				}
 			}
-			for _, e := range sk.blocks[b] {
+			for _, e := range t.eqs {
 				if e >= 0 && e != h {
-					*at(e, h), *at(h, e) = 0, 0
+					for _, p := range []*float64{at(e, h), at(h, e)} {
+						if p != nil {
+							*p = 0
+						}
+					}
 				}
 			}
 			if !keepDiag {
@@ -435,48 +471,86 @@ func localLU(sk skewSet, a *luSkyline, keepDiag bool) {
 	}
 }
 
-// localVector turns a vector on the equations to the local axes of the skew nodes, and zeroes the components held.
+// The vectors on the equations: forces turn by A (localVector) and back by A⁻¹ (globalForce); displacements turn by
+// A⁻ᵀ (localDisp) and back by Aᵀ (globalVector). The local ones lose the components held.
+
+// localVector turns forces on the equations by the turns, and zeroes the equations held.
 func localVector[T scalar](sk skewSet, v []T) {
-	turnVector(sk, v, false)
-	for _, sk := range sk {
-		for _, h := range sk.held {
-			v[h] = 0
+	for i := range sk {
+		turnBy(sk[i], v, false, false)
+	}
+	sk.zeroHeld(v)
+}
+
+// localDisp turns displacements on the equations by the turns, and zeroes the equations held.
+func localDisp[T scalar](sk skewSet, v []T) {
+	for i := range sk {
+		turnBy(sk[i], v, true, true)
+	}
+	sk.zeroHeldDisp(v)
+}
+
+// globalVector turns displacements solved on the equations back to the global axes.
+func globalVector[T scalar](sk skewSet, v []T) {
+	for i := len(sk) - 1; i >= 0; i-- {
+		turnBy(sk[i], v, false, true)
+	}
+}
+
+// globalForce turns forces on the equations back to the global axes (what was held is lost).
+func globalForce[T scalar](sk skewSet, v []T) {
+	for i := len(sk) - 1; i >= 0; i-- {
+		turnBy(sk[i], v, true, false)
+	}
+}
+
+func (sk skewSet) zeroHeld(v any) {
+	for _, t := range sk {
+		for _, h := range t.held {
+			switch x := v.(type) {
+			case []float64:
+				x[h] = 0
+			case []complex128:
+				x[h] = 0
+			}
 		}
 	}
 }
 
-// globalVector turns a vector on the equations from the local axes of the skew nodes to the global ones.
-func globalVector[T scalar](sk skewSet, v []T) { turnVector(sk, v, true) }
+func (sk skewSet) zeroHeldDisp(v any) { sk.zeroHeld(v) }
 
-func turnVector[T scalar](sk skewSet, v []T, back bool) {
-	for _, sk := range sk {
-		for b := range 2 {
-			e := sk.blocks[b]
-			var x, y [3]T
-			for c := range 3 {
-				if e[c] >= 0 {
-					x[c] = v[e[c]]
-				}
+// turnBy applies A (inverse false, transposed false), Aᵀ (false, true), A⁻¹ (true, false) or A⁻ᵀ (true, true).
+func turnBy[T scalar](t skewNode, v []T, inverse, transposed bool) {
+	m := t.a
+	if inverse {
+		m = t.ai
+	}
+	n := len(t.eqs)
+	x := make([]T, n)
+	for c, e := range t.eqs {
+		if e >= 0 {
+			x[c] = v[e]
+		}
+	}
+	for i, e := range t.eqs {
+		if e < 0 {
+			continue
+		}
+		var y T
+		for j := range n {
+			c := m[i][j]
+			if transposed {
+				c = m[j][i]
 			}
-			for l := range 3 {
-				for c := range 3 {
-					if back {
-						y[l] += fromReal[T](sk.r[c][l]) * x[c]
-					} else {
-						y[l] += fromReal[T](sk.r[l][c]) * x[c]
-					}
-				}
-			}
-			for c := range 3 {
-				if e[c] >= 0 {
-					v[e[c]] = y[c]
-				}
+			if c != 0 {
+				y += fromReal[T](c) * x[j]
 			}
 		}
+		v[e] = y
 	}
 }
 
-// globalCopy is a vector on the equations in the global axes, v left as it is.
+// globalCopy is a vector of displacements on the equations in the global axes, v left as it is.
 func globalCopy[T scalar](sk skewSet, v []T) []T {
 	if len(sk) == 0 {
 		return v
@@ -486,13 +560,23 @@ func globalCopy[T scalar](sk skewSet, v []T) []T {
 	return out
 }
 
-// localCopy is a vector on the equations in the local axes, v left as it is.
-func localCopy[T scalar](sk skewSet, v []T) []T {
+// globalForceCopy is a vector of forces on the equations in the global axes, v left as it is.
+func globalForceCopy[T scalar](sk skewSet, v []T) []T {
 	if len(sk) == 0 {
 		return v
 	}
 	out := append([]T(nil), v...)
-	localVector(sk, out)
+	globalForce(sk, out)
+	return out
+}
+
+// localDispCopy is a vector of displacements on the equations in the local axes, v left as it is.
+func localDispCopy[T scalar](sk skewSet, v []T) []T {
+	if len(sk) == 0 {
+		return v
+	}
+	out := append([]T(nil), v...)
+	localDisp(sk, out)
 	return out
 }
 

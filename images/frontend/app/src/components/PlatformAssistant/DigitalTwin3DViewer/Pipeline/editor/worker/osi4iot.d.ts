@@ -1931,6 +1931,8 @@ interface FemResult {
     reactions: any;
     /** Supports in local axes: their reactions along the local axes held, {fx: {node: value}} */
     localReactions?: any;
+    /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones} */
+    hinges?: { element: number; end: "start" | "end"; node: number; rotation: Record<string, number>; moment?: Record<string, number> }[];
     /** Bars: x, N, Vy, Vz, T, My, Mz, ux, uy, uz at the stations, and extremes */
     elements: any;
     /** 2D continuum: stresses and strains at the Gauss points */

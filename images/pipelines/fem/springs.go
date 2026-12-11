@@ -353,7 +353,7 @@ func (s *subElement) groundPiece() *piece {
 
 // stiffness is what makes the stiffness matrix: the elements and the springs.
 func (s *system) stiffness() []*piece {
-	return append(slices.Clip(s.pieces), s.springs...)
+	return append(append(slices.Clip(s.pieces), s.springs...), s.jointK...)
 }
 
 // springForces are the forces the springs and foundations make on the

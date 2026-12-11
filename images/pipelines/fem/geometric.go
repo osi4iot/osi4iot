@@ -65,8 +65,9 @@ type geoProblem struct {
 	u        []float64 // the displacements now (in 3D, the rotation vectors of rot)
 	rot      []mat3    // in 3D, the rotation of every node
 	fixedRot map[int]vec3
-	fint     []float64 // the internal forces of the last evaluation (springs included)
-	r        []float64 // the out-of-balance forces on the equations
+	fint     []float64   // the internal forces of the last evaluation (springs included)
+	joints   []*geoJoint // the joints of frames held by a penalty (3D; hinges.go)
+	r        []float64   // the out-of-balance forces on the equations
 	scale    float64
 	floor    float64 // a scale of the forces at full load from the prescribed values, for a structure without loads
 	noise    float64 // the rounding of the internal forces, over the tolerance: a residual below it is converged
@@ -183,6 +184,9 @@ func (s *system) newGeoProblem() *geoProblem {
 			p.corotOf[el] = c
 		}
 	}
+	for _, j := range s.joints { // the hidden node of a released end is at its node
+		p.x0[j.hidden] = p.x0[j.node]
+	}
 	p.imperfect(s.imperfectX)
 	// the lengths and the local positions, as the positions give them (the chords are measured from those)
 	for _, t := range p.trusses {
@@ -194,6 +198,7 @@ func (s *system) newGeoProblem() *geoProblem {
 	for _, c := range p.corots {
 		p.place(c)
 	}
+	p.newGeoJoints()
 	if len(p.corots) > 0 {
 		p.rot = make([]mat3, s.nodes)
 		for i := range p.rot {
@@ -438,10 +443,20 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.fint[e.dofs[i]] += f
 		}
 	}
-	for _, sp := range s.springs {
+	for _, sp := range s.linearSprings() {
 		for i, di := range sp.dofs {
 			for j, dj := range sp.dofs {
 				p.fint[di] += sp.k[i*sp.n+j] * p.u[dj]
+			}
+		}
+	}
+	for _, g := range p.joints {
+		_, _, _, fH, _ := p.jointState(g)
+		for i, d := range g.dofs() {
+			if i < 3 {
+				p.fint[d] -= fH[i]
+			} else {
+				p.fint[d] += fH[i-3]
 			}
 		}
 	}
@@ -591,8 +606,13 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 		p.solid(e, p.lam, kt)
 		add(e.dofs, func(i, j int) float64 { return kt[i*m+j] })
 	}
-	for _, sp := range s.springs {
+	for _, sp := range s.linearSprings() {
 		add(sp.dofs, func(i, j int) float64 { return sp.k[i*sp.n+j] })
+	}
+	for _, g := range p.joints {
+		_, _, gm, _, _ := p.jointState(g)
+		kt := p.jointTangent(g, gm, true)
+		add(g.dofs(), func(i, j int) float64 { return (kt[i*6+j] + kt[j*6+i]) / 2 })
 	}
 	localMatrix(s.skew, k, true)
 }
@@ -839,7 +859,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	// and the elements' pieces with the loads reached only, so the reactions are internal − external forces
 	copy(s.u, p.u)
 	s.extra = append([]float64(nil), p.fint...)
-	for _, sp := range s.springs { // the springs take their part through their pieces
+	for _, sp := range s.linearSprings() { // the springs take their part through their pieces
 		for i, di := range sp.dofs {
 			for j, dj := range sp.dofs {
 				s.extra[di] -= sp.k[i*sp.n+j] * p.u[dj]

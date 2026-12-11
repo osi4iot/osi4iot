@@ -797,6 +797,14 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 			out["local_reactions"] = short
 		}
 	}
+	// the released ends of the frames: their relative rotations and the moments of the semi-rigid ones
+	if len(r.Hinges) > 0 && len(r.Snapshots) == 0 {
+		if len(r.Hinges) <= 24 {
+			out["hinges"] = r.Hinges
+		} else {
+			out["hinges"] = fmt.Sprintf("%d released ends (too many to list)", len(r.Hinges))
+		}
+	}
 	if (len(nodes) > 0 || len(elems) > 0) && len(at) == 0 && len(r.Modes) == 0 {
 		out["note"] = `The values of nodes and elements need "output": {"fields": "last"} in this analysis; histories are in summary.peaks.`
 	}

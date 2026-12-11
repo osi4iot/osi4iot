@@ -40,6 +40,8 @@ func (s *memState) numbering(m *Model) (*memSystem, *nlSolver) {
 	sys := &memSystem{eq: eq, n: n}
 	for _, nd := range sortedKeys(mm.axes) {
 		sk := skewNode{node: nd, r: mm.axes[nd], blocks: [2][3]int{{eq[nd][0], eq[nd][1], eq[nd][2]}, {-1, -1, -1}}}
+		sk.eqs = []int{eq[nd][0], eq[nd][1], eq[nd][2], -1, -1, -1}
+		sk.a, sk.ai = blockMatrix(sk.r, false), blockMatrix(sk.r, true)
 		for c, h := range mm.held[nd] {
 			if h {
 				sk.held = append(sk.held, eq[nd][c])

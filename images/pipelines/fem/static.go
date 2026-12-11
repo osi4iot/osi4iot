@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,6 +72,10 @@ type system struct {
 	skew         skewSet     // the nodes whose equations are in local axes (local_axes.go)
 	skewOf       map[int]int
 	globalMass   *skyline[float64] // the mass of a dynamic analysis in the global axes, with supports in local ones
+	joints       []frameJoint      // the released ends of the frames (hinges.go)
+	partner      map[int]int       // the node of each hidden node of a joint
+	jointK       []*piece          // the springs of the semi-rigid joints
+	penalty      bool              // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
 }
 
 // Solve analyses a validated model.
@@ -294,6 +299,7 @@ func newSystem(m *Model) *system {
 	}
 	if m.structural() {
 		s.springs = s.springPieces()
+		s.setJoints()
 	}
 	s.nodal = make([]float64, s.per*s.nodes)
 	for i := range m.Nodes {
@@ -334,6 +340,12 @@ func (s *system) number(ctx context.Context, opt Options) error {
 					exists(sub.piece.dofs[6]/6, d)
 				}
 			}
+			for _, j := range f.joints {
+				for _, d := range f.el.typ.dofs() {
+					exists(j.node, d)
+					exists(j.hidden, d)
+				}
+			}
 		}
 	}
 	var dofs [][6]bool
@@ -349,13 +361,17 @@ func (s *system) number(ctx context.Context, opt Options) error {
 			s.u[s.per*node+d] = v
 		}
 	}
+	if err := s.tieJoints(); err != nil {
+		return err
+	}
 	near := make([]map[int]bool, s.nodes)
 	for i := range near {
 		near[i] = map[int]bool{}
 	}
 	for _, p := range s.stiffness() {
-		for _, a := range p.dofs {
-			for _, b := range p.dofs {
+		dofs := s.withPartners(p.dofs)
+		for _, a := range dofs {
+			for _, b := range dofs {
 				if a/s.per != b/s.per {
 					near[a/s.per][b/s.per] = true
 				}
@@ -419,13 +435,14 @@ func (s *system) assign(order []int) []int {
 	}
 	first := sequence(0, len(s.dofOf)-1, 1)
 	for _, p := range s.stiffness() {
+		dofs := s.withPartners(p.dofs)
 		lo := math.MaxInt
-		for _, d := range p.dofs {
+		for _, d := range dofs {
 			if e := s.eq[d]; e >= 0 && e < lo {
 				lo = e
 			}
 		}
-		for _, d := range p.dofs {
+		for _, d := range dofs {
 			if e := s.eq[d]; e >= 0 && lo < first[e] {
 				first[e] = lo
 			}
@@ -523,8 +540,16 @@ func (s *system) free(d int) string {
 	where := fmt.Sprintf("of node %d", node)
 	if node >= len(s.m.Nodes) {
 		where = "of an internal point of a bar"
+		for _, j := range s.joints {
+			if j.hidden == node {
+				where = fmt.Sprintf("of the released %s of element %d at node %d (a mechanism through its hinges)", [2]string{"start", "end"}[j.end], j.elem, j.node)
+			}
+		}
 	}
 	if s.per == 6 {
+		if len(s.joints) > 0 {
+			return fmt.Sprintf("the structure can move freely: the motion involves %s %s (missing supports, or a mechanism, which the released ends of its bars may make)", name, where)
+		}
 		return fmt.Sprintf("the structure can move freely: the motion involves %s %s (missing supports, or a mechanism)", name, where)
 	}
 	return fmt.Sprintf("the solution is not unique: the %s %s is not determined (no prescribed value reaches it)", name, where)
@@ -544,6 +569,8 @@ type Result struct {
 	Reactions map[string]map[string]float64 `json:"reactions,omitempty"`
 	// the reactions of the supports in local axes, in those axes (fx… the components along the local x…)
 	LocalReactions map[string]map[string]float64 `json:"localReactions,omitempty"`
+	// the released ends of the frames: their relative rotations and the moments of the semi-rigid ones (hinges.go)
+	Hinges []HingeResult `json:"hinges,omitempty"`
 	// the forces of the springs of the nodes on the structure, as the reactions
 	SpringReactions map[string]map[string]float64 `json:"springReactions,omitempty"`
 	Elements        *ElementResults               `json:"elements,omitempty"`
@@ -651,6 +678,7 @@ func (s *system) result() *Result {
 	s.lineResults(r)
 	s.solidResults(r)
 	s.shellResults(r)
+	r.Hinges = s.hingeResults()
 	return r
 }
 
@@ -691,7 +719,7 @@ func (s *system) nodalResults(r *Result) {
 		react[d] += f
 		scale = math.Max(scale, math.Abs(f))
 	}
-	for _, p := range s.pieces {
+	for _, p := range append(slices.Clip(s.pieces), s.jointK...) {
 		res := p.residual(s.u)
 		for i, d := range p.dofs {
 			if s.per == 1 || d%6 < 3 {
@@ -701,6 +729,7 @@ func (s *system) nodalResults(r *Result) {
 			forces[d] += p.f[i]
 		}
 	}
+	s.jointReactions(react)
 	springs := s.springForces()
 	sprung := map[int]bool{} // the degrees of freedom with a spring of their own
 	for _, sp := range m.springs {

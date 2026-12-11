@@ -1,0 +1,729 @@
+package fem
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// Hinges and semi-rigid connections of frames (releases on the ends of a bar). A released end of a bar is joined to a
+// node of its own (hidden) at the position of the node of the model: its displacements are those of the node, and its
+// rotations those of the node in the components that are not released (in the local axes of the bar); the released
+// ones are free, or held to the node's by a rotational spring (a semi-rigid connection, k in N·m/rad).
+//
+// In the linear analyses, and in all of FRAME2D, where the rotation is a number, the tie is exact: the equations of the
+// pair are changed, u_H = u_N + δ, θ_H = θ_N + Rᵀ·β (R the local axes of the bar), and δ and the components of β that
+// are not released are taken out of the equations (local_axes.go does it with every turn of the equations). With
+// geometry nonlinear in 3D the rotations do not add: the components not released are held by a stiff spring on the
+// relative rotation of the pair, log(Λ_Nᵀ·Λ_H) in the axes of the bar, which turn with the node (a penalty: the
+// rotation that it lets through is about 10⁻⁶ of what the bar would turn freely).
+
+// endRelease are the releases of an end of a frame: the rotations about its local axes that are released, and the
+// stiffness that holds each (0: a hinge).
+type endRelease struct {
+	set      bool
+	released [3]bool
+	k        [3]float64
+}
+
+// tied tells whether the end transmits the rotation about the local axis c to its node, rigidly.
+func (r endRelease) tied(c int) bool { return !r.released[c] }
+
+var releaseNames = []string{"rx", "ry", "rz"}
+
+// readReleases reads the releases of a property: {"start": ["rz"], "end": {"rz": 2e6}}.
+func (m *Model) readReleases(c *object) (out [2]endRelease, has bool) {
+	if !c.has("releases") {
+		c.used["releases"] = true
+		return out, false
+	}
+	o := newObject(c.at("releases"), c.get("releases"), c.e)
+	if o.m == nil {
+		return out, false
+	}
+	for end, key := range []string{"start", "end"} {
+		if !o.has(key) {
+			o.used[key] = true
+			continue
+		}
+		r := &out[end]
+		allowed := releaseNames
+		if m.Dim == 2 {
+			allowed = []string{"rz"}
+		}
+		take := func(name string, k float64) {
+			i := -1
+			for j, a := range releaseNames {
+				if a == name {
+					i = j
+				}
+			}
+			ok := false
+			for _, a := range allowed {
+				ok = ok || a == name
+			}
+			if i < 0 || !ok {
+				o.fail(key, "%q: the rotations a frame end may release are %s (about the local axes of the bar)", name, strings.Join(allowed, ", "))
+				return
+			}
+			if k < 0 || math.IsNaN(k) || math.IsInf(k, 0) {
+				o.fail(key, "the stiffness of %s must be a number ≥ 0 (0: a hinge)", name)
+				return
+			}
+			r.set, r.released[i], r.k[i] = true, true, k
+		}
+		switch v := o.get(key).(type) {
+		case string:
+			take(v, 0)
+		case []any:
+			for _, x := range v {
+				name, _ := x.(string)
+				take(name, 0)
+			}
+		case map[string]any:
+			names := make([]string, 0, len(v))
+			for name := range v {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				k, ok := toNumber(v[name])
+				if !ok {
+					o.fail(key, "%s: the stiffness of the connection, a number ≥ 0 (0: a hinge)", name)
+					continue
+				}
+				take(name, k)
+			}
+		default:
+			o.fail(key, `the rotations released: ["rz"], or {"rz": k} for a semi-rigid connection (N·m/rad)`)
+		}
+	}
+	o.done()
+	return out, true
+}
+
+// settleReleases checks the releases, and gives back to a bar the rotations of a node that no other part of the
+// model would hold: where every frame at a node releases a rotation, the node itself has nothing that turns it, and
+// one of its bars keeps it (n bars hinged at a node are n − 1 releases).
+func (m *Model) settleReleases(e *errorList) {
+	type end struct{ k, i int }
+	ends := map[int][]end{}
+	any := false
+	for k, el := range m.elems {
+		for i := range 2 {
+			if !el.releases[i].set {
+				continue
+			}
+			any = true
+			path := fmt.Sprintf("elements[%d]", k)
+			if el.typ.kind != kindFrame {
+				e.add(path, "%s has releases: they are for frames (FRAME2D, FRAME3D)", el.typ.name)
+				return
+			}
+		}
+		for i := range 2 {
+			if el.releases[i].set && el.offset[i] != nil && (el.offset[i][0] != 0 || el.offset[i][1] != 0 || (len(el.offset[i]) > 2 && el.offset[i][2] != 0)) {
+				e.add(fmt.Sprintf("elements[%d]", k), "releases and an offset at its %s: a hinge at the end of a rigid offset is not supported; release the end of a short stiff bar in its place", [2]string{"start", "end"}[i])
+			}
+		}
+		if el.typ.kind == kindFrame && el.releases[0].released[0] && el.releases[1].released[0] &&
+			el.releases[0].k[0] == 0 && el.releases[1].k[0] == 0 {
+			e.add(fmt.Sprintf("elements[%d]", k), "releases rx at both ends: nothing holds its twist (a mechanism); keep rx at one end, or give it a stiffness")
+		}
+	}
+	if !any {
+		return
+	}
+	for k, el := range m.elems {
+		if el.typ.kind == kindFrame {
+			for i := range 2 {
+				ends[el.nodes[i]] = append(ends[el.nodes[i]], end{k, i})
+			}
+		}
+	}
+	rotational := map[int]bool{} // nodes whose rotations other elements hold
+	for _, el := range m.elems {
+		if el.typ.kind == kindShell {
+			for _, n := range el.nodes {
+				rotational[n] = true
+			}
+		}
+	}
+	nodes := make([]int, 0, len(ends))
+	for n := range ends {
+		nodes = append(nodes, n)
+	}
+	sort.Ints(nodes)
+	for _, n := range nodes {
+		if rotational[n] {
+			continue
+		}
+		// the directions in which something holds the rotation of the node
+		var span []vec3
+		full := false
+		for _, x := range ends[n] {
+			el := m.elems[x.k]
+			r := el.releases[x.i]
+			if !r.set {
+				full = true
+				break
+			}
+			for c := range 3 {
+				if r.tied(c) || r.k[c] > 0 {
+					span = append(span, el.bar.axes[c])
+				}
+			}
+		}
+		if full {
+			continue
+		}
+		axes := identity3
+		if a, ok := m.axes[n]; ok {
+			axes = a
+		}
+		for d := 3; d < 6; d++ {
+			if _, ok := m.fixed[n][d]; ok {
+				span = append(span, vec3(axes[d-3]))
+			}
+		}
+		for _, sp := range m.springs {
+			if sp.node == n && sp.dof >= 3 {
+				if sp.axes != nil {
+					span = append(span, vec3(sp.axes[sp.dof-3]))
+				} else {
+					var v vec3
+					v[sp.dof-3] = 1
+					span = append(span, v)
+				}
+			}
+		}
+		for _, x := range ends[n] {
+			missing := m.freeRotations(span)
+			if len(missing) == 0 {
+				break
+			}
+			el := m.elems[x.k]
+			r := &el.releases[x.i]
+			for c := range 3 {
+				if !r.released[c] || r.k[c] > 0 {
+					continue
+				}
+				for _, d := range missing {
+					if math.Abs(el.bar.axes[c].dot(d)) > 0.1 {
+						r.released[c] = false
+						span = append(span, el.bar.axes[c])
+						break
+					}
+				}
+			}
+			r.set = r.released[0] || r.released[1] || r.released[2]
+		}
+	}
+}
+
+// freeRotations are the directions of rotation (unit, orthogonal) that the vectors of span do not reach: about z in
+// 2D, any in 3D.
+func (m *Model) freeRotations(span []vec3) []vec3 {
+	if m.Dim == 2 {
+		for _, v := range span {
+			if math.Abs(v[2]) > 0.5 {
+				return nil
+			}
+		}
+		return []vec3{{0, 0, 1}}
+	}
+	// Gram–Schmidt on the span, then the rest of the space
+	var basis []vec3
+	for _, v := range span {
+		for _, b := range basis {
+			v = v.sub(b.scale(v.dot(b)))
+		}
+		if n := v.norm(); n > 0.1 {
+			basis = append(basis, v.scale(1/n))
+		}
+	}
+	var out []vec3
+	for _, v := range []vec3{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}} {
+		for _, b := range append(append([]vec3(nil), basis...), out...) {
+			v = v.sub(b.scale(v.dot(b)))
+		}
+		if n := v.norm(); n > 0.5 && len(basis)+len(out) < 3 {
+			out = append(out, v.scale(1/n))
+		}
+	}
+	return out
+}
+
+// frameJoint joins a released end of a frame (its hidden node) to the node of the model.
+type frameJoint struct {
+	elem, end    int
+	node, hidden int
+	axes         mat3 // rows: the local axes of the bar
+	rel          endRelease
+	kTie         float64 // the stiffness of the penalty that ties the rotations not released (3D, geometry nonlinear)
+	size         float64 // the length of the sub-element at the end
+}
+
+// nz is v, or 0 where it is not given.
+func nz(v float64) float64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return v
+}
+
+// setJoints collects the released ends of the frames of a system, and the springs of the semi-rigid ones (on the
+// rotations of the pair; with geometry nonlinear in 3D the joint element has them).
+func (s *system) setJoints() {
+	m := s.m
+	s.joints, s.partner, s.jointK = nil, nil, nil
+	keys := make([]int, 0, len(s.frames))
+	for k, f := range s.frames {
+		if len(f.joints) > 0 {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	sort.Ints(keys)
+	s.partner = map[int]int{}
+	s.penalty = m.geo.on && m.Dim == 3
+	for _, k := range keys {
+		for _, j := range s.frames[k].joints {
+			s.joints = append(s.joints, j)
+			s.partner[j.hidden] = j.node
+		}
+	}
+	if s.penalty {
+		return
+	}
+	for _, j := range s.joints {
+		comps := []int{0, 1, 2}
+		if m.Dim == 2 {
+			comps = []int{2}
+		}
+		for c := range 3 {
+			k := j.rel.k[c]
+			if !j.rel.released[c] || k == 0 {
+				continue
+			}
+			axis := vec3(j.axes[c])
+			if m.Dim == 2 {
+				axis = vec3{0, 0, 1}
+			}
+			n := len(comps)
+			p := newPiece(2 * n)
+			for a, ca := range comps {
+				p.dofs[a], p.dofs[n+a] = 6*j.node+3+ca, 6*j.hidden+3+ca
+			}
+			for a, ca := range comps {
+				for b, cb := range comps {
+					v := k * axis[ca] * axis[cb]
+					p.k[a*p.n+b], p.k[(n+a)*p.n+n+b] = v, v
+					p.k[a*p.n+n+b], p.k[(n+a)*p.n+b] = -v, -v
+				}
+			}
+			s.jointK = append(s.jointK, p)
+		}
+	}
+}
+
+// withPartners gives the degrees of freedom of a piece and those of the nodes of the hidden ones among them: the
+// equations of a hinge's pair are combined, so that its node's couple with whatever its hidden node's do.
+func (s *system) withPartners(dofs []int) []int {
+	if len(s.partner) == 0 {
+		return dofs
+	}
+	out := dofs
+	for _, d := range dofs {
+		if n, ok := s.partner[d/s.per]; ok {
+			if len(out) == len(dofs) {
+				out = append([]int(nil), dofs...)
+			}
+			out = append(out, s.per*n+d%s.per)
+		}
+	}
+	return out
+}
+
+// tieJoints makes the node of each joint have the degrees of freedom of its bar, and its hidden node held where the
+// node is (a support of the node holds the bar's end too).
+func (s *system) tieJoints() error {
+	m := s.m
+	var dofs [][6]bool
+	if len(m.axes) > 0 {
+		dofs = m.nodeDOFs()
+	}
+	for _, j := range s.joints {
+		if dofs != nil && m.skewed(j.node, dofs) {
+			return &SolveError{fmt.Sprintf("element %d: a released end at node %d, which has a support in local axes: give the support in global axes, or the release to another bar", j.elem, j.node)}
+		}
+		for c := range 3 {
+			n, h := 6*j.node+c, 6*j.hidden+c
+			if s.eq[n] == -1 && s.eq[h] != -2 {
+				s.eq[h], s.u[h] = -1, s.u[n]
+			}
+		}
+		if s.penalty {
+			continue
+		}
+		fixed, free, tied := 0, 0, false
+		for c := range 3 {
+			switch s.eq[6*j.node+3+c] {
+			case -1:
+				fixed++
+				if v := s.u[6*j.node+3+c]; v != 0 {
+					return &SolveError{fmt.Sprintf("element %d: a released end at node %d, whose rotation is prescribed to a value other than 0", j.elem, j.node)}
+				}
+			case -2:
+			default:
+				free++
+			}
+			tied = tied || (s.eq[6*j.hidden+3+c] != -2 && j.rel.tied(c))
+		}
+		if tied && fixed > 0 && free > 0 {
+			return &SolveError{fmt.Sprintf("element %d: a released end at node %d, whose rotations are held in part: hold all of them or none, or release all the rotations of the end", j.elem, j.node)}
+		}
+	}
+	return nil
+}
+
+// hingeTurns are the turns of the equations of the joints (exact ties): u_H = u_N + δ, θ_H = θ_N + Rᵀ·β, with δ and
+// the components of β that are not released held.
+func (s *system) hingeTurns() skewSet {
+	var out skewSet
+	eqOr := func(d int) int {
+		if e := s.eq[d]; e >= 0 {
+			return e
+		}
+		return -1
+	}
+	pair := func(r, ri mat3) ([][]float64, [][]float64) {
+		a, ai := make([][]float64, 6), make([][]float64, 6)
+		for i := range 6 {
+			a[i], ai[i] = make([]float64, 6), make([]float64, 6)
+		}
+		for i := range 3 {
+			a[i][i], a[i][3+i], ai[i][i] = 1, 1, 1
+			for j := range 3 {
+				a[3+i][3+j], ai[3+i][3+j], ai[i][3+j] = r[i][j], ri[i][j], -ri[i][j]
+			}
+		}
+		return a, ai
+	}
+	for _, j := range s.joints {
+		t := skewNode{node: -1}
+		for c := range 3 {
+			t.eqs = append(t.eqs, eqOr(6*j.node+c))
+		}
+		for c := range 3 {
+			e := eqOr(6*j.hidden + c)
+			t.eqs = append(t.eqs, e)
+			if e >= 0 {
+				t.held = append(t.held, e)
+			}
+		}
+		if len(t.held) > 0 {
+			t.a, t.ai = pair(identity3, identity3)
+			out = append(out, t)
+		}
+		if s.penalty {
+			continue
+		}
+		r := j.axes
+		if s.m.Dim == 2 {
+			r = identity3
+		}
+		var held []int
+		for c := range 3 {
+			if e := eqOr(6*j.hidden + 3 + c); e >= 0 && j.rel.tied(c) {
+				held = append(held, e)
+			}
+		}
+		if len(held) == 0 {
+			continue
+		}
+		t = skewNode{node: -1, held: held}
+		nodeFree := false
+		for c := range 3 {
+			nodeFree = nodeFree || s.eq[6*j.node+3+c] >= 0
+		}
+		if nodeFree {
+			for c := range 3 {
+				t.eqs = append(t.eqs, eqOr(6*j.node+3+c))
+			}
+			for c := range 3 {
+				t.eqs = append(t.eqs, eqOr(6*j.hidden+3+c))
+			}
+			t.a, t.ai = pair(r, r.t())
+		} else { // the node's rotations held: those of the end, along the axes of the bar, are held where tied
+			for c := range 3 {
+				t.eqs = append(t.eqs, eqOr(6*j.hidden+3+c))
+			}
+			t.a, t.ai = make([][]float64, 3), make([][]float64, 3)
+			for i := range 3 {
+				t.a[i], t.ai[i] = r[i][:], []float64{r[0][i], r[1][i], r[2][i]}
+				t.a[i] = append([]float64(nil), t.a[i]...)
+			}
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// jointReactions gives each node the reactions of the hidden nodes of its joints: where the node is held, its bar's end
+// is held through it (and where it is free both are nothing).
+func (s *system) jointReactions(react []float64) {
+	for _, j := range s.joints {
+		for c := range 6 {
+			react[6*j.node+c] += react[6*j.hidden+c]
+			react[6*j.hidden+c] = 0
+		}
+	}
+}
+
+// linearSprings are the springs whose force is K·u in every analysis: the elastic supports, and the semi-rigid joints
+// tied exactly.
+func (s *system) linearSprings() []*piece {
+	if len(s.jointK) == 0 {
+		return s.springs
+	}
+	return append(slices.Clip(s.springs), s.jointK...)
+}
+
+// geoJoint is a joint of a frame in 3D with geometry nonlinear: a spring on the relative rotation of the pair,
+// Ψ = log(Λ_Nᵀ·Λ_H) (in the axes of the node at the start, which turn with it), W = ½·Σ k_c·ψ_c², ψ = E₀·Ψ in the
+// axes of the bar: k_c the penalty where the rotation is tied, the stiffness of the connection where it is released.
+type geoJoint struct {
+	j  frameJoint
+	k  [3]float64
+	e0 mat3 // rows: the axes of the bar
+}
+
+func (j *geoJoint) dofs() []int {
+	n, h := 6*j.j.node+3, 6*j.j.hidden+3
+	return []int{n, n + 1, n + 2, h, h + 1, h + 2}
+}
+
+// newGeoJoints makes the joints of the penalty, where they hold something.
+func (p *geoProblem) newGeoJoints() {
+	if !p.s.penalty {
+		return
+	}
+	for _, j := range p.s.joints {
+		g := &geoJoint{j: j, e0: j.axes}
+		for c := range 3 {
+			if j.rel.tied(c) {
+				g.k[c] = j.kTie
+			} else {
+				g.k[c] = j.rel.k[c]
+			}
+		}
+		if g.k != ([3]float64{}) {
+			p.joints = append(p.joints, g)
+		}
+	}
+}
+
+// jointState gives Ψ, H(Ψ), the moment g = ∂W/∂Ψ and the force on the hidden node fH (on the node, −fH).
+func (p *geoProblem) jointState(g *geoJoint) (psi vec3, h mat3, gm, fH vec3, ln mat3) {
+	ln = p.rot[g.j.node]
+	psi = logRot(ln.t().mul(p.rot[g.j.hidden]))
+	local := g.e0.vec(psi)
+	var s vec3
+	for c := range 3 {
+		s[c] = g.k[c] * local[c]
+	}
+	gm = g.e0.t().vec(s)
+	h = hRot(psi)
+	fH = ln.vec(h.t().vec(gm))
+	return
+}
+
+// jointTangent is ∂f/∂ω of a joint (6 × 6 by rows, on the spins of the node and of the hidden node), with the
+// moment g given (the geometric part alone when material is false).
+func (p *geoProblem) jointTangent(g *geoJoint, gm vec3, material bool) []float64 {
+	ln := p.rot[g.j.node]
+	psi := logRot(ln.t().mul(p.rot[g.j.hidden]))
+	h := hRot(psi)
+	b := h.mul(ln.t()) // δΨ = B·(δω_H − δω_N)
+	fH := ln.vec(h.t().vec(gm))
+	geo := ln.mul(lRot(psi, gm)).mul(b)
+	var hh mat3
+	if material {
+		var c mat3
+		for i := range 3 {
+			for j := range 3 {
+				for l := range 3 {
+					c[i][j] += g.e0[l][i] * g.k[l] * g.e0[l][j]
+				}
+			}
+		}
+		hh = b.t().mul(c).mul(b)
+	}
+	hh = hh.add(geo, 1)                          // ∂fH/∂ω_H
+	hn := mat3{}.add(hh, -1).add(spinOf(fH), -1) // ∂fH/∂ω_N = −(∂fH/∂ω_H) − Spin(fH)
+	out := make([]float64, 36)
+	for i := range 3 {
+		for j := range 3 {
+			out[(3+i)*6+3+j] = hh[i][j]
+			out[(3+i)*6+j] = hn[i][j]
+			out[i*6+3+j] = -hh[i][j]
+			out[i*6+j] = -hn[i][j]
+		}
+	}
+	return out
+}
+
+// jointItem is a joint in the energy-conserving dynamics: its measures are ψ.
+type jointItem struct {
+	p *geoProblem
+	g *geoJoint
+}
+
+func (it jointItem) dofs() []int   { return it.g.dofs() }
+func (it jointItem) linear() bool  { return true }
+func (it jointItem) size() float64 { return it.g.j.size }
+func (it jointItem) strain() ([]float64, []float64) {
+	g := it.g
+	ln := it.p.rot[g.j.node]
+	psi := logRot(ln.t().mul(it.p.rot[g.j.hidden]))
+	d := g.e0.vec(psi)
+	b := g.e0.mul(hRot(psi)).mul(ln.t())
+	out := make([]float64, 18)
+	for i := range 3 {
+		for j := range 3 {
+			out[i*6+j], out[i*6+3+j] = -b[i][j], b[i][j]
+		}
+	}
+	return d[:], out
+}
+func (it jointItem) law(d []float64) ([]float64, float64) {
+	s := make([]float64, 3)
+	w := 0.0
+	for c := range 3 {
+		s[c] = it.g.k[c] * d[c]
+		w += s[c] * d[c] / 2
+	}
+	return s, w
+}
+func (it jointItem) stiffness([]float64) []float64 {
+	k := it.g.k
+	return []float64{k[0], 0, 0, 0, k[1], 0, 0, 0, k[2]}
+}
+func (it jointItem) geometric(s []float64, add func(i, j int, v float64)) {
+	gm := it.g.e0.t().vec(vec3{s[0], s[1], s[2]})
+	for i, v := range it.p.jointTangent(it.g, gm, false) {
+		if v != 0 {
+			add(i/6, i%6, v)
+		}
+	}
+}
+
+// HingeResult is a released end of a frame: the rotation of the bar's end relative to its node about the bar's local
+// axes released (rx, ry, rz; in FRAME2D rz), in radians, and the moment the connection takes about them where it is
+// semi-rigid.
+type HingeResult struct {
+	Element  int                `json:"element"`
+	End      string             `json:"end"`
+	Node     int                `json:"node"`
+	Rotation map[string]float64 `json:"rotation"`
+	Moment   map[string]float64 `json:"moment,omitempty"`
+}
+
+func (s *system) hingeResults() []HingeResult {
+	if len(s.joints) == 0 {
+		return nil
+	}
+	var out []HingeResult
+	for _, j := range s.joints {
+		var rel vec3
+		switch {
+		case s.m.Dim == 2:
+			rel[2] = s.u[6*j.hidden+5] - s.u[6*j.node+5]
+		case s.penalty && s.geo != nil && s.geo.rot != nil:
+			rel = j.axes.vec(logRot(s.geo.rot[j.node].t().mul(s.geo.rot[j.hidden])))
+		default:
+			var d vec3
+			for c := range 3 {
+				d[c] = s.u[6*j.hidden+3+c] - s.u[6*j.node+3+c]
+			}
+			rel = j.axes.vec(d)
+		}
+		h := HingeResult{Element: j.elem, End: [2]string{"start", "end"}[j.end], Node: j.node, Rotation: map[string]float64{}}
+		for c := range 3 {
+			if !j.rel.released[c] {
+				continue
+			}
+			name := releaseNames[c]
+			h.Rotation[name] = rel[c]
+			if k := j.rel.k[c]; k > 0 {
+				if h.Moment == nil {
+					h.Moment = map[string]float64{}
+				}
+				h.Moment[name] = k * rel[c]
+			}
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+// hingeSymbols draws the released ends of the bars: a ring at the end, in the plane in which it turns about each
+// rotation released, labelled as a hinge or a semi-rigid connection.
+func (x *viewerExporter) hingeSymbols(s symbolMesh, size float64) {
+	m := x.m
+	h := 0.02 * size
+	for k, el := range m.elems {
+		if el.bar == nil || el.hidden() {
+			continue
+		}
+		g := el.bar
+		for i, rel := range el.releases {
+			if !rel.set {
+				continue
+			}
+			end, dir := g.a, g.axes[0]
+			if i == 1 {
+				end, dir = g.b, g.axes[0].scale(-1)
+			}
+			rad := math.Min(0.8*h, 0.1*g.L)
+			c := end.add(dir.scale(1.6 * rad))
+			var parts []string
+			for comp := range 3 {
+				if !rel.released[comp] {
+					continue
+				}
+				if rel.k[comp] > 0 {
+					parts = append(parts, fmt.Sprintf("%s semi-rigid, k = %s", releaseNames[comp], siValue(rel.k[comp], "N·m/rad")))
+				} else {
+					parts = append(parts, releaseNames[comp]+" released")
+				}
+			}
+			s.v.lift = vec3{}
+			s.label(fmt.Sprintf("Hinge (element %d, %s at node %d): %s", k, [2]string{"start", "end"}[i], el.nodes[i], strings.Join(parts, ", ")))
+			for comp := range 3 {
+				if !rel.released[comp] {
+					continue
+				}
+				axis := g.axes[comp]
+				e1 := g.axes[(comp+1)%3]
+				e2 := axis.cross(e1)
+				if comp == 0 { // about the bar's own axis: a ring around it
+					e1, e2 = g.axes[1], g.axes[2]
+				}
+				const pieces = 16
+				at := func(j int) vec3 {
+					th := 2 * math.Pi * float64(j) / pieces
+					return c.add(e1.scale(rad * math.Cos(th))).add(e2.scale(rad * math.Sin(th)))
+				}
+				for j := range pieces {
+					s.prism(at(j), at(j+1), 0.12*h, []int{el.nodes[i]})
+				}
+			}
+		}
+	}
+}
