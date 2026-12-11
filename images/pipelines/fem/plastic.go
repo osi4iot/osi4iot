@@ -736,7 +736,6 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	onStep := func(lambda float64) {
 		path = append(path, PathPoint{Load: lambda, Value: m.monitoredOf(p.u)})
 	}
-	peak := 0.0
 	if fixedReached < 1 {
 		err = errNoConvergence
 	} else {
@@ -744,7 +743,7 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 		w.lastV = m.monitoredOf(p.u)
 		if m.plastic {
 			ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
-			peak, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
+			_, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
 		} else { // contact alone: in load steps
 			ns.onStep = onStep
 			err = ns.ramp(ctx, p, conv)
@@ -773,7 +772,7 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 		r.Solver = "Newton-Raphson"
 		return r, nil
 	}
-	s.plasticSummary(r, w, peak, lam, fixedReached, err)
+	s.plasticSummary(r, w, lam, fixedReached, err)
 	return r, nil
 }
 
@@ -861,7 +860,7 @@ type PushoverResult struct {
 }
 
 // plasticSummary fills the result's plastic summary, and its warnings.
-func (s *system) plasticSummary(r *Result, w *pathWatch, peak, lam, fixedReached float64, err error) {
+func (s *system) plasticSummary(r *Result, w *pathWatch, lam, fixedReached float64, err error) {
 	m := s.m
 	// the largest load factor of the steps reached (arc length's peak counts the step past all the loads too)
 	ps := &PlasticSummary{Load: lam, Value: m.monitoredOf(s.u), Mechanism: w.mechanism}

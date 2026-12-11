@@ -166,7 +166,7 @@ func TestBucklingErrors(t *testing.T) {
 		{`"analysis":{"type":"buckling"}`, "stress nothing"},
 		{`"loads":[{"nodes":1,"fy":-1}],"analysis":{"type":"buckling","geometry":"nonlinear"}`, "nonlinear applies"},
 	} {
-		_, err := SolveJSON(context.Background(), []byte(fmt.Sprintf(base, c.body)), Options{})
+		_, err := SolveJSON(context.Background(), fmt.Appendf(nil, base, c.body), Options{})
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: %v", c.body, err)
@@ -175,7 +175,7 @@ func TestBucklingErrors(t *testing.T) {
 		}
 	}
 	// pulled: the loads put nothing in compression
-	_, err := SolveJSON(context.Background(), []byte(fmt.Sprintf(base, `"loads":[{"nodes":1,"fy":1}],"analysis":{"type":"buckling"}`)), Options{})
+	_, err := SolveJSON(context.Background(), fmt.Appendf(nil, base, `"loads":[{"nodes":1,"fy":1}],"analysis":{"type":"buckling"}`), Options{})
 	if err == nil || !strings.Contains(err.Error(), "no buckling factor") {
 		t.Errorf("pulled: %v", err)
 	}

@@ -147,13 +147,6 @@ func (m *Model) at3(el *element, g gaussPoint) (n []float64, grad []vec3, det fl
 	return n, grad, det
 }
 
-// tetGeometry is the volume of a TETRA4 and the gradients of its shape functions.
-func (m *Model) tetGeometry(el *element) (vol float64, grad [4]vec3) {
-	_, g, det := m.at3(el, tet1[0])
-	copy(grad[:], g)
-	return det / 6, grad
-}
-
 func checkSolid3(m *Model, el *element) string {
 	size := 0.0
 	for _, k := range el.nodes {

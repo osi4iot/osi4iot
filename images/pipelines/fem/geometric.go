@@ -294,15 +294,6 @@ func (p *geoProblem) prescribedRotations() string {
 	return ""
 }
 
-func indexOf(subs []*subElement, sub *subElement) int {
-	for i, x := range subs {
-		if x == sub {
-			return i
-		}
-	}
-	return -1
-}
-
 func (p *geoProblem) disp(n int) vec3 { return vec3{p.u[6*n], p.u[6*n+1], p.u[6*n+2]} }
 
 // chord gives the initial and the current vector from node a to node b and l² − L², computed without the
@@ -958,7 +949,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	}
 	if ns.stop != nil {
 		r.Solver = "arc-length"
-		s.plasticSummary(r, w, peak, lam, fixedReached, err)
+		s.plasticSummary(r, w, lam, fixedReached, err)
 		return r, nil
 	}
 	switch {

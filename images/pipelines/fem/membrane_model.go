@@ -157,7 +157,7 @@ func parseMembrane(o *object) *Model {
 	mm.readLoads(m, o, s)
 	mm.readChambers(m, o, s)
 	if mm.dyn != nil {
-		mm.readOutput(m, o, s)
+		mm.readOutput(o, s)
 	}
 	o.done()
 	if len(e.list) == 0 {

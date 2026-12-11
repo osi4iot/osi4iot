@@ -41,8 +41,8 @@ const cfrp = `"cfrp":{"E":140e9,"E2":10e9,"nu":0.3,"G":5e9,"G13":5e9,"G23":3.5e9
 func lawOf(t *testing.T, materials, section string) *shellLaw {
 	t.Helper()
 	nodes, elems := plateGrid(1, 1, 1)
-	m, err := ParseJSON([]byte(fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,
-		"materials":{%s},"sections":{"s":%s},"supports":[{"nodes":"all","fix":"fixed"}],"loads":[]}`, nodes, elems, materials, section)))
+	m, err := ParseJSON(fmt.Appendf(nil, `{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,
+		"materials":{%s},"sections":{"s":%s},"supports":[{"nodes":"all","fix":"fixed"}],"loads":[]}`, nodes, elems, materials, section))
 	if err != nil {
 		t.Fatal(err)
 	}

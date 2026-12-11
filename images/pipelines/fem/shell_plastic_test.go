@@ -202,8 +202,8 @@ func TestShellJ2Errors(t *testing.T) {
 		{cfrp, `{"t":0.01}`, `{"fy":1e9,"kinematic":0.5,"hardening":1e9}`, "no kinematic"},
 		{`"m":{"E":1e9,"fy2":1e6}`, `{"t":0.01}`, `true`, "fy2"},
 	} {
-		_, err := ParseJSON([]byte(fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{%s},
-			"sections":{"s":%s},"properties":[{"elements":"all","plasticity":%s}],"supports":[{"nodes":"all","fix":"fixed"}],"loads":[]}`, nodes, elems, c.mats, c.sec, c.plast)))
+		_, err := ParseJSON(fmt.Appendf(nil, `{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{%s},
+			"sections":{"s":%s},"properties":[{"elements":"all","plasticity":%s}],"supports":[{"nodes":"all","fix":"fixed"}],"loads":[]}`, nodes, elems, c.mats, c.sec, c.plast))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v, want %q", err, c.want)
 		}

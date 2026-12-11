@@ -106,7 +106,7 @@ func (d *memDynamics) rayleigh() Rayleigh {
 var memNodeFields = []string{"ux", "uy", "uz", "u", "vx", "vy", "vz", "ax", "ay", "az"}
 
 // readOutput reads output: every, and the histories of nodes and elements.
-func (mm *membraneModel) readOutput(m *Model, o *object, s *selector) {
+func (mm *membraneModel) readOutput(o *object, s *selector) {
 	if !o.has("output") {
 		return
 	}

@@ -268,9 +268,9 @@ func TestCorotRigid(t *testing.T) {
 		}
 	}
 	// a prescribed rotation on a node whose other rotations are free is not taken
-	_, err := SolveJSON(context.Background(), []byte(fmt.Sprintf(`{"problem":"structural","elemType":"FRAME3D","nodes":%s,"elements":[[0,1]],
+	_, err := SolveJSON(context.Background(), fmt.Appendf(nil, `{"problem":"structural","elemType":"FRAME3D","nodes":%s,"elements":[[0,1]],
 		"materials":{"m":{"E":1e4,"nu":0.3}},"sections":{"s":{"A":0.1,"Iy":1e-3,"Iz":2e-3,"J":1e-3,"hy":0.1,"hz":0.1}},
-		"supports":[{"nodes":0,"fix":{"ux":0,"uy":0,"uz":0,"rx":0.1}}],%s}`, js(frame), nonlinearPlain)), Options{})
+		"supports":[{"nodes":0,"fix":{"ux":0,"uy":0,"uz":0,"rx":0.1}}],%s}`, js(frame), nonlinearPlain), Options{})
 	if err == nil || !strings.Contains(err.Error(), "three rotations") {
 		t.Errorf("a partly prescribed rotation: %v", err)
 	}
