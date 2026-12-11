@@ -133,6 +133,31 @@ func (m *Model) readSupports(o *object, s *selector) {
 		default:
 			c.fail("fix", "must be a name, a list of degrees of freedom or {name: value}")
 		}
+		if _, isString := c.get("axes").(string); isString {
+			c.used["axes"] = true
+			c.fail("axes", `the local axes of a support: {"x": [..], "y": [..]} (in 2D x, or angle)`)
+		}
+		r, turned := m.readAxes(c)
+		if m.supportAxes == nil {
+			m.supportAxes = map[int]bool{}
+		}
+		for _, n := range sel {
+			if was, ok := m.supportAxes[n]; ok && was != turned {
+				c.fail("nodes", "node %d is held in global axes by one support and in local axes by another: give all its supports in the same axes", n)
+			}
+			m.supportAxes[n] = turned
+			if turned {
+				m.setAxes(c, n, r)
+			}
+		}
+		if turned {
+			for _, v := range fix {
+				if v != 0 {
+					c.fail("fix", "a support in local axes takes no prescribed displacement other than 0")
+					break
+				}
+			}
+		}
 		for _, n := range sel {
 			for d, v := range fix {
 				if has[n][d] {

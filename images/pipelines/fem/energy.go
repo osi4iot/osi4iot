@@ -125,6 +125,9 @@ type ecDynamics struct {
 	follower ecFollower
 	fscale   func(cas int) float64
 	fol      []float64
+	// the supports in local axes: the step is in the global axes, its equations (the residual, the Jacobian and
+	// what solves them) in the local ones, without the components held; the body's increment and advance in the local ones
+	axes skewSet
 }
 
 func newECDynamics(body ecBody, n int, first []int, m *skyline[float64], lumped []float64, alpha, beta float64) *ecDynamics {
@@ -205,12 +208,13 @@ func (ec *ecDynamics) begin(v0 []float64) {
 func (ec *ecDynamics) evaluate() {
 	body := ec.body
 	body.increment(ec.start, ec.dq)
+	globalVector(ec.axes, ec.dq)
 	ec.strainNow = ec.measure(ec.fint1, func(p *ecPart, d, b, s []float64, w float64) {
 		p.d1, p.w1, p.b1, p.s1 = append(p.d1[:0], d...), w, b, s
 	})
 	// the variations of the measures in the configuration at mid-step
 	now := body.save()
-	body.advance(ec.start, ec.dq, 0.5)
+	body.advance(ec.start, localCopy(ec.axes, ec.dq), 0.5)
 	alg := make([]float64, ec.n)
 	for _, pt := range ec.parts {
 		_, b := pt.item.strain()
@@ -304,6 +308,7 @@ func (ec *ecDynamics) evaluate() {
 		ec.scale = math.Max(ec.scale, math.Max(math.Abs(f), math.Max(math.Abs(alg[i]), math.Abs(ma[i]))))
 	}
 	ec.scale = math.Max(ec.scale, body.roundingFloor())
+	localVector(ec.axes, ec.r)
 }
 
 // direction is w for a part: its step less the mean translation of its nodes (so that the correction has no
@@ -350,7 +355,7 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 	c := 0.5 + ec.beta/ec.dt
 	var low lowRank
 	now := body.save()
-	body.advance(ec.start, ec.dq, 0.5)
+	body.advance(ec.start, localCopy(ec.axes, ec.dq), 0.5)
 	for _, pt := range ec.parts {
 		nd, nm := len(pt.eqs), len(pt.d0)
 		dmat := ec.stressDerivative(pt)
@@ -449,6 +454,15 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 	}
 	body.restore(now)
 	k := 2/(ec.dt*ec.dt) + ec.alpha/ec.dt
+	if len(ec.axes) > 0 {
+		defer func() {
+			localLU(ec.axes, a, true)
+			for i := range low.u {
+				localVector(ec.axes, low.u[i])
+				localVector(ec.axes, low.v[i])
+			}
+		}()
+	}
 	if ec.m == nil {
 		for j, v := range ec.lumped {
 			a.add(j, j, k*v)
@@ -574,7 +588,7 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	for i, x := range v0 {
 		pred[i] = dt * x
 	}
-	ec.body.advance(ec.start, pred, 1)
+	ec.body.advance(ec.start, localCopy(ec.axes, pred), 1)
 	err = ec.solveStep(ctx, ns, conv)
 	if err == errNoConvergence && depth < 6 && !conv.TimedOut {
 		ec.body.restore(ec.start)
@@ -633,14 +647,22 @@ func (ec *ecDynamics) initial(ctx context.Context, f0, v []float64) []float64 {
 				acc[i] = 0
 			}
 		}
+		if len(ec.axes) > 0 { // the lumped masses of a node are the same in its three translations: in any axes
+			localVector(ec.axes, acc)
+			globalVector(ec.axes, acc)
+		}
 		return acc
 	}
 	fact := ec.m.clone()
+	localMatrix(ec.axes, fact, false)
+	ec.axes.holdDiag(fact)
 	if _, err := fact.factorise(ctx); err != nil {
 		clear(acc)
 		return acc
 	}
+	localVector(ec.axes, acc)
 	fact.solve(acc)
+	globalVector(ec.axes, acc)
 	return acc
 }
 

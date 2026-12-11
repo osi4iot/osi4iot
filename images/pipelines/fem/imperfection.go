@@ -92,9 +92,10 @@ func (m *Model) applyImperfection(ctx context.Context, opt Options) (restore fun
 				len(bs.pairs), im.mode)}
 		}
 		pr := bs.pairs[im.mode-1]
+		phi := globalCopy(bs.skew, pr.phi)
 		for e, d := range bs.dofOf {
 			if d%6 < 3 {
-				field[d] += im.amp * pr.phi[e]
+				field[d] += im.amp * phi[e]
 			}
 		}
 		used = append(used, ImperfectionUsed{Mode: im.mode, Amplitude: im.amp, Factor: pr.lambda})

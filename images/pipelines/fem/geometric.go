@@ -457,6 +457,7 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.scale = math.Max(p.scale, math.Max(math.Abs(p.external(d)), math.Abs(p.fint[d])))
 		}
 	}
+	localVector(s.skew, p.r)
 	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
 }
 
@@ -534,7 +535,16 @@ func (p *geoProblem) addFollowers(scale func(cas int) float64, f []float64, add 
 
 // skew adds −λ·∂f/∂u of the follower loads, all of it (tangent has none of it).
 func (p *geoProblem) skew(add func(i, j int, x float64)) {
-	p.addFollowers(func(cas int) float64 { return -p.lam * p.followScale(cas) }, nil, add)
+	scale := func(cas int) float64 { return -p.lam * p.followScale(cas) }
+	if len(p.s.skew) == 0 {
+		p.addFollowers(scale, nil, add)
+		return
+	}
+	// in the global axes, then turned to the local ones of the supports
+	k := newLUSkyline(p.s.k.first)
+	p.addFollowers(scale, nil, k.add)
+	localLU(p.s.skew, k, false)
+	k.each(add)
 }
 
 func (p *geoProblem) residual() float64 {
@@ -584,6 +594,7 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 	for _, sp := range s.springs {
 		add(sp.dofs, func(i, j int) float64 { return sp.k[i*sp.n+j] })
 	}
+	localMatrix(s.skew, k, true)
 }
 
 // correct adds to the step, in 3D, the part of the tangent that is not symmetric at the equilibrium: with the moments
@@ -622,8 +633,7 @@ func (p *geoProblem) correct(k linSolver, du []float64) {
 				continue
 			}
 			n := at[i] / 6
-			sp := spinOf(p.moment(n))
-			b[i][j] = -0.5 * sp[at[i]%6-3][at[j]%6-3]
+			b[i][j] = -0.5 * p.momentSpin(n)[at[i]%6-3][at[j]%6-3]
 		}
 	}
 	z := make([][]float64, q)
@@ -650,6 +660,27 @@ func (p *geoProblem) correct(k linSolver, du []float64) {
 			du[i] -= z[j][i] * c[j]
 		}
 	}
+}
+
+// momentSpin is Spin(M) of the moment at a node, in the axes of its equations: those of its supports in local axes,
+// without the components they hold.
+func (p *geoProblem) momentSpin(n int) mat3 {
+	sp := spinOf(p.moment(n))
+	i, ok := p.s.skewOf[n]
+	if !ok {
+		return sp
+	}
+	sk := p.s.skew[i]
+	r := sk.r
+	out := r.mul(mat3(sp)).mul(r.t())
+	for c := range 3 {
+		if e := sk.blocks[1][c]; e >= 0 && p.s.skew.held(e) {
+			for k := range 3 {
+				out[c][k], out[k][c] = 0, 0
+			}
+		}
+	}
+	return out
 }
 
 // moment is the dead external moment at a node now (the loads' and the fixed loads').
@@ -684,6 +715,7 @@ func (p *geoProblem) restore(state any) {
 // rotation of each node with the spin of the step, Rₐ ← exp(α·δωₐ)·Rₐ.
 func (p *geoProblem) advance(from any, du []float64, alpha float64) {
 	st := from.(geoState)
+	du = globalCopy(p.s.skew, du)
 	for d, e := range p.s.eq {
 		if e >= 0 {
 			p.u[d] = st.u[d] + alpha*du[e]

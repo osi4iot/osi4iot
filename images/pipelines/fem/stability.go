@@ -255,9 +255,10 @@ func (w *stability) equilibriumAt(a any, dq []float64, lamA, lamB, t float64) (f
 // has no translation), and positive.
 func (s *system) unitShapeVector(x []float64) []float64 {
 	big := 0.0
+	g := globalCopy(s.skew, x) // measured in the global axes
 	for e, d := range s.dofOf {
-		if d%6 < 3 && math.Abs(x[e]) > math.Abs(big)*(1+1e-9) {
-			big = x[e]
+		if d%6 < 3 && math.Abs(g[e]) > math.Abs(big)*(1+1e-9) {
+			big = g[e]
 		}
 	}
 	if big == 0 {

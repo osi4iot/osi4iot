@@ -787,6 +787,18 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		if continuum {
 			away, h = out, x.supportSize(n, h)
 		}
+		// in local axes, a support that holds one translation (a roller on an inclined plane) stands against it
+		rot, local := m.axes[n]
+		if local && t == 1 {
+			for c := range 3 {
+				if _, ok := dofs[c]; ok {
+					away = vec3(rot[c])
+					if away.dot(down) < 0 {
+						away = away.scale(-1)
+					}
+				}
+			}
+		}
 		p := x.onSurface(m.Nodes[n], away, x.barsAt[n])
 		under := p != m.Nodes[n] || continuum
 		s.v.lift = p.sub(m.Nodes[n])
@@ -798,6 +810,8 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		if t == len(translations) && r == len(rotations) {
 			s.label(fmt.Sprintf("Fixed (node %d)", n))
+		} else if local {
+			s.label(fmt.Sprintf("Support (node %d): %s in local axes", n, strings.Join(names, ", ")))
 		} else {
 			s.label(fmt.Sprintf("Support (node %d): %s", n, strings.Join(names, ", ")))
 		}
@@ -828,9 +842,13 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		var d vec3
 		d[sp.dof] = 1
+		axes := ""
+		if sp.axes != nil {
+			d, axes = vec3(sp.axes[sp.dof]), " in local axes"
+		}
 		p := x.onSurface(m.Nodes[sp.node], d.scale(-1), x.barsAt[sp.node])
 		s.v.lift = p.sub(m.Nodes[sp.node])
-		s.label(fmt.Sprintf("Spring k%s = %s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), sp.node))
+		s.label(fmt.Sprintf("Spring k%s = %s%s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), axes, sp.node))
 		s.prism(p, p.sub(d.scale(3*h)), 0.3*h, []int{sp.node})
 		grow(sp.node, p, p.sub(d.scale(3*h)), 0.3*h)
 	}

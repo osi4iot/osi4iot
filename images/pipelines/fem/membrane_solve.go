@@ -193,10 +193,8 @@ func (s *memState) residual() float64 {
 	big, out := 0.0, 0.0
 	for i := range s.x {
 		big = math.Max(big, s.ext[i].norm())
-		for d := 0; d < 3; d++ {
-			if !s.mm.fixed[i][d] {
-				out = math.Max(out, math.Abs(s.f[i][d]))
-			}
+		for _, f := range s.freeForces(i) {
+			out = math.Max(out, math.Abs(f))
 		}
 	}
 	if big == 0 {
@@ -451,9 +449,9 @@ func (s *memState) results(m *Model, v0 []float64, conv Convergence) *Result {
 	r := &Result{Problem: "structural", Analysis: "membrane", ElemType: m.elemType, Solver: "Newton-Raphson",
 		Nodes: map[string][]float64{}, Reactions: map[string]map[string]float64{}, Warnings: append([]string{}, m.warnings...)}
 	r.Summary = &Summary{Max: map[string]Peak{}, Range: map[string]Range{}, Applied: map[string]float64{}, Reactions: map[string]float64{}}
-	for _, f := range mm.fixed {
+	for i, f := range mm.fixed {
 		for d := 0; d < 3; d++ {
-			if !f[d] {
+			if !f[d] && !mm.held[i][d] {
 				r.FreeDOFs++
 			}
 		}
@@ -480,6 +478,15 @@ func (s *memState) results(m *Model, v0 []float64, conv Convergence) *Result {
 	}
 	// reactions: the forces of the supports on the structure, against the out-of-balance forces there
 	total := vec3{}
+	for _, i := range sortedKeys(mm.axes) {
+		g, local := s.skewReaction(i)
+		r.Reactions[strconv.Itoa(i)] = map[string]float64{"fx": g[0], "fy": g[1], "fz": g[2]}
+		total = total.add(g)
+		if r.LocalReactions == nil {
+			r.LocalReactions = map[string]map[string]float64{}
+		}
+		r.LocalReactions[strconv.Itoa(i)] = local
+	}
 	for i, f := range mm.fixed {
 		if !(f[0] || f[1] || f[2]) {
 			continue

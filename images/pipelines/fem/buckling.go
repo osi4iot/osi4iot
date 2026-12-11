@@ -35,6 +35,7 @@ func (s *system) buckling(ctx context.Context, opt Options) (*Result, error) {
 		return nil, &SolveError{"the buckling analysis needs loads: it finds the factor that makes them buckle the structure"}
 	}
 	s.staticRHS() // K
+	localMatrix(s.skew, s.k, true)
 	kgF, kgV := newSkyline[float64](s.k.first), newSkyline[float64](s.k.first)
 	fixed := false
 	for i := range m.cases {
@@ -68,6 +69,8 @@ func (s *system) buckling(ctx context.Context, opt Options) (*Result, error) {
 		}
 	}
 	m.loadCase(0)
+	localMatrix(s.skew, kgF, false)
+	localMatrix(s.skew, kgV, false)
 	if fixed && allZero(kgV.v) {
 		return nil, &SolveError{"every load is fixed: the buckling analysis needs some loads to multiply"}
 	}

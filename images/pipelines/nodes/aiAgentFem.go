@@ -785,6 +785,18 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 			out["spring_reactions"] = short
 		}
 	}
+	// the reactions of the supports in local axes, along those axes
+	if local := r.LocalReactions; len(local) > 0 && len(r.Snapshots) == 0 {
+		short := map[string]map[string]float64{}
+		for k, v := range local {
+			if len(v) <= 12 {
+				short[k] = v
+			}
+		}
+		if len(short) > 0 {
+			out["local_reactions"] = short
+		}
+	}
 	if (len(nodes) > 0 || len(elems) > 0) && len(at) == 0 && len(r.Modes) == 0 {
 		out["note"] = `The values of nodes and elements need "output": {"fields": "last"} in this analysis; histories are in summary.peaks.`
 	}

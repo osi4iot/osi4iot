@@ -68,6 +68,9 @@ type system struct {
 	extra        []float64   // inertia and damping forces, for the reactions
 	extraScale   float64     // the largest of the terms summed in extra, when they may cancel
 	geo          *geoProblem // the nonlinear analysis that gave u, whose elements give the forces
+	skew         skewSet     // the nodes whose equations are in local axes (local_axes.go)
+	skewOf       map[int]int
+	globalMass   *skyline[float64] // the mass of a dynamic analysis in the global axes, with supports in local ones
 }
 
 // Solve analyses a validated model.
@@ -333,7 +336,14 @@ func (s *system) number(ctx context.Context, opt Options) error {
 			}
 		}
 	}
+	var dofs [][6]bool
+	if s.per == 6 && len(m.axes) > 0 {
+		dofs = m.nodeDOFs()
+	}
 	for node, fix := range m.fixed {
+		if dofs != nil && m.skewed(node, dofs) {
+			continue // its components held are equations in its local axes, taken out of the matrices
+		}
 		for d, v := range fix {
 			s.eq[s.per*node+d] = -1
 			s.u[s.per*node+d] = v
@@ -391,6 +401,7 @@ func (s *system) number(ctx context.Context, opt Options) error {
 		return &SolveError{fmt.Sprintf("the model is too large for the time limit (%d equations, profile %d)", len(first), s.profile)}
 	}
 	s.k = newSkyline[float64](first)
+	s.setSkew()
 	return nil
 }
 
@@ -461,6 +472,8 @@ func (s *system) staticRHS() []float64 {
 
 func (s *system) static(ctx context.Context) error {
 	rhs := s.staticRHS()
+	localMatrix(s.skew, s.k, true)
+	localVector(s.skew, rhs)
 	a := s.k.clone()
 	_, err := s.k.factorise(ctx)
 	if pivot, ok := errors.AsType[*pivotError](err); ok {
@@ -481,6 +494,7 @@ func (s *system) static(ctx context.Context) error {
 	if change > 1e-3*size {
 		return &SolveError{"the system is too ill-conditioned to be solved: stiffnesses too different, or almost a mechanism"}
 	}
+	globalVector(s.skew, x)
 	for e, d := range s.dofOf {
 		if math.IsNaN(x[e]) || math.IsInf(x[e], 0) {
 			return &SolveError{"the solution overflows: check the magnitudes of the model"}
@@ -528,6 +542,8 @@ type Result struct {
 	TimeMs    float64                       `json:"timeMs"`
 	Nodes     map[string][]float64          `json:"nodes,omitempty"`
 	Reactions map[string]map[string]float64 `json:"reactions,omitempty"`
+	// the reactions of the supports in local axes, in those axes (fx… the components along the local x…)
+	LocalReactions map[string]map[string]float64 `json:"localReactions,omitempty"`
 	// the forces of the springs of the nodes on the structure, as the reactions
 	SpringReactions map[string]map[string]float64 `json:"springReactions,omitempty"`
 	Elements        *ElementResults               `json:"elements,omitempty"`
@@ -689,6 +705,11 @@ func (s *system) nodalResults(r *Result) {
 	sprung := map[int]bool{} // the degrees of freedom with a spring of their own
 	for _, sp := range m.springs {
 		sprung[6*sp.node+sp.dof] = true
+		if sp.axes != nil { // along a local axis: its force has every global component of its translations (or rotations)
+			for c := range 3 {
+				sprung[6*sp.node+3*(sp.dof/3)+c] = s.eq[6*sp.node+3*(sp.dof/3)+c] != -2
+			}
+		}
 	}
 	values, names := []string{"T"}, []string{"Q"}
 	switch {
@@ -716,7 +737,7 @@ func (s *system) nodalResults(r *Result) {
 		var sumR, sumF, sumS float64
 		for i := range m.Nodes {
 			j := s.per*i + d
-			if s.eq[j] == -1 {
+			if s.eq[j] == -1 || s.skewHeld(i, d) {
 				at[strconv.Itoa(i)] = react[j]
 				sumR += react[j]
 			} else if sprung[j] {
@@ -726,7 +747,7 @@ func (s *system) nodalResults(r *Result) {
 		// a free degree of freedom held by springs (also those inside the frames): its
 		// reaction is theirs
 		for j := d; springs != nil && j < len(springs); j += s.per {
-			if s.eq[j] >= 0 && springs[j] != 0 {
+			if s.eq[j] >= 0 && springs[j] != 0 && !s.skewHeld(j/s.per, d) {
 				sumR += react[j]
 				sumS += react[j]
 			}
@@ -783,6 +804,7 @@ func (s *system) nodalResults(r *Result) {
 	}
 	if s.per == 6 && m.structural() {
 		r.Warnings = append(r.Warnings, s.idleSupports(react, scale)...)
+		r.LocalReactions = s.localReactions(react)
 	}
 }
 

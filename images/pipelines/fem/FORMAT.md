@@ -242,7 +242,17 @@ The nodes of `TETRA4` (and `TRUSS3D`) have no rotations: a frame or a shell join
 | `pinned` | the translations |
 | `rollerX`, `rollerY`, `rollerZ` | the translations except the one along that axis, so the node moves along it |
 
-A DOF the element does not have (`rz` on a truss) is an error, except in `fixed`/`pinned`. A node in no element is an error. In thermal and electrical problems prescribed values go in `temperatures` and `voltages`:
+A DOF the element does not have (`rz` on a truss) is an error, except in `fixed`/`pinned`. A node in no element is an error.
+
+**Local axes (inclined supports).** A support may take `angle` (degrees, from the global x, about z: in 2D, and in 3D for axes turned about the vertical) or `axes`: `{"x": [..], "y": [..]}` (in 3D both, y made perpendicular to x, z = x × y; in 2D only `x`). Then the DOFs of `fix` are along those axes: `ux` along the local x, `rx` about it, and the same for the names (`rollerX` moves along the local x). A roller on a plane at 30°:
+
+```json
+{ "nodes": "right", "fix": ["uy"], "angle": 30 }
+```
+
+It is exact, in every structural analysis (static, modal, buckling, harmonic, transient, with geometry nonlinear and arc length, the energy-conserving dynamics) and in the membrane analysis: the node's equations are those of its local components, and the ones held are taken out. Only `fix` with 0 (no prescribed displacement other than 0). All the supports of a node are in the same axes (an error otherwise); a node held in all its translations (or rotations), or in none, is the same in any axes. Displacements, loads and results stay in the global axes; the reactions of these nodes are also given in their local axes (`localReactions`, §7.2).
+
+In thermal and electrical problems prescribed values go in `temperatures` and `voltages`:
 
 ```json
 "temperatures": [{ "nodes": {"x": 0}, "T": 20 }],
@@ -261,7 +271,7 @@ A DOF the element does not have (`rz` on a truss) is an error, except in `fixed`
 
 Structural problems only. Each entry has either `nodes` or `elements`, and `k`, the stiffness of each DOF (not negative; at least one).
 
-- **`nodes`: springs.** `k` in N/m (`ux`, `uy`, `uz`) and N·m/rad (`rx`, `ry`, `rz`), in global axes, on DOFs the node has. A node may also be in `supports`: a fixed DOF does not need its spring.
+- **`nodes`: springs.** `k` in N/m (`ux`, `uy`, `uz`) and N·m/rad (`rx`, `ry`, `rz`), in global axes, on DOFs the node has, or in local axes with `angle` or `axes` as the supports (§5.1): `{"nodes": 7, "k": {"uy": 2e7}, "angle": 30}` holds node 7 along the direction at 120° from x. A node may also be in `supports` (a spring in local axes on a node held in local axes takes the same axes): a fixed DOF does not need its spring.
 - **`elements`: a foundation (Winkler ground)**, only on frames and shells and only on the displacements `ux`, `uy`, `uz`: a force against the displacement, proportional to it, all along the element. On frames `k` is per unit length (N/m²), with the consistent matrix of the frame's shapes; the internal forces include it, and a frame on a foundation is divided into at least 8 sub-elements, and enough that each is a small part of the wave of its bending (2λL, λ = (k/4EI)^¼; at most 200). On shells `k` is per unit area (N/m³), a third of each element's area to each corner. `axes`: `global` (default) or `local` (frames: x along the bar; shells: z normal to the element).
 
 They are part of the stiffness, so they act in every structural analysis (static, modal, harmonic, transient). Their force on the structure is in the reactions (§7.2). A structure held only by springs is valid when they hold every motion (a beam on the ground also needs something along its axis: a spring `ux`, a foundation `ux` or a support).
@@ -492,7 +502,7 @@ Inflatable structures, tents and cable nets, which take their shape and their st
 - **Elements.** `MEMBRANE3`: three nodes; its normal is (1−0) × (2−0). `CABLE3D`: two nodes, in a mixed mesh given by `elemType` in `properties` (§4.5). A membrane wrinkles where its smaller principal stress would be compressive and slackens where it has no tension at all; a cable is slack when shorter than its length at rest (the geometry given). Slack and wrinkled fabric, and slack cables, keep 10⁻³ of their stiffness, so that a part without tension does not make the structure a mechanism; even so, a structure that only stands by its tension needs it (a pressure, a pretension of the supports) before other loads.
 - **Materials.** `E` (isotropic), or `E1` (warp) and `E2` (weft) of an orthotropic fabric, `nu` (ν12; ν21 = ν12·E2/E1), `G` (default √(E1·E2)/(2(1+ν))), `rho`. For fabric they are **per unit width with `t` = 1** as is usual (E·t in N/m from the elongation of the card: E·t ≈ the load / the elongation), or per volume with the real `t`. Cables: `E`, `A` (or E·A in N with `A` = 1), `rho` (`rho`·`A` is the mass per length).
 - **Warp.** The local x of each membrane is the projection on its plane of `orientation` (in `properties`): one vector, or a list with one vector per element selected, for a curved fabric whose warp turns with the surface (around a tube, along a roof). Default: as `SHELL3D`, global Z × the normal, or global X if the element is horizontal. With an orthotropic fabric, and above all with a small `G`, the warp matters: the warp of the cloths of an inflated tube goes around it.
-- **Supports.** `fix`: `pinned` (or `fixed`: there are no rotations), `ux`, `uy`, `uz`, or a list. Prescribed values are not accepted. Nodes of no element are fixed (and warned).
+- **Supports.** `fix`: `pinned` (or `fixed`: there are no rotations), `ux`, `uy`, `uz`, or a list. Prescribed values are not accepted. Nodes of no element are fixed (and warned). With `angle` or `axes` (§5.1) the DOFs held are along local axes: a foot that slides on an inclined floor, a point held on a line that is not a global axis.
 - **Loads.** `gravity` (own weight from `rho`), `nodes` with `fx`, `fy`, `fz`, and `elements` with `p`, a pressure along the normal of the membranes (Pa; positive along their normal). The pressures of `loads` (wind, snow) are applied on the shape of the structure after inflating and keep their direction (the deflections under them are small against the size of the structure); with `"follower": true` they act on the shape now, along its normal, as the air of the chambers does (the part of their stiffness that is not symmetric enters too, and the tangent is factorised as L·U).
 - **Chambers** (`chambers`): the air inside. `elements`, the membranes of its walls; `p`, its gauge pressure (Pa); `ground`, the height of its floor (default: the lowest node of its walls). The floor is not meshed: the volume is that between the walls and the plane z = `ground` (Σ (z̄ − ground)·the area projected on the floor), so the walls may be open towards it (a tube anchored to the ground). The normals of the walls may look all outwards or all inwards. `closed: false` (default) keeps `p` (a fan that holds the pressure); `closed: true` closes the air after inflating to `p`, and then (p + `patm`)·V stays constant (Boyle, isothermal): the pressure rises when the wind squeezes the chamber.
 - **Stages.** First the chambers are inflated to their `p`, with the own weight, from the geometry given, which is the shape of the fabric at rest (cut). Then the chambers are closed (`closed: true`) and the other loads are applied. Each stage is applied in one step, or in smaller ones where Newton does not converge.
@@ -528,7 +538,8 @@ A structural model also warns of the supports of bars that take no force while t
 | `nodes.ux`, `uy`, `uz`, `rx`, `ry`, `rz` | `[n]` | structural (those of the element) |
 | `nodes.T`, `nodes.V` | `[n]` | thermal, electrical |
 | `reactions.fx`, … `mz` / `reactions.Q` / `reactions.I` | `{node: value}` | only at constrained nodes |
-| `springReactions.fx`, … `mz` | `{node: value}` | structural: the force of the springs of the nodes on the structure, −k·u, at the DOFs that are not fixed |
+| `springReactions.fx`, … `mz` | `{node: value}` | structural: the force of the springs of the nodes on the structure, −k·u, at the DOFs that are not fixed (a spring in local axes: every global component of its force; at a node held in local axes, the reactions include its springs) |
+| `localReactions.fx`, … `mz` | `{node: value}` | structural, supports in local axes (§5.1): the reaction along each local axis held (`fx` along the local x) |
 | `elements.N` | `[e][stations]` | bars, trusses, frames: axial force |
 | `elements.Vy`, `Vz`, `T`, `My`, `Mz` | `[e][stations]` | frames: shear, torsion, bending (local axes) |
 | `elements.ux`, `uy`, `uz`, `rx` | `[e][stations]` | frames: displacements along the bar in local axes (deflection curve) |
@@ -600,7 +611,7 @@ The full field of every step does not fit in the result of a long run, so transi
 
 `analysis: "membrane"`, `solver: "Newton-Raphson"`.
 
-- `nodes`: `ux`, `uy`, `uz` and `u` (from the geometry given, inflation included); `reactions`: `fx`, `fy`, `fz`.
+- `nodes`: `ux`, `uy`, `uz` and `u` (from the geometry given, inflation included); `reactions`: `fx`, `fy`, `fz` (`{node: {fx, fy, fz}}`); `localReactions`, at the supports in local axes, along the local axes held (`{node: {fx…}}`).
 - `membranes`: per element (`null` for cables), the forces per width in N/m: `Nx`, `Ny`, `Nxy` in the axes of the material (x the warp), `N1`, `N2` the principal ones and `angle`, of N1 from the warp in degrees; `state`: 0 taut, 1 wrinkled (only N1 is carried, along the wrinkles), 2 slack; `strain`, the largest principal strain (Green–Lagrange). They are second Piola–Kirchhoff forces, per width of the geometry given: with the strains of a fabric (a few per cent) they are the true ones within those per cent.
 - `elements.N`: the tension of each cable, at both ends (`null` for membranes).
 - `chambers`: per chamber `{name, closed, p, V, p0, V0}`: the pressure and the volume at the end, and when it was closed (after inflating; for one not closed, the start).

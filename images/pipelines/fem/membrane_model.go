@@ -25,6 +25,8 @@ var (
 type membraneModel struct {
 	el       []memElem
 	fixed    [][3]bool
+	axes     map[int]mat3    // the nodes held in local axes (one of their translations or two): those axes
+	held     map[int][3]bool // and which of their local translations are held
 	nodal    []vec3
 	p        []float64 // pressure along the normal of each membrane (its nodes counter-clockwise), from loads
 	pf       []float64 // the same, of the loads that follow the membranes (follower: true; nil: none)
@@ -441,6 +443,37 @@ func (mm *membraneModel) readSupports(m *Model, o *object, s *selector) {
 		default:
 			c.fail("fix", "is required: pinned, ux, uy, uz or a list of them")
 		}
+		r, turned := m.readAxes(c)
+		if m.supportAxes == nil {
+			m.supportAxes = map[int]bool{}
+		}
+		for _, n := range nodes {
+			if was, ok := m.supportAxes[n]; ok && was != turned {
+				c.fail("nodes", "node %d is held in global axes by one support and in local axes by another: give all its supports in the same axes", n)
+			}
+			m.supportAxes[n] = turned
+			if turned {
+				m.setAxes(c, n, r)
+			}
+		}
+		if turned && len(dofs) > 0 && len(dofs) < 3 {
+			if mm.axes == nil {
+				mm.axes, mm.held = map[int]mat3{}, map[int][3]bool{}
+			}
+			for _, n := range nodes {
+				mm.axes[n] = r
+				h := mm.held[n]
+				for _, d := range dofs {
+					h[d] = true
+					if m.fixed[n] == nil {
+						m.fixed[n] = map[int]float64{}
+					}
+					m.fixed[n][d] = 0
+				}
+				mm.held[n] = h
+			}
+			return
+		}
 		for _, n := range nodes {
 			for _, d := range dofs {
 				mm.fixed[n][d] = true
@@ -572,6 +605,7 @@ func (mm *membraneModel) check(m *Model, e *errorList) {
 	for _, f := range mm.fixed {
 		supported = supported || f[0] || f[1] || f[2]
 	}
+	supported = supported || len(mm.held) > 0
 	if !supported {
 		e.add("supports", "the membrane analysis needs supports")
 	}

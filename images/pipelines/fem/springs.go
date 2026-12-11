@@ -16,6 +16,7 @@ import (
 type nodeSpring struct {
 	node, dof int
 	k         float64
+	axes      *mat3 // the local axes of dof, or nil: global
 }
 
 // foundation is the stiffness of the ground under an element, per unit length
@@ -70,10 +71,18 @@ func (m *Model) readSprings(o *object, s *selector) {
 			c.fail("k", "gives no stiffness: ux, uy, uz, rx, ry or rz")
 			return
 		}
-		local := c.oneOf("axes", "global", "global", "local") == "local"
+		r, turned := m.readAxes(c)
+		local := false
+		if !turned {
+			local = c.oneOf("axes", "global", "global", "local") == "local"
+		}
 		if byNodes {
 			if local {
-				c.fail("axes", "the springs of the nodes are in global axes")
+				c.fail("axes", "the springs of the nodes are in global axes, or in axes of their own: axes {x, y} or angle")
+			}
+			var ax *mat3
+			if turned {
+				ax = &r
 			}
 			for _, n := range s.nodes(c, "nodes") {
 				for d, v := range values {
@@ -82,10 +91,14 @@ func (m *Model) readSprings(o *object, s *selector) {
 						continue
 					}
 					if v > 0 {
-						m.springs = append(m.springs, nodeSpring{n, d, v})
+						m.springs = append(m.springs, nodeSpring{n, d, v, ax})
 					}
 				}
 			}
+			return
+		}
+		if turned {
+			c.fail("axes", "a foundation takes axes \"global\" or \"local\" (those of its element)")
 			return
 		}
 		for _, k := range s.elements(c, "elements") {
@@ -253,9 +266,32 @@ func (s *subElement) groundLoad(local [12]float64) [3]poly {
 func (s *system) springPieces() []*piece {
 	m := s.m
 	var out []*piece
+	var has [][6]bool
 	for _, sp := range m.springs {
-		p := newPiece(1)
-		p.dofs[0], p.k[0] = 6*sp.node+sp.dof, sp.k
+		if sp.axes != nil && has == nil {
+			has = m.nodeDOFs()
+		}
+		if sp.axes == nil || sp.axes[sp.dof%3][sp.dof%3] == 1 {
+			p := newPiece(1)
+			p.dofs[0], p.k[0] = 6*sp.node+sp.dof, sp.k
+			out = append(out, p)
+			continue
+		}
+		// k along the local axis l, on the global components of its translations (or rotations): k·rₗ·rₗᵀ
+		l, b := sp.dof%3, 3*(sp.dof/3)
+		var comps []int
+		for c := range 3 {
+			if has[sp.node][b+c] {
+				comps = append(comps, c)
+			}
+		}
+		p := newPiece(len(comps))
+		for i, ci := range comps {
+			p.dofs[i] = 6*sp.node + b + ci
+			for j, cj := range comps {
+				p.k[i*p.n+j] = sp.k * sp.axes[l][ci] * sp.axes[l][cj]
+			}
+		}
 		out = append(out, p)
 	}
 	keys := make([]int, 0, len(m.foundations))

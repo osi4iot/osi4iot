@@ -309,6 +309,7 @@ func (p *geoProblem) increment(from any, dq []float64) {
 			}
 		}
 	}
+	localVector(p.s.skew, dq)
 }
 
 // roundingFloor is the rounding of the internal forces over the tolerance: that of the co-rotational elements, and
@@ -371,7 +372,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		p.rot[nd] = expRot(vec3{p.u[6*nd+3], p.u[6*nd+4], p.u[6*nd+5]})
 	}
 	if d.fromStatic { // in equilibrium under the loads at t = 0
-		f0 := r.load(0, false)
+		f0 := globalCopy(s.skew, r.load(0, false))
 		p.fscale = r.factors(0)
 		clear(p.F)
 		for e, dof := range s.dofOf {
@@ -387,9 +388,14 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		}
 		conv.Stages++
 	}
-	ec := newECDynamics(p, n, s.k.first, r.m, nil, ray.Alpha, ray.Beta)
+	mass := r.m
+	if s.globalMass != nil {
+		mass = s.globalMass
+	}
+	ec := newECDynamics(p, n, s.k.first, mass, nil, ray.Alpha, ray.Beta)
+	ec.axes = s.skew
 	ec.factor = func(t float64, cas int) float64 { return r.cases[cas].function.at(t) }
-	load := func(t float64) []float64 { return r.load(t, true) }
+	load := func(t float64) []float64 { return globalCopy(s.skew, r.load(t, true)) }
 	energy := &EnergyHistory{}
 	work, lost := 0.0, 0.0
 	acc := make([]float64, n)

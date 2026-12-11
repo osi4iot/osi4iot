@@ -6,6 +6,8 @@ How to use the finite element package of the Function nodes, with examples. Ever
 - [When something is wrong](#when-something-is-wrong)
 - [Loads inside the bars](#loads-inside-the-bars)
 - [Frames and trusses](#frames-and-trusses)
+- [Elastic supports](#elastic-supports)
+- [Inclined supports](#inclined-supports)
 - [Plates, walls and shells](#plates-walls-and-shells)
 - [Modes](#modes)
 - [Response to harmonic loads](#response-to-harmonic-loads)
@@ -184,6 +186,45 @@ const tip = fem.Solve({
 });
 check(tip.nodes.uy[4], -1e4 / (2e6 + (3 * EI) / 27), 1e-6);
 check(tip.springReactions.fy["4"], -2e6 * tip.nodes.uy[4], 1e-6);
+```
+
+## Inclined supports
+
+A support (or a spring) with `angle` (degrees from x, about z) or `axes` (`{x: [..], y: [..]}` in 3D) holds the node along its own axes: `fix: ["uy"]` with `angle: 30` is a roller on a plane at 30°. It is exact in every analysis, also with geometry nonlinear and in the membranes. The reactions stay in global axes, and `localReactions` gives them along the local axes held.
+
+```js
+const { fem } = Go().All();
+
+// a beam pinned at one end and on a roller on a plane at 30° at the other: the roller pushes across its plane,
+// R = P/(2·cos 30°), and the pin takes its horizontal part
+const P = 1e4, a = (30 * Math.PI) / 180;
+const beam = fem.Solve({
+    ...fem.Beam({ L: 4, n: 2, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11, nu: 0.3 } },
+    sections: { s: { A: 0.01, Iz: 4e-5 } },
+    supports: [{ nodes: "start", fix: "pinned" }, { nodes: "end", fix: ["uy"], angle: 30 }],
+    loads: [{ nodes: 1, fy: -P }],
+});
+const R = P / (2 * Math.cos(a));
+check(beam.localReactions.fy["2"], R, 1e-9);
+check(beam.reactions.fx["2"], -R * Math.sin(a), 1e-9);
+check(beam.reactions.fx["0"], R * Math.sin(a), 1e-9);
+// the end slides along its plane: nothing across it
+check(1 + (-Math.sin(a) * beam.nodes.ux[2] + Math.cos(a) * beam.nodes.uy[2]) / beam.nodes.ux[2], 1, 1e-9);
+
+// the same end on a spring across the plane instead
+const sprung = fem.Solve({
+    ...fem.Beam({ L: 4, n: 2, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11, nu: 0.3 } },
+    sections: { s: { A: 0.01, Iz: 4e-5 } },
+    supports: [{ nodes: "start", fix: "pinned" }],
+    springs: [{ nodes: "end", k: { uy: 5e6 }, angle: 30 }],
+    loads: [{ nodes: 1, fy: -P }],
+});
+const across = -Math.sin(a) * sprung.nodes.ux[2] + Math.cos(a) * sprung.nodes.uy[2];
+check(across, -R / 5e6, 1e-6);
 ```
 
 ## Plates, walls and shells

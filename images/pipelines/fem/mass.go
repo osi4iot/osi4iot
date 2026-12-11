@@ -284,6 +284,11 @@ func (s *system) matrices() (k, mass *skyline[float64]) {
 	s.assembleInto(k, s.stiffness())
 	mass = newSkyline[float64](k.first)
 	s.assembleInto(mass, s.mass)
+	if len(s.skew) > 0 {
+		s.globalMass = mass.clone()
+	}
+	localMatrix(s.skew, k, true)
+	localMatrix(s.skew, mass, false)
 	return k, mass
 }
 
@@ -320,5 +325,6 @@ func (s *system) massTimes(v []float64) (free []float64, total float64) {
 			}
 		}
 	}
+	localVector(s.skew, free)
 	return free, total
 }

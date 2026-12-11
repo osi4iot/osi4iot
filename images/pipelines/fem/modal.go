@@ -500,6 +500,7 @@ func (s *system) addModes(r *Result, pairs []eigenpair) {
 
 // shape takes a vector on the equations to the nodes of the model.
 func (s *system) shape(x []float64) map[string][]float64 {
+	x = globalCopy(s.skew, x)
 	out := map[string][]float64{}
 	for d, name := range dofNames {
 		v, used := make([]float64, len(s.m.Nodes)), false

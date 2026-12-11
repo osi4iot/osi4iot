@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.46"
+version: "1.47"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1072,8 +1072,16 @@ Nodes and elements are numbered from 0. A beam:
   uz, and one support must also fix rx (the torsion), or the beam turns
   freely about its axis. A warning that a support takes no force means that
   it fixes a direction in which nothing pushes: correct it.
+  Inclined supports: "angle" (degrees from x, about z) or "axes"
+  {"x": [..], "y": [..]} (3D; in 2D only x) make fix act along local axes:
+  {"nodes": "end", "fix": ["uy"], "angle": 30} is a roller on a plane at 30°
+  (it slides along the plane, pushes across it). Only fix with 0; all the
+  supports of a node in the same axes. Exact in every analysis (also
+  nonlinear and membranes); results stay in global axes, and
+  local_reactions gives the reactions along the local axes held.
 - **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
-  N·m/rad, global axes; a foundation (Winkler ground) {elements, k: {uy: 5e7}}
+  N·m/rad, global axes, or local ones with "angle" / "axes" as the supports
+  (a spring across an inclined bearing); a foundation (Winkler ground) {elements, k: {uy: 5e7}}
   on frames (N/m² per unit length) or {elements, k: {uz: 2e7}} on shells
   (N/m³ per unit area), only ux, uy, uz; "axes": "local" for those of the
   element. Their force is in the reactions (summary.springs, spring_reactions).

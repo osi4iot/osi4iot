@@ -10,8 +10,9 @@ import "math"
 // does not fill the profile.
 
 type memSystem struct {
-	eq [][]int // equation of each degree of freedom, −1 fixed
-	n  int
+	eq   [][]int // equation of each degree of freedom, −1 fixed
+	n    int
+	skew skewSet // the nodes held in local axes (local_axes.go)
 }
 
 // numbering numbers the equations of the membrane analysis and gives the Newton solver of its stages.
@@ -36,7 +37,18 @@ func (s *memState) numbering(m *Model) (*memSystem, *nlSolver) {
 		}
 	}
 	eq, n, first := numberDofs(adj, 3, func(nd, d int) bool { return mm.fixed[nd][d] }, cliques)
-	return &memSystem{eq: eq, n: n}, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane"}
+	sys := &memSystem{eq: eq, n: n}
+	for _, nd := range sortedKeys(mm.axes) {
+		sk := skewNode{node: nd, r: mm.axes[nd], blocks: [2][3]int{{eq[nd][0], eq[nd][1], eq[nd][2]}, {-1, -1, -1}}}
+		for c, h := range mm.held[nd] {
+			if h {
+				sk.held = append(sk.held, eq[nd][c])
+			}
+		}
+		sys.skew = append(sys.skew, sk)
+	}
+	sys.skew.link(first)
+	return sys, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane"}
 }
 
 // memProblem is a stage of the membrane analysis for the Newton solver: all its loads, or (not all) the chambers
@@ -59,15 +71,20 @@ func (p *memProblem) outOfBalanceOn(r []float64) {
 			}
 		}
 	}
+	localVector(p.sys.skew, r)
 }
 
-func (p *memProblem) tangent(k *skyline[float64])       { p.s.tangent(p.sys, k, p.s.pressures()) }
+func (p *memProblem) tangent(k *skyline[float64]) {
+	p.s.tangent(p.sys, k, p.s.pressures())
+	localMatrix(p.sys.skew, k, true)
+}
 func (p *memProblem) correct(k linSolver, du []float64) { p.s.woodbury(p.sys, k, du) }
 func (p *memProblem) save() any                         { return append([]vec3{}, p.s.x...) }
 func (p *memProblem) restore(state any)                 { copy(p.s.x, state.([]vec3)) }
 
 func (p *memProblem) advance(from any, du []float64, alpha float64) {
 	x0 := from.([]vec3)
+	du = globalCopy(p.sys.skew, du)
 	for nd := range p.s.x {
 		for d := 0; d < 3; d++ {
 			if e := p.sys.eq[nd][d]; e >= 0 {
@@ -324,13 +341,49 @@ func (s *memState) chamberGradient(sys *memSystem, i int) []float64 {
 func (s *memState) outOfBalance() float64 {
 	sum := 0.0
 	for nd := range s.x {
-		for d := 0; d < 3; d++ {
-			if !s.mm.fixed[nd][d] {
-				sum += s.f[nd][d] * s.f[nd][d]
-			}
+		for _, f := range s.freeForces(nd) {
+			sum += f * f
 		}
 	}
 	return math.Sqrt(sum)
+}
+
+// freeForces are the out-of-balance forces of a node along the directions it is free in: the global ones, or the
+// local ones of its supports in local axes.
+func (s *memState) freeForces(nd int) []float64 {
+	mm := s.mm
+	var out []float64
+	if r, ok := mm.axes[nd]; ok {
+		fl := r.vec(s.f[nd])
+		for c := range 3 {
+			if !mm.held[nd][c] {
+				out = append(out, fl[c])
+			}
+		}
+		return out
+	}
+	for d := range 3 {
+		if !mm.fixed[nd][d] {
+			out = append(out, s.f[nd][d])
+		}
+	}
+	return out
+}
+
+// skewReaction is the reaction of the supports in local axes of a node, in the global axes and in the local ones
+// (the components held).
+func (s *memState) skewReaction(nd int) (global vec3, local map[string]float64) {
+	mm := s.mm
+	r := mm.axes[nd]
+	fl := r.vec(s.f[nd])
+	local = map[string]float64{}
+	for c, name := range []string{"fx", "fy", "fz"} {
+		if mm.held[nd][c] {
+			local[name] = -fl[c]
+			global = global.add(vec3(r[c]).scale(-fl[c]))
+		}
+	}
+	return global, local
 }
 
 // woodbury corrects the solution of K·du = r for the air of the closed chambers: (K + Σ cᵢ·gᵢ·gᵢᵀ)·du = r, with
@@ -346,6 +399,7 @@ func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
 		}
 		v := math.Abs(mm.volume(s.x, &mm.chambers[i]))
 		g := s.chamberGradient(sys, i)
+		localVector(sys.skew, g)
 		w := append([]float64{}, g...)
 		k.solve(w)
 		G, W, c = append(G, g), append(W, w), append(c, (s.p[i]+mm.patm)/v)

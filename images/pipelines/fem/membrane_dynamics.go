@@ -503,6 +503,7 @@ func (b *memBody) increment(from any, dq []float64) {
 			}
 		}
 	}
+	localVector(b.sys.skew, dq)
 }
 
 // newMemBody makes the parts, and the rounding of the internal forces over the tolerance: the Green strains come
@@ -691,6 +692,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 	body := newMemBody(m, s, sys)
 	ray := d.rayleigh()
 	ec := newECDynamics(body, sys.n, ns.first, nil, s.lumpedMass(sys), ray.Alpha, ray.Beta)
+	ec.axes = sys.skew
 	ec.factor = factor
 	ns.tol = mm.tol
 

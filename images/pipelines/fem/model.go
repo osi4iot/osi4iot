@@ -169,7 +169,9 @@ type Model struct {
 	elems     []*element
 	barAxis   vec3 // BAR02, BAR03: direction of their degree of freedom
 
-	fixed        map[int]map[int]float64 // node → degree of freedom (0..5) → value
+	fixed        map[int]map[int]float64 // node → degree of freedom (0..5) → value; in the node's axes if it has them
+	axes         map[int]mat3            // the local axes of the supports of a node (local_axes.go)
+	supportAxes  map[int]bool            // whether the supports of a node are in local axes
 	nodal        [][6]float64
 	nodalQ       []float64 // heat or current
 	edges        []edgeLoad

@@ -105,6 +105,7 @@ func (s *system) newResponse(ctx context.Context) (*response, error) {
 				}
 			}
 		}
+		localVector(s.skew, c.f)
 		r.cases = append(r.cases, c)
 	}
 	m.loadCase(0)
@@ -540,6 +541,7 @@ func (s *system) harmonic(ctx context.Context) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
+		globalVector(s.skew, x)
 		ur, ui := parts(x, 1)
 		vr, vi := parts(x, complex(0, w))
 		ar, ai := parts(x, complex(-w*w, 0))
@@ -632,7 +634,16 @@ func (r *response) load(t float64, withBase bool) []float64 {
 		}
 	}
 	if r.heat != nil {
-		r.heat.addLoad(f)
+		if len(r.s.skew) == 0 {
+			r.heat.addLoad(f)
+		} else {
+			h := make([]float64, len(f))
+			r.heat.addLoad(h)
+			localVector(r.s.skew, h)
+			for e := range f {
+				f[e] += h[e]
+			}
+		}
 	}
 	if g := r.ground(t); withBase && g != 0 {
 		for e, v := range r.baseLoad {
@@ -652,6 +663,8 @@ func (s *system) transient(ctx context.Context) (*Result, error) {
 	for e, dof := range s.dofOf {
 		u0[e], v0[e] = d.u0[dof], d.v0[dof]
 	}
+	localVector(s.skew, u0)
+	localVector(s.skew, v0)
 	if d.fromStatic {
 		fact := r.k.clone()
 		if _, err := fact.factorise(ctx); err != nil {
@@ -741,6 +754,7 @@ func (r *response) integrate(ctx context.Context, st stepper, ray *Rayleigh, bef
 			st.step(t)
 		}
 		u, v, a := st.state()
+		u, v, a = globalCopy(s.skew, u), globalCopy(s.skew, v), globalCopy(s.skew, a)
 		track(r.series, r.values(u, v, a, r.factors(t), r.ground(t)), i == 0, t, kept)
 		if kept {
 			r.result.Time = append(r.result.Time, t)
@@ -912,6 +926,7 @@ func (r *response) newNewmark(ctx context.Context, ray *Rayleigh, u0, v0 []float
 	st := &newmark{r: r, ray: ray, u: u0, v: v0}
 	st.a = st.forces(r.load(0, true), u0, v0)
 	m := r.m.clone()
+	r.s.skew.holdDiag(m) // a component held: its acceleration is 0
 	var pivot *pivotError
 	if _, err := m.factorise(ctx); errors.As(err, &pivot) {
 		// Degrees of freedom without mass: their acceleration is not determined.

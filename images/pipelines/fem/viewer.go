@@ -474,8 +474,9 @@ func (x *viewerExporter) setStates(r *Result) {
 			for d := range x.s.u {
 				x.s.u[d] = 0
 			}
+			phi := globalCopy(x.s.skew, p.phi)
 			for e, d := range x.s.dofOf {
-				x.s.u[d] = p.phi[e]
+				x.s.u[d] = phi[e]
 			}
 			x.addState(x.s.result())
 		}

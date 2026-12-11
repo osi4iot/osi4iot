@@ -1890,8 +1890,10 @@ interface FemModel {
     sets?: any;
     /** Named element selections */
     elementSets?: any;
-    /** [{nodes, fix}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value} */
+    /** [{nodes, fix, angle, axes}]: fix is fixed, pinned, rollerX…, a list of ux…rz, or {ux: value}; angle (degrees about z) or axes {x, y} hold the node along local axes (an inclined roller) */
     supports?: any[];
+    /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes}] (springs, in global or local axes) or [{elements, k, axes: "global" | "local"}] (a foundation) */
+    springs?: any[];
     /** Thermal problem: [{nodes, T}] */
     temperatures?: any[];
     /** Electrical problem: [{nodes, V}] */
@@ -1927,6 +1929,8 @@ interface FemResult {
     nodes: any;
     /** Reactions by component: {fx: {node: value}} */
     reactions: any;
+    /** Supports in local axes: their reactions along the local axes held, {fx: {node: value}} */
+    localReactions?: any;
     /** Bars: x, N, Vy, Vz, T, My, Mz, ux, uy, uz at the stations, and extremes */
     elements: any;
     /** 2D continuum: stresses and strains at the Gauss points */
