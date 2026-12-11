@@ -802,8 +802,36 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 		if len(r.Hinges) <= 24 {
 			out["hinges"] = r.Hinges
 		} else {
-			out["hinges"] = fmt.Sprintf("%d released ends (too many to list)", len(r.Hinges))
+			out["hinges"] = fmt.Sprintf("%d hinges (too many to list)", len(r.Hinges))
 		}
+	}
+	// plastic hinges: the collapse, the sequence of yielding and, in a pushover, the capacity curve (thinned)
+	if ps := r.Plastic; ps != nil {
+		pl := map[string]any{"hinges": ps.Hinges, "yielded": ps.Yielded, "mechanism": ps.Mechanism, "peak_factor": ps.Peak,
+			"load_factor": ps.Load, "displacement": ps.Value}
+		if len(ps.Sequence) <= 40 {
+			pl["sequence"] = ps.Sequence
+		} else {
+			pl["sequence"] = ps.Sequence[:40]
+			pl["sequence_note"] = fmt.Sprintf("the first 40 of %d hinges that yielded", len(ps.Sequence))
+		}
+		if len(ps.Beyond) > 0 {
+			pl["beyond_capacity"] = ps.Beyond
+		}
+		if ps.Pushover != nil {
+			pl["pushover"] = ps.Pushover
+			curve := make([][2]float64, 0, 41)
+			step := max(1, len(r.Path)/40)
+			for i := 0; i < len(r.Path); i += step {
+				curve = append(curve, [2]float64{r.Path[i].Value, r.Path[i].Load})
+			}
+			if n := len(r.Path); n > 0 && (n-1)%step != 0 {
+				curve = append(curve, [2]float64{r.Path[n-1].Value, r.Path[n-1].Load})
+			}
+			pl["capacity_curve"] = curve
+			pl["capacity_curve_note"] = "[displacement monitored, load factor]; the base shear is the load factor times the sum of the loads along the dof"
+		}
+		out["plastic"] = pl
 	}
 	// load combinations: which was analysed, each one and, in the static analysis, the one that governs each field
 	if len(r.Combinations) > 0 {

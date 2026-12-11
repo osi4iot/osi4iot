@@ -68,7 +68,7 @@ func readMaterials(text string) ([]*KnownMaterial, map[string][]*KnownMaterial) 
 		k := &KnownMaterial{ID: row["id"], Family: row["family"], Name: row["material"], Standard: row["designation_standard"], Behaviour: row["behaviour"],
 			Notes: row["notes"], ValueType: row["value_type"], Defaults: split("default_for"), Aliases: split("aliases"),
 			EMin: num("E_GPa_min", 1e9), EMax: num("E_GPa_max", 1e9), row: row,
-			Material: Material{E: num("E_rep_GPa", 1e9), Nu: num("nu_rep", 1), G: num("G_rep_GPa", 1e9), Rho: num("density_kg_m3", 1),
+			Material: Material{fy: num("yield_strength_fy_MPa", 1e6), E: num("E_rep_GPa", 1e9), Nu: num("nu_rep", 1), G: num("G_rep_GPa", 1e9), Rho: num("density_kg_m3", 1),
 				Alpha: num("thermal_expansion_1e-6_per_K", 1e-6), K: num("thermal_conductivity_W_mK", 1), C: num("specific_heat_J_kgK", 1), Sigma: math.NaN()}}
 		if math.IsNaN(k.Nu) {
 			k.Nu = 0.3

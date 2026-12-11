@@ -55,12 +55,16 @@ func (a vec3) cross(b vec3) vec3 {
 }
 
 // Material has NaN in the properties that were not given.
-type Material struct{ E, Nu, G, Rho, Alpha, K, C, Sigma float64 }
+type Material struct {
+	E, Nu, G, Rho, Alpha, K, C, Sigma float64
+	fy                                float64 // the yield strength (NaN: not given), for the plastic hinges (plastic.go)
+}
 
 // Section has NaN in the properties that were not given.
 type Section struct {
 	A, Iz, Iy, J, Hy, Hz, P, T float64
-	round                      bool // a circle or a tube
+	Zy, Zz                     float64 // the plastic moduli, for bending about local y and z (plastic.go)
+	round                      bool    // a circle or a tube
 	// the shape it was given with (rect, circle or tube) and its sizes, as in shape: the stresses in the section
 	// (section_stresses.go)
 	shape string
@@ -91,6 +95,7 @@ type element struct {
 	conv      []convection
 	cuts      []float64     // frames: ends of the sub-elements, as fractions
 	releases  [2]endRelease // frames: the rotations released at each end (hinges.go)
+	plastic   *plasticSpec  // frames: their plastic hinges (plastic.go)
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -205,6 +210,7 @@ type Model struct {
 	baseCases    []loadCase   // the cases as read, while a combination is in the model
 	baseFollows  []followLoad // the same for the follower loads
 	reuse        *staticFactor
+	plastic      bool               // some frames have plastic hinges (plastic.go)
 	lineHingesIn []lineHinge        // the line hinges as given
 	foundations  map[int]foundation // elastic ground under frames and shells
 	mem          *membraneModel     // the membrane analysis (membrane_model.go)
@@ -368,6 +374,8 @@ func parseProblem(o *object, part string) *Model {
 	o.done()
 	if len(e.list) == 0 {
 		m.settleReleases(e)
+		m.settlePlastic(e)
+		m.checkSteps(e)
 	}
 	if len(e.list) == 0 {
 		m.cut(e)
@@ -483,6 +491,9 @@ func lookupType(o *object, key, name string) *elemType {
 
 func (m *Model) readAnalysis(o *object) (divisions int) {
 	divisions, m.Analysis, m.sigma = 4, "static", stefanBoltzmannSI
+	if !o.has("analysis") && m.Problem == "structural" {
+		m.readSteps(newObject("analysis", map[string]any{}, o.e)) // the defaults of the steps, for the plastic hinges
+	}
 	if o.has("analysis") {
 		a := newObject("analysis", o.get("analysis"), o.e)
 		m.Analysis = a.oneOf("type", "static", "static", "modal", "harmonic", "transient", "thermalTransient", "thermomechanical", "buckling")
@@ -559,9 +570,13 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		offLocal := c.oneOf("offsetAxes", "global", "global", "local") == "local"
 		div := c.integer("divisions", -1, 1, 1000)
 		releases, hasReleases := m.readReleases(c)
+		plastic, hasPlastic := m.readPlastic(c)
 		for _, k := range sel {
 			if hasReleases {
 				m.elems[k].releases = releases
+			}
+			if hasPlastic {
+				m.elems[k].plastic = plastic
 			}
 			el := m.elems[k]
 			if mat != "" {
@@ -726,7 +741,7 @@ func positive(c *object, key string) float64 {
 
 func readMaterial(c *object) *Material {
 	mat := &Material{E: positive(c, "E"), Nu: c.numOr("nu", 0.3), G: positive(c, "G"), Rho: positive(c, "rho"),
-		Alpha: c.numOr("alpha", math.NaN()), K: positive(c, "k"), C: positive(c, "c"), Sigma: positive(c, "sigma")}
+		Alpha: c.numOr("alpha", math.NaN()), K: positive(c, "k"), C: positive(c, "c"), Sigma: positive(c, "sigma"), fy: positive(c, "fy")}
 	if mat.Nu <= -1 || mat.Nu >= 0.5 {
 		c.fail("nu", "must be between -1 and 0.5")
 	}
@@ -738,7 +753,7 @@ func readMaterial(c *object) *Material {
 
 func readSection(c *object) *Section {
 	s := &Section{A: positive(c, "A"), Iz: positive(c, "Iz"), Iy: positive(c, "Iy"), J: positive(c, "J"),
-		Hy: positive(c, "hy"), Hz: positive(c, "hz"), P: positive(c, "P"), T: positive(c, "t")}
+		Hy: positive(c, "hy"), Hz: positive(c, "hz"), P: positive(c, "P"), T: positive(c, "t"), Zy: positive(c, "Zy"), Zz: positive(c, "Zz")}
 	if c.has("I") {
 		if c.has("Iz") {
 			c.fail("I", "is the same as Iz: give only one")
@@ -766,13 +781,13 @@ func readSection(c *object) *Section {
 			sum += math.Tanh(k*math.Pi*hi/(2*lo)) / math.Pow(k, 5)
 		}
 		j := hi * lo * lo * lo * (1.0/3 - 64*lo/(math.Pow(math.Pi, 5)*hi)*sum)
-		f = Section{A: b * h, Iz: b * h * h * h / 12, Iy: h * b * b * b / 12, J: j, Hy: h, Hz: b, P: 2 * (b + h)}
+		f = Section{A: b * h, Iz: b * h * h * h / 12, Iy: h * b * b * b / 12, J: j, Hy: h, Hz: b, P: 2 * (b + h), Zz: b * h * h / 4, Zy: h * b * b / 4}
 		s.shape, s.dims = "rect", []float64{b, h}
 	case sh.has("circle"):
 		s.round = true
 		d := positive(sh, "circle")
 		i := math.Pi * math.Pow(d, 4) / 64
-		f = Section{A: math.Pi * d * d / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d}
+		f = Section{A: math.Pi * d * d / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d, Zy: d * d * d / 6, Zz: d * d * d / 6}
 		s.shape, s.dims = "circle", []float64{d}
 	case sh.has("tube"):
 		s.round = true
@@ -783,14 +798,15 @@ func readSection(c *object) *Section {
 		}
 		d, in := v[0], v[0]-2*v[1]
 		i := math.Pi * (math.Pow(d, 4) - math.Pow(in, 4)) / 64
-		f = Section{A: math.Pi * (d*d - in*in) / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d}
+		z := (d*d*d - in*in*in) / 6
+		f = Section{A: math.Pi * (d*d - in*in) / 4, Iz: i, Iy: i, J: 2 * i, Hy: d, Hz: d, P: math.Pi * d, Zy: z, Zz: z}
 		s.shape, s.dims = "tube", []float64{d, v[1]}
 	default:
 		sh.e.add(sh.path, "must be {rect: [b, h]}, {circle: d} or {tube: [d, t]}")
 	}
 	sh.done()
 	for _, x := range []struct{ to, from *float64 }{{&s.A, &f.A}, {&s.Iz, &f.Iz}, {&s.Iy, &f.Iy}, {&s.J, &f.J},
-		{&s.Hy, &f.Hy}, {&s.Hz, &f.Hz}, {&s.P, &f.P}} {
+		{&s.Hy, &f.Hy}, {&s.Hz, &f.Hz}, {&s.P, &f.P}, {&s.Zy, &f.Zy}, {&s.Zz, &f.Zz}} {
 		if math.IsNaN(*x.to) && *x.from > 0 {
 			*x.to = *x.from
 		}

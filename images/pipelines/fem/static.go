@@ -78,6 +78,8 @@ type system struct {
 	partner      map[int]int        // the node of each hidden node of a joint
 	jointK       []*piece           // the springs of the semi-rigid joints
 	penalty      bool               // 3D with geometry nonlinear: the rotations of the joints tied by a penalty
+	plasticOrder int                // the plastic hinges yielded so far (plastic.go)
+	plasticLast  plasticSteps       // the last step reached
 }
 
 // Solve analyses a validated model.
@@ -152,6 +154,8 @@ func runOne(ctx context.Context, m *Model, opt Options) (s *system, r *Result, e
 	case "static":
 		if m.geo.on {
 			r, err = s.geometric(ctx, opt)
+		} else if m.plastic {
+			r, err = s.plasticStatic(ctx, opt)
 		} else if terms := m.radiationTerms(); len(terms) > 0 {
 			var conv *Convergence
 			if conv, err = s.staticRadiation(ctx, terms); err == nil {
@@ -578,7 +582,7 @@ func (s *system) free(d int) string {
 		where = "of an internal point of a bar"
 		for _, j := range s.joints {
 			if j.hidden == node && j.end >= 0 {
-				where = fmt.Sprintf("of the released %s of element %d at node %d (a mechanism through its hinges)", [2]string{"start", "end"}[j.end], j.elem, j.node)
+				where = fmt.Sprintf("of the released %s of element %d at node %d (a mechanism through its hinges)", j.endName(), j.elem, j.node)
 			} else if j.hidden == node {
 				where = fmt.Sprintf("of the shells of line hinge %d at node %d (a mechanism through its hinges)", j.line, j.node)
 			}
@@ -619,6 +623,7 @@ type Result struct {
 	Chambers    []ChamberResult  `json:"chambers,omitempty"`
 	Convergence *Convergence     `json:"convergence,omitempty"`
 	Path        []PathPoint      `json:"path,omitempty"`     // geometry nonlinear: the path of equilibrium
+	Plastic     *PlasticSummary  `json:"plastic,omitempty"`  // plastic hinges: the collapse, the sequence of yielding, the pushover
 	Critical    []CriticalPoint  `json:"critical,omitempty"` // geometry nonlinear: the critical points of the path (stability.go)
 	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
 	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`

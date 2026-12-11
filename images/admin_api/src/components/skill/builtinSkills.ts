@@ -874,7 +874,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.50"
+version: "1.51"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1057,7 +1057,7 @@ Nodes and elements are numbered from 0. A beam:
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **properties**, when there are several: [{elements, material, section,
-  elemType, orientation, offset, releases, divisions}]. Types that can be mixed:
+  elemType, orientation, offset, releases, plasticHinges, divisions}]. Types that can be mixed:
   TRUSS2D with FRAME2D; TRUSS3D with FRAME3D, SHELL3D and TETRA4 (a bar or a
   shell on one node of a TETRA4 is hinged: clamp it with stiff arms to two
   more nodes, not in line); TR03 with QU04. Loads on the faces of TETRA4 go
@@ -1097,6 +1097,20 @@ Nodes and elements are numbered from 0. A beam:
   at its fold); where 3+ leaves meet, "elements" names the shells that turn.
   A line ending inside the plate separates nothing at its end. hinges gives
   the rotation about the line (rx) at each node, and the moment per metre.
+- **Plastic hinges** of frames (plastic collapse, pushover): "plasticHinges"
+  in properties, {"elements": "all", "plasticHinges": {"Mp": 2.5e5}} puts one
+  at each end (or "at": [0, 0.5, 1], fractions of the length: a beam needs
+  one where its sagging moment is largest); without Mp it is the material's
+  fy (S275, S355 have it; or "fy" in the material) times the section's
+  plastic modulus (Zz, Zy, or from its shape). Optional "hardening" (a
+  fraction of 6EI/L) and "capacity" (plastic rotation, rad). FRAME3D yields
+  about ry and rz on an ellipse; no N–M interaction. The static analysis then
+  goes step by step (arc length; loads with "fixed": true first): it stops at
+  all the loads or where the structure becomes a mechanism (the collapse
+  factor, with a warning); "collapse": true in analysis goes on to the
+  mechanism. The tool gives plastic: the sequence of the hinges that yielded
+  with the load factor of each, mechanism and peak_factor (the collapse load
+  factor). Other analyses take the hinges as rigid.
 - **springs** (elastic supports): {nodes, k: {uy: 2e7, rz: 5e6}} in N/m and
   N·m/rad, global axes, or local ones with "angle" / "axes" as the supports
   (a spring across an inclined bearing); a foundation (Winkler ground) {elements, k: {uy: 5e7}}
@@ -1272,6 +1286,13 @@ A load with "fixed": true (the weight, a dead load) is applied first, alone, in
 load steps, then stays while the load factor takes the rest from 0 to 1 (path,
 critical and convergence.load refer to the rest); if it cannot be reached the
 analysis stops with a warning. Not with follower or dT.
+Pushover (with plastic hinges, or geometry nonlinear): "pushover": {"node": n,
+"dof": "ux", "target": 0.3} in analysis; the loads are the lateral pattern,
+the gravity loads go with "fixed": true, and the path goes on past all the
+loads until that displacement reaches the target: result.path is the capacity
+curve (the tool gives capacity_curve [displacement, load factor] and
+pushover.peakBaseShear). With geometry nonlinear the curve falls after its
+peak (P-Δ).
 
 - **modal**: {"type": "modal", "modes": 5}. Needs rho or masses.
 - **buckling**: {"type": "buckling", "modes": 4} (linear buckling, structural):

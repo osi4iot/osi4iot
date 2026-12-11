@@ -86,8 +86,11 @@ type nlSolver struct {
 	// after, if not nil, is told of each step reached, the problem in equilibrium at lambda, before onStep; it may
 	// move the problem and give where the arc length goes on from (a branch), else it leaves it as it was
 	after func(lambda float64) *branchStart
-	soft  time.Time // when to stop and give the last load reached (zero: never)
-	what  string    // the name of the analysis, for its errors
+	// past: arc length goes on past all the loads (a pushover); stop, if not nil, ends it at a step reached
+	past bool
+	stop func(lambda float64) bool
+	soft time.Time // when to stop and give the last load reached (zero: never)
+	what string    // the name of the analysis, for its errors
 }
 
 var errNoConvergence = errors.New("no convergence")

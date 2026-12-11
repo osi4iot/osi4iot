@@ -258,9 +258,11 @@ type frameJoint struct {
 	node, hidden int
 	axes         mat3 // rows: the local axes of the bar
 	rel          endRelease
-	kTie         float64 // the stiffness of the penalty that ties the rotations not released (3D, geometry nonlinear)
-	size         float64 // the length of the sub-element at the end
-	arm          vec3    // the rigid offset from the node to the end of the bar, where the hinge is (§4.6)
+	kTie         float64       // the stiffness of the penalty that ties the rotations not released (3D, geometry nonlinear)
+	size         float64       // the length of the sub-element at the end
+	arm          vec3          // the rigid offset from the node to the end of the bar, where the hinge is (§4.6)
+	plastic      *plasticHinge // a plastic hinge: its bending rotations held by its law (plastic.go)
+	at           float64       // the fraction of the bar's length where it is (end 2: a plastic hinge inside the bar)
 }
 
 // nz is v, or 0 where it is not given.
@@ -305,6 +307,11 @@ func (s *system) setJoints() {
 		}
 		for c := range 3 {
 			k := j.rel.k[c]
+			if j.plastic != nil { // rigid (its elastic spring) where the analysis does not follow it
+				if k = j.plastic.k0[c]; m.plasticRun() {
+					k = 0
+				}
+			}
 			if !j.rel.released[c] || k == 0 {
 				continue
 			}
@@ -554,13 +561,16 @@ func (p *geoProblem) newGeoJoints() {
 	for _, j := range p.s.joints {
 		g := &geoJoint{j: j, e0: j.axes}
 		for c := range 3 {
-			if j.rel.tied(c) {
+			switch {
+			case j.rel.tied(c):
 				g.k[c] = j.kTie
-			} else {
+			case j.plastic != nil && !p.s.m.plasticRun():
+				g.k[c] = j.plastic.k0[c]
+			default:
 				g.k[c] = j.rel.k[c]
 			}
 		}
-		if g.k != ([3]float64{}) {
+		if g.k != ([3]float64{}) || j.plastic != nil {
 			p.joints = append(p.joints, g)
 		}
 	}
@@ -574,6 +584,12 @@ func (p *geoProblem) jointState(g *geoJoint) (psi vec3, h mat3, gm, fH vec3, ln 
 	var s vec3
 	for c := range 3 {
 		s[c] = g.k[c] * local[c]
+	}
+	if h := g.j.plastic; h != nil && p.s.m.plasticRun() {
+		m := h.trial(local)
+		for _, c := range h.comps {
+			s[c] = m[c]
+		}
 	}
 	gm = g.e0.t().vec(s)
 	h = hRot(psi)
@@ -592,14 +608,18 @@ func (p *geoProblem) jointTangent(g *geoJoint, gm vec3, material bool) []float64
 	geo := ln.mul(lRot(psi, gm)).mul(b)
 	var hh mat3
 	if material {
-		var c mat3
-		for i := range 3 {
-			for j := range 3 {
-				for l := range 3 {
-					c[i][j] += g.e0[l][i] * g.k[l] * g.e0[l][j]
+		var d mat3 // the stiffness in the axes of the bar
+		for l := range 3 {
+			d[l][l] = g.k[l]
+		}
+		if h := g.j.plastic; h != nil && p.s.m.plasticRun() {
+			for _, a := range h.comps {
+				for _, b := range h.comps {
+					d[a][b] = h.kt[a][b]
 				}
 			}
 		}
+		c := g.e0.t().mul(d).mul(g.e0)
 		hh = b.t().mul(c).mul(b)
 	}
 	hh = hh.add(geo, 1)                          // ∂fH/∂ω_H
@@ -671,6 +691,8 @@ type HingeResult struct {
 	Rotation map[string]float64 `json:"rotation"`
 	Moment   map[string]float64 `json:"moment,omitempty"`
 	Line     *int               `json:"line,omitempty"`
+	At       *float64           `json:"at,omitempty"`      // a plastic hinge inside the bar: the fraction of its length
+	Plastic  *PlasticState      `json:"plastic,omitempty"` // a plastic hinge: its state (plastic.go)
 }
 
 func (s *system) hingeResults() []HingeResult {
@@ -693,11 +715,21 @@ func (s *system) hingeResults() []HingeResult {
 			rel = j.axes.vec(d)
 		}
 		h := HingeResult{Element: j.elem, Node: j.node, Rotation: map[string]float64{}}
+		h.End = j.endName()
 		if j.end < 0 {
 			line := j.line
-			h.End, h.Line = "line", &line
-		} else {
-			h.End = [2]string{"start", "end"}[j.end]
+			h.Line = &line
+		}
+		if j.end == 2 {
+			at := j.at
+			h.At = &at
+		}
+		if j.plastic != nil {
+			h.Plastic = j.plastic.state()
+			h.Moment = map[string]float64{}
+			for _, c := range j.plastic.comps {
+				h.Moment[releaseNames[c]] = j.plastic.m[c]
+			}
 		}
 		for c := range 3 {
 			if !j.rel.released[c] {
@@ -774,4 +806,24 @@ func (x *viewerExporter) hingeSymbols(s symbolMesh, size float64) {
 			}
 		}
 	}
+}
+
+// jointStiffness is the largest stiffness of the bar to a rotation (EI, or GJ in 3D) of the ties of its joints.
+func jointStiffness(el *element) float64 {
+	kt := el.mat.E * math.Max(el.sec.Iz, nz(el.sec.Iy))
+	if el.typ.dim == 3 {
+		kt = math.Max(kt, el.mat.G*nz(el.sec.J))
+	}
+	return kt
+}
+
+// endName is the place of a joint on its bar: start, end, inside (a plastic hinge) or line (a line hinge of shells).
+func (j *frameJoint) endName() string {
+	switch {
+	case j.end < 0:
+		return "line"
+	case j.end == 2:
+		return "inside"
+	}
+	return [2]string{"start", "end"}[j.end]
 }

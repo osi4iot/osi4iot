@@ -450,6 +450,7 @@ func (p *geoProblem) evaluate(lambda float64) {
 			}
 		}
 	}
+	s.plasticEvaluate(p.u, p.fint)
 	for _, g := range p.joints {
 		_, _, _, fH, _ := p.jointState(g)
 		for i, d := range g.dofs() {
@@ -609,6 +610,7 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 	for _, sp := range s.linearSprings() {
 		add(sp.dofs, func(i, j int) float64 { return sp.k[i*sp.n+j] })
 	}
+	s.plasticTangent(add)
 	for _, g := range p.joints {
 		_, _, gm, _, _ := p.jointState(g)
 		kt := p.jointTangent(g, gm, true)
@@ -800,6 +802,12 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	if err := s.fixedLoads(ctx, opt, p); err != nil {
 		return nil, err
 	}
+	if m.plasticRun() { // the state of the plastic hinges is kept at each step reached
+		ns.after = func(lam float64) *branchStart {
+			s.commitPlastic(lam, p.monitored())
+			return nil
+		}
+	}
 	fixedReached := 1.0
 	if p.Ff != nil {
 		p.stage1 = true
@@ -812,11 +820,16 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 			fixedReached = conv.Load
 		}
 		conv.Load = 0
+		if m.plasticRun() {
+			p.evaluate(0)
+			s.restartPlastic(p.monitored())
+		}
 	}
 	// the path: the load factor and a displacement at each step reached
 	var path []PathPoint
 	var st *stability
-	if fixedReached == 1 {
+	plastic := m.plasticRun()
+	if fixedReached == 1 && !plastic {
 		st = newStability(ctx, ns, p, m.geo.branch)
 		ns.after = st.after
 	} else {
@@ -825,6 +838,11 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	unstableAtStart := st.prevNeg
 	onStep := func(lambda float64) {
 		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last})
+	}
+	w := &pathWatch{m: m, monitored: p.monitored, ref: s.loadAlong()}
+	if plastic || m.geo.push != nil {
+		ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
+		w.lastV = p.monitored()
 	}
 	var err error
 	peak := 0.0
@@ -850,11 +868,14 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	} else {
 		p.evaluate(1)
 		conv.Residual = p.residual()
-		if err != nil {
+		if err != nil || ns.stop != nil {
 			p.evaluate(lam)
 		}
+		if ns.stop != nil {
+			conv.Residual = p.residual()
+		}
 	}
-	conv.Converged = err == nil
+	conv.Converged = err == nil && !w.mechanism && (m.geo.push == nil || w.reached)
 	// the results: the displacements reached; the internal forces as forces of the elements on the nodes (extra),
 	// and the elements' pieces with the loads reached only, so the reactions are internal − external forces
 	copy(s.u, p.u)
@@ -899,6 +920,11 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	if unstableAtStart > 0 {
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the fixed loads alone leave the structure unstable in %d directions: they passed a "+
 			"bifurcation, and the perfect structure stayed on its own path (give it an imperfection)", unstableAtStart))
+	}
+	if ns.stop != nil {
+		r.Solver = "arc-length"
+		s.plasticSummary(r, w, peak, lam, fixedReached, err)
+		return r, nil
 	}
 	switch {
 	case conv.Converged:
@@ -1156,6 +1182,11 @@ type geoOptions struct {
 	monitor    int            // the degree of freedom of the path (6·node + component), or −1: the largest translation
 	branch     bool           // branch "secondary": leave the path at the first bifurcation (stability.go)
 	imperfect  []imperfection // the shapes of linear buckling added to the geometry (imperfection.go)
+	push       *pushover      // analysis.pushover (plastic.go)
+	given      []string       // the keys of the steps given without geometry nonlinear: for the plastic hinges
+	incGiven   bool           // increments was given
+	loadGiven  bool           // control "load" was given
+	collapse   bool           // analysis.collapse: past all the loads, to the mechanism (plastic.go)
 }
 
 // PathPoint is a point of the path of equilibrium of a nonlinear analysis: the fraction of the loads and the
@@ -1180,8 +1211,15 @@ func (p *geoProblem) monitored() float64 {
 
 // readGeometry reads analysis.geometry and its keys.
 func (m *Model) readGeometry(a *object) {
-	if !a.has("geometry") {
-		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor", "branch", "imperfection"} {
+	if !a.has("geometry") || a.oneOf("geometry", "linear", "linear", "nonlinear") != "nonlinear" {
+		if m.Analysis == "static" && m.Problem == "structural" {
+			m.readSteps(a)
+			return
+		}
+		if a.has("geometry") {
+			return
+		}
+		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor", "branch", "imperfection", "pushover", "collapse"} {
 			if a.has(k) && m.Analysis != "membrane" {
 				a.used[k] = true
 				a.fail(k, "applies to geometry nonlinear only")
@@ -1189,27 +1227,25 @@ func (m *Model) readGeometry(a *object) {
 		}
 		return
 	}
-	if a.oneOf("geometry", "linear", "linear", "nonlinear") != "nonlinear" {
-		return
-	}
 	if m.Analysis != "static" && m.Analysis != "transient" || m.Problem != "structural" {
 		a.fail("geometry", "nonlinear applies to the static and transient analyses of a structural problem")
 		return
 	}
 	if m.Analysis == "transient" {
-		for _, k := range []string{"increments", "control", "maxSteps", "monitor", "branch", "imperfection"} {
+		for _, k := range []string{"increments", "control", "maxSteps", "monitor", "branch", "imperfection", "pushover", "collapse"} {
 			if a.has(k) && k != "increments" {
 				a.used[k] = true
 				a.fail(k, "applies to the static analysis")
 			}
 		}
 	}
-	m.geo = geoOptions{on: true, increments: a.integer("increments", 1, 1, 10000), maxIter: a.integer("maxIterations", 50, 1, 10000),
+	m.geo = geoOptions{on: true, incGiven: a.has("increments"), increments: a.integer("increments", 1, 1, 10000), maxIter: a.integer("maxIterations", 50, 1, 10000),
 		tol: a.numOr("tolerance", 1e-8), arc: a.oneOf("control", "load", "load", "arcLength") == "arcLength", monitor: -1}
+	m.geo.loadGiven = a.has("control") && !m.geo.arc
 	if m.geo.tol <= 0 || m.geo.tol >= 1 {
 		a.fail("tolerance", "must be between 0 and 1")
 	}
-	if a.has("maxSteps") && !m.geo.arc {
+	if a.has("maxSteps") && !m.geo.arc && !a.has("pushover") {
 		a.used["maxSteps"] = true
 		a.fail("maxSteps", "applies to control arcLength only")
 	}
@@ -1220,7 +1256,13 @@ func (m *Model) readGeometry(a *object) {
 			a.fail("branch", "secondary needs control arcLength (the path after a bifurcation may fall)")
 		}
 		m.readImperfection(a)
+		m.readPushover(a)
 	}
+	m.readMonitor(a)
+}
+
+// readMonitor reads analysis.monitor.
+func (m *Model) readMonitor(a *object) {
 	if a.has("monitor") {
 		o := newObject(a.at("monitor"), a.get("monitor"), a.e)
 		if o.m != nil {

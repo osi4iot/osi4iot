@@ -60,7 +60,7 @@ Specification of the input and output of the `pipelines/fem` package, exposed to
 | `elements` | `[[n0, n1, …]]` | yes | Connectivities, node indices from 0, in the order of §4. |
 | `materials` | `{name: Material}` | yes | §4.2. |
 | `sections` | `{name: Section}` | element-dependent | §4.3. |
-| `properties` | `[{elements, elemType?, material, section?, orientation?, offset?, releases?, divisions?}]` | yes | Assigns element type, material, section, (`FRAME3D`, `SHELL3D`) orientation and (frames) rigid offset (§4.6), releases of the ends (hinges and semi-rigid connections, §4.7) and internal divisions (§4.1) to elements. Later entries override earlier ones; an element left without a material is an error. When there is a single material (and a single section), `properties` may be omitted. |
+| `properties` | `[{elements, elemType?, material, section?, orientation?, offset?, releases?, plasticHinges?, divisions?}]` | yes | Assigns element type, material, section, (`FRAME3D`, `SHELL3D`) orientation and (frames) rigid offset (§4.6), releases of the ends (hinges and semi-rigid connections, §4.7), plastic hinges (§4.9) and internal divisions (§4.1) to elements. Later entries override earlier ones; an element left without a material is an error. When there is a single material (and a single section), `properties` may be omitted. |
 | `sets` | `{name: NodeSelector}` | no | Named node selections (§3). The generators fill them. |
 | `supports`, `springs`, `loads`, `masses`, `initial` | arrays | no | §5. |
 | `lineHinges` | `[{nodes, k?, elements?}]` | no | Line hinges of shells (§4.8). |
@@ -130,6 +130,7 @@ The element orientation is checked: a 2D element with a non-positive Jacobian at
 | `k` | Thermal conductivity | thermal |
 | `c` | Specific heat (capacity per unit volume is ρ·c) | thermal transient |
 | `sigma` | Electrical conductivity | electrical |
+| `fy` | Yield strength | plastic hinges (§4.9), their plastic moment fy·Z |
 
 Instead of an object, a material may be a name: `"materials": { "m": "S275" }`. It is looked for in [materials.csv](materials.csv), in English or Spanish, by its id, its name, its aliases or the generic names it represents (`default_for`); capitals, accents, spaces and hyphens do not count (`HA-25`, `ha 25`). The model must be **in SI units**.
 
@@ -152,7 +153,7 @@ Instead of an object, a material may be a name: `"materials": { "m": "S275" }`. 
 - A name of several materials (`C30` is a concrete and a timber; stone, plastic, sand…) is an error that names them.
 - The own weight takes the density: 7850 kg/m³ of steel are 77.0 kN/m³.
 - Timber, masonry and composites are not isotropic: in shells and in the 2D continuum there is a warning. Those without a G of their own cannot be used in `FRAME3D` by their name.
-- The table has no electrical conductivity.
+- The table has no electrical conductivity. Its yield strength is the `fy` of the plastic hinges (S275: 275 MPa).
 
 ### 4.3 Sections
 
@@ -165,7 +166,8 @@ Instead of an object, a material may be a name: `"materials": { "m": "S275" }`. 
 | `hy`, `hz` | Depth along local y, z | frames with a thermal gradient |
 | `P` | Perimeter, for lateral convection | bars in thermal problems |
 | `t` | Thickness (default 1 in 2D continuum, required in shells) | 2D continuum, shells (in plane strain, results per unit thickness) |
-| `shape` | `{"rect": [b, h]}`, `{"circle": d}`, `{"tube": [d, t]}` | computes A, Iz, Iy, J, hy, hz, P when not given |
+| `Zy`, `Zz` | Plastic moduli, for bending about local y and z | frames with plastic hinges (§4.9) |
+| `shape` | `{"rect": [b, h]}`, `{"circle": d}`, `{"tube": [d, t]}` | computes A, Iz, Iy, J, hy, hz, P, Zy, Zz when not given (Zz = b·h²/4 of a rectangle, d³/6 of a circle, (d³ − dᵢ³)/6 of a tube) |
 
 ### 4.4 `SHELL3D`
 
@@ -259,6 +261,23 @@ The nodes of `TETRA4` (and `TRUSS3D`) have no rotations: a frame or a shell join
 - Errors: a node on no shell, a node not joined to another of the line by a side of shells, a line that branches (give each branch as a line of its own), a line with shells on one side only at all its nodes (it separates nothing), `elements` that are not shells, k < 0. A structure that becomes a mechanism (a strip hinged across with nothing beyond the hinge) is an error that names the line hinge.
 - Results: `hinges` (§7.2) gives at each node of the line the rotation of each side released about the tangent (`rx`) relative to its node and, if semi-rigid, the moment per metre. The viewer draws the line, labelled.
 
+### 4.9 Plastic hinges of frames
+
+```json
+"properties": [
+  { "elements": "columns", "plasticHinges": { "Mp": 250e3 } },
+  { "elements": "beams", "plasticHinges": { "at": [0, 0.5, 1], "hardening": 0.02, "capacity": 0.03 } },
+  { "elements": 12, "plasticHinges": { "at": [0], "Mp": { "y": 80e3, "z": 160e3 } } }
+]
+```
+
+- **Lumped plasticity**: a plastic hinge at each end of the frames selected (`at`: `"ends"`, the default, or a list of fractions of the length from 0, the first node, to 1; at most 10), where the bar bends rigidly until its moment reaches the plastic moment and then turns at that moment. `Mp` (N·m): one number, or `{y, z}` about the local axes; without it, the material's `fy` (§4.2) times the section's plastic modulus `Zz`, `Zy` (§4.3, or its `shape`). `FRAME2D` bends about `rz`; in `FRAME3D` about `ry` and `rz` together, on the yield surface (My/Mpy)² + (Mz/Mpz)² = 1 (associated flow, the closest-point return in the metric of the hinge's spring, with its consistent tangent). Torsion and the axial force stay elastic, and the plastic moment does not fall with the axial force (no N–M interaction).
+- `hardening` (≥ 0, default 0): the slope after yielding, a fraction of 6·EI/L of the bar (kinematic: the surface moves with the plastic rotation). `capacity` (rad, default none): the plastic rotation the hinge may take; one that passes it is told (`beyondCapacity`), the analysis goes on.
+- The hinge is a joint as a released end (§4.7): a node of its own at the end of the bar (or at the fraction given, where the bar is cut), tied in its translations and twist, its bending rotations held by a spring of 10⁶ times EI/L of the sub-element (an error of about 10⁻⁶) up to the yield, and by a trace of stiffness (10⁻⁶·EI/L of the bar) once it yields, so that a mechanism is not singular. With a rigid offset the hinge at the end is at the end of the offset.
+- The **static analysis** follows the hinges (§6.1, plastic hinges): incremental, by arc length. The other analyses (modal, buckling, harmonic, transient) take them rigid: the bar as if it had none.
+- Errors: plastic hinges on elements that are not frames, releases and a plastic hinge at the same end, two hinges at the same place, no `Mp` and no `fy` and `Z`, `Mp` ≤ 0, `hardening` or `capacity` < 0.
+- Results: `hinges` (§7.2) gives at each plastic hinge its moment, its rotation relative to its node and `plastic` (its state); `plastic` (§7.2) the collapse, the sequence of yielding and the pushover. The viewer draws a small cube on the bar at each hinge, labelled with its plastic moments and, after the static analysis, when it yielded (1st, 2nd…, at which load factor) and its plastic rotation, or the fraction of its plastic moment it reached.
+
 ## 5. Boundary conditions and loads
 
 ### 5.1 Supports and prescribed values
@@ -313,7 +332,7 @@ Structural problems only. Each entry has either `nodes` or `elements`, and `k`, 
 
 They are part of the stiffness, so they act in every structural analysis (static, modal, harmonic, transient). Their force on the structure is in the reactions (§7.2). A structure held only by springs is valid when they hold every motion (a beam on the ground also needs something along its axis: a spring `ux`, a foundation `ux` or a support).
 
-In static and buckling analyses of structures a load may take `"case": "name"`, its load case, which the combinations multiply (§5.6). In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). In a buckling analysis, and in a static one with geometry nonlinear, a load may take `"fixed": true`: it is not multiplied by the buckling factor (§6.2b) or the load factor (§6.1). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
+In static and buckling analyses of structures a load may take `"case": "name"`, its load case, which the combinations multiply (§5.6). In transient analyses a load may take `"function": "name"` (§6.6): its value is multiplied by f(t). In a buckling analysis, and in a static one with geometry nonlinear or with plastic hinges (§4.9), a load may take `"fixed": true`: it is not multiplied by the buckling factor (§6.2b) or the load factor (§6.1). Structural supports may not (a support that moves is `analysis.base`); their prescribed displacements are constant, and not allowed in harmonic analyses.
 
 ### 5.2 Structural loads
 
@@ -416,11 +435,13 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 | `absoluteZero` | 0 | Thermal problems: absolute zero on the scale of the temperatures, for the radiation (0 for K, −273.15 for °C). |
 | `stefanBoltzmann` | 5.670374419e-8 | Thermal problems: σ of the radiation, W/(m²·K⁴) in SI. |
 | `geometry` | `linear` | `nonlinear`: large displacements and rotations in a static (§6.1) or transient (§6.4) structural analysis. |
-| `increments` | 1 | geometry nonlinear: the loads in at least this many equal steps (more where Newton needs them). |
-| `tolerance`, `maxIterations` | 1e-8, 50 | geometry nonlinear: the largest out-of-balance force over the largest force (in a transient, the largest of the loads, the internal and the inertia forces of the step), and the iterations of each load or time step. |
-| `control` | `load` | geometry nonlinear: `load` (load steps) or `arcLength` (Crisfield's cylindrical arc length: the load factor is an unknown of each step, so the path goes on past a limit load; the first step is 1/`increments` of the loads). |
+| `increments` | 1 (10 with plastic hinges) | geometry nonlinear or plastic hinges: the loads in at least this many equal steps (more where Newton needs them). |
+| `tolerance`, `maxIterations` | 1e-8, 50 | geometry nonlinear or plastic hinges: the largest out-of-balance force over the largest force (in a transient, the largest of the loads, the internal and the inertia forces of the step), and the iterations of each load or time step. |
+| `control` | `load` | geometry nonlinear: `load` (load steps) or `arcLength` (Crisfield's cylindrical arc length: the load factor is an unknown of each step, so the path goes on past a limit load; the first step is 1/`increments` of the loads). With plastic hinges or a pushover always `arcLength`. |
 | `maxSteps` | 200 | control arcLength: the most steps of the path. |
-| `monitor` | — | geometry nonlinear: `{"node": n, "dof": "uy"}`, the displacement of `path` (§7.8); without it, the largest translation of a node. |
+| `monitor` | — | geometry nonlinear or plastic hinges: `{"node": n, "dof": "uy"}`, the displacement of `path` (§7.8); without it, the largest translation of a node (in a frame, of its inner points too). |
+| `collapse` | false | static, plastic hinges: `true` goes on past all the loads to the mechanism, whose load factor is the collapse one (§6.1). |
+| `pushover` | — | static, plastic hinges or geometry nonlinear: `{"node": n, "dof": "ux", "target": 0.3}`, the path goes on past all the loads until that displacement reaches the target (§6.1); it is the monitor. |
 | `branch` | `primary` | static, geometry nonlinear, control arcLength: `secondary` leaves the path at its first bifurcation and follows the other one (§6.1, stability). |
 | `imperfection` | — | static, geometry nonlinear: `{"mode": 1, "amplitude": 0.002}` or a list of them, shapes of the linear buckling added to the geometry (§6.1). |
 
@@ -435,6 +456,10 @@ Structural, thermal or electrical, with all the loads of §5. Results in §7.2.
 - `imperfection`: `{"mode": m, "amplitude": a}` or a list of them: before the analysis the linear buckling of the model under its loads (§6.2b; all of them multiplied) gives its shapes, and each, its largest translation scaled to `a` (a length, with its sign: L/1000 of a column, say), is added to the positions of the nodes, the hidden ones of the frames included, so that a bar of one element bows. Bars keep their local axes. The structure then bends from the first load and goes round the bifurcation; where it has a limit load (the imperfect shell, the arch) `control: "arcLength"` shows it, below the linear one. The result has `imperfection`, `[{mode, amplitude, factor}]` (the factor of linear buckling of each shape); the displacements are those of the loads, from the imperfect geometry (the viewer draws them on the geometry given).
 
 The critical loads of the path are those of each element's nonlinear formulation: the co-rotational beams' tangent is that of their chord, above the consistent one of linear buckling by about (π/n)²/12 with n sub-elements in a half wave (0.3 % with 16), and they include the change of the geometry before buckling (a column's shortening raises its load by about P/EA; a cantilever's bending in the plane of its load raises its lateral–torsional load). With follower loads the count is that of the pivots of the nonsymmetric tangent: it finds the divergence, not the flutter (§5.2).
+
+**Plastic hinges** (§4.9). The static analysis of a model with plastic hinges is incremental: the fixed loads first (the weight, the gravity loads of a pushover), in load steps, then the other loads grow with the load factor by arc length (as above; `increments` 10 by default: the first step a tenth of the loads), with geometry linear (the internal forces K·u and those of the hinges) or nonlinear (§6.1, the hinges in the co-rotational joints in `FRAME3D`). At each step reached every hinge keeps its plastic rotation (the return to its surface is from the state of the last step, so unloading is elastic). The path ends where the load factor reaches 1 (all the loads), or where the structure has no stiffness left: the load factor of a step grows by less than a thousandth of what it did in the first for the same displacement, or falls (a mechanism; with geometry nonlinear, also a limit load): the **collapse** factor, `plastic.peakFactor` and `summary.criticalFactor`, with a warning, the results those of that point. `collapse: true` goes on past all the loads to the mechanism (the loads given are then a pattern; the first steps a tenth of them, up to 16 times that). The load factor at which each hinge yielded is found inside its step along the slope of its moment in the step before (exact in a structure whose hinges yield one at a time between steps). Not with `control: "load"` nor `branch`; the stability of the path is not computed (the tangent of a hinge on its surface is not that of an elastic structure). Each load combination (§5.6) is followed to its own collapse.
+
+**Pushover.** `pushover: {node, dof, target}` (a translation): the loads (not the fixed ones) are the lateral pattern, and the path goes on past them by arc length until the displacement of that node along `dof` reaches `target` (with its sign), or `maxSteps`; `path` is the **capacity curve** (the load factor against that displacement; the base shear is the load factor times the sum of the loads along `dof`, `plastic.pushover.peakBaseShear` at the peak). With plastic hinges and geometry linear the curve has the plateau of the mechanism; with geometry nonlinear it falls after the peak (P-Δ). Without plastic hinges it needs geometry nonlinear. Not with load combinations.
 
 With radiation (§5.4) the thermal problem is nonlinear: `solver` is `Newton-Raphson`, from the solution with the radiation linearised about `Tsur`, and the result has `convergence` (§7.8). One that does not converge is an error. The reactions and the balance count the heat radiated.
 
@@ -611,6 +636,8 @@ A structural model also warns of the supports of bars that take no force while t
 | `combination`, `combinations` | name, `[{name, expression, factors, rule?, max, reactions, criticalFactor?, converged?, warnings?}]` | with load combinations (§5.6): the combination of the fields of the result; the summary of each one: its peaks (`max`, as `summary.max`), the sum of its reactions per direction, its lowest buckling factor, whether its nonlinear path reached all the loads |
 | `envelope` | `{nodes, reactions, elements, shells, gauss, governing}` | static analysis with load combinations: for each field, `min`, `max` and `minBy`, `maxBy` (the index in `combinations` that gives it), with the shapes of the field (`nodes.uy: {min: [n], …}`, `reactions.fy: {node: {min, max, minBy, maxBy}}`, `elements.Mz: {min: [e][stations], …}`, `shells.Mx`, `shells.vonMisesTop`, `vonMisesBottom`, `gauss.vonMises`…); `governing`: for each field of `summary.max`, the largest absolute value over the combinations, where, and its `combination` |
 | `hinges` | `[{element, end, node, rotation, moment?, line?}]` | frames with releases (§4.7): at each released end (`end` `start` or `end`), `rotation` `{rx…}` the rotation of the end relative to its node about each local axis released (rad; with geometry nonlinear in 3D, the components of the relative rotation vector), `moment` `{rz…}` k·rotation at the semi-rigid ones, the moment of the bar's end on its node. Line hinges of shells (§4.8): `end` `"line"`, `line` its index, `element` the first shell of the side, `rotation.rx` about the tangent of the line, `moment.rx` per metre |
+| `hinges` (plastic) | `[{element, end, node, at?, rotation, moment, plastic}]` | plastic hinges (§4.9): `end` `start`, `end` or `inside` (at the fraction `at`), `moment` `{rz}` (`{ry, rz}` in 3D) the moment of the hinge in the axes of the bar, `rotation` its rotation relative to its node, `plastic` `{yielded, load?, order?, rotation?, ratio, beyondCapacity?}`: whether it yielded, the load factor when it did and its place in the sequence, its plastic rotation, the moment over the plastic moment (on the ellipse in 3D; 1 on the surface) |
+| `plastic` | `{hinges, yielded, mechanism, peakFactor, loadFactor, value, sequence, pushover?, beyondCapacity?}` | static analysis with plastic hinges (§6.1): the hinges and those that yielded, whether the path ended on a mechanism (or limit load), the largest load factor (the collapse one on a mechanism), the load factor and monitored displacement at the end, `sequence` `[{order, element, end, node, at?, load, value}]` the hinges in the order they yielded with the load factor and displacement then, `pushover` `{node, dof, target, reached, peakBaseShear}`, the elements with a hinge past its capacity |
 | `elements.N` | `[e][stations]` | bars, trusses, frames: axial force |
 | `elements.Vy`, `Vz`, `T`, `My`, `Mz` | `[e][stations]` | frames: shear, torsion, bending (local axes) |
 | `elements.ux`, `uy`, `uz`, `rx` | `[e][stations]` | frames: displacements along the bar in local axes (deflection curve) |
@@ -907,7 +934,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 ## 12. Out of scope
 
-Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, large strains (hyperelastic materials), material non-linearity (plasticity, creep of fabric), contact, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
+Solids other than `TETRA4` (hexahedra, quadratic tetrahedra), axisymmetry, radiation between surfaces (view factors), two-way thermomechanical coupling (thermoelastic damping), temperature-dependent properties, large strains (hyperelastic materials), material non-linearity other than the plastic hinges of frames (plasticity of the continuum and of shells, the N–M interaction of the hinges, creep of fabric), contact, shear deformation (Timoshenko, thick shells), orthotropic or layered shells, offsets of shells and trusses, mixing elements of different families (§4.5).
 
 ## 13. The structure of a 3D scene
 

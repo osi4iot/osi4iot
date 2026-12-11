@@ -257,6 +257,7 @@ func (x *viewerExporter) symbols() {
 	x.loadArrows(loads, size)
 	x.supportSymbols(supports, size)
 	x.hingeSymbols(supports, size)
+	x.plasticSymbols(supports, size)
 	x.lineHingeSymbols(supports, size)
 	x.reactionArrows(reactions, moments, size)
 	for _, s := range []symbolMesh{loads, supports, reactions, moments} {

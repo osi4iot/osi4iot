@@ -64,6 +64,9 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		if dl == 0 { // the first step: a fraction of the loads, as a load step would be
 			dl = first * math.Sqrt(dotf(uF, uF))
 			dlMin, dlMax = dl*1e-4, dl*4
+			if ns.past {
+				dlMax = dl * 16 // past the loads, as far as it goes
+			}
 			if dl == 0 {
 				conv.Load = lam
 				return peak, errNoConvergence
@@ -164,7 +167,7 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 			}
 		}
 		peak = math.Max(peak, lam)
-		if before < 1 && lam >= 1 {
+		if before < 1 && lam >= 1 && !ns.past {
 			// past all the loads: bring it back to them at constant load
 			if err := ns.newton(ctx, p, 1, conv); err == nil {
 				conv.Load = 1
@@ -189,6 +192,10 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		}
 		if onStep != nil {
 			onStep(lam)
+		}
+		if ns.stop != nil && ns.stop(lam) {
+			conv.Load = lam
+			return peak, nil
 		}
 		dl = math.Min(dlMax, dl*math.Min(2, math.Max(0.5, math.Sqrt(float64(wanted)/float64(max(its, 1))))))
 	}

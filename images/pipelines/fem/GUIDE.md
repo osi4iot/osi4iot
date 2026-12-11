@@ -330,6 +330,48 @@ const sag = Math.max(...Mz.max[0]);
 check(r.combinations[Mz.maxBy[0][Mz.max[0].indexOf(sag)]].factors.Q2 ?? 0, 0, 0);
 ```
 
+## Plastic hinges and pushover
+
+`plasticHinges` in `properties` puts a plastic hinge at the ends of the frames (or at the fractions of their length in `at`): the bar bends rigidly there until its moment reaches `Mp` (or the material's `fy` times the section's plastic modulus) and then turns at that moment. The static analysis follows them step by step by arc length: `plastic` gives the hinges in the order they yield, with the load factor of each, and where the structure becomes a mechanism the collapse load factor (`plastic.peakFactor`, `summary.criticalFactor`). The analysis stops at all the loads; `collapse: true` goes on to the mechanism. Loads with `fixed: true` are applied first and kept. `pushover: {node, dof, target}` pushes the lateral loads past them until that displacement reaches the target: `path` is the capacity curve. In the other analyses the hinges are rigid.
+
+```js
+const { fem } = Go().All();
+
+// a beam clamped at both ends under w: the ends yield at 12·Mp/L², midspan at 16·Mp/L², the collapse
+const Mp = 100e3, L = 6, w = 60e3;
+const beam = fem.Solve({
+    ...fem.Beam({ L, n: 1, elemType: "FRAME2D" }),
+    problem: "structural",
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
+    properties: [{ elements: 0, divisions: 12, plasticHinges: { at: [0, 0.5, 1], Mp } }],
+    supports: [{ nodes: "start", fix: "fixed" }, { nodes: "end", fix: "fixed" }],
+    loads: [{ elements: 0, qy: -w }],
+});
+check(beam.plastic.mechanism ? 1 : 0, 1, 0);
+check(beam.plastic.peakFactor, (16 * Mp) / (L * L) / w, 1e-3);
+check(beam.plastic.sequence[0].load, (12 * Mp) / (L * L) / w, 1e-3);
+check(beam.plastic.sequence[2].end === "inside" ? 1 : 0, 1, 0);
+
+// a pushover of a portal clamped at its feet: its weight on the beam (fixed), a lateral load at the top; the sway
+// mechanism (four hinges at the ends of the columns) at 4·Mp/h
+const h = 4, H = 10e3;
+const portal = fem.Solve({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [0, h], [6, h], [6, 0]], elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
+    properties: [{ elements: "all", plasticHinges: { Mp } }, { elements: 1, plasticHinges: { at: [0, 0.5, 1], Mp } }],
+    supports: [{ nodes: [0, 3], fix: "fixed" }],
+    loads: [{ nodes: 1, fx: H }, { elements: 1, fy: -60e3, at: 0.5, fixed: true }],
+    analysis: { type: "static", pushover: { node: 1, dof: "ux", target: 0.15 } },
+});
+check(portal.plastic.pushover.reached ? 1 : 0, 1, 0);
+check(portal.plastic.pushover.peakBaseShear, (4 * Mp) / h, 2e-3);
+const last = portal.path[portal.path.length - 1];
+check(last.value >= 0.15 ? 1 : 0, 1, 0); // the capacity curve: [{load, value}], the load factor against ux of node 1
+```
+
+With `geometry: "nonlinear"` the hinges turn with the bars and the capacity curve falls after its peak (P-Δ). In `FRAME3D` the hinges bend about both axes of the bar, on the ellipse (My/Mpy)² + (Mz/Mpz)² = 1.
+
 ## Plates, walls and shells
 
 ```js

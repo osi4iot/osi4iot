@@ -1880,11 +1880,11 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma}}, or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}, or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
-    /** {name: {A, Iz, Iy, J, hy, hz, P, t, shape}} */
+    /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, shape}} */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z) */
     properties?: any[];
     /** Named node selections */
     sets?: any;
@@ -1912,7 +1912,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "buckling" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …} */
+    /** {type: "static" | "modal" | "buckling" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target} */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
@@ -1937,8 +1937,29 @@ interface FemResult {
     reactions: any;
     /** Supports in local axes: their reactions along the local axes held, {fx: {node: value}} */
     localReactions?: any;
-    /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones}; line hinges of shells: end "line", line (its index), rotation.rx about the line, moment.rx per metre */
-    hinges?: { element: number; end: "start" | "end" | "line"; node: number; rotation: Record<string, number>; moment?: Record<string, number>; line?: number }[];
+    /** Frames with releases: at each released end {element, end: "start" | "end", node, rotation: {rz…} relative to its node (rad), moment?: {rz…} of the semi-rigid ones}; line hinges of shells: end "line", line (its index), rotation.rx about the line, moment.rx per metre; plastic hinges: end "inside" at the fraction at, moment, plastic {yielded, load?, order?, rotation?, ratio, beyondCapacity?} */
+    hinges?: {
+        element: number;
+        end: "start" | "end" | "line" | "inside";
+        node: number;
+        rotation: Record<string, number>;
+        moment?: Record<string, number>;
+        line?: number;
+        at?: number;
+        plastic?: { yielded: boolean; load?: number; order?: number; rotation?: Record<string, number>; ratio: number; beyondCapacity?: boolean };
+    }[];
+    /** Static analysis with plastic hinges: the hinges and those that yielded, mechanism (the path ended on one: peakFactor is the collapse factor), the load factor and monitored displacement at the end, the sequence of yielding and the pushover */
+    plastic?: {
+        hinges: number;
+        yielded: number;
+        mechanism: boolean;
+        peakFactor: number;
+        loadFactor: number;
+        value: number;
+        sequence?: { order: number; element: number; end: string; node: number; at?: number; load: number; value: number }[];
+        pushover?: { node: number; dof: string; target: number; reached: boolean; peakBaseShear: number };
+        beyondCapacity?: number[];
+    };
     /** With load combinations: the combination of these fields */
     combination?: string;
     /** With load combinations: each one {name, expression, factors, rule?, max, reactions, criticalFactor?, converged?, warnings?} */

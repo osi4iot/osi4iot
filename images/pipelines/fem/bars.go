@@ -164,8 +164,15 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 	const tol = 1e-9
 	cuts := el.cuts
 	g := el.bar
+	// the ends of the bar with a joint: released, or with a plastic hinge (plastic.go)
+	rel := el.releases
+	for j := range 2 {
+		if el.plasticAt(float64(j)) {
+			rel[j] = el.plasticRelease()
+		}
+	}
 	start := el.nodes[0]
-	if el.releases[0].set {
+	if rel[0].set {
 		start = hidden()
 	}
 	body := g.toLocal(el.loads.body.scale(el.sec.A))
@@ -174,12 +181,20 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 		// a released end is a node of its own at the end of the bar, which the joint ties to its node through the offset
 		var arm [2]vec3
 		end := el.nodes[1]
-		if i == 0 && !el.releases[0].set {
+		if i == 0 && !rel[0].set {
 			arm[0] = g.arm[0]
+		}
+		if i > 0 && el.plasticAt(cuts[i]) {
+			// a plastic hinge inside the bar: the sub-element starts at a node of its own, tied to the end of the last
+			prev := start
+			start = hidden()
+			b.joints = append(b.joints, frameJoint{elem: k, end: 2, at: cuts[i], node: prev, hidden: start,
+				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: el.plasticRelease(), kTie: 1e6 * jointStiffness(el) / s.L, size: s.L,
+				plastic: newPlasticHinge(el, s.L)})
 		}
 		if i+2 < len(cuts) {
 			end = hidden()
-		} else if el.releases[1].set {
+		} else if rel[1].set {
 			end = hidden()
 		} else {
 			arm[1] = g.arm[1]
@@ -205,16 +220,16 @@ func (m *Model) frame(k int, hidden func() int) *frameBar {
 		}
 		b.subs = append(b.subs, s)
 		for j, at := range [2]bool{i == 0, i+2 == len(cuts)} {
-			if !at || !el.releases[j].set {
+			if !at || !rel[j].set {
 				continue
 			}
 			h := s.piece.dofs[6*j] / 6
-			kt := el.mat.E * math.Max(el.sec.Iz, nz(el.sec.Iy))
-			if el.typ.dim == 3 {
-				kt = math.Max(kt, el.mat.G*nz(el.sec.J))
+			fj := frameJoint{elem: k, end: j, at: float64(j), node: el.nodes[j], hidden: h,
+				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: rel[j], kTie: 1e6 * jointStiffness(el) / s.L, size: s.L, arm: g.arm[j]}
+			if el.plasticAt(float64(j)) {
+				fj.plastic = newPlasticHinge(el, s.L)
 			}
-			b.joints = append(b.joints, frameJoint{elem: k, end: j, node: el.nodes[j], hidden: h,
-				axes: mat3{g.axes[0], g.axes[1], g.axes[2]}, rel: el.releases[j], kTie: 1e6 * kt / s.L, size: s.L, arm: g.arm[j]})
+			b.joints = append(b.joints, fj)
 		}
 		start = end
 	}

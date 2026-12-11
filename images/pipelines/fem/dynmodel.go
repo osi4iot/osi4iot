@@ -68,9 +68,8 @@ func (m *Model) caseOf(c *object) int {
 		switch {
 		case !ok:
 			c.fail("fixed", "must be true or false")
-		case m.Analysis != "buckling" && (m.Analysis != "static" || !m.geo.on):
-			c.fail("fixed", "applies to the buckling analysis and to the static one with geometry nonlinear (the loads not multiplied "+
-				"by the load factor)")
+		case m.Analysis != "buckling" && m.Analysis != "static":
+			c.fail("fixed", fixedLoadsApply)
 		default:
 			fixed = b
 		}
@@ -124,6 +123,9 @@ func (m *Model) cut(e *errorList) {
 			if !p.inside {
 				at = append(at, p.at)
 			}
+		}
+		if el.plastic != nil {
+			at = append(at, el.plastic.at...)
 		}
 		sort.Float64s(at)
 		cuts := at[:1]
