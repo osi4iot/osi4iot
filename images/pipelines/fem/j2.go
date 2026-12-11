@@ -76,9 +76,10 @@ func (m *Model) settleJ2(e *errorList) {
 			e.add(path, "%s has plasticity: it is for the 2D and 3D continuum and shells of a structural problem (frames: plasticHinges)", el.typ.name)
 			return
 		}
-		if el.typ.kind == kindShell && (el.mat.isOrtho() || len(el.sec.layers) > 0) {
-			e.add(path, "its plasticity (von Mises) is for a shell of one isotropic material, not orthotropic nor of layers")
-			return
+		if el.typ.kind == kindShell { // the laws of its plies, in settleShells (shell_plastic.go)
+			el.j2 = &j2Law{}
+			m.plastic = true
+			continue
 		}
 		fy := sp.fy
 		if math.IsNaN(fy) {
@@ -327,7 +328,7 @@ func (s *system) j2Results(r *Result, ps *PlasticSummary) {
 			ps3 := sh.plasticStrain()
 			gauss[k] = ps3[:]
 			for p := range 3 {
-				for q := range 7 {
+				for q := range sh.ever[p] {
 					ps.Points++
 					if sh.ever[p][q] {
 						ps.YieldedPoints++

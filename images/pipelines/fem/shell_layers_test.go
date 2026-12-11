@@ -299,3 +299,25 @@ func TestShellEdgeDrilling(t *testing.T) {
 		}
 	}
 }
+
+// A thick square plate, hard simply supported (w and the rotation along each edge held), buckles under a uniform
+// compression at Mindlin's load D·k⁴/(m²π²/a²·(1 + D·k²/H)) (m = n = 1), and bends under a pressure as Mindlin's
+// plate (Kirchhoff's deflection plus the Marcus moment over H): the geometric stiffness of the co-rotational element
+// (the slopes of w) is that of a thick plate too.
+func TestShellThickMindlin(t *testing.T) {
+	const a, E, nu, h, n = 1.0, 2e11, 0.3, 0.15, 16
+	nodes, elems := plateGrid(n, a, a)
+	D := E * h * h * h / (12 * (1 - nu*nu))
+	H := 5.0 / 6 * E / (2 * (1 + nu)) * h
+	k2 := 2 * math.Pi * math.Pi / (a * a)
+	edges := fmt.Sprintf(`{"nodes":{"x":%g},"fix":["uz","rx"]},{"nodes":{"y":0},"fix":["uz","ry"]},{"nodes":{"y":%g},"fix":["uz","ry"]}`, a, a)
+	bk := solve(t, fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{"m":{"E":%g,"nu":%g}},
+		"sections":{"s":{"t":%g}},"supports":[{"nodes":{"x":0},"fix":["uz","ux","rx"]},%s,{"nodes":0,"fix":["uy"]}],
+		"loads":[{"boundary":{"x":%g},"qx":-1}],"analysis":{"type":"buckling","modes":1,"shearDeformation":true}}`, nodes, elems, E, nu, h, edges, a))
+	near(t, "buckling", bk.Buckling[0].Factor, D*k2*k2/(math.Pi*math.Pi/(a*a)*(1+D*k2/H)), 0.01)
+	st := solve(t, fmt.Sprintf(`{"problem":"structural","elemType":"SHELL3D","nodes":%s,"elements":%s,"materials":{"m":{"E":%g,"nu":%g}},
+		"sections":{"s":{"t":%g}},"supports":[{"nodes":"all","fix":["ux","uy"]},{"nodes":{"x":0},"fix":["uz","rx"]},%s],
+		"loads":[{"elements":"all","p":-1}],"analysis":{"type":"static","shearDeformation":true}}`, nodes, elems, E, nu, h, edges))
+	c := (n/2)*(n+1) + n/2
+	near(t, "deflection", -st.Nodes["uz"][c], 0.00406235*a*a*a*a/D+0.0737*a*a/H, 0.01)
+}

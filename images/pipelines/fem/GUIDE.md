@@ -504,7 +504,7 @@ check(p0.bottom[0] > 5 * r.shells.plies[0][1].bottom[0], true); // the fibres al
 
 - With `layers`, the section needs no material: its weight is that of the mean density. `B` couples stretching and bending in an unsymmetric laminate (it curls when heated).
 - With the shear deformation frames also have the rotary inertia of their sections in their mass, and the geometric stiffness of their exact shapes: Timoshenko's frequencies and Engesser's buckling load. The shears `Qx`, `Qy` of shells come from the moments as before.
-- A shell of one isotropic material may yield (`"plasticity": {fy}` in `properties`): seven points across its thickness, the static analysis to its limit load:
+- A shell may yield (`"plasticity": {fy}` in `properties`): von Mises in isotropic layers (with the transverse shears of a thick shell), Hill's in orthotropic ones (`fy`, `fy2`, `fs12` of the material), points across each layer, the static analysis to its limit load:
 
 ```js
 const { fem } = Go().All();

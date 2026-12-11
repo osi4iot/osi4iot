@@ -193,7 +193,7 @@ func newShellLaw(mat *Material, sec *Section) *shellLaw {
 		g := [2][2]float64{{c*c*g13 + s*s*g23, c * s * (g13 - g23)}, {c * s * (g13 - g23), s*s*g13 + c*c*g23}}
 		for i := range 2 {
 			for j := range 2 {
-				law.h[i][j] += 5.0 / 6 * g[i][j] * h[0]
+				law.h[i][j] += g[i][j] * shearWeight(p.z0, p.z1, sec.T)
 			}
 		}
 		if rho := p.mat.Rho; !math.IsNaN(rho) {
@@ -352,6 +352,16 @@ func (mat *Material) tsaiWu(s [3]float64) (float64, bool) {
 	return f1*s[0] + f2*s[1] + f11*s[0]*s[0] + f22*s[1]*s[1] + f66*s[2]*s[2] + 2*f12*s[0]*s[1], true
 }
 
+// shearWeight is ∫f² dz from z0 to z1 for f = 5/4·(1 − 4z²/t²), the parabola of the transverse shear (5/6·t over the
+// whole thickness).
+func shearWeight(z0, z1, t float64) float64 {
+	F := func(z float64) float64 {
+		s := z / t
+		return t * (s - 8.0/3*s*s*s + 16.0/5*s*s*s*s*s)
+	}
+	return 25.0 / 16 * (F(z1) - F(z0))
+}
+
 // sideStiffness are the bending stiffness D and the shear stiffness H of the direction (c, n) in the plane.
 func (law *shellLaw) sideStiffness(c, n float64) (d, h float64) {
 	e := [3]float64{c * c, n * n, 2 * c * n}
@@ -385,8 +395,21 @@ func (m *Model) settleShells(e *errorList) {
 				}
 			}
 		}
+		if el.j2spec != nil {
+			if _, msg := shellPlyLaws(el, law); msg != "" {
+				e.add(fmt.Sprintf("elements[%d]", k), "%s", msg)
+			}
+		}
 		el.law = law
 	}
+}
+
+// membraneHigher is the factor of the higher order strains of the membrane at the three points of the plate that
+// gives its stiffness (1.5·√β0, with Felippa's β0 of the Poisson's ratio a12/√(a11·a22)): the strains with which
+// the membrane couples with the plate (B) and with which it yields.
+func membraneHigher(a [3][3]float64) float64 {
+	nu := a[0][1] / math.Sqrt(a[0][0]*a[1][1])
+	return 1.5 * math.Sqrt(math.Max((1-4*nu*nu)/2, 0.01))
 }
 
 // checkOrtho refuses orthotropic materials and layers where they do not apply.

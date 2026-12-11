@@ -1883,11 +1883,11 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu); or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
-    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum, shells of one isotropic material): true or {fy?, hardening?, kinematic?} (von Mises); only (trusses): "tension" or "compression" */
+    /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum, shells: von Mises, Hill in orthotropic layers with fy, fy2, fs12 of the material): true or {fy?, hardening?, kinematic?}; only (trusses): "tension" or "compression" */
     properties?: any[];
     /** Named node selections */
     sets?: any;

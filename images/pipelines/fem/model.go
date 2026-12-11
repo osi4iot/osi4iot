@@ -63,6 +63,7 @@ type Material struct {
 	// orthotropic shells (shell_layers.go), 0 where not given: E is E1, Nu ν12 and G G12
 	E2, G13, G23, Alpha2 float64
 	Xt, Xc, Yt, Yc, S12  float64 // the strengths, for the Tsai–Wu index
+	Fy2, Fs12            float64 // the yield strengths along 2 and in shear, for Hill's plasticity (shell_plastic.go)
 }
 
 // Section has NaN in the properties that were not given.
@@ -796,6 +797,7 @@ func readMaterial(c *object) *Material {
 	}
 	mat.E2, mat.G13, mat.G23, mat.Alpha2 = zero("E2"), zero("G13"), zero("G23"), zero("alpha2")
 	mat.Xt, mat.Xc, mat.Yt, mat.Yc, mat.S12 = zero("Xt"), zero("Xc"), zero("Yt"), zero("Yc"), zero("S12")
+	mat.Fy2, mat.Fs12 = zero("fy2"), zero("fs12")
 	if mat.isOrtho() {
 		if math.IsNaN(mat.G) {
 			c.fail("G", "an orthotropic material (E2) needs G, its G12")
@@ -804,7 +806,7 @@ func readMaterial(c *object) *Material {
 			c.fail("nu", "of an orthotropic material (ν12) must not be negative")
 		}
 	} else {
-		for _, k := range []string{"G13", "G23", "alpha2"} {
+		for _, k := range []string{"G13", "G23", "alpha2", "fy2", "fs12"} {
 			if c.has(k) {
 				c.fail(k, "applies to an orthotropic material (with E2)")
 			}

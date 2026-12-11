@@ -331,13 +331,14 @@ func (m *Model) shellMatrices(el *element) (k [18][18]float64, f, fth [18]float6
 				fth[a] += m0[c] * b[c][i] * g.area / 3
 			}
 		}
-		if coupled { // B between the constant strains of the membrane and the curvatures
+		if coupled { // B between the strains of the membrane at the point (shell_plastic.go) and the curvatures
+			h, ch := mem.higher(z), membraneHigher(law.a)
 			for i, a := range membraneDOF {
 				for j, pb := range plateDOF {
 					v := 0.0
 					for c := range 3 {
 						for d := range 3 {
-							v += mem.l[i][c] / (2 * g.area) * law.b[c][d] * b[d][j]
+							v += (mem.l[i][c]/(2*g.area) + ch*h[c][i]) * law.b[c][d] * b[d][j]
 						}
 					}
 					k[a][pb] += v * g.area / 3
@@ -655,7 +656,11 @@ func (s *system) shellResults(r *Result) {
 				r.peak("shell "+shellNames[c], v, Peak{Element: &elem})
 			}
 		}
-		if ps := el.plies(st[3]); ps != nil {
+		ps := el.plies(st[3])
+		if e := s.shellJ2Of(el); e != nil { // elastoplastic: the stresses of its points (shell_plastic.go)
+			ps = e.plies()
+		}
+		if ps != nil {
 			if out.Plies == nil {
 				out.Plies = make([][]PlyStress, n)
 			}
