@@ -464,9 +464,9 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.fint[d] += f[i]
 		}
 	}
-	for _, e := range p.solids {
-		for i, f := range p.solid(e, lambda, nil) {
-			p.fint[e.dofs[i]] += f
+	for k, f := range p.solidForces(lambda) {
+		for i, d := range p.solids[k].dofs {
+			p.fint[d] += f[i]
 		}
 	}
 	for _, sp := range s.linearSprings() {

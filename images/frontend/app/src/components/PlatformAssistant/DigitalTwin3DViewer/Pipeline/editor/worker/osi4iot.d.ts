@@ -1927,7 +1927,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; shearDeformation: true (Timoshenko frames, thick shells); spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping} */
+    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; shearDeformation: true (Timoshenko frames, thick shells); spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping}; transient with geometry "nonlinear" also takes method: "explicit" (central differences in stable substeps, for impacts, crushing and waves; all its elements; motion: the function the supports with a value follow) */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;

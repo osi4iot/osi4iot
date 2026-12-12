@@ -193,6 +193,7 @@ func (x *viewerExporter) setShotStates(r *Result) {
 		x.shotTimes = append(x.shotTimes, r.Snapshots[i].Time)
 		copy(x.s.u, shot.u)
 		if shot.result != nil {
+			shot.loads()
 			x.addState(shot.result)
 			continue
 		}

@@ -114,6 +114,9 @@ func (p *geoProblem) solid(e *geoSolid, lam float64, k []float64) []float64 {
 // eval evaluates an element for the displacements u (of every degree of freedom) at the load factor lam: its internal
 // forces and, if k is not nil, its tangent (by rows).
 func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool) []float64 {
+	if k == nil && !e.linear {
+		return e.forces(u, lam, planeStrain)
+	}
 	dim, nd := e.dim, len(e.dofs)
 	vg := e.voigt()
 	nv := len(vg)
@@ -207,6 +210,96 @@ func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool)
 		}
 	}
 	return f
+}
+
+// forces is eval without the tangent, which is not needed to know the forces (the explicit dynamics evaluates them many
+// times): f = ∫ P·∇₀N, P = F·S, the same numbers without the matrix B.
+func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 {
+	dim := e.dim
+	vg := e.voigt()
+	f := make([]float64, len(e.dofs))
+	var local [60]float64
+	for i, d := range e.dofs {
+		local[i] = u[d]
+	}
+	for q := range e.pts {
+		pt := &e.pts[q]
+		var H, F, st, P [3][3]float64
+		for i := range pt.grad {
+			g := &pt.grad[i]
+			for a := range dim {
+				ui := local[dim*i+a]
+				for c := range dim {
+					H[a][c] += ui * g[c]
+				}
+			}
+		}
+		F = H
+		for a := range 3 {
+			F[a][a]++
+		}
+		var E, S [6]float64
+		for v, ab := range vg {
+			a, c := ab[0], ab[1]
+			E[v] = H[a][c] + H[c][a]
+			for k := range dim {
+				E[v] += H[k][a] * H[k][c]
+			}
+			if a == c {
+				E[v] /= 2
+			}
+		}
+		switch {
+		case e.law != nil && dim == 2:
+			var s2 [3]float64
+			s2, _, e.sz[q], e.trial[q], e.yielded[q] = e.law.plane([3]float64{E[0], E[1], E[2]}, lam*pt.a, planeStrain, e.state[q])
+			copy(S[:3], s2[:])
+		case e.law != nil:
+			for i := range 3 {
+				E[i] -= lam * pt.a
+			}
+			S, _, e.trial[q], e.yielded[q] = e.law.update(E, e.state[q])
+		default:
+			for v, ab := range vg {
+				if ab[0] == ab[1] {
+					E[v] -= lam * e.th * pt.a
+				}
+			}
+			for v := range vg {
+				for w := range vg {
+					S[v] += e.d[v][w] * E[w]
+				}
+			}
+		}
+		e.F[q], e.S[q] = F, S
+		for v, ab := range vg {
+			st[ab[0]][ab[1]], st[ab[1]][ab[0]] = S[v], S[v]
+		}
+		for a := range dim {
+			for c := range dim {
+				for k := range dim {
+					P[a][c] += pt.w * F[a][k] * st[k][c]
+				}
+			}
+		}
+		for i := range pt.grad {
+			g := &pt.grad[i]
+			for a := range dim {
+				for c := range dim {
+					f[dim*i+a] += P[a][c] * g[c]
+				}
+			}
+		}
+	}
+	return f
+}
+
+// solidForces evaluates the internal forces of every element of the continuum, among several goroutines when they are
+// thousands: each takes about a microsecond, and for a few hundred to wake the goroutines costs more than it saves.
+func (p *geoProblem) solidForces(lam float64) [][]float64 {
+	out := make([][]float64, len(p.solids))
+	parallelFor(len(p.solids), 512, func(k int) { out[k] = p.solid(p.solids[k], lam, nil) })
+	return out
 }
 
 // solidPoint gives, at a point of a solid, F = I + Σ uᵢ ⊗ ∇Nᵢ, the Green strain E (engineering shears) and in b its

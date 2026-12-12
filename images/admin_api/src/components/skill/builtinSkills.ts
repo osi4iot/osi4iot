@@ -890,7 +890,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.64"
+version: "1.66"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1420,6 +1420,17 @@ peak (P-Δ).
   static one; no modal method, newmark or prescribed motion): each step keeps
   the energy exactly, stable with any dt; result.energy has kinetic, strain,
   work and dissipated at each kept step, and balance (about 1e-8).
+  Impacts, crushing, folding and waves: add also "method": "explicit"
+  (central differences, no system to solve), with all those elements, alone
+  or mixed, plasticity of solids and shells, and contact by the penalty
+  ("self" too). dt is only the step of the results: the solver divides it in
+  stable substeps (result.explicit), shorter with smaller and stiffer
+  elements, so keep the mesh even and the time short (ms for a metal part).
+  Supports with a value move at a constant speed, or along "motion": a
+  function from 0 to 1. A slow process: raise rho (mass scaling) while
+  energy.kinetic stays below a tenth of energy.strain. Not: releases, plastic
+  hinges, supports in local axes or "initial": "static". Plastic strains of
+  solids above 0.15 are only indicative.
 - **thermalTransient** (problem thermal): dt, steps, T0. Loads: {nodes, Q},
   {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}, radiation
   {boundary, emissivity, Tsur} (absolute temperatures: with °C add

@@ -188,13 +188,11 @@ func (m *Model) settleContacts(e *errorList) {
 		e.add("contacts", "contact is for the static and transient analyses (the %s analysis does not take it)", m.Analysis)
 		return
 	}
-	if m.Analysis == "transient" && m.dyn.method == "explicit" { // the contact of shells of explicit.go
+	if m.Analysis == "transient" && m.dyn.method == "explicit" { // the contact of explicit_contact.go
 		for _, pair := range m.contacts {
-			for _, f := range append(append([]facet(nil), pair.slave...), pair.master...) {
-				if !f.shell || len(f.nodes) != 3 {
-					e.add(pair.path, "the explicit method takes the contact of shells (elements: shells)")
-					return
-				}
+			if pair.method == "dual" {
+				e.add(pair.path+".method", "the explicit method takes the contact by the penalty only")
+				return
 			}
 		}
 		return
