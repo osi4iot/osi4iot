@@ -5,7 +5,7 @@ shows: "a thin square tube crushed along its axis: it folds into plastic lobes t
 benchmark: "mean crushing force of Abramowicz and Jones: Pm = 52.22·M0·(b/t)^(1/3), M0 = fy·t²/4"
 precomputed: true
 simulator:
-  run: {label: Results of, options: ["Crushing to 60 %"]}
+  delta: {label: Descent of the head δ, units: mm, min: 0, max: 90, default: 90, step: 1}
 charts:
   - title: Crushing force
     x: d
@@ -14,6 +14,7 @@ charts:
     series:
       - {y: F, name: go.fem (mean over each step)}
       - {y: Pm, name: Mean force of Abramowicz–Jones}
+      - {x: dNow, y: FNow, name: The head now, style: scatter}
 about: |
   An aluminium tube of square section, 50 × 50 mm, 1.2 mm thick and 150 mm long, held at its foot and pushed down
   by a rigid head until it is 60 % shorter. Its walls buckle near the head, fold outwards and inwards in turn into
@@ -36,8 +37,9 @@ about: |
   the first lobe there, as the trigger of a crash box does.
 
   **Precomputed.** The 8 000 substeps take about 2 minutes, so the analysis was run when this twin was built, and
-  its animation saved in the slide: play it with the bar of the 3D model (Shell_Von_Mises, Plastic_Strain and
-  Contact_Pressure, frame by frame). *Start simulation* shows the results of that run.
+  its animation saved in the slide: Shell_Von_Mises, Plastic_Strain and Contact_Pressure, frame by frame. Press
+  *Start simulation* and move the slider to lower the head: the tube is shown as it was at that descent, with its
+  force and the energy absorbed until then. The bar of the 3D model plays the whole crushing.
 
   **Benchmark.** The mean force of a square tube that folds in this way (Abramowicz and Jones, *Int. J. Impact
   Engng.* 2, 1984, with the effective crushing distance): Pm = 52.22·M0·(b/t)^(1/3), M0 = σ0·t²/4 the fully
@@ -144,8 +146,32 @@ function example(p, fem) {
                 ],
                 text: "Precomputed when the twin was built: " + (x.substeps * (r.time.length - 1)) + " substeps of " +
                     (x.dt * 1e6).toFixed(2) + " µs. Play the animation with the bar of the 3D model.",
-                data: { d: d, F: F, Pm: Pm },
+                data: { d: d, F: F, Pm: Pm, time: r.time },
             };
         },
+    };
+}
+
+// The run at the descent of the slider: between two of its steps, linearly
+function precomputedAt(pre, p) {
+    const { d, F, time } = pre.data, last = d.length - 1;
+    const delta = Math.min(d[last], Math.max(0, p.delta));
+    let i = 0, work = 0; // kN·mm = J
+    while (i < last - 1 && d[i + 1] < delta) {
+        work += ((F[i] + F[i + 1]) / 2) * (d[i + 1] - d[i]);
+        i++;
+    }
+    const s = (delta - d[i]) / (d[i + 1] - d[i]);
+    const force = F[i] + s * (F[i + 1] - F[i]);
+    work += ((F[i] + force) / 2) * (delta - d[i]);
+    return {
+        time: time[i] + s * (time[i + 1] - time[i]),
+        rows: [
+            { q: "Descent of the head now", v: delta, unit: "mm" },
+            { q: "Force now", v: force, unit: "kN" },
+            { q: "Energy absorbed until now", v: work, unit: "J" },
+            { q: "Mean force until now", v: delta > 0 ? work / delta : 0, unit: "kN" },
+        ].concat(pre.rows.map((row, k) => (k === 0 ? Object.assign({}, row, { q: "Whole run: crushing" }) : row))),
+        data: { dNow: [delta], FNow: [force] },
     };
 }

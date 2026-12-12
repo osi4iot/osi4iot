@@ -6,7 +6,7 @@ its own README and the script that rebuilds it from its sources, using the platf
 
 | Folder | What it is |
 |---|---|
-| `examples_fem/` | 69 go.fem examples, one per slide, with simulators, benchmarks and a FEM and Blender chat assistant |
+| `examples_fem/` | 71 go.fem examples, one per slide, with simulators, benchmarks and a FEM and Blender chat assistant |
 | `blender_fem_assistant/` | A chat assistant that builds Blender scenes and analyses them with go.fem (a table) |
 | `fem_lab/` | A FEM lab: beam, frame, modes, plate, 3D solid, heat, earthquake, slab and water tank, live |
 | `class_dynamic_analysis/` | Class: dynamic analysis of a cart (1 DOF) and of a bar, on a Canvas |

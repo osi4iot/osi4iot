@@ -17,6 +17,13 @@ function process(msg) {
         panel.text = PRECOMPUTED.text;
         Object.assign(panel, PRECOMPUTED.data);
         panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+        // what the sliders choose of that run: an instant of its animation and the results there
+        const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+        if (now) {
+            panel.table = resultsTable(now.rows);
+            Object.assign(panel, now.data);
+            out.femAnimation = { action: "pause", time: now.time };
+        }
         return { topic: msg.topic, payload: out };
     }
     try {

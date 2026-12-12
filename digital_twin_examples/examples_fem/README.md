@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 69 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 71 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -85,7 +85,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 43 | Hertz contact of a cylinder | Contact and ground | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |
 | 44 | Contact between meshes that do not match | Contact and ground | the contact patch test: a uniform pressure goes through uniform |
 | 45 | Sliding with friction | Contact and ground | the friction force μ·N once it slides |
-| 46 | Self contact | Contact and ground | a square tube crushed into plastic lobes (explicit dynamics, precomputed): mean force of Abramowicz–Jones, within 25 % |
+| 46 | Self contact | Contact and ground | a square tube crushed into plastic lobes (explicit dynamics, precomputed; its slider lowers the head): mean force of Abramowicz–Jones, within 25 % |
 | 47 | A block that slides to a stop | Contact and ground | it stops after v0²/(2μg), having dissipated ½·m·v0² |
 | 48 | Natural frequencies of a cantilever | Dynamics | f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548 |
 | 49 | Shear building | Dynamics | ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys |
@@ -109,6 +109,8 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 67 | A model of sopy_fem | Tools | the results of sopy_fem itself (testdata/sopy/structural_TRUSS02): N = F·√2, ux = 0.19142·F/10 |
 | 68 | A structure from a 3D scene | Tools | Σ reactions = the weight of steel and granite + the load on the top |
 | 69 | A cable struck by a load (membrane dynamics) | Membranes and cables | without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P |
+| 70 | Airbag: two flat discs into a sphere | Membranes and cables | a balloon of neo-Hookean rubber inflated to a volume: p = 2·μt/R, tension μt, every point within 2 % of the sphere |
+| 71 | A cube into a sphere | Membranes and cables | the same for a closed cube: its edges and corners disappear |
 
 ## Building it again
 
@@ -121,6 +123,8 @@ without writing anything; `--check` adds the variants.
 An example too long to solve live has `precomputed: true` in its header (`46_self_contact`, the crushed tube by
 explicit dynamics, about 2 minutes): the runner solves it once with a long time limit, saves its animation in the
 slide, and the node is given its results (`PRECOMPUTED`, prelude.js), which *Start simulation* shows.
+If it declares `precomputedAt(PRECOMPUTED, p)`, its sliders choose an instant of that run: the results there, and the
+animation of the 3D model stopped at it.
 
 Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
 function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).
