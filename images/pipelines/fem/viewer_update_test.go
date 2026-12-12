@@ -23,6 +23,56 @@ func unpack(t *testing.T, s string) []uint32 {
 	return out
 }
 
+// unpackInts reads the integers of a mesh: uint16 or uint32.
+func unpackInts(t *testing.T, s string, small bool) []uint32 {
+	t.Helper()
+	if !small {
+		return unpack(t, s)
+	}
+	data, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || len(data)%2 != 0 {
+		t.Fatalf("%v, %d bytes", err, len(data))
+	}
+	out := make([]uint32, len(data)/2)
+	for i := range out {
+		out[i] = uint32(binary.LittleEndian.Uint16(data[2*i:]))
+	}
+	return out
+}
+
+// valuesOf reads the values of a field of a mesh at each point (by its label with perLabel).
+func valuesOf(t *testing.T, mesh ViewerUpdateMesh, text string) []float64 {
+	t.Helper()
+	raw := unpack(t, text)
+	out := make([]float64, len(raw))
+	for i, b := range raw {
+		out[i] = float64(math.Float32frombits(b))
+	}
+	if !mesh.PerLabel {
+		return out
+	}
+	labelOf := unpackInts(t, mesh.LabelOf, mesh.Uint16)
+	if len(out) != len(mesh.Labels) {
+		t.Fatalf("%s: %d values for %d labels", mesh.Name, len(out), len(mesh.Labels))
+	}
+	at := make([]float64, len(labelOf))
+	for p, label := range labelOf {
+		at[p] = out[label-1]
+	}
+	return at
+}
+
+// The integers as uint16 when they fit.
+func TestPackInts(t *testing.T) {
+	list := []int{1, 2, 65535}
+	if got := unpackInts(t, packInts(list, true), true); fmt.Sprint(got) != "[1 2 65535]" {
+		t.Errorf("uint16 %v", got)
+	}
+	if got := unpackInts(t, packInts(append(list, 70000), false), false); fmt.Sprint(got) != "[1 2 65535 70000]" {
+		t.Errorf("uint32 %v", got)
+	}
+}
+
 // The message draws the same as the files of ToViewer.
 func TestViewerUpdate(t *testing.T) {
 	for name, model := range map[string]string{
@@ -51,7 +101,10 @@ func TestViewerUpdate(t *testing.T) {
 			t.Fatalf("%s: %d meshes, %d fields, %d modes", name, len(u.Meshes), len(u.Fields), len(u.Coefs))
 		}
 		for i, mesh := range u.Meshes {
-			points, index := unpack(t, mesh.Points), unpack(t, mesh.Index)
+			points, index := unpack(t, mesh.Points), unpackInts(t, mesh.Index, mesh.Uint16)
+			if !mesh.Uint16 {
+				t.Errorf("%s: %s of %d points has uint32 indices", name, mesh.Name, len(points)/3)
+			}
 			if mesh.Name != f.names[i] || len(index) != len(f.pos[i]) {
 				t.Fatalf("%s: mesh %s of %d vertices", name, mesh.Name, len(index))
 			}
@@ -68,12 +121,12 @@ func TestViewerUpdate(t *testing.T) {
 						continue
 					}
 					want := f.Results.MeshResults[i].ResultFields[fd.ResultName].ModalValues[fmt.Sprintf("%s__%d", fd.ResultName, s+1)].Array
-					got := unpack(t, text)
+					got := valuesOf(t, mesh, text)
 					if len(got) != len(want) {
 						t.Fatalf("%s: %d values of %s, want %d", name, len(got), fd.ResultName, len(want))
 					}
 					for j := range got {
-						if math.Abs(float64(math.Float32frombits(got[j]))-want[j]) > 1e-6*(1+math.Abs(want[j])) {
+						if math.Abs(got[j]-want[j]) > 1e-6*(1+math.Abs(want[j])) {
 							t.Fatalf("%s: %s", name, fd.ResultName)
 						}
 					}
@@ -99,8 +152,27 @@ func TestViewerUpdateSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	symbols := 0
-	for _, mesh := range u.Meshes {
+	f := view(t, model, `{}`)
+	symbols, byLabel := 0, map[string]bool{}
+	for i, mesh := range u.Meshes {
+		byLabel[mesh.Symbols] = mesh.PerLabel
+		if mesh.Name != f.names[i] {
+			t.Fatalf("mesh %s, want %s", mesh.Name, f.names[i])
+		}
+		for k, fd := range u.Fields {
+			for s, text := range mesh.Values[k] {
+				if text == "" {
+					continue
+				}
+				want := f.Results.MeshResults[i].ResultFields[fd.ResultName].ModalValues[fmt.Sprintf("%s__%d", fd.ResultName, s+1)].Array
+				got := valuesOf(t, mesh, text)
+				for j := range got {
+					if math.Abs(got[j]-want[j]) > 1e-6*(1+math.Abs(want[j])) {
+						t.Fatalf("%s: %s at %d is %g, want %g", mesh.Name, fd.ResultName, j, got[j], want[j])
+					}
+				}
+			}
+		}
 		for k, fd := range u.Fields {
 			sent := false
 			for _, text := range mesh.Values[k] {
@@ -119,6 +191,10 @@ func TestViewerUpdateSymbols(t *testing.T) {
 	}
 	if symbols == 0 {
 		t.Error("no symbols")
+	}
+	// the supports and the reactions move with their nodes, by label; the load on the bar with the bar, point by point
+	if !byLabel["supports"] || !byLabel["reactions"] || byLabel["loads"] || byLabel[""] {
+		t.Errorf("by label %v", byLabel)
 	}
 }
 

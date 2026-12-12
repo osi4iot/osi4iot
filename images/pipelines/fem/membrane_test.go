@@ -2,7 +2,6 @@ package fem
 
 import (
 	"context"
-	"encoding/base64"
 	"math"
 	"testing"
 	"time"
@@ -453,8 +452,8 @@ func TestMembraneViewer(t *testing.T) {
 		}
 		for i, mesh := range u.Meshes {
 			want := c.file.Results.MeshResults[i]
-			index, _ := base64.StdEncoding.DecodeString(mesh.Index)
-			if mesh.Name != want.Name || mesh.Points == "" || len(index) != 4*len(want.ElemConnectivities.Array) || len(mesh.Values) != len(u.Fields) {
+			index := unpackInts(t, mesh.Index, mesh.Uint16)
+			if mesh.Name != want.Name || mesh.Points == "" || len(index) != len(want.ElemConnectivities.Array) || len(mesh.Values) != len(u.Fields) {
 				t.Fatalf("%v: mesh %s (%d index bytes), want %s (%d vertices)", c.options, mesh.Name, len(index), want.Name, len(want.ElemConnectivities.Array))
 			}
 			for k, f := range u.Fields {

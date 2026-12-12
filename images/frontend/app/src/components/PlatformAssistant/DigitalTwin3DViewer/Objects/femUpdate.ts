@@ -9,7 +9,8 @@ const bytesOf = (text: string): ArrayBuffer => {
     return out.buffer;
 };
 const floats = (text: string) => new Float32Array(bytesOf(text));
-const integers = (text: string) => new Uint32Array(bytesOf(text));
+// uint32, or uint16 when the mesh says so (pipelines fem, ViewerUpdateMesh.Uint16): always read as Uint32Array
+const integers = (text: string, small = false) => (small ? Uint32Array.from(new Uint16Array(bytesOf(text))) : new Uint32Array(bytesOf(text)));
 
 // the update of a message (its text); null when it has none
 export const femModelUpdateOf = (message: string): any | null => {
@@ -85,8 +86,19 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
         const meshResults: FemMeshResult[] = taken.map((k, m) => {
             const mesh = update.meshes[k];
             const points = floats(mesh.points);
-            const index = integers(mesh.index);
+            const small = mesh.uint16 === true;
+            const index = integers(mesh.index, small);
             const count = points.length / 3;
+            const labels: string[] | null = Array.isArray(mesh.labels) ? mesh.labels.filter((l: unknown): l is string => typeof l === "string") : null;
+            const labelOf = labels && typeof mesh.labelOf === "string" ? integers(mesh.labelOf, small) : null;
+            // values of each label (a symbol moves as a whole): to each point, that of its label
+            const perLabel = mesh.perLabel === true;
+            if (perLabel && (!labels || !labelOf || labelOf.length !== count || labelOf.some((l) => !(l >= 1 && l <= labels.length)))) throw new Error("wrong labels");
+            const atPoints = (list: Float32Array): Float32Array => {
+                if (!perLabel) return list;
+                if (list.length !== labels!.length) throw new Error("wrong values");
+                return Float32Array.from(labelOf!, (l) => list[l - 1]);
+            };
             const positions = new Float32Array(3 * index.length);
             for (let i = 0; i < index.length; i++) {
                 if (!(index[i] >= 1 && index[i] <= count)) throw new Error("wrong index");
@@ -94,7 +106,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             }
             const resultFields: FemMeshResult["resultFields"] = {};
             update.fields.forEach(({ resultName }: { resultName: string }, f: number) => {
-                const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? floats(text) : null));
+                const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? atPoints(floats(text)) : null));
                 if (lists.length !== modes) throw new Error("wrong modes");
                 const size = lists.find((list) => list)?.length ?? count;
                 // per point or per vertex: a mesh has more vertices than points
@@ -115,15 +127,12 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                 out.lifts = floats(mesh.lifts);
                 if (out.lifts.length !== 3 * count) throw new Error("wrong lifts");
             }
-            if (Array.isArray(mesh.labels) && typeof mesh.labelOf === "string") {
-                const labelOf = integers(mesh.labelOf);
-                if (labelOf.length === count) {
-                    out.labels = mesh.labels.filter((l: unknown): l is string => typeof l === "string");
-                    out.labelOf = labelOf;
-                }
+            if (labels && labelOf && labelOf.length === count) {
+                out.labels = labels;
+                out.labelOf = labelOf;
             }
             if (mesh.rings) {
-                out.rings = integers(mesh.rings);
+                out.rings = integers(mesh.rings, small);
                 if (out.rings.length !== count) throw new Error("wrong rings");
             }
             if (mesh.diagram) {

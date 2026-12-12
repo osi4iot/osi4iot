@@ -279,9 +279,10 @@ describe("what is drawn of a FEM model", () => {
     });
 });
 
-const pack = (values: number[], type: typeof Float32Array | typeof Uint32Array) => btoa(String.fromCharCode(...new Uint8Array(new type(values).buffer)));
+const pack = (values: number[], type: typeof Float32Array | typeof Uint32Array | typeof Uint16Array) => btoa(String.fromCharCode(...new Uint8Array(new type(values).buffer)));
 const F = (v: number[]) => pack(v, Float32Array);
 const U = (v: number[]) => pack(v, Uint32Array);
+const U16 = (v: number[]) => pack(v, Uint16Array);
 // the model with another length, and one more triangle in the bar
 const update = (): any => {
     const bar = [0, -0.5, 0, 0, 0.5, 0, 20, 0.5, 0];
@@ -315,6 +316,36 @@ describe("a FEM model in a message", () => {
         expect(shownFemModel(applyFemModelUpdate(base, update()))).toBeNull();
         expect(shownFemModel(null)).toBeNull();
         expect(shownFemModel({ metadata: { model: [1] } })).toBeNull();
+    });
+
+    it("reads the integers as uint16, and the values of the symbols by label", () => {
+        const u = update();
+        u.meshes[0] = { ...u.meshes[0], uint16: true, index: U16([1, 2, 3, 3, 2, 1]), rings: U16([0, 0, 1]) };
+        const base = data();
+        base.meshResults.push({ name: "m_reactions", symbols: "reactions", elemConnectivities: { array: [1, 2, 3, 3, 4, 1] }, resultFields: {} } as any);
+        // two arrows of two points each; Dz of each arrow, by label
+        const reactions = {
+            name: "m_reactions",
+            symbols: "reactions",
+            uint16: true,
+            perLabel: true,
+            points: F([0, 0, 0, 1, 0, 0, 5, 0, 0, 6, 0, 0]),
+            index: U16([1, 2, 3, 3, 4, 1]),
+            labels: ["Rz = 1 kN (node 0)", "Rz = 2 kN (node 2)"],
+            labelOf: U16([1, 1, 2, 2]),
+            values: [[""], [F([0.5, 2])], [""], [""], [""]],
+        };
+        u.meshes.push(reactions);
+        const d = applyFemModelUpdate(base, u)!;
+        expect(Array.from(d.meshResults[0].elemConnectivities.array)).toEqual([1, 2, 3, 3, 2, 1]);
+        expect(Array.from(d.meshResults[0].rings!)).toEqual([0, 0, 1]);
+        const r = d.meshResults[2] as any;
+        expect(Array.from(r.labelOf)).toEqual([1, 1, 2, 2]);
+        expect(Array.from(r.resultFields.Dz.modalValues.Dz__1.array)).toEqual([0.5, 0.5, 2, 2]);
+        expect(r.resultFields.Dz.resultLocation).toBe("OnNodes");
+        // values that are not one per label, or a point without a label: not this model
+        expect(applyFemModelUpdate(base, { ...u, meshes: [u.meshes[0], u.meshes[1], { ...reactions, values: [[""], [F([0.5, 2, 3, 4])], [""], [""], [""]] }] })).toBeNull();
+        expect(applyFemModelUpdate(base, { ...u, meshes: [u.meshes[0], u.meshes[1], { ...reactions, labelOf: U16([1, 1, 0, 2]) }] })).toBeNull();
     });
 
     it("brings its animation, or none", () => {

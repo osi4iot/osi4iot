@@ -33,14 +33,19 @@ type ViewerUpdate struct {
 type ViewerUpdateMesh struct {
 	Name   string `json:"name"`
 	Points string `json:"points"` // float32: x, y, z of each point, in the axes of the glTF
-	Index  string `json:"index"`  // uint32: the point of each vertex, from 1
+	Index  string `json:"index"`  // uint32 (uint16 with Uint16): the point of each vertex, from 1
+	// index, rings and labelOf are uint16: the mesh has at most 65535 points
+	Uint16 bool `json:"uint16,omitempty"`
+	// the values are of each label, not of each point: a symbol moves as a whole, so its points have the same
+	// displacements (labelOf tells the label of each point)
+	PerLabel bool `json:"perLabel,omitempty"`
 	// Of each field (as in Fields) and mode: float32 at the points, or at the
 	// vertices. Empty: zeros, or what the viewer does not draw in that mesh.
 	Values  [][]string `json:"values"`
-	Rings   string     `json:"rings,omitempty"` // uint32
+	Rings   string     `json:"rings,omitempty"` // uint32 (uint16 with Uint16)
 	Symbols string     `json:"symbols,omitempty"`
 	Labels  []string   `json:"labels,omitempty"`
-	LabelOf string     `json:"labelOf,omitempty"` // uint32: 1 + the label of each point
+	LabelOf string     `json:"labelOf,omitempty"` // uint32 (uint16 with Uint16): 1 + the label of each point
 	LocalX  string     `json:"localX,omitempty"`  // float32: the local x of each shell element
 	Lifts   string     `json:"lifts,omitempty"`   // float32: of the symbols, as ViewerMesh.Lifts
 	// float32: of the bars, as ViewerMesh.AxisShift and ViewerMesh.BarAxes
@@ -69,12 +74,48 @@ func packFloats(list []float64) string {
 	return base64.StdEncoding.EncodeToString(out)
 }
 
-func packInts(list []int) string {
+// packInts writes integers as uint32, or as uint16 when small (all of them below 65536).
+func packInts(list []int, small bool) string {
 	out := make([]byte, 0, 4*len(list))
 	for _, v := range list {
-		out = binary.LittleEndian.AppendUint32(out, uint32(v))
+		if small {
+			out = binary.LittleEndian.AppendUint16(out, uint16(v))
+		} else {
+			out = binary.LittleEndian.AppendUint32(out, uint32(v))
+		}
 	}
 	return base64.StdEncoding.EncodeToString(out)
+}
+
+// perLabel gives the values of a mesh of symbols by label, when the points of each label have the same values (a
+// symbol on a bar moves with the bar, point by point: not by label); nil otherwise.
+func perLabel(mesh *ViewerMesh, fields []ViewerField, modes int) map[string][]float64 {
+	if mesh.Symbols == "" || len(mesh.Labels) == 0 || len(mesh.LabelOf) == 0 {
+		return nil
+	}
+	out := map[string][]float64{}
+	for _, f := range fields {
+		for k := range modes {
+			key := fmt.Sprintf("%s__%d", f.ResultName, k+1)
+			list := mesh.ResultFields[f.ResultName].ModalValues[key].Array
+			if len(list) != len(mesh.LabelOf) {
+				return nil
+			}
+			of, set := make([]float64, len(mesh.Labels)), make([]bool, len(mesh.Labels))
+			for p, label := range mesh.LabelOf {
+				if label < 1 || label > len(of) {
+					return nil
+				}
+				if !set[label-1] {
+					of[label-1], set[label-1] = list[p], true
+				} else if float32(of[label-1]) != float32(list[p]) {
+					return nil
+				}
+			}
+			out[key] = of
+		}
+	}
+	return out
 }
 
 // UpdateViewer analyses a model and writes the message that shows it in the
@@ -121,9 +162,10 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			for _, p := range x.meshes[i].points {
 				points = append(points, p[0], p[2], -p[1])
 			}
-			u := ViewerUpdateMesh{Name: mesh.Name, Points: packFloats(points), Index: packInts(mesh.ElemConnectivities.Array)}
+			small := len(x.meshes[i].points) <= math.MaxUint16
+			u := ViewerUpdateMesh{Name: mesh.Name, Points: packFloats(points), Index: packInts(mesh.ElemConnectivities.Array, small), Uint16: small}
 			if mesh.Rings != nil {
-				u.Rings = packInts(mesh.Rings)
+				u.Rings = packInts(mesh.Rings, small)
 			}
 			u.Symbols = mesh.Symbols
 			if len(mesh.LocalX) > 0 {
@@ -131,7 +173,7 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 				size += len(u.LocalX)
 			}
 			if len(mesh.Labels) > 0 {
-				u.Labels, u.LabelOf = mesh.Labels, packInts(mesh.LabelOf)
+				u.Labels, u.LabelOf = mesh.Labels, packInts(mesh.LabelOf, small)
 				size += len(u.LabelOf)
 			}
 			if len(mesh.Lifts) > 0 {
@@ -151,12 +193,25 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 				size += len(u.Diagram.Offsets)
 			}
 			size += len(u.Points) + len(u.Index) + len(u.Rings)
+			var drawn []ViewerField
+			for _, f := range res.Metadata.ResultFields {
+				if x.draws(x.meshes[i], f.ResultName) {
+					drawn = append(drawn, f)
+				}
+			}
+			byLabel := perLabel(&res.MeshResults[i], drawn, len(x.states))
+			u.PerLabel = byLabel != nil
 			for _, f := range res.Metadata.ResultFields {
 				vals := mesh.ResultFields[f.ResultName]
 				list := make([]string, vals.NumberOfModes)
 				for k := range list {
 					if x.draws(x.meshes[i], f.ResultName) {
-						list[k] = packFloats(vals.ModalValues[fmt.Sprintf("%s__%d", f.ResultName, k+1)].Array)
+						key := fmt.Sprintf("%s__%d", f.ResultName, k+1)
+						if byLabel != nil {
+							list[k] = packFloats(byLabel[key])
+						} else {
+							list[k] = packFloats(vals.ModalValues[key].Array)
+						}
 						size += len(list[k])
 					}
 				}
