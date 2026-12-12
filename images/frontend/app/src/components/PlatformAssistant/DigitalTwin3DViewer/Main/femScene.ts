@@ -83,6 +83,13 @@ export const femPlacementMatrix = (placement: FemPlacement): THREE.Matrix4 => {
     return new THREE.Matrix4().compose(new THREE.Vector3(...placement.position), q, new THREE.Vector3(placement.scale, placement.scale, placement.scale));
 };
 
+// the axes of a FEM model (femDisplay.ts, modelAxesOf) turned by its placement
+export const turnedAxes = (axes: number[][] | null, placement: FemPlacement | undefined): number[][] | null => {
+    if (!axes || !placement || placement.rotation.every((r) => r === 0)) return axes;
+    const turn = femPlacementMatrix({ ...placement, position: [0, 0, 0], scale: 1 });
+    return axes.map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(turn).toArray());
+};
+
 // The placement of a matrix (the inverse of femPlacementMatrix; the gizmo moves the FEM model with a matrix)
 export const femPlacementOf = (matrix: THREE.Matrix4): FemPlacement => {
     const position = new THREE.Vector3();

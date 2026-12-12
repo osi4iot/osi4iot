@@ -44,7 +44,7 @@ export interface FemMeshResult {
 }
 
 export interface FemResultData {
-    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; model?: unknown; animation?: unknown };
+    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown };
     meshResults: FemMeshResult[];
 }
 
@@ -60,6 +60,28 @@ export const listedResults = (names: string[]): string[] => names.filter((name) 
 export const deformationSignsOf = (data: any): number[] => {
     const signs = data?.metadata?.deformationSigns;
     return Array.isArray(signs) && signs.length === 3 && signs.every((s) => s === 1 || s === -1) ? signs : [1, 1, 1];
+};
+
+// Where the x, y and z of the FEM model point to in the scene (pipelines fem/FORMAT.md, "Axes"): its results, supports
+// and loads are named by them, and the viewer draws its axes there. The results saved before metadata.axes, and those of
+// GiD: where each displacement moves the mesh. null: not known (the axes are those of the glTF)
+export const modelAxesOf = (data: any): number[][] | null => {
+    const axes = data?.metadata?.axes;
+    const unit = (a: unknown) => Array.isArray(a) && a.length === 3 && a.filter((x) => x === 0).length === 2 && a.some((x) => Math.abs(x) === 1);
+    if (Array.isArray(axes) && axes.length === 3 && axes.every(unit)) return axes;
+    const fields = data?.metadata?.deformationFields;
+    if (!Array.isArray(fields) || fields.length !== 3) return null;
+    const signs = deformationSignsOf(data);
+    const out: number[][] = [];
+    // the first field moves the x of the scene, the second its z and the third its y
+    [0, 2, 1].forEach((axis, f) => {
+        const [, kind, letter] = /^(Disp|Deform)_([XYZ])$/.exec(String(fields[f])) ?? [];
+        if (!letter) return;
+        const direction = [0, 0, 0];
+        direction[axis] = kind === "Deform" ? -signs[f] : signs[f]; // Deform_Y = −Disp_Y
+        out["XYZ".indexOf(letter)] = direction;
+    });
+    return [0, 1, 2].every((i) => out[i]) ? out : null;
 };
 
 // The result chosen, if the model shown has it: the choice outlives the model (another slide, another model)

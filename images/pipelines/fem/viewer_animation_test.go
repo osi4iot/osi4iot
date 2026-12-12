@@ -197,19 +197,19 @@ func TestViewerAnimationPath(t *testing.T) {
 	if !dropped || a.Loads[peak] < 1/1.5-0.02 || a.Loads[peak] > 1/1.5+0.02 {
 		t.Errorf("the path does not go over the limit load: %v", a.Loads)
 	}
-	// The apex (drawn in the plane xz: its uy is Disp_Z) at the start, and at the end where the result has it.
+	// The apex (drawn in the plane xz: its uy is Disp_Y, as in the model) at the start, and at the end where the result has it.
 	apex, best := -1, math.Inf(1)
 	for v := range f.pos[0] {
 		if d := math.Hypot(f.pos[0][v][0], f.pos[0][v][1]-h); d < best {
 			apex, best = v, d
 		}
 	}
-	near(t, "apex at the start", f.field(0, apex, "Disp_Z", a.Frames[0]), 0, 1e-12)
-	near(t, "apex at the end", f.field(0, apex, "Disp_Z", a.Frames[29]), f.Result.Nodes["uy"][2], 1e-9)
-	near(t, "shown first", f.field(0, apex, "Disp_Z", nil), f.Result.Nodes["uy"][2], 1e-9)
+	near(t, "apex at the start", f.field(0, apex, "Disp_Y", a.Frames[0]), 0, 1e-12)
+	near(t, "apex at the end", f.field(0, apex, "Disp_Y", a.Frames[29]), f.Result.Nodes["uy"][2], 1e-9)
+	near(t, "shown first", f.field(0, apex, "Disp_Y", nil), f.Result.Nodes["uy"][2], 1e-9)
 	// along the path: the uy of each frame is that of a step of the result's path at that load
 	for i, l := range a.Loads {
-		uy := f.field(0, apex, "Disp_Z", a.Frames[i])
+		uy := f.field(0, apex, "Disp_Y", a.Frames[i])
 		found := false
 		for _, pt := range f.Result.Path {
 			if math.Abs(pt.Load-l) < 1e-6 && math.Abs(pt.Value-uy) < 1e-9 {

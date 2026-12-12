@@ -30,6 +30,7 @@ type ViewerUpdate struct {
 	Fields            []ViewerField `json:"fields"`
 	DeformationFields []string      `json:"deformationFields"`
 	DeformationSigns  []float64     `json:"deformationSigns,omitempty"`
+	Axes              [][]float64   `json:"axes,omitempty"` // as in ViewerMetadata
 	ModeScales        []float64     `json:"modeScales"`
 	Coefs             []float64     `json:"coefs"`
 	// the frames that the viewer plays (options.animation)
@@ -202,8 +203,8 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			return err
 		}
 		out = &ViewerUpdate{Version: 1, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
-			DeformationSigns: res.Metadata.DeformationSigns,
-			ModeScales:       x.scales, Coefs: x.coefs, Animation: x.animation}
+			DeformationSigns: res.Metadata.DeformationSigns, Axes: res.Metadata.Axes,
+			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}
 		size := 0
 		for i, mesh := range res.MeshResults {
 			var points []float64

@@ -30,7 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, modelAxesOf, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -63,7 +63,7 @@ import {
     setFemSizes,
     setModelFromPipeline,
 } from "../Workspace/pipelineModel";
-import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes } from "./femScene";
+import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes, turnedAxes } from "./femScene";
 import { DEFAULT_FEM_MODEL, femModelViewOf, femSourceLabel, femSourceOfObject, femSourcesOf, mainFemSource } from "./femModels";
 import { FemInlineLegend, femInlineLegendOf, FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
 import FemPlacementGizmo, { type FemGizmoMode } from "./FemPlacementGizmo";
@@ -3008,6 +3008,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     }
     const femResultDrawn = femResultsOfObjects.current.model === femObjectsModel ? femResultsOfObjects.current.data : null;
     femModelShownRef.current = shownFemModel(femResultDrawn);
+    // the axes drawn: those of the FEM model, turned as it is in the scene
+    const mainFemPlacement = femPlacementOfModel(mainFemSource(slideModelInfo));
+    const axesDirections = turnedAxes(modelAxesOf(femResultDrawn), mainFemPlacement);
     // the main FEM model of the slide shown, and the legends of the others
     const mainFemShown = mainFemSource(slideModelInfo);
     const allOtherFemLegends: FemModelLegend[] = Object.keys(otherFemObjects).flatMap((name) => {
@@ -3104,6 +3107,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             shadows={opts.showShadows}
                             showAxes={opts.showAxes}
                             axesScale={opts.axesScale}
+                            axesDirections={axesDirections}
                             femResultLoaded={state.femResultLoaded}
                             initialView={
                                 digitalTwinGltfData.slideId

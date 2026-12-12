@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -186,6 +186,21 @@ describe("what is drawn of a FEM model", () => {
         expect(moved([1, -1, 1])).toEqual([-1, -2, -3]);
         expect(moved([1, 2, 1])).toEqual([1, 2, 3]); // wrong: as if there were none
         expect(deformationSignsOf(null)).toEqual([1, 1, 1]);
+    });
+
+    it("the axes drawn are those of the model, whose names the results have", () => {
+        const of = (metadata: object) => modelAxesOf({ metadata, meshResults: [] });
+        const zUp = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
+        const yUp = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        expect(of({ axes: zUp, deformationFields: [] })).toEqual(zUp);
+        // without axes: where the displacements move the mesh
+        const disp = ["Disp_X", "Disp_Y", "Disp_Z"];
+        expect(of({ deformationFields: disp, deformationSigns: [1, -1, 1] })).toEqual(zUp);
+        expect(of({ deformationFields: ["Disp_X", "Deform_Y", "Disp_Z"] })!.map((a) => a.map((x) => x + 0))).toEqual(zUp);
+        expect(of({ deformationFields: ["Disp_X", "Disp_Z", "Disp_Y"], deformationSigns: [1, 1, 1] })).toEqual(yUp);
+        expect(of({ deformationFields: disp })![2]).toEqual([0, 1, 0]); // GiD
+        expect(of({ axes: [[1, 1, 0], [0, 1, 0], [0, 0, 1]], deformationFields: [] })).toBeNull();
+        expect(modelAxesOf(null)).toBeNull();
     });
 
     it("the bar is a line where the deformation leaves it", () => {

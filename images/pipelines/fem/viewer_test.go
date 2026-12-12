@@ -225,6 +225,27 @@ func TestViewerAxes(t *testing.T) {
 	if was, _ := f.deformed(0, 2, nil); math.Abs(was[1]-2) > 1e-6 {
 		t.Errorf("node 2 is at %v", was)
 	}
+	if a := fmt.Sprint(f.Results.Metadata.Axes); a != "[[1 0 0] [0 0 -1] [0 1 0]]" {
+		t.Errorf("3D: axes %s", a)
+	}
+	// A 2D model: in any plane, its fields have the names of its own axes, and the mesh moves along them.
+	for plane, axes := range map[string]string{"xz": "[[1 0 0] [0 1 0] [0 0 1]]", "xy": "[[1 0 0] [0 0 -1] [0 1 0]]", "yz": "[[0 0 -1] [0 1 0] [1 0 0]]"} {
+		f := view(t, `{"problem":"structural","elemType":"TR03","nodes":[[0,0],[1,0],[0,2]],"elements":[[0,1,2]],"materials":{"m":{"E":1000}},
+	"sections":{"s":{"t":0.1}},"supports":[{"nodes":"all","fix":{"ux":0.1,"uy":0.2}}]}`, `{"plane":"`+plane+`"}`)
+		if a := fmt.Sprint(f.Results.Metadata.Axes); a != axes {
+			t.Errorf("%s: axes %s", plane, a)
+		}
+		for v := range 3 {
+			for name, want := range map[string]float64{"Disp_X": 0.1, "Disp_Y": 0.2, "Disp_Z": 0} {
+				near(t, plane+" "+name, f.field(0, v, name, nil), want, 1e-9)
+			}
+			was, is := f.deformed(0, v, nil)
+			moved := is.sub(was)
+			for c, along := range f.Results.Metadata.Axes { // of the glTF, and moved has z up
+				near(t, plane+" motion", moved[0]*along[0]+moved[2]*along[1]-moved[1]*along[2], []float64{0.1, 0.2, 0}[c], 1e-6)
+			}
+		}
+	}
 }
 
 func TestViewerFrame(t *testing.T) {
@@ -319,7 +340,7 @@ func TestViewerFrame(t *testing.T) {
 	}
 	near(t, "scale", low, -0.6, 1e-5)
 	for _, fd := range f.Results.Metadata.ResultFields {
-		if fd.ResultName == "Disp_Z" && (fd.MaxValue > 0.3 || fd.MinValue < -0.3) {
+		if fd.ResultName == "Disp_Y" && (fd.MaxValue > 0.3 || fd.MinValue < -0.3) {
 			t.Errorf("the strips change the range of %s: %g %g", fd.ResultName, fd.MinValue, fd.MaxValue)
 		}
 	}
@@ -376,7 +397,7 @@ func TestViewerSuperposition(t *testing.T) {
 		if norm == "max" {
 			for k := range f.Layout.ModeScales {
 				top := 0.0
-				for _, name := range []string{"Disp_X", "Disp_Z"} {
+				for _, name := range []string{"Disp_X", "Disp_Y"} {
 					for _, x := range f.Results.MeshResults[0].ResultFields[name].ModalValues[fmt.Sprintf("%s__%d", name, k+1)].Array {
 						top = math.Max(top, math.Abs(x))
 					}
@@ -395,7 +416,7 @@ func TestViewerSuperposition(t *testing.T) {
 func TestViewerModal(t *testing.T) {
 	f := view(t, dynBeam(`[]`, `[]`, `{"type":"modal","modes":2,"frameDivisions":8}`, ""), `{}`)
 	// The first elastic mode, with 10 % of the size of the model.
-	c := f.Results.MeshResults[0].ResultFields["Disp_Z"].DefaultModalValues
+	c := f.Results.MeshResults[0].ResultFields["Disp_Y"].DefaultModalValues
 	if len(c) != 5 || c[0] != 0 || c[1] != 0 || c[2] != 0 || c[3] == 0 || c[4] != 0 {
 		t.Errorf("default coefficients %v", c)
 	}
@@ -406,7 +427,7 @@ func TestViewerModal(t *testing.T) {
 	}
 	near(t, "10 %", top, 0.4, 1e-4)
 	for _, fd := range f.Results.Metadata.ResultFields {
-		if fd.ResultName == "Disp_Z" && fd.MinValue != -fd.MaxValue {
+		if fd.ResultName == "Disp_Y" && fd.MinValue != -fd.MaxValue {
 			t.Error("the range of a mode is symmetric")
 		}
 	}
@@ -579,7 +600,7 @@ func TestViewerModesHaveNoLoads(t *testing.T) {
 	loaded := dynBeam(clamped, spanLoads, an, "")
 	a := view(t, loaded, `{"range":{"Axial_Force":[0,1]}}`).Results.MeshResults[0]
 	b := view(t, dynBeam(clamped, `[{"elements":0,"at":0.5,"fy":0}]`, an, ""), `{}`).Results.MeshResults[0]
-	for _, name := range []string{"Axial_Force", "Shear_Y", "Bending_Moment_Z", "Disp_Z", "Disp_X"} {
+	for _, name := range []string{"Axial_Force", "Shear_Y", "Bending_Moment_Z", "Disp_Y", "Disp_X"} {
 		for k := 1; k <= 3; k++ {
 			key := fmt.Sprintf("%s__%d", name, k)
 			x, y := a.ResultFields[name].ModalValues[key].Array, b.ResultFields[name].ModalValues[key].Array

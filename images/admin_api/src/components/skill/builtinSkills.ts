@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.33"
+version: "1.34"
 tags: [viewer, output-format]
 ---
 
@@ -71,7 +71,9 @@ are drawn on the 3D model: they are not sensor data. When the user asks for
 a displacement, stress or strain "in x" or the like, look for the FEM
 result in the "[Viewer: ...]" note (FEM results), in the system prompt or
 with fem_results__results-list, and show it: "displacement in x" is
-usually Disp_X. Never answer that no sensor measures it.
+usually Disp_X. Results are named by the axes of the model: the vertical
+displacement (deflection, settlement) is Disp_Z in a 3D model and Disp_Y in a
+2D one (TRUSS2D, FRAME2D, 2D solids). Never answer that no sensor measures it.
 
 The stresses inside cross sections that fem_solver computed (the user asked
 how a section works and you gave sigmaMin, sigmaMax… of sections) are not a
@@ -207,7 +209,7 @@ not change which sensors are visible: hideAllSensors / hide do that.
 | ambientLight / spotLight / pointLight | boolean | lights on or off |
 | ambientLightIntensity / spotLightPower / pointLightPower | number | light strength (ambient 0-10; spot and point lights 0-5000, in lumens) |
 | showSpotLightHelper / showPointLightHelper | boolean | draw where the spot / point light is and where it points (only with that light on) |
-| showAxes | boolean | draw the axes; axesScale (number) their length |
+| showAxes | boolean | draw the axes: x red, y green, z blue, those of the FEM model when there is one (vertical: z in a 3D model, y in a 2D one); axesScale (number) their length |
 | showShadows | boolean | shadows of the key and spot lights |
 | contactShadows | boolean | a soft shadow under the model |
 | ambientOcclusion | boolean | darken corners and joints (depth) |

@@ -93,8 +93,15 @@ func TestViewerUpdate(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		moves := name != "thermal"
+		drawn := "[Disp_X Disp_Z Disp_Y] [1 1 1]" // 2D: its y goes up
+		if name == "shell" {
+			drawn = "[Disp_X Disp_Y Disp_Z] [1 -1 1]"
+		}
+		if len(u.Axes) != 3 || fmt.Sprint(u.Axes) != fmt.Sprint(f.Results.Metadata.Axes) {
+			t.Errorf("%s: axes %v", name, u.Axes)
+		}
 		if fmt.Sprint(u.DeformationFields, u.DeformationSigns) != fmt.Sprint(f.Results.Metadata.DeformationFields, f.Results.Metadata.DeformationSigns) ||
-			moves != (fmt.Sprint(u.DeformationFields, u.DeformationSigns) == "[Disp_X Disp_Y Disp_Z] [1 -1 1]") || !moves && u.DeformationSigns != nil {
+			moves != (fmt.Sprint(u.DeformationFields, u.DeformationSigns) == drawn) || !moves && u.DeformationSigns != nil {
 			t.Errorf("%s: deformation %v %v", name, u.DeformationFields, u.DeformationSigns)
 		}
 		if len(u.Meshes) != len(f.names) || len(u.Fields) != f.Layout.Fields || len(u.Coefs) != len(f.Layout.ModeScales) {

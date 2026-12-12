@@ -157,7 +157,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             return out;
         });
         // (its model, if it brought one: not that of the file, which is not the one shown any more)
-        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, model: update.model, animation: update.animation }, meshResults };
+        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation }, meshResults };
     } catch {
         return null;
     }

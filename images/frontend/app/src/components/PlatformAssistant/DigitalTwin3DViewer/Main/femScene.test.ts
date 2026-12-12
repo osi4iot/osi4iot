@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
-import { composeFemScene, femOverlayObjects, femPlacementMatrix, femPlacementOf, hasSceneFemObjects, placeFemModels, syncFemWireframes } from "./femScene";
+import { composeFemScene, femOverlayObjects, femPlacementMatrix, femPlacementOf, hasSceneFemObjects, placeFemModels, syncFemWireframes, turnedAxes } from "./femScene";
 import { sanitizeFemPlacement, sanitizeFemPlacements } from "../Workspace/workspaceLayout";
 import { femObjectsBySource, femSourcesOf, keepsSceneFem, mainFemSource } from "./femModels";
 import { hasSlideModel, slideModelKey } from "./slideModel";
@@ -138,6 +138,16 @@ describe("several FEM models in a slide", () => {
         placeFemModels(out, (name) => (name === "seccion_A" ? { position: [5, 0, 0], rotation: [0, 0, 0], scale: 1 } : undefined));
         expect(seccion.position.x).toBeCloseTo(5);
         expect(portico.position.x).toBeCloseTo(0);
+    });
+
+    it("the axes turn with the FEM model in the scene", () => {
+        const axes = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
+        const placed = (rotation: [number, number, number]) => turnedAxes(axes, { position: [5, 0, 0], rotation, scale: 2 });
+        expect(placed([0, 0, 0])).toBe(axes);
+        const [x, , z] = placed([0, 90, 0])!;
+        x.forEach((v, i) => expect(v).toBeCloseTo([0, 0, -1][i]));
+        z.forEach((v, i) => expect(v).toBeCloseTo([0, 1, 0][i]));
+        expect(turnedAxes(null, undefined)).toBeNull();
     });
 
     it("the scene keeps its FEM objects as those of the Scene FEM when it has results", () => {

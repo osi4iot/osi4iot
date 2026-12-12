@@ -46,10 +46,13 @@ type ViewerMetadata struct {
 	ResultFields      []ViewerField `json:"resultFields"`
 	DeformationFields []string      `json:"deformationFields"`
 	// the sign of each deformation field in the viewer: the glTF has y up, so the viewer moves its +Z (the −y of the
-	// model) by −Disp_Y (FORMAT.md, "Axes"); without it, all +1
+	// model in 3D) by −Disp_Y (FORMAT.md, "Axes"); without it, all +1
 	DeformationSigns []float64 `json:"deformationSigns,omitempty"`
-	Normalization    string    `json:"normalization"`
-	ModeScales       []float64 `json:"modeScales"`
+	// where the x, y and z of the model point to in the axes of the glTF: the viewer draws its axes there
+	// (FORMAT.md, "Axes")
+	Axes          [][]float64 `json:"axes,omitempty"`
+	Normalization string      `json:"normalization"`
+	ModeScales    []float64   `json:"modeScales"`
 	// the frames that the viewer plays (options.animation, viewer_animation.go)
 	Animation *ViewerAnimation `json:"animation,omitempty"`
 	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
@@ -359,10 +362,11 @@ type viewerMesh struct {
 	localX   []vec3    // shells: the local x of each element (a triangle each, in order), placed as the points
 	shifts   []float64 // bars: as ViewerMesh.AxisShift
 	barAxes  []float64 // frames: as ViewerMesh.BarAxes
+	axes     drawnAxes
 }
 
 func newViewerMesh(name string, modes int) *viewerMesh {
-	return &viewerMesh{name: name, modes: modes, onPoints: map[string][][]float64{}, onVertex: map[string][][]float64{}}
+	return &viewerMesh{name: name, modes: modes, axes: modelAxes, onPoints: map[string][][]float64{}, onVertex: map[string][][]float64{}}
 }
 
 func (v *viewerMesh) point(p vec3) int {
@@ -391,13 +395,46 @@ func (v *viewerMesh) push(to map[string][][]float64, field string, mode int, x f
 
 var dispFields = [3]string{"Disp_X", "Disp_Y", "Disp_Z"}
 
-// deformationSigns are the metadata's deformationSigns of a model that moves.
-var deformationSigns = []float64{1, -1, 1}
+// drawnAxes tells the axis of the model that each axis of the drawing (the one with z up, viewerExporter.place) is: its
+// displacement field and its sign. The fields have the names of the axes of the model, not of those of the drawing.
+type drawnAxes struct {
+	fields [3]string
+	signs  [3]float64
+}
 
-// displace adds the displacement of the next point.
+// modelAxes are those of a model drawn as it is (3D, or 2D in the plane xy).
+var modelAxes = drawnAxes{dispFields, [3]float64{1, 1, 1}}
+
+func (x *viewerExporter) drawnAxes() drawnAxes {
+	var out drawnAxes
+	for i, name := range dispFields {
+		var e vec3
+		e[i] = 1
+		for c, s := range x.place(e) {
+			if s != 0 {
+				out.fields[c], out.signs[c] = name, s
+			}
+		}
+	}
+	return out
+}
+
+// gltfAxes are the directions of the x, y and z of the model in the glTF (y up).
+func (x *viewerExporter) gltfAxes() [][]float64 {
+	out := make([][]float64, 3)
+	for i := range out {
+		var e vec3
+		e[i] = 1
+		p := x.place(e)
+		out[i] = []float64{p[0], p[2], 0 - p[1]}
+	}
+	return out
+}
+
+// displace adds the displacement of the next point, in the axes of the drawing.
 func (v *viewerMesh) displace(mode int, d vec3) {
-	for c, name := range dispFields {
-		v.push(v.onPoints, name, mode, d[c])
+	for c, name := range v.axes.fields {
+		v.push(v.onPoints, name, mode, v.axes.signs[c]*d[c])
 	}
 }
 
@@ -587,6 +624,7 @@ func (x *viewerExporter) setStates(r *Result) {
 		x.plain = true
 		if n := len(x.s.shots); n > 0 && x.s.shots[n-1].result != nil { // kept whole (explicit.go)
 			copy(x.s.u, x.s.shots[n-1].u)
+			x.s.shots[n-1].loads()
 			x.addState(x.s.shots[n-1].result)
 			return
 		}
@@ -743,6 +781,7 @@ func (x *viewerExporter) place(v vec3) vec3 {
 
 func (x *viewerExporter) mesh(name string) *viewerMesh {
 	v := newViewerMesh(x.p.name+name, len(x.states))
+	v.axes = x.drawnAxes()
 	x.meshes = append(x.meshes, v)
 	return v
 }
@@ -1540,7 +1579,9 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	moves := x.s.per != 1
 	deformation, signs := []string{}, []float64(nil)
 	if moves {
-		deformation, signs = dispFields[:], deformationSigns
+		// the viewer moves the +X, the +Z (the −y of the drawing) and the +Y of the glTF by them
+		axes := x.drawnAxes()
+		deformation, signs = axes.fields[:], []float64{axes.signs[0], -axes.signs[1], axes.signs[2]}
 	}
 	// the size of the displacement (how much an axisymmetric tank swells), only where each state is shown alone: the
 	// viewer adds the states (modes) value by value, and the size of a sum is not the sum of the sizes
@@ -1586,7 +1627,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 	}
 	modes := len(x.states)
-	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs,
+	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs, Axes: x.gltfAxes(),
 		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))

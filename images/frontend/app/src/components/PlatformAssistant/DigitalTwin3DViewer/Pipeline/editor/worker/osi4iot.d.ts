@@ -2164,7 +2164,7 @@ interface FemViewerOptions {
     time?: number;
     /** "mass" (default) or "max" */
     normalize?: string;
-    /** Colour range of some fields: {Disp_Z: [-0.1, 0.1]} */
+    /** Colour range of some fields, with the axes of the model (2D: Disp_Y is uy): {Disp_Y: [-0.1, 0.1]} */
     range?: any;
     /** Internal forces that can be shown, as diagrams: N, Vy, Vz, T, My, Mz (all those of the model by default) */
     diagrams?: string[];

@@ -42,6 +42,8 @@ type Props = ThreeElements["group"] & {
     showPointLightHelper?: boolean;
     showAxes?: boolean;
     axesScale?: number;
+    // where x, y and z point to: those of the FEM model shown (femDisplay.ts, modelAxesOf), or the axes of the glTF
+    axesDirections?: number[][] | null;
     ambience?: number;
     controls?: React.MutableRefObject<ControlsProto>;
     shadowBias?: number;
@@ -79,6 +81,7 @@ export function Stage({
     showPointLightHelper = false,
     showAxes = false,
     axesScale = 1,
+    axesDirections = null,
     shadowBias = 0,
     femResultLoaded,
     initialView,
@@ -193,16 +196,19 @@ export function Stage({
     }, [radius]);
 
     // Ejes: la escala solo alarga o acorta las líneas; las puntas conservan el tamaño de la longitud automática
+    // (x rojo, y verde, z azul)
+    const axesKey = axesDirections ? JSON.stringify(axesDirections) : "";
     const axes = useMemo(() => {
         const headLength = 0.2 * axisLength;
         const headWidth = 0.2 * headLength;
         const length = Math.max(axisLength * axesScale, headLength * 1.05);
+        const [x, y, z] = axesKey ? (JSON.parse(axesKey) as [number, number, number][]).map((d) => new THREE.Vector3(...d)) : [dirX, dirY, dirZ];
         return [
-            new THREE.ArrowHelper(dirX, origin, length, redColor, headLength, headWidth),
-            new THREE.ArrowHelper(dirY, origin, length, greenColor, headLength, headWidth),
-            new THREE.ArrowHelper(dirZ, origin, length, blueColor, headLength, headWidth),
+            new THREE.ArrowHelper(x, origin, length, redColor, headLength, headWidth),
+            new THREE.ArrowHelper(y, origin, length, greenColor, headLength, headWidth),
+            new THREE.ArrowHelper(z, origin, length, blueColor, headLength, headWidth),
         ];
-    }, [axisLength, axesScale]);
+    }, [axisLength, axesScale, axesKey]);
 
     useEffect(() => () => axes.forEach((arrow) => arrow.dispose()), [axes]);
 
