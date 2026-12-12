@@ -113,7 +113,8 @@ def variants(meta):
 
 def run(examples, check=False):
     """Runs every node with its defaults (runner/): out/<slide>/…; with check, also at the ends of its simulator."""
-    jobs = [{"id": e["id"], "script": e["script"], "payload": defaults(e), "variants": variants(e) if check else [],
+    jobs = [{"id": e["id"], "script": e["script"], "payload": defaults(e), "precomputed": bool(e.get("precomputed")),
+             "variants": variants(e) if check and not e.get("precomputed") else [],
              "scene": os.path.abspath(os.path.join("scenes", e["scene"])) if e.get("scene") else ""} for e in examples]
     out = os.path.join(HERE, "out")
     shutil.rmtree(out, ignore_errors=True)
@@ -132,6 +133,9 @@ def run(examples, check=False):
         e["live"] = live
         e["rows"] = json.load(open(os.path.join(d, "rows.json")))
         e["model"] = json.load(open(os.path.join(d, "model.json")))
+        if e.get("precomputed"):  # the node is given the results of the run made here (prelude.js: PRECOMPUTED)
+            pre = open(os.path.join(d, "precomputed.json"), encoding="utf-8").read()
+            e["script"] = f"const PRECOMPUTED = {pre};\n" + e["script"]
         vpath = os.path.join(d, "variants.json")
         for v in json.load(open(vpath)) if os.path.exists(vpath) else []:
             changed = {k: x for k, x in v["payload"].items() if x != defaults(e).get(k)}

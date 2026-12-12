@@ -280,6 +280,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -289,7 +298,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -385,6 +394,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -394,7 +412,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -499,6 +517,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -508,7 +535,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -589,6 +616,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -598,7 +634,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -685,6 +721,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -694,7 +739,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -777,6 +822,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -786,7 +840,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -866,6 +920,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -875,7 +938,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -963,6 +1026,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -972,7 +1044,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1063,6 +1135,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1072,7 +1153,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1158,6 +1239,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1167,7 +1257,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1250,6 +1340,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1259,7 +1358,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1354,6 +1453,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1363,7 +1471,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1443,6 +1551,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1452,7 +1569,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1553,6 +1670,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1562,7 +1688,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1644,6 +1770,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1653,7 +1788,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1738,6 +1873,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1747,7 +1891,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1832,6 +1976,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1841,7 +1994,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -1926,6 +2079,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -1935,7 +2097,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2022,6 +2184,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2031,7 +2202,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2112,6 +2283,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2121,7 +2301,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2201,6 +2381,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2210,7 +2399,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2310,6 +2499,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2319,7 +2517,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2407,6 +2605,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2416,7 +2623,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2500,6 +2707,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2509,7 +2725,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2596,6 +2812,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2605,7 +2830,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2698,6 +2923,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2707,7 +2941,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2793,6 +3027,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2802,7 +3045,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2883,6 +3126,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2892,7 +3144,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -2973,6 +3225,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -2982,7 +3243,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3062,6 +3323,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3071,7 +3341,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3175,6 +3445,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3184,7 +3463,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3281,6 +3560,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3290,7 +3578,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3371,6 +3659,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3380,7 +3677,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3462,6 +3759,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3471,7 +3777,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3561,6 +3867,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3570,7 +3885,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3650,6 +3965,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3659,7 +3983,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3741,6 +4065,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3750,7 +4083,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3862,6 +4195,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3871,7 +4213,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -3951,6 +4293,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -3960,7 +4311,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4046,6 +4397,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4055,7 +4415,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4134,6 +4494,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4143,7 +4512,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4226,6 +4595,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4235,7 +4613,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4343,6 +4721,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4352,7 +4739,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4440,6 +4827,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4449,7 +4845,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4542,6 +4938,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4551,7 +4956,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4593,36 +4998,110 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90]},"ms":119850,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.9045335241482215},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002725612},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.7980489826322206},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
-          const q = p.q * 1e6, mu = p.mu;
-          const lower = fem.Rect({ lx: 3, ly: 0.5, nx: 12, ny: 2 });
-          const upper = fem.Rect({ lx: 1, ly: 0.5, nx: 3, ny: 2, origin: [0, 0.5] });
-          const n0 = lower.nodes.length;
+          const b = 0.05, L = 0.15, t = 0.0012; // m
+          const perSide = 16, along = 48; // elements along each side and along the tube
+          const E = 70e9, fy = 200e6, rho = 2700 * 100; // the density with mass scaling (see About)
+          const crush = 0.6 * L, speed = 5; // m, m/s
+          const T = crush / speed, steps = 60, frames = 31;
+          const around = 4 * perSide;
+          const nodes = [];
+          for (let j = 0; j <= along; j++) {
+              const z = (L * j) / along;
+              for (let i = 0; i < around; i++) {
+                  const side = Math.floor(i / perSide), s = (i % perSide) / perSide;
+                  let x = [-b / 2 + b * s, b / 2, b / 2 - b * s, -b / 2][side];
+                  let y = [-b / 2, -b / 2 + b * s, b / 2, b / 2 - b * s][side];
+                  // the trigger: the faces bulge in and out near the head, alternately
+                  const down = L - z;
+                  let w = down < 0.3 * L ? 0.02 * t * Math.sin(Math.PI * s) * Math.cos((Math.PI * down) / (0.1 * L)) : 0;
+                  if (side % 2 === 1) w = -w;
+                  if (side === 0) y -= w;
+                  else if (side === 1) x += w;
+                  else if (side === 2) y += w;
+                  else x -= w;
+                  nodes.push([x, y, z]);
+              }
+          }
+          const elements = [];
+          for (let j = 0; j < along; j++) {
+              for (let i = 0; i < around; i++) {
+                  const a = j * around + i, c = j * around + ((i + 1) % around);
+                  if ((i + j) % 2 === 0) elements.push([a, c, c + around], [a, c + around, a + around]);
+                  else elements.push([a, c, a + around], [c, c + around, a + around]);
+              }
+          }
+          const foot = [], head = [];
+          for (let i = 0; i < around; i++) {
+              foot.push(i);
+              head.push(along * around + i);
+          }
+          // the motion of the head: its speed reached smoothly in the first 8 % of the time, then constant
+          const tr = 0.08 * T;
+          const motion = (time) => (time < tr ? (time * time) / (2 * tr) : time - tr / 2) / (T - tr / 2);
+          const ft = [], fv = [];
+          for (let i = 0; i <= 16; i++) {
+              ft.push((tr * i) / 16);
+              fv.push(motion((tr * i) / 16));
+          }
+          ft.push(T);
+          fv.push(1);
+          const dt = T / steps, instants = [];
+          for (let i = 0; i < frames; i++) instants.push(Math.round((i * steps) / (frames - 1)) * dt);
           const model = {
-              problem: "structural", elemType: "QU04", planeType: "planeStress",
-              nodes: [...lower.nodes, ...upper.nodes],
-              elements: [...lower.elements, ...upper.elements.map((el) => el.map((k) => k + n0))],
-              materials: { m: { E: 1e9, nu: 0.3 } }, sections: { s: { t: 1 } },
-              supports: [{ nodes: { y: 0 }, fix: ["ux", "uy"] }, { nodes: { y: 1 }, fix: { ux: p.slide } }],
-              loads: [{ boundary: { y: 1 }, p: q }],
-              contacts: [{ self: { elements: "all" }, friction: mu }],
-              analysis: { type: "static", geometry: "nonlinear", increments: 8 },
+              problem: "structural", elemType: "SHELL3D", nodes: nodes, elements: elements,
+              materials: { aluminium: { E: E, nu: 0.3, rho: rho } },
+              sections: { wall: { t: t } },
+              properties: [{ elements: "all", plasticity: { fy: fy, hardening: 140e6 } }],
+              supports: [
+                  { nodes: foot, fix: "fixed" },
+                  { nodes: head, fix: { ux: 0, uy: 0, uz: -crush, rx: 0, ry: 0, rz: 0 } },
+              ],
+              contacts: [{ self: { elements: "all" }, friction: 0.2 }],
+              functions: { head: { type: "table", t: ft, v: fv } },
+              analysis: { type: "transient", geometry: "nonlinear", method: "explicit", dt: dt, steps: steps, motion: "head" },
+              output: { history: [{ nodes: [head[0]], fields: ["uz"] }], fields: instants },
           };
           return {
               model: model,
-              view: {},
+              // the instants of the frames are those kept (output.fields): the export takes the run just made
+              view: { animation: { frames: frames }, fields: ["Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure"] },
+              results: ["explicit", "energy", "contact", "plastic", "time", "solver"],
               report: (r) => {
-                  const c = r.contact.pairs[0];
-                  let worst = 0, slips = 0;
-                  for (const pt of c.points) if (pt.slip && pt.pressure > 0) { slips++; worst = Math.max(worst, Math.abs(pt.shear - mu * pt.pressure) / (mu * pt.pressure)); }
+                  const x = r.explicit;
+                  const d = [], F = [], Pm = [];
+                  let work = 0, peak = 0;
+                  for (let i = 0; i < r.time.length; i++) {
+                      d.push(Number((motion(r.time[i]) * crush * 1000).toFixed(3)));
+                      F.push(Number((-x.drive[i][2] / 1000).toFixed(3)));
+                      peak = Math.max(peak, F[i]);
+                      if (i > 0) work += ((F[i] + F[i - 1]) / 2) * (d[i] - d[i - 1]); // kN·mm = J
+                  }
+                  const M0 = (fy * t * t) / 4;
+                  const pm = (52.22 * M0 * Math.cbrt(b / t)) / 1000; // kN
+                  for (let i = 0; i < d.length; i++) Pm.push(Number(pm.toFixed(3)));
+                  const mean = work / d[d.length - 1];
+                  const e = r.energy, last = e.kinetic.length - 1;
+                  const self = r.contact.pairs[0];
                   return {
                       rows: [
-                          { q: "Vertical reaction", v: r.summary.reactions.fy / 1000, unit: "kN/m", target: q / 1000, ref: "q·b", tol: 2e-3 },
-                          { q: "Points slipping", v: slips },
-                          { q: "Largest |shear − μp| / μp of those", v: worst, target: 0, ref: "Coulomb", tol: 1e-5, abs: true },
+                          { q: "Crushing", v: d[d.length - 1], unit: "mm" },
+                          { q: "Mean crushing force", v: mean, unit: "kN", target: pm, ref: "Abramowicz–Jones 1984", tol: 0.25 },
+                          { q: "Peak force (the first lobe)", v: peak, unit: "kN" },
+                          { q: "Energy absorbed", v: work, unit: "J" },
+                          { q: "Kinetic / internal energy at the end", v: (100 * e.kinetic[last]) / e.strain[last], unit: "%" },
+                          { q: "Balance of energy (error)", v: 100 * e.balance, unit: "%" },
+                          { q: "Self contact: points pressing at the end", v: self.active },
+                          { q: "Largest plastic strain", v: r.plastic.maxPlasticStrain },
+                          { q: "Substep (stable step)", v: x.dt * 1e6, unit: "µs (" + (x.stable * 1e6).toFixed(2) + ")" },
+                          { q: "Substeps", v: x.substeps * (r.time.length - 1) },
                       ],
+                      text: "Precomputed when the twin was built: " + (x.substeps * (r.time.length - 1)) + " substeps of " +
+                          (x.dt * 1e6).toFixed(2) + " µs. Play the animation with the bar of the 3D model.",
+                      data: { d: d, F: F, Pm: Pm },
                   };
               },
           };
@@ -4640,6 +5119,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4649,7 +5137,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4744,6 +5232,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4753,7 +5250,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4831,6 +5328,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4840,7 +5346,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -4928,6 +5434,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -4937,7 +5452,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5015,6 +5530,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5024,7 +5548,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5117,6 +5641,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5126,7 +5659,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5212,6 +5745,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5221,7 +5763,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5311,6 +5853,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5320,7 +5871,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5414,6 +5965,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5423,7 +5983,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5516,6 +6076,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5525,7 +6094,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5619,6 +6188,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5628,7 +6206,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5706,6 +6284,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5715,7 +6302,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5800,6 +6387,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5809,7 +6405,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5886,6 +6482,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5895,7 +6500,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -5983,6 +6588,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -5992,7 +6606,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6082,6 +6696,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6091,7 +6714,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6178,6 +6801,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6187,7 +6819,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6265,6 +6897,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6274,7 +6915,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6358,6 +6999,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6367,7 +7017,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6465,6 +7115,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6474,7 +7133,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6595,6 +7254,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6604,7 +7272,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6701,6 +7369,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6710,7 +7387,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6792,6 +7469,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6801,7 +7487,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -6879,6 +7565,15 @@ nodes:
           const panel = {};
           const out = { $slide: SLIDE };
           out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              return { topic: msg.topic, payload: out };
+          }
           try {
               const ex = example(p, fem);
               const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -6888,7 +7583,7 @@ nodes:
               Object.assign(panel, rep.data || {});
               if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                           extra: ex.extra ? ex.extra(fem) : null };
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
               out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
@@ -7034,7 +7729,7 @@ nodes:
       - hertz_contact: Hertz contact of a cylinder (Contact and ground). contact between surfaces (dual mortar, frictionless), the primal–dual active set, a graded mesh Benchmark: Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa).
       - mortar_patch_test: Contact between meshes that do not match (Contact and ground). contacts with slave and master on boundaries of element sets, non-matching meshes, the patch test of the dual mortar Benchmark: the contact patch test: a uniform pressure goes through uniform.
       - friction_sliding: Sliding with friction (Contact and ground). contact with Coulomb friction by the penalty, large sliding (geometry nonlinear), stick and slip Benchmark: the friction force μ·N once it slides.
-      - self_contact: Self contact (Contact and ground). self contact: one surface (all the free sides of a body) that touches itself, with friction Benchmark: the load goes through to the ground: Σ fy = q·b; the nodes that slip have shear μ·p.
+      - self_contact: Self contact (Contact and ground). a thin square tube crushed along its axis: it folds into plastic lobes that close onto each other (explicit dynamics, plastic shells and their self contact; precomputed) Benchmark: mean crushing force of Abramowicz and Jones: Pm = 52.22·M0·(b/t)^(1/3), M0 = fy·t²/4.
       - contact_dynamics: A block that slides to a stop (Contact and ground). contact in the transient analysis (geometry nonlinear, energy-conserving), friction, initial velocity, dissipated energy Benchmark: it stops after v0²/(2μg), having dissipated ½·m·v0².
       - modal_cantilever: Natural frequencies of a cantilever (Dynamics). modal analysis, consistent and lumped mass, effective modal mass, the animation of a mode Benchmark: f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548.
       - shear_building: Shear building (Dynamics). modal analysis of a frame with point masses, rigid beams, lumped mass Benchmark: ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys.

@@ -85,7 +85,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 43 | Hertz contact of a cylinder | Contact and ground | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |
 | 44 | Contact between meshes that do not match | Contact and ground | the contact patch test: a uniform pressure goes through uniform |
 | 45 | Sliding with friction | Contact and ground | the friction force μ·N once it slides |
-| 46 | Self contact | Contact and ground | the load goes through to the ground: Σ fy = q·b; the nodes that slip have shear μ·p |
+| 46 | Self contact | Contact and ground | a square tube crushed into plastic lobes (explicit dynamics, precomputed): mean force of Abramowicz–Jones, within 25 % |
 | 47 | A block that slides to a stop | Contact and ground | it stops after v0²/(2μg), having dissipated ½·m·v0² |
 | 48 | Natural frequencies of a cantilever | Dynamics | f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548 |
 | 49 | Shear building | Dynamics | ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys |
@@ -117,6 +117,10 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 the time (under 3.5 s) and the size of each live update (under 700 kB), and writes `viewer_config.json`,
 `pipeline.yml` and `viewer_data.zip` (the old one goes to `backups/`). `python3 build.py <ids…>` tries some examples
 without writing anything; `--check` adds the variants.
+
+An example too long to solve live has `precomputed: true` in its header (`46_self_contact`, the crushed tube by
+explicit dynamics, about 2 minutes): the runner solves it once with a long time limit, saves its animation in the
+slide, and the node is given its results (`PRECOMPUTED`, prelude.js), which *Start simulation* shows.
 
 Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
 function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).

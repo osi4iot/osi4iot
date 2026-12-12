@@ -7,7 +7,7 @@
 // simulator and, for an example that reads the scene of its slide (fem.FromScene({slide})), the glb of that scene.
 // For each job, in <out dir>/<id>/: live.json (the node's answer as the viewers receive it, without femModelUpdate, its
 // size and the time), fem.glb and fem.json (fem.ToViewer: the FEM model "fem" saved in the slide), model.json
-// (the model, at the simulator's defaults), rows.json (its results and targets), and extra/<name>.{glb,json} (other
+// (the model, at the simulator's defaults), rows.json (its results and targets), update.json (the live update), and extra/<name>.{glb,json} (other
 // FEM models of the slide, as cross sections).
 package main
 
@@ -36,6 +36,8 @@ type job struct {
 	Scene   string         `json:"scene"`
 	// other values of the simulator, to check that the node answers each one in time and in a message
 	Variants []map[string]any `json:"variants"`
+	// too long to solve live: solved once when the twin is built (the export), its results given to the node
+	Precomputed bool `json:"precomputed"`
 }
 
 func fail(format string, a ...any) {
@@ -44,9 +46,16 @@ func fail(format string, a ...any) {
 }
 
 // vm is a new runtime with go.fem as the Function nodes have it; FromScene({slide}) reads the scene given.
-func vm(script, scene string) (*goja.Runtime, error) {
+func vm(script, scene string) (*goja.Runtime, error) { return vmWith(script, scene, 0) }
+
+// vmWith is vm with another time limit for go.fem (0 that of the nodes): a precomputed example is solved here once.
+func vmWith(script, scene string, limit time.Duration) (*goja.Runtime, error) {
 	r := goja.New()
-	_ = r.Set("REAL_FEM", fl.NewFem(node{}, nil))
+	f := fl.NewFem(node{}, nil)
+	if limit > 0 {
+		fl.SetFemTimeout(f, limit)
+	}
+	_ = r.Set("REAL_FEM", f)
 	sceneB64 := ""
 	if scene != "" {
 		glb, err := os.ReadFile(scene)
@@ -102,6 +111,59 @@ func exported(dir, base string, x map[string]any) {
 	write(dir, base+".json", results)
 }
 
+// precompute runs the export of an example too long for the live node (with a long time limit), writes what build.py
+// needs as for the others, and precomputed.json: the results the node is given (PRECOMPUTED); live.json is its
+// answer with them.
+func precompute(j job, dir string) bool {
+	p := map[string]any{"$export": 1}
+	for k, v := range j.Payload {
+		p[k] = v
+	}
+	r, err := vmWith(j.Script, j.Scene, 30*time.Minute)
+	if err != nil {
+		fmt.Printf("%-28s ERROR %v\n", j.ID, err)
+		return false
+	}
+	x, err := call(r, p)
+	if err != nil || x == nil || x["export"] == nil {
+		fmt.Printf("%-28s ERROR export: %v %v\n", j.ID, err, x["panel"])
+		return false
+	}
+	exported(dir, "fem", x["export"].(map[string]any))
+	model, _ := json.Marshal(x["model"])
+	rows, _ := json.MarshalIndent(x["rows"], "", " ")
+	write(dir, "model.json", model)
+	write(dir, "rows.json", rows)
+	panel, _ := x["panel"].(map[string]any)
+	data := map[string]any{}
+	for k, v := range panel {
+		if k != "table" && k != "text" && k != "status" {
+			data[k] = v
+		}
+	}
+	pre, _ := json.Marshal(map[string]any{"rows": x["rows"], "text": panel["text"], "data": data, "ms": x["ms"]})
+	write(dir, "precomputed.json", pre)
+	// the node as the platform runs it: with its results
+	r2, err := vm("const PRECOMPUTED = "+string(pre)+";\n"+j.Script, j.Scene)
+	if err != nil {
+		fmt.Printf("%-28s ERROR %v\n", j.ID, err)
+		return false
+	}
+	begin := time.Now()
+	live, err := call(r2, j.Payload)
+	ms := float64(time.Since(begin).Microseconds()) / 1000
+	if err != nil || live == nil {
+		fmt.Printf("%-28s ERROR live: %v\n", j.ID, err)
+		return false
+	}
+	payload, _ := live["payload"].(map[string]any)
+	status := fmt.Sprint(payload[j.ID].(map[string]any)["status"])
+	answer, _ := json.MarshalIndent(map[string]any{"payload": payload, "ms": ms, "updateBytes": 0}, "", " ")
+	write(dir, "live.json", answer)
+	fmt.Printf("%-28s %8.0f ms (precomputed in %v ms)  %s\n", j.ID, ms, x["ms"], status)
+	return true
+}
+
 func main() {
 	// go run . eval <script.js> <expression>: prints the expression (to try things)
 	if len(os.Args) == 4 && os.Args[1] == "eval" {
@@ -134,6 +196,12 @@ func main() {
 	failed := 0
 	for _, j := range jobs {
 		dir := filepath.Join(os.Args[2], j.ID)
+		if j.Precomputed {
+			if !precompute(j, dir) {
+				failed++
+			}
+			continue
+		}
 		r, err := vm(j.Script, j.Scene)
 		if err != nil {
 			fmt.Printf("%-28s ERROR %v\n", j.ID, err)
@@ -156,6 +224,7 @@ func main() {
 		status := fmt.Sprint(panel["status"])
 		answer, _ := json.MarshalIndent(map[string]any{"payload": payload, "ms": ms, "updateBytes": len(update)}, "", " ")
 		write(dir, "live.json", answer)
+		write(dir, "update.json", update) // the live update, to look at (out/ is not kept)
 		// the model saved in the slide
 		p := map[string]any{"$export": 1}
 		for k, v := range j.Payload {

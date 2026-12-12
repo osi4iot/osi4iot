@@ -10,6 +10,15 @@ function process(msg) {
     const panel = {};
     const out = { $slide: SLIDE };
     out[SLIDE] = panel;
+    // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+    // animation in the slide and put its results here; the node shows them
+    if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+        panel.table = resultsTable(PRECOMPUTED.rows);
+        panel.text = PRECOMPUTED.text;
+        Object.assign(panel, PRECOMPUTED.data);
+        panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+        return { topic: msg.topic, payload: out };
+    }
     try {
         const ex = example(p, fem);
         const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
@@ -19,7 +28,7 @@ function process(msg) {
         Object.assign(panel, rep.data || {});
         if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
             return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
-                     extra: ex.extra ? ex.extra(fem) : null };
+                     extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
         }
         out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
         panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
