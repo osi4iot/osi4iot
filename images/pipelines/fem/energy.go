@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 )
 
 // The energy-conserving time integration of the nonlinear dynamics (M. A. Crisfield and J. Shi, "A co-rotational
@@ -137,6 +138,10 @@ type ecDynamics struct {
 	fol      []float64
 	contact  ecContact
 	con      []float64 // the forces of the contact, of the last evaluation
+	// the contact by dual multipliers (contact_dual_dyn.go; nil: none), in the shape at the end of the step: r has its
+	// equations after those of the displacements
+	dual      ecMultipliers
+	dualFirst []int
 	// the supports in local axes: the step is in the global axes, its equations (the residual, the Jacobian and
 	// what solves them) in the local ones, without the components held; the body's increment and advance in the local ones
 	axes skewSet
@@ -159,6 +164,14 @@ func newECDynamics(body ecBody, n int, first []int, m *skyline[float64], lumped 
 	}
 	if c, ok := body.(ecContact); ok && c.contacting() {
 		ec.contact, ec.con = c, make([]float64, n)
+	}
+	if d, ok := body.(ecMultipliers); ok && d.dual() != nil {
+		dc := d.dual()
+		ec.dual, ec.r = d, make([]float64, n+dc.dim*len(dc.nodes))
+		ec.dualFirst = append([]int(nil), first...)
+		for e := n; e < len(ec.r); e++ {
+			ec.dualFirst = append(ec.dualFirst, e)
+		}
 	}
 	return ec
 }
@@ -229,7 +242,7 @@ func (ec *ecDynamics) evaluate() {
 	})
 	// the variations of the measures in the configuration at mid-step
 	now := body.save()
-	body.advance(ec.start, localDispCopy(ec.axes, ec.dq), 0.5)
+	body.advance(ec.start, ec.longer(localDispCopy(ec.axes, ec.dq)), 0.5)
 	alg := make([]float64, ec.n)
 	for _, pt := range ec.parts {
 		_, b := pt.item.strain()
@@ -309,6 +322,11 @@ func (ec *ecDynamics) evaluate() {
 		ec.contact.addContact(ec.con, nil)
 	}
 	body.restore(now)
+	if ec.dual != nil {
+		ec.dual.dualEvaluate(false)
+		ec.dual.dualForces(ec.con)
+		copy(ec.r[ec.n:], ec.dual.dual().f)
+	}
 	// the residual: F̄ − f̃ − M·(v₁ − v₀)/Δt − C·v̄, v₁ = 2·Δq/Δt − v₀
 	dt := ec.dt
 	acc := make([]float64, ec.n)
@@ -317,7 +335,7 @@ func (ec *ecDynamics) evaluate() {
 	}
 	ma := ec.mass(acc)
 	ec.scale = 0
-	for i := range ec.r {
+	for i := range ec.n {
 		damp := ec.beta * (ec.fint1[i] - ec.fint0[i]) / dt
 		f := ec.fbar[i]
 		if ec.follower != nil {
@@ -376,8 +394,11 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 	body := ec.body
 	c := 0.5 + ec.beta/ec.dt
 	var low lowRank
+	if ec.dual != nil {
+		ec.addDualTangent(a)
+	}
 	now := body.save()
-	body.advance(ec.start, localDispCopy(ec.axes, ec.dq), 0.5)
+	body.advance(ec.start, ec.longer(localDispCopy(ec.axes, ec.dq)), 0.5)
 	for _, pt := range ec.parts {
 		nd, nm := len(pt.eqs), len(pt.d0)
 		dmat := ec.stressDerivative(pt)
@@ -488,11 +509,17 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 			}
 		}()
 	}
+	ec.addMass(a, k)
+	return low
+}
+
+// addMass adds k·M.
+func (ec *ecDynamics) addMass(a *luSkyline, k float64) {
 	if ec.m == nil {
 		for j, v := range ec.lumped {
 			a.add(j, j, k*v)
 		}
-		return low
+		return
 	}
 	for j := 0; j < ec.n; j++ {
 		col, f := ec.m.column(j), ec.m.first[j]
@@ -505,7 +532,6 @@ func (ec *ecDynamics) jacobian(a *luSkyline) lowRank {
 			}
 		}
 	}
-	return low
 }
 
 // stressDerivative is 2·∂S̃/∂d₁: D(d̄), and with Gonzalez's correction S̃ = S(d̄) + c·Δd, c = (ΔW − S(d̄)·Δd)/|Δd|²,
@@ -543,7 +569,11 @@ func (ec *ecDynamics) solveStep(ctx context.Context, ns *nlSolver, conv *Converg
 		ec.body.restore(start)
 		return errNoConvergence
 	}
-	a := newLUSkyline(ec.first)
+	var a *luSkyline
+	if ec.dual == nil {
+		a = newLUSkyline(ec.first)
+	}
+	casesLeft := maxCases
 	ec.evaluate()
 	res := ec.residual()
 	for it := 0; it < ns.maxIter; it++ {
@@ -558,17 +588,30 @@ func (ec *ecDynamics) solveStep(ctx context.Context, ns *nlSolver, conv *Converg
 			return nil
 		}
 		conv.Iterations++
-		clear(a.u)
-		clear(a.l)
-		low := ec.jacobian(a)
-		if err := a.factorise(ctx); err != nil {
+		var low lowRank
+		var err error
+		var cases []int8
+		du := append([]float64(nil), ec.r...)
+		if ec.dual != nil { // (its bodies have no part of low rank)
+			cases = ec.dual.dual().states()
+			a = ec.dualMatrix()
+			ec.jacobian(a)
+			err = ec.solveDual(ctx, a, du)
+		} else {
+			clear(a.u)
+			clear(a.l)
+			low = ec.jacobian(a)
+			err = a.factorise(ctx)
+		}
+		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return err
 			}
 			return fail()
 		}
-		du := append([]float64(nil), ec.r...)
-		a.solveLow(du, low)
+		if ec.dual == nil {
+			a.solveLow(du, low)
+		}
 		alpha := 1.0
 		if big := ec.body.stepLength(du); ns.maxStep > 0 && big > ns.maxStep {
 			alpha = ns.maxStep / big
@@ -583,6 +626,11 @@ func (ec *ecDynamics) solveStep(ctx context.Context, ns *nlSolver, conv *Converg
 			// the Jacobian is nearly exact: the full step, unless it blows up (the out-of-balance forces of a stiff
 			// member may grow on a step that is good, as its axial force jumps)
 			accepted = !math.IsNaN(n) && (n < norm0 || ls == 0 && ec.residual() <= ns.tol)
+			// semi-smooth: a whole step that opens or closes nodes, or makes them slip (nlCases)
+			if !accepted && cases != nil && ls == 0 && casesLeft > 0 && !math.IsNaN(n) && !slices.Equal(cases, ec.dual.dual().states()) {
+				accepted = true
+				casesLeft--
+			}
 		}
 		if !accepted {
 			return fail()
@@ -613,7 +661,7 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	for i, x := range v0 {
 		pred[i] = dt * x
 	}
-	ec.body.advance(ec.start, localDispCopy(ec.axes, pred), 1)
+	ec.body.advance(ec.start, ec.longer(localDispCopy(ec.axes, pred)), 1)
 	err = ec.solveStep(ctx, ns, conv)
 	if err == errNoConvergence && depth < 6 && !conv.TimedOut {
 		ec.body.restore(ec.start)
@@ -627,9 +675,6 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 	if err != nil {
 		ec.body.restore(ec.start)
 		return nil, nil, 0, 0, err
-	}
-	if ec.contact != nil {
-		ec.contact.commitContact()
 	}
 	v, a = make([]float64, ec.n), make([]float64, ec.n)
 	cv := make([]float64, ec.n)
@@ -648,6 +693,16 @@ func (ec *ecDynamics) step(ctx context.Context, ns *nlSolver, conv *Convergence,
 		if ec.contact != nil {
 			lost -= ec.con[i] * ec.dq[i]
 		}
+	}
+	if ec.dual != nil {
+		out, err := ec.persist(ctx, v)
+		if err != nil {
+			return nil, nil, 0, 0, err
+		}
+		lost += out
+	}
+	if ec.contact != nil {
+		ec.contact.commitContact()
 	}
 	return v, a, work, lost, nil
 }
@@ -673,6 +728,10 @@ func (ec *ecDynamics) initial(ctx context.Context, f0, v []float64) []float64 {
 	if ec.contact != nil {
 		fc := make([]float64, ec.n)
 		ec.contact.addContact(fc, nil)
+		if ec.dual != nil {
+			ec.dual.dualEvaluate(false)
+			ec.dual.dualForces(fc)
+		}
 		for i, x := range fc {
 			acc[i] += x
 		}

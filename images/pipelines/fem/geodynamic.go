@@ -331,6 +331,9 @@ func (p *geoProblem) roundingFloor() float64 {
 	}
 	if p.s.con != nil {
 		floor = math.Max(floor, p.s.con.rounding(p.u))
+		if dc := p.s.con.dual; dc != nil {
+			floor = math.Max(floor, dc.rounding(p.u))
+		}
 	}
 	return floor / p.s.m.geo.tol
 }
@@ -367,6 +370,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 	}
 	conv := &Convergence{Stages: 1}
 	s.con = newContactRun(m, len(s.u))
+	p.addDual(ns)
 	// the initial state
 	v := make([]float64, n)
 	for e, dof := range s.dofOf {
@@ -385,7 +389,7 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 		for e, dof := range s.dofOf {
 			p.F[dof] = f0[e]
 		}
-		st := &nlSolver{n: n, first: s.k.first, k: ns.k, tol: m.geo.tol, maxIter: m.geo.maxIter, maxStep: 1, what: "nonlinear",
+		st := &nlSolver{n: ns.n, first: ns.first, k: ns.k, tol: m.geo.tol, maxIter: m.geo.maxIter, maxStep: 1, what: "nonlinear",
 			maxLoad: 1 / float64(m.geo.increments), scaled: true, energy: s.con == nil, watchdog: true, soft: ns.soft}
 		if s.con != nil {
 			st.after = func(lam float64) *branchStart {
@@ -438,6 +442,9 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 			}
 		}
 		p.evaluate(1)
+		if dc := p.dual(); dc != nil {
+			dc.report()
+		}
 		copy(s.u, p.u)
 		s.geo = p
 		inertia := full(a)

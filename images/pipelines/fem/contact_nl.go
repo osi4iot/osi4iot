@@ -340,6 +340,14 @@ func (c *contactRun) skew(add func(di, dj int, x float64)) {
 // commit keeps the state u (that of the last evaluation) as the one reached: its tractions, and where the nodes are.
 func (c *contactRun) commit(u []float64) {
 	copy(c.uc, u)
+	if c.dual != nil {
+		for _, dn := range c.dual.nodes {
+			dn.was = vec3{}
+			if dn.on {
+				dn.was = dn.lh.sub(dn.n.scale(dn.lh.dot(dn.n)))
+			}
+		}
+	}
 	before := map[*contactPair]map[int]bool{}
 	for _, pair := range c.m.contacts {
 		if pair.mu > 0 {

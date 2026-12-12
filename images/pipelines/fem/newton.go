@@ -125,6 +125,12 @@ type nlSolver struct {
 // maxCases is how many steps that change the cases of the problem (nlCases) newton accepts without a lower residual.
 const maxCases = 20
 
+// maxSame is how many times in one Newton it goes so to the same cases.
+const maxSame = 2
+
+// maxWrong is how many iterations in a row with an element inside out newton goes on with, in a problem with cases.
+const maxWrong = 1
+
 var errNoConvergence = errors.New("no convergence")
 
 // branchStart is where the arc length goes on from after a branch switch: a state in equilibrium at lam, and the
@@ -190,6 +196,9 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 			ns.predict(ctx, p, lambda, try, conv)
 		}
 		err := ns.newton(ctx, p, try, conv)
+		if sp, ok := p.(nlSoftened); ok && err == errNoConvergence && !conv.TimedOut && sp.soften(softStages[0]) {
+			err = ns.harden(ctx, p, sp, try, conv)
+		}
 		if err == nil {
 			lambda = try
 			if ns.after != nil {
@@ -220,6 +229,43 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 	}
 	conv.Load = 1
 	return nil
+}
+
+// nlSoftened is a problem with exact conditions (the contact by dual multipliers) that can be made softer: with soften(r)
+// they give way by what r times a soft stiffness allows; 0: exact. It returns false when it has none.
+type nlSoftened interface {
+	soften(r float64) bool
+	// contactStep is a step (as stepLength measures it) of the size of the elements in contact: a body held by few
+	// nodes yet moves no more than that at a time, so that the ones next to them come into contact
+	contactStep() float64
+}
+
+// softStages are the stiffnesses that harden goes through.
+var softStages = []float64{1, 10}
+
+// harden brings to equilibrium a load step where Newton did not converge with the exact conditions: many nodes that come
+// into contact at once (a ball that flattens on a plane), from a state far from the solution. With soft conditions (a
+// penalty) Newton converges from afar; then they are made stiffer, each solution the start of the next, until they are
+// exact.
+func (ns *nlSolver) harden(ctx context.Context, p nlProblem, sp nlSoftened, lambda float64, conv *Convergence) error {
+	start, tol, maxStep := p.save(), ns.tol, ns.maxStep
+	defer func() { ns.tol, ns.maxStep = tol, maxStep; sp.soften(0) }()
+	ns.maxStep = sp.contactStep()
+	for _, r := range softStages {
+		sp.soften(r)
+		ns.tol = math.Max(tol, 1e-2) // only a start for the next
+		if err := ns.newton(ctx, p, lambda, conv); err != nil {
+			p.restore(start)
+			return err
+		}
+	}
+	ns.tol, ns.maxStep = tol, maxStep
+	sp.soften(0)
+	err := ns.newton(ctx, p, lambda, conv)
+	if err != nil {
+		p.restore(start)
+	}
+	return err
 }
 
 // predict moves the problem, in equilibrium at lambda, to the first guess of its state at to: along the tangent of that
@@ -315,7 +361,13 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 	res := p.residual()
 	mu := 1e-9
 	casesLeft := maxCases
-	reach := ns.maxStep // the cap on the step, which grows while the steps go downhill (downhill)
+	most := 14 // the tries of each iteration, with mu larger and larger; with harden to go to, few
+	if c, ok := p.(nlCases); ok && c.states() != nil {
+		most = 4
+	}
+	seen := map[string]int{} // the cases gone to
+	wrong := 0               // the iterations since an element turned inside out, with cases
+	reach := ns.maxStep      // the cap on the step, which grows while the steps go downhill (downhill)
 	for it := 0; it < ns.maxIter; it++ {
 		if err := ns.interrupted(ctx, conv); err != nil {
 			if conv.TimedOut {
@@ -329,6 +381,13 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				return fail()
 			}
 			return nil
+		}
+		if c, ok := p.(nlCases); ok && c.states() != nil { // it seldom comes back from there: a smaller load step is cheaper
+			if wrong++; possible(p) {
+				wrong = 0
+			} else if wrong > maxWrong {
+				return fail()
+			}
 		}
 		conv.Iterations++
 		ns.assemble(p)
@@ -347,7 +406,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		}
 		norm0 := p.outOfBalance()
 		accepted := false
-		for tries := 0; tries < 14 && !accepted; tries++ {
+		for tries := 0; tries < most && !accepted; tries++ {
 			if tries > 0 {
 				if !slices.Equal(ns.k.first, k0.first) { // the watchdog fitted the profile to another contact
 					ns.first, ns.k, ns.lu = k0.first, newSkyline[float64](k0.first), nil
@@ -404,11 +463,25 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 					}
 				default:
 					accepted = n < norm0
+					// where no node changed of case the problem is a smooth one, whose out-of-balance forces may grow on
+					// the way (a thin body that bends stretches first): the work of the step tells it better
+					if !accepted && cases != nil && slices.Equal(cases, p.(nlCases).states()) {
+						p.outOfBalanceOn(trial)
+						accepted = math.Abs(dotf(du, trial)) <= 0.5*math.Abs(work0) && possible(p)
+					}
 				}
 				if !accepted && cases != nil && ls == 0 && tries == 0 && casesLeft > 0 && !math.IsNaN(n) &&
-					!slices.Equal(cases, p.(nlCases).states()) {
-					accepted = true
-					casesLeft--
+					!slices.Equal(cases, p.(nlCases).states()) && possible(p) {
+					// as often as it goes to new ones: one that comes back again and again goes round in circles
+					now := p.(nlCases).states()
+					key := make([]byte, len(now))
+					for i, c := range now {
+						key[i] = byte(c)
+					}
+					if seen[string(key)]++; seen[string(key)] <= maxSame {
+						accepted = true
+						casesLeft--
+					}
 				}
 			}
 			if !accepted && tries == 0 && ns.watchdog {

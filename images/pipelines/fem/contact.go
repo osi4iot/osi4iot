@@ -205,10 +205,8 @@ func (m *Model) settleContacts(e *errorList) {
 			continue
 		}
 		switch {
-		case m.Analysis != "static":
-			e.add(pair.path+".method", "dual is for the static analysis")
 		case !m.geo.on && m.contactNL:
-			e.add(pair.path+".method", "dual with friction, plasticity or other contacts by the penalty needs geometry nonlinear (analysis.geometry)")
+			e.add(pair.path+".method", "dual with friction, self contact, plasticity or other contacts by the penalty needs geometry nonlinear (analysis.geometry)")
 		case m.geo.on && (m.geo.arc || m.geo.collapse || m.geo.push != nil):
 			e.add(pair.path+".method", "dual goes by load steps, not by arc length (analysis.control, collapse and pushover)")
 		default:
@@ -1207,7 +1205,9 @@ func (m *Model) contactResults(r *Result) {
 			for d := range 3 {
 				pr.Force[d] += c.force[d]
 			}
-			nodal[c.node] = c.pressure
+			if c.pressure != 0 { // a node may be on two pairs
+				nodal[c.node] = c.pressure
+			}
 			node := c.node
 			r.peak("contactPressure", c.pressure, Peak{Node: &node})
 			pr.Points = append(pr.Points, ContactNodeResult{c.node, c.pressure, c.gap, c.shear, c.slip})

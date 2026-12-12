@@ -460,7 +460,8 @@ func (s *system) number(ctx context.Context, opt Options) error {
 	// The static analysis with geometry nonlinear couples through the contact only the nodes that meet (contactProfile):
 	// its order is that of the structure alone, and the best is the one with the least profile without the contact.
 	// The others may couple any nodes of the surfaces: a chain keeps them near.
-	fitted := m.Analysis == "static" && m.geo.on
+	fitted := m.geo.on && (m.Analysis == "static" || m.Analysis == "transient" && len(m.contacts) > 0 &&
+		!slices.ContainsFunc(m.contacts, func(pair *contactPair) bool { return !pair.dual() }))
 	for _, group := range s.contactGroups() {
 		for i := 1; i < len(group) && !fitted; i++ {
 			near[group[i-1]][group[i]], near[group[i]][group[i-1]] = true, true

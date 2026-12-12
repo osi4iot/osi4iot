@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"slices"
@@ -681,7 +682,7 @@ func TestContactDualErrors(t *testing.T) {
 		{"QU04", map[string]any{"method": "dual", "penalty": 10}, nonlinear, "has no penalty"},
 		{"QU04", map[string]any{"method": "dual", "friction": 0.3}, map[string]any{"type": "static"}, "needs geometry nonlinear"},
 		{"QU04", map[string]any{"method": "dual"}, map[string]any{"type": "static", "geometry": "nonlinear", "control": "arcLength"}, "load steps"},
-		{"QU04", map[string]any{"method": "dual"}, map[string]any{"type": "transient", "geometry": "nonlinear", "dt": 0.1, "steps": 2}, "static analysis"},
+		{"QU04", map[string]any{"method": "dual"}, map[string]any{"type": "transient", "geometry": "nonlinear", "dt": 0.1, "steps": 2, "method": "explicit"}, "explicit"},
 		{"QU04", map[string]any{"method": "exact"}, nonlinear, "method"},
 	} {
 		model, _ := twoBlocks2D(t, c.typ, c.contact, map[string]any{"analysis": c.analysis, "materials": map[string]any{"m": map[string]any{"E": 1e9, "nu": 0.3, "rho": 1000}},
@@ -690,5 +691,97 @@ func TestContactDualErrors(t *testing.T) {
 		if _, err := ParseJSON(b); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v (wanted %q)", c.contact, err, c.want)
 		}
+	}
+}
+
+// A ball held by its contact alone, put on a plane by its whole load at once: one node touches at the start and the
+// rest come together (nlSolver.harden). The load steps do not change the solution, and Hertz's print comes out.
+func TestContactDualBall(t *testing.T) {
+	const n, layers, R, L, E, nu, P = 8, 4, 1.0, 0.25, 1e9, 0.3, 1e5 // P on the quarter
+	solve := func(increments int) *Result {
+		nodes, elements := [][]float64{}, [][]int{}
+		at := func(i, j, k int) int { return k*(n+1)*(n+1) + j*(n+1) + i }
+		for k := 0; k <= layers; k++ {
+			for j := 0; j <= n; j++ {
+				for i := 0; i <= n; i++ {
+					x, y := L*math.Pow(float64(i)/n, 1.4), L*math.Pow(float64(j)/n, 1.4)
+					w := math.Pow(float64(k)/layers, 1.8)
+					nodes = append(nodes, []float64{x, y, (R-math.Sqrt(R*R-x*x-y*y))*(1-w) + L*w})
+					if i < n && j < n && k < layers {
+						e := []int{at(i, j, k), at(i+1, j, k), at(i+1, j+1, k), at(i, j+1, k)}
+						for _, a := range e[:4] {
+							e = append(e, a+(n+1)*(n+1))
+						}
+						elements = append(elements, e)
+					}
+				}
+			}
+		}
+		first, ball := len(nodes), len(elements)
+		for _, z := range []float64{-0.05, 0} {
+			nodes = append(nodes, []float64{0, 0, z}, []float64{1, 0, z}, []float64{1, 1, z}, []float64{0, 1, z})
+		}
+		plane, xs, ys, elems, bottom := []int{}, []int{}, []int{}, []int{}, []int{}
+		for i := range (n + 1) * (n + 1) {
+			bottom = append(bottom, i)
+		}
+		for i := range 8 {
+			plane = append(plane, first+i)
+		}
+		elements = append(elements, plane)
+		for i, x := range nodes[:first] {
+			if x[0] == 0 {
+				xs = append(xs, i)
+			}
+			if x[1] == 0 {
+				ys = append(ys, i)
+			}
+		}
+		for e := range ball {
+			elems = append(elems, e)
+		}
+		type o = map[string]any
+		b, err := json.Marshal(o{
+			"problem": "structural", "elemType": "HEXA8", "nodes": nodes, "elements": elements,
+			"elementSets": o{"ball": elems, "plane": []int{ball}},
+			"materials":   o{"ball": o{"E": E, "nu": nu}, "plane": o{"E": 1e3 * E, "nu": nu}},
+			"properties":  []any{o{"elements": "ball", "material": "ball"}, o{"elements": "plane", "material": "plane"}},
+			"supports": []any{o{"nodes": plane, "fix": []string{"ux", "uy", "uz"}}, o{"nodes": xs, "fix": []string{"ux"}},
+				o{"nodes": ys, "fix": []string{"uy"}}},
+			"loads": []any{o{"boundary": o{"z": L}, "p": P / (L * L)}},
+			"contacts": []any{o{"slave": o{"elements": "ball", "boundary": bottom},
+				"master": o{"elements": "plane", "boundary": o{"z": 0}}, "method": "dual"}},
+			"analysis": o{"type": "static", "geometry": "nonlinear", "increments": increments},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := ParseJSON(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := Solve(context.Background(), m, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	one, four := solve(1), solve(4)
+	a, b := one.Contact.Pairs[0], four.Contact.Pairs[0]
+	t.Logf("1: %d iterations, %g, %d nodes; 4: %d, %g, %d; force %g", one.Convergence.Iterations, a.MaxPressure, a.Active,
+		four.Convergence.Iterations, b.MaxPressure, b.Active, a.Force[2])
+	if math.Abs(a.MaxPressure/b.MaxPressure-1) > 1e-4 || a.Active != b.Active {
+		t.Error("the solution depends on the load steps")
+	}
+	if math.Abs(math.Abs(a.Force[2])/P-1) > 1e-3 {
+		t.Errorf("force %g, want %g", a.Force[2], P)
+	}
+	if one.Convergence.Iterations > 60 {
+		t.Errorf("%d iterations", one.Convergence.Iterations)
+	}
+	// the block is no half-space, so only its order
+	estar := E / (1 - nu*nu)
+	if p0 := math.Cbrt(6*4*P*estar*estar/(R*R)) / math.Pi; math.Abs(a.MaxPressure/p0-1) > 0.1 {
+		t.Errorf("peak pressure %g, Hertz %g", a.MaxPressure, p0)
 	}
 }

@@ -1897,7 +1897,7 @@ interface FemModel {
     supports?: any[];
     /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing), [{elements, k, axes: "global" | "local"}] (a foundation) or the ground under a surface [{boundary | elements, k: {n, t}, unilateral, gap, curve: [[δ, p], …]}] (sides and faces of the continuum, or shells with unilateral "+"/"-") */
     springs?: any[];
-    /** Contact between surfaces (static, or transient with geometry nonlinear): [{slave, master, search?, friction?, penalty?, method?}] or [{self, ...}], each surface {boundary?, elements?}; exact without friction, self or nonlinearity, else by a penalty (penalty·E/h, default 100); method: "penalty" forces it, "dual" takes friction and large sliding without a penalty (solids in 2D and 3D and shells, static with geometry nonlinear) */
+    /** Contact between surfaces (static, or transient with geometry nonlinear): [{slave, master, search?, friction?, penalty?, method?}] or [{self, ...}], each surface {boundary?, elements?}; exact without friction, self or nonlinearity, else by a penalty (penalty·E/h, default 100); method: "penalty" forces it, "dual" takes friction and large sliding without a penalty (solids in 2D and 3D, also self, and shells, static or transient with geometry nonlinear; not the explicit method) */
     contacts?: {
         slave?: { boundary?: any; elements?: any };
         master?: { boundary?: any; elements?: any };

@@ -838,6 +838,27 @@ func (p *geoProblem) order() []int {
 	return nil
 }
 
+// soften makes the contact by dual multipliers soft for a while (nlSoftened).
+func (p *geoProblem) soften(r float64) bool {
+	dc := p.dual()
+	if dc == nil {
+		return false
+	}
+	dc.soft = 0
+	if r > 0 {
+		dc.soft = 1 / r
+	}
+	return true
+}
+
+func (p *geoProblem) contactStep() float64 {
+	h := math.Inf(1)
+	for pair := range p.dual().of {
+		h = math.Min(h, pair.size)
+	}
+	return h / p.size
+}
+
 // states tells the case of each node in contact by dual multipliers (nlCases).
 func (p *geoProblem) states() []int8 {
 	if dc := p.dual(); dc != nil {
@@ -923,16 +944,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		return nil, err
 	}
 	s.con = newContactRun(m, len(s.u))
-	if s.con != nil {
-		if dc := newDualContact(m, s.k.n); dc != nil {
-			s.con.dual = dc
-			p.r = make([]float64, s.k.n+dc.dim*len(dc.nodes))
-			ns.n = len(p.r)
-			ns.first = p.s.fullProfile(dc)
-			ns.k = newSkyline[float64](ns.first)
-			ns.energy = false // its equations are not the gradient of an energy
-		}
-	}
+	p.addDual(ns)
 	if m.plasticRun() || s.con != nil { // the state of the plastic hinges and of the contact is kept at each step reached
 		ns.after = func(lam float64) *branchStart {
 			if s.con != nil {

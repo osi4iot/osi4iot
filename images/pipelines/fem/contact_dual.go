@@ -41,6 +41,8 @@ import (
 // extrapolate from it, without bound in the quadratic ones and at the corners of faces: there they go over to B itself
 // (dualBlend).
 
+// In the nonlinear transient: contact_dual_dyn.go. Self contact: contact_dual_self.go.
+
 // dnum is a number with its derivatives with respect to the unknowns of a piece of the contact (nil: a constant).
 type dnum struct {
 	v float64
@@ -90,6 +92,7 @@ type dualNode struct {
 	fan        [][2]int // in 3D: the two sides from it of each of its faces, whose cross product looks at the master
 	full       float64  // ∫B over all its sides or faces, in the shape given
 	lam        vec3
+	was        vec3 // its tangential traction in the last state reached
 	// the last evaluation
 	d, p, gap     float64
 	on, slip, out bool    // in contact, slipping, out of reach of the master
@@ -99,37 +102,63 @@ type dualNode struct {
 	w             []float64 // the weights of the force on each: S, −M
 }
 
-// dualContact is the contact by dual multipliers of a nonlinear static analysis.
+// dualContact is the contact by dual multipliers of a nonlinear analysis.
 type dualContact struct {
 	m     *Model
 	dim   int
 	at    int // the equation of the first multiplier
 	nodes []*dualNode
-	of    map[*contactPair]map[int]*dualNode
-	f     []float64 // the residual of the multipliers, D·(λ̂ − λ)
+	of    map[*contactPair]map[dualKey]*dualNode
+	patch map[*contactPair][]int // the smooth patch of each side or face of the slave
+	f     []float64              // the residual of the multipliers, D·(λ̂ − λ)
 	// the tangent of each node: ∂fint/∂(x, λ) and −∂F/∂(x, λ), on the displacements of its nodes then (kn: a line search
 	// may have moved the contact since) and its multiplier
 	k  [][]float64
 	kn [][]int
-	x  func(n int) (now, was vec3) // where a node is now, and was in the last state reached
+	// 0: the exact conditions. Else they give way as a penalty of c/soft: p = −g·c/soft, and the same for the stick (a
+	// start for the exact ones, nlSolver.harden)
+	soft float64
+	self map[*contactPair]*selfOrder // the pairs of self contact: which faces are the slaves (contact_dual_self.go)
+	x    func(n int) (now, was vec3) // where a node is now, and was in the last state reached
+}
+
+// dualFacing is the cosine of the angle from which two faces do not look at each other: the side of a block that stands on
+// another one sees the top of this edge on, and has no contact with it.
+const dualFacing = 0.3
+
+// dualKey is a slave node of a smooth patch of the surface. A node on a sharp edge has a multiplier for each of the
+// patches it is on, with the normal of that one: the bottom of a block touches the ground along its own normal up to its
+// corners, not along the mean of it and that of its sides.
+type dualKey struct{ patch, node int }
+
+func (dc *dualContact) nodeOf(pair *contactPair, slave, node int) *dualNode {
+	return dc.of[pair][dualKey{dc.patch[pair][slave], node}]
 }
 
 // newDualContact gathers the slave nodes of the pairs by dual multipliers (nil: there are none).
 func newDualContact(m *Model, at int) *dualContact {
-	dc := &dualContact{m: m, dim: m.surfaceDim(), at: at, of: map[*contactPair]map[int]*dualNode{}}
+	dc := &dualContact{m: m, dim: m.surfaceDim(), at: at, of: map[*contactPair]map[dualKey]*dualNode{}, patch: map[*contactPair][]int{}}
 	for _, pair := range m.contacts {
 		if !pair.dual() {
 			continue
 		}
-		of := map[int]*dualNode{}
-		get := func(n int) *dualNode {
-			if of[n] == nil {
-				of[n] = &dualNode{pair: pair, node: n, prev: -1, next: -1}
-				dc.nodes = append(dc.nodes, of[n])
+		if pair.self {
+			if dc.self == nil {
+				dc.self = map[*contactPair]*selfOrder{}
 			}
-			return of[n]
+			dc.self[pair] = m.newSelfOrder(pair)
 		}
+		of := map[dualKey]*dualNode{}
+		patch, _, _ := m.smoothPatches(pair.slave)
 		for i := range pair.slave {
+			get := func(n int) *dualNode {
+				k := dualKey{patch[i], n}
+				if of[k] == nil {
+					of[k] = &dualNode{pair: pair, node: n, prev: -1, next: -1}
+					dc.nodes = append(dc.nodes, of[k])
+				}
+				return of[k]
+			}
 			f := &pair.slave[i]
 			size := m.facetSize(f) // ∫B is the same for all the nodes of a side or a face (of a distorted quadrilateral, about)
 			if f.ft == nil {
@@ -155,7 +184,7 @@ func newDualContact(m *Model, at int) *dualContact {
 				}
 			}
 		}
-		dc.of[pair] = of
+		dc.of[pair], dc.patch[pair] = of, patch
 	}
 	if len(dc.nodes) == 0 {
 		return nil
@@ -395,8 +424,8 @@ func lineAt(p facetPart, xi dnum) dnum {
 }
 
 // integrate computes a side of the slave of a pair, in 2D; masters are the sides of the master that may be near.
-func (dc *dualContact) integrate(pair *contactPair, f *facet, masters []int, tangent bool) *dualPart {
-	of := dc.of[pair]
+func (dc *dualContact) integrate(pair *contactPair, slave int, masters []int, tangent bool) *dualPart {
+	f := &pair.slave[slave]
 	out := &dualPart{slaves: f.nodes}
 	index := map[int]int{}
 	use := func(n int) {
@@ -408,8 +437,8 @@ func (dc *dualContact) integrate(pair *contactPair, f *facet, masters []int, tan
 	for _, n := range f.nodes {
 		use(n)
 	}
-	use(of[f.nodes[0]].prev)
-	use(of[f.nodes[1]].next)
+	use(dc.nodeOf(pair, slave, f.nodes[0]).prev)
+	use(dc.nodeOf(pair, slave, f.nodes[1]).next)
 	for _, i := range masters {
 		for _, n := range pair.master[i].nodes {
 			use(n)
@@ -430,7 +459,7 @@ func (dc *dualContact) integrate(pair *contactPair, f *facet, masters []int, tan
 	sums := newDualSums(nn)
 	parts := f.parts()
 	for _, part := range parts {
-		dc.integratePart(pair, f, part, masters, tangent, at, sums)
+		dc.integratePart(pair, slave, part, masters, tangent, at, sums)
 	}
 	sums.part = sums.part.times(1 / float64(len(parts)))
 	if least := map[bool]float64{true: 1e-3, false: 1e-8}[nn == 2]; sums.part.v < least {
@@ -443,8 +472,9 @@ func (dc *dualContact) integrate(pair *contactPair, f *facet, masters []int, tan
 }
 
 // integratePart adds the integrals of a straight part of a side of the slave.
-func (dc *dualContact) integratePart(pair *contactPair, f *facet, part facetPart, masters []int, tangent bool, at func(n int) dvec, sums *dualSums) {
-	a, b := dc.of[pair][f.nodes[part[0]]], dc.of[pair][f.nodes[part[1]]]
+func (dc *dualContact) integratePart(pair *contactPair, slave int, part facetPart, masters []int, tangent bool, at func(n int) dvec, sums *dualSums) {
+	f := &pair.slave[slave]
+	a, b := dc.nodeOf(pair, slave, f.nodes[part[0]]), dc.nodeOf(pair, slave, f.nodes[part[1]])
 	xa, xb := at(a.node), at(b.node)
 	na, nb := a.normalAt(at), b.normalAt(at)
 	long := xb.sub(xa)
@@ -517,12 +547,12 @@ func (dc *dualContact) integratePart(pair *contactPair, f *facet, part facetPart
 			x, n := point(dconst((lo.v + hi.v) / 2))
 			n = n.unit()
 			t := y2.sub(y1)
-			if t.outward().dot(n).v >= 0 {
+			if t.outward().dot(n).v >= -dualFacing*math.Sqrt(t.dot(t).v) {
 				continue // it does not face the slave
 			}
 			s := x.sub(y1).cross(n).v / t.cross(n).v
 			gap := y1.add(t.times(s)).sub(x).dot(n).v
-			if math.Abs(gap) > pair.search {
+			if dc.far(pair, slave, i, gap) {
 				continue
 			}
 			segs = append(segs, segment{y1, y2, mf, mp, lo, hi, math.Abs(gap)})
@@ -566,6 +596,41 @@ next:
 	}
 }
 
+// far tells that the face j of the master, at a distance gap from the face i of the slave, is out of its reach; in self
+// contact also that it is the far side of the wall of i, behind it already in the last state reached, not one that i has
+// gone through since.
+func (dc *dualContact) far(pair *contactPair, i, j int, gap float64) bool {
+	so := dc.self[pair]
+	if so == nil || gap >= -so.depth[i] {
+		return math.Abs(gap) > pair.search
+	}
+	if gap < -selfReach*pair.search {
+		return true
+	}
+	mid := func(f *facet) (x vec3, v []vec3) {
+		corners := 3
+		if f.ft == nil {
+			corners = 2
+		} else if len(f.nodes) == 4 {
+			corners = 4
+		}
+		for _, n := range f.nodes[:corners] {
+			_, was := dc.x(n)
+			v = append(v, was)
+			x = x.add(was.scale(1 / float64(corners)))
+		}
+		return x, v
+	}
+	x, v := mid(&pair.slave[i])
+	y, _ := mid(&pair.master[j])
+	t := v[1].sub(v[0])
+	n := vec3{t[1], -t[0]}
+	if len(v) > 2 {
+		n = t.cross(v[2].sub(v[0]))
+	}
+	return y.sub(x).dot(n)/n.norm() < -so.depth[i]/2
+}
+
 // evaluate finds the contact for the displacements and multipliers now, with its tangent if asked.
 func (dc *dualContact) evaluate(u, uc []float64, tangent bool) {
 	m := dc.m
@@ -607,12 +672,18 @@ func (dc *dualContact) evaluate(u, uc []float64, tangent bool) {
 		for i := range pair.slave {
 			f := &pair.slave[i]
 			by := 1.5 * pair.search
+			if pair.self {
+				by = selfReach * pair.search
+			}
 			if f.shell {
 				by += f.t
 			}
 			lo, hi := box(f, by)
 			var near []int
 			for j := range pair.master {
+				if so := dc.self[pair]; so != nil && (!so.slave(i, j) || slices.ContainsFunc(f.nodes, func(n int) bool { return slices.Contains(pair.master[j].nodes, n) })) {
+					continue
+				}
 				if l, h := &los[j], &his[j]; l[0] <= hi[0] && h[0] >= lo[0] && l[1] <= hi[1] && h[1] >= lo[1] && l[2] <= hi[2] && h[2] >= lo[2] {
 					near = append(near, j)
 				}
@@ -625,10 +696,10 @@ func (dc *dualContact) evaluate(u, uc []float64, tangent bool) {
 	found := make([]*dualPart, len(all))
 	dc.parallel(len(all), func(i int) {
 		x := all[i]
-		if f := &x.pair.slave[x.slave]; dc.dim == 2 {
-			found[i] = dc.integrate(x.pair, f, x.near, tangent)
+		if dc.dim == 2 {
+			found[i] = dc.integrate(x.pair, x.slave, x.near, tangent)
 		} else {
-			found[i] = dc.integrate3(x.pair, f, x.near, tangent)
+			found[i] = dc.integrate3(x.pair, x.slave, x.near, tangent)
 		}
 	})
 	parts := map[*dualNode][]dualShare{}
@@ -637,7 +708,7 @@ func (dc *dualContact) evaluate(u, uc []float64, tangent bool) {
 			continue
 		}
 		for e, n := range part.slaves {
-			dn := dc.of[all[i].pair][n]
+			dn := dc.nodeOf(all[i].pair, all[i].slave, n)
 			parts[dn] = append(parts[dn], dualShare{part, e})
 		}
 	}
@@ -813,7 +884,7 @@ func (dc *dualContact) node(i int, dn *dualNode, parts []dualShare, tangent bool
 		lam[c] = variable(dn.lam[c], size-dim+c)
 	}
 	p := lam.dot(n, dim).times(-1)
-	aug := p.sub(g.times(pair.eps))
+	aug := p.times(1 - dc.soft).sub(g.times(pair.eps))
 	// in contact: pressed; a node that only touches (no pressure yet) too, so that a body held by it alone is held
 	dn.on = aug.v > 0 || dn.lam == vec3{} && g.v <= closedGap*pair.size
 	dn.slip, dn.side = false, 0
@@ -823,7 +894,14 @@ func (dc *dualContact) node(i int, dn *dualNode, parts []dualShare, tangent bool
 		ph = aug
 		if pair.mu > 0 {
 			s := dvec3(slip).scale(over, dim)
-			trial := lam.add(n.scale(p, dim), dim).sub(s.sub(n.scale(s.dot(n, dim), dim), dim).times(pair.eps, dim), dim)
+			held := lam.add(n.scale(p, dim), dim)
+			if dc.soft > 0 {
+				held = held.times(1-dc.soft, dim)
+				for c := range dim {
+					held[c].v += dc.soft * dn.was[c]
+				}
+			}
+			trial := held.sub(s.sub(n.scale(s.dot(n, dim), dim), dim).times(pair.eps, dim), dim)
 			long := math.Sqrt(trial.dot(trial, dim).v)
 			if top := pair.mu * ph.v; long > top*(1-1e-8) && top > pair.eps*closedGap*pair.size {
 				dn.slip = true
@@ -985,9 +1063,14 @@ func (dc *dualContact) report() {
 	for pair := range dc.of {
 		pair.nodes, pair.ignored = pair.nodes[:0], 0
 	}
+	// a node on a sharp edge has one for each patch: together, as the one that presses more, or the nearest to it
+	type place struct {
+		pair *contactPair
+		node int
+	}
+	found := map[place]int{}
 	for _, dn := range dc.nodes {
 		if dn.out {
-			dn.pair.ignored++
 			continue
 		}
 		cn := contactNode{node: dn.node, normal: dn.n, d: dn.d, gap: dn.gap, active: dn.on}
@@ -999,7 +1082,25 @@ func (dc *dualContact) report() {
 			cn.slip = dn.slip || mu > 0 && cn.pressure > 0 && cn.shear >= mu*cn.pressure*(1-1e-5)
 			cn.force = dn.lh.scale(dn.d)
 		}
-		dn.pair.nodes = append(dn.pair.nodes, cn)
+		i, again := found[place{dn.pair, dn.node}]
+		if !again {
+			found[place{dn.pair, dn.node}] = len(dn.pair.nodes)
+			dn.pair.nodes = append(dn.pair.nodes, cn)
+			continue
+		}
+		old := &dn.pair.nodes[i]
+		force := old.force.add(cn.force)
+		if cn.active && (!old.active || cn.pressure > old.pressure) || !cn.active && !old.active && cn.gap < old.gap {
+			*old = cn
+		}
+		old.force = force
+	}
+	for _, dn := range dc.nodes {
+		k := place{dn.pair, dn.node}
+		if _, ok := found[k]; !ok {
+			dn.pair.ignored++
+			found[k] = -1
+		}
 	}
 }
 
@@ -1012,22 +1113,19 @@ const dualScale = 0.3
 
 // checkDual checks what a pair by dual multipliers takes, as it is read.
 func (m *Model) checkDual(c *object, pair *contactPair) {
-	switch {
-	case pair.self:
-		c.fail("method", "dual is for two surfaces: self contact is by the penalty")
-	case c.has("penalty"):
+	if c.has("penalty") {
 		c.fail("penalty", "the method dual has no penalty")
 	}
 }
 
-// settleDual checks the surfaces of the pairs by dual multipliers: a slave node is on one slave only and on no master,
-// and the supports of both are in global axes.
+// settleDual checks the surfaces of the pairs by dual multipliers: a slave node is on one slave only and on no master
+// (but in self contact, where a node may touch its own surface and, at another time, another one), and the supports of both are in global axes.
 func (m *Model) settleDual(e *errorList) bool {
 	slaveOf, masterOf := map[int]int{}, map[int]bool{}
 	for i, pair := range m.contacts {
 		for _, f := range pair.master {
 			for _, n := range f.nodes {
-				masterOf[n] = true
+				masterOf[n] = masterOf[n] || !pair.self
 				if _, ok := m.axes[n]; ok && pair.method == "dual" {
 					e.add(pair.path+".master", "node %d has supports in local axes: the method dual takes them in global axes only", n)
 					return false
@@ -1036,7 +1134,7 @@ func (m *Model) settleDual(e *errorList) bool {
 		}
 		for _, f := range pair.slave {
 			for _, n := range f.nodes {
-				if j, ok := slaveOf[n]; ok && j != i && (pair.method == "dual" || m.contacts[j].method == "dual") {
+				if j, ok := slaveOf[n]; ok && j != i && !pair.self && !m.contacts[j].self && (pair.method == "dual" || m.contacts[j].method == "dual") {
 					e.add(pair.path+".slave", "node %d is on the slave surfaces of contacts %d and %d", n, j, i)
 					return false
 				}
@@ -1050,7 +1148,7 @@ func (m *Model) settleDual(e *errorList) bool {
 		}
 		for _, f := range pair.slave {
 			for _, n := range f.nodes {
-				if masterOf[n] {
+				if masterOf[n] && !pair.self {
 					e.add(pair.path+".slave", "node %d is on a master surface too: the slave nodes are on no master surface", n)
 					return false
 				}

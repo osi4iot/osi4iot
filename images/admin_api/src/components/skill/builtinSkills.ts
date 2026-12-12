@@ -1201,8 +1201,10 @@ Nodes and elements are numbered from 0. A beam:
   calms the vibrations, the contact's work is in energy.dissipated.
   "method": "dual" in a pair: no penalty also with friction and large
   sliding (exact contact and stick), for all the solids in 2D and 3D and
-  for shells, static with geometry "nonlinear", by load steps (slide less
-  than an element in each), not "self"; the slave the softer body (a
+  for shells, static or transient (not "explicit") with geometry
+  "nonlinear", by load steps (slide less than an element in each), also
+  with "self" (continuum; the pressures come on one side only); in dynamics no damping is needed and an impact takes a little
+  energy (less with a finer mesh; almost all of it in shells); the slave the softer body (a
   stiff, finer slave gives alternating pressures); it usually takes
   fewer iterations than the penalty. "penalty" forces the penalty (to compare
   them). Not in

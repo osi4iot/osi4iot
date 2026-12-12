@@ -399,7 +399,8 @@ func inside(poly []ppoint, x, y float64) bool {
 }
 
 // integrate3 computes a face of the slave of a pair; masters are the faces of the master that may be near.
-func (dc *dualContact) integrate3(pair *contactPair, f *facet, masters []int, tangent bool) *dualPart {
+func (dc *dualContact) integrate3(pair *contactPair, slave int, masters []int, tangent bool) *dualPart {
+	f := &pair.slave[slave]
 	out := &dualPart{slaves: f.nodes}
 	index := map[int]int{}
 	use := func(n int) {
@@ -453,7 +454,7 @@ func (dc *dualContact) integrate3(pair *contactPair, f *facet, masters []int, ta
 				x0, _ := dc.x(mf.nodes[mp[0]])
 				x1, _ := dc.x(mf.nodes[mp[1]])
 				x2, _ := dc.x(mf.nodes[mp[2]])
-				steep := math.Abs(sum) < 1e-2*x1.sub(x0).cross(x2.sub(x0)).norm()
+				steep := math.Abs(sum) < dualFacing*x1.sub(x0).cross(x2.sub(x0)).norm()
 				if steep || sum > 0 && !mf.shell { // it does not face the slave
 					continue
 				}
@@ -503,7 +504,7 @@ func (dc *dualContact) integrate3(pair *contactPair, f *facet, masters []int, ta
 				if mf.shell {
 					off += mf.t / 2
 				}
-				if math.Abs(gap-off) > pair.search {
+				if dc.far(pair, slave, j, gap-off) {
 					continue
 				}
 				segs = append(segs, segment{&pl, own, pm, poly, math.Abs(gap - off)})

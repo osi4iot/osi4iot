@@ -226,13 +226,19 @@ func TestContactLargeSliding(t *testing.T) {
 // A block thrown along another with v0, under its weight, geometry nonlinear and the energy-conserving dynamics: the
 // friction stops it at μ·g, after v0²/(2·μ·g); without friction it keeps its speed, the energy kept.
 func TestContactDynamics(t *testing.T) {
+	for _, method := range []string{"penalty", "dual"} {
+		t.Run(method, func(t *testing.T) { contactDynamics(t, method) })
+	}
+}
+
+func contactDynamics(t *testing.T, method string) {
 	const v0, g, mu = 2.0, 9.81, 0.3
 	for _, f := range []float64{0, mu} {
 		nodes, elems, start := twoBodies(t, "rect",
 			map[string]any{"lx": 3, "ly": 0.5, "nx": 12, "ny": 2},
 			map[string]any{"lx": 1, "ly": 0.5, "nx": 3, "ny": 2, "origin": []any{0, 0.5}})
 		contact := map[string]any{"slave": map[string]any{"elements": "upper", "boundary": map[string]any{"y": 0.5}},
-			"master": map[string]any{"elements": "lower", "boundary": map[string]any{"y": 0.5}}}
+			"master": map[string]any{"elements": "lower", "boundary": map[string]any{"y": 0.5}}, "method": method}
 		if f > 0 {
 			contact["friction"] = f
 		}
