@@ -115,9 +115,51 @@ func TestViewerAnimationErrors(t *testing.T) {
 			t.Errorf("%s: %v", c.options, err)
 		}
 	}
-	// Without the option there is no animation.
-	if f := view(t, direct, `{}`); f.Results.Metadata.Animation != nil {
-		t.Error("an animation without asking for it")
+}
+
+// Results with steps are animated without being asked, with the frames that fit in a message; not with animation
+// false, nor at an instant (time), nor those of a single state (the viewer scales them).
+func TestViewerAnimationByDefault(t *testing.T) {
+	direct := dynBeam(clamped, `[{"nodes":1,"fy":-30,"function":"f"}]`, `{"type":"transient","dt":0.05,"steps":40}`, `,"functions":{"f":{"type":"step"}}`)
+	static := beam(clamped, `[{"nodes":1,"fy":-3}]`, "")
+	for _, c := range []struct {
+		model, options string
+		frames         int
+	}{{direct, `{}`, 40}, {direct, `{"animation":false}`, 0}, {direct, `{"time":0.5}`, 0}, {static, `{}`, 0}} {
+		a, n := view(t, c.model, c.options).Results.Metadata.Animation, 0
+		if a != nil {
+			n = len(a.Frames)
+		}
+		if n != c.frames {
+			t.Errorf("%s: %d frames, expected %d", c.options, n, c.frames)
+		}
+	}
+	// a path of a mesh whose 40 steps do not fit in a message: fewer, the last one the result
+	plate := func(nx, ny int) *Model {
+		m, err := ParseJSON([]byte(fmt.Sprintf(`{"problem":"structural","mesh":{"rect":{"lx":4,"ly":1,"nx":%d,"ny":%d}},"materials":{"m":{"E":1e6,"nu":0.3}},
+			"sections":{"s":{"t":0.1}},"supports":[{"nodes":"left","fix":"fixed"}],"loads":[{"nodes":"right","fy":-5}],
+			"analysis":{"type":"static","geometry":"nonlinear","increments":40}}`, nx, ny)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	frames := func(m *Model) int {
+		u, err := UpdateViewer(t.Context(), m, Options{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Animation == nil {
+			return 0
+		}
+		a, n := u.Animation, len(u.Animation.Frames)
+		if a.Kind != "path" || a.Loads[0] != 0 || a.Loads[n-1] != 1 || a.Frames[n-1][n-1] != 1 || u.Coefs[n-1] != 1 || len(u.Meshes[0].Values[0]) != n {
+			t.Errorf("animation %+v", a)
+		}
+		return n
+	}
+	if small, large := frames(plate(4, 1)), frames(plate(40, 10)); small != 40 || large < 3 || large >= 40 {
+		t.Errorf("%d and %d frames", small, large)
 	}
 }
 

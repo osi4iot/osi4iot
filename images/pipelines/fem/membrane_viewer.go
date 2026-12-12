@@ -20,7 +20,7 @@ var membraneViewerFields = []ViewerField{
 }
 
 func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
-	x, r, err := buildMembraneViewer(ctx, m, opt, options)
+	x, r, err := buildMembraneViewer(ctx, m, opt, options, autoStateFrames)
 	if err != nil {
 		return nil, err
 	}
@@ -37,8 +37,9 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 }
 
 // buildMembraneViewer solves a membrane model (or takes the result the script just found) and builds its meshes,
-// for the file of the viewer or for a message (UpdateViewer).
-func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any) (*viewerExporter, *Result, error) {
+// for the file of the viewer or for a message (UpdateViewer). Results with steps are animated unless animation is
+// false: without being asked, with at most `most` frames (none if less than 3).
+func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any, most int) (*viewerExporter, *Result, error) {
 	p, err := readViewerOptions(options)
 	if err != nil {
 		return nil, nil, err
@@ -56,9 +57,19 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 	// in the dynamics, the frames it kept, at their times
 	states := []*Result{r}
 	var times []float64
+	if p.animation == nil && !p.still && (len(r.frames) > 1 || len(r.inflation) > 1) && most >= 3 {
+		p.animation, p.auto = &viewerAnimationOptions{loop: true, frames: most}, true
+	}
 	switch {
 	case p.animation != nil && r.frames != nil:
 		states, times = r.frames, r.frameTimes
+		if p.auto && len(states) > most {
+			states, times = nil, nil
+			for i := range most {
+				k := int(math.Round(float64(i) * float64(len(r.frames)-1) / float64(most-1)))
+				states, times = append(states, r.frames[k]), append(times, r.frameTimes[k])
+			}
+		}
 	case p.animation != nil:
 		states = []*Result{nil}
 		if len(r.inflation) > 0 { // the steps of analysis.increments
@@ -272,7 +283,7 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		if anim.Duration == 0 {
 			anim.Duration = 6
 		}
-		x.animation = anim
+		x.animation, x.shots = anim, true
 	}
 	return x, r, nil
 }

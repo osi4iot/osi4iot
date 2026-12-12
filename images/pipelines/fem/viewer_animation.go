@@ -54,6 +54,9 @@ const (
 	maxStateFrames     = 100 // of a direct or thermal transient: the whole fields each
 	defaultStateFrames = 40
 	defaultModeFrames  = 48
+	// without options.animation (autoAnimate): the frames, and the vertices of all of them together
+	autoStateFrames = defaultStateFrames
+	autoVertices    = 400_000
 )
 
 func readAnimation(o *object, p *viewerOptions) {
@@ -65,6 +68,7 @@ func readAnimation(o *object, p *viewerOptions) {
 		if v {
 			p.animation = &viewerAnimationOptions{loop: true}
 		}
+		p.still = !v
 		return
 	case map[string]any:
 	default:
@@ -93,6 +97,76 @@ func readAnimation(o *object, p *viewerOptions) {
 	p.animation = a
 }
 
+// autoAnimate animates the results that have steps (instants, or the steps of a path), when the options do not tell:
+// the viewer plays them. Those of a single state are animated by the viewer itself, from 0 to the result. The frames
+// are the whole fields each: fewer of them in a large model, none in one that leaves room for less than 3.
+func (m *Model) autoAnimate(p *viewerOptions) {
+	if p.animation != nil || p.still || p.hasTime {
+		return
+	}
+	frames := min(autoStateFrames, autoVertices/max(1, m.viewerVertices(p)))
+	switch {
+	case m.Analysis == "transient" && m.dyn.method == "modal": // only coefficients
+		frames = 0
+	case m.Analysis == "thermalTransient" || m.Analysis == "transient":
+		if m.dyn.steps < 1 || frames < 3 {
+			return
+		}
+	case m.Analysis == "static" && (m.geo.on || m.plastic) && len(m.combos) == 0:
+		if frames < 3 {
+			return
+		}
+	default:
+		return
+	}
+	p.animation = &viewerAnimationOptions{loop: true, frames: frames}
+	p.auto = true
+}
+
+// viewerVertices is about how many vertices the meshes of the model have (checkSize counts them).
+func (m *Model) viewerVertices(p *viewerOptions) int {
+	n := 0
+	for _, el := range m.elems {
+		switch {
+		case el.hidden():
+		case el.typ.kind == kindSolid:
+			n += 60
+		case el.typ.kind == kindShell:
+			n += 3
+		case el.typ.kind == kindFrame:
+			n += m.Stations * (72 + 8*len(p.diagrams))
+		default:
+			n += 90
+		}
+	}
+	return n
+}
+
+// fewer keeps about half of the states of an animation by default, the last one among them, to fit in a message;
+// with less than 3 left, only the result, without animation.
+func (x *viewerExporter) fewer() *viewerExporter {
+	n := len(x.states)
+	half := (n + 1) / 2
+	out := &viewerExporter{m: x.m, s: x.s, p: x.p, shots: true}
+	if half < 3 {
+		p := *x.p
+		p.animation, p.auto = nil, false
+		out.p, out.shots, out.plain, out.states = &p, false, true, x.states[n-1:]
+		return out
+	}
+	for i := range half {
+		k := int(math.Round(float64(i) * float64(n-1) / float64(half-1)))
+		out.states = append(out.states, x.states[k])
+		if x.pathLoads != nil {
+			out.pathLoads = append(out.pathLoads, x.pathLoads[k])
+		}
+		if x.shotTimes != nil {
+			out.shotTimes = append(out.shotTimes, x.shotTimes[k])
+		}
+	}
+	return out
+}
+
 // animationTimes prepares a direct or thermal transient to keep the full fields at the instants of the frames.
 func animationTimes(m *Model, a *viewerAnimationOptions) ([]float64, error) {
 	n := a.frames
@@ -114,8 +188,9 @@ func animationTimes(m *Model, a *viewerAnimationOptions) ([]float64, error) {
 }
 
 // setShotStates makes a state of each snapshot.
-func (x *viewerExporter) setShotStates() {
-	for _, shot := range x.s.shots {
+func (x *viewerExporter) setShotStates(r *Result) {
+	for i, shot := range x.s.shots {
+		x.shotTimes = append(x.shotTimes, r.Snapshots[i].Time)
 		copy(x.s.u, shot.u)
 		if shot.result != nil {
 			x.addState(shot.result)
@@ -157,7 +232,7 @@ func (x *viewerExporter) setPathStates() {
 // animate writes the frames, after setCoefficients.
 func (x *viewerExporter) animate(r *Result, largest []float64) error {
 	a := x.p.animation
-	if a == nil {
+	if a == nil || x.p.auto && x.plain { // (one state: the viewer animates it)
 		return nil
 	}
 	n := len(x.states)
@@ -173,16 +248,17 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 		x.animation = anim
 	case x.shots:
 		anim := &ViewerAnimation{Kind: "transient", Loop: a.loop, Duration: a.duration}
-		for i := range x.s.shots {
+		for i, t := range x.shotTimes {
 			f := make([]float64, n)
 			f[i] = 1
 			anim.Frames = append(anim.Frames, f)
-		}
-		for _, s := range r.Snapshots {
-			anim.Times = append(anim.Times, s.Time)
+			anim.Times = append(anim.Times, t)
 		}
 		x.animation = anim
 	case x.m.Analysis == "transient": // by modal superposition
+		if len(r.ModalCoords) < 2 && x.p.auto {
+			return nil
+		}
 		if len(r.ModalCoords) < 2 {
 			return &SolveError{"the response has no steps to animate"}
 		}

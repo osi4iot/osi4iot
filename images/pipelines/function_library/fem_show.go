@@ -170,15 +170,11 @@ func (f *Fem) agentTarget(ctx context.Context, slide string) (slideTarget, error
 	return slideTarget{Scope: slide, Fem: AgentFemModel}, nil
 }
 
-// agentViewerOptions animates a modal, buckling or transient analysis: a direct transient (or a thermal one) in 30 frames.
+// agentViewerOptions animates a modal or buckling analysis: those with steps are animated by go.fem itself.
 func agentViewerOptions(raw map[string]any) any {
 	a, _ := raw["analysis"].(map[string]any)
 	kind, _ := a["type"].(string)
-	method, _ := a["method"].(string)
-	switch {
-	case kind == "thermalTransient" || kind == "transient" && method != "modal":
-		return map[string]any{"animation": map[string]any{"frames": 30}}
-	case kind == "modal" || kind == "buckling" || kind == "transient":
+	if kind == "modal" || kind == "buckling" {
 		return map[string]any{"animation": true}
 	}
 	return nil

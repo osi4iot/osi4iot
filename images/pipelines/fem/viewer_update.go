@@ -5,12 +5,21 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 )
 
 // maxUpdateBytes leaves room for the rest of the message: NATS takes 1 MB.
 const maxUpdateBytes = 700_000
+
+// an animation that was not asked for takes less of the line: at most this (autoAnimate)
+const autoUpdateBytes = 400_000
+
+// tooLargeError is a message over its limit: an animation by default is then written with fewer frames.
+type tooLargeError struct{ msg string }
+
+func (e *tooLargeError) Error() string { return e.msg }
 
 // ViewerUpdate is a whole model in a message (femModelUpdate of dtm2sim): the
 // viewer replaces with it the geometry, the results and the colour scales of the
@@ -157,14 +166,21 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 	defer caught(&err, opt.Budget)
 	var out *ViewerUpdate
 	if m.mem != nil { // the membrane analysis has its own meshes (membrane_viewer.go)
-		x, _, err := buildMembraneViewer(ctx, m, opt, options)
-		if err != nil {
-			return nil, err
+		for most := autoStateFrames; ; most /= 2 {
+			x, _, err := buildMembraneViewer(ctx, m, opt, options, most)
+			if err != nil {
+				return nil, err
+			}
+			out, err = x.update()
+			var large *tooLargeError
+			if errors.As(err, &large) && x.p.auto && x.shots {
+				continue // animated without being asked: with the frames that fit
+			}
+			if err != nil {
+				return nil, err
+			}
+			return out, nil
 		}
-		if out, err = x.update(); err != nil {
-			return nil, err
-		}
-		return out, nil
 	}
 	err = buildViewer(ctx, m, opt, options, func(x *viewerExporter, _ *Result) error {
 		var err error
@@ -258,8 +274,11 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			}
 			out.Meshes = append(out.Meshes, u)
 		}
+		if x.p.auto && x.shots && size > autoUpdateBytes {
+			return &tooLargeError{"the animation is too large for a message"}
+		}
 		if size > maxUpdateBytes {
-			return &SolveError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams, fields or modes, geometry: false if only the results change, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
+			return &tooLargeError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams, fields or modes, geometry: false if only the results change, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
 		}
 		return nil
 	}()

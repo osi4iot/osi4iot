@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -189,6 +190,8 @@ type viewerOptions struct {
 	mirror      [3]bool // membranes: the model drawn with its images in the planes x = 0, y = 0, z = 0
 	sameShape   bool    // geometry false: an update without the geometry, that of the model saved (viewer_update.go)
 	animation   *viewerAnimationOptions
+	still       bool // animation: false
+	auto        bool // animated without being asked (autoAnimate)
 }
 
 var diagramForces = []string{"N", "Vy", "Vz", "T", "My", "Mz"}
@@ -431,6 +434,7 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	if p.mirror != ([3]bool{}) {
 		return &ValidationError{[]FieldError{{"options.mirror", "only applies to the membrane analysis"}}}
 	}
+	m.autoAnimate(p)
 	direct := m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal"
 	if direct && p.animation != nil {
 		// The full fields at the instants of the frames.
@@ -481,7 +485,11 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	explicit := m.Analysis == "transient" && m.dyn.method == "explicit"
 	if !direct || explicit {
 		var done func()
-		if s, r, done = takeRun(m); s != nil && (path && s.path == nil || direct && !sameInstants(r, m.dyn.times)) {
+		s, r, done = takeRun(m)
+		// animated without being asked: what the run kept has is enough (its instants, if they end where the analysis
+		// does, or its result alone)
+		enough := s != nil && p.auto && (path || len(r.Snapshots) > 0 && sameInstants(&Result{Snapshots: r.Snapshots[len(r.Snapshots)-1:]}, m.dyn.times[len(m.dyn.times)-1:]))
+		if s != nil && !enough && (path && s.path == nil || direct && !sameInstants(r, m.dyn.times)) {
 			done() // a path animated needs its steps, a transient its instants
 			s, r = nil, nil
 		} else if s != nil {
@@ -499,21 +507,28 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	if (m.Analysis == "modal" || m.Analysis == "harmonic" || m.Analysis == "buckling" || m.Analysis == "spectrum") && len(s.pairs) == 0 {
 		return &SolveError{"the analysis found no modes to show"}
 	}
-	if path && s.path == nil {
+	if path && s.path == nil && !p.auto {
 		return &SolveError{"the path has no steps to animate (it stopped under the fixed loads)"}
 	}
 	x := &viewerExporter{m: m, s: s, p: p}
 	x.setStates(r)
-	if err := x.checkSize(); err != nil {
-		return err
+	for {
+		if err := x.checkSize(); err != nil {
+			return err
+		}
+		largest := x.setCoefficients(r)
+		if err := x.animate(r, largest); err != nil {
+			return err
+		}
+		x.build()
+		err := done(x, r)
+		var large *tooLargeError
+		if !errors.As(err, &large) || !x.p.auto || !x.shots {
+			m.loadCase(0)
+			return err
+		}
+		x = x.fewer() // animated without being asked: with the frames that fit
 	}
-	largest := x.setCoefficients(r)
-	if err := x.animate(r, largest); err != nil {
-		return err
-	}
-	x.build()
-	m.loadCase(0)
-	return done(x, r)
 }
 
 type viewerExporter struct {
@@ -530,6 +545,7 @@ type viewerExporter struct {
 	shots     bool
 	animation *ViewerAnimation
 	pathLoads []float64 // of a static path: the load factor of each state
+	shotTimes []float64 // of the snapshots: the time of each state
 	// the bars on each node, for the symbols (viewer_symbols.go)
 	barsAt map[int][]int
 	// the box around the support symbols of each node, where the arrows of its reactions end
@@ -562,9 +578,9 @@ func (x *viewerExporter) setStates(r *Result) {
 	case x.s.path != nil && x.p.animation != nil:
 		x.shots = true
 		x.setPathStates()
-	case x.m.varies() && x.p.animation != nil:
+	case x.m.varies() && x.p.animation != nil && len(x.s.shots) > 0 && len(x.s.shots) == len(r.Snapshots) && (len(x.s.shots) > 1 || !x.p.auto):
 		x.shots = true
-		x.setShotStates()
+		x.setShotStates(r)
 	case x.m.varies():
 		x.plain = true
 		copy(x.s.u, x.s.shot)
