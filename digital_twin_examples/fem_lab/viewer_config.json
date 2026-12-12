@@ -1,0 +1,1390 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-12-03T15:23:55.426Z",
+  "source": {
+    "digitalTwinUid": "",
+    "description": "FEM Lab"
+  },
+  "viewerSettings": {
+    "lighting": {
+      "lightingPreset": "custom",
+      "environment": "neutral",
+      "environmentIntensity": 1,
+      "environmentRotation": 0,
+      "environmentBackground": false,
+      "backgroundBlur": 0.5,
+      "toneMapping": "neutral",
+      "exposure": 1,
+      "keyLight": true,
+      "keyLightIntensity": 2,
+      "keyLightFollowsCamera": true,
+      "ambientLight": false,
+      "ambientLightIntensity": 1,
+      "spotLight": false,
+      "spotLightPower": 5,
+      "pointLight": false,
+      "pointLightPower": 5,
+      "showShadows": false,
+      "contactShadows": false,
+      "ambientOcclusion": false,
+      "bloom": false,
+      "bloomIntensity": 0.6,
+      "thinGlass": false
+    }
+  },
+  "layout": {
+    "version": 2,
+    "slides": [
+      {
+        "id": "start",
+        "title": "How it works",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "start-1",
+            "type": "markdown",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12,
+            "title": "The three ways to use FEM",
+            "text": "## A model is an object\n\n```js\nconst { fem } = Go().All();\nconst model = {\n  ...fem.Beam({ L: 4, n: 1 }),        // mesh\n  problem: \"structural\",\n  materials: { steel: { E: 210e9 } },\n  sections: { s: { shape: { rect: [0.1, 0.2] } } },\n  supports: [{ nodes: \"start\", fix: \"fixed\" }],\n  loads: [{ nodes: \"end\", fy: -10000 }],\n};\nconst r = fem.Solve(model);\n// r.nodes.uy[1] = -0.0152 m\n```\n\n**1. In a Function node** (slides *Beam* to *Water tank*): the simulator sends its values to the pipeline, the node solves and the panels draw the answer.\n\n**2. In the 3D model:** `fem.ToViewer(model)` makes the `.glb` and its results, and `fem.SaveToSlide` saves them in the slide. The viewer shows it by itself.\n\n**3. In the chat:** the agent writes the model from your description, solves it and draws it."
+          },
+          {
+            "id": "start-2",
+            "type": "markdown",
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 6,
+            "title": "What function each slide shows",
+            "text": "| Slide | Function | What to look at |\n|---|---|---|\n| Beam | `Beam` `Validate` `Solve` | Internal forces against the formula |\n| Frame | `Solve` `ToViewer` | Internal force diagrams in 3D |\n| Modes | `ViewerCoordinates` | Moving the 3D without saving it again |\n| Plate | `Rect` (`SHELL3D`) | The error falls as the mesh is refined |\n| Solid | a mesh by hand (`TETRA4`), `boundary` | A 4-node tetrahedron is stiff in bending |\n| Heat | `thermalTransient`, `dT` | Temperatures and thermal stress |\n| Earthquake | `Sdof…` `Amplification` | The structure against 1 DOF |\n| Slab | `SHELL3D` + `FRAME3D`, `springs` | A mixed mesh, and the foundation from pinned to fixed |\n| Water tank | `Box`, `hydrostatic`, `springs` | The water pressure and elastic ground in x, y, z |\n| Chat in 3D | `fem_solver`, `SaveToSlide` | Ask for a structure and look at it |"
+          },
+          {
+            "id": "start-3",
+            "type": "markdown",
+            "x": 6,
+            "y": 6,
+            "w": 6,
+            "h": 6,
+            "title": "Try it in the chat",
+            "text": "1. *Calculate a simply supported beam of 6 m, IPE 200 (A = 28.5 cm², I = 1940 cm⁴), with 10 kN/m. Give me the deflection and the largest moment.*\n2. *Draw the bending moment.*\n3. *And if I fix both ends?*\n4. *What are its first three frequencies?*\n5. *Show it to me in 3D with the bending moment diagram.*\n6. *Calculate a frame of 5 × 3 m with a diagonal tie and 10 kN of wind.*\n7. *A square plate of 1 m and 10 mm, simply supported, with 2 kPa: what is its deflection? Show it to me in 3D.*\n8. *A foundation beam of 10 m on ground with a subgrade modulus of 50 MN/m³ and 0.6 m wide, with 200 kN in the middle.*\n9. *Calculate this water tank* (attach the picture of the statement)."
+          }
+        ]
+      },
+      {
+        "id": "beam",
+        "title": "Beam: Beam, Validate, Solve",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "beam-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "E": {
+                "label": "Modulus E",
+                "units": "GPa",
+                "minValue": 10,
+                "maxValue": 210,
+                "defaultValue": 210,
+                "step": 5
+              },
+              "F": {
+                "label": "Point load F",
+                "units": "kN",
+                "minValue": 0,
+                "maxValue": 50,
+                "defaultValue": 10,
+                "step": 0.5
+              },
+              "L": {
+                "label": "Length L",
+                "units": "m",
+                "minValue": 1,
+                "maxValue": 10,
+                "defaultValue": 4,
+                "step": 0.1
+              },
+              "a": {
+                "label": "Position of F (a/L)",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 1,
+                "defaultValue": 1,
+                "step": 0.05
+              },
+              "b": {
+                "label": "Width b",
+                "units": "mm",
+                "minValue": 50,
+                "maxValue": 400,
+                "defaultValue": 100,
+                "step": 5
+              },
+              "h": {
+                "label": "Depth h",
+                "units": "mm",
+                "minValue": 50,
+                "maxValue": 600,
+                "defaultValue": 200,
+                "step": 5
+              },
+              "q": {
+                "label": "Distributed load q",
+                "units": "kN/m",
+                "minValue": 0,
+                "maxValue": 20,
+                "defaultValue": 0,
+                "step": 0.5
+              },
+              "supports": {
+                "type": "list",
+                "label": "Supports",
+                "units": "",
+                "options": [
+                  "cantilever",
+                  "simply supported",
+                  "fixed at both ends"
+                ],
+                "defaultValue": "cantilever"
+              },
+              "error": {
+                "type": "list",
+                "label": "Model with mistakes",
+                "units": "",
+                "options": [
+                  "no",
+                  "yes"
+                ],
+                "defaultValue": "no"
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              }
+            }
+          },
+          {
+            "id": "beam-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 6,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "beam-u",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 4,
+            "title": "Deflection",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "beam.deflection_mm",
+                  "x": "beam.x",
+                  "name": "deflection",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "mm",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "beam-v",
+            "type": "dataChart",
+            "x": 8,
+            "y": 4,
+            "w": 4,
+            "h": 4,
+            "title": "Shear",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "beam.shear_kN",
+                  "x": "beam.x",
+                  "name": "Vy",
+                  "style": "area",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "kN",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "beam-m",
+            "type": "dataChart",
+            "x": 8,
+            "y": 8,
+            "w": 4,
+            "h": 4,
+            "title": "Moment",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "beam.moment_kNm",
+                  "x": "beam.x",
+                  "name": "Mz",
+                  "style": "area",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "kN·m",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "beam-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 6,
+            "w": 5,
+            "h": 6,
+            "title": "Results",
+            "text": "{{dtm2sim.beam.status}}\n\n| | |\n|---|---|\n| Largest deflection (`fem.Solve`) | **{{dtm2sim.beam.maxDeflection|3}} mm** |\n| Formula of the cantilever | {{dtm2sim.beam.formula}} |\n| Largest moment | {{dtm2sim.beam.maxMoment|2}} kN·m |\n| Largest stress | {{dtm2sim.beam.stress|1}} MPa |\n| Save in 3D | {{dtm2sim.beam.saved}} |\n\n- Choose *yes* in **Model with mistakes**: `fem.Validate` says which field is wrong.\n- Press **Save in 3D** (with the simulation running): one save a minute; if the model is the same, `unchanged`.\n- The load moves inside the bar **without making nodes** (`at`)."
+          }
+        ]
+      },
+      {
+        "id": "frame",
+        "title": "Frame: diagrams in 3D",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "frame-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "H": {
+                "label": "Height H",
+                "units": "m",
+                "minValue": 2,
+                "maxValue": 8,
+                "defaultValue": 3,
+                "step": 0.1
+              },
+              "L": {
+                "label": "Span L",
+                "units": "m",
+                "minValue": 3,
+                "maxValue": 12,
+                "defaultValue": 5,
+                "step": 0.1
+              },
+              "W": {
+                "label": "Wind W",
+                "units": "kN",
+                "minValue": -100,
+                "maxValue": 100,
+                "defaultValue": 30,
+                "step": 5
+              },
+              "q": {
+                "label": "Load on the beam q",
+                "units": "kN/m",
+                "minValue": 0,
+                "maxValue": 60,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "beam": {
+                "label": "Depth of the beam",
+                "units": "cm",
+                "minValue": 20,
+                "maxValue": 100,
+                "defaultValue": 40,
+                "step": 5
+              },
+              "column": {
+                "label": "Depth of the column",
+                "units": "cm",
+                "minValue": 20,
+                "maxValue": 80,
+                "defaultValue": 30,
+                "step": 5
+              },
+              "scale": {
+                "label": "Scale of the deformed shape",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 500,
+                "defaultValue": 100,
+                "step": 1
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              },
+              "bases": {
+                "type": "list",
+                "label": "Bases",
+                "units": "",
+                "options": [
+                  "pinned",
+                  "fixed"
+                ],
+                "defaultValue": "fixed"
+              }
+            }
+          },
+          {
+            "id": "frame-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 7,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "frame-d",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 7,
+            "title": "Deformed shape and bending moment diagram",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "frame.drawing.axisY",
+                  "x": "frame.drawing.axisX",
+                  "name": "structure",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "frame.drawing.defY",
+                  "x": "frame.drawing.defX",
+                  "name": "deformed",
+                  "style": "line",
+                  "color": "#ff9830"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "frame.drawing.momY",
+                  "x": "frame.drawing.momX",
+                  "name": "Mz",
+                  "style": "line",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "m",
+              "yLabel": "m",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "frame-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 7,
+            "w": 9,
+            "h": 5,
+            "title": "Results",
+            "text": "| Sway of the top | Largest moment | Horizontal reactions (nodes 0 and 3) | Vertical reactions |\n|---|---|---|---|\n| **{{dtm2sim.frame.sway|2}} mm** | {{dtm2sim.frame.moment|1}} kN·m | {{dtm2sim.frame.rx}} kN | {{dtm2sim.frame.ry}} kN |\n\n**Save in 3D:** {{dtm2sim.frame.saved}}\n\nThe 3D model carries the diagrams `Mz`, `Vy` and `N` as meshes of their own (`fem_mesh_Mz`…): hide or show them in the settings of the panel, and choose `Bending_Moment_Z` as the result."
+          }
+        ]
+      },
+      {
+        "id": "modes",
+        "title": "Modes and impact: moving the 3D",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "modes-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "E": {
+                "label": "Modulus E",
+                "units": "GPa",
+                "minValue": 50,
+                "maxValue": 210,
+                "defaultValue": 69,
+                "step": 1
+              },
+              "F": {
+                "label": "Force of the impact",
+                "units": "N",
+                "minValue": 1,
+                "maxValue": 20,
+                "defaultValue": 5,
+                "step": 1
+              },
+              "M": {
+                "label": "Mass of the phone",
+                "units": "g",
+                "minValue": 0,
+                "maxValue": 400,
+                "defaultValue": 190,
+                "step": 10
+              },
+              "t": {
+                "label": "Instant of the impact",
+                "units": "s",
+                "minValue": 0,
+                "maxValue": 2,
+                "defaultValue": 0.1,
+                "step": 0.01
+              },
+              "xi": {
+                "label": "Damping",
+                "units": "%",
+                "minValue": 0.1,
+                "maxValue": 10,
+                "defaultValue": 1,
+                "step": 0.1
+              },
+              "phase": {
+                "label": "Phase of the mode",
+                "units": "cycles",
+                "minValue": 0,
+                "maxValue": 1,
+                "defaultValue": 0.25,
+                "step": 0.05
+              },
+              "mode": {
+                "label": "Show: 0 = the impact, 1 to 4 = that mode",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 4,
+                "defaultValue": 1,
+                "step": 1
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              }
+            }
+          },
+          {
+            "id": "modes-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 8,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "modes-u",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 8,
+            "title": "Impact at the tip",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "modes.u",
+                  "x": "modes.t",
+                  "name": "u(t) at the tip",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "modes.uNow",
+                  "x": "modes.tNow",
+                  "name": "instant shown in 3D",
+                  "style": "line",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "mm",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "modes-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 8,
+            "w": 9,
+            "h": 4,
+            "title": "How it moves",
+            "text": "{{dtm2sim.modes.table}}\n\nIn the settings of the 3D panel turn **the deformed shape** on (scale ×1) and choose `Disp_Z`. With **Show** = 1 to 4 you see a mode, and the **phase** moves it; with **Show** = 0, the impact at the chosen **instant**. The message carries only the modal coordinates: `fem.ViewerCoordinates(q, layout)`.\n\n**Save in 3D:** {{dtm2sim.modes.saved}}"
+          }
+        ]
+      },
+      {
+        "id": "plate",
+        "title": "Plate: SHELL3D shells",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "plate-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "a": {
+                "label": "Side a",
+                "units": "m",
+                "minValue": 0.5,
+                "maxValue": 4,
+                "defaultValue": 1,
+                "step": 0.1
+              },
+              "n": {
+                "label": "Elements per side",
+                "units": "-",
+                "minValue": 4,
+                "maxValue": 24,
+                "defaultValue": 16,
+                "step": 2
+              },
+              "p": {
+                "label": "Pressure p",
+                "units": "kPa",
+                "minValue": 0.1,
+                "maxValue": 20,
+                "defaultValue": 1,
+                "step": 0.1
+              },
+              "t": {
+                "label": "Thickness t",
+                "units": "mm",
+                "minValue": 2,
+                "maxValue": 40,
+                "defaultValue": 10,
+                "step": 1
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              },
+              "edges": {
+                "type": "list",
+                "label": "Edges",
+                "units": "",
+                "options": [
+                  "simply supported",
+                  "fixed"
+                ],
+                "defaultValue": "simply supported"
+              }
+            }
+          },
+          {
+            "id": "plate-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 7,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "plate-w",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 7,
+            "title": "Deflection along the centre line",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "plate.w",
+                  "x": "plate.x",
+                  "name": "w",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "mm",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "plate-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 7,
+            "w": 9,
+            "h": 5,
+            "title": "Against the exact solution",
+            "text": "| `fem.Solve` | Exact | Error | Elements | Degrees of freedom | Time |\n|---|---|---|---|---|---|\n| **{{dtm2sim.plate.deflection|4}} mm** | {{dtm2sim.plate.exact|4}} mm | {{dtm2sim.plate.error|2}} % | {{dtm2sim.plate.elements}} | {{dtm2sim.plate.dof}} | {{dtm2sim.plate.ms|1}} ms |\n\nLower **Elements per side** and see how the error grows. In 3D choose `Shell_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.plate.saved}}"
+          }
+        ]
+      },
+      {
+        "id": "solid",
+        "title": "3D solid: TETRA4 tetrahedra",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "solid-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "L": {
+                "label": "Length L",
+                "units": "m",
+                "minValue": 1,
+                "maxValue": 4,
+                "defaultValue": 2,
+                "step": 0.1
+              },
+              "b": {
+                "label": "Width b",
+                "units": "cm",
+                "minValue": 10,
+                "maxValue": 40,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "h": {
+                "label": "Depth h",
+                "units": "cm",
+                "minValue": 10,
+                "maxValue": 60,
+                "defaultValue": 30,
+                "step": 1
+              },
+              "n": {
+                "label": "Elements in the depth",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 6,
+                "defaultValue": 4,
+                "step": 1
+              },
+              "E": {
+                "label": "Modulus E",
+                "units": "GPa",
+                "minValue": 10,
+                "maxValue": 210,
+                "defaultValue": 210,
+                "step": 5
+              },
+              "F": {
+                "label": "Load at the tip F",
+                "units": "kN",
+                "minValue": 0,
+                "maxValue": 200,
+                "defaultValue": 50,
+                "step": 5
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              }
+            }
+          },
+          {
+            "id": "solid-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 7,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "solid-w",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 6,
+            "title": "Deflection along the axis",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "solid.x",
+                  "y": "solid.fem",
+                  "name": "TETRA4 solid",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "solid.x",
+                  "y": "solid.beam",
+                  "name": "Beam (bending + shear)",
+                  "style": "line",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "mm",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "solid-c",
+            "type": "dataChart",
+            "x": 8,
+            "y": 6,
+            "w": 4,
+            "h": 6,
+            "title": "Convergence: deflection of the solid / beam",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "solid.n",
+                  "y": "solid.ratio",
+                  "name": "Solid / beam",
+                  "style": "line",
+                  "color": "#73bf69"
+                },
+                {
+                  "source": "@formula",
+                  "name": "Beam = 100 %",
+                  "style": "line",
+                  "color": "#ff9830",
+                  "formula": {
+                    "expression": "100 + 0*x",
+                    "xMin": 1,
+                    "xMax": 6,
+                    "points": 2
+                  }
+                }
+              ],
+              "xLabel": "elements in the depth",
+              "yLabel": "%",
+              "yMin": 0,
+              "yMax": 110,
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "solid-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 7,
+            "w": 5,
+            "h": 5,
+            "title": "Against beam theory",
+            "text": "| | TETRA4 solid | Beam |\n|---|---|---|\n| Deflection at the tip | **{{dtm2sim.solid.deflection|3}} mm** | {{dtm2sim.solid.beamDeflection|3}} mm |\n| σx at the middle | {{dtm2sim.solid.sx|2}} MPa | {{dtm2sim.solid.sxBeam|2}} MPa |\n\nError **{{dtm2sim.solid.error|1}} %** · {{dtm2sim.solid.elements}} tetrahedra · {{dtm2sim.solid.dof}} degrees of freedom · {{dtm2sim.solid.ms|0}} ms\n\nA 4-node tetrahedron has a constant strain: it does not bend, and in bending it comes out **too stiff**. Raise *Elements in the depth* and look at the convergence; with a very slender part the tetrahedra get long and the error grows. In 3D choose `Stress_XX` or `Von_Mises` and turn the deformed shape on.\n\n**Save in 3D:** {{dtm2sim.solid.saved}}"
+          }
+        ]
+      },
+      {
+        "id": "heat",
+        "title": "Heat: steady and in time",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "heat-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "e": {
+                "label": "Thickness e",
+                "units": "cm",
+                "minValue": 5,
+                "maxValue": 60,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "k": {
+                "label": "Conductivity k",
+                "units": "W/mK",
+                "minValue": 0.05,
+                "maxValue": 3,
+                "defaultValue": 1.5,
+                "step": 0.05
+              },
+              "Tout": {
+                "label": "Outside temperature",
+                "units": "°C",
+                "minValue": -20,
+                "maxValue": 40,
+                "defaultValue": 0,
+                "step": 1
+              },
+              "Tin": {
+                "label": "Inside temperature",
+                "units": "°C",
+                "minValue": 10,
+                "maxValue": 30,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "hours": {
+                "label": "Time from 20 °C",
+                "units": "h",
+                "minValue": 1,
+                "maxValue": 48,
+                "defaultValue": 12,
+                "step": 1
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              }
+            }
+          },
+          {
+            "id": "heat-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 3,
+            "h": 6,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "heat-x",
+            "type": "dataChart",
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 6,
+            "title": "Temperature across the thickness",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "heat.steady",
+                  "x": "heat.x",
+                  "name": "steady state",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "heat.now",
+                  "x": "heat.x",
+                  "name": "at the hours chosen",
+                  "style": "line",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "x (cm)",
+              "yLabel": "°C",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "heat-t",
+            "type": "dataChart",
+            "x": 6,
+            "y": 6,
+            "w": 6,
+            "h": 6,
+            "title": "Temperature of the faces",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "heat.inside",
+                  "x": "heat.hours",
+                  "name": "inner face",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "heat.outside",
+                  "x": "heat.hours",
+                  "name": "outer face",
+                  "style": "line",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "t (h)",
+              "yLabel": "°C",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "heat-r",
+            "type": "markdown",
+            "x": 3,
+            "y": 6,
+            "w": 3,
+            "h": 6,
+            "title": "Results",
+            "text": "- Flux: **{{dtm2sim.heat.flux|2}} W/m²**\n- Formula U·ΔT: {{dtm2sim.heat.formula|2}} W/m²\n- Mean temperature: {{dtm2sim.heat.mean|1}} °C\n- Stress if it cannot expand (`dT`): **{{dtm2sim.heat.stress|2}} MPa**\n\n{{dtm2sim.heat.saved}}"
+          }
+        ]
+      },
+      {
+        "id": "earthquake",
+        "title": "Earthquake and 1 degree of freedom",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "earthquake-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "f": {
+                "label": "Frequency of the ground",
+                "units": "Hz",
+                "minValue": 0.5,
+                "maxValue": 8,
+                "defaultValue": 2,
+                "step": 0.1
+              },
+              "xi": {
+                "label": "Damping",
+                "units": "%",
+                "minValue": 1,
+                "maxValue": 20,
+                "defaultValue": 5,
+                "step": 0.5
+              },
+              "pga": {
+                "label": "Peak acceleration",
+                "units": "g",
+                "minValue": 0.05,
+                "maxValue": 0.6,
+                "defaultValue": 0.3,
+                "step": 0.05
+              },
+              "mass": {
+                "label": "Mass of the floor",
+                "units": "t/m",
+                "minValue": 0.5,
+                "maxValue": 10,
+                "defaultValue": 4,
+                "step": 0.5
+              }
+            }
+          },
+          {
+            "id": "earthquake-u",
+            "type": "dataChart",
+            "x": 3,
+            "y": 0,
+            "w": 9,
+            "h": 6,
+            "title": "Displacement of the top",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "earthquake.fem",
+                  "x": "earthquake.t",
+                  "name": "frame (Solve)",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "earthquake.duhamel",
+                  "x": "earthquake.t1",
+                  "name": "1 DOF (Duhamel)",
+                  "style": "line",
+                  "color": "#ff9830"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "earthquake.newmark",
+                  "x": "earthquake.t1",
+                  "name": "1 DOF (Newmark)",
+                  "style": "line",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "mm",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "earthquake-d",
+            "type": "dataChart",
+            "x": 3,
+            "y": 6,
+            "w": 5,
+            "h": 6,
+            "title": "Amplification D(β)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "earthquake.D",
+                  "x": "earthquake.beta",
+                  "name": "D",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "earthquake.DNow",
+                  "x": "earthquake.betaNow",
+                  "name": "now",
+                  "style": "scatter",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "β = f / f₁",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "earthquake-t",
+            "type": "markdown",
+            "x": 8,
+            "y": 6,
+            "w": 4,
+            "h": 6,
+            "title": "Results",
+            "text": "- Frequency of the frame: **{{dtm2sim.earthquake.f1|2}} Hz**\n- Largest displacement: **{{dtm2sim.earthquake.peak|1}} mm**\n- D = {{dtm2sim.earthquake.amplification|2}}, phase lag {{dtm2sim.earthquake.phase|0}}°\n\nBring the frequency of the ground near that of the frame: resonance. The whole frame and the system of 1 DOF give almost the same, because the first mode dominates."
+          }
+        ]
+      },
+      {
+        "id": "slab",
+        "title": "Slab on columns: mixed mesh and elastic supports",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "slab-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "H": {
+                "label": "Height of the columns",
+                "units": "m",
+                "minValue": 2.5,
+                "maxValue": 6,
+                "defaultValue": 3,
+                "step": 0.5
+              },
+              "W": {
+                "label": "Wind W",
+                "units": "kN",
+                "minValue": 0,
+                "maxValue": 100,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "q": {
+                "label": "Load on the slab q",
+                "units": "kN/m²",
+                "minValue": 0,
+                "maxValue": 20,
+                "defaultValue": 5,
+                "step": 0.5
+              },
+              "t": {
+                "label": "Thickness of the slab",
+                "units": "cm",
+                "minValue": 15,
+                "maxValue": 40,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "lx": {
+                "label": "Span in x",
+                "units": "m",
+                "minValue": 3,
+                "maxValue": 10,
+                "defaultValue": 6,
+                "step": 0.5
+              },
+              "ly": {
+                "label": "Span in y",
+                "units": "m",
+                "minValue": 3,
+                "maxValue": 8,
+                "defaultValue": 5,
+                "step": 0.5
+              },
+              "logK": {
+                "label": "Foundation: log₁₀ kθ",
+                "units": "N·m/rad",
+                "minValue": 4,
+                "maxValue": 10,
+                "defaultValue": 7,
+                "step": 0.25
+              },
+              "column": {
+                "label": "Side of the columns",
+                "units": "cm",
+                "minValue": 20,
+                "maxValue": 60,
+                "defaultValue": 30,
+                "step": 5
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              }
+            }
+          },
+          {
+            "id": "slab-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 5,
+            "h": 7,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "slab-curve",
+            "type": "dataChart",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 7,
+            "title": "Moment at the foot of the column against the foundation",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "slab.curveM",
+                  "x": "slab.curveK",
+                  "name": "M at the foot",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "slab.pointM",
+                  "x": "slab.pointK",
+                  "name": "now",
+                  "style": "scatter",
+                  "color": "#f2495c"
+                }
+              ],
+              "xLabel": "log₁₀ kθ (N·m/rad)",
+              "yLabel": "kN·m",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "slab-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 7,
+            "w": 9,
+            "h": 5,
+            "title": "Results",
+            "text": "| kθ | M at the foot | Fixed | Fixity | Deflection at the middle | Sway | Elements |\n|---|---|---|---|---|---|---|\n| {{dtm2sim.slab.kTheta|3}} MN·m/rad | **{{dtm2sim.slab.footMoment|2}} kN·m** | {{dtm2sim.slab.fixedMoment|2}} kN·m | {{dtm2sim.slab.fixity|1}} % | {{dtm2sim.slab.deflection|2}} mm | {{dtm2sim.slab.sway|2}} mm | {{dtm2sim.slab.elements}} |\n\nA **mixed mesh**: the slab is made of `SHELL3D` shells; the edge beams and the columns, of `FRAME3D` bars that share their nodes. The foot of each column does not move, and its rotation is held by a **spring** (`springs`) of stiffness kθ: move *Foundation* from 4 (almost pinned) to 10 (almost fixed) and look at the curve. In 3D choose `Bending_Moment_Y` or `Shell_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.slab.saved}}"
+          }
+        ]
+      },
+      {
+        "id": "tank",
+        "title": "Water tank on the ground",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "tank-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "E": {
+                "label": "Young's modulus E3",
+                "units": "GPa",
+                "minValue": 20,
+                "maxValue": 40,
+                "defaultValue": 30,
+                "step": 1
+              },
+              "K": {
+                "label": "Subgrade modulus K",
+                "units": "N/cm³",
+                "minValue": 5,
+                "maxValue": 200,
+                "defaultValue": 50,
+                "step": 5
+              },
+              "L": {
+                "label": "Side L4",
+                "units": "m",
+                "minValue": 2,
+                "maxValue": 8,
+                "defaultValue": 4,
+                "step": 0.5
+              },
+              "t": {
+                "label": "Thickness t2",
+                "units": "cm",
+                "minValue": 10,
+                "maxValue": 40,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "h1": {
+                "label": "Freeboard h1 (water below the lid)",
+                "units": "m",
+                "minValue": 0,
+                "maxValue": 1,
+                "defaultValue": 0.3,
+                "step": 0.05
+              },
+              "mesh": {
+                "type": "list",
+                "label": "Mesh",
+                "units": "",
+                "options": [
+                  "coarse",
+                  "medium",
+                  "fine"
+                ],
+                "defaultValue": "medium"
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D"
+              },
+              "opening": {
+                "label": "Opening of the lid",
+                "units": "m",
+                "minValue": 0.5,
+                "maxValue": 2,
+                "defaultValue": 1,
+                "step": 0.1
+              }
+            }
+          },
+          {
+            "id": "tank-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "tank-r",
+            "type": "markdown",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 8,
+            "title": "Results",
+            "text": "| | |\n|---|---|\n| Weight of the water | {{dtm2sim.tank.water|1}} kN |\n| Reaction of the ground | {{dtm2sim.tank.ground|1}} kN |\n| Largest settlement | **{{dtm2sim.tank.settlement|3}} mm** |\n| Pressure on the ground (k·w) | {{dtm2sim.tank.pressure|1}} kPa |\n| Displacement of the walls | {{dtm2sim.tank.horizontal|3}} mm |\n| Moment in the walls | **{{dtm2sim.tank.wallMoment|2}} kN·m/m** |\n| Moment in the bottom | {{dtm2sim.tank.bottomMoment|2}} kN·m/m |\n| Elements · time | {{dtm2sim.tank.elements}} · {{dtm2sim.tank.ms}} ms |\n\n**Save in 3D:** {{dtm2sim.tank.saved}}"
+          },
+          {
+            "id": "tank-t",
+            "type": "markdown",
+            "x": 3,
+            "y": 8,
+            "w": 9,
+            "h": 4,
+            "title": "What is calculated",
+            "text": "A **cubic water tank** resting on the ground, with `SHELL3D` shells of constant thickness t2:\n\n- `fem.Box` makes the box (bottom, four walls and a lid with a square **opening**), with the edges shared and the normals outwards.\n- The water reaches **h1** below the lid: `hydrostatic` applies p = γ·(level − z), pushing outwards from a point in the water.\n- The **ground** is an elastic support (subgrade modulus K) under the bottom, in **x, y and z**: the vertical one and the friction (`springs` on the elements).\n\nIn 3D choose `Shell_Mx` or `Shell_My` (moments per unit length) or `Disp_Z` (settlement). Changing the **mesh** or the **opening** changes the geometry: press *Save in 3D*.\n\nAsk the chat: *Calculate this water tank* and attach the picture of the statement."
+          }
+        ]
+      },
+      {
+        "id": "chat",
+        "title": "Chat in 3D",
+        "tag": "FEM Lab",
+        "panels": [
+          {
+            "id": "chat-3d",
+            "type": "model",
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 12,
+            "title": "3D model",
+            "modelFromPipeline": true
+          }
+        ]
+      }
+    ],
+    "time": {
+      "from": "now-15m",
+      "to": "now",
+      "refresh": "5s"
+    },
+    "simulatorPlaced": true
+  }
+}

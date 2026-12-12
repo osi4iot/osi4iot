@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- a cube (Blender) whose front face is a FEM mesh of triangles, with a support at its foot -->
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M96 176 L256 96 L416 176 L256 256 Z" fill="#f5a623" fill-opacity="0.25" stroke="#e87d0d" stroke-width="14"/>
+    <path d="M256 256 L416 176 L416 336 L256 416 Z" fill="#e87d0d" fill-opacity="0.25" stroke="#e87d0d" stroke-width="14"/>
+    <path d="M96 176 L256 256 L256 416 L96 336 Z" fill="#2f80ed" fill-opacity="0.18" stroke="#2f80ed" stroke-width="14"/>
+    <g stroke="#2f80ed" stroke-width="7">
+      <path d="M96 256 L256 336"/>
+      <path d="M176 216 L176 376"/>
+      <path d="M96 176 L176 296 L256 256"/>
+      <path d="M96 256 L176 376"/>
+      <path d="M176 216 L256 336"/>
+      <path d="M176 296 L256 416"/>
+    </g>
+    <g fill="#2f80ed" stroke="none">
+      <circle cx="96" cy="176" r="11"/><circle cx="176" cy="216" r="11"/><circle cx="256" cy="256" r="11"/>
+      <circle cx="96" cy="256" r="11"/><circle cx="176" cy="296" r="11"/><circle cx="256" cy="336" r="11"/>
+      <circle cx="96" cy="336" r="11"/><circle cx="176" cy="376" r="11"/><circle cx="256" cy="416" r="11"/>
+    </g>
+    <path d="M136 440 L176 392 L216 440 Z" fill="#555" stroke="#555" stroke-width="8"/>
+    <path d="M120 462 L232 462" stroke="#555" stroke-width="10"/>
+  </g>
+</svg>

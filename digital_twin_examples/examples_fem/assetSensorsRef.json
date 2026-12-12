@@ -1,0 +1,18 @@
+[
+    {
+        "sensorRef": "sensor_1",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_1",
+        "description": "Reserved: the examples use no devices",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "value": {
+                    "type": "number",
+                    "description": "Value",
+                    "units": "-"
+                }
+            }
+        }
+    }
+]

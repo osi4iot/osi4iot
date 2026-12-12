@@ -1,0 +1,18 @@
+# Digital twin examples
+
+Digital twins ready to load in OSI4IOT (**Viewer data › Load files…** with their `viewer_data.zip`). Each folder has
+its own README and the script that rebuilds it from its sources, using the platform's code in this repository
+(`images/pipelines` for go.fem, `images/frontend/app` for the formulas).
+
+| Folder | What it is |
+|---|---|
+| `examples_fem/` | 69 go.fem examples, one per slide, with simulators, benchmarks and a FEM and Blender chat assistant |
+| `blender_fem_assistant/` | A chat assistant that builds Blender scenes and analyses them with go.fem (a table) |
+| `fem_lab/` | A FEM lab: beam, frame, modes, plate, 3D solid, heat, earthquake, slab and water tank, live |
+| `class_dynamic_analysis/` | Class: dynamic analysis of a cart (1 DOF) and of a bar, on a Canvas |
+| `class_potential_energy/` | Class: the principle of minimum total potential energy, bars and a cantilever |
+| `class_thermomechanical_problems/` | Class: thermal strains, initial stresses and one-way thermomechanical coupling |
+| `pdf_classes/` | Builds the students' PDFs of the classes from their `viewer_data.zip` |
+
+`render_formulas.ts` draws LaTeX formulas as the platform's *Insert formula* does; the class builds use it.
+Build outputs (`out/`, `backups/`) are not kept in git.

@@ -1,0 +1,1721 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-11-27T16:23:59.684Z",
+  "source": {
+    "digitalTwinUid": "",
+    "description": "Dynamic analysis class"
+  },
+  "viewerSettings": {
+    "lighting": {
+      "lightingPreset": "studio",
+      "environment": "neutral",
+      "environmentIntensity": 1,
+      "environmentRotation": 0,
+      "environmentBackground": false,
+      "backgroundBlur": 0.5,
+      "toneMapping": "neutral",
+      "exposure": 1,
+      "keyLight": true,
+      "keyLightIntensity": 2,
+      "keyLightFollowsCamera": true,
+      "ambientLight": false,
+      "ambientLightIntensity": 1,
+      "spotLight": false,
+      "spotLightPower": 5,
+      "pointLight": false,
+      "pointLightPower": 5,
+      "showShadows": false,
+      "contactShadows": true,
+      "ambientOcclusion": false,
+      "bloom": false,
+      "bloomIntensity": 0.6,
+      "thinGlass": false
+    }
+  },
+  "layout": {
+    "version": 2,
+    "slides": [
+      {
+        "id": "dynamics",
+        "title": "Dynamic analysis",
+        "tag": "Structural dynamics",
+        "panels": [
+          {
+            "id": "sdof-cart",
+            "type": "picture",
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 6,
+            "frame": "bxnE05MmpnpfdWgZ",
+            "title": "The oscillator: m ü + c u̇ + k u = p(t)",
+            "file": "cart_complete.svg",
+            "fit": "contain",
+            "bindings": [
+              {
+                "element": "cart",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "translateX",
+                "timePath": "resp.t",
+                "inMin": -50,
+                "inMax": 50,
+                "outMin": -50,
+                "outMax": 50
+              },
+              {
+                "element": "spring",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -50,
+                "inMax": 50,
+                "outMin": 0.75,
+                "outMax": 1.25,
+                "cx": 40
+              },
+              {
+                "element": "uText",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 1,
+                "prefix": "u = ",
+                "suffix": " mm"
+              },
+              {
+                "element": "load",
+                "topicRef": "dtm2sim",
+                "path": "resp.pn",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -1,
+                "inMax": 1,
+                "outMin": -1,
+                "outMax": 1,
+                "cx": 380
+              },
+              {
+                "element": "pText",
+                "topicRef": "dtm2sim",
+                "path": "resp.p",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 3,
+                "prefix": "p = ",
+                "suffix": " N"
+              }
+            ]
+          },
+          {
+            "id": "sdof-chart",
+            "type": "dataChart",
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8,
+            "frame": "bxnE05MmpnpfdWgZ",
+            "title": "u(t) and p(t)/k",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.pk",
+                  "x": "resp.t",
+                  "name": "p(t)/k (static)",
+                  "style": "line",
+                  "color": "#8f8f8f"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.u",
+                  "x": "resp.t",
+                  "name": "u(t)",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "mm",
+              "legend": true,
+              "cursor": true,
+              "xMin": 0,
+              "xMax": 8
+            }
+          },
+          {
+            "id": "sdof-sim",
+            "type": "simulator",
+            "x": 24,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "frame": "bxnE05MmpnpfdWgZ",
+            "title": "Simulator",
+            "format": {
+              "k": {
+                "label": "Stiffness k",
+                "units": "N/m",
+                "minValue": 5,
+                "maxValue": 200,
+                "defaultValue": 47.5,
+                "step": 0.5
+              },
+              "m": {
+                "label": "Mass m",
+                "units": "kg",
+                "minValue": 0.05,
+                "maxValue": 2,
+                "defaultValue": 0.25,
+                "step": 0.01
+              },
+              "fp": {
+                "label": "Load frequency f_p",
+                "units": "Hz",
+                "minValue": 0,
+                "maxValue": 5,
+                "defaultValue": 1,
+                "step": 0.05
+              },
+              "p0": {
+                "label": "Load amplitude p₀",
+                "units": "N",
+                "minValue": 0,
+                "maxValue": 2,
+                "defaultValue": 0.2,
+                "step": 0.01
+              },
+              "u0": {
+                "label": "Initial displacement u₀",
+                "units": "mm",
+                "minValue": -50,
+                "maxValue": 50,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "v0": {
+                "label": "Initial velocity u̇₀",
+                "units": "mm/s",
+                "minValue": -1000,
+                "maxValue": 1000,
+                "defaultValue": 0,
+                "step": 10
+              },
+              "zeta": {
+                "label": "Damping ξ",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 1.5,
+                "defaultValue": 0.05,
+                "step": 0.01
+              }
+            }
+          },
+          {
+            "id": "free-cart",
+            "type": "picture",
+            "x": 36,
+            "y": 0,
+            "w": 12,
+            "h": 6,
+            "frame": "tG8vNv1oqiM7SyoM",
+            "title": "The undamped oscillator",
+            "file": "cart_undamped.svg",
+            "fit": "contain",
+            "bindings": [
+              {
+                "element": "cart",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "translateX",
+                "timePath": "resp.t",
+                "inMin": -60,
+                "inMax": 60,
+                "outMin": -50,
+                "outMax": 50
+              },
+              {
+                "element": "spring",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -60,
+                "inMax": 60,
+                "outMin": 0.75,
+                "outMax": 1.25,
+                "cx": 40
+              },
+              {
+                "element": "uText",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 1,
+                "prefix": "u = ",
+                "suffix": " mm"
+              }
+            ]
+          },
+          {
+            "id": "damped-cart",
+            "type": "picture",
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 6,
+            "frame": "pMmjInttsbd7e4KR",
+            "title": "The damped oscillator",
+            "file": "cart_damped.svg",
+            "fit": "contain",
+            "bindings": [
+              {
+                "element": "cart",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "translateX",
+                "timePath": "resp.t",
+                "inMin": -50,
+                "inMax": 50,
+                "outMin": -50,
+                "outMax": 50
+              },
+              {
+                "element": "spring",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -50,
+                "inMax": 50,
+                "outMin": 0.75,
+                "outMax": 1.25,
+                "cx": 40
+              },
+              {
+                "element": "uText",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 1,
+                "prefix": "u = ",
+                "suffix": " mm"
+              }
+            ]
+          },
+          {
+            "id": "harmonic-cart",
+            "type": "picture",
+            "x": 12,
+            "y": 6,
+            "w": 12,
+            "h": 6,
+            "frame": "iObSpu8d4xyu3Lao",
+            "title": "The oscillator with the harmonic load",
+            "file": "cart_complete.svg",
+            "fit": "contain",
+            "bindings": [
+              {
+                "element": "cart",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "translateX",
+                "timePath": "resp.t",
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": -50,
+                "outMax": 50
+              },
+              {
+                "element": "spring",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": 0.75,
+                "outMax": 1.25,
+                "cx": 40
+              },
+              {
+                "element": "uText",
+                "topicRef": "dtm2sim",
+                "path": "resp.u",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 1,
+                "prefix": "u = ",
+                "suffix": " mm"
+              },
+              {
+                "element": "load",
+                "topicRef": "dtm2sim",
+                "path": "resp.pn",
+                "action": "scaleX",
+                "timePath": "resp.t",
+                "inMin": -1,
+                "inMax": 1,
+                "outMin": -1,
+                "outMax": 1,
+                "cx": 380
+              },
+              {
+                "element": "pText",
+                "topicRef": "dtm2sim",
+                "path": "resp.static",
+                "action": "text",
+                "timePath": "resp.t",
+                "decimals": 1,
+                "prefix": "p/k = ",
+                "suffix": " mm"
+              }
+            ]
+          },
+          {
+            "id": "loads",
+            "type": "dataChart",
+            "x": 24,
+            "y": 6,
+            "w": 12,
+            "h": 8,
+            "frame": "kzkdfPBScRTaQES2",
+            "title": "Kinds of loads p(t)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "3 + 0.8*sin(2*pi*x)",
+                    "xMin": 0,
+                    "xMax": 5,
+                    "points": 400
+                  },
+                  "name": "Harmonic",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "1 + 0.5*sin(2*pi*x) + 0.35*sin(6*pi*x + 1) + 0.2*sin(10*pi*x)",
+                    "xMin": 0,
+                    "xMax": 5,
+                    "points": 800
+                  },
+                  "name": "Periodic",
+                  "style": "line",
+                  "color": "#73bf69"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "-1 + 1.6*max(0, 1 - abs(x - 1.2)/0.25)",
+                    "xMin": 0,
+                    "xMax": 5,
+                    "points": 800
+                  },
+                  "name": "Impulsive",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "-3 + 0.9*exp(-((x - 2.6)/1.1)^2)*(sin(13*x) + 0.6*sin(29*x + 1) + 0.4*sin(7*x))",
+                    "xMin": 0,
+                    "xMax": 5,
+                    "points": 1200
+                  },
+                  "name": "Seismic",
+                  "style": "line",
+                  "color": "#f2b84b"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "p(t) (shifted)",
+              "legend": true
+            }
+          },
+          {
+            "id": "free-chart",
+            "type": "dataChart",
+            "x": 36,
+            "y": 6,
+            "w": 12,
+            "h": 8,
+            "frame": "tG8vNv1oqiM7SyoM",
+            "title": "u(t) without damping",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.u",
+                  "x": "resp.t",
+                  "name": "u(t)",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.env",
+                  "x": "resp.t",
+                  "name": "+A",
+                  "style": "line",
+                  "color": "#8ab8ff"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.envNeg",
+                  "x": "resp.t",
+                  "name": "−A",
+                  "style": "line",
+                  "color": "#8ab8ff"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u (mm)",
+              "legend": true,
+              "cursor": true,
+              "xMin": 0,
+              "xMax": 4
+            }
+          },
+          {
+            "id": "free-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 12,
+            "w": 6,
+            "h": 8,
+            "frame": "tG8vNv1oqiM7SyoM",
+            "title": "Simulator",
+            "format": {
+              "k": {
+                "label": "Stiffness k",
+                "units": "N/m",
+                "minValue": 5,
+                "maxValue": 200,
+                "defaultValue": 47.5,
+                "step": 0.5
+              },
+              "m": {
+                "label": "Mass m",
+                "units": "kg",
+                "minValue": 0.05,
+                "maxValue": 2,
+                "defaultValue": 0.25,
+                "step": 0.01
+              },
+              "u0": {
+                "label": "Initial displacement u₀",
+                "units": "mm",
+                "minValue": -50,
+                "maxValue": 50,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "v0": {
+                "label": "Initial velocity u̇₀",
+                "units": "mm/s",
+                "minValue": -1000,
+                "maxValue": 1000,
+                "defaultValue": 0,
+                "step": 10
+              }
+            }
+          },
+          {
+            "id": "damped-chart",
+            "type": "dataChart",
+            "x": 12,
+            "y": 12,
+            "w": 12,
+            "h": 8,
+            "frame": "pMmjInttsbd7e4KR",
+            "title": "u(t) with damping and its envelope",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.u",
+                  "x": "resp.t",
+                  "name": "u(t)",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.env",
+                  "x": "resp.t",
+                  "name": "envelope",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.envNeg",
+                  "x": "resp.t",
+                  "name": "−envelope",
+                  "style": "line",
+                  "color": "#f2b84b"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u (mm)",
+              "legend": true,
+              "cursor": true,
+              "xMin": 0,
+              "xMax": 6
+            }
+          },
+          {
+            "id": "damped-cases",
+            "type": "dataChart",
+            "x": 24,
+            "y": 12,
+            "w": 12,
+            "h": 8,
+            "frame": "pMmjInttsbd7e4KR",
+            "title": "The three cases (same initial conditions)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "cases.under",
+                  "x": "cases.t",
+                  "name": "ξ = 0.1 (under)",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "cases.critical",
+                  "x": "cases.t",
+                  "name": "ξ = 1 (critical)",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "cases.over",
+                  "x": "cases.t",
+                  "name": "ξ = 2 (over)",
+                  "style": "line",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u (mm)",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 6
+            }
+          },
+          {
+            "id": "damped-sim",
+            "type": "simulator",
+            "x": 36,
+            "y": 12,
+            "w": 6,
+            "h": 8,
+            "frame": "pMmjInttsbd7e4KR",
+            "title": "Simulator",
+            "format": {
+              "f": {
+                "label": "Natural frequency f",
+                "units": "Hz",
+                "minValue": 0.5,
+                "maxValue": 5,
+                "defaultValue": 2,
+                "step": 0.05
+              },
+              "u0": {
+                "label": "Initial displacement u₀",
+                "units": "mm",
+                "minValue": -50,
+                "maxValue": 50,
+                "defaultValue": 20,
+                "step": 1
+              },
+              "v0": {
+                "label": "Initial velocity u̇₀",
+                "units": "mm/s",
+                "minValue": -1000,
+                "maxValue": 1000,
+                "defaultValue": 0,
+                "step": 10
+              },
+              "zeta": {
+                "label": "Damping ξ",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 2,
+                "defaultValue": 0.05,
+                "step": 0.01
+              }
+            }
+          },
+          {
+            "id": "harmonic-daf",
+            "type": "dataChart",
+            "x": 0,
+            "y": 18,
+            "w": 12,
+            "h": 8,
+            "frame": "iObSpu8d4xyu3Lao",
+            "title": "Amplification factor D(β)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z0_02",
+                  "x": "daf.beta",
+                  "name": "ξ = 0.02",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z0_05",
+                  "x": "daf.beta",
+                  "name": "ξ = 0.05",
+                  "style": "line",
+                  "color": "#ff9830"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z0_1",
+                  "x": "daf.beta",
+                  "name": "ξ = 0.1",
+                  "style": "line",
+                  "color": "#fade2a"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z0_2",
+                  "x": "daf.beta",
+                  "name": "ξ = 0.2",
+                  "style": "line",
+                  "color": "#73bf69"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z0_5",
+                  "x": "daf.beta",
+                  "name": "ξ = 0.5",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.z1",
+                  "x": "daf.beta",
+                  "name": "ξ = 1",
+                  "style": "line",
+                  "color": "#b877d9"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "daf.current",
+                  "x": "daf.beta",
+                  "name": "ξ of the simulator",
+                  "style": "line",
+                  "color": "#ffffff"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "point.D",
+                  "x": "point.beta",
+                  "name": "current β",
+                  "style": "scatter",
+                  "color": "#ffffff"
+                }
+              ],
+              "xLabel": "β = ωp/ω",
+              "yLabel": "D",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 3,
+              "yMin": 0,
+              "yMax": 6
+            }
+          },
+          {
+            "id": "harmonic-time",
+            "type": "dataChart",
+            "x": 12,
+            "y": 18,
+            "w": 12,
+            "h": 8,
+            "frame": "iObSpu8d4xyu3Lao",
+            "title": "Response from rest: transient + steady state",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.static",
+                  "x": "resp.t",
+                  "name": "p(t)/k (static)",
+                  "style": "line",
+                  "color": "#8f8f8f"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.steady",
+                  "x": "resp.t",
+                  "name": "steady state",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.u",
+                  "x": "resp.t",
+                  "name": "total",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u (mm)",
+              "legend": true,
+              "cursor": true,
+              "xMin": 0,
+              "xMax": 10
+            }
+          },
+          {
+            "id": "harmonic-sim",
+            "type": "simulator",
+            "x": 24,
+            "y": 18,
+            "w": 6,
+            "h": 8,
+            "frame": "iObSpu8d4xyu3Lao",
+            "title": "Simulator",
+            "format": {
+              "f": {
+                "label": "Natural frequency f",
+                "units": "Hz",
+                "minValue": 0.5,
+                "maxValue": 5,
+                "defaultValue": 2,
+                "step": 0.05
+              },
+              "ust": {
+                "label": "Static displacement p₀/k",
+                "units": "mm",
+                "minValue": 1,
+                "maxValue": 20,
+                "defaultValue": 10,
+                "step": 0.5
+              },
+              "beta": {
+                "label": "Frequency ratio β = ωp/ω",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 3,
+                "defaultValue": 0.8,
+                "step": 0.01
+              },
+              "zeta": {
+                "label": "Damping ξ",
+                "units": "-",
+                "minValue": 0.01,
+                "maxValue": 1,
+                "defaultValue": 0.05,
+                "step": 0.01
+              }
+            }
+          },
+          {
+            "id": "res-daf",
+            "type": "dataChart",
+            "x": 36,
+            "y": 18,
+            "w": 12,
+            "h": 8,
+            "frame": "ZMlFnkpbUp6agoj8",
+            "title": "D(β) for ξ = 0.02 · 0.05 · 0.2 (log scale)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "1/sqrt((1-x^2)^2 + (2*z*x)^2)",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.02
+                      }
+                    ],
+                    "points": 1200
+                  },
+                  "name": "ξ = 0.02",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "1/sqrt((1-x^2)^2 + (2*z*x)^2)",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.05
+                      }
+                    ],
+                    "points": 1200
+                  },
+                  "name": "ξ = 0.05",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "1/sqrt((1-x^2)^2 + (2*z*x)^2)",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.2
+                      }
+                    ],
+                    "points": 600
+                  },
+                  "name": "ξ = 0.2",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "1 + 0*x",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "points": 2
+                  },
+                  "name": "D = 1 (static)",
+                  "style": "line",
+                  "color": "#8f8f8f"
+                }
+              ],
+              "xLabel": "β = ωp/ω",
+              "yLabel": "D",
+              "yLog": true,
+              "legend": true
+            }
+          },
+          {
+            "id": "res-phase",
+            "type": "dataChart",
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 8,
+            "frame": "ZMlFnkpbUp6agoj8",
+            "title": "Phase angle φ(β)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "atan2(2*z*x, 1-x^2)*180/pi",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.02
+                      }
+                    ],
+                    "points": 1200
+                  },
+                  "name": "ξ = 0.02",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "atan2(2*z*x, 1-x^2)*180/pi",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.05
+                      }
+                    ],
+                    "points": 1200
+                  },
+                  "name": "ξ = 0.05",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "@formula",
+                  "formula": {
+                    "expression": "atan2(2*z*x, 1-x^2)*180/pi",
+                    "xMin": 0,
+                    "xMax": 3,
+                    "params": [
+                      {
+                        "name": "z",
+                        "value": 0.2
+                      }
+                    ],
+                    "points": 600
+                  },
+                  "name": "ξ = 0.2",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "β = ωp/ω",
+              "yLabel": "φ (°)",
+              "legend": true,
+              "yMin": 0,
+              "yMax": 180
+            }
+          },
+          {
+            "id": "duhamel-time",
+            "type": "dataChart",
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 8,
+            "frame": "JrVG8htxcp5yNYit",
+            "title": "Pulse p(t)/k and response u(t)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.p",
+                  "x": "resp.t",
+                  "name": "p(t)/k",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.u",
+                  "x": "resp.t",
+                  "name": "u(t)",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "mm",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 10
+            }
+          },
+          {
+            "id": "duhamel-spectrum",
+            "type": "dataChart",
+            "x": 24,
+            "y": 24,
+            "w": 12,
+            "h": 8,
+            "frame": "JrVG8htxcp5yNYit",
+            "title": "Shock spectrum of the pulse",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "spectrum.y",
+                  "x": "spectrum.x",
+                  "name": "u_max / u_est",
+                  "style": "line",
+                  "color": "#b877d9"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "spectrum.py",
+                  "x": "spectrum.px",
+                  "name": "current t_d/T",
+                  "style": "scatter",
+                  "color": "#f2495c"
+                }
+              ],
+              "xLabel": "t_d / T",
+              "yLabel": "dynamic load factor",
+              "legend": false
+            }
+          },
+          {
+            "id": "duhamel-sim",
+            "type": "simulator",
+            "x": 36,
+            "y": 24,
+            "w": 6,
+            "h": 8,
+            "frame": "JrVG8htxcp5yNYit",
+            "title": "Simulator",
+            "format": {
+              "f": {
+                "label": "Natural frequency f",
+                "units": "Hz",
+                "minValue": 0.5,
+                "maxValue": 5,
+                "defaultValue": 2,
+                "step": 0.05
+              },
+              "td": {
+                "label": "Pulse duration t_d/T",
+                "units": "-",
+                "minValue": 0.05,
+                "maxValue": 3,
+                "defaultValue": 0.5,
+                "step": 0.05
+              },
+              "ust": {
+                "label": "Static displacement p₀/k",
+                "units": "mm",
+                "minValue": 1,
+                "maxValue": 20,
+                "defaultValue": 10,
+                "step": 0.5
+              },
+              "zeta": {
+                "label": "Damping ξ",
+                "units": "-",
+                "minValue": 0,
+                "maxValue": 0.2,
+                "defaultValue": 0.02,
+                "step": 0.005
+              },
+              "pulse": {
+                "label": "Pulse (1 rect., 2 sine, 3 triang.)",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 3,
+                "defaultValue": 1,
+                "step": 1
+              }
+            }
+          },
+          {
+            "id": "modes-shapes",
+            "type": "dataChart",
+            "x": 0,
+            "y": 30,
+            "w": 12,
+            "h": 8,
+            "frame": "SCyMHanbD8ADx6Wo",
+            "title": "Mode shapes (normalized)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "shapes.m1",
+                  "x": "shapes.x",
+                  "name": "Mode 1",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "shapes.m2",
+                  "x": "shapes.x",
+                  "name": "Mode 2",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "shapes.m3",
+                  "x": "shapes.x",
+                  "name": "Mode 3",
+                  "style": "line",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "x (m) from the clamp",
+              "yLabel": "w / w_max",
+              "legend": true,
+              "yMin": -1.1,
+              "yMax": 1.1
+            }
+          },
+          {
+            "id": "modes-error",
+            "type": "dataChart",
+            "x": 12,
+            "y": 30,
+            "w": 12,
+            "h": 8,
+            "frame": "SCyMHanbD8ADx6Wo",
+            "title": "Error of the frequency against 24 elements",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "freqs.error",
+                  "x": "freqs.mode",
+                  "name": "error (%)",
+                  "style": "bar",
+                  "color": "#f2b84b"
+                }
+              ],
+              "xLabel": "mode",
+              "yLabel": "error (%)",
+              "legend": false
+            }
+          },
+          {
+            "id": "modes-sim",
+            "type": "simulator",
+            "x": 24,
+            "y": 30,
+            "w": 6,
+            "h": 8,
+            "frame": "SCyMHanbD8ADx6Wo",
+            "title": "Simulator",
+            "format": {
+              "E": {
+                "label": "Young's modulus E",
+                "units": "GPa",
+                "minValue": 40,
+                "maxValue": 210,
+                "defaultValue": 69,
+                "step": 1
+              },
+              "M": {
+                "label": "Mass of the phone",
+                "units": "g",
+                "minValue": 0,
+                "maxValue": 400,
+                "defaultValue": 190,
+                "step": 5
+              },
+              "n": {
+                "label": "Number of elements",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 20,
+                "defaultValue": 3,
+                "step": 1
+              }
+            }
+          },
+          {
+            "id": "rayleigh-chart",
+            "type": "dataChart",
+            "x": 36,
+            "y": 30,
+            "w": 12,
+            "h": 8,
+            "frame": "q07SSvZW5skYYYNC",
+            "title": "Rayleigh's ξ(f)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "curve.total",
+                  "x": "curve.f",
+                  "name": "ξ total",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "curve.mass",
+                  "x": "curve.f",
+                  "name": "α/(2ω): proportional to M",
+                  "style": "line",
+                  "color": "#f2b84b"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "curve.stiff",
+                  "x": "curve.f",
+                  "name": "βω/2: proportional to K",
+                  "style": "line",
+                  "color": "#73bf69"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "points.z",
+                  "x": "points.f",
+                  "name": "ξ₁, ξ₂ chosen",
+                  "style": "scatter",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "modes.z",
+                  "x": "modes.f",
+                  "name": "modes of the bar",
+                  "style": "scatter",
+                  "color": "#b877d9"
+                }
+              ],
+              "xLabel": "f (Hz)",
+              "yLabel": "ξ (%)",
+              "legend": true,
+              "yMin": 0,
+              "yMax": 10
+            }
+          },
+          {
+            "id": "rayleigh-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 36,
+            "w": 6,
+            "h": 8,
+            "frame": "q07SSvZW5skYYYNC",
+            "title": "Simulator",
+            "format": {
+              "f1": {
+                "label": "Frequency f₁",
+                "units": "Hz",
+                "minValue": 0.5,
+                "maxValue": 10,
+                "defaultValue": 2.1,
+                "step": 0.1
+              },
+              "f2": {
+                "label": "Frequency f₂",
+                "units": "Hz",
+                "minValue": 5,
+                "maxValue": 100,
+                "defaultValue": 21,
+                "step": 0.5
+              },
+              "z1": {
+                "label": "Damping ξ₁",
+                "units": "%",
+                "minValue": 0.1,
+                "maxValue": 10,
+                "defaultValue": 1,
+                "step": 0.1
+              },
+              "z2": {
+                "label": "Damping ξ₂",
+                "units": "%",
+                "minValue": 0.1,
+                "maxValue": 10,
+                "defaultValue": 2,
+                "step": 0.1
+              }
+            }
+          },
+          {
+            "id": "modal-total",
+            "type": "dataChart",
+            "x": 12,
+            "y": 36,
+            "w": 12,
+            "h": 8,
+            "frame": "zJOYqxsb2p50yQAW",
+            "title": "Displacement of the tip",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.all",
+                  "x": "resp.t",
+                  "name": "5 modes (reference)",
+                  "style": "line",
+                  "color": "#8f8f8f"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.n",
+                  "x": "resp.t",
+                  "name": "modes added",
+                  "style": "line",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u tip (mm)",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 2
+            }
+          },
+          {
+            "id": "modal-contrib",
+            "type": "dataChart",
+            "x": 24,
+            "y": 36,
+            "w": 12,
+            "h": 8,
+            "frame": "zJOYqxsb2p50yQAW",
+            "title": "Contribution of each mode",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.m1",
+                  "x": "resp.t",
+                  "name": "Mode 1",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.m2",
+                  "x": "resp.t",
+                  "name": "Mode 2",
+                  "style": "line",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "resp.m3",
+                  "x": "resp.t",
+                  "name": "Mode 3",
+                  "style": "line",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u tip (mm)",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 2
+            }
+          },
+          {
+            "id": "modal-sim",
+            "type": "simulator",
+            "x": 36,
+            "y": 36,
+            "w": 6,
+            "h": 8,
+            "frame": "zJOYqxsb2p50yQAW",
+            "title": "Simulator",
+            "format": {
+              "I": {
+                "label": "Impulse at the tip",
+                "units": "N·s",
+                "minValue": 0.01,
+                "maxValue": 0.2,
+                "defaultValue": 0.05,
+                "step": 0.01
+              },
+              "zeta": {
+                "label": "Damping ξ (all modes)",
+                "units": "%",
+                "minValue": 0,
+                "maxValue": 5,
+                "defaultValue": 1,
+                "step": 0.1
+              },
+              "modes": {
+                "label": "Modes added",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 3,
+                "defaultValue": 1,
+                "step": 1
+              }
+            }
+          },
+          {
+            "id": "newmark-chart",
+            "type": "dataChart",
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8,
+            "frame": "LNgRNKkfYzgXKACg",
+            "title": "Exact against Newmark",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "exact.u",
+                  "x": "exact.t",
+                  "name": "exact",
+                  "style": "line",
+                  "color": "#8f8f8f"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "num.u",
+                  "x": "num.t",
+                  "name": "Newmark (each step)",
+                  "style": "line",
+                  "color": "#f2495c"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "u (mm)",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 6,
+              "yMin": -30,
+              "yMax": 30
+            }
+          },
+          {
+            "id": "newmark-sim",
+            "type": "simulator",
+            "x": 12,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "frame": "LNgRNKkfYzgXKACg",
+            "title": "Simulator",
+            "format": {
+              "dt": {
+                "label": "Step Δt/T",
+                "units": "-",
+                "minValue": 0.01,
+                "maxValue": 1,
+                "defaultValue": 0.1,
+                "step": 0.01
+              },
+              "zeta": {
+                "label": "Damping ξ",
+                "units": "%",
+                "minValue": 0,
+                "maxValue": 10,
+                "defaultValue": 0,
+                "step": 0.5
+              },
+              "method": {
+                "label": "Method (1 average, 2 linear, 3 central diff.)",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 3,
+                "defaultValue": 1,
+                "step": 1
+              }
+            }
+          },
+          {
+            "id": "bar-model",
+            "type": "model",
+            "x": 24,
+            "y": 0,
+            "w": 12,
+            "h": 10,
+            "frame": "hakfO44bnIqkxBCA",
+            "title": "Aluminium bar 40 × 3 mm with the phone"
+          },
+          {
+            "id": "phone-accel",
+            "type": "chart",
+            "x": 36,
+            "y": 0,
+            "w": 12,
+            "h": 8,
+            "frame": "hakfO44bnIqkxBCA",
+            "title": "Accelerations of the phone (live)",
+            "series": [
+              {
+                "sensor": "@live:dev2pdb_1",
+                "field": "mobile_motion.0",
+                "agg": "last",
+                "alias": "ax",
+                "color": "#8f8f8f"
+              },
+              {
+                "sensor": "@live:dev2pdb_1",
+                "field": "mobile_motion.1",
+                "agg": "last",
+                "alias": "ay",
+                "color": "#b0b0b0"
+              },
+              {
+                "sensor": "@live:dev2pdb_1",
+                "field": "mobile_motion.2",
+                "agg": "last",
+                "alias": "az",
+                "color": "#5794f2"
+              }
+            ],
+            "viz": "timeseries",
+            "options": {
+              "legend": {
+                "showLegend": true
+              }
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "lineWidth": 1,
+                  "showPoints": "never"
+                },
+                "decimals": 2
+              }
+            },
+            "interval": "raw",
+            "liveWindow": 20
+          },
+          {
+            "id": "exp-signal",
+            "type": "dataChart",
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 8,
+            "frame": "tIWmUygZJCR7GlyL",
+            "title": "Rotation of the bar at the phone and decay (last 12 s)",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "signal.a",
+                  "x": "signal.t",
+                  "name": "θ(t)",
+                  "style": "line",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "peaks.a",
+                  "x": "peaks.t",
+                  "name": "peaks",
+                  "style": "scatter",
+                  "color": "#f2495c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "fit.a",
+                  "x": "fit.t",
+                  "name": "fit e^(−ξωt)",
+                  "style": "line",
+                  "color": "#f2b84b"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "θ (mrad)",
+              "legend": true,
+              "xMin": 0,
+              "xMax": 12,
+              "rescale": true
+            }
+          },
+          {
+            "id": "exp-spectrum",
+            "type": "dataChart",
+            "x": 12,
+            "y": 6,
+            "w": 12,
+            "h": 8,
+            "frame": "tIWmUygZJCR7GlyL",
+            "title": "Spectrum of the rotation",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "y": "spectrum.a",
+                  "x": "spectrum.f",
+                  "name": "|A(f)|",
+                  "style": "line",
+                  "color": "#b877d9"
+                },
+                {
+                  "source": "dtm2sim",
+                  "y": "marks.a",
+                  "x": "marks.f",
+                  "name": "model · measured",
+                  "style": "scatter",
+                  "color": "#f2495c"
+                }
+              ],
+              "xLabel": "f (Hz)",
+              "yLabel": "amplitude (mrad)",
+              "legend": false
+            }
+          },
+          {
+            "id": "exp-sim",
+            "type": "simulator",
+            "x": 24,
+            "y": 6,
+            "w": 6,
+            "h": 8,
+            "frame": "tIWmUygZJCR7GlyL",
+            "title": "Simulator",
+            "format": {
+              "L": {
+                "label": "Free length L",
+                "units": "m",
+                "minValue": 0.5,
+                "maxValue": 1,
+                "defaultValue": 0.8,
+                "step": 0.01
+              },
+              "M": {
+                "label": "Mass of the phone",
+                "units": "g",
+                "minValue": 0,
+                "maxValue": 400,
+                "defaultValue": 190,
+                "step": 5
+              },
+              "Enom": {
+                "label": "Nominal E of the aluminium",
+                "units": "GPa",
+                "minValue": 60,
+                "maxValue": 80,
+                "defaultValue": 69,
+                "step": 0.5
+              },
+              "amplify": {
+                "label": "Scale of the motion in 3D",
+                "units": "-",
+                "minValue": 1,
+                "maxValue": 10,
+                "defaultValue": 1,
+                "step": 0.5
+              }
+            }
+          }
+        ],
+        "canvas": {
+          "style": "clean"
+        }
+      }
+    ],
+    "time": {
+      "from": "now-15m",
+      "to": "now",
+      "refresh": "200ms"
+    },
+    "simulatorPlaced": true
+  }
+}

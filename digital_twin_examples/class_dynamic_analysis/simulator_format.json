@@ -1,0 +1,34 @@
+{
+  "L": {
+    "step": 0.01,
+    "label": "Free length L",
+    "units": "m",
+    "maxValue": 1,
+    "minValue": 0.5,
+    "defaultValue": 0.8
+  },
+  "M": {
+    "step": 5,
+    "label": "Mass of the phone",
+    "units": "g",
+    "maxValue": 400,
+    "minValue": 0,
+    "defaultValue": 190
+  },
+  "Enom": {
+    "step": 0.5,
+    "label": "Nominal E of the aluminium",
+    "units": "GPa",
+    "maxValue": 80,
+    "minValue": 60,
+    "defaultValue": 69
+  },
+  "amplify": {
+    "step": 0.5,
+    "label": "Scale of the motion in 3D",
+    "units": "-",
+    "maxValue": 10,
+    "minValue": 1,
+    "defaultValue": 1
+  }
+}

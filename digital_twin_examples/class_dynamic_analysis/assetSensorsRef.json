@@ -1,0 +1,71 @@
+[
+    {
+        "sensorRef": "sensor_1",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_2",
+        "description": "Measured natural frequency",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "frequency": {
+                    "type": "number",
+                    "description": "Natural frequency",
+                    "units": "Hz"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_2",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_2",
+        "description": "Estimated Young's modulus",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "young_modulus": {
+                    "type": "number",
+                    "description": "Young's modulus",
+                    "units": "GPa"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_3",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_2",
+        "description": "Measured damping",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "damping_ratio": {
+                    "type": "number",
+                    "description": "Damping ratio",
+                    "units": "%"
+                },
+                "log_decrement": {
+                    "type": "number",
+                    "description": "Logarithmic decrement",
+                    "units": "-"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_4",
+        "sensorType": "Mobile motion",
+        "topicRef": "dev2pdb_1",
+        "description": "Phone: accelerations and rotations",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "mobile_motion": {
+                    "type": "array",
+                    "description": "ax, ay, az (m/s^2), qx, qy, qz, qw",
+                    "units": "-"
+                }
+            }
+        }
+    }
+]

@@ -1,0 +1,136 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-12-08T12:00:00.000Z",
+  "source": {
+    "description": "Blender and FEM Assistant"
+  },
+  "layout": {
+    "version": 2,
+    "time": {
+      "from": "now-15m",
+      "to": "now",
+      "refresh": "5s"
+    },
+    "simulatorPlaced": true,
+    "slides": [
+      {
+        "id": "start",
+        "title": "How it works",
+        "tag": "Blender and FEM",
+        "panels": [
+          {
+            "id": "start-1",
+            "type": "markdown",
+            "title": "An assistant for Blender and FEM",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12,
+            "text": "## Talk to the chat\n\nOpen the **chat** and ask in plain language. The assistant does three things:\n\n**1. Geometry with Blender.** Describe a part, a piece of furniture, a machine or a structure, or **attach a picture** (a photo, a sketch, a drawing) and ask *model this in Blender*. It builds it in Blender and shows you a picture. Ask for changes (*thicker legs*, *a timber top*) until you like it, and then *save it in the slide*.\n\n**2. From the geometry to FEM.** With a scene in the slide, ask *calculate the structure of this scene*. It tells you how it took each object (bars, plates, rigid blocks, solids), asks the materials, thicknesses, supports and loads that are missing, and draws the results **over the scene**.\n\n**3. A FEM model directly.** Without Blender: describe a structure with its data (*a simply supported beam of 6 m, IPE 200, with 10 kN/m*), or **attach a picture** of it (the sketch or the statement of a problem, with its dimensions, supports and loads) and ask *calculate this structure*. It first tells you what it read and waits for you to confirm it. It calculates it with the platform's finite element solver, and the model appears by itself in the 3D panel, with all its results.\n\n## Before you start\n\n- The chat works on the slide in sight: go to **Example** to see a table already calculated, or to **Workshop** to create.\n- Blender has its own scene, one per user and conversation: what you build does not appear in the 3D panel until you save it. From then on, each change you ask for is saved by itself when the answer ends.\n- Saving scenes is for the Editors and administrators of the group."
+          },
+          {
+            "id": "start-2",
+            "type": "markdown",
+            "title": "The slides",
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 4,
+            "text": "| Slide | What for |\n|---|---|\n| How it works | This one: what the assistant does and what to ask |\n| Example: a table from Blender to FEM | A table made with Blender, calculated over its scene |\n| Workshop | An empty 3D panel: save your scenes here and see the FEM models |"
+          },
+          {
+            "id": "start-3",
+            "type": "markdown",
+            "title": "Try it in the chat",
+            "x": 6,
+            "y": 4,
+            "w": 6,
+            "h": 8,
+            "text": "In **Example**: *how far does the middle of the top go down?*, *what is the reaction of each leg?*\n\nIn **Workshop**:\n\n1. *Model a table of 1.2 × 0.8 m and 75 cm high, with a 3 cm timber top and four steel legs of 4 × 4 cm.*\n2. *Make the legs black and show it from the front.*\n3. *Save it in the slide.*\n4. *Calculate its structure: legs fixed to the floor, its weight and 2 kN/m² on the top.*\n5. *Show me the von Mises stress of the top.*\n6. *And with legs of 3 × 3 cm?*\n7. *Calculate a portal frame of 6 × 4 m with HEB 200 columns, an IPE 300 beam and 20 kN of wind.* (FEM only)\n8. Attach a photo of an object: *model this in Blender*.\n9. Attach a sketch of a structure with its dimensions, supports and loads: *calculate this structure*."
+          }
+        ]
+      },
+      {
+        "id": "table",
+        "title": "Example: a table from Blender to FEM",
+        "tag": "Blender and FEM",
+        "panels": [
+          {
+            "id": "table-3d",
+            "type": "model",
+            "title": "Steel table",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12
+          },
+          {
+            "id": "table-t",
+            "type": "markdown",
+            "title": "The table, calculated",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 12,
+            "text": "A scene made with **Blender** and, over it, its **FEM** model, as the chat would make it.\n\n**How it read the scene** (`fem_solver__from_scene`)\n\n| Object | In the model |\n|---|---|\n| Top, 1.6 × 0.9 m, 3 cm | `SHELL3D` plate, 156 triangles |\n| Leg_1…4, 5 × 5 cm | `FRAME3D` bars |\n| Rail, 4 × 6 cm | `FRAME3D` bar |\n| Granite plinth | Rigid block: only its weight |\n| Box | Ignored (`fem_role = ignore`) |\n\nMaterials by their name in Blender: *Steel* → S275, *Granite* → granite.\n\n**Why does the rail look apart from the top?** It is fixed under the top and works with it as a stiffener (a T section): it shares its nodes, in the mid-plane of the top, and reaches its real axis by a **rigid offset of 4.5 cm** (half the top + half the rail). The viewer draws the top without thickness in its mid-plane and the bar on its axis: the strip between them is that offset, not a gap. That is why the rail also takes load from the top.\n\n**The calculation:** legs fixed to the floor, own weight and 2 kN/m² on the top.\n\n- Vertical reaction: **7.24 kN** = 4.36 kN of weight + 2.88 kN of live load.\n- Largest deflection: **0.25 mm**.\n- Largest von Mises stress of the top: **3.98 MPa**; largest moment in the bars: **162 N·m**.\n\n**See it:** in the settings of the 3D panel, **FEM**, choose `Disp_Z`, `Shell_Von_Mises` or `Bending_Moment_Z`, and turn the deformation on.\n\n**Ask the chat:** *how far does the middle of the top go down?*, *what is the reaction of each leg?*, *and with 5 kN/m²?* (it calculates it without changing this slide)."
+          }
+        ]
+      },
+      {
+        "id": "workshop",
+        "title": "Workshop",
+        "tag": "Blender and FEM",
+        "panels": [
+          {
+            "id": "workshop-3d",
+            "type": "model",
+            "title": "3D model",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12,
+            "modelFromPipeline": true
+          },
+          {
+            "id": "workshop-t",
+            "type": "markdown",
+            "title": "Three things to do here",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 12,
+            "text": "Open the **chat** and ask. The result appears in the 3D panel of this slide.\n\n### 1. Geometry with Blender\n\n*Model a table of 1.2 × 0.8 m and 75 cm high, with a 3 cm timber top and steel legs of 4 × 4 cm.*\n\nOr **attach a picture** (photo, sketch, drawing): *model this in Blender*. It tells you the sizes it assumed.\n\n- Each answer brings a **picture**: ask for changes until you like it.\n- *Save it in the slide* and it appears in the panel. From then on, each change you ask for is saved by itself.\n- To change a model that is already here: *open it in Blender*.\n\n### 2. From that geometry to FEM\n\nWith the scene in the panel: *calculate the structure of this scene*.\n\n- It tells you how it took each object (bars, plates, blocks) and asks materials, thicknesses, supports and loads.\n- The FEM model is drawn **over the scene**.\n\nSo that it reads it well: each part an object with a name; the parts that work together touch; real thicknesses; materials with a clear name (*Steel*, *Timber_C24*); what carries nothing, marked to be **ignored**.\n\n### 3. A FEM model directly\n\nWithout Blender: *calculate a portal frame of 6 × 4 m, HEB 200 columns, an IPE 300 beam and 20 kN of wind*.\n\nOr **attach a picture** of the structure (a sketch or a statement with dimensions, supports and loads): *calculate this structure*. It tells you what it read and waits for you to confirm it.\n\n- It asks what is missing and calculates it. The model appears in the panel with all its results.\n\n### After 2 or 3\n\n*Show me the bending moment*, *the deformed shape*, *and with twice the load?*. Or choose the result in the settings of the 3D panel (**FEM**).\n\n**Who can do what:** saving or opening scenes, the Editors and administrators of the group. The FEM models are shown to everybody."
+          }
+        ]
+      }
+    ]
+  },
+  "viewerSettings": {
+    "lighting": {
+      "lightingPreset": "studio",
+      "environment": "neutral",
+      "environmentIntensity": 1,
+      "environmentRotation": 0,
+      "environmentBackground": false,
+      "backgroundBlur": 0.5,
+      "toneMapping": "neutral",
+      "exposure": 1,
+      "keyLight": true,
+      "keyLightIntensity": 2,
+      "keyLightFollowsCamera": true,
+      "ambientLight": false,
+      "ambientLightIntensity": 1,
+      "spotLight": false,
+      "spotLightPower": 5,
+      "pointLight": false,
+      "pointLightPower": 5,
+      "showShadows": false,
+      "contactShadows": true,
+      "ambientOcclusion": false,
+      "bloom": false,
+      "bloomIntensity": 0.6,
+      "thinGlass": false
+    }
+  }
+}

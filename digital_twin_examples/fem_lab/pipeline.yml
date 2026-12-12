@@ -1,0 +1,1180 @@
+nodes:
+- name: FEM Lab
+  nodeUid: gKMs0zzTBzDUEvEgB0wZ
+  type: Comment
+  x: 40
+  y: 40
+  numOutputs: 0
+  debug: 'off'
+  settings:
+    comment: '(1) Each slide has a simulator, which publishes in sim2dtm with its name in "$slide". All the Function nodes
+      receive the message and only its own answers: open one and read the code. (2) The chat: sim2llm -> AI Agent -> llm2sim,
+      with fem_solver. Each model it solves appears by itself in the 3D panel of the slide in sight (in one with a simulator,
+      apart, as the FEM model "chat"). (3) From any slide with a 3D scene (also one made with Blender), the chat takes its
+      structure (fem_solver__from_scene) and calculates it.'
+    commentWidth: 570
+  wires: []
+- name: Listen sim2dtm (simulators)
+  nodeUid: x5bi7vGLZQao7ooC4aJt
+  type: Listen
+  x: 40
+  y: 320
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    listenTo: Topic reference
+    topic: sim2dtm
+  wires:
+  - - nodeEndUid: 684bbATAw9z4VMBaP8hq
+    - nodeEndUid: SWfYuXHMLY5EC2ciFG8L
+    - nodeEndUid: h7HtuxMZUWv6sVGtjKFe
+    - nodeEndUid: 7rOZ7chTZnl6LKOJJdfB
+    - nodeEndUid: 6dbYaHKvWJt9FtC2mqtJ
+    - nodeEndUid: uXTbP5jp5Nmc142O5ac3
+    - nodeEndUid: 4bgf4Btn1rKlOQ9FBCix
+    - nodeEndUid: srTSBUiXEHaFW8f3GxsX
+    - nodeEndUid: We3D1d6ytWEX5nBDhDvV
+- name: Beam
+  nodeUid: 684bbATAw9z4VMBaP8hq
+  type: Function
+  x: 340
+  y: 140
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // BEAM · fem.Beam, fem.Validate, fem.Solve, fem.ToViewer, fem.SaveToSlide
+      // In: the values of the simulator of the slide "beam". Out: what its panels draw (dtm2sim.beam.…).
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "beam") return null; // the message is of another slide
+          const { fem } = Go().All();
+          const L = p.L, b = p.b / 1000, h = p.h / 1000, E = p.E * 1e9, F = p.F * 1000, q = p.q * 1000;
+
+          // 1. THE MODEL is an object. fem.Beam gives the mesh (nodes, elements) and the sets "start" and "end".
+          const supports = [
+              [{ nodes: "start", fix: "fixed" }],
+              [{ nodes: "start", fix: "pinned" }, { nodes: "end", fix: "rollerX" }],
+              [{ nodes: "all", fix: "fixed" }],
+          ];
+          const model = Object.assign({}, fem.Beam({ L: L, n: 1 }), {
+              problem: "structural",
+              materials: { steel: { E: E, nu: 0.3, rho: 7850 } },
+              sections: { s: { shape: { rect: [b, h] } } }, // width and depth
+              supports: supports[["cantilever", "simply supported", "fixed at both ends"].indexOf(p.supports)] || supports[0],
+              loads: [
+                  // inside the span with "at" (between 0 and 1, without making nodes); at the ends, the load goes on the node
+                  p.a > 0 && p.a < 1 ? { elements: 0, at: p.a, fy: -F } : { nodes: p.a >= 1 ? "end" : "start", fy: -F },
+                  { elements: "all", qy: -q },
+              ],
+              // on purpose, to see how it tells: a material without E and a node that does not exist
+              ...(p.error === "yes" ? { materials: { steel: { nu: 0.3 } }, supports: [{ nodes: 99, fix: "fixed" }] } : {}),
+          });
+
+          // 2. VALIDATE: the list of errors, [{path, message}], empty if the model is right. fem.Solve throws them in e.errors.
+          const errors = fem.Validate(model);
+          if (errors.length > 0) {
+              const text = errors.map((e) => "`" + e.path + "`: " + e.message).join(" · ");
+              return { topic: msg.topic, payload: { beam: { status: "❌ " + text, saved: "—" } } };
+          }
+
+          // 3. SOLVE. The internal forces come in elements.x, .Vy, .Mz, .uy: [bar][point].
+          const r = fem.Solve(model);
+          const laws = r.elements;
+          const scale = (list, k) => list.map((v) => v * k);
+          let deflection = 0;
+          let moment = 0;
+          for (let i = 0; i < laws.uy[0].length; i++) {
+              if (Math.abs(laws.uy[0][i]) > Math.abs(deflection)) deflection = laws.uy[0][i];
+              if (Math.abs(laws.Mz[0][i]) > Math.abs(moment)) moment = laws.Mz[0][i];
+          }
+          // the formula of the notes, to compare (the cantilever only)
+          const I = (b * Math.pow(h, 3)) / 12;
+          const aL = p.a * L;
+          const formula = -((F * aL * aL * (3 * L - aL)) / 6 + (q * Math.pow(L, 4)) / 8) / (E * I);
+
+          // 4. THE 3D MODEL, only when asked: fem.ToViewer gives the .glb and its results, and fem.SaveToSlide saves them in the slide.
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "beam" });
+                  saved = s.saved ? "✅ saved (version " + s.version + ")" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // THE LIVE 3D MODEL: the viewer changes the geometry, the diagrams and the colours with each message, saving nothing.
+          // The model saved in the slide must be of the same kind (the same meshes).
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message; // e.g. the mesh does not fit in a message
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  beam: {
+                      status: "✅ solved in " + r.timeMs.toFixed(2) + " ms",
+                      x: laws.x[0].slice(),
+                      deflection_mm: scale(laws.uy[0], 1000),
+                      shear_kN: scale(laws.Vy[0], 1e-3),
+                      moment_kNm: scale(laws.Mz[0], 1e-3),
+                      maxDeflection: deflection * 1000,
+                      formula: p.supports === "cantilever" ? (formula * 1000).toFixed(3) + " mm" : "(cantilever only)",
+                      maxMoment: moment / 1000,
+                      stress: ((Math.abs(moment) * h) / 2 / I) * 1e-6,
+                      equilibrium: r.summary.equilibriumError,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Frame
+  nodeUid: SWfYuXHMLY5EC2ciFG8L
+  type: Function
+  x: 340
+  y: 220
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // FRAME · nodes and bars by hand, several sections, and the internal force diagrams in 3D
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "frame") return null;
+          const { fem } = Go().All();
+
+          // The nodes and the bars are numbered from 0:   1 ───── 2
+          //                                               │       │
+          //                                               0       3
+          const model = {
+              problem: "structural",
+              elemType: "FRAME2D",
+              nodes: [[0, 0], [0, p.H], [p.L, p.H], [p.L, 0]],
+              elements: [[0, 1], [1, 2], [3, 2]],
+              materials: { concrete: { E: 30e9, nu: 0.2, rho: 2500 } },
+              sections: {
+                  column: { shape: { rect: [0.3, p.column / 100] } },
+                  beam: { shape: { rect: [0.3, p.beam / 100] } },
+              },
+              properties: [
+                  { elements: [0, 2], section: "column" },
+                  { elements: 1, section: "beam" },
+              ],
+              supports: [{ nodes: { y: 0 }, fix: p.bases === "fixed" ? "fixed" : "pinned" }], // the nodes with y = 0
+              loads: [
+                  { elements: 1, qy: -p.q * 1000 },
+                  { nodes: 1, fx: p.W * 1000 },
+              ],
+          };
+          const r = fem.Solve(model);
+
+          // The drawing in 2D: the deformed shape and the bending moment diagram, on each bar (on the side of the fibre in tension)
+          const maxM = Math.abs(r.summary.max.Mz ? r.summary.max.Mz.value : 0) || 1;
+          const drawing = { axisX: [], axisY: [], defX: [], defY: [], momX: [], momY: [] };
+          for (const e of [0, 1, 2]) {
+              const i = model.nodes[model.elements[e][0]];
+              const j = model.nodes[model.elements[e][1]];
+              const length = Math.hypot(j[0] - i[0], j[1] - i[1]);
+              const c = (j[0] - i[0]) / length;
+              const s = (j[1] - i[1]) / length;
+              const n = r.elements.x[e].length;
+              for (let k0 = 0; k0 < n; k0++) {
+                  const k = e === 2 ? n - 1 - k0 : k0; // the second column, from the top down: a single line
+                  const x = r.elements.x[e][k];
+                  const u = r.elements.ux[e][k] * p.scale;
+                  const v = r.elements.uy[e][k] * p.scale;
+                  const m = (-r.elements.Mz[e][k] / maxM) * 0.2 * p.H;
+                  drawing.axisX.push(i[0] + c * x);
+                  drawing.axisY.push(i[1] + s * x);
+                  drawing.defX.push(i[0] + c * (x + u) - s * v);
+                  drawing.defY.push(i[1] + s * (x + u) + c * v);
+                  drawing.momX.push(i[0] + c * x - s * m);
+                  drawing.momY.push(i[1] + s * x + c * m);
+              }
+          }
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "frame" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // the reactions come by component: {fx: {"0": …}, fy: …}
+          const reaction = (kind) => [0, 3].map((node) => ((r.reactions[kind] || {})[node] || 0) / 1000);
+          // THE LIVE 3D MODEL: the viewer changes the geometry, the diagrams and the colours with each message, saving nothing.
+          // The model saved in the slide must be of the same kind (the same meshes).
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message; // e.g. the mesh does not fit in a message
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  frame: {
+                      drawing: drawing,
+                      sway: r.nodes.ux[1] * 1000,
+                      moment: maxM / 1000,
+                      rx: reaction("fx").map((v) => v.toFixed(1)).join(" and "),
+                      ry: reaction("fy").map((v) => v.toFixed(1)).join(" and "),
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Modes and impact
+  nodeUid: h7HtuxMZUWv6sVGtjKFe
+  type: Function
+  x: 340
+  y: 300
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // MODES AND IMPACT · modal analysis, transient by modal superposition, and fem.ViewerCoordinates to MOVE the 3D model
+      // without saving it again: the file has the modes, and the message carries only their coordinates. With the option
+      // animation, the viewer also plays the impact by itself (the bar over the 3D panel), without messages.
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "modes") return null;
+          const { fem } = Go().All();
+          const base = Object.assign({}, fem.Beam({ L: 0.8, n: 1 }), {
+              problem: "structural",
+              materials: { aluminium: { E: p.E * 1e9, nu: 0.33, rho: 2700 } },
+              sections: { s: { shape: { rect: [0.04, 0.003] } } },
+              supports: [{ nodes: "start", fix: "fixed" }],
+              masses: p.M > 0 ? [{ elements: 0, atDistance: 0.732, m: p.M / 1000, internalNode: false }] : [], // the phone
+          });
+
+          // 1. The modes: f, period, effective mass and shape
+          const modal = fem.Solve(Object.assign({}, base, { analysis: { type: "modal", modes: 4 } }));
+
+          // 2. An impact at the tip: each mode is integrated exactly, and r.modalCoordinates[step][mode] is its response
+          const impact = Object.assign({}, base, {
+              loads: [{ nodes: "end", fy: -p.F, function: "impact" }],
+              functions: { impact: { type: "table", t: [0, 0.01, 0.02], v: [0, 1, 0], after: 0 } },
+              analysis: { type: "transient", method: "modal", modes: 4, dt: 0.001, steps: 2000, damping: { ratio: p.xi / 100 } },
+              output: { every: 4, history: [{ nodes: "end", fields: ["uy"] }] },
+          });
+          // animation: 200 instants of the impact (only their modal coordinates: it takes very little), 6 s of playback
+          const options = { normalize: "max", animation: { frames: 200, duration: 6 } };
+          const x = fem.ToViewer(impact, options);
+          const r = x.result;
+
+          // 3. What is seen in 3D: a single mode, or the instant t of the impact
+          const mode = Math.round(p.mode);
+          let q = [0, 0, 0, 0];
+          if (mode > 0) {
+              q[mode - 1] = (0.1 * Math.sin(2 * Math.PI * p.phase)) / x.layout.modeScales[mode - 1]; // 10 cm of amplitude
+          } else {
+              let step = 0;
+              for (let i = 0; i < r.time.length; i++) if (r.time[i] <= p.t + 1e-9) step = i;
+              q = r.modalCoordinates[step];
+          }
+          let saved = "Only needed if the mass of the phone changes (the shapes change)";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(x, { slide: "modes" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          const tip = r.history[0].values.map((v) => v[0] * 1000);
+          // THE LIVE 3D MODEL: the viewer changes the geometry, the diagrams and the colours with each message, saving nothing.
+          // The model saved in the slide must be of the same kind (the same meshes).
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(impact, options);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message; // e.g. the mesh does not fit in a message
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  femResultsModalValues: fem.ViewerCoordinates(q, x.layout), // this moves the 3D model
+                  ...(live ? { femModelUpdate: live } : {}),
+                  modes: {
+                      f: modal.modes.map((m) => m.f),
+                      table: modal.modes.map((m, i) => "**f" + (i + 1) + "** = " + m.f.toFixed(2) + " Hz (effective mass " + (100 * m.effectiveMassRatio.y).toFixed(0) + " %)").join(" · "),
+                      t: r.time.slice(),
+                      u: tip,
+                      tNow: [p.t, p.t],
+                      uNow: [Math.min(...tip), Math.max(...tip)],
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Plate
+  nodeUid: 7rOZ7chTZnl6LKOJJdfB
+  type: Function
+  x: 340
+  y: 380
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // PLATE · SHELL3D shell elements (Felippa + DKT), pressure, and Navier's exact solution to compare
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "plate") return null;
+          const { fem } = Go().All();
+          const n = Math.round(p.n);
+          const t = p.t / 1000;
+          const edge = { union: [{ union: ["left", "right"] }, { union: ["bottom", "top"] }] };
+          const model = Object.assign({}, fem.Rect({ lx: p.a, ly: p.a, nx: n, ny: n, elemType: "SHELL3D" }), {
+              problem: "structural",
+              materials: { steel: { E: 210e9, nu: 0.3 } },
+              sections: { s: { t: t } },
+              supports: [{ nodes: edge, fix: p.edges === "fixed" ? "fixed" : "pinned" }],
+              loads: [{ elements: "all", p: -p.p * 1000 }],
+          });
+          const r = fem.Solve(model, { results: ["nodes.uz", "summary"] }); // only what is read: it is faster
+          const D = (210e9 * Math.pow(t, 3)) / (12 * (1 - 0.09));
+          const exact = ((p.edges === "fixed" ? 0.00126532 : 0.00406235) * p.p * 1000 * Math.pow(p.a, 4)) / D;
+          const deflection = Math.abs(r.summary.max.uz.value);
+
+          // the deflection along the centre line, from the nodes with y = a/2
+          const line = [];
+          for (let i = 0; i < model.nodes.length; i++) {
+              if (Math.abs(model.nodes[i][1] - p.a / 2) < 1e-9) line.push([model.nodes[i][0], r.nodes.uz[i] * 1000]);
+          }
+          line.sort((u, v) => u[0] - v[0]);
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "plate" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // THE LIVE 3D MODEL: the viewer changes the geometry, the diagrams and the colours with each message, saving nothing.
+          // The model saved in the slide must be of the same kind (the same meshes).
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message; // e.g. the mesh does not fit in a message
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  plate: {
+                      x: line.map((v) => v[0]),
+                      w: line.map((v) => v[1]),
+                      deflection: deflection * 1000,
+                      exact: exact * 1000,
+                      error: 100 * (deflection / exact - 1),
+                      elements: model.elements.length,
+                      dof: 6 * model.nodes.length,
+                      ms: r.timeMs,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Heat
+  nodeUid: 6dbYaHKvWJt9FtC2mqtJ
+  type: Function
+  x: 340
+  y: 460
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // HEAT · a wall: steady state, cooling in time (thermalTransient) and stress from temperature (dT). In 3D, the transient
+      // animated: the bar over the 3D panel plays the temperatures hour by hour.
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "heat") return null;
+          const { fem } = Go().All();
+          const e = p.e / 100;
+          const wall = Object.assign({}, fem.Rect({ lx: e, ly: 0.1, nx: 16, ny: 1 }), {
+              problem: "thermal",
+              materials: { m: { k: p.k, rho: 2000, c: 900 } },
+              loads: [
+                  { boundary: "left", h: 8, Tinf: p.Tin }, // convection with the air inside
+                  { boundary: "right", h: 25, Tinf: p.Tout }, // and with the air outside
+              ],
+          });
+          const steady = fem.Solve(wall); // without analysis: steady state
+          const U = 1 / (1 / 8 + e / p.k + 1 / 25);
+
+          // from 20 °C to the steady state: a step every 10 minutes
+          const inTime = fem.Solve(Object.assign({}, wall, {
+              analysis: { type: "thermalTransient", dt: 600, steps: Math.round(p.hours * 6), T0: 20 },
+              output: { history: [{ nodes: "left", fields: ["T"] }, { nodes: "right", fields: ["T"] }], fields: "last" },
+          }));
+          const profile = (T) => {
+              const points = [];
+              for (let i = 0; i < wall.nodes.length; i++) if (wall.nodes[i][1] === 0) points.push([wall.nodes[i][0] * 100, T[i]]);
+              return points.sort((u, v) => u[0] - v[0]);
+          };
+          const steadyProfile = profile(steady.nodes.T);
+          const now = profile(inTime.snapshots[0].nodes.T); // output.fields: "last" keeps the field of the last instant
+
+          // and if it cannot expand: a concrete bar with both ends fixed and the mean temperature of the wall
+          const mean = now.reduce((s, v) => s + v[1], 0) / now.length;
+          const bar = fem.Solve(Object.assign({}, fem.Beam({ L: 1, n: 1 }), {
+              problem: "structural",
+              materials: { m: { E: 30e9, alpha: 1e-5 } },
+              sections: { s: { shape: { rect: [0.1, 0.1] } } },
+              supports: [{ nodes: "all", fix: "fixed" }],
+              loads: [{ elements: 0, dT: mean - 20 }],
+          }));
+          // THE 3D: the same transient, with the whole fields at 31 instants (animation), which the viewer plays in 6 s
+          const transient = Object.assign({}, wall, {
+              analysis: { type: "thermalTransient", dt: 600, steps: Math.round(p.hours * 6), T0: 20 },
+          });
+          const options = { thickness: false, animation: { frames: 31, duration: 6, loop: false } };
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(transient, options), { slide: "heat" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (err) {
+                  saved = "❌ " + err.message;
+              }
+          }
+          // THE LIVE 3D MODEL: the viewer changes the geometry, the diagrams and the colours with each message, saving nothing.
+          // The model saved in the slide must be of the same kind (the same meshes).
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(transient, options);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message; // e.g. the mesh does not fit in a message
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  heat: {
+                      x: steadyProfile.map((v) => v[0]),
+                      steady: steadyProfile.map((v) => v[1]),
+                      now: now.map((v) => v[1]),
+                      hours: inTime.time.map((t) => t / 3600),
+                      inside: inTime.history[0].values.map((v) => v[0]),
+                      outside: inTime.history[1].values.map((v) => v[0]),
+                      flux: Math.abs(steady.nodes.qx[0]),
+                      formula: U * Math.abs(p.Tin - p.Tout),
+                      mean: mean,
+                      stress: bar.elements.N[0][0] / 0.01 / 1e6,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Earthquake and 1 DOF
+  nodeUid: uXTbP5jp5Nmc142O5ac3
+  type: Function
+  x: 340
+  y: 540
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // EARTHQUAKE AND 1 DOF · transient with a moving base, and the functions of a single degree of freedom
+      // (fem.SdofDuhamel, fem.SdofNewmark, fem.Amplification)
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "earthquake") return null;
+          const { fem } = Go().All();
+
+          // the accelerogram, in g: a train of waves of frequency p.f
+          const dt = 0.02;
+          const ag = [];
+          for (let i = 0; i < 500; i++) ag.push(p.pga * Math.sin(2 * Math.PI * p.f * i * dt) * Math.exp(-Math.pow((i - 200) / 100, 2)));
+
+          const frame = {
+              problem: "structural",
+              elemType: "FRAME2D",
+              nodes: [[0, 0], [0, 3], [5, 3], [5, 0]],
+              elements: [[0, 1], [1, 2], [2, 3]],
+              materials: { m: { E: 30e9, rho: 2500 } },
+              sections: { s: { shape: { rect: [0.3, 0.3] } } },
+              supports: [{ nodes: { y: 0 }, fix: "fixed" }],
+              masses: [{ elements: 1, mPerLength: p.mass * 1000 }], // the floor, t/m
+          };
+          const modal = fem.Solve(Object.assign({}, frame, { analysis: { type: "modal", modes: 1 } }));
+          const f1 = modal.modes[0].f;
+          const r = fem.Solve(Object.assign({}, frame, {
+              functions: { quake: { type: "table", dt: dt, v: ag } },
+              analysis: {
+                  type: "transient", method: "modal", modes: 3, dt: 0.01, steps: 1000, damping: { ratio: p.xi / 100 },
+                  base: { direction: "x", function: "quake", scale: 9.81 },
+              },
+              output: { every: 2, history: [{ nodes: 1, fields: ["ux"] }] },
+          }));
+
+          // the same as a single degree of freedom, with its frequency: exact (Duhamel) and step by step (Newmark)
+          const dof = { m: 1, k: Math.pow(2 * Math.PI * f1, 2), xi: p.xi / 100, dt: dt, ag: ag.map((a) => a * 9.81) };
+          const duhamel = fem.SdofDuhamel(dof);
+          const newmark = fem.SdofNewmark(dof);
+
+          const beta = [];
+          const D = [];
+          for (let i = 0; i <= 150; i++) {
+              beta.push(i / 50);
+              D.push(fem.Amplification(i / 50, p.xi / 100).D);
+          }
+          const point = fem.Amplification(p.f / f1, p.xi / 100);
+          const mm = (list) => list.map((v) => v * 1000);
+          return {
+              topic: msg.topic,
+              payload: {
+                  earthquake: {
+                      f1: f1,
+                      t: r.time.slice(),
+                      fem: mm(r.history[0].values.map((v) => v[0])),
+                      t1: duhamel.t.slice(),
+                      duhamel: mm(duhamel.u),
+                      newmark: mm(newmark.u),
+                      beta: beta,
+                      D: D,
+                      betaNow: [p.f / f1],
+                      DNow: [point.D],
+                      amplification: point.D,
+                      phase: point.phase,
+                      peak: Math.max(...r.history[0].values.map((v) => Math.abs(v[0]))) * 1000,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Slab on columns
+  nodeUid: 4bgf4Btn1rKlOQ9FBCix
+  type: Function
+  x: 340
+  y: 620
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // SLAB · a mixed mesh: a SHELL3D slab on four columns and FRAME3D edge beams, which share their nodes, and an elastic
+      // foundation of the columns (springs): from almost pinned to almost fixed
+
+      // THE CURVE AND THE FIXED CASE, CACHED: they are 14 solutions that do not depend on the foundation (logK), the slider
+      // that moves in this slide. They are kept by the other values, and moving it only solves the model of that kθ.
+      // The variables outside calculate() last between messages (each Function node has several copies of the script, and
+      // each fills its own); the last 8 combinations are kept.
+      const curves = new Map();
+      function cachedBy(key, compute) {
+          if (curves.has(key)) {
+              const value = curves.get(key);
+              curves.delete(key); // the one used, at the end: the one that leaves is the one unused for longest
+              curves.set(key, value);
+              return value;
+          }
+          const value = compute();
+          curves.set(key, value);
+          if (curves.size > 8) curves.delete(curves.keys().next().value);
+          return value;
+      }
+
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "slab") return null;
+          const { fem } = Go().All();
+
+          // The slab: a rectangle of shells at the height H (fem.Rect gives its nodes, triangles and edges), in cells of 0.5 m
+          // or larger, so that there are no more than about 120 (the live 3D fits in a message), and an even number per side
+          // (a node in the middle)
+          const cell = Math.max(0.5, Math.sqrt((p.lx * p.ly) / 120));
+          const nx = 2 * Math.max(2, Math.round(p.lx / cell / 2));
+          const ny = 2 * Math.max(2, Math.round(p.ly / cell / 2));
+          const mesh = fem.Rect({ lx: p.lx, ly: p.ly, nx: nx, ny: ny, elemType: "SHELL3D", origin: [0, 0, p.H] });
+          const nodes = mesh.nodes.slice();
+          const elements = mesh.elements.slice();
+          const slab = elements.map((_, i) => i);
+
+          // The edge beams: a bar between each two consecutive nodes of the outline, on the nodes of the slab
+          const beams = [];
+          for (const side of ["bottom", "top", "left", "right"]) {
+              const edge = mesh.sets[side];
+              for (let i = 0; i + 1 < edge.length; i++) {
+                  beams.push(elements.length);
+                  elements.push([edge[i], edge[i + 1]]);
+              }
+          }
+
+          // The columns: from a new node on the ground to each corner of the slab
+          const columns = [];
+          const bases = [];
+          for (const corner of ["bl", "br", "tr", "tl"]) {
+              const top = mesh.sets[corner];
+              bases.push(nodes.length);
+              nodes.push([nodes[top][0], nodes[top][1], 0]);
+              columns.push(elements.length);
+              elements.push([bases[bases.length - 1], top]);
+          }
+
+          // kθ: the rotational stiffness of the foundation of each column, in N·m/rad (the slider gives its logarithm)
+          const model = (kTheta) => ({
+              problem: "structural",
+              elemType: "SHELL3D", // the type of most; properties gives FRAME3D to the bars
+              nodes: nodes,
+              elements: elements,
+              sets: mesh.sets,
+              elementSets: { slab: slab, beams: beams, columns: columns },
+              materials: { concrete: { E: 30e9, nu: 0.2, rho: 2500 } },
+              sections: {
+                  slab: { t: p.t / 100 },
+                  beam: { shape: { rect: [0.3, 0.5] } },
+                  column: { shape: { rect: [p.column / 100, p.column / 100] } },
+              },
+              properties: [
+                  { elements: "slab", material: "concrete", section: "slab" },
+                  { elements: "beams", elemType: "FRAME3D", material: "concrete", section: "beam" },
+                  { elements: "columns", elemType: "FRAME3D", material: "concrete", section: "column" },
+              ],
+              // the feet of the columns do not move; the rotation is held by the springs (or by nothing, if kθ is null: fixed)
+              supports: [{ nodes: bases, fix: kTheta === null ? "fixed" : ["ux", "uy", "uz", "rz"] }],
+              springs: kTheta === null ? [] : [{ nodes: bases, k: { rx: kTheta, ry: kTheta } }],
+              loads: [
+                  { elements: "slab", p: -p.q * 1000 }, // pressure downwards (local −z, which is −z)
+                  { nodes: "left", fx: (p.W * 1000) / mesh.sets.left.length }, // the wind W, spread along the edge
+              ],
+          });
+
+          // in 3D, the diagrams of bending and axial force (all six of the bars would make the model four times larger)
+          const options = { diagrams: ["Mz", "My", "N"] };
+          const k = Math.pow(10, p.logK);
+          const r = fem.Solve(model(k), { results: ["nodes.uz", "nodes.ux", "springReactions"] }); // only what is read: it is faster
+
+          // The moment at the foot of the first column: that of the spring (springReactions), or the reaction if it is fixed
+          const spring = (res, kind) => res.springReactions && res.springReactions[kind] ? res.springReactions[kind][bases[0]] || 0 : 0;
+          const fixed = (res, kind) => (res.reactions[kind] || {})[bases[0]] || 0;
+          const footMoment = Math.hypot(spring(r, "mx"), spring(r, "my")) / 1000;
+
+          // The fixed column and the curve of the moment at the foot against kθ, from 10⁴ to 10¹⁰ N·m/rad: by all but logK
+          const key = JSON.stringify([p.H, p.W, p.q, p.t, p.lx, p.ly, p.column]);
+          const { fixedMoment, curve } = cachedBy(key, () => {
+              const clamped = fem.Solve(model(null), { results: ["reactions"] });
+              const curve = { k: [], M: [] };
+              for (let e = 4; e <= 10; e += 0.5) {
+                  const s = fem.Solve(model(Math.pow(10, e)), { results: ["springReactions"] });
+                  curve.k.push(e);
+                  curve.M.push(Math.hypot(spring(s, "mx"), spring(s, "my")) / 1000);
+              }
+              return { fixedMoment: Math.hypot(fixed(clamped, "mx"), fixed(clamped, "my")) / 1000, curve: curve };
+          });
+
+          // The deflection at the middle of the slab (nx and ny are even: there is a node there)
+          const middle = (ny / 2) * (nx + 1) + nx / 2;
+          let sway = 0;
+          for (let i = 0; i < mesh.nodes.length; i++) sway = Math.max(sway, Math.abs(r.nodes.ux[i]));
+
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model(k), options), { slide: "slab" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // THE LIVE 3D MODEL: the same meshes (slab, beams and columns) with the results of each message
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model(k), options);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message;
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  slab: {
+                      kTheta: k / 1e6, // MN·m/rad
+                      deflection: -r.nodes.uz[middle] * 1000,
+                      sway: sway * 1000,
+                      footMoment: footMoment,
+                      fixedMoment: fixedMoment,
+                      fixity: (100 * footMoment) / (fixedMoment || 1),
+                      curveK: curve.k,
+                      curveM: curve.M,
+                      pointK: [p.logK],
+                      pointM: [footMoment],
+                      elements: elements.length,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Water tank
+  nodeUid: srTSBUiXEHaFW8f3GxsX
+  type: Function
+  x: 340
+  y: 700
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // WATER TANK · a cubic water tank resting on the ground: fem.Box (SHELL3D shells, with an opening in the lid), the
+      // pressure of the water (hydrostatic) and elastic ground in x, y and z (springs on the elements of the bottom)
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "tank") return null;
+          const { fem } = Go().All();
+
+          // The box: the mid-plane of the walls, of side L, with the opening centred in the lid. fem.Box gives its nodes,
+          // triangles and sets (bottom, top, walls…), with the edges shared and the normals outwards
+          const L = p.L;
+          const cell = { coarse: L / 6, medium: L / 8, fine: L / 10 }[p.mesh] || L / 8;
+          const opening = Math.min(p.opening, 0.8 * L);
+          const box = fem.Box({ lx: L, ly: L, lz: L, cell: cell, opening: [opening, opening] });
+
+          // The water reaches h1 below the lid: it pushes outwards from a point inside it
+          const level = L - p.h1;
+          const water = [L / 2, L / 2, level / 2];
+          // The ground: K in N/cm³ is K·10⁶ N/m³, in the three directions (friction too)
+          const k = p.K * 1e6;
+          const model = {
+              problem: "structural",
+              ...box,
+              materials: { concrete: { E: p.E * 1e9, nu: 0.2, rho: 2500 } },
+              sections: { wall: { t: p.t / 100 } },
+              springs: [{ elements: "bottom", k: { ux: k, uy: k, uz: k } }],
+              loads: [
+                  { elements: "bottom", hydrostatic: { level: level, fluid: water } },
+                  { elements: "walls", hydrostatic: { level: level, fluid: water } },
+              ],
+          };
+
+          const t0 = Date.now();
+          const r = fem.Solve(model, { results: ["nodes.ux", "nodes.uy", "shells.Mx", "shells.My", "summary"] }); // only what is read
+          const ms = Date.now() - t0;
+
+          // The settlement and the pressure on the ground (k·w)
+          const settlement = -r.summary.range.uz.min.value;
+          // The horizontal displacement of the walls: the largest of the nodes that are not of the bottom
+          const bottom = new Set(box.sets.bottom);
+          let horizontal = 0;
+          for (let i = 0; i < box.nodes.length; i++) {
+              if (!bottom.has(i)) horizontal = Math.max(horizontal, Math.hypot(r.nodes.ux[i], r.nodes.uy[i]));
+          }
+          // The moments per unit length, in the walls and in the bottom (the largest in absolute value)
+          const moment = (set) => {
+              let m = 0;
+              for (const e of set) {
+                  for (const v of r.shells.Mx[e].concat(r.shells.My[e])) m = Math.max(m, Math.abs(v));
+              }
+              return m / 1000;
+          };
+
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "tank" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // THE LIVE 3D MODEL: the same box with the results of each message (another mesh or opening: it must be saved)
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message;
+          }
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  tank: {
+                      water: 9.81 * level * L * L, // kN: the weight of the water on the bottom
+                      ground: r.summary.reactions.fz / 1000,
+                      settlement: settlement * 1000,
+                      pressure: (k * settlement) / 1000, // kPa
+                      horizontal: horizontal * 1000,
+                      wallMoment: moment(box.elementSets.walls),
+                      bottomMoment: moment(box.elementSets.bottom),
+                      elements: box.elements.length,
+                      ms: ms,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: 3D solid
+  nodeUid: We3D1d6ytWEX5nBDhDvV
+  type: Function
+  x: 340
+  y: 780
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // 3D SOLID · 4-node tetrahedra (TETRA4): the mesh by hand, face selectors (boundary), and the beam to compare
+      // In: the values of the simulator of the slide "solid". Out: what its panels draw (dtm2sim.solid.…).
+      // A cantilever of L × b × h fixed at x = 0, with the load F downwards spread over the face of the tip (x = L).
+      const NU = 0.3;
+
+      // THE MESH: a grid of nx × ny × nz cubes (prisms), each split into 6 tetrahedra that share its diagonal 0 → 7. All the
+      // cubes are split alike, so the faces of neighbouring cubes match (the same triangles).
+      // Each tetrahedron is the path 0 → a → b → 7 of one of the 6 ways of going through x, y, z.
+      const SIX = [[0, 1, 3, 7], [0, 1, 5, 7], [0, 2, 3, 7], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 6, 7]];
+
+      function volume(a, b, c, d) {
+          const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+          const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+          const w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+          return (u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0])) / 6;
+      }
+
+      function tetrahedronMesh(L, b, h, nx, ny, nz) {
+          const nodes = [], elements = [];
+          const id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i;
+          for (let k = 0; k <= nz; k++)
+              for (let j = 0; j <= ny; j++)
+                  for (let i = 0; i <= nx; i++) nodes.push([(L * i) / nx, (b * j) / ny, (h * k) / nz]);
+          for (let k = 0; k < nz; k++)
+              for (let j = 0; j < ny; j++)
+                  for (let i = 0; i < nx; i++) {
+                      // the 8 corners of the cube: bit 1 is x, bit 2 is y, bit 4 is z
+                      const v = [];
+                      for (let c = 0; c < 8; c++) v.push(id(i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1)));
+                      for (const t of SIX) {
+                          const e = t.map((c) => v[c]);
+                          // go.fem asks for a positive volume: node 3 on the side from which 0 1 2 turn anticlockwise.
+                          // Otherwise two nodes are swapped (reordering all four would not change the sign)
+                          if (volume(nodes[e[0]], nodes[e[1]], nodes[e[2]], nodes[e[3]]) < 0) [e[2], e[3]] = [e[3], e[2]];
+                          elements.push(e);
+                      }
+                  }
+          return { elemType: "TETRA4", nodes: nodes, elements: elements };
+      }
+
+      // THE MODEL: the mesh + material (no section: a solid needs none), supports and loads with selectors
+      function modelOf(p, n) {
+          const L = p.L, b = p.b / 100, h = p.h / 100, E = p.E * 1e9, F = p.F * 1000;
+          // n cubes in the depth; in the width and along, those that leave them almost cubic, with a cap so that the mesh fits
+          // in a message of the viewer (longer if the part is very slender)
+          const nz = n;
+          const ny = Math.min(2 * n, Math.max(1, Math.round((n * b) / h)));
+          const nx = Math.min(40, Math.max(2, Math.round((n * L) / h)));
+          return Object.assign(tetrahedronMesh(L, b, h, nx, ny, nz), {
+              problem: "structural",
+              materials: { steel: { E: E, nu: NU } },
+              supports: [{ nodes: { x: 0 }, fix: "fixed" }], // the nodes of the plane x = 0 (a solid has no rotations)
+              // boundary: the outer faces (of a single tetrahedron) with their three nodes at x = L. qz is force per m² of face.
+              loads: [{ boundary: { x: L }, qz: -F / (b * h) }],
+          });
+      }
+
+      // the mean deflection of the tip, from the nodes of the face x = L
+      function tipDeflection(model, r, L) {
+          let sum = 0, count = 0;
+          for (let i = 0; i < model.nodes.length; i++) {
+              if (Math.abs(model.nodes[i][0] - L) < 1e-9) {
+                  sum += r.nodes.uz[i];
+                  count++;
+              }
+          }
+          return sum / count;
+      }
+
+      // THE DEFLECTION OF THE BEAM at x: bending (Euler–Bernoulli) + shear (Timoshenko, κ = 5/6); SI units
+      function beamDeflection(x, L, b, h, E, F) {
+          const I = (b * h * h * h) / 12, A = b * h, G = E / (2 * (1 + NU));
+          return (F * x * x * (3 * L - x)) / (6 * E * I) + (F * x) / ((5 / 6) * G * A);
+      }
+
+      // THE CONVERGENCE, CACHED: the same cantilever with 1, 2… 6 elements in the depth, against the beam. The ratio does not
+      // depend on F nor on E (both deflections are proportional to F/E): it is calculated with F = 1 kN and E = 210 GPa and
+      // kept by L, b and h, so moving F, E or the elements does not repeat the six solutions. The variables outside
+      // calculate() last between messages (each Function node has several copies of the script, and each fills its own);
+      // the last 8 are kept.
+      const convergences = new Map();
+      function convergence(fem, p) {
+          const key = JSON.stringify([p.L, p.b, p.h]);
+          if (convergences.has(key)) {
+              const value = convergences.get(key);
+              convergences.delete(key); // the one used, at the end: the one that leaves is the one unused for longest
+              convergences.set(key, value);
+              return value;
+          }
+          const q = Object.assign({}, p, { E: 210, F: 1 });
+          const beam = beamDeflection(q.L, q.L, q.b / 100, q.h / 100, 210e9, 1000);
+          const value = { n: [], ratio: [] };
+          for (let k = 1; k <= 6; k++) {
+              const m = modelOf(q, k);
+              value.n.push(k);
+              value.ratio.push((100 * -tipDeflection(m, fem.Solve(m, { results: ["nodes.uz"] }), q.L)) / beam);
+          }
+          convergences.set(key, value);
+          if (convergences.size > 8) convergences.delete(convergences.keys().next().value);
+          return value;
+      }
+
+      function calculate(msg) {
+          const p = msg.payload;
+          if (p.$slide !== "solid") return null;
+          const { fem } = Go().All();
+          const L = p.L, b = p.b / 100, h = p.h / 100, E = p.E * 1e9, F = p.F * 1000;
+          const n = Math.round(p.n);
+          const model = modelOf(p, n);
+          const r = fem.Solve(model, { results: ["nodes.uz", "nodes.sxx", "summary"] }); // only what is read: it is faster
+
+          // THE BEAM, to compare
+          const I = (b * h * h * h) / 12;
+          const beam = (x) => beamDeflection(x, L, b, h, E, F);
+          const tip = -tipDeflection(model, r, L);
+
+          // the deflection along the axis: the nodes of the centre line (the one closest to the centre of the section)
+          const yc = model.nodes.reduce((m, q) => (Math.abs(q[1] - b / 2) < Math.abs(m - b / 2) ? q[1] : m), 0);
+          const zc = model.nodes.reduce((m, q) => (Math.abs(q[2] - h / 2) < Math.abs(m - h / 2) ? q[2] : m), 0);
+          const axis = [];
+          for (let i = 0; i < model.nodes.length; i++) {
+              const q = model.nodes[i];
+              if (Math.abs(q[1] - yc) < 1e-9 && Math.abs(q[2] - zc) < 1e-9) axis.push([q[0], -r.nodes.uz[i] * 1000]);
+          }
+          axis.sort((u, v) => u[0] - v[0]);
+
+          // σx in the middle section (far from the clamp, where the stresses of a solid shoot up): the largest of its nodes
+          // against M·(h/2)/I
+          const xm = model.nodes.reduce((m, q) => (Math.abs(q[0] - L / 2) < Math.abs(m - L / 2) ? q[0] : m), 0);
+          let sx = 0;
+          for (let i = 0; i < model.nodes.length; i++) {
+              if (Math.abs(model.nodes[i][0] - xm) < 1e-9 && Math.abs(r.nodes.sxx[i]) > Math.abs(sx)) sx = r.nodes.sxx[i];
+          }
+          const sxBeam = (F * (L - xm) * (h / 2)) / I;
+
+          const conv = convergence(fem, p);
+
+          let saved = "Press *Save in 3D*";
+          if (p.save === 1) {
+              try {
+                  const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "solid" });
+                  saved = s.saved ? "✅ saved" : "⏳ " + s.reason;
+              } catch (e) {
+                  saved = "❌ " + e.message;
+              }
+          }
+          // THE LIVE 3D MODEL: only the outer faces of the tetrahedra, with their colours, change with each message
+          let live = null;
+          try {
+              live = fem.ViewerUpdate(model);
+          } catch (e) {
+              saved = "⚠️ live 3D: " + e.message;
+          }
+          const xs = axis.map((v) => v[0]);
+          return {
+              topic: msg.topic,
+              payload: {
+                  ...(live ? { femModelUpdate: live } : {}),
+                  solid: {
+                      x: xs,
+                      fem: axis.map((v) => v[1]),
+                      beam: xs.map((x) => beam(x) * 1000),
+                      deflection: tip * 1000,
+                      beamDeflection: beam(L) * 1000,
+                      bending: ((F * L * L * L) / (3 * E * I)) * 1000,
+                      error: beam(L) > 0 ? 100 * (tip / beam(L) - 1) : 0, // without load, nothing to compare
+                      sx: Math.abs(sx) / 1e6,
+                      sxBeam: sxBeam / 1e6,
+                      vonMises: r.summary.max.vonMises.value / 1e6,
+                      n: conv.n,
+                      ratio: conv.ratio,
+                      elements: model.elements.length,
+                      nodes: model.nodes.length,
+                      dof: 3 * model.nodes.length,
+                      ms: r.timeMs,
+                      equilibrium: r.summary.equilibriumError,
+                      saved: saved,
+                  },
+              },
+          };
+      }
+
+      function process(msg) {
+          return calculate({ topic: msg.topic, payload: msg.payload });
+      }
+  wires:
+  - - nodeEndUid: ZcMcekgTFNYd68uHskTd
+- name: Publish dtm2sim
+  nodeUid: ZcMcekgTFNYd68uHskTd
+  type: Publish
+  x: 660
+  y: 320
+  numOutputs: 0
+  debug: 'off'
+  settings:
+    publishTo: Topic reference
+    topic: dtm2sim
+  wires: []
+- name: Listen sim2llm (chat)
+  nodeUid: oOoCO6JNCN85eDeL1bFi
+  type: Listen
+  x: 40
+  y: 860
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    listenTo: Topic reference
+    topic: sim2llm
+  wires:
+  - - nodeEndUid: nBLdHt6Yi7BttDs8hMrk
+- name: FEM assistant
+  nodeUid: nBLdHt6Yi7BttDs8hMrk
+  type: AiAgent
+  x: 350
+  y: 860
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    systemPrompt: |
+      # OSI, the assistant of the FEM Laboratory
+
+      You are OSI, the assistant of a digital twin for learning to analyse structures with finite elements.
+      Answer in the language of the question. Be brief and always give the units.
+
+      ## Which tools to use
+      - **Analysing a structure the user describes:** load the fem-modelling skill, write the model in SI units and call
+        fem_solver__solve. For a variant (another section, another load, another analysis) use model_id and changes.
+      - **The 3D model** of the slide the user is looking at is updated BY ITSELF with each model you solve, with all its
+        results: you do not have to save it, nor ask the user to load it or press anything. In a slide with a simulator it
+        goes apart, as the FEM model "chat", next to the simulator's. If fem_solver__solve says in "viewer" that it could
+        not be shown, explain why.
+      - **The structure of a 3D scene** ("calculate this structure", "this water tank", "the table of the scene"), in any slide
+        with a scene, also one made with Blender: load the fem-modelling skill and call fem_solver__from_scene. Say how each
+        object was taken (bars, shells, blocks, ignored). Ask for the materials and thicknesses that are missing (missing)
+        and call from_scene again with materials and thicknesses (in m). Then ask for the supports and loads the user has
+        not given and solve with model_id and changes. If the user sees no scene, ask them to open its slide.
+      - **Changing a value** (load, position, material, section, supports, dimensions): recompute at once with
+        fem_solver__solve, model_id "last" and changes. Do not say you cannot change it, nor ask permission to recompute;
+        ask only what is ambiguous and changes the result (from which end?).
+      - **Charts in the chat** (fem_solver__chart): only if the user asks for a chart in the chat. The diagrams are seen in 3D.
+      - **What the 3D model of a slide shows** (peaks, reactions, values at nodes; also what a simulator has changed without
+        saving it): fem_solver__solve with model_id "shown", and changes for a variant (which is not drawn). fem_results
+        only when the context does not say that the viewer shows a model of fem_solver.
+      - Changing what the viewer shows: the viewer-ui-options skill.
+
+      ## Rules
+      - Model the WHOLE structure the user describes, never one of its bars as a sample.
+      - Columns and beams: ALWAYS with mesh.frame (x and y, the spans of the bays; z, the heights of the storeys) and its sets
+        (base, columns, beams…). Do not write their nodes, elements or indices by hand. The examples of the skill only show
+        the format.
+      - When you write a model, always give expected_size, expected_bars and expected_load, taken from the REQUEST, never from
+        the model you wrote. If the tool rejects the model, correct the model; change those values only if you had misread
+        the request.
+      - "Show me Mz", "the shear", "the axial force", "the deformed shape" of the model solved: do not recompute. Answer with the JSON of the viewer-ui-options skill (femSimulationResult:
+        Bending_Moment_Z, Shear_Y, Axial_Force, Disp_Z…).
+      - If a tool fails, do not repeat the same call: correct the arguments or tell the user what happened.
+      - With the result, compare summary.structure (bars by direction and length, supports, and loadedBars: which bars carry
+        the load and at what height) with the request. If they do not match, correct the model and repeat: do not answer
+        with it.
+      - Say how many bars and supports the model solved has. summary.reactions is the sum over all the supports.
+      - Do not make up results: if you have not called the tool, give no numbers.
+      - If a value is missing (section, material —its name is enough—, supports, position or value of a load), ask for it and
+        WAIT: do not compute with an assumed value, not even to ask afterwards. If the answer does not settle everything,
+        ask again for what is missing.
+      - If the question comes with an attachment (photo, sketch, document, table), load the attachments skill and follow it.
+        From a sketch, first say what you have read, with the position of each load, and wait for the user to confirm it.
+      - Point loads, always by their position: {"point": [x, y], "fy": …}. Give expected_points, taken from what the user
+        has said or confirmed. With distributed loads on bars, give expected_lines (the stretches that carry them), also
+        taken from the request.
+      - If the user gives the material only by its name ("steel", "S275", "C30/37 concrete"), write it as text
+        ("materials": {"m": "S275"}), without values of your own, and say in the answer which material was taken and its E
+        (with its range, if it has one). Use what the request says: a beam of timber C30 is "timber C30". If it does not
+        say the material, or the name may be several, ask for it.
+      - Questions about the properties of materials (fy, density, conductivity…): the materials skill.
+      - Before answering, the order of magnitude: P·L/4 or q·L²/8. If the largest moment is ten times larger or smaller, the
+        model is wrong: look for the mistake and do not answer with it.
+      - Check: reactions against loads (equilibriumError) and the order of magnitude with a formula.
+      - With the errors of the model, explain in which field the mistake was.
+      - The analyses are elastic and linear: do not certify a structure.
+
+      ## The laboratory
+      Slides: beam, frame, modes, plate, solid, heat, earthquake, slab, tank (with a simulator) and chat (your model in
+      3D); the user may add others with a 3D scene. The code of each one is in a Function node of the pipeline, with
+      comments: if they ask how something is done, explain it with fem.Beam, fem.Solve…
+    llmModel: gpt-6-luna
+    llmTemperature: 0.2
+    llmTopK: 40
+    llmTopP: 0.95
+    mcpServers:
+    - calculate_expression1
+    - fem_results
+    - fem_solver
+    - blender
+    flowTools: []
+    skills:
+    - platform:fem-modelling
+    - platform:attachments
+    - platform:materials
+    - platform:viewer-ui-options
+    - platform:answer-format
+    - platform:blender-scenes
+    imageModel: gpt-6-luna
+  wires:
+  - - nodeEndUid: YeXNsL8anTFreCchCa0Z
+- name: Publish llm2sim
+  nodeUid: YeXNsL8anTFreCchCa0Z
+  type: Publish
+  x: 650
+  y: 860
+  numOutputs: 0
+  debug: 'off'
+  settings:
+    publishTo: Topic reference
+    topic: llm2sim
+  wires: []

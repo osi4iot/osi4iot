@@ -1,0 +1,207 @@
+// Runs the Function nodes of Examples_FEM with the platform's go.fem (only read: ../../../images/pipelines), as
+// the pipeline does, and writes what build.py needs:
+//
+//	go run . <jobs.json> <out dir>
+//
+// jobs.json: [{"id", "script", "payload", "scene"?}]: the script of the node (prelude included), the values of its
+// simulator and, for an example that reads the scene of its slide (fem.FromScene({slide})), the glb of that scene.
+// For each job, in <out dir>/<id>/: live.json (the node's answer as the viewers receive it, without femModelUpdate, its
+// size and the time), fem.glb and fem.json (fem.ToViewer: the FEM model "fem" saved in the slide), model.json
+// (the model, at the simulator's defaults), rows.json (its results and targets), and extra/<name>.{glb,json} (other
+// FEM models of the slide, as cross sections).
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/dop251/goja"
+	"pipelines/common"
+	fl "pipelines/function_library"
+)
+
+type node struct{ common.Node }
+
+func (node) GetNodeContext() context.Context { return context.Background() }
+
+type job struct {
+	ID      string         `json:"id"`
+	Script  string         `json:"script"`
+	Payload map[string]any `json:"payload"`
+	Scene   string         `json:"scene"`
+	// other values of the simulator, to check that the node answers each one in time and in a message
+	Variants []map[string]any `json:"variants"`
+}
+
+func fail(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", a...)
+	os.Exit(1)
+}
+
+// vm is a new runtime with go.fem as the Function nodes have it; FromScene({slide}) reads the scene given.
+func vm(script, scene string) (*goja.Runtime, error) {
+	r := goja.New()
+	_ = r.Set("REAL_FEM", fl.NewFem(node{}, nil))
+	sceneB64 := ""
+	if scene != "" {
+		glb, err := os.ReadFile(scene)
+		if err != nil {
+			return nil, err
+		}
+		sceneB64 = base64.StdEncoding.EncodeToString(glb)
+	}
+	_ = r.Set("SCENE_GLB", sceneB64)
+	if _, err := r.RunString(`var SAVED_BYTES = 0;
+		var FEM = new Proxy({}, { get: (t, k) => k === "FromScene"
+			? (s, o) => REAL_FEM.FromScene(s && s.slide ? SCENE_GLB : s, o)
+			: k === "SaveToSlide" ? (x) => { SAVED_BYTES = x.glb.length; return { saved: true, version: "runner" }; }
+			: REAL_FEM[k] });
+		function Go() { return { All: () => ({ fem: FEM }) }; }`); err != nil {
+		return nil, err
+	}
+	if _, err := r.RunString(script); err != nil {
+		return nil, fmt.Errorf("the node: %w", err)
+	}
+	return r, nil
+}
+
+func call(r *goja.Runtime, payload map[string]any) (map[string]any, error) {
+	data, _ := json.Marshal(payload)
+	v, err := r.RunString(`(() => { const a = process({ topic: "sim2dtm", payload: ` + string(data) + ` });
+		return a === null ? "null" : JSON.stringify(a); })()`)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(v.String()), &out); err != nil {
+		return nil, fmt.Errorf("the answer: %w", err)
+	}
+	return out, nil
+}
+
+func write(dir, name string, data []byte) {
+	_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		fail("%v", err)
+	}
+}
+
+// exported writes the glb and the results of what fem.ToViewer returned
+func exported(dir, base string, x map[string]any) {
+	glb, err := base64.StdEncoding.DecodeString(fmt.Sprint(x["glb"]))
+	if err != nil {
+		fail("%s: glb: %v", dir, err)
+	}
+	results, _ := json.Marshal(x["results"])
+	write(dir, base+".glb", glb)
+	write(dir, base+".json", results)
+}
+
+func main() {
+	// go run . eval <script.js> <expression>: prints the expression (to try things)
+	if len(os.Args) == 4 && os.Args[1] == "eval" {
+		script, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			fail("%v", err)
+		}
+		r, err := vm(string(script), os.Getenv("SCENE"))
+		if err != nil {
+			fail("%v", err)
+		}
+		v, err := r.RunString(os.Args[3])
+		if err != nil {
+			fail("%v", err)
+		}
+		fmt.Println(v.String())
+		return
+	}
+	if len(os.Args) != 3 {
+		fail("go run . <jobs.json> <out dir>")
+	}
+	data, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		fail("%v", err)
+	}
+	var jobs []job
+	if err := json.Unmarshal(data, &jobs); err != nil {
+		fail("jobs: %v", err)
+	}
+	failed := 0
+	for _, j := range jobs {
+		dir := filepath.Join(os.Args[2], j.ID)
+		r, err := vm(j.Script, j.Scene)
+		if err != nil {
+			fmt.Printf("%-28s ERROR %v\n", j.ID, err)
+			failed++
+			continue
+		}
+		// as the platform runs it: the live answer
+		begin := time.Now()
+		live, err := call(r, j.Payload)
+		ms := float64(time.Since(begin).Microseconds()) / 1000
+		if err != nil || live == nil {
+			fmt.Printf("%-28s ERROR live: %v\n", j.ID, err)
+			failed++
+			continue
+		}
+		payload, _ := live["payload"].(map[string]any)
+		update, _ := json.Marshal(payload["femModelUpdate"])
+		delete(payload, "femModelUpdate")
+		panel, _ := payload[j.ID].(map[string]any)
+		status := fmt.Sprint(panel["status"])
+		answer, _ := json.MarshalIndent(map[string]any{"payload": payload, "ms": ms, "updateBytes": len(update)}, "", " ")
+		write(dir, "live.json", answer)
+		// the model saved in the slide
+		p := map[string]any{"$export": 1}
+		for k, v := range j.Payload {
+			p[k] = v
+		}
+		r2, _ := vm(j.Script, j.Scene)
+		x, err := call(r2, p)
+		if err != nil || x == nil || x["export"] == nil {
+			fmt.Printf("%-28s ERROR export: %v (%s)\n", j.ID, err, status)
+			failed++
+			continue
+		}
+		exported(dir, "fem", x["export"].(map[string]any))
+		model, _ := json.Marshal(x["model"])
+		rows, _ := json.MarshalIndent(x["rows"], "", " ")
+		write(dir, "model.json", model)
+		write(dir, "rows.json", rows)
+		if extra, ok := x["extra"].(map[string]any); ok {
+			for name, e := range extra {
+				exported(dir, "extra/"+name, e.(map[string]any))
+			}
+		}
+		fmt.Printf("%-28s %8.0f ms %6.0f kB  %s\n", j.ID, ms, float64(len(update))/1024, status)
+		var variants []map[string]any
+		for _, v := range j.Variants {
+			r3, _ := vm(j.Script, j.Scene)
+			begin := time.Now()
+			a, err := call(r3, v)
+			ms := float64(time.Since(begin).Microseconds()) / 1000
+			out := map[string]any{"payload": v, "ms": ms}
+			if err != nil || a == nil {
+				out["status"] = fmt.Sprintf("❌ %v", err)
+			} else {
+				pl, _ := a["payload"].(map[string]any)
+				u, _ := json.Marshal(pl["femModelUpdate"])
+				panel, _ := pl[j.ID].(map[string]any)
+				out["status"], out["updateBytes"] = fmt.Sprint(panel["status"]), len(u)
+			}
+			variants = append(variants, out)
+		}
+		if len(variants) > 0 {
+			data, _ := json.MarshalIndent(variants, "", " ")
+			write(dir, "variants.json", data)
+		}
+	}
+	if failed > 0 {
+		fail("%d failed", failed)
+	}
+}

@@ -1,0 +1,14 @@
+[
+    {
+        "topicRef": "dev2pdb_1",
+        "topicType": "dev2pdb_wt",
+        "description": "Motion of the phone on the bar (accelerations and quaternions)",
+        "mqttAccessControl": "Pub & Sub"
+    },
+    {
+        "topicRef": "dev2pdb_2",
+        "topicType": "dev2pdb",
+        "description": "Results of the vibration analysis",
+        "mqttAccessControl": "Pub & Sub"
+    }
+]

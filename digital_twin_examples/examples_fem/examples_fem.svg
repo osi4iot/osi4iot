@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- a cantilever meshed in triangles, clamped at the left, bending under a load, its deflection coloured -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <rect x="40" y="120" width="44" height="260" fill="#555"/>
+    <g stroke="#555" stroke-width="8">
+      <path d="M40 150 L14 176"/><path d="M40 210 L14 236"/><path d="M40 270 L14 296"/><path d="M40 330 L14 356"/>
+    </g>
+    <path d="M84 200 L184 206 L284 226 L384 258 L470 296 L470 364 L384 326 L284 296 L184 276 L84 270 Z" fill="#2f80ed" fill-opacity="0.15" stroke="none"/>
+    <path d="M284 226 L384 258 L470 296 L470 364 L384 326 L284 296 Z" fill="#f2994a" fill-opacity="0.35" stroke="none"/>
+    <path d="M384 258 L470 296 L470 364 L384 326 Z" fill="#eb5757" fill-opacity="0.35" stroke="none"/>
+    <g fill="none" stroke="#2f80ed" stroke-width="8">
+      <path d="M84 200 L184 206 L284 226 L384 258 L470 296 L470 364 L384 326 L284 296 L184 276 L84 270 Z"/>
+      <path d="M184 206 L184 276"/><path d="M284 226 L284 296"/><path d="M384 258 L384 326"/>
+      <path d="M84 270 L184 206"/><path d="M184 276 L284 226"/><path d="M284 296 L384 258"/><path d="M384 326 L470 296"/>
+    </g>
+    <g fill="#2f80ed">
+      <circle cx="84" cy="200" r="10"/><circle cx="184" cy="206" r="10"/><circle cx="284" cy="226" r="10"/><circle cx="384" cy="258" r="10"/><circle cx="470" cy="296" r="10"/>
+      <circle cx="84" cy="270" r="10"/><circle cx="184" cy="276" r="10"/><circle cx="284" cy="296" r="10"/><circle cx="384" cy="326" r="10"/><circle cx="470" cy="364" r="10"/>
+    </g>
+    <path d="M470 120 L470 270" stroke="#333" stroke-width="12" fill="none"/>
+    <path d="M446 244 L470 284 L494 244 Z" fill="#333"/>
+    <path d="M84 120 C 220 120, 360 150, 470 196" stroke="#999" stroke-width="6" stroke-dasharray="14 12" fill="none"/>
+  </g>
+</svg>

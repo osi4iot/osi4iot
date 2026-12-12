@@ -1,0 +1,126 @@
+# Examples_FEM: what go.fem can do, one example per slide
+
+A digital twin with 69 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
+and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
+nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
+fabric and cables, and the tools that import models (sopy_fem, Blender scenes). Where an example is a benchmark,
+its slide shows the target value, the difference and the reference.
+
+## Each slide
+
+- **Simulator** (left): press *Start simulation* and move the sliders: the Function node of the slide builds the
+  model with the values, solves it and answers within milliseconds.
+- **3D model**: the mesh and the results, updated in real time (`fem.ViewerUpdate`).
+- **Results (live)** and, where the example has curves, a chart.
+- **About this example**: what it shows, the benchmark with its reference, and the results at the default values.
+- **Model JSON (default values)**: the model given to `fem.Solve`, to copy into a Function node or into the chat.
+
+The first slide has the index of the examples; the last, **Workshop**, an empty 3D Model panel for the chat.
+
+## Setting it up
+
+1. Images `pipelines`, `admin_api` and `frontend` from the branch `multi_account`, published together (contact,
+   nonlinear dynamics and the membrane analysis are recent).
+2. Create an asset from `assetTopicsRef.json` and `assetSensorsRef.json` (the examples use no devices), and in it a
+   digital twin with the chat assistant on. The icon is `examples_fem.svg`.
+3. In the Viewer: *Viewer data › Load files…* with `viewer_data.zip`, and load everything. It brings the layout, the
+   pipeline, the FEM models of every slide and the Blender scene of the slide *A structure from a 3D scene*.
+4. If the node **FEM and Blender assistant** does not start, open it and choose a language model (the pipeline leaves
+   `gpt-6-luna`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
+5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not.
+
+## The pipeline
+
+`Listen sim2dtm` → one Function node per example, grouped by category → `Publish dtm2sim`. Each node answers only the
+messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (MCP servers `fem_solver`, `fem_results`,
+`blender`, `calculate_expression1`; skills `fem-modelling`, `materials`, `blender-scenes`…) → `Publish llm2sim`.
+
+## The examples
+
+| # | Example | Category | Benchmark |
+|---|---|---|---|
+| 01 | Cantilever beam | Beams and frames | tip deflection P·L³/(3EI) + q·L⁴/(8EI) |
+| 02 | Simply supported beam | Beams and frames | midspan deflection by the influence line, reactions by statics |
+| 03 | Load cases and combinations (EN 1990) | Beams and frames | hogging moment over the middle support (w1 + w2)·L²/16 |
+| 04 | Support settlement | Beams and frames | M = 6EIΔ/L² (both ends clamped), 3EIΔ/L² (propped) |
+| 05 | Hinges and semi-rigid connections | Beams and frames | end moment qL²/12 / (1 + 2EI/(kL)) |
+| 06 | Deep beams (Timoshenko) | Beams and frames | P·L³/(3EI) + P·L/(G·Av), Av = 5/6·b·h |
+| 07 | Inclined supports | Beams and frames | R = P/(2·cos α) across the plane |
+| 08 | Beam on elastic foundation (Winkler) | Beams and frames | Hetényi: w = P·λ/(2k), M = P/(4λ), λ = (k/4EI)^¼ |
+| 09 | 3D building frame with slabs | Beams and frames | equilibrium: the reactions balance the weight, the live load and the wind |
+| 10 | Rigid offsets | Beams and frames | beam hinged at the faces: M = q·Lc²/8 over the clear span Lc |
+| 11 | 3D frame in bending and torsion | Beams and frames | δ = P·a³/3EI + P·b³/3EI + P·b²·a/GJ |
+| 12 | Stresses in cross sections | Beams and frames | σ = N/A + M·(h/2)/I at the bottom of the beam |
+| 13 | Temperature loads on frames | Beams and frames | N = −E·A·α·ΔT (restrained), tip deflection α·ΔTy·L²/(2h) (free) |
+| 14 | Pratt truss bridge | Trusses and bars | method of sections: top chord at midspan −M/h, end diagonal −R/sin θ |
+| 15 | Space truss (tripod) | Trusses and bars | the leg forces from the equilibrium of the apex (3 × 3 system) |
+| 16 | Tension-only bracing | Trusses and bars | the working diagonal carries H·√2; the other one is slack |
+| 17 | Supports that only push | Trusses and bars | the far end lifts off qL⁴/(24EI); the loaded span is simply supported |
+| 18 | Bars in tension (BAR02, BAR03) | Trusses and bars | u(L) = P·L/EA + q·L²/(2EA); N(0) = P + q·L |
+| 19 | Euler buckling of columns | Stability and large displacements | Pcr = π²EI/(K·L)²: K = 1, 2, 0.699, 0.5 |
+| 20 | Buckling with its own weight | Stability and large displacements | P + 0.3·q·L ≈ π²EI/(4L²) (Timoshenko & Gere) |
+| 21 | Lateral–torsional buckling | Stability and large displacements | Mcr = (π/L)·√(E·Iy·G·J) under a uniform moment |
+| 22 | Columns past buckling (elastica) | Stability and large displacements | elastica: P/Pe = (2K(p)/π)², δ/L = p/K(p); imperfect: δ = a·(P/Pe)/(1 − P/Pe) |
+| 23 | Snap-through of a shallow truss | Stability and large displacements | limit load 2·EA·h³/(3√3·L³) (von Mises truss) |
+| 24 | A cantilever rolled into a circle | Stability and large displacements | tip at (EI/M)·sin θ, (EI/M)·(1 − cos θ), θ = M·L/EI |
+| 25 | Large deflection of a cantilever | Stability and large displacements | Bisshopp & Drucker / Mattiasson: the elastica of a cantilever under a tip load |
+| 26 | Plastic collapse of a clamped beam | Plasticity | first hinges at 12·Mp/L², collapse at 16·Mp/L² |
+| 27 | Pushover of a portal frame | Plasticity | sway mechanism: base shear 4·Mp/h |
+| 28 | Plasticity of the continuum (von Mises) | Plasticity | εp = (σ − fy)/H; the strip contracts across by ν·σ/E + εp/2 |
+| 29 | Plastic collapse of a plate | Plasticity | Mp = (2/√3)·fy·b·t²/4 in plane strain (about 4 % less with 7 points across) |
+| 30 | 2D elements: a cantilever in plane stress | 2D continuum | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A), κ = 5/6 |
+| 31 | Plate with a hole (Kirsch) | 2D continuum | Kt = 3 (Kirsch); finite width Kt = (2 + (1 − d/W)³)/(1 − d/W) (Heywood) |
+| 32 | Thick cylinder under pressure (Lamé) | 2D continuum | Lamé: σθ(a) = p·(a² + b²)/(b² − a²), u(a) in plane strain |
+| 33 | Gravity dam | 2D continuum | the water push γ·hw²/2 and the weight ρ·g·A are the reactions |
+| 34 | Rectangular plate (Navier) | Shells and plates | w = α·q·a⁴/D (Timoshenko & Woinowsky-Krieger, tables 8 and 35) |
+| 35 | Scordelis–Lo roof | Shells and plates | vertical displacement at the middle of the free edge 0.3024 (MacNeal & Harder, 1985) |
+| 36 | Rectangular water tank | Shells and plates | the reactions carry the weight of the water γ·lx·ly·hw |
+| 37 | Line hinges in slabs | Shells and plates | hinged strip: clamp moment q·a²·b; Σ reactions q·2a·b |
+| 38 | Composite laminate (CFRP) | Shells and plates | classical lamination theory: ply stresses and Tsai–Wu index computed by hand |
+| 39 | Thick plates (DKMT) | Shells and plates | a plate strip as a Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |
+| 40 | Buckling of a plate in compression | Shells and plates | Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))² |
+| 41 | Solids: TETRA4, TETRA10 and HEXA8 | Solids | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |
+| 42 | Footing on the ground (one-way) | Contact and ground | p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing) |
+| 43 | Hertz contact of a cylinder | Contact and ground | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |
+| 44 | Contact between meshes that do not match | Contact and ground | the contact patch test: a uniform pressure goes through uniform |
+| 45 | Sliding with friction | Contact and ground | the friction force μ·N once it slides |
+| 46 | Self contact | Contact and ground | the load goes through to the ground: Σ fy = q·b; the nodes that slip have shear μ·p |
+| 47 | A block that slides to a stop | Contact and ground | it stops after v0²/(2μg), having dissipated ½·m·v0² |
+| 48 | Natural frequencies of a cantilever | Dynamics | f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548 |
+| 49 | Shear building | Dynamics | ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys |
+| 50 | Vibration of a plate | Dynamics | f_mn = (π/2)·(m²/a² + n²/b²)·√(D/(ρt)) (simply supported) |
+| 51 | Response spectrum (EN 1998-1) | Dynamics | Sa(T) of EN 1998-1 §3.2.2; base shear m·Sa for one mass |
+| 52 | Frequency response (harmonic) | Dynamics | the resonance at f1 = 1.8751²/(2πL²)·√(EI/ρA); peak ≈ static/(2ξ) |
+| 53 | Harmonic base motion and fem.Amplification | Dynamics | relative amplitude (A/ωn²)·D(β, ξ), D = 1/√((1 − β²)² + (2ξβ)²) |
+| 54 | A load applied suddenly (Newmark) | Dynamics | peak = static·(1 + e^(−πξ/√(1 − ξ²))): twice the static without damping |
+| 55 | Earthquake time history | Dynamics | the portal as one degree of freedom: fem.SdofDuhamel (exact for piecewise linear ground motion) |
+| 56 | A pendulum (large rotations in time) | Dynamics | period 4·√(L/g)·K(sin²(θ0/2)), longer than 2π·√(L/g) at large amplitudes |
+| 57 | Heat through a wall | Heat and electricity | q = (Tin − Tout)/(1/h_in + L/k + 1/h_out) |
+| 58 | A cooling fin | Heat and electricity | T(L) = T∞ + (Tb − T∞)/cosh(mL); Q = √(hPkA)·(Tb − T∞)·tanh(mL) |
+| 59 | Heat generated inside | Heat and electricity | Tmax = T0 + qv·L²/(8k) |
+| 60 | Radiation and convection | Heat and electricity | q = h·(T − T∞) + ε·σ·(T⁴ − Tsur⁴) solved for T |
+| 61 | Heating in time | Heat and electricity | a semi-infinite body: T = T0 + (T1 − T0)·erfc(x/(2√(α·t))) |
+| 62 | Thermal stresses in time (thermomechanical) | Heat and electricity | at the end the bar is at the air's temperature: N = −E·A·α·(T∞ − Tref) |
+| 63 | A restrained plate heated | Heat and electricity | σ = −E·α·ΔT/(1 − ν) (plane stress, held on all its sides) |
+| 64 | A Wheatstone bridge (electrical) | Heat and electricity | the current in the bridge by nodal analysis; 0 when R1/R2 = R3/R4 |
+| 65 | A hanging cable (elastic catenary) | Membranes and cables | Irvine's elastic catenary (solved exactly by bisection): sag and horizontal tension |
+| 66 | An air-supported hall | Membranes and cables | a cylinder under pressure: hoop N = p·R, axial N = p·R/2 (far from the ends) |
+| 67 | A model of sopy_fem | Tools | the results of sopy_fem itself (testdata/sopy/structural_TRUSS02): N = F·√2, ux = 0.19142·F/10 |
+| 68 | A structure from a 3D scene | Tools | Σ reactions = the weight of steel and granite + the load on the top |
+| 69 | A cable struck by a load (membrane dynamics) | Membranes and cables | without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P |
+
+## Building it again
+
+`python3 build.py` runs every example with the platform's own code (`runner/`, Go with goja, the `fem` package of
+`images/pipelines`), checks each benchmark against its tolerance, each slider at its ends and every list option,
+the time (under 3.5 s) and the size of each live update (under 700 kB), and writes `viewer_config.json`,
+`pipeline.yml` and `viewer_data.zip` (the old one goes to `backups/`). `python3 build.py <ids…>` tries some examples
+without writing anything; `--check` adds the variants.
+
+Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
+function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).
+`prelude.js` is the part every node shares.
+
+It needs Go; the platform's go.fem is read from `../../images/pipelines` in this repository. build.py sets `GOFLAGS` and
+`CGO_LDFLAGS` itself.
