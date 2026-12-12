@@ -583,8 +583,11 @@ func (dc *dualContact) report() {
 		}
 		cn := contactNode{node: dn.node, normal: vec3{dn.n[0], dn.n[1]}, d: dn.d, gap: dn.gap, active: dn.on}
 		if dn.on {
-			cn.pressure, cn.slip = math.Max(0, dn.p), dn.slip
 			cn.shear = math.Abs(-dn.lh[0]*dn.n[1] + dn.lh[1]*dn.n[0])
+			// a node that slipped to the state reached slips still where it has not moved since (the results)
+			mu := dn.pair.mu
+			cn.pressure = math.Max(0, dn.p)
+			cn.slip = dn.slip || mu > 0 && cn.pressure > 0 && cn.shear >= mu*cn.pressure*(1-1e-6)
 			cn.force = vec3{dn.d * dn.lh[0], dn.d * dn.lh[1]}
 		}
 		dn.pair.nodes = append(dn.pair.nodes, cn)

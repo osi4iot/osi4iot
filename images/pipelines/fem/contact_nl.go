@@ -533,3 +533,22 @@ func (p *geoProblem) commitContact() {
 
 // penaltyMode tells whether a pair is taken by the penalty (it has its penalty, set when the model needs it).
 func (pair *contactPair) penaltyMode() bool { return pair.eps > 0 }
+
+// pairForces are the forces of the master on the slave of each pair, in the last evaluation (nil: no contact).
+func (s *system) pairForces() [][3]float64 {
+	if s.con == nil {
+		return nil
+	}
+	if s.con.dual != nil {
+		s.con.dual.report()
+	}
+	out := make([][3]float64, len(s.m.contacts))
+	for i, pair := range s.m.contacts {
+		for _, c := range pair.nodes {
+			for d := range 3 {
+				out[i][d] += c.force[d]
+			}
+		}
+	}
+	return out
+}

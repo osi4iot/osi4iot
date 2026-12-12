@@ -1020,7 +1020,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		}
 	}
 	onStep := func(lambda float64) {
-		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last})
+		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last, Contact: s.pairForces()})
 		keep(lambda)
 	}
 	w := &pathWatch{m: m, monitored: p.monitored, ref: s.loadAlong()}
@@ -1376,6 +1376,8 @@ type PathPoint struct {
 	Load     float64 `json:"load"`
 	Value    float64 `json:"value"`
 	Unstable int     `json:"unstable,omitempty"` // the negative eigenvalues of the tangent: 0, stable
+	// the force of the master on the slave of each pair of surfaces in contact
+	Contact [][3]float64 `json:"contact,omitempty"`
 }
 
 // monitored is the value of the path in the current state.

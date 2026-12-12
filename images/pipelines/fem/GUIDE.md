@@ -647,8 +647,8 @@ check(-dragged.contact.pairs[0].force[0], 0.3e6, 1e-6);
 
 - Both surfaces of a pair are at the same place: `elements` with `boundary` tells which body each one is of.
 - Without friction nor `self`, static and geometry linear, the contact is exact (dual mortar); otherwise by the penalty: `penalty` (default 100, times E/h) sets how stiff, a pressure p going through by p·h/(100·E). The ground supports that are not linear are for the static analysis (other analyses take them linear).
-- `method: "dual"` in a pair takes the contact without a penalty also with friction and large sliding: exact contact and stick, whatever the stiffness. For 2D models of `TR03`/`QU04`, static with `geometry: "nonlinear"`, not for `self`. `method: "penalty"` forces the penalty (to compare them).
-- Friction depends on the path: give the loads in the order they come (`fixed` loads first), and enough `increments`. `contact.pairs[].points[]` has `shear` and `slip`.
+- `method: "dual"` in a pair takes the contact without a penalty also with friction and large sliding: exact contact and stick, whatever the stiffness. For 2D models of `TR03`/`QU04`, static with `geometry: "nonlinear"`, not for `self`. Take the softer body as the slave (a stiff one with the finer mesh gives pressures that alternate). `method: "penalty"` forces the penalty (to compare them).
+- Friction depends on the path: give the loads in the order they come (`fixed` loads first), and enough `increments`. `contact.pairs[].points[]` has `shear` and `slip`, and with geometry nonlinear `path[i].contact` the force [x, y, z] on the slave of each pair at each step.
 - In the transient analysis contact needs `geometry: "nonlinear"`; a little stiffness damping (`damping: { rayleigh: { alpha: 0, beta: … } }`) calms the vibrations the penalty and friction excite.
 - `nodes.contactPressure` and `nodes.groundPressure`, and in the viewer `Contact_Pressure` and `Ground_Pressure`.
 

@@ -771,7 +771,7 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 		})
 	}
 	onStep := func(lambda float64) {
-		path = append(path, PathPoint{Load: lambda, Value: m.monitoredOf(p.u)})
+		path = append(path, PathPoint{Load: lambda, Value: m.monitoredOf(p.u), Contact: s.pairForces()})
 		keep(lambda)
 	}
 	if fixedReached < 1 {

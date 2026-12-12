@@ -885,7 +885,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.62"
+version: "1.63"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1196,7 +1196,9 @@ Nodes and elements are numbered from 0. A beam:
   calms the vibrations, the contact's work is in energy.dissipated.
   "method": "dual" in a pair: no penalty also with friction and large
   sliding (exact contact and stick), only for 2D models of TR03/QU04,
-  static with geometry "nonlinear", by load steps, not "self"; "penalty"
+  static with geometry "nonlinear", by load steps, not "self"; the slave
+  the softer body (a stiff, finer slave gives alternating pressures);
+  "penalty"
   forces the penalty (to compare them). Not in
   modal, buckling, harmonic, spectrum or thermomechanical analyses. The
   tool gives contact per pair (in_contact, max_pressure, force_on_slave,

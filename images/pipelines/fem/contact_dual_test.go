@@ -156,6 +156,9 @@ func TestContactDualDrag(t *testing.T) {
 				t.Errorf("μ = %g: %d iterations in %d increments", f, r.Convergence.Iterations, n)
 			}
 			pr := r.Contact.Pairs[0]
+			if last := r.Path[len(r.Path)-1]; len(last.Contact) != 1 || math.Abs(last.Contact[0][1]-pr.Force[1]) > 1e-6*pr.Force[1] {
+				t.Errorf("the force of the last step of the path: %v, of the result %v", last.Contact, pr.Force)
+			}
 			for _, p := range pr.Points {
 				if p.Pressure > 0 && math.Abs(p.Gap) > 1e-8 || p.Gap < -1e-8 || f > 0 && p.Shear > f*p.Pressure*(1+1e-6) {
 					t.Errorf("μ = %g: %+v", f, p)
