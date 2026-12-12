@@ -1,6 +1,6 @@
 nodes:
 - name: Examples FEM
-  nodeUid: eJNklIKNv6Em7py99kZo
+  nodeUid: ulbXlnTZXxg94McTfecF
   type: Comment
   x: 40
   y: 40
@@ -13,7 +13,7 @@ nodes:
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulators)
-  nodeUid: p0eJl5iKtcuNsjgsOQkW
+  nodeUid: jslwgFmHZOeokNk5iiCO
   type: Listen
   x: 40
   y: 300
@@ -70,7 +70,7 @@ nodes:
     - nodeEndUid: kkqkPnqRgJm6dkCCEgCE
     - nodeEndUid: oaH75FM3ndTCHnvNu8Go
     - nodeEndUid: QTBR1Egc0TZvRtheLXX2
-    - nodeEndUid: GWLAuP1XtZv7OZYXOp1d
+    - nodeEndUid: oLTsfuhkp4qD0NvY0H66
     - nodeEndUid: U7a8ouURmfPlnKuys9Vg
     - nodeEndUid: svzLlnUj9cwNdgNz2eqe
     - nodeEndUid: Oy9DAI8IaZBj0JLohhhf
@@ -79,7 +79,7 @@ nodes:
     - nodeEndUid: TfUvyQ3GLjT85ILyigTg
     - nodeEndUid: q7BX9IX4RaPhjTmQpXI5
     - nodeEndUid: JwlMDKB8Ni06zsjYpVaq
-    - nodeEndUid: 9R1DodoapkbHKhQ3fg1G
+    - nodeEndUid: XVFkfZS7vUCh6ShXmDlu
     - nodeEndUid: dAQNSLII4sgnOHes1k1W
     - nodeEndUid: KwXWYvp1CiMStHEIeL5o
     - nodeEndUid: 3RCbkWqyd8HMXuQaD9tt
@@ -87,13 +87,14 @@ nodes:
     - nodeEndUid: 7nkUiIMhCqHmpo4twgcD
     - nodeEndUid: M41ocL1BDVxroatrxIKa
     - nodeEndUid: CtXL7tLiAQNoipbtKKNf
-    - nodeEndUid: m0zdzfNGsZ1mJhU6EjCF
+    - nodeEndUid: b40NZxB8Cj7l03epUw7j
     - nodeEndUid: R3jM7xkAc7oOWXgUOiM0
     - nodeEndUid: Lrv7gGeonnvUTSjEkM8x
     - nodeEndUid: O5YHafusjd7EuEo7QWKm
     - nodeEndUid: rZI7RF7g4efT0BkdFrh1
-    - nodeEndUid: GqhjnS2JIsGzwwf4Lk27
+    - nodeEndUid: yjdIJ4wWX0oxKFHcER8Y
     - nodeEndUid: RO0eGbkDx8J6GiN99Rno
+    - nodeEndUid: p0eJl5iKtcuNsjgsOQkW
 - name: Beams and frames
   nodeUid: VTvU8jFwj7PQ3Wetq4Yw
   type: Comment
@@ -183,7 +184,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Dynamics
-  nodeUid: oLTsfuhkp4qD0NvY0H66
+  nodeUid: GWLAuP1XtZv7OZYXOp1d
   type: Comment
   x: 320
   y: 1580
@@ -194,7 +195,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Heat and electricity
-  nodeUid: XVFkfZS7vUCh6ShXmDlu
+  nodeUid: 9R1DodoapkbHKhQ3fg1G
   type: Comment
   x: 580
   y: 1580
@@ -205,7 +206,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Membranes and cables
-  nodeUid: b40NZxB8Cj7l03epUw7j
+  nodeUid: m0zdzfNGsZ1mJhU6EjCF
   type: Comment
   x: 840
   y: 1580
@@ -216,7 +217,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Tools
-  nodeUid: yjdIJ4wWX0oxKFHcER8Y
+  nodeUid: GqhjnS2JIsGzwwf4Lk27
   type: Comment
   x: 1100
   y: 1580
@@ -5315,7 +5316,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":117758,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.9045335241482215},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002725612},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.7980489826322206},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":156510,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.9045335241482215},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002725612},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.7980489826322206},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
@@ -5638,8 +5639,155 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: 'Two contact methods: penalty and dual multipliers'
+  nodeUid: oLTsfuhkp4qD0NvY0H66
+  type: Function
+  x: 1100
+  y: 1300
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "contact_methods";
+
+      function rollerModel(p, fem, method) {
+          const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
+          // the block, and half a ring of radius 0.5 m over x = 0.6, 4 mm into it so that it is held from the start
+          const block = fem.Rect({ lx: 2.2, ly: 0.6, nx: 44, ny: 6 });
+          const n0 = block.nodes.length, e0 = block.elements.length, na = 24, nr = 2, R = 0.5, t = 0.2;
+          const nodes = [], elements = [];
+          for (let j = 0; j <= nr; j++) {
+              for (let i = 0; i <= na; i++) {
+                  const a = ((-40 + (80 * i) / na) * Math.PI) / 180, r = R - (t * j) / nr;
+                  nodes.push([0.6 + r * Math.sin(a), 0.596 + R - r * Math.cos(a)]);
+                  const k = n0 + j * (na + 1) + i;
+                  if (i < na && j < nr) elements.push([k, k + 1, k + na + 2, k + na + 1]);
+              }
+          }
+          const inner = range(n0 + nr * (na + 1), n0 + nodes.length);
+          const contact = { slave: { elements: "block", boundary: { y: 0.6 } }, master: { elements: "roller", boundary: range(n0, n0 + na + 1) }, friction: p.mu, method: method };
+          if (method === "penalty") contact.penalty = p.penalty;
+          return {
+              problem: "structural", elemType: "QU04", planeType: "planeStrain",
+              nodes: [...block.nodes, ...nodes], elements: [...block.elements, ...elements],
+              elementSets: { block: range(0, e0), roller: range(e0, e0 + elements.length) },
+              materials: { rubber: { E: 1e6, nu: 0.3 }, hard: { E: 1e8, nu: 0.3 } }, sections: { s: { t: 1 } },
+              properties: [{ elements: "block", material: "rubber" }, { elements: "roller", material: "hard" }],
+              // the load first (fixed), then the drag: the inner side of the roller moves along x, all of it the same
+              supports: [{ nodes: { y: 0 }, fix: ["ux", "uy"] }, { nodes: inner, fix: { ux: p.drag } }],
+              loads: [{ nodes: inner, fy: (-p.N * 1000) / inner.length, fixed: true }],
+              contacts: [contact],
+              analysis: { type: "static", geometry: "nonlinear", increments: 20 },
+          };
+      }
+
+      function example(p, fem) {
+          const shown = p.method === "Penalty" ? "penalty" : "dual";
+          const model = rollerModel(p, fem, shown);
+          return {
+              model: model,
+              view: { fields: ["Von_Mises", "Contact_Pressure"] },
+              report: (r, fem) => {
+                  const other = fem.Solve(rollerModel(p, fem, shown === "dual" ? "penalty" : "dual"));
+                  const dual = shown === "dual" ? r : other, pen = shown === "dual" ? other : r;
+                  const round = (x, d) => Number(x.toFixed(d));
+                  const steps = (s) => s.path || []; // none: not even the load alone converged
+                  const curve = (s) => ({ d: [0, ...steps(s).map((x) => round(x.load * p.drag, 4))], F: [0, ...steps(s).map((x) => round(x.contact[0][0] / 1000, 4))] });
+                  const depth = (s) => Math.max(0, ...s.contact.pairs[0].points.map((x) => (x.pressure > 0 ? -x.gap : 0)));
+                  const a = curve(dual), b = curve(pen), mm = (x) => (x * 1000).toPrecision(2);
+                  const friction = (p.mu * p.N), F = (s) => s.contact.pairs[0].force[0] / 1000;
+                  const row = (q, f) => "| " + q + " | " + f(dual) + " | " + f(pen) + " |";
+                  return {
+                      rows: [
+                          { q: "Friction force, dual", v: F(dual), unit: "kN/m", target: friction, ref: "μ·N (flat contact)", tol: 0.02 },
+                          { q: "Friction force, penalty", v: F(pen), unit: "kN/m", target: friction, ref: "μ·N (flat contact)", tol: 0.02 },
+                          { q: "Shear over pressure where it slides, dual", v: Math.max(...dual.contact.pairs[0].points.filter((x) => x.slip).map((x) => x.shear / x.pressure)), target: p.mu, ref: "Coulomb, μ", tol: 1e-6 },
+                          { q: "Normal force, dual", v: -dual.contact.pairs[0].force[1] / 1000, unit: "kN/m", target: p.N, ref: "N", tol: 1e-6 },
+                      ],
+                      text: ["| | Dual multipliers | Penalty |", "|---|---|---|",
+                          row("Penetration (mm)", (s) => (depth(s) < 1e-9 ? "0" : mm(depth(s)))),
+                          row("Largest pressure (kPa)", (s) => (s.contact.pairs[0].maxPressure / 1000).toFixed(1)),
+                          row("Nodes in contact / slipping", (s) => s.contact.pairs[0].active + " / " + (s.contact.pairs[0].slipping || 0)),
+                          row("Newton's iterations", (s) => s.convergence.iterations + (s.convergence.converged ? "" : " (⚠️ not converged)")),
+                      ].join("\n"),
+                      data: { d: a.d, Fdual: a.F, dPen: b.d, Fpen: b.F, muN: a.d.map(() => round(friction, 4)) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Natural frequencies of a cantilever
-  nodeUid: GWLAuP1XtZv7OZYXOp1d
+  nodeUid: U7a8ouURmfPlnKuys9Vg
   type: Function
   x: 320
   y: 1640
@@ -5742,7 +5890,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Shear building
-  nodeUid: U7a8ouURmfPlnKuys9Vg
+  nodeUid: svzLlnUj9cwNdgNz2eqe
   type: Function
   x: 320
   y: 1710
@@ -5855,7 +6003,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Vibration of a plate
-  nodeUid: svzLlnUj9cwNdgNz2eqe
+  nodeUid: Oy9DAI8IaZBj0JLohhhf
   type: Function
   x: 320
   y: 1780
@@ -5958,7 +6106,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Response spectrum (EN 1998-1)
-  nodeUid: Oy9DAI8IaZBj0JLohhhf
+  nodeUid: l4Rb09Th66DpxXwNFV2I
   type: Function
   x: 320
   y: 1850
@@ -6076,7 +6224,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Frequency response (harmonic)
-  nodeUid: l4Rb09Th66DpxXwNFV2I
+  nodeUid: awCnuHpn2Uw78qjqkpeU
   type: Function
   x: 320
   y: 1920
@@ -6187,7 +6335,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Harmonic base motion and fem.Amplification
-  nodeUid: awCnuHpn2Uw78qjqkpeU
+  nodeUid: TfUvyQ3GLjT85ILyigTg
   type: Function
   x: 320
   y: 1990
@@ -6302,7 +6450,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A load applied suddenly (Newmark)
-  nodeUid: TfUvyQ3GLjT85ILyigTg
+  nodeUid: q7BX9IX4RaPhjTmQpXI5
   type: Function
   x: 320
   y: 2060
@@ -6421,7 +6569,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Earthquake time history
-  nodeUid: q7BX9IX4RaPhjTmQpXI5
+  nodeUid: JwlMDKB8Ni06zsjYpVaq
   type: Function
   x: 320
   y: 2130
@@ -6539,7 +6687,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A pendulum (large rotations in time)
-  nodeUid: JwlMDKB8Ni06zsjYpVaq
+  nodeUid: XVFkfZS7vUCh6ShXmDlu
   type: Function
   x: 320
   y: 2200
@@ -6658,7 +6806,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat through a wall
-  nodeUid: 9R1DodoapkbHKhQ3fg1G
+  nodeUid: dAQNSLII4sgnOHes1k1W
   type: Function
   x: 580
   y: 1640
@@ -6761,7 +6909,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cooling fin
-  nodeUid: dAQNSLII4sgnOHes1k1W
+  nodeUid: KwXWYvp1CiMStHEIeL5o
   type: Function
   x: 580
   y: 1710
@@ -6871,7 +7019,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat generated inside
-  nodeUid: KwXWYvp1CiMStHEIeL5o
+  nodeUid: 3RCbkWqyd8HMXuQaD9tt
   type: Function
   x: 580
   y: 1780
@@ -6973,7 +7121,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Radiation and convection
-  nodeUid: 3RCbkWqyd8HMXuQaD9tt
+  nodeUid: OJAyVCwVkllfPH7erPW6
   type: Function
   x: 580
   y: 1850
@@ -7086,7 +7234,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heating in time
-  nodeUid: OJAyVCwVkllfPH7erPW6
+  nodeUid: 7nkUiIMhCqHmpo4twgcD
   type: Function
   x: 580
   y: 1920
@@ -7201,7 +7349,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thermal stresses in time (thermomechanical)
-  nodeUid: 7nkUiIMhCqHmpo4twgcD
+  nodeUid: M41ocL1BDVxroatrxIKa
   type: Function
   x: 580
   y: 1990
@@ -7313,7 +7461,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A restrained plate heated
-  nodeUid: M41ocL1BDVxroatrxIKa
+  nodeUid: CtXL7tLiAQNoipbtKKNf
   type: Function
   x: 580
   y: 2060
@@ -7416,7 +7564,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A Wheatstone bridge (electrical)
-  nodeUid: CtXL7tLiAQNoipbtKKNf
+  nodeUid: b40NZxB8Cj7l03epUw7j
   type: Function
   x: 580
   y: 2130
@@ -7525,7 +7673,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A hanging cable (elastic catenary)
-  nodeUid: m0zdzfNGsZ1mJhU6EjCF
+  nodeUid: R3jM7xkAc7oOWXgUOiM0
   type: Function
   x: 840
   y: 1640
@@ -7648,7 +7796,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: An air-supported hall
-  nodeUid: R3jM7xkAc7oOWXgUOiM0
+  nodeUid: Lrv7gGeonnvUTSjEkM8x
   type: Function
   x: 840
   y: 1710
@@ -7794,7 +7942,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cable struck by a load (membrane dynamics)
-  nodeUid: Lrv7gGeonnvUTSjEkM8x
+  nodeUid: O5YHafusjd7EuEo7QWKm
   type: Function
   x: 840
   y: 1780
@@ -7916,7 +8064,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Airbag: two flat discs become a sphere'
-  nodeUid: O5YHafusjd7EuEo7QWKm
+  nodeUid: rZI7RF7g4efT0BkdFrh1
   type: Function
   x: 840
   y: 1850
@@ -8050,7 +8198,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cube inflated into a sphere
-  nodeUid: rZI7RF7g4efT0BkdFrh1
+  nodeUid: yjdIJ4wWX0oxKFHcER8Y
   type: Function
   x: 840
   y: 1920
@@ -8186,7 +8334,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A model of sopy_fem
-  nodeUid: GqhjnS2JIsGzwwf4Lk27
+  nodeUid: RO0eGbkDx8J6GiN99Rno
   type: Function
   x: 1100
   y: 1640
@@ -8293,7 +8441,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A structure from a 3D scene
-  nodeUid: RO0eGbkDx8J6GiN99Rno
+  nodeUid: p0eJl5iKtcuNsjgsOQkW
   type: Function
   x: 1100
   y: 1710
@@ -8407,7 +8555,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: 9auWaQ2ASe1aPaJiUB5h
+  nodeUid: eJNklIKNv6Em7py99kZo
   type: Listen
   x: 40
   y: 2480
@@ -8417,9 +8565,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: c8z75QJ2N7F5R97NrwFH
+  - - nodeEndUid: 9auWaQ2ASe1aPaJiUB5h
 - name: FEM and Blender assistant
-  nodeUid: c8z75QJ2N7F5R97NrwFH
+  nodeUid: 9auWaQ2ASe1aPaJiUB5h
   type: AiAgent
   x: 380
   y: 2480
@@ -8534,6 +8682,7 @@ nodes:
       - cable_dynamics: A cable struck by a load (membrane dynamics) (Membranes and cables). the membrane analysis in time: initial static equilibrium, a load with a time function, Rayleigh damping, the energy balance, animation Benchmark: without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P.
       - airbag: Airbag: two flat discs become a sphere (Membranes and cables). rubber MEMBRANE3 (neo-Hookean) inflated to a volume, from a flat envelope without any air, with symmetry; the whole inflation animated Benchmark: at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt.
       - cube_to_sphere: A cube inflated into a sphere (Membranes and cables). a closed cube of rubber MEMBRANE3 (neo-Hookean) inflated to a volume: edges and corners disappear; symmetry, animation Benchmark: at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt.
+      - contact_methods: Two contact methods: penalty and dual multipliers (Contact and ground). the same contact with friction by the penalty and by dual Lagrange multipliers (method), large sliding, 2D Benchmark: the friction force μ·N, with N the load, once the roller slides.
     llmModel: gpt-6-luna
     llmTemperature: 0.2
     llmTopK: 40
@@ -8553,9 +8702,9 @@ nodes:
     - platform:blender-scenes
     imageModel: gpt-6-luna
   wires:
-  - - nodeEndUid: jslwgFmHZOeokNk5iiCO
+  - - nodeEndUid: c8z75QJ2N7F5R97NrwFH
 - name: Publish llm2sim
-  nodeUid: jslwgFmHZOeokNk5iiCO
+  nodeUid: c8z75QJ2N7F5R97NrwFH
   type: Publish
   x: 700
   y: 2480

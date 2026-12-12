@@ -209,10 +209,26 @@ def fmt_number(x):
     return repr(float(f"{x:.10g}"))
 
 
+def dense_json(model):
+    """The whole model, a line for each key, with 7 significant digits."""
+    def short(v):
+        if isinstance(v, float):
+            v = float(f"{v:.7g}")
+            return int(v) if v.is_integer() and abs(v) < 1e15 else v
+        if isinstance(v, list):
+            return [short(x) for x in v]
+        return {k: short(x) for k, x in v.items()} if isinstance(v, dict) else v
+    lines = [f"{json.dumps(k)}: {json.dumps(short(v), separators=(',', ':'), ensure_ascii=False)}" for k, v in model.items()]
+    return "{\n" + ",\n".join(lines) + "\n}"
+
+
 def model_json(model):
-    for budget in (None, 40, 12, 6):
-        text = compact_json(model, budget=budget)
-        if len(text) < 16000:
+    for budget in (None, "dense", 40, 12, 6):
+        text = dense_json(model) if budget == "dense" else compact_json(model, budget=budget)
+        if budget == "dense":
+            if len(text) < 19500:  # the panel takes 20000 characters
+                return text, " Its numbers have 7 digits here."
+        elif len(text) < 16000:
             note = "" if budget is None else f"\n\nLong lists are shortened here (the first {budget} items)."
             return text, note
     return text, "\n\nLong lists are shortened here."

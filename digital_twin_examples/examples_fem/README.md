@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 71 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 72 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -111,6 +111,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 69 | A cable struck by a load (membrane dynamics) | Membranes and cables | without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P |
 | 70 | Airbag: two flat discs into a sphere | Membranes and cables | a balloon of neo-Hookean rubber inflated to a volume: p = 2·μt/R, tension μt, every point within 2 % of the sphere |
 | 71 | A cube into a sphere | Membranes and cables | the same for a closed cube: its edges and corners disappear |
+| 72 | Two contact methods: penalty and dual multipliers | Contact and ground | a roller dragged over a soft block, solved by both: shear = μ·p where it slides; penetration, pressures and iterations side by side |
 
 ## Building it again
 
