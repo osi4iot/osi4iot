@@ -2,13 +2,15 @@
 // (LaTeX: MathJax, as in the chat: $…$, $$…$$) and values of the NATS messages as they arrive: {{dtm2sim.rotorRpm}},
 // {{dtm2sim.rotorRpm|1}} (1 decimal). The editor shows the text and how it looks, and offers the fields of the
 // last message of each topic to put them in the text.
-import { FC, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FC, MouseEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { FileText, Sigma, X } from "lucide-react";
 import { MessageContent, renderExplicitMathBlocks } from "../ChatAssitant/MathMessage";
+import { copyText } from "../Pipeline/CopyCodeButton";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { LiveTopic, LiveValueStore, fillPlaceholders, topicRefsOf, useLiveTick } from "./liveValues";
 import { MARKDOWN_MAX_LENGTH, WorkspacePanel } from "./workspaceLayout";
+import { downloadBlob } from "./viewerConfig";
 import { FormulaDialog } from "./canvas/FormulaDialog";
 
 const font = `Roboto, "Helvetica Neue", Arial, sans-serif`;
@@ -32,16 +34,50 @@ const Empty = styled.p`
 
 // the text with the values and drawn as HTML (markdown and LaTeX)
 export const renderMarkdownPanel = (text: string, store?: LiveValueStore): string =>
-    renderExplicitMathBlocks(store ? fillPlaceholders(text, store.get) : text, { document: true });
+    renderExplicitMathBlocks(store ? fillPlaceholders(text, store.get) : text, { document: true, jsonTools: true });
 
-export const MarkdownView: FC<{ text: string; store?: LiveValueStore }> = ({ text, store }) => {
+// the name of the file of a ```json block: that of the slide, with a number from its second block on
+export const jsonFileName = (name: string | undefined, index: number): string => {
+    const base = (name ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^\w-]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+    return `${base || "data"}${index > 0 ? `_${index + 1}` : ""}.json`;
+};
+
+// name: what the files downloaded from its ```json blocks are called
+export const MarkdownView: FC<{ text: string; store?: LiveValueStore; name?: string }> = ({ text, store, name }) => {
     const refs = useMemo(() => topicRefsOf([text]), [text]);
     const tick = useLiveTick(store, refs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const html = useMemo(() => renderMarkdownPanel(text, store), [text, store, tick]);
+    const html = useMemo(() => ({ __html: renderMarkdownPanel(text, store) }), [text, store, tick]);
+    // the buttons of the ```json blocks (they are in the HTML, so their clicks are heard here)
+    const onClick = useCallback(
+        async (e: MouseEvent<HTMLElement>) => {
+            const button = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-code-action]");
+            const block = button?.closest(".md-json");
+            if (!button || !block) return;
+            const code = block.querySelector("pre code")?.textContent ?? "";
+            if (button.dataset.codeAction === "download") {
+                const index = Array.from(e.currentTarget.querySelectorAll(".md-json")).indexOf(block);
+                downloadBlob(new Blob([code], { type: "application/json" }), jsonFileName(name, index));
+                return;
+            }
+            let said = "Copied";
+            try {
+                await copyText(code);
+            } catch {
+                said = "Not copied";
+            }
+            button.textContent = said;
+            window.setTimeout(() => (button.textContent = "Copy"), 1500);
+        },
+        [name],
+    );
     return (
         <Scroll className="ws-no-drag">
-            {text.trim() ? <MessageContent dangerouslySetInnerHTML={{ __html: html }} /> : <Empty>No text yet: edit the layout and use the pencil of this panel.</Empty>}
+            {text.trim() ? <MessageContent onClick={onClick} dangerouslySetInnerHTML={html} /> : <Empty>No text yet: edit the layout and use the pencil of this panel.</Empty>}
         </Scroll>
     );
 };

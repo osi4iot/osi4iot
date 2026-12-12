@@ -3598,7 +3598,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 speed={panel.playbackSpeed}
                             />
                         ) : panel.type === "markdown" ? (
-                            <MarkdownView text={panel.text ?? ""} store={storesOfPanel(panel).live} />
+                            <MarkdownView text={panel.text ?? ""} store={storesOfPanel(panel).live} name={currentSlide.title} />
                         ) : panel.type === "dataChart" ? (
                             <DataChartView
                                 data={panel.data}

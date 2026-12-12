@@ -9,6 +9,8 @@ function escapeHTML(s: string) {
 // also has links, images, rules and quotes, and headings of their real size
 export interface MarkdownOptions {
     document?: boolean;
+    // the ```json blocks with buttons to copy and to download them (data-code-action): who shows the HTML listens to them
+    jsonTools?: boolean;
 }
 
 // the address of a link or an image ALREADY HTML-escaped: only web addresses (and mail for links, and data
@@ -168,6 +170,27 @@ function processBlockMarkdown(text: string, options: MarkdownOptions = {}): stri
     return out.join("");
 }
 
+const isJson = (text: string): boolean => {
+    try {
+        JSON.parse(text);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+// a ```json block with its buttons; one that is not valid JSON (shortened, say) can be copied but not downloaded as a file
+const jsonBlock = (body: string, code: string): string => {
+    const valid = isJson(body);
+    const title = valid ? "Download the JSON file" : "Not a complete JSON: it cannot be downloaded as a file";
+    return (
+        `<div class="md-json"><div class="md-json-bar"><span>JSON</span>` +
+        `<button type="button" data-code-action="copy" title="Copy the JSON">Copy</button>` +
+        `<button type="button" data-code-action="download" title="${title}"${valid ? "" : " disabled"}>Download</button>` +
+        `</div>${code}</div>`
+    );
+};
+
 // 4) Render de bloques: ```math ...``` / ```latex ...``` y $$...$$ en líneas propias
 export function renderExplicitMathBlocks(input: string, options: MarkdownOptions = {}): string {
     let src = input;
@@ -192,10 +215,11 @@ export function renderExplicitMathBlocks(input: string, options: MarkdownOptions
 
     // 1b) Otros bloques de código (```text, ```python, ```…): se muestran
     //     tal cual, sin markdown ni LaTeX dentro
-    const codeFenceRE = /```[\w+-]*[^\S\r\n]*\r?\n([\s\S]*?)\r?\n?```/g;
-    src = src.replace(codeFenceRE, (_m, body) =>
-        makeMarker(`<pre class="md-code"><code>${escapeHTML(body).replace(/"/g, "&quot;")}</code></pre>`)
-    );
+    const codeFenceRE = /```([\w+-]*)[^\S\r\n]*\r?\n([\s\S]*?)\r?\n?```/g;
+    src = src.replace(codeFenceRE, (_m, lang, body) => {
+        const code = `<pre class="md-code"><code>${escapeHTML(body).replace(/"/g, "&quot;")}</code></pre>`;
+        return makeMarker(options.jsonTools && lang.toLowerCase() === "json" ? jsonBlock(body, code) : code);
+    });
 
     // 1c) Código en línea: `…` (tampoco se interpreta lo de dentro)
     src = src.replace(/`([^`\n]+)`/g, (_m, code) =>
@@ -382,6 +406,42 @@ export const MessageContent = styled.div`
         border: 1px solid rgba(255, 255, 255, 0.15);
         border-radius: 6px;
         line-height: 1.35;
+    }
+
+    .md-json-bar {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px 4px 10px;
+        background-color: #22262c;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 6px;
+        font-size: 12px;
+
+        span {
+            margin-right: auto;
+            color: #9aa1aa;
+            font-weight: 600;
+        }
+        button {
+            padding: 3px 10px;
+            background: #2c3137;
+            border: 1px solid #454c55;
+            border-radius: 6px;
+            color: #e6e8eb;
+            font: inherit;
+            cursor: pointer;
+        }
+        button:hover:not(:disabled) {
+            border-color: #8ab4ff;
+        }
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
     }
 
     pre.md-code code {

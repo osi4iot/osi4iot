@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GroupAssetStateEditor, GroupAssetStateTable, HealthPanel, PipelineLogsPanel } from "./ControlRoomPanels";
 import { ControlRoomData } from "./controlRoom";
@@ -60,8 +60,9 @@ describe("Control room panels", () => {
         render(<HealthPanel groupId={3} digitalTwinId={99} load={vi.fn().mockResolvedValue(data)} live={{ groupUid: "g3", listen }} />);
         await screen.findByText("Boiler twin");
         expect(listen).toHaveBeenCalledWith("assetstate.Group_g3.*", expect.any(Function));
+        await waitFor(() => expect(handlers).toHaveProperty(["state2sim.Group_g3.Topic_s11"])); // it listens once it has the data
         await act(async () => {
-            handlers["state2sim.Group_g3.Topic_s11"]?.({ pipelineStatus: "running" });
+            handlers["state2sim.Group_g3.Topic_s11"]({ pipelineStatus: "running" });
         });
         expect(screen.getByText("running")).toBeInTheDocument();
         expect(screen.getByText("1/1")).toBeInTheDocument();

@@ -58,7 +58,7 @@ describe("ChatAssistant: turns of the background mode", () => {
         render(<Chat voiceService={{ transcribe, synthesize: vi.fn() }} />);
         act(() => useBackgroundListeningStore.getState().requestWakeTurn(new Blob(["wav"]), "es"));
         await waitFor(() => expect(viewer).toHaveBeenCalledWith({ step: 1 }));
-        expect(messages.at(-1)).toMatchObject({ sender: "system", message: "⚡ Next", shortcut: true });
+        await waitFor(() => expect(messages.at(-1)).toMatchObject({ sender: "system", message: "⚡ Next", shortcut: true }));
         await waitFor(() => expect(useBackgroundListeningStore.getState().chatVoice).toBe("off"));
         stop();
     });

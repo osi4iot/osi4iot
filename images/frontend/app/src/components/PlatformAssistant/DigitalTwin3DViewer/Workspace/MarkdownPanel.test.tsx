@@ -5,7 +5,7 @@ vi.mock("./canvas/MathFieldEditor", () => ({
     default: ({ value, onChange }: any) => <input aria-label="Formula" value={value} onChange={(e) => onChange(e.target.value)} />,
 }));
 
-import { MarkdownEditor, MarkdownView, renderMarkdownPanel } from "./MarkdownPanel";
+import { MarkdownEditor, MarkdownView, jsonFileName, renderMarkdownPanel } from "./MarkdownPanel";
 import { createLiveValueStore } from "./liveValues";
 
 describe("Text panels", () => {
@@ -21,6 +21,34 @@ describe("Text panels", () => {
         expect(html).not.toContain('href="javascript');
         expect(html).toContain('class="math');
         expect(html).not.toContain("<img src=x");
+    });
+
+    it("copies and downloads the JSON blocks", async () => {
+        const write = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal("isSecureContext", true);
+        Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+        const blobs: Blob[] = [];
+        URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), "blob:x")) as any;
+        URL.revokeObjectURL = vi.fn();
+        const names: string[] = [];
+        const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+            names.push(this.download);
+        });
+        const json = '{\n  "a<b": "x & y"\n}';
+        render(<MarkdownView name="Hertz: presión" text={"```json\n" + json + "\n```\n\n```json\n[1, …]\n```\n\n```js\nlet a;\n```"} />);
+        const copy = screen.getAllByRole("button", { name: "Copy" });
+        expect(copy).toHaveLength(2); // not on the other code
+        await act(async () => void fireEvent.click(copy[0]));
+        expect(write).toHaveBeenCalledWith(json);
+        expect(copy[0]).toHaveTextContent("Copied");
+        const download = screen.getAllByRole("button", { name: "Download" });
+        expect(download[1]).toBeDisabled(); // shortened: not a JSON
+        fireEvent.click(download[0]);
+        expect(names).toEqual(["Hertz_presion.json"]);
+        expect(blobs[0].size).toBe(json.length);
+        expect(jsonFileName(undefined, 1)).toBe("data_2.json");
+        click.mockRestore();
+        vi.unstubAllGlobals();
     });
 
     it("shows the values as they arrive", async () => {
