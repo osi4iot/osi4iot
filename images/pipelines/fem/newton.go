@@ -65,6 +65,21 @@ type nlSkewed interface {
 // to go down it: uphill gives how many it has, neg being those of the tangent factorised.
 type nlDescent interface{ uphill(neg int) int }
 
+// nlCases is a problem with cases (the nodes in contact, sticking or slipping) between which its equations are not
+// smooth: a whole step of Newton that changes some of them is accepted though the out-of-balance forces grow (semi-smooth
+// Newton, an active set), a few times in a solution. nil: it has none.
+type nlCases interface{ states() []int8 }
+
+// nlPossible is a problem whose equations have solutions that no structure can take (an element of the continuum turned
+// inside out, through which a body passes): possible tells whether the state of the last evaluation is not one. Newton
+// does not converge to them: the load step is cut.
+type nlPossible interface{ possible() bool }
+
+func possible(p nlProblem) bool {
+	x, ok := p.(nlPossible)
+	return !ok || x.possible()
+}
+
 // linSolver is a factorised matrix.
 type linSolver interface{ solve(b []float64) }
 
@@ -106,6 +121,9 @@ type nlSolver struct {
 	soft time.Time // when to stop and give the last load reached (zero: never)
 	what string    // the name of the analysis, for its errors
 }
+
+// maxCases is how many steps that change the cases of the problem (nlCases) newton accepts without a lower residual.
+const maxCases = 20
 
 var errNoConvergence = errors.New("no convergence")
 
@@ -296,6 +314,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 	p.evaluate(lambda)
 	res := p.residual()
 	mu := 1e-9
+	casesLeft := maxCases
 	reach := ns.maxStep // the cap on the step, which grows while the steps go downhill (downhill)
 	for it := 0; it < ns.maxIter; it++ {
 		if err := ns.interrupted(ctx, conv); err != nil {
@@ -306,6 +325,9 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		}
 		conv.Residual = res
 		if res <= ns.tol {
+			if !possible(p) {
+				return fail()
+			}
 			return nil
 		}
 		conv.Iterations++
@@ -319,6 +341,10 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		p.outOfBalanceOn(r)
 		trial := make([]float64, ns.n)
 		before := p.save()
+		var cases []int8
+		if c, ok := p.(nlCases); ok {
+			cases = c.states()
+		}
 		norm0 := p.outOfBalance()
 		accepted := false
 		for tries := 0; tries < 14 && !accepted; tries++ {
@@ -379,6 +405,11 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				default:
 					accepted = n < norm0
 				}
+				if !accepted && cases != nil && ls == 0 && tries == 0 && casesLeft > 0 && !math.IsNaN(n) &&
+					!slices.Equal(cases, p.(nlCases).states()) {
+					accepted = true
+					casesLeft--
+				}
 			}
 			if !accepted && tries == 0 && ns.watchdog {
 				accepted = ns.watch(ctx, p, lambda, before, du, full, norm0, conv)
@@ -406,7 +437,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		}
 	}
 	conv.Residual = res
-	if res <= ns.tol {
+	if res <= ns.tol && possible(p) {
 		return nil
 	}
 	return fail()

@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Contact between surfaces (fem/FORMAT.md §5.1e): frictionless, small sliding, by the dual mortar method (B. Wohlmuth,
@@ -40,6 +41,7 @@ type contactPair struct {
 	mu, penalty, eps float64
 	size             float64 // the lesser mean size of the facets of the two surfaces
 	self             bool
+	method           string // auto, penalty or dual (contact_dual.go)
 	held             map[int]vec3
 	slid             map[int]bool  // the slave nodes that slipped to the state reached
 	pen              []penaltyNode // the slave nodes that meet the master (contact_nl.go)
@@ -72,7 +74,7 @@ func (m *Model) readContacts(o *object, s *selector) {
 		return
 	}
 	o.objects("contacts", func(c *object) {
-		pair := &contactPair{path: c.at("")}
+		pair := &contactPair{path: strings.TrimSuffix(c.at(""), ".")}
 		surface := func(key string) []facet {
 			if !c.has(key) {
 				c.fail(key, "is required: {boundary: nodes} (the free sides or faces of the continuum) or {elements: shells}")
@@ -158,6 +160,10 @@ func (m *Model) readContacts(o *object, s *selector) {
 		if pair.penalty <= 0 {
 			c.fail("penalty", "must be positive: the penalty is that times E/h")
 		}
+		pair.method = c.oneOf("method", "auto", "auto", "penalty", "dual")
+		if pair.method == "dual" {
+			m.checkDual(c, pair)
+		}
 		if len(pair.slave) > 0 && len(pair.master) > 0 {
 			m.contacts = append(m.contacts, pair)
 		}
@@ -192,6 +198,25 @@ func (m *Model) settleContacts(e *errorList) {
 		return
 	}
 	m.contactNL = m.contactNonlinear()
+	for _, pair := range m.contacts {
+		if pair.method != "dual" {
+			continue
+		}
+		switch {
+		case m.Analysis != "static":
+			e.add(pair.path+".method", "dual is for the static analysis")
+		case !m.geo.on && m.contactNL:
+			e.add(pair.path+".method", "dual with friction, plasticity or other contacts by the penalty needs geometry nonlinear (analysis.geometry)")
+		case m.geo.on && (m.geo.arc || m.geo.collapse || m.geo.push != nil):
+			e.add(pair.path+".method", "dual goes by load steps, not by arc length (analysis.control, collapse and pushover)")
+		default:
+			continue
+		}
+		return
+	}
+	if m.contactNL && !m.settleDual(e) {
+		return
+	}
 	if m.contactNL {
 		for _, pair := range m.contacts {
 			m.contactPenalty(pair)

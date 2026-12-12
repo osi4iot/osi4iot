@@ -1112,6 +1112,11 @@ func (m *Model) checkSteps(e *errorList) {
 		e.add("analysis.monitor.node", "there is no node %d", d/6)
 	}
 	m.geo.arc = !m.geo.loadGiven
+	for _, pair := range m.contacts {
+		if pair.method == "dual" { // by load steps (settleContacts)
+			m.geo.arc = false
+		}
+	}
 	if !m.geo.incGiven {
 		m.geo.increments = 10
 	}

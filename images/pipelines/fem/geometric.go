@@ -490,6 +490,11 @@ func (p *geoProblem) evaluate(lambda float64) {
 	if s.con != nil {
 		s.con.evaluate(p.u)
 		s.con.forces(p.fint)
+		if dc := s.con.dual; dc != nil {
+			dc.evaluate(p.u, s.con.uc, false)
+			dc.forces(p.fint)
+			copy(p.r[dc.at:], dc.f)
+		}
 	}
 	p.followLoads()
 	// the scale of the forces: the loads and the internal forces, also those on the supports (the reactions: a
@@ -507,6 +512,9 @@ func (p *geoProblem) evaluate(lambda float64) {
 	p.scale = math.Max(p.scale, math.Max(lambda*p.floor, p.noise))
 	if s.con != nil {
 		p.scale = math.Max(p.scale, s.con.rounding(p.u)/s.m.geo.tol)
+		if dc := s.con.dual; dc != nil {
+			p.scale = math.Max(p.scale, dc.rounding(p.u)/s.m.geo.tol)
+		}
 	}
 }
 
@@ -544,7 +552,9 @@ func (p *geoProblem) followLoads() {
 	}
 }
 
-func (p *geoProblem) skewed() bool { return len(p.follow) > 0 || p.s.con != nil && p.s.con.slip }
+func (p *geoProblem) skewed() bool {
+	return len(p.follow) > 0 || p.s.con != nil && (p.s.con.slip || p.s.con.dual != nil)
+}
 
 func (p *geoProblem) following() bool { return len(p.follow) > 0 }
 
@@ -585,6 +595,12 @@ func (p *geoProblem) addFollowers(scale func(cas int) float64, f []float64, add 
 // skew adds −λ·∂f/∂u of the follower loads, all of it (tangent has none of it).
 func (p *geoProblem) skew(add func(i, j int, x float64)) {
 	p.s.contactSkew(add)
+	if dc := p.dual(); dc != nil { // its half that is symmetric is in tangent
+		dc.each(p.s.eq, func(i, j int, x float64) {
+			add(i, j, x/2)
+			add(j, i, -x/2)
+		})
+	}
 	scale := func(cas int) float64 { return -p.lam * p.followScale(cas) }
 	if len(p.s.skew) == 0 {
 		p.addFollowers(scale, nil, add)
@@ -595,6 +611,20 @@ func (p *geoProblem) skew(add func(i, j int, x float64)) {
 	p.addFollowers(scale, nil, k.add)
 	localLU(p.s.skew, k, false)
 	k.each(add)
+}
+
+// possible tells whether no element of the continuum is turned inside out: det F > 0 at all its points (nlPossible).
+func (p *geoProblem) possible() bool {
+	for _, e := range p.solids {
+		for q := range e.F {
+			F := &e.F[q]
+			if det := F[0][0]*(F[1][1]*F[2][2]-F[1][2]*F[2][1]) - F[0][1]*(F[1][0]*F[2][2]-F[1][2]*F[2][0]) +
+				F[0][2]*(F[1][0]*F[2][1]-F[1][1]*F[2][0]); det <= 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (p *geoProblem) residual() float64 {
@@ -652,6 +682,16 @@ func (p *geoProblem) tangent(k *skyline[float64]) {
 	}
 	if s.con != nil {
 		s.con.symmetric(add)
+		if dc := s.con.dual; dc != nil {
+			dc.evaluate(p.u, s.con.uc, true)
+			dc.each(s.eq, func(i, j int, x float64) { // (the diagonal once)
+				if i == j {
+					k.add(i, i, x)
+				} else {
+					k.add(min(i, j), max(i, j), x/2)
+				}
+			})
+		}
 	}
 	localMatrix(s.skew, k, true)
 }
@@ -758,16 +798,44 @@ func (p *geoProblem) moment(n int) vec3 {
 type geoState struct {
 	u   []float64
 	rot []mat3
+	lam [][2]float64 // the multipliers of the contact (contact_dual.go)
 }
 
 func (p *geoProblem) save() any {
-	return geoState{append([]float64(nil), p.u...), append([]mat3(nil), p.rot...)}
+	st := geoState{u: append([]float64(nil), p.u...), rot: append([]mat3(nil), p.rot...)}
+	if dc := p.dual(); dc != nil {
+		for _, dn := range dc.nodes {
+			st.lam = append(st.lam, dn.lam)
+		}
+	}
+	return st
 }
 
 func (p *geoProblem) restore(state any) {
 	st := state.(geoState)
 	copy(p.u, st.u)
 	copy(p.rot, st.rot)
+	if dc := p.dual(); dc != nil {
+		for i, dn := range dc.nodes {
+			dn.lam = st.lam[i]
+		}
+	}
+}
+
+// dual is the contact by dual multipliers, whose unknowns go after the displacements (nil: there is none).
+func (p *geoProblem) dual() *dualContact {
+	if p.s.con == nil {
+		return nil
+	}
+	return p.s.con.dual
+}
+
+// states tells the case of each node in contact by dual multipliers (nlCases).
+func (p *geoProblem) states() []int8 {
+	if dc := p.dual(); dc != nil {
+		return dc.states()
+	}
+	return nil
 }
 
 // advance adds a step to a state: to the translations (and the rotations in 2D, which add), and in 3D composes the
@@ -778,6 +846,13 @@ func (p *geoProblem) advance(from any, du []float64, alpha float64) {
 	for d, e := range p.s.eq {
 		if e >= 0 {
 			p.u[d] = st.u[d] + alpha*du[e]
+		}
+	}
+	if dc := p.dual(); dc != nil {
+		for i, dn := range dc.nodes {
+			for c := range 2 {
+				dn.lam[c] = st.lam[i][c] + alpha*du[dc.at+2*i+c]
+			}
 		}
 	}
 	if p.rot == nil {
@@ -840,6 +915,16 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		return nil, err
 	}
 	s.con = newContactRun(m, len(s.u))
+	if s.con != nil {
+		if dc := newDualContact(m, s.k.n); dc != nil {
+			s.con.dual = dc
+			p.r = make([]float64, s.k.n+2*len(dc.nodes))
+			ns.n = len(p.r)
+			ns.first = p.s.fullProfile(dc)
+			ns.k = newSkyline[float64](ns.first)
+			ns.energy = false // its equations are not the gradient of an energy
+		}
+	}
 	if m.plasticRun() || s.con != nil { // the state of the plastic hinges and of the contact is kept at each step reached
 		ns.after = func(lam float64) *branchStart {
 			if s.con != nil {
@@ -887,6 +972,9 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	// forces
 	settle := func(lam float64) {
 		copy(s.u, p.u)
+		if dc := p.dual(); dc != nil {
+			dc.report()
+		}
 		s.extra = append([]float64(nil), p.fint...)
 		for _, sp := range s.linearSprings() { // the springs take their part through their pieces
 			for i, di := range sp.dofs {

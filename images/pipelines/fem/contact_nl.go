@@ -29,7 +29,8 @@ type contactRun struct {
 	dim   int
 	uc    []float64 // the displacements of the state reached (6 per node)
 	items []contactItem
-	slip  bool // a node slips: the tangent is not symmetric
+	slip  bool         // a node slips: the tangent is not symmetric
+	dual  *dualContact // the pairs by dual multipliers (nil: none)
 }
 
 // contactItem is a slave node in contact in the last evaluation. Its gap is g = Σ cᵢ·xᵢ − off (the mean over its part
@@ -72,6 +73,9 @@ func (c *contactRun) evaluate(u []float64) {
 	}
 	c.items, c.slip = c.items[:0], false
 	for _, pair := range m.contacts {
+		if pair.dual() {
+			continue
+		}
 		if moving || pair.pen == nil {
 			m.penaltyIntegrals(pair)
 		}
@@ -357,7 +361,7 @@ func (c *contactRun) commit(u []float64) {
 // or the transient analysis.
 func (m *Model) contactNonlinear() bool {
 	for _, pair := range m.contacts {
-		if pair.mu > 0 || pair.self {
+		if pair.mu > 0 || pair.self || pair.method == "penalty" {
 			return true
 		}
 	}
@@ -390,6 +394,9 @@ func (m *Model) contactPenalty(pair *contactPair) {
 		e = 1
 	}
 	pair.eps, pair.size = pair.penalty*e/size, size
+	if pair.method == "dual" { // the c of its conditions, which its solution does not depend on
+		pair.eps = dualScale * e / size
+	}
 }
 
 // closedGap is the gap, over the size of the facets, below which a node takes the stiffness of the contact without
@@ -456,10 +463,13 @@ func (p *geoProblem) contacting() bool { return p.s.con != nil }
 // self contact or a surface met all along, makes the factorisation nearly dense). nil when it is current.
 func (p *geoProblem) contactProfile(current []int) []int {
 	s := p.s
-	if s.con == nil || s.base == nil || len(s.base) != len(current) {
+	if s.con == nil || s.base == nil || len(s.base) != min(len(current), s.k.n) {
 		return nil
 	}
 	first := append([]int(nil), s.base...)
+	if dc := s.con.dual; dc != nil {
+		first = dc.profile(first, s.eq)
+	}
 	for i := range s.con.items {
 		it := &s.con.items[i]
 		lo := math.MaxInt
