@@ -34,6 +34,9 @@ type ViewerUpdateMesh struct {
 	Name   string `json:"name"`
 	Points string `json:"points"` // float32: x, y, z of each point, in the axes of the glTF
 	Index  string `json:"index"`  // uint32 (uint16 with Uint16): the point of each vertex, from 1
+	// Options.geometry false: how many points and vertices it has, without Points nor Index. They are those of the
+	// model that the viewer shows, which takes the update only if it has as many
+	Same *[2]int `json:"same,omitempty"`
 	// index, rings and labelOf are uint16: the mesh has at most 65535 points
 	Uint16 bool `json:"uint16,omitempty"`
 	// the values are of each label, not of each point: a symbol moves as a whole, so its points have the same
@@ -41,6 +44,7 @@ type ViewerUpdateMesh struct {
 	PerLabel bool `json:"perLabel,omitempty"`
 	// Of each field (as in Fields) and mode: float32 at the points, or at the
 	// vertices. Empty: zeros, or what the viewer does not draw in that mesh.
+	// With Same, "<n>*" before the base64: each value is that of n in a row.
 	Values  [][]string `json:"values"`
 	Rings   string     `json:"rings,omitempty"` // uint32 (uint16 with Uint16)
 	Symbols string     `json:"symbols,omitempty"`
@@ -72,6 +76,34 @@ func packFloats(list []float64) string {
 		return ""
 	}
 	return base64.StdEncoding.EncodeToString(out)
+}
+
+// packRuns writes the values as packFloats, and those that repeat in runs of the same length only once: a triangle of a
+// membrane has one value for its three vertices, and a cable one for the 24 of its prism.
+func packRuns(list []float64) string {
+	for _, n := range []int{24, 12, 6, 4, 3, 2} {
+		if len(list) == 0 || len(list)%n != 0 {
+			continue
+		}
+		same := true
+		for i := range list {
+			if same = float32(list[i]) == float32(list[i-i%n]); !same {
+				break
+			}
+		}
+		if !same {
+			continue
+		}
+		short := make([]float64, 0, len(list)/n)
+		for i := 0; i < len(list); i += n {
+			short = append(short, list[i])
+		}
+		if s := packFloats(short); s != "" {
+			return fmt.Sprintf("%d*%s", n, s)
+		}
+		return ""
+	}
+	return packFloats(list)
 }
 
 // packInts writes integers as uint32, or as uint16 when small (all of them below 65536).
@@ -164,6 +196,11 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			}
 			small := len(x.meshes[i].points) <= math.MaxUint16
 			u := ViewerUpdateMesh{Name: mesh.Name, Points: packFloats(points), Index: packInts(mesh.ElemConnectivities.Array, small), Uint16: small}
+			// (the strips and the symbols change with the results)
+			same := x.p.sameShape && mesh.Symbols == "" && mesh.Diagram == nil
+			if same {
+				u.Points, u.Index, u.Same = "", "", &[2]int{len(x.meshes[i].points), len(mesh.ElemConnectivities.Array)}
+			}
 			if mesh.Rings != nil {
 				u.Rings = packInts(mesh.Rings, small)
 			}
@@ -209,6 +246,8 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 						key := fmt.Sprintf("%s__%d", f.ResultName, k+1)
 						if byLabel != nil {
 							list[k] = packFloats(byLabel[key])
+						} else if same {
+							list[k] = packRuns(vals.ModalValues[key].Array)
 						} else {
 							list[k] = packFloats(vals.ModalValues[key].Array)
 						}
@@ -220,7 +259,7 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			out.Meshes = append(out.Meshes, u)
 		}
 		if size > maxUpdateBytes {
-			return &SolveError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams or fewer modes, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
+			return &SolveError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams, fields or modes, geometry: false if only the results change, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
 		}
 		return nil
 	}()

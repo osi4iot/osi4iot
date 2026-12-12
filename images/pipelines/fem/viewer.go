@@ -186,6 +186,7 @@ type viewerOptions struct {
 	scales      map[string]float64
 	compression bool
 	symbols     bool // the loads and the supports (viewer_symbols.go)
+	sameShape   bool // geometry false: an update without the geometry, that of the model saved (viewer_update.go)
 	animation   *viewerAnimationOptions
 }
 
@@ -233,6 +234,13 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 			o.fail("symbols", "must be true or false")
 		}
 		p.symbols = b
+	}
+	if o.has("geometry") {
+		b, ok := o.get("geometry").(bool)
+		if !ok {
+			o.fail("geometry", "must be true or false")
+		}
+		p.sameShape = ok && !b
 	}
 	readAnimation(o, p)
 	p.scale = 0.2

@@ -992,6 +992,7 @@ Differences from sopy_fem:
 | `normalize` | `mass` | `mass` or `max` (below) |
 | `range` | — | Colour range of some fields: `{"Disp_Z": [-0.1, 0.1]}` |
 | `fields` | all | The fields written, by name: `["Shell_Von_Mises", "Plastic_Strain"]` (the displacements always). A smaller file, above all with an animation |
+| `geometry` | `true` | `false`, only in `fem.ViewerUpdate`: the message goes without the geometry, for a model whose mesh does not change (§ *In real time*) |
 | `diagrams`, `diagramScale`, `diagramScales`, `momentSide` | — | Internal force diagrams (below) |
 | `symbols` | `true` | The loads and the supports, as two meshes (below) |
 | `animation` | — | `true` or `{frames, duration, mode, loop}`: frames that the viewer plays by itself: a mode, a transient or the steps of a static path (below) |
@@ -1044,6 +1045,7 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 
 - It has everything: geometry, results, diagrams and colour ranges (those of this calculation, unless `range` sets them). The mesh may be another, with other nodes.
 - The slide must have a model with **the same meshes, by name and order**: that of a `ToViewer` with the same `name` and `diagrams` and the same kinds of elements. Otherwise the viewer ignores it. The update may have more (a model saved before a newer version added meshes, such as the reactions): the viewer takes those of the model and leaves the rest out.
+- **`geometry: false`**: the message has only the results, and the viewer keeps the points and triangles of the model saved (`same: [points, vertices]` in each mesh; with other numbers it ignores the message). The values that repeat in a row go once (`"24*<base64>"`). For a model of which only the loads or the materials change: a membrane model with 1900 cables and 3 frames goes from 2 MB, which does not fit, to 0.3 MB. If the nodes move (other dimensions), leave it out. `ToViewer` takes the same options and ignores it.
 - It does not change the files: whoever opens the viewer sees the model saved until the next message. `$slide` in the message limits it to the model of that slide.
 - At most 700 kB (base64), because a NATS message has 1 MB: a larger one is an error. The viewer draws at most ten per second, the last ones.
 - Format: `{version: 1, fields, deformationFields, deformationSigns, modeScales, coefs, animation, meshes: [{name, points, index, uint16, values[field][mode], perLabel, rings, axisShift, barAxes, localX, labels, labelOf, lifts, diagram: {field, offsets, scale, fixed}, symbols}]}`, with the arrays as little endian float32 in base64 (`index`, `rings` and `labelOf` uint32, or uint16 when `uint16` is true: a mesh of at most 65535 points); `""` is zeros. The symbols (`symbols`) carry only `Disp_X`, `Disp_Y` and `Disp_Z`, which move them: the rest of their values are `""`; with `perLabel` (a mesh of symbols whose points of each label move alike: not a load on a bar, which moves with the bar) their values are one per label, and each point takes that of its label (`labelOf`).

@@ -284,3 +284,70 @@ func TestViewerDiagramScale(t *testing.T) {
 		}
 	}
 }
+
+// geometry false: the same results without the mesh, and the values that repeat only once
+func TestViewerUpdateSameShape(t *testing.T) {
+	nodes, els, root, _ := tube(0.1, 1.0, 24, 10)
+	nm := len(els)
+	all := append([][]int{}, els...)
+	for j := range 10 {
+		all = append(all, []int{root[6] + 24*j, root[6] + 24*(j+1)})
+	}
+	m, err := Parse(roundTrip(t, map[string]any{
+		"problem": "structural", "elemType": "MEMBRANE3", "nodes": nodes, "elements": all,
+		"materials": map[string]any{"fabric": map[string]any{"E": 5e6, "nu": 0.3}, "strap": map[string]any{"E": 1e5}},
+		"sections":  map[string]any{"s": map[string]any{"t": 1}, "c": map[string]any{"A": 1}},
+		"properties": []any{map[string]any{"elements": map[string]any{"from": 0, "to": nm - 1}, "material": "fabric", "section": "s"},
+			map[string]any{"elements": map[string]any{"from": nm, "to": len(all) - 1}, "elemType": "CABLE3D", "material": "strap", "section": "c"}},
+		"supports": []any{map[string]any{"nodes": root, "fix": "pinned"}},
+		"chambers": []any{map[string]any{"elements": map[string]any{"from": 0, "to": nm - 1}, "p": 10000}},
+		"analysis": map[string]any{"type": "membrane"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"name": "tube"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"name": "tube", "geometry": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := map[string]bool{}
+	for i, mesh := range short.Meshes {
+		w := whole.Meshes[i]
+		points, vertices := len(unpack(t, w.Points))/3, len(unpackInts(t, w.Index, w.Uint16))
+		if mesh.Points != "" || mesh.Index != "" || mesh.Same == nil || *mesh.Same != [2]int{points, vertices} || w.Same != nil {
+			t.Fatalf("%s: same %v, want %d points and %d vertices", mesh.Name, mesh.Same, points, vertices)
+		}
+		for f := range mesh.Values {
+			for k, text := range mesh.Values[f] {
+				n, rest := 1, text
+				if a, b, ok := strings.Cut(text, "*"); ok {
+					if _, err := fmt.Sscan(a, &n); err != nil {
+						t.Fatal(err)
+					}
+					rest = b
+					runs[a] = true
+				}
+				var got []uint32
+				for _, v := range unpack(t, rest) {
+					for range n {
+						got = append(got, v)
+					}
+				}
+				if want := unpack(t, w.Values[f][k]); fmt.Sprint(got) != fmt.Sprint(want) {
+					t.Fatalf("%s, %s: other values", mesh.Name, short.Fields[f].ResultName)
+				}
+			}
+		}
+	}
+	// (the mesh of so few cables is filled up to the fewest vertices: not in runs of 24)
+	if !runs["3"] || !runs["6"] || !runs["4"] {
+		t.Fatalf("runs %v", runs)
+	}
+	if _, err := UpdateViewer(context.Background(), m, Options{}, map[string]any{"geometry": 1}); err == nil {
+		t.Fatal("geometry: 1 is taken")
+	}
+}
