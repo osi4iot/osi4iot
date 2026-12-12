@@ -1026,6 +1026,32 @@ An inflated structure is a mesh of `MEMBRANE3` (and its straps, `CABLE3D`), with
 - **chambers**: the walls of each, its pressure and, if the valves are shut, `closed: true`: the wind that squeezes it raises its pressure (Boyle). The floor need not be meshed (`ground`).
 - **the geometry at rest**: that of the cut fabric. The analysis inflates it first and applies the wind, snow or weight afterwards, the wind as pressures on the elements (`p`, positive along their normal); with `"follower": true` they push along the normal the fabric has now, as the air does, where the deflections are large enough to turn it.
 
+A rubber that stretches to several times its length is another material, `"model": "neo-Hookean"`, and is inflated to a volume (`V` in the chamber) instead of to a pressure, because the pressure of a balloon falls once it is past a certain size. Whatever its shape as cut, the air ends by making a sphere of it, with p = 2·μt/R (μ = E/3), as in a soap bubble. An eighth of a cube of 1 m, with symmetry on its three planes:
+
+```js
+const { fem } = Go().All();
+
+const n = 6, a = 0.5, R = 1.5, E = 1e6, t = 1e-3;
+const nodes = [], elements = [], id = {};
+const at = (...p) => (id[p] ??= nodes.push(p.map((i) => (a * i) / n)) - 1);
+for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    for (const f of [(u, v) => at(u, v, n), (u, v) => at(n, u, v), (u, v) => at(v, n, u)]) {
+        elements.push([f(i, j), f(i + 1, j), f(i + 1, j + 1)], [f(i, j), f(i + 1, j + 1), f(i, j + 1)]);
+    }
+}
+const r = fem.Solve({
+    problem: "structural", elemType: "MEMBRANE3", nodes: nodes, elements: elements,
+    materials: { rubber: { model: "neo-Hookean", E: E } },
+    sections: { wall: { t: t } },
+    supports: [{ nodes: { x: 0 }, fix: "ux" }, { nodes: { y: 0 }, fix: "uy" }, { nodes: { z: 0 }, fix: "uz" }],
+    chambers: [{ elements: "all", V: (4 / 3) * Math.PI * R ** 3 / 8 }],
+    analysis: { type: "membrane", increments: 10 },
+});
+check(r.chambers[0].p, (2 * (E / 3) * t) / R, 0.03);
+```
+
+`chambers[0].path` has the pressure and the volume step by step, and `fem.ToViewer(model, { animation: true, mirror: ["x", "y", "z"] })` draws the whole balloon being inflated.
+
 What to look at: `membranes.N1` against the strength of the fabric, `summary.membrane.wrinkledArea` (a wrinkled fabric has lost its stiffness across the wrinkles: a large area is a structure close to folding), the tension of the straps (`elements.N`), the reactions of the anchors and the pressure of the chambers (`chambers`). If `convergence.converged` is false, the loads were more than the tension can carry from some fraction on (`convergence.load`), or the model is a mechanism (a cable network without supports in some direction).
 
 The fabric moving in time, a gust that shakes the hangar or a tent that flaps, is the same model with `dt` and `steps` in `analysis`, `rho` in every material and a `function` on the loads that vary (§6.8 of [FORMAT.md](FORMAT.md#68-membrane)): the chambers are inflated first, then the steps keep the energy exactly while the fabric wrinkles and the straps slacken. Ask for `output.history` (`uz` of a node, `N1` of an element, `N` of a strap) and look at `summary.peaks`. A step costs two to five iterations of the static analysis.

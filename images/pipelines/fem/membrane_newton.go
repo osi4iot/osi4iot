@@ -53,7 +53,7 @@ func (s *memState) numbering(m *Model) (*memSystem, *nlSolver) {
 	// the line search on the work of the out-of-balance forces (energy): their norm rejects the steps that bring a
 	// cable or a fabric towards its new shape under a load far from the old one, while its tension grows, and Newton
 	// crawls with a large regularisation
-	return sys, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane", energy: true}
+	return sys, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane", energy: true, downhill: s.toVolume()}
 }
 
 // memProblem is a stage of the membrane analysis for the Newton solver: all its loads, or (not all) the chambers
@@ -62,9 +62,11 @@ type memProblem struct {
 	s   *memState
 	sys *memSystem
 	all bool
+	// the part of the loads of the stage it goes through
+	from, to float64
 }
 
-func (p *memProblem) evaluate(lambda float64) { p.s.forcesScaled(p.all, lambda) }
+func (p *memProblem) evaluate(lambda float64) { p.s.forcesScaled(p.all, p.from+lambda*(p.to-p.from)) }
 func (p *memProblem) residual() float64       { return p.s.residual() }
 func (p *memProblem) outOfBalance() float64   { return p.s.outOfBalance() }
 
@@ -221,7 +223,7 @@ func (s *memState) tangent(sys *memSystem, k *skyline[float64], pr []float64) {
 // tangentD is the stiffness of the fabric for the variations of the strain: its own when taut; when wrinkled or
 // slack, that of stress.
 func (x *memElem) tangentD(state int8, F [2]vec3, hint float64) [3][3]float64 {
-	if state == 0 {
+	if state == 0 && x.nh == 0 {
 		return x.D
 	}
 	return x.dStressOf([3]float64{(F[0].dot(F[0]) - 1) / 2, (F[1].dot(F[1]) - 1) / 2, F[0].dot(F[1])}, hint)
@@ -230,7 +232,7 @@ func (x *memElem) tangentD(state int8, F [2]vec3, hint float64) [3][3]float64 {
 // dStress is dS/dE of the fabric under the strain E.
 func (x *memElem) dStress(E [3]float64, hint float64) [3][3]float64 {
 	_, state, _, _ := x.stressHint(E, hint)
-	if state == 0 {
+	if state == 0 && x.nh == 0 {
 		return x.D
 	}
 	return x.dStressOf(E, hint)
@@ -239,6 +241,11 @@ func (x *memElem) dStress(E [3]float64, hint float64) [3][3]float64 {
 // dStressOf: wrinkled or slack, dS/dE by central differences of stress (its wrinkles have no closed form),
 // symmetrised (the stress of tension field theory derives from a relaxed energy).
 func (x *memElem) dStressOf(E [3]float64, hint float64) [3][3]float64 {
+	if x.nh > 0 {
+		if d, ok := x.rubberTangent(E); ok {
+			return d
+		}
+	}
 	h := 1e-7 * math.Max(math.Max(math.Abs(E[0]), math.Abs(E[1])), math.Max(math.Abs(E[2]), 1e-3))
 	var d [3][3]float64
 	for j := 0; j < 3; j++ {
@@ -391,6 +398,34 @@ func (s *memState) skewReaction(nd int) (global vec3, local map[string]float64) 
 	return global, local
 }
 
+// uphill (nlDescent): the air adds its stiffness to a tangent with neg negative directions, and takes as many of them
+// as the matrix of its correction has (the inertia of a Schur complement).
+func (p *memProblem) uphill(neg int) int { return neg - p.s.airNeg }
+
+// negatives is the number of negative eigenvalues of a small symmetric matrix: that of its pivots.
+func negatives(m [][]float64) int {
+	n, out := len(m), 0
+	a := make([][]float64, n)
+	for i := range a {
+		a[i] = append([]float64{}, m[i]...)
+	}
+	for c := range n {
+		if a[c][c] < 0 {
+			out++
+		}
+		if a[c][c] == 0 {
+			continue
+		}
+		for r := c + 1; r < n; r++ {
+			f := a[r][c] / a[c][c]
+			for k := c; k < n; k++ {
+				a[r][k] -= f * a[c][k]
+			}
+		}
+	}
+	return out
+}
+
 // woodbury corrects the solution of K·du = r for the air of the closed chambers: (K + Σ cᵢ·gᵢ·gᵢᵀ)·du = r, with
 // cᵢ = (pᵢ + patm)/Vᵢ, K already factorised and du = K⁻¹·r on entry.
 func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
@@ -399,7 +434,7 @@ func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
 	var W [][]float64 // K⁻¹·gᵢ
 	var c []float64
 	for i := range mm.chambers {
-		if !s.closed[i] {
+		if !s.closed[i] && !mm.chambers[i].byV {
 			continue
 		}
 		v := math.Abs(mm.volume(s.x, &mm.chambers[i]))
@@ -407,9 +442,10 @@ func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
 		localVector(sys.skew, g)
 		w := append([]float64{}, g...)
 		k.solve(w)
-		G, W, c = append(G, g), append(W, w), append(c, (s.p[i]+mm.patm)/v)
+		G, W, c = append(G, g), append(W, w), append(c, map[bool]float64{true: (s.p[i] + mm.patm) / v, false: s.slope[i]}[s.closed[i]])
 	}
 	q := len(G)
+	s.airNeg = 0
 	if q == 0 {
 		return
 	}
@@ -424,6 +460,7 @@ func (s *memState) woodbury(sys *memSystem, k linSolver, du []float64) {
 		a[i][i] += 1 / c[i]
 		b[i] = dotf(G[i], du)
 	}
+	s.airNeg = negatives(a)
 	y := solveSmall(a, b)
 	for i := 0; i < q; i++ {
 		for e := range du {

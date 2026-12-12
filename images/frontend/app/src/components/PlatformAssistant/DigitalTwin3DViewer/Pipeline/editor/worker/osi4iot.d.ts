@@ -1883,7 +1883,7 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); rubber membranes: model "neo-Hookean" with E; or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
@@ -1918,6 +1918,8 @@ interface FemModel {
     voltages?: any[];
     /** Forces (also by their position: {point: [x, y], fy}), distributed loads, loads in the span, pressures, temperatures, gravity… */
     loads?: any[];
+    /** Membrane analysis, the air: [{name, elements, p (Pa) or V (m³, inflated to a volume), closed, ground}] */
+    chambers?: any[];
     /** [{nodes, m, J}], [{elements, mPerLength}] or [{elements, at, m}] */
     masses?: any[];
     /** Initial state of a transient: [{nodes, u, v}] */
@@ -2173,7 +2175,11 @@ interface FemViewerOptions {
     momentSide?: string;
     /** The loads, the supports and the reactions (forces and moments, of a static result), as four meshes (true by default) */
     symbols?: boolean;
-    /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), a buckling mode, the response of a transient, a thermal transient, or the steps of a static path (geometry nonlinear, plasticity, pushover), with the load factor of each */
+    /** Membranes: draws the model with its images in its planes of symmetry: ["x", "y", "z"] (x = 0, y = 0, z = 0), or some of them */
+    mirror?: string[];
+    /** ViewerUpdate: false sends only the results, over the mesh of the model saved (the nodes must be the same) */
+    geometry?: boolean;
+    /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), a buckling mode, the response of a transient, a thermal transient, or the steps of a static path (geometry nonlinear, plasticity, pushover), with the load factor of each, or of the inflation of a membrane (increments) */
     animation?: boolean | FemAnimationOptions;
 }
 

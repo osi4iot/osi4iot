@@ -35,7 +35,10 @@ type membraneModel struct {
 	maxIter  int
 	tol      float64
 	patm     float64
-	dyn      *memDynamics // the dynamics (analysis dt and steps), or nil (membrane_dynamics.go)
+	// the chambers are inflated in this many steps at least, each a state of the viewer's animation (0: as many as needed)
+	increments int
+	rubber     bool         // some fabric is hyperelastic (membrane_rubber.go)
+	dyn        *memDynamics // the dynamics (analysis dt and steps), or nil (membrane_dynamics.go)
 }
 
 type memElem struct {
@@ -47,6 +50,7 @@ type memElem struct {
 	g    [3][2]float64
 	A0   float64
 	axes [2]vec3
+	nh   float64 // the shear modulus times the thickness of a rubber (neo-Hookean, membrane_rubber.go); 0: linear fabric
 	// cables
 	EA, L0 float64
 	// mass per unit area (membranes) or length (cables)
@@ -59,6 +63,8 @@ type chamber struct {
 	name   string
 	elems  []int
 	p      float64
+	byV    bool    // inflated to the volume V (its pressure is found), not to the pressure p
+	V      float64 // over ground
 	closed bool
 	ground float64 // z of the plane that closes it (the floor)
 	sign   float64 // +1 if the normals of its walls look outwards
@@ -179,6 +185,12 @@ func (mm *membraneModel) readAnalysis(o *object) {
 	if mm.tol <= 0 || mm.tol >= 1 {
 		a.fail("tolerance", "must be between 0 and 1 (a fraction of the largest load on a node)")
 	}
+	if a.has("increments") {
+		mm.increments = a.integer("increments", 1, 1, 400)
+		if mm.dyn != nil {
+			a.fail("increments", "are the steps of the inflation of the static analysis: not with dt and steps")
+		}
+	}
 	mm.patm = a.numOr("patm", 101325)
 	if mm.patm <= 0 {
 		a.fail("patm", "must be positive (Pa)")
@@ -186,7 +198,10 @@ func (mm *membraneModel) readAnalysis(o *object) {
 	a.done()
 }
 
-type fabric struct{ E, E1, E2, Nu, G, Rho float64 }
+type fabric struct {
+	E, E1, E2, Nu, G, Rho float64
+	rubber                bool
+}
 
 func (mm *membraneModel) readProperties(m *Model, o *object, s *selector) {
 	mats := map[string]*fabric{}
@@ -196,7 +211,20 @@ func (mm *membraneModel) readProperties(m *Model, o *object, s *selector) {
 		nan := math.NaN()
 		f := &fabric{E: c.numOr("E", nan), E1: c.numOr("E1", nan), E2: c.numOr("E2", nan), Nu: c.numOr("nu", 0.3),
 			G: c.numOr("G", nan), Rho: c.numOr("rho", 0)}
-		if f.Nu < 0 || f.Nu >= 0.5 && math.IsNaN(f.E1) {
+		f.rubber = c.oneOf("model", "linear", "linear", "neo-Hookean") == "neo-Hookean"
+		if f.rubber {
+			if math.IsNaN(f.E) || f.E <= 0 {
+				c.fail("E", "is required by neo-Hookean (> 0): the modulus of the small strains, three times the shear modulus")
+			}
+			if c.has("E1") || c.has("E2") || c.has("G") || c.has("nu") && f.Nu != 0.5 {
+				c.fail("model", "neo-Hookean is isotropic and incompressible: it takes E and rho only")
+			}
+			if mm.dyn != nil {
+				c.fail("model", "neo-Hookean is for the static analysis: not with dt and steps")
+			}
+			f.Nu = 0.5
+		}
+		if f.Nu < 0 || f.Nu >= 0.5 && math.IsNaN(f.E1) && !f.rubber {
 			c.fail("nu", "must be between 0 and 0.5")
 		}
 		if f.Rho < 0 {
@@ -316,6 +344,10 @@ func (mm *membraneModel) readProperties(m *Model, o *object, s *selector) {
 				o.e.add(path, "the %s needs E (> 0): a cable is isotropic", mat)
 				continue
 			}
+			if f.rubber {
+				o.e.add(path, "the %s is neo-Hookean: only for MEMBRANE3", mat)
+				continue
+			}
 			x.L0 = m.Nodes[el.nodes[1]].sub(m.Nodes[el.nodes[0]]).norm()
 			if x.L0 == 0 {
 				o.e.add(path, "has length 0")
@@ -354,6 +386,9 @@ func (mm *membraneModel) readProperties(m *Model, o *object, s *selector) {
 		d := 1 - nu12*nu21
 		x.D = [3][3]float64{{t * e1 / d, t * nu12 * e2 / d, 0}, {t * nu12 * e2 / d, t * e2 / d, 0}, {0, 0, t * g}}
 		x.C = invert3(x.D)
+		if f.rubber {
+			x.nh, mm.rubber = t*f.E/3, true
+		}
 		x.mu = f.Rho * t
 		if !mm.geometry(m, k, a.orient) {
 			o.e.add(path, "has no area (its nodes are aligned)")
@@ -575,10 +610,16 @@ func (mm *membraneModel) readChambers(m *Model, o *object, s *selector) {
 			ch.name = fmt.Sprintf("chamber %d", len(mm.chambers))
 		}
 		p, ok := c.num("p")
-		if !ok {
-			c.fail("p", "is required: the gauge pressure of the air (Pa)")
-		}
 		ch.p = p
+		ch.V, ch.byV = c.num("V")
+		switch {
+		case ok == ch.byV:
+			c.fail("p", "is required: the gauge pressure of the air (Pa); or V instead, the volume it is inflated to (m³)")
+		case ch.byV && ch.V <= 0:
+			c.fail("V", "must be positive (m³)")
+		case ch.byV && mm.dyn != nil:
+			c.fail("V", "is for the static analysis: not with dt and steps")
+		}
 		if v, has := c.get("closed").(bool); has {
 			ch.closed = v
 		} else if c.has("closed") {
@@ -620,6 +661,10 @@ func (mm *membraneModel) check(m *Model, e *errorList) {
 	for i := range mm.chambers {
 		ch := &mm.chambers[i]
 		v := mm.volume(m.Nodes, ch)
+		if v == 0 && mm.flat(m, ch) {
+			ch.sign = 1 // a flat envelope lying on its floor: its normals tell the side the air is on
+			continue
+		}
 		if v == 0 {
 			e.add(fmt.Sprintf("chambers[%d].elements", i), "enclose no volume over z = %g", ch.ground)
 			continue
@@ -655,6 +700,18 @@ func (mm *membraneModel) check(m *Model, e *errorList) {
 			}
 		}
 	}
+}
+
+// flat tells whether the walls of a chamber lie on its floor: two sheets joined at their edges, of which one is meshed.
+func (mm *membraneModel) flat(m *Model, ch *chamber) bool {
+	for _, k := range ch.elems {
+		for _, n := range mm.el[k].n {
+			if m.Nodes[n][2] != ch.ground {
+				return false
+			}
+		}
+	}
+	return len(ch.elems) > 0
 }
 
 // volume of a chamber over the plane z = ground, with the normals of its walls (positive when they look outwards):

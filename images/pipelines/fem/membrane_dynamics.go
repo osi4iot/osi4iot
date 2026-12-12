@@ -510,7 +510,7 @@ func (b *memBody) increment(from any, dq []float64) {
 // from the positions, which round to eps·|x| (|x| the size of the coordinates, not of the element).
 func newMemBody(m *Model, s *memState, sys *memSystem) *memBody {
 	mm := s.mm
-	b := &memBody{memProblem: memProblem{s, sys, true}}
+	b := &memBody{memProblem: memProblem{s: s, sys: sys, all: true, to: 1}}
 	big := 0.0
 	for _, p := range m.Nodes {
 		big = math.Max(big, p.norm())
@@ -607,7 +607,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 	conv := &Convergence{}
 	// the chambers inflated, statically
 	if len(mm.chambers) > 0 {
-		if err := ns.ramp(ctx, &memProblem{s, sys, false}, conv); err != nil {
+		if err := ns.ramp(ctx, &memProblem{s: s, sys: sys, to: 1}, conv); err != nil {
 			if err == errNoConvergence {
 				return nil, &SolveError{fmt.Sprintf("the chambers could not be inflated beyond %.0f%% of their pressure: the structure may be a "+
 					"mechanism without the air (check the supports and that the walls close each chamber)", 100*conv.Load)}
@@ -654,12 +654,12 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 		if mm.pf == nil && len(d.timed) == 0 {
 			return nil
 		}
-		return (&memBody{memProblem: memProblem{s, sys, true}}).followAt(func(cas int) float64 { return factor(t, cas) })
+		return (&memBody{memProblem: memProblem{s: s, sys: sys, all: true, to: 1}}).followAt(func(cas int) float64 { return factor(t, cas) })
 	}
 	if d.fromStatic {
 		// without chambers, the own weight first, alone (weightFirst)
 		if s.weightFirst = len(mm.chambers) == 0 && mm.gravity != (vec3{}); s.weightFirst {
-			if err := ns.ramp(ctx, &memProblem{s, sys, false}, conv); err != nil {
+			if err := ns.ramp(ctx, &memProblem{s: s, sys: sys, to: 1}, conv); err != nil {
 				if err == errNoConvergence {
 					return nil, &SolveError{fmt.Sprintf("initial: static: the structure could not carry its own weight beyond %.0f%% of it: "+
 						"it may be a mechanism (check the supports)", 100*conv.Load)}
@@ -669,7 +669,7 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 		}
 		s.dead, s.pf = dead(0), followAt(0)
 		conv.Load = 0
-		if err := ns.ramp(ctx, &memProblem{s, sys, true}, conv); err != nil {
+		if err := ns.ramp(ctx, &memProblem{s: s, sys: sys, all: true, to: 1}, conv); err != nil {
 			if err == errNoConvergence {
 				return nil, &SolveError{fmt.Sprintf("initial: static found no equilibrium beyond %.0f%% of the loads at t = 0", 100*conv.Load)}
 			}

@@ -16,6 +16,7 @@ var membraneViewerFields = []ViewerField{
 	{ResultName: "Membrane_N2", Units: "N/m", Description: "smaller principal force per width of the fabric (about 0 where it wrinkles)"},
 	{ResultName: "Membrane_State", Units: "", Description: "0 taut, 1 wrinkled, 2 slack"},
 	{ResultName: "Cable_Tension", Units: "N"},
+	{ResultName: "Membrane_Stretch", Units: "", Description: "the largest principal stretch of a rubber (neo-Hookean): its length now over its length as cut"},
 }
 
 func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
@@ -60,6 +61,21 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		states, times = r.frames, r.frameTimes
 	case p.animation != nil:
 		states = []*Result{nil}
+		if len(r.inflation) > 0 { // the steps of analysis.increments
+			steps := append([]*Result{nil}, r.inflation...)
+			n := len(steps)
+			if f := p.animation.frames; f > 0 {
+				n = min(n, f)
+			}
+			states = states[:0]
+			for i := range n {
+				states = append(states, steps[int(math.Round(float64(i)*float64(len(steps)-1)/float64(max(1, n-1))))])
+			}
+			if r.loaded {
+				states = append(states, r)
+			}
+			break
+		}
 		if r.inflated != nil {
 			states = append(states, r.inflated)
 		}
@@ -89,10 +105,32 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 	n1 := func(r *Result) []*float64 { return r.Membranes.N1 }
 	n2 := func(r *Result) []*float64 { return r.Membranes.N2 }
 	state := func(r *Result) []*float64 { return r.Membranes.State }
-	// the fabric: a point per node
+	stretch := func(r *Result) []*float64 { return r.Membranes.Stretch }
+	// the model and, with options.mirror, its images in its planes of symmetry: a sign per axis, the signs of the
+	// displacements too
+	images := []vec3{{1, 1, 1}}
+	for d, on := range p.mirror {
+		if !on {
+			continue
+		}
+		if err := mirrored(m, d); err != nil {
+			return nil, nil, err
+		}
+		for _, im := range images {
+			im[d] = -1
+			images = append(images, im)
+		}
+	}
+	reflect := func(im, v vec3) vec3 { return vec3{im[0] * v[0], im[1] * v[1], im[2] * v[2]} }
+	// the fabric: a point per node (a node held on a plane of symmetry is the same in its image)
 	var fabric *viewerMesh
-	pointOf := map[int]int{}
-	for k := range mm.el {
+	type pointKey struct {
+		node  int
+		image vec3
+	}
+	pointOf := map[pointKey]int{}
+	for kk := range len(images) * len(mm.el) {
+		im, k := images[kk/len(mm.el)], kk%len(mm.el)
 		e := &mm.el[k]
 		if e.cable {
 			continue
@@ -102,15 +140,24 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		}
 		var q [3]int
 		for a, n := range e.n {
-			i, ok := pointOf[n]
+			key := pointKey{n, im}
+			for d := range 3 {
+				if mm.fixed[n][d] && m.Nodes[n][d] == 0 {
+					key.image[d] = 1
+				}
+			}
+			i, ok := pointOf[key]
 			if !ok {
-				i = fabric.point(m.Nodes[n])
-				pointOf[n] = i
+				i = fabric.point(reflect(im, m.Nodes[n]))
+				pointOf[key] = i
 				for s, st := range states {
-					fabric.displace(s, disp(st, n))
+					fabric.displace(s, reflect(im, disp(st, n)))
 				}
 			}
 			q[a] = i
+		}
+		if im[0]*im[1]*im[2] < 0 { // an image turns the other way round
+			q[1], q[2] = q[2], q[1]
 		}
 		fabric.triangle(q[0], q[1], q[2])
 		for range 3 {
@@ -118,6 +165,13 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 				fabric.push(fabric.onVertex, "Membrane_N1", s, value(st, n1, k))
 				fabric.push(fabric.onVertex, "Membrane_N2", s, value(st, n2, k))
 				fabric.push(fabric.onVertex, "Membrane_State", s, value(st, state, k))
+				if mm.rubber {
+					l := 1.0 // as cut
+					if st != nil {
+						l = value(st, stretch, k)
+					}
+					fabric.push(fabric.onVertex, "Membrane_Stretch", s, l)
+				}
 			}
 		}
 	}
@@ -128,7 +182,8 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		radius = hi.sub(lo).norm() / 500
 	}
 	var cables *viewerMesh
-	for k := range mm.el {
+	for kk := range len(images) * len(mm.el) {
+		im, k := images[kk/len(mm.el)], kk%len(mm.el)
 		e := &mm.el[k]
 		if !e.cable {
 			continue
@@ -136,7 +191,7 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		if cables == nil {
 			cables = x.mesh("_cables")
 		}
-		a, b := m.Nodes[e.n[0]], m.Nodes[e.n[1]]
+		a, b := reflect(im, m.Nodes[e.n[0]]), reflect(im, m.Nodes[e.n[1]])
 		d := b.sub(a)
 		L := d.norm()
 		if L == 0 {
@@ -154,9 +209,9 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		var at [2][4]int
 		for end, n := range []int{e.n[0], e.n[1]} {
 			for c, off := range corners {
-				at[end][c] = cables.point(m.Nodes[n].add(off))
+				at[end][c] = cables.point(reflect(im, m.Nodes[n]).add(off))
 				for s, st := range states {
-					cables.displace(s, disp(st, n))
+					cables.displace(s, reflect(im, disp(st, n)))
 				}
 			}
 		}
@@ -180,6 +235,9 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 	// fields every mesh has (the viewer needs them all in each one): zeros where they do not apply
 	for _, v := range x.meshes {
 		for _, f := range membraneViewerFields {
+			if f.ResultName == "Membrane_Stretch" && !mm.rubber {
+				continue
+			}
 			if v.onVertex[f.ResultName] == nil {
 				z := make([][]float64, ns)
 				for s := range z {
@@ -217,4 +275,14 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		x.animation = anim
 	}
 	return x, r, nil
+}
+
+// mirrored checks that the plane x, y or z = 0 (d) is one of symmetry of the model: all of it on one side.
+func mirrored(m *Model, d int) error {
+	lo, hi := m.bounds()
+	tol := 1e-9 * hi.sub(lo).norm()
+	if lo[d] < -tol && hi[d] > tol {
+		return &ValidationError{[]FieldError{{"options.mirror", "the model is on both sides of " + string("xyz"[d]) + " = 0: it is not half of a symmetric one"}}}
+	}
+	return nil
 }

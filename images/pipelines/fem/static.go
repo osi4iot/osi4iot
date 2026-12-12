@@ -749,6 +749,10 @@ type Result struct {
 	// membrane analysis: the result when the chambers were inflated, before the other loads (the animation of
 	// fem.ToViewer)
 	inflated *Result
+	// and at each of the steps of analysis.increments
+	inflation []*Result
+	// other loads come after the inflation
+	loaded bool
 	// the membrane dynamics: the states the viewer animates, and their times
 	frames     []*Result
 	frameTimes []float64

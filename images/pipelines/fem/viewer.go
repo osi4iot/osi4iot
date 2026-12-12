@@ -185,8 +185,9 @@ type viewerOptions struct {
 	scale       float64
 	scales      map[string]float64
 	compression bool
-	symbols     bool // the loads and the supports (viewer_symbols.go)
-	sameShape   bool // geometry false: an update without the geometry, that of the model saved (viewer_update.go)
+	symbols     bool    // the loads and the supports (viewer_symbols.go)
+	mirror      [3]bool // membranes: the model drawn with its images in the planes x = 0, y = 0, z = 0
+	sameShape   bool    // geometry false: an update without the geometry, that of the model saved (viewer_update.go)
 	animation   *viewerAnimationOptions
 }
 
@@ -241,6 +242,14 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 			o.fail("geometry", "must be true or false")
 		}
 		p.sameShape = ok && !b
+	}
+	for i, a := range o.array("mirror") {
+		d, ok := map[any]int{"x": 0, "y": 1, "z": 2}[a]
+		if !ok {
+			e.add(fmt.Sprintf("%s[%d]", o.at("mirror"), i), "%v: x, y or z, the planes of symmetry x = 0, y = 0 or z = 0", a)
+			continue
+		}
+		p.mirror[d] = true
 	}
 	readAnimation(o, p)
 	p.scale = 0.2
@@ -418,6 +427,9 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	p, err := readViewerOptions(options)
 	if err != nil {
 		return err
+	}
+	if p.mirror != ([3]bool{}) {
+		return &ValidationError{[]FieldError{{"options.mirror", "only applies to the membrane analysis"}}}
 	}
 	direct := m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal"
 	if direct && p.animation != nil {
@@ -1473,6 +1485,7 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
 	// of a membrane analysis (membrane_viewer.go)
 	membraneViewerFields[0], membraneViewerFields[1], membraneViewerFields[2], membraneViewerFields[3],
+	membraneViewerFields[4],
 }
 
 func isDisplacement(field string) bool {

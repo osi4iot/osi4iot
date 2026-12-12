@@ -60,6 +60,10 @@ type nlSkewed interface {
 	skew(add func(i, j int, x float64))
 }
 
+// nlDescent is a problem with an energy, whose corrected tangent (correct) must have no negative direction for a step
+// to go down it: uphill gives how many it has, neg being those of the tangent factorised.
+type nlDescent interface{ uphill(neg int) int }
+
 // linSolver is a factorised matrix.
 type linSolver interface{ solve(b []float64) }
 
@@ -81,6 +85,11 @@ type nlSolver struct {
 	// 0.8·du·r(0) (Crisfield, §9.5), instead of their norm: the norm of a slender frame jumps with its axial forces
 	// on steps that are good
 	energy bool
+	// downhill: for an equilibrium far from the start (an envelope inflated to several times its size), which is a
+	// minimum of the energy: with energy, a step cut by the cap that still goes downhill where it ends is accepted
+	// and lets the next ones be longer (the cap doubles, up to 32 times maxStep), and one that does not go down the
+	// energy (nlDescent) is never taken: mu grows until it does
+	downhill bool
 	// watchdog: a plain Newton step that the line search rejects gets a chance with a few more (watch)
 	watchdog bool
 	onStep   func(lambda float64) // told of each load step reached (ramp)
@@ -241,6 +250,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 	p.evaluate(lambda)
 	res := p.residual()
 	mu := 1e-9
+	reach := ns.maxStep // the cap on the step, which grows while the steps go downhill (downhill)
 	for it := 0; it < ns.maxIter; it++ {
 		if err := ns.interrupted(ctx, conv); err != nil {
 			if conv.TimedOut {
@@ -279,7 +289,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 					ns.k.add(j, j, mu*maxd)
 				}
 			}
-			fact, _, err := ns.factorise(ctx, p)
+			fact, neg, err := ns.factorise(ctx, p)
 			if err != nil {
 				if err := ns.interrupted(ctx, conv); err != nil {
 					if conv.TimedOut {
@@ -293,9 +303,13 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 			du := append([]float64{}, r...)
 			fact.solve(du)
 			p.correct(fact, du)
+			if d, ok := p.(nlDescent); ok && ns.downhill && d.uphill(neg) > 0 {
+				mu = math.Max(16*mu, 1e-7) // not a minimum of the energy that this step goes to
+				continue
+			}
 			alpha := 1.0
-			if big := p.stepLength(du); ns.maxStep > 0 && big > ns.maxStep {
-				alpha = ns.maxStep / big
+			if big := p.stepLength(du); reach > 0 && big > reach {
+				alpha = reach / big
 			}
 			// a line search along the step (an evaluation of the forces is much cheaper than a factorisation): the
 			// step, half, a quarter; if none lowers the out-of-balance forces, a larger mu
@@ -309,7 +323,13 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				case math.IsNaN(n):
 				case ns.energy && work0 > 0:
 					p.outOfBalanceOn(trial)
-					accepted = math.Abs(dotf(du, trial)) <= 0.8*work0
+					work := dotf(du, trial)
+					accepted = math.Abs(work) <= 0.8*work0
+					// a step cut short by the cap that still goes downhill when it ends: the equilibrium is far, and
+					// the work hardly changes along so short a step
+					if !accepted && ns.downhill && full < 1 {
+						accepted = work > 0 && work <= 1.2*work0
+					}
 				default:
 					accepted = n < norm0
 				}
@@ -321,6 +341,13 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 				mu = math.Max(mu/4, 1e-12)
 			} else {
 				mu *= 16
+			}
+			if ns.downhill {
+				if accepted && full < 1 && alpha >= full/2 { // (alpha was halved once after the try accepted)
+					reach = math.Min(2*reach, 32*ns.maxStep)
+				} else if !accepted {
+					reach = math.Max(reach/2, ns.maxStep)
+				}
 			}
 		}
 		if !accepted {

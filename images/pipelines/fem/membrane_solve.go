@@ -22,6 +22,8 @@ type MembraneResults struct {
 	State []*float64 `json:"state"`
 	// the largest principal strain (Green–Lagrange)
 	Strain []*float64 `json:"strain"`
+	// with a rubber (neo-Hookean): the largest principal stretch, length now / length as cut
+	Stretch []*float64 `json:"stretch,omitempty"`
 }
 
 // ChamberResult is the air of a chamber at the end, and when it was closed (or at the start, if it is not).
@@ -32,6 +34,14 @@ type ChamberResult struct {
 	V      float64 `json:"V"`
 	P0     float64 `json:"p0"`
 	V0     float64 `json:"V0"`
+	// with analysis.increments: the pressure and the volume along the inflation, from the fabric as cut
+	Path *ChamberPath `json:"path,omitempty"`
+}
+
+// ChamberPath is the inflation of a chamber, step by step.
+type ChamberPath struct {
+	P []float64 `json:"p"`
+	V []float64 `json:"V"`
 }
 
 // Convergence of the iterations of a nonlinear analysis.
@@ -55,6 +65,15 @@ type memState struct {
 	p      []float64 // the pressure of each chamber now
 	closed []bool
 	pv     []float64 // (p + patm)·V of each closed chamber
+	// the chambers inflated to a volume: their volume as cut, and the pressure of the last equilibrium. The volume is
+	// imposed by a penalty around that pressure (holding), which is moved to the pressure found until the volume is the
+	// one asked (an augmented Lagrangian: holdVolume). The pressure of a rubber balloon falls past a certain size: with
+	// the volume it follows that too.
+	vCut   []float64
+	pHeld  []float64
+	airNeg int          // negative directions of the correction for the air of the last step (woodbury)
+	slope  []float64    // how fast that pressure falls with the volume
+	hold   [][2]float64 // κ and the largest push of each (holding), once needed
 	// per element, at the last evaluation
 	// dead holds the nodal loads of the pressures of the loads on elements: on the shape the structure has when the
 	// stage of the loads starts (inflated) and keeping their direction. Follower loads that are not uniform over a
@@ -90,6 +109,21 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	for i := range mm.chambers {
 		v0[i] = math.Abs(mm.volume(s.x, &mm.chambers[i]))
 	}
+	copy(s.vCut, v0)
+	paths := make([]*ChamberPath, len(mm.chambers))
+	track := func() {
+		for i := range paths {
+			if mm.increments > 0 {
+				if paths[i] == nil {
+					paths[i] = &ChamberPath{}
+				}
+				paths[i].P = append(paths[i].P, s.p[i])
+				paths[i].V = append(paths[i].V, math.Abs(mm.volume(s.x, &mm.chambers[i])))
+			}
+		}
+	}
+	track()
+	var frames []*Result // the states of the inflation, for the animation of the viewer
 	conv := Convergence{}
 	// the chambers are inflated first (with the own weight); then they keep their air, if closed, and the other
 	// loads come
@@ -100,7 +134,60 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	inflated, inflation := true, 1.0
 	s.weightFirst = len(mm.chambers) == 0 && mm.gravity != (vec3{})
 	if len(mm.chambers) > 0 || s.weightFirst {
-		err := ns.ramp(ctx, &memProblem{s, sys, false}, &conv)
+		err := error(nil)
+		n := max(1, mm.increments)
+		for i := 0; i < n && err == nil; {
+			// to a volume: a fabric that is still slack crumples with a little air and may have no equilibrium Newton
+			// finds, while with more air it is taut; so an increment that fails is passed over for the next ones
+			// (and, if a crumpled state leads to none of them, they are tried from the fabric as cut)
+			var stage *memProblem
+			reached := false
+			for _, from := range [][]vec3{nil, m.Nodes} {
+				crumpled, held := append([]vec3{}, s.x...), append([]float64{}, s.pHeld...)
+				if from != nil {
+					copy(s.x, from)
+					clear(s.pHeld)
+				}
+				for k := i; s.toVolume() && !reached && k < n; k++ {
+					stage = &memProblem{s: s, sys: sys, from: float64(i) / float64(n), to: float64(k+1) / float64(n)}
+					x, p := append([]vec3{}, s.x...), append([]float64{}, s.pHeld...)
+					if err = ns.newton(ctx, stage, 1, &conv); err == nil {
+						err = s.holdVolume(ctx, ns, stage, &conv)
+					}
+					if err != nil {
+						copy(s.x, x)
+						copy(s.pHeld, p)
+						if err != errNoConvergence || conv.TimedOut {
+							break
+						}
+					}
+					if reached = err == nil; reached {
+						i, conv.Load = k+1, 1
+					}
+				}
+				if reached || !s.toVolume() || err != errNoConvergence || conv.TimedOut {
+					break
+				}
+				copy(s.x, crumpled)
+				copy(s.pHeld, held)
+			}
+			if !reached && (err == nil || err == errNoConvergence && !conv.TimedOut) {
+				stage = &memProblem{s: s, sys: sys, from: float64(i) / float64(n), to: float64(i+1) / float64(n)}
+				err = ns.ramp(ctx, stage, &conv)
+				i++
+			} else if !reached {
+				conv.Load = 0
+			}
+			if err == nil {
+				err = s.holdVolume(ctx, ns, stage, &conv)
+			}
+			conv.Load = stage.from + conv.Load*(stage.to-stage.from)
+			if err == nil && mm.increments > 0 {
+				s.forcesScaled(false, stage.to)
+				track()
+				frames = append(frames, s.results(m, v0, conv))
+			}
+		}
 		if err != nil && err != errNoConvergence {
 			return nil, err
 		}
@@ -109,7 +196,11 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 			v0[i] = math.Abs(mm.volume(s.x, &mm.chambers[i]))
 			if mm.chambers[i].closed {
 				s.closed[i] = true
-				s.pv[i] = (mm.chambers[i].p + mm.patm) * v0[i]
+				p := mm.chambers[i].p
+				if mm.chambers[i].byV {
+					p = s.p[i]
+				}
+				s.pv[i] = (p + mm.patm) * v0[i]
 			}
 		}
 	}
@@ -131,7 +222,7 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	}
 	conv.Load = 0
 	if inflated {
-		if err := ns.ramp(ctx, &memProblem{s, sys, true}, &conv); err != nil && err != errNoConvergence {
+		if err := ns.ramp(ctx, &memProblem{s: s, sys: sys, all: true, to: 1}, &conv); err != nil && err != errNoConvergence {
 			return nil, err
 		}
 	}
@@ -143,7 +234,16 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 		s.forcesScaled(inflated, map[bool]float64{true: conv.Load, false: inflation}[inflated])
 	}
 	r := s.results(m, v0, conv)
-	r.inflated = atInflation
+	r.inflated, r.inflation = atInflation, frames
+	for i := range mm.nodal {
+		r.loaded = r.loaded || mm.nodal[i] != (vec3{})
+	}
+	for k := range mm.p {
+		r.loaded = r.loaded || mm.p[k] != 0 || mm.pf != nil && mm.pf[k] != 0
+	}
+	for i := range r.Chambers {
+		r.Chambers[i].Path = paths[i]
+	}
 	switch {
 	case conv.Converged:
 	case !inflated && s.weightFirst && conv.TimedOut:
@@ -155,9 +255,9 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 			"or a chamber); the other loads were not applied", 100*inflation, conv.Iterations))
 	case !inflated && conv.TimedOut:
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit while inflating the chambers, at %.0f%% of their "+
-			"pressure, after %d iterations: the other loads were not applied (a coarser mesh is faster)", 100*inflation, conv.Iterations))
+			"pressure or volume, after %d iterations: the other loads were not applied (a coarser mesh is faster)", 100*inflation, conv.Iterations))
 	case !inflated:
-		r.Warnings = append(r.Warnings, fmt.Sprintf("the chambers could not be inflated beyond %.0f%% of their pressure (after %d iterations): "+
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the chambers could not be inflated beyond %.0f%% of their pressure or volume (after %d iterations): "+
 			"the structure may be a mechanism without the air (check the supports and that the walls close each chamber); "+
 			"the other loads were not applied", 100*inflation, conv.Iterations))
 	case conv.TimedOut:
@@ -184,7 +284,8 @@ func newMemState(m *Model) (*memState, float64) {
 	s := &memState{mm: mm, x: append([]vec3{}, m.Nodes...), f: make([]vec3, n), ext: make([]vec3, n), pf: mm.pf,
 		p: make([]float64, len(mm.chambers)), closed: make([]bool, len(mm.chambers)), pv: make([]float64, len(mm.chambers)),
 		S: make([][3]float64, len(mm.el)), state: make([]int8, len(mm.el)), e1: make([]float64, len(mm.el)), th: nanSlice(len(mm.el)),
-		T: make([]float64, len(mm.el))}
+		T: make([]float64, len(mm.el)), vCut: make([]float64, len(mm.chambers)), pHeld: make([]float64, len(mm.chambers)),
+		slope: make([]float64, len(mm.chambers))}
 	size, sides := 0.0, 0
 	for _, x := range mm.el {
 		k := 3
@@ -239,6 +340,9 @@ func (s *memState) forcesScaled(all bool, lambda float64) {
 		s.p[i] = ch.p
 		if !all {
 			s.p[i] = lambda * ch.p
+		}
+		if ch.byV && !s.closed[i] {
+			s.p[i], s.slope[i] = s.holding(i, s.wanted(i, !all, lambda), math.Abs(mm.volume(s.x, &mm.chambers[i])))
 		}
 		if s.closed[i] {
 			if v := math.Abs(mm.volume(s.x, &mm.chambers[i])); v > 0 {
@@ -333,6 +437,9 @@ func (x *memElem) stress(E [3]float64) (S [3]float64, state int8, e1 float64) {
 // an orthotropic fabric with little shear stiffness needs (the directions of its principal stresses and strains
 // differ). No root with σ > 0 is slack.
 func (x *memElem) stressHint(E [3]float64, hint float64) (S [3]float64, state int8, e1, th float64) {
+	if x.nh > 0 {
+		return x.stressRubber(E)
+	}
 	S = mul3(x.D, E)
 	h := (S[0] + S[1]) / 2
 	r := math.Hypot((S[0]-S[1])/2, S[2])
@@ -531,6 +638,9 @@ func (s *memState) results(m *Model, v0 []float64, conv Convergence) *Result {
 	ne := len(mm.el)
 	mr := &MembraneResults{Nx: make([]*float64, ne), Ny: make([]*float64, ne), Nxy: make([]*float64, ne), N1: make([]*float64, ne),
 		N2: make([]*float64, ne), Angle: make([]*float64, ne), State: make([]*float64, ne), Strain: make([]*float64, ne)}
+	if mm.rubber {
+		mr.Stretch = make([]*float64, ne)
+	}
 	er := &ElementResults{N: make([][]float64, ne)}
 	hasCable, hasMembrane := false, false
 	wrinkled, slack, area := 0.0, 0.0, 0.0
@@ -549,6 +659,13 @@ func (s *memState) results(m *Model, v0 []float64, conv Convergence) *Result {
 		}
 		hasMembrane = true
 		S := s.S[k]
+		if mm.rubber {
+			l := math.Sqrt(math.Max(0, 1+2*s.e1[k]))
+			mr.Stretch[k] = &l
+		}
+		if x.nh > 0 {
+			S = x.trueForces(S, s.strainOf(x))
+		}
 		h, rr := (S[0]+S[1])/2, math.Hypot((S[0]-S[1])/2, S[2])
 		ang := math.Atan2(2*S[2], S[0]-S[1]) / 2 * 180 / math.Pi
 		st := float64(s.state[k])
@@ -581,7 +698,7 @@ func (s *memState) results(m *Model, v0 []float64, conv Convergence) *Result {
 	}
 	for i, ch := range mm.chambers {
 		v := math.Abs(mm.volume(s.x, &mm.chambers[i]))
-		r.Chambers = append(r.Chambers, ChamberResult{Name: ch.name, Closed: ch.closed, P: s.p[i], V: v, P0: ch.p, V0: v0[i]})
+		r.Chambers = append(r.Chambers, ChamberResult{Name: ch.name, Closed: ch.closed, P: s.p[i], V: v, P0: map[bool]float64{false: ch.p, true: s.p[i]}[ch.byV], V0: v0[i]})
 	}
 	c := conv
 	r.Convergence = &c
