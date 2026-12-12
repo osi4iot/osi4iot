@@ -258,6 +258,44 @@ func TestContactPatch3D(t *testing.T) {
 	})
 }
 
+// The shells of a curved sheet turn all towards the master, also those whose normal line does not meet it, whichever
+// way each one is numbered; and a sheet that does not see it at all.
+func TestContactSheetSide(t *testing.T) {
+	for _, c := range []struct {
+		search float64
+		turned bool
+	}{{0, false}, {0, true}, {1e-3, false}, {1e-3, true}} {
+		model := ironing3("SHELL3D", 0, 0, 0, 1)
+		elems := model["elements"].([]any)
+		for i, e := range elems {
+			if n := e.([]any); len(n) == 3 && c.turned && i%3 == 0 {
+				elems[i] = []any{n[0], n[2], n[1]}
+			}
+		}
+		contact := model["contacts"].([]any)[0].(map[string]any)
+		contact["method"] = "penalty"
+		b, _ := json.Marshal(model)
+		m, err := ParseJSON(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pair := m.contacts[0]
+		if c.search > 0 { // again, with nothing in reach
+			for i := range pair.slave {
+				pair.slave[i].sign = 1
+			}
+			pair.sided, pair.search = false, c.search
+			m.contactSearch(pair)
+		}
+		for i := range pair.slave {
+			_, x, n := m.facetAt(&pair.slave[i], 1.0/3, 1.0/3)
+			if out := x.sub(vec3{0.45, x[1], 0.61}); n.dot(out) < 0 { // (from the axis of the ring)
+				t.Errorf("%+v: the facet %d looks away from the block", c, i)
+			}
+		}
+	}
+}
+
 // A block above another with a gap, held by springs: a load the springs carry within the gap leaves the contact open;
 // a larger one closes it, the springs carrying their stiffness times the gap and the lower block the rest.
 func TestContactGap(t *testing.T) {

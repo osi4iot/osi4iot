@@ -443,6 +443,56 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 	return fail()
 }
 
+// nlOrdered is a problem (not symmetric) whose equations are factorised in another order: the place of each one (nil: as
+// they are). The pivots that are negative are then not counted.
+type nlOrdered interface{ order() []int }
+
+// orderedSolver solves with the factors of the equations in another order.
+type orderedSolver struct {
+	lu    *luSkyline
+	place []int
+}
+
+func (o *orderedSolver) solve(b []float64) {
+	x := make([]float64, len(b))
+	for i, p := range o.place {
+		x[p] = b[i]
+	}
+	o.lu.solve(x)
+	for i, p := range o.place {
+		b[i] = x[p]
+	}
+}
+
+// ordered is the matrix with its equations in other places, with the profile of what is not zero in it.
+func (a *luSkyline) ordered(place []int) *luSkyline {
+	first := make([]int, a.n)
+	for i := range first {
+		first[i] = i
+	}
+	each := func(do func(i, j int, u, l float64)) {
+		for j, f := range a.first {
+			for i := f; i <= j; i++ {
+				if u, l := a.u[a.start[j]+i-f], a.l[a.start[j]+i-f]; u != 0 || l != 0 {
+					do(i, j, u, l)
+				}
+			}
+		}
+	}
+	each(func(i, j int, _, _ float64) {
+		p, q := min(place[i], place[j]), max(place[i], place[j])
+		first[q] = min(first[q], p)
+	})
+	out := newLUSkyline(first)
+	each(func(i, j int, u, l float64) {
+		out.add(place[i], place[j], u)
+		if i != j {
+			out.add(place[j], place[i], l)
+		}
+	})
+	return out
+}
+
 // factorise factorises the tangent assembled in ns.k, with the part that is not symmetric of a problem that has one
 // (then as L·U, in ns.lu). It gives the factors and the number of negative pivots.
 func (ns *nlSolver) factorise(ctx context.Context, p nlProblem) (linSolver, int, error) {
@@ -454,6 +504,15 @@ func (ns *nlSolver) factorise(ctx context.Context, p nlProblem) (linSolver, int,
 		copy(ns.lu.u, ns.k.v) // the profiles are the same: (i, j) and (j, i) at the same place
 		copy(ns.lu.l, ns.k.v)
 		sk.skew(ns.lu.add)
+		if o, ok := p.(nlOrdered); ok {
+			if place := o.order(); place != nil {
+				lu := ns.lu.ordered(place)
+				if err := lu.factorise(ctx); err != nil {
+					return nil, 0, err
+				}
+				return &orderedSolver{lu, place}, 0, nil
+			}
+		}
 		if err := ns.lu.factorise(ctx); err != nil {
 			return nil, 0, err
 		}

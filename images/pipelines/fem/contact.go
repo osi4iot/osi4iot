@@ -2,6 +2,7 @@ package fem
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,6 +42,7 @@ type contactPair struct {
 	mu, penalty, eps float64
 	size             float64 // the lesser mean size of the facets of the two surfaces
 	self             bool
+	sided            bool   // the side of its slave shells is known (sideShells)
 	method           string // auto, penalty or dual (contact_dual.go)
 	held             map[int]vec3
 	slid             map[int]bool  // the slave nodes that slipped to the state reached
@@ -518,15 +520,25 @@ func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 		}
 		return best, ba, bb, bal, best >= 0
 	}
-	// shells: each facet of the slave turned towards the master
-	for i := range pair.slave {
-		f := &pair.slave[i]
-		if !f.shell {
-			continue
+	// shells: each facet of the slave turned towards the master, once
+	if !pair.sided {
+		found := make([]bool, len(pair.slave))
+		for i := range pair.slave {
+			f := &pair.slave[i]
+			if !f.shell {
+				continue
+			}
+			_, x, normal := m.facetAt(f, 1.0/3, 1.0/3)
+			if _, _, _, al, ok := hit(x, normal.scale(1/normal.norm())); ok {
+				found[i] = true
+				if al < 0 {
+					f.sign = -1
+				}
+			}
 		}
-		_, x, normal := m.facetAt(f, 1.0/3, 1.0/3)
-		if _, _, _, al, ok := hit(x, normal.scale(1/normal.norm())); ok && al < 0 {
-			f.sign = -1
+		if !pair.self { // (one that folds over itself finds its side as it does)
+			m.sideShells(pair, found)
+			pair.sided = true
 		}
 	}
 	// the normals of the nodes: the mean of those of their facets, by area, without the directions held
@@ -561,6 +573,96 @@ func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 	}
 	cs.hit, cs.normals, cs.order = hit, normals, order
 	return cs
+}
+
+// sideShells turns the shells of a slave whose normal line does not meet the master (the sides of a curved sheet, one far
+// from it) as those next to them that do: with the other side, the normals of the nodes between both would cancel out.
+// Where none of a sheet does, all go as the one nearest to the master, towards it.
+func (m *Model) sideShells(pair *contactPair, found []bool) {
+	type side struct {
+		facet int
+		along bool // it goes from the lower node to the higher one
+	}
+	edges := map[[2]int][]side{}
+	corners := func(i int) [3][2]int {
+		n := pair.slave[i].nodes
+		return [3][2]int{{n[0], n[1]}, {n[1], n[2]}, {n[2], n[0]}}
+	}
+	for i := range pair.slave {
+		if pair.slave[i].shell {
+			for _, e := range corners(i) {
+				k := [2]int{min(e[0], e[1]), max(e[0], e[1])}
+				edges[k] = append(edges[k], side{i, e[0] < e[1]})
+			}
+		}
+	}
+	// those known give theirs to the ones beside them
+	spread := func(from []int) []int {
+		for at := 0; at < len(from); at++ {
+			i := from[at]
+			for _, e := range corners(i) {
+				both := edges[[2]int{min(e[0], e[1]), max(e[0], e[1])}]
+				if len(both) != 2 { // a free edge, or a junction of several sheets
+					continue
+				}
+				for _, o := range both {
+					if found[o.facet] {
+						continue
+					}
+					found[o.facet] = true
+					pair.slave[o.facet].sign = pair.slave[i].sign
+					if o.along == (e[0] < e[1]) { // numbered the other way round
+						pair.slave[o.facet].sign *= -1
+					}
+					from = append(from, o.facet)
+				}
+			}
+		}
+		return from
+	}
+	var known []int
+	for i := range found {
+		if found[i] {
+			known = append(known, i)
+		}
+	}
+	spread(known)
+	if !slices.ContainsFunc(pair.slave, func(f facet) bool { return f.shell }) {
+		return
+	}
+	var to []vec3
+	for i := range pair.master {
+		_, x, _ := m.facetAt(&pair.master[i], middle(&pair.master[i]), middle(&pair.master[i]))
+		to = append(to, x)
+	}
+	for i := range pair.slave {
+		if !pair.slave[i].shell || found[i] {
+			continue
+		}
+		// a sheet that does not see the master: its facets, with their sides relative to the first
+		found[i] = true
+		sheet := spread([]int{i})
+		best, turn := math.Inf(1), 1.0
+		for _, k := range sheet {
+			_, x, normal := m.facetAt(&pair.slave[k], 1.0/3, 1.0/3)
+			for _, y := range to {
+				if d := y.sub(x); d.norm() < best {
+					best, turn = d.norm(), math.Copysign(1, d.dot(normal))
+				}
+			}
+		}
+		for _, k := range sheet {
+			pair.slave[k].sign *= turn
+		}
+	}
+}
+
+// middle is the natural coordinate of the middle of a facet.
+func middle(f *facet) float64 {
+	if f.ft != nil && f.ft.corners == 3 {
+		return 1.0 / 3
+	}
+	return 0
 }
 
 // mortarCells is how many parts each side of a slave facet is cut into to integrate the mortar matrices.

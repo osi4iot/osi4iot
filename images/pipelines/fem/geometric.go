@@ -798,7 +798,7 @@ func (p *geoProblem) moment(n int) vec3 {
 type geoState struct {
 	u   []float64
 	rot []mat3
-	lam [][2]float64 // the multipliers of the contact (contact_dual.go)
+	lam []vec3 // the multipliers of the contact (contact_dual.go)
 }
 
 func (p *geoProblem) save() any {
@@ -830,6 +830,14 @@ func (p *geoProblem) dual() *dualContact {
 	return p.s.con.dual
 }
 
+// order is the place of each equation in the factorisation (nlOrdered; nil: as they are).
+func (p *geoProblem) order() []int {
+	if dc := p.dual(); dc != nil {
+		return dc.order(p.s.eq)
+	}
+	return nil
+}
+
 // states tells the case of each node in contact by dual multipliers (nlCases).
 func (p *geoProblem) states() []int8 {
 	if dc := p.dual(); dc != nil {
@@ -850,8 +858,8 @@ func (p *geoProblem) advance(from any, du []float64, alpha float64) {
 	}
 	if dc := p.dual(); dc != nil {
 		for i, dn := range dc.nodes {
-			for c := range 2 {
-				dn.lam[c] = st.lam[i][c] + alpha*du[dc.at+2*i+c]
+			for c := range dc.dim {
+				dn.lam[c] = st.lam[i][c] + alpha*du[dc.at+dc.dim*i+c]
 			}
 		}
 	}
@@ -918,7 +926,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	if s.con != nil {
 		if dc := newDualContact(m, s.k.n); dc != nil {
 			s.con.dual = dc
-			p.r = make([]float64, s.k.n+2*len(dc.nodes))
+			p.r = make([]float64, s.k.n+dc.dim*len(dc.nodes))
 			ns.n = len(p.r)
 			ns.first = p.s.fullProfile(dc)
 			ns.k = newSkyline[float64](ns.first)
