@@ -57,7 +57,7 @@ func TestAttachmentsSkill(t *testing.T) {
 			t.Errorf("%q: in the skill %v, in the block %v", mark, strings.Contains(text, mark), strings.Contains(reading, mark))
 		}
 	}
-	for _, mark := range []string{"tbl_", "could not be read", "--- page 3 ---", "data-analysis", "equation-solving"} {
+	for _, mark := range []string{"tbl_", femAttached, "finite element model", "could not be read", "--- page 3 ---", "data-analysis", "equation-solving"} {
 		if !strings.Contains(text, mark) {
 			t.Errorf("the skill does not name %q", mark)
 		}

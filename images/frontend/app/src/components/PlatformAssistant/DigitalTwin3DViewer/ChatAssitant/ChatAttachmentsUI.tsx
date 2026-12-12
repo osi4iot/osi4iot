@@ -70,7 +70,7 @@ export const usePendingAttachments = (attachmentService: ChatAttachmentService |
                         ? prepareAttachmentImage(file)
                         : kind
                           ? Promise.resolve({ blob: file as Blob, name: file.name })
-                          : Promise.reject(new Error("Images, PDF, Word (.docx), text (.txt), Markdown (.md), CSV or Excel (.xlsx)"));
+                          : Promise.reject(new Error("Images, PDF, Word (.docx), text (.txt), Markdown (.md), CSV, Excel (.xlsx) or JSON (.json)"));
                 prepared
                     .then(({ blob, name }) => {
                         const limit = kind === "text" ? service.textMaxSize : service.maxSize;

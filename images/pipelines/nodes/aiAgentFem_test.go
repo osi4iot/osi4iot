@@ -498,7 +498,7 @@ func TestFemToolLastModel(t *testing.T) {
 	}
 	// for the flows
 	args := map[string]any{"modelo": id, "otro": "model_x", "n": 3}
-	if err := f.expandModels(args); err != nil || args["otro"] != "model_x" {
+	if err := f.expandModels(context.Background(), args); err != nil || args["otro"] != "model_x" {
 		t.Error(args, err)
 	}
 	if m, err := fem.ParseJSON([]byte(args["modelo"].(string))); err != nil || m.Elements() != 8 {
@@ -510,10 +510,10 @@ func TestFemToolLastModel(t *testing.T) {
 			t.Errorf("%s: the model of another user", x)
 		}
 	}
-	if err := f.expandModels(map[string]any{"modelo": id}); err == nil {
+	if err := f.expandModels(context.Background(), map[string]any{"modelo": id}); err == nil {
 		t.Error("the model of another user, in a flow")
 	}
-	if err := (*femTools)(nil).expandModels(args); err != nil {
+	if err := (*femTools)(nil).expandModels(context.Background(), args); err != nil {
 		t.Error(err)
 	}
 	// the models of a user do not push out those of the others

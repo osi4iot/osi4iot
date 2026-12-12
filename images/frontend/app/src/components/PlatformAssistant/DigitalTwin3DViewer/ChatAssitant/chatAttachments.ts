@@ -1,6 +1,7 @@
 // Archivos adjuntos al chat del gemelo digital: fotos (de la cámara del móvil o del ordenador), documentos de
 // extensión moderada (PDF, Word .docx, texto .txt, Markdown .md) y tablas (CSV, Excel .xlsx: el agente las consulta
-// con SQL, sin leerlas enteras).
+// con SQL, sin leerlas enteras), y JSON: un modelo de elementos finitos, que el agente resuelve con fem_solver por su
+// referencia (cualquier otro JSON, como texto).
 //
 // Se suben a admin_api (/chat_attachment), que los guarda en el bucket en la carpeta del usuario; la pregunta que
 // va por NATS (sim2llm) lleva solo su referencia ("<AAAA-MM-DD>/<id>.<ext>") y el AI Agent del pipeline los lee
@@ -22,7 +23,7 @@ export interface ChatAttachmentRef {
 export interface ChatAttachmentService {
     enabled: boolean;
     maxSize: number;
-    // un archivo de texto (.txt, .md): más pequeño
+    // un archivo de texto (.txt, .md, .json): más pequeño
     textMaxSize: number;
     types: string[];
     retentionDays: number;
@@ -50,11 +51,11 @@ export const MAX_ATTACHMENTS_PER_MESSAGE = 4;
 export const ATTACHMENT_MAX_SIDE = 1024;
 const ATTACHMENT_JPEG_QUALITY = 0.85;
 
-const FILE_RE = /^\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{8,40}\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx)$/;
+const FILE_RE = /^\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{8,40}\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx|json)$/;
 
 // lo que se puede adjuntar, por extensión (admin_api comprueba el contenido)
 export const ATTACHMENT_ACCEPT =
-    "image/*,application/pdf,.pdf,.docx,.txt,.md,text/plain,text/markdown,.csv,text/csv,.xlsx," +
+    "image/*,application/pdf,.pdf,.docx,.txt,.md,text/plain,text/markdown,.csv,text/csv,.json,application/json,.xlsx," +
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export type AttachmentKind = "image" | "pdf" | "word" | "text" | "table";
 
@@ -63,7 +64,7 @@ export const attachmentKindOf = (nameOrFile: string): AttachmentKind | null => {
     if (["jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp"].includes(ext)) return "image";
     if (ext === "pdf") return "pdf";
     if (ext === "docx") return "word";
-    if (ext === "txt" || ext === "md" || ext === "markdown") return "text";
+    if (ext === "txt" || ext === "md" || ext === "markdown" || ext === "json") return "text";
     if (ext === "csv" || ext === "xlsx") return "table";
     return null;
 };

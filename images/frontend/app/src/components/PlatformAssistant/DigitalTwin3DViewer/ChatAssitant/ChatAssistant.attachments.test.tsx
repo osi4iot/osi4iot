@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("../../../../contexts/authContext/authContext", () => ({ useLoggedUserLogin: () => "tester" }));
 
 import ChatAssistant, { ChatMessage } from "./ChatAssistant";
-import { ChatAttachmentService, attachmentKindOf, sanitizeAttachments } from "./chatAttachments";
+import { ATTACHMENT_ACCEPT, ChatAttachmentService, attachmentKindOf, sanitizeAttachments } from "./chatAttachments";
 
 beforeAll(() => {
     // jsdom no tiene URL.createObjectURL
@@ -61,6 +61,14 @@ describe("tablas adjuntas", () => {
         expect(attachmentKindOf("2026-11-19/abcdefghij.xlsx")).toBe("table");
         expect(attachmentKindOf("viejo.xls")).toBeNull();
         expect(sanitizeAttachments([{ file: "2026-11-19/abcdefghij.xlsx", name: "ventas.xlsx" }])).toHaveLength(1);
+    });
+});
+
+describe("JSON adjunto", () => {
+    it("acepta los modelos de elementos finitos (.json)", () => {
+        expect(attachmentKindOf("portico.JSON")).toBe("text");
+        expect(ATTACHMENT_ACCEPT.split(",")).toContain(".json");
+        expect(sanitizeAttachments([{ file: "2026-12-12/abcdefghij.json", name: "portico.json" }])).toHaveLength(1);
     });
 });
 

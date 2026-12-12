@@ -426,7 +426,7 @@ func (n *AiAgentNode) readAttachments(promptCtx context.Context, userName, quest
 		mimeType := utils.ChatAttachmentTypeOf(data, a.File)
 		if mimeType == "" || len(data) > utils.MaxChatAttachmentSizeOf(mimeType) {
 			cancel()
-			failed(index, a.Name, "only images (JPEG, PNG, WebP, up to 10 MB) documents (PDF or Word up to 10 MB, UTF-8 text or Markdown up to 1 MB) and tables (CSV, Excel .xlsx, up to 10 MB) can be read")
+			failed(index, a.Name, "only images (JPEG, PNG, WebP, up to 10 MB) documents (PDF or Word up to 10 MB, UTF-8 text, Markdown or JSON up to 1 MB) and tables (CSV, Excel .xlsx, up to 10 MB) can be read")
 			continue
 		}
 		if utils.IsTableAttachment(mimeType) {
@@ -434,6 +434,18 @@ func (n *AiAgentNode) readAttachments(promptCtx context.Context, userName, quest
 			log.Infof("AiAgentNode %s: table %s of %s given to the agent (%d bytes)", n.NodeUid, a.File, userName, len(data))
 			blocks = append(blocks, n.tableBlock(index, a, data, mimeType))
 			continue
+		}
+		if mimeType == utils.MimeJSON {
+			if block, text, why := n.jsonBlock(index, a, data); !text {
+				cancel()
+				if why != "" {
+					failed(index, a.Name, why)
+					continue
+				}
+				log.Infof("AiAgentNode %s: model %s of %s given to the agent (%d bytes)", n.NodeUid, a.File, userName, len(data))
+				blocks = append(blocks, block)
+				continue
+			}
 		}
 		if !utils.IsImageAttachment(mimeType) {
 			cancel()

@@ -221,7 +221,7 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 		if err != nil {
 			fm.log.Errorf("Digital twin %d: file of %s not stored: %v", dt.Id, userName, err)
 			fm.chatTelegramReply(channel, "The file could not be stored: only images (JPEG, PNG, WebP) and documents (PDF, "+
-				"Word .docx, UTF-8 .txt or .md) and tables (CSV, Excel .xlsx) can be sent, of up to 10 MB (1 MB a text).", false)
+				"Word .docx, UTF-8 .txt, .md or .json) and tables (CSV, Excel .xlsx) can be sent, of up to 10 MB (1 MB a text).", false)
 			return
 		}
 		attachments = []utils.ChatAttachment{attachment}

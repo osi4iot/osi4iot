@@ -132,7 +132,7 @@ class ChatAttachmentController implements IController {
 					req,
 					res,
 					415,
-					"Only images (JPEG, PNG, WebP), documents (PDF, Word .docx, text .txt or Markdown .md, in UTF-8) and tables (CSV, Excel .xlsx) can be attached."
+					"Only images (JPEG, PNG, WebP), documents (PDF, Word .docx, text .txt, Markdown .md or JSON, in UTF-8) and tables (CSV, Excel .xlsx) can be attached."
 				);
 			}
 			if (file.buffer.length > chatAttachmentMaxSize(contentType)) {

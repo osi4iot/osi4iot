@@ -144,6 +144,8 @@ func documentKind(mime string, pages int) string {
 		return "Word document"
 	case utils.MimeMD:
 		return "Markdown text"
+	case utils.MimeJSON:
+		return "JSON"
 	}
 	return "text"
 }

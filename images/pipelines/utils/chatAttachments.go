@@ -19,7 +19,8 @@ import (
 
 // Files attached to the chat of a digital twin: photos (of the phone, the computer or Telegram), documents of
 // a moderate length (PDF, Word .docx, text .txt, Markdown .md) and tables (CSV, Excel .xlsx: the AI agent queries
-// them with the chat_data MCP server, it does not read them whole).
+// them with the chat_data MCP server, it does not read them whole) and JSON files (a finite element model, which
+// fem_solver solves by reference, nodes/aiAgentFemFile.go; any other, as a text).
 //
 // They are kept in the bucket, under the folder of the user who sent them:
 //
@@ -45,7 +46,7 @@ const MaxChatAttachments = 4
 const MaxChatAttachmentSize = 10 * 1024 * 1024
 const MaxChatTextAttachmentSize = 1024 * 1024
 
-var chatAttachmentFileRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})/([A-Za-z0-9_-]{8,40})\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx)$`)
+var chatAttachmentFileRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})/([A-Za-z0-9_-]{8,40})\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx|json)$`)
 
 const (
 	MimePDF  = "application/pdf"
@@ -53,6 +54,7 @@ const (
 	MimeText = "text/plain"
 	MimeMD   = "text/markdown"
 	MimeCSV  = "text/csv"
+	MimeJSON = "application/json"
 	MimeXLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
 
@@ -67,6 +69,7 @@ var chatAttachmentExtensions = map[string]string{
 	MimeMD:       "md",
 	MimeCSV:      "csv",
 	MimeXLSX:     "xlsx",
+	MimeJSON:     "json",
 }
 
 // ChatAttachmentExtension is the extension of the files of a type ("" when it is not accepted).
@@ -130,6 +133,8 @@ func ChatAttachmentTypeOf(data []byte, name string) string {
 		return MimeXLSX
 	case ext == "csv" && len(data) > 0 && !bytes.ContainsRune(data, 0):
 		return MimeCSV // UTF-8, or Windows-1252 as Excel saves it in Spain: chat_data converts it
+	case ext == "json" && len(data) > 0 && utf8.Valid(data) && !bytes.ContainsRune(data, 0):
+		return MimeJSON
 	case (ext == "txt" || ext == "md" || ext == "markdown") && utf8.Valid(data) && !bytes.ContainsRune(data, 0):
 		if ext == "txt" {
 			return MimeText
@@ -141,7 +146,7 @@ func ChatAttachmentTypeOf(data []byte, name string) string {
 
 // MaxChatAttachmentSizeOf is the largest file of a type.
 func MaxChatAttachmentSizeOf(mime string) int {
-	if strings.HasPrefix(mime, "text/") && mime != MimeCSV {
+	if strings.HasPrefix(mime, "text/") && mime != MimeCSV || mime == MimeJSON {
 		return MaxChatTextAttachmentSize
 	}
 	return MaxChatAttachmentSize
@@ -211,7 +216,7 @@ func PutChatAttachment(ctx context.Context, c *s3.Client, bucket string, orgId, 
 	}
 	mime := ChatAttachmentTypeOf(data, name)
 	if mime == "" {
-		return ChatAttachment{}, fmt.Errorf("only images (JPEG, PNG, WebP) and documents (PDF, Word .docx, UTF-8 .txt or .md) and tables (CSV, Excel .xlsx) can be attached (got %s)", http.DetectContentType(data))
+		return ChatAttachment{}, fmt.Errorf("only images (JPEG, PNG, WebP) and documents (PDF, Word .docx, UTF-8 .txt, .md or .json) and tables (CSV, Excel .xlsx) can be attached (got %s)", http.DetectContentType(data))
 	}
 	if len(data) == 0 || len(data) > MaxChatAttachmentSizeOf(mime) {
 		return ChatAttachment{}, fmt.Errorf("the file is empty or larger than %d MB", MaxChatAttachmentSizeOf(mime)/(1024*1024))

@@ -28,7 +28,8 @@ export const CHAT_ATTACHMENT_TEXT_MAX_SIZE = 1024 * 1024;
 
 // What can be attached: images, documents (PDF, Word, text, Markdown) of a moderate length (pipelines refuses
 // the long ones: they belong to the group's knowledge base) and tables (CSV, Excel .xlsx: the AI agent queries them
-// with the chat_data MCP server). The type is checked from the content of the file, not from what the browser says.
+// with the chat_data MCP server) and JSON (a finite element model that the agent solves with fem_solver by reference;
+// any other one, as a text). The type is checked from the content of the file, not from what the browser says.
 export const CHAT_ATTACHMENT_TYPES: Record<string, string> = {
 	"image/jpeg": "jpg",
 	"image/png": "png",
@@ -39,10 +40,13 @@ export const CHAT_ATTACHMENT_TYPES: Record<string, string> = {
 	"text/markdown": "md",
 	"text/csv": "csv",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+	"application/json": "json",
 };
 
 export const chatAttachmentMaxSize = (contentType: string): number =>
-	contentType.startsWith("text/") && contentType !== "text/csv" ? CHAT_ATTACHMENT_TEXT_MAX_SIZE : CHAT_ATTACHMENT_MAX_SIZE;
+	(contentType.startsWith("text/") && contentType !== "text/csv") || contentType === "application/json"
+		? CHAT_ATTACHMENT_TEXT_MAX_SIZE
+		: CHAT_ATTACHMENT_MAX_SIZE;
 
 const DEFAULT_RETENTION_DAYS = 30;
 
@@ -62,7 +66,7 @@ export const chatAttachmentsUserFolder = (orgId: number, groupId: number, digita
 	`${chatAttachmentsGroupFolder(orgId, groupId)}/dt_${digitalTwinId}/${chatAttachmentUserFolder(login)}`;
 
 // "<YYYY-MM-DD>/<id>.<ext>": the only part of the key a message carries
-const ATTACHMENT_FILE_RE = /^(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]{8,40})\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx)$/;
+const ATTACHMENT_FILE_RE = /^(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]{8,40})\.(jpg|png|webp|pdf|docx|txt|md|csv|xlsx|json)$/;
 
 export const isValidChatAttachmentFile = (file: string): boolean => ATTACHMENT_FILE_RE.test(file);
 
@@ -102,6 +106,7 @@ export const sniffChatAttachmentType = (data: Buffer, name = ""): string | null 
 	}
 	// a CSV: UTF-8, or Windows-1252 as Excel saves it in Spain (chat_data converts it)
 	if (ext === "csv" && data.length > 0 && !data.includes(0)) return "text/csv";
+	if (ext === "json" && data.length > 0 && isUtf8Text(data)) return "application/json";
 	if ((ext === "txt" || ext === "md" || ext === "markdown") && isUtf8Text(data)) return ext === "txt" ? "text/plain" : "text/markdown";
 	return null;
 };

@@ -484,7 +484,7 @@ func (t *flowTool) Execute(ctx context.Context, args string) (string, error) {
 		return "", fmt.Errorf("invalid arguments for %s: %v", t.Name(), err)
 	}
 	user, sender := t.agent.currentPromptUser()
-	if err := t.agent.femTools.expandModels(values); err != nil {
+	if err := t.agent.femTools.expandModels(ctx, values); err != nil {
 		return "", fmt.Errorf("invalid arguments for %s: %v", t.Name(), err)
 	}
 	start := time.Now()

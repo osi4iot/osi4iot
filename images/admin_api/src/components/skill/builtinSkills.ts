@@ -751,8 +751,8 @@ two charts per answer at most.
 // and aiAgentTables.go): keep it in step with them. pipelines' test TestAttachmentsSkill checks the marks it names.
 const ATTACHMENTS_SKILL_MD = `---
 name: attachments
-description: "How to handle the files the user attaches to the chat or sends to Telegram: photos and images (of a sheet, a whiteboard, a screen, a drawing, a plate, an equipment), documents (PDF, Word, text, Markdown) and tables (CSV, Excel). Use it whenever a question comes with an attachment, refers to one sent earlier, or an attachment could not be read."
-version: "1.3"
+description: "How to handle the files the user attaches to the chat or sends to Telegram: photos and images (of a sheet, a whiteboard, a screen, a drawing, a plate, an equipment), documents (PDF, Word, text, Markdown), tables (CSV, Excel) and JSON files (finite element models). Use it whenever a question comes with an attachment, refers to one sent earlier, or an attachment could not be read."
+version: "1.4"
 tags: [attachments, chat]
 ---
 
@@ -775,6 +775,8 @@ attachment comes as a block of text:
 | Document | its whole text, with a mark for each page ("--- page 3 ---") or section |
 | Scanned PDF | each page as the image model read it, with what is not certain |
 | Table | a handle "tbl_..." and, for a CSV, its first lines: never the whole table |
+| JSON with a finite element model | a model_id "attached:...", what the model is (analysis, nodes, elements, size, mistakes if it has any) and the model with its long arrays cut |
+| Any other JSON | its whole text, as a document |
 | Not read | "[Attachment 1: "name" could not be read: why]" |
 
 - The blocks of earlier questions stay in the conversation: a later
@@ -842,6 +844,15 @@ estimate from the first lines. Without the chat_data tools, say that the
 table cannot be analysed here, and answer only what its first lines are
 enough for.
 
+A JSON with a finite element model ("finite element model" in its block):
+call fem_solver__solve with the model_id "attached:..." exactly as it is,
+also when the user only says "solve it" or sends it without a question. Do
+not write the model again nor ask for data it already has; a variant ("with
+twice the load") is the same model_id with changes. expected_size and the
+other expected_ values are not needed for it. Its units are those of the
+file: if it is clear that they are not SI, say the results in them. If the
+block says that it has mistakes, tell the user which.
+
 ## 6. Several attachments
 
 Handle each one according to its kind and relate them if the question
@@ -874,7 +885,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.60"
+version: "1.61"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -893,7 +904,9 @@ them: "cambia la carga puntual F a 20 kN"), change the simulator with uiOpts
 digitalTwinSimulatorState (the skill viewer-ui-options), which recomputes
 the model shown; never answer it with a variant, nor say that the model was
 changed when it was only calculated. For a model you solved in this
-conversation, model_id "last". Do not use fem_results for them.
+conversation, model_id "last". For a model in a JSON file attached to the chat
+(also of sopy_fem), the model_id "attached:..." of its block. Do not use
+fem_results for them.
 
 ## How to work
 

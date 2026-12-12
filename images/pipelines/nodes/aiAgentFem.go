@@ -59,6 +59,9 @@ type femTools struct {
 	// scene reads the glb of the 3D scene the user sees (fem_solver__from_scene); nil: the tool is not offered
 	scene func(ctx context.Context) (file string, glb []byte, err error)
 
+	// attached reads the model of a JSON file that the user attached to the chat (aiAgentFemFile.go); nil: none
+	attached func(ctx context.Context, user, file string) (map[string]any, error)
+
 	mu     sync.Mutex
 	models map[string]femKept
 	order  []string
@@ -102,7 +105,7 @@ func (f *femTools) tools() []interfaces.Tool {
 		object, kind = "string", ", as JSON text"
 	}
 	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
-	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, \"last\" (the last solved, also before) or \"shown\" (the one in the 3D viewer)."}
+	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, \"last\" (the last solved, also before) or \"shown\" (the one in the 3D viewer), or \"attached:…\" (a JSON file)."}
 	tools := []interfaces.Tool{
 		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
@@ -271,7 +274,7 @@ func mergePatch(target, patch any) any {
 }
 
 // model reads the model of a call, and keeps it.
-func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
+func (f *femTools) model(ctx context.Context, args map[string]any) (*fem.Model, string, error) {
 	v, err := femJSON(args, "model")
 	if err != nil {
 		return nil, "", err
@@ -293,6 +296,23 @@ func (f *femTools) model(args map[string]any) (*fem.Model, string, error) {
 		v, raw = nil, nil
 	}
 	fromShown := false
+	if raw == nil {
+		attached, is, err := f.attachedModel(ctx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		if is {
+			raw, id = attached, ""
+			if changes != nil {
+				patch, ok := changes.(map[string]any)
+				if !ok {
+					return nil, "", errors.New("changes must be a JSON object")
+				}
+				raw, _ = mergePatch(raw, patch).(map[string]any)
+				changes = nil
+			}
+		}
+	}
 	if id == femShown && raw == nil {
 		shown := f.shownOf(f.currentUser())
 		if shown == nil {
@@ -498,16 +518,22 @@ func (f *femTools) sectionsNote(user string) string {
 
 // expandModels puts the models in the place of their model_id, in the arguments for a
 // flow (AI Tool node): it is the agent who keeps them.
-func (f *femTools) expandModels(args map[string]any) error {
+func (f *femTools) expandModels(ctx context.Context, args map[string]any) error {
 	if f == nil {
 		return nil
 	}
 	for k, v := range args {
 		id, _ := v.(string)
-		if !femModelID.MatchString(strings.TrimSpace(id)) {
-			continue
+		model, is, err := f.attachedModel(ctx, id)
+		if err != nil {
+			return fmt.Errorf("%s: %w", k, err)
 		}
-		model := f.modelOf(strings.TrimSpace(id))
+		if !is {
+			if !femModelID.MatchString(strings.TrimSpace(id)) {
+				continue
+			}
+			model = f.modelOf(strings.TrimSpace(id))
+		}
 		if model == nil {
 			return fmt.Errorf("%s: there is no model %q any more: send the whole model", k, id)
 		}
@@ -673,8 +699,11 @@ func sectionsAsked(args map[string]any) (list []any, asked bool, err error) {
 	return nil, false, errors.New(`sections must be a JSON list of {"element", "at", "name"}`)
 }
 
-// wholeModel tells whether the call writes a model whole (not a model_id)
+// wholeModel tells whether the call brings another model, written whole or attached (not one solved before)
 func wholeModel(args map[string]any) bool {
+	if id, _ := args["model_id"].(string); strings.HasPrefix(strings.TrimSpace(id), femAttached) {
+		return true // another model too: a file of the chat
+	}
 	v, _ := femJSON(args, "model")
 	m, ok := v.(map[string]any)
 	return ok && len(m) > 0
@@ -685,7 +714,7 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	m, id, err := f.model(args)
+	m, id, err := f.model(ctx, args)
 	if err != nil {
 		return nil, err
 	}
@@ -1030,7 +1059,7 @@ func (f *femTools) chart(ctx context.Context, args map[string]any) (any, error) 
 	if id, _ := args["model_id"].(string); id == "" {
 		return nil, errors.New("model_id is required")
 	}
-	m, id, err := f.model(map[string]any{"model_id": args["model_id"]})
+	m, id, err := f.model(ctx, map[string]any{"model_id": args["model_id"]})
 	if err != nil {
 		return nil, err
 	}

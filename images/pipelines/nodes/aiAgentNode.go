@@ -436,6 +436,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			return user
 		}
 		agent.femTools.scene = agent.femScene
+		agent.femTools.attached = agent.attachedFemModel
 		// each model solved goes to the 3D viewer by itself
 		agent.femTools.show = agent.showFemModel
 		// Gemini does not take objects whose fields are not declared
