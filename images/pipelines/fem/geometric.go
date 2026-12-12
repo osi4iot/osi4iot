@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -868,6 +869,8 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 			s.restartPlastic(p.monitored())
 		}
 	}
+	// not in the stage of the fixed loads, where the prescribed values are still zero
+	ns.predictor = slices.ContainsFunc(p.fixed, func(v float64) bool { return v != 0 })
 	// the path: the load factor and a displacement at each step reached
 	var path []PathPoint
 	var st *stability

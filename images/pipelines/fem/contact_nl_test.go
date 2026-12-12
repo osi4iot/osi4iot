@@ -379,3 +379,57 @@ func TestContactPenaltyPatch3D(t *testing.T) {
 		})
 	}
 }
+
+// ironing is a half ring of radius 0.5 pressed 0.06 into a soft block by its inner side, which also moves drag along
+// it (prescribed displacements), without friction.
+func ironing(drag float64, increments int) map[string]any {
+	grid := func(nx, ny, start int, at func(i, j int) []any) (nodes, elems []any) {
+		for j := 0; j <= ny; j++ {
+			for i := 0; i <= nx; i++ {
+				nodes = append(nodes, at(i, j))
+				if i < nx && j < ny {
+					k := start + j*(nx+1) + i
+					elems = append(elems, []any{k, k + 1, k + nx + 2, k + nx + 1})
+				}
+			}
+		}
+		return
+	}
+	nodes, elems := grid(48, 8, 0, func(i, j int) []any { return []any{float64(i) / 12, float64(j) / 10} })
+	lower, start := len(elems), len(nodes)
+	ring, sides := grid(20, 4, start, func(i, j int) []any {
+		s, c := math.Sincos((-75 + 7.5*float64(i)) * math.Pi / 180)
+		rad := 0.5 - float64(j)/16
+		return []any{1 + rad*s, 1.3 + 1e-6 - rad*c}
+	})
+	nodes, elems = append(nodes, ring...), append(elems, sides...)
+	return map[string]any{"problem": "structural", "elemType": "QU04", "planeType": "planeStrain", "nodes": nodes, "elements": elems,
+		"materials": map[string]any{"soft": map[string]any{"E": 1e6, "nu": 0.3}, "hard": map[string]any{"E": 1e7, "nu": 0.3}},
+		"sections":  map[string]any{"s": map[string]any{"t": 1}},
+		"properties": []any{map[string]any{"elements": "lower", "material": "soft"},
+			map[string]any{"elements": "upper", "material": "hard"}},
+		"elementSets": map[string]any{"lower": indexRange(0, lower), "upper": indexRange(lower, len(elems))},
+		"supports": []any{map[string]any{"nodes": map[string]any{"y": 0}, "fix": []any{"ux", "uy"}},
+			map[string]any{"nodes": indexRange(start+4*21, len(nodes)), "fix": map[string]any{"ux": drag, "uy": -0.06}}},
+		"contacts": []any{map[string]any{"slave": map[string]any{"elements": "upper", "boundary": indexRange(start, start+21)},
+			"master": map[string]any{"elements": "lower", "boundary": map[string]any{"y": 0.8}}}},
+		"analysis": map[string]any{"type": "static", "geometry": "nonlinear", "increments": increments, "maxIterations": 60}}
+}
+
+// A ring dragged over a soft block by prescribed displacements: without friction the force does not depend on the number
+// of increments. Without the predictor of the load steps, 30 of them ended in another equilibrium, 6 % away.
+func TestContactPrescribedDrag(t *testing.T) {
+	force, iterations := map[int]float64{}, 0
+	for _, n := range []int{15, 30} {
+		r := solveModel(t, ironing(1.5, n))
+		if !r.Convergence.Converged {
+			t.Fatalf("%d increments: %+v", n, r.Convergence)
+		}
+		force[n], iterations = r.Contact.Pairs[0].Force[1], r.Convergence.Iterations
+	}
+	near(t, "force", force[30], force[15], 1e-6)
+	near(t, "force", force[30], 38332, 1e-3)
+	if iterations > 400 { // 299 with the predictor, 581 without it
+		t.Errorf("%d iterations", iterations)
+	}
+}

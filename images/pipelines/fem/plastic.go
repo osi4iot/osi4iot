@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -570,6 +571,12 @@ func (p *plasticProblem) evaluate(lambda float64) {
 		p.r[e] = ext - kx[e] - fe[e]
 		p.scale = math.Max(p.scale, math.Max(math.Abs(ext), math.Abs(kx[e])))
 	}
+	// and the forces of the law, also on the supports: a body all of it elastoplastic, stretched by them, has no others
+	for d, e := range s.eq {
+		if e != -2 {
+			p.scale = math.Max(p.scale, math.Abs(p.fh[d]))
+		}
+	}
 }
 
 func (p *plasticProblem) residual() float64 {
@@ -733,6 +740,7 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 		p.evaluate(0)
 		s.restartPlastic(m.monitoredOf(p.u))
 	}
+	ns.predictor = slices.ContainsFunc(p.held, func(v float64) bool { return v != 0 })
 	var path []PathPoint
 	w := &pathWatch{m: m, monitored: func() float64 { return m.monitoredOf(p.u) }, ref: s.loadAlong()}
 	// the results at a load factor: the displacements reached; the loads scaled to them, and the forces of the hinges

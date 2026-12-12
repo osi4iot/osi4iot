@@ -16,6 +16,7 @@ import (
 //     gives a stiffness to what has none yet (a flat or slack fabric, an unstretched cable) without changing the
 //     equilibrium found: mu enters the direction of the step only, never the forces.
 //   - a cap on the step (no node moves more than maxStep in one) and a line search along it;
+//   - a linear predictor of each load step, with prescribed displacements (predict);
 //   - load steps: all the load at once, a quarter of the step where Newton does not converge, twice it after one
 //     that does;
 //   - a soft time limit, past which it stops and gives the last load it reached.
@@ -92,7 +93,10 @@ type nlSolver struct {
 	downhill bool
 	// watchdog: a plain Newton step that the line search rejects gets a chance with a few more (watch)
 	watchdog bool
-	onStep   func(lambda float64) // told of each load step reached (ramp)
+	// predictor: each load step starts along the tangent of the last equilibrium (predict), for a problem with
+	// prescribed values: without it they move alone, the rest of the structure left behind
+	predictor bool
+	onStep    func(lambda float64) // told of each load step reached (ramp)
 	// after, if not nil, is told of each step reached, the problem in equilibrium at lambda, before onStep; it may
 	// move the problem and give where the arc length goes on from (a branch), else it leaves it as it was
 	after func(lambda float64) *branchStart
@@ -163,6 +167,10 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 	}
 	for lambda < 1 {
 		try := math.Min(1, lambda+step)
+		start := p.save()
+		if ns.predictor {
+			ns.predict(ctx, p, lambda, try, conv)
+		}
 		err := ns.newton(ctx, p, try, conv)
 		if err == nil {
 			lambda = try
@@ -180,6 +188,9 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 		if err != errNoConvergence {
 			return err
 		}
+		if ns.predictor {
+			p.restore(start) // the last equilibrium, not the prediction newton began from
+		}
 		if conv.TimedOut {
 			conv.Load = lambda
 			return errNoConvergence
@@ -191,6 +202,41 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 	}
 	conv.Load = 1
 	return nil
+}
+
+// predict moves the problem, in equilibrium at lambda, to the first guess of its state at to: along the tangent of that
+// equilibrium, Δu = Δλ·K⁻¹·∂r/∂λ. With loads alone it is what the first iteration of Newton does. With prescribed
+// displacements it is not: they would jump by the whole increment while the nodes next to them stay where they were,
+// and Newton would begin from a distorted mesh, with the contact open or far too deep, from which it needs more
+// iterations and may reach another equilibrium. A tangent that cannot be factorised leaves the state as it was.
+func (ns *nlSolver) predict(ctx context.Context, p nlProblem, lambda, to float64, conv *Convergence) {
+	if ns.k == nil {
+		ns.k = newSkyline[float64](ns.first)
+	}
+	du := make([]float64, ns.n)
+	ns.load(p, lambda, du) // and the problem evaluated at lambda
+	ns.assemble(p)
+	maxd := 0.0
+	for j := range ns.n {
+		maxd = math.Max(maxd, math.Abs(ns.k.diag(j)))
+	}
+	for j := range ns.n { // as the first iteration of newton
+		ns.k.add(j, j, 1e-9*math.Max(math.Abs(ns.k.diag(j)), 1e-6*maxd))
+	}
+	fact, _, err := ns.factorise(ctx, p)
+	if err != nil {
+		return
+	}
+	conv.Iterations++
+	fact.solve(du)
+	p.correct(fact, du)
+	alpha := to - lambda
+	if big := alpha * p.stepLength(du); math.IsNaN(big) || math.IsInf(big, 0) {
+		return
+	} else if ns.maxStep > 0 && big > ns.maxStep {
+		alpha *= ns.maxStep / big
+	}
+	p.advance(p.save(), du, alpha)
 }
 
 // contactProfiled is a problem whose tangent couples, through the contact, only the nodes that meet now: the profile

@@ -541,7 +541,7 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
 | `absoluteZero` | 0 | Thermal problems: absolute zero on the scale of the temperatures, for the radiation (0 for K, −273.15 for °C). |
 | `stefanBoltzmann` | 5.670374419e-8 | Thermal problems: σ of the radiation, W/(m²·K⁴) in SI. |
 | `geometry` | `linear` | `nonlinear`: large displacements and rotations in a static (§6.1) or transient (§6.4) structural analysis. |
-| `increments` | 1 (10 with plastic hinges) | geometry nonlinear or plastic hinges: the loads in at least this many equal steps (more where Newton needs them). |
+| `increments` | 1 (10 with plastic hinges) | geometry nonlinear or plastic hinges: the loads in at least this many equal steps (more where Newton needs them). With prescribed displacements each step starts from a linear prediction along the tangent of the last equilibrium, so that the structure follows them instead of being left behind. |
 | `tolerance`, `maxIterations` | 1e-8, 50 | geometry nonlinear or plastic hinges: the largest out-of-balance force over the largest force (in a transient, the largest of the loads, the internal and the inertia forces of the step), and the iterations of each load or time step. |
 | `control` | `load` | geometry nonlinear: `load` (load steps) or `arcLength` (Crisfield's cylindrical arc length: the load factor is an unknown of each step, so the path goes on past a limit load; the first step is 1/`increments` of the loads). With plastic hinges or a pushover always `arcLength`. |
 | `maxSteps` | 200 | control arcLength: the most steps of the path. |

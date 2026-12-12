@@ -235,3 +235,19 @@ func TestJ2ViewerModal(t *testing.T) {
 		near(t, "frequency", a[i], b[i], 1e-12)
 	}
 }
+
+// A bar of an elastoplastic material stretched by its end (a prescribed displacement, no loads): σ = fy + Et·(ε − fy/E).
+func TestJ2PrescribedStretch(t *testing.T) {
+	const E, fy, H, eps = 2e11, 250e6, 2e9, 0.02
+	for _, n := range []int{1, 10} {
+		r := solve(t, fmt.Sprintf(`{"problem":"structural","planeType":"planeStress","mesh":{"rect":{"lx":1,"ly":0.25,"nx":8,"ny":2,"elemType":"QU04"}},
+			"materials":{"m":{"E":2e11,"nu":0.3}},"sections":{"s":{"t":1}},
+			"properties":[{"elements":"all","plasticity":{"fy":250e6,"hardening":2e9}}],
+			"supports":[{"nodes":{"x":0},"fix":["ux"]},{"nodes":0,"fix":["uy"]},{"nodes":{"x":1},"fix":{"ux":%g}}],
+			"analysis":{"type":"static","control":"load","increments":%d}}`, eps, n))
+		if !r.Convergence.Converged {
+			t.Fatalf("%d increments: %+v", n, r.Convergence)
+		}
+		near(t, "sxx", r.Gauss["sxx"][0][0], fy+E*H/(E+H)*(eps-fy/E), 1e-6)
+	}
+}
