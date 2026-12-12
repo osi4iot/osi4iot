@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, deformationSignsOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -112,6 +112,15 @@ describe("what is drawn of a FEM model", () => {
         delete d.meshResults[0].rings;
         expect(barsAreLines(d, [NONE_RESULT])).toBe(false);
         expect(barsAreLines(null, ["M"])).toBe(false);
+    });
+
+    it("tells whether a diagram is drawn: its force is the result chosen, of the model or of a collection", () => {
+        const d = data();
+        expect(diagramShown(d, ["M"])).toBe(true);
+        expect(diagramShown(d, [NONE_RESULT])).toBe(false);
+        expect(diagramShown(d, ["S"])).toBe(false);
+        expect(diagramShown(d, [undefined, "M"])).toBe(true);
+        expect(diagramShown(null, ["M"])).toBe(false);
     });
 
     it("draws the loads and the supports on the surface of the bars, and on their axis when they are lines", () => {
@@ -255,8 +264,8 @@ describe("what is drawn of a FEM model", () => {
         expect(width(0.15)).toBeCloseTo(0.003 * diagonal, 5);
         expect(width(1)).toBeCloseTo(0.02 * diagonal, 5);
         expect(width(50)).toBeCloseTo(1, 5);
-        expect(["a", "b", "c", undefined].map((scope) => barSizeOf({ a: 1, b: 99 }, scope))).toEqual([1, 2, 0.15, 0.15]);
-        expect(barSizeOf(undefined, "a")).toBe(0.15);
+        expect(["a", "b", "c", undefined].map((scope) => barSizeOf({ a: 1, b: 99 }, scope))).toEqual([1, 2, DEFAULT_BAR_SIZE, DEFAULT_BAR_SIZE]);
+        expect(barSizeOf(undefined, "a")).toBe(DEFAULT_BAR_SIZE);
         expect(resolveShown({ a: 1, shown: 0.5 }, "b")).toEqual({ a: 1, b: 0.5 });
         expect(resolveShown({ shown: 0.5 }, undefined)).toEqual({});
         expect(resolveShown({ a: 1 }, "b")).toBeNull();

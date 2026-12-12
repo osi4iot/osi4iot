@@ -382,6 +382,8 @@ interface AssistantPanelProps {
     femBarScope?: string;
     // the model has internal force diagrams: their scale
     femHasDiagrams?: boolean;
+    // whether a diagram is drawn now (an internal force is the result chosen)
+    femDiagramShown?: boolean;
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
     // the FEM model has the arrows of the forces of its reactions, and the arcs of their moments (a static result of pipelines fem)
@@ -486,6 +488,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femResultNames,
     femBarScope,
     femHasDiagrams,
+    femDiagramShown,
     femHasSymbols = false,
     femHasForceReactions = false,
     femHasMomentReactions = false,
@@ -1127,6 +1130,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 step={0.01}
                                 onChange={(v) => set(["femDiagramScales", femBarScope], v)}
                             />
+                        )}
+                        {femBarScope && femHasDiagrams && !femDiagramShown && (
+                            <EmptyText>The diagrams are drawn when an internal force (N, V, M…) is the result chosen.</EmptyText>
                         )}
                         {femBarScope && onSaveFemSizes && (
                             <SecondaryButton

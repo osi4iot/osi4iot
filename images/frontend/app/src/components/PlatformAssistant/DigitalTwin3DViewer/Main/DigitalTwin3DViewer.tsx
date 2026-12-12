@@ -30,7 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -2334,6 +2334,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femSizeProps = {
         femBarScope: hasBars(state.femResultData) ? femScope : undefined,
         femHasDiagrams: hasDiagrams(state.femResultData),
+        femDiagramShown: diagramShown(state.femResultData, [
+            opts.femSimulationResult,
+            ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
+        ]),
         femHasSymbols: hasSymbols(state.femResultData),
         femHasForceReactions: hasReactions(state.femResultData, "reactions"),
         femHasMomentReactions: hasReactions(state.femResultData, "reaction_moments"),

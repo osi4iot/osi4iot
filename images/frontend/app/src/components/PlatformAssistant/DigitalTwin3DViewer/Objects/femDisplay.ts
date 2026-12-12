@@ -173,7 +173,7 @@ export const femResultUnits = (data: any, result: string): string =>
     data?.metadata?.resultFields?.find((f: { resultName: string }) => f.resultName === result)?.units ?? "";
 
 // the radius of a bar drawn as a line, in % of the size of the mesh: what each model has if its settings do not change it
-export const DEFAULT_BAR_SIZE = 0.15;
+export const DEFAULT_BAR_SIZE = 0.4;
 export const MIN_BAR_SIZE = 0.01;
 export const MAX_BAR_SIZE = 2;
 // the size of the diagrams, as a power of ten: 0 is that of the model
@@ -203,6 +203,14 @@ export const hasBars = (data: any): boolean => isFemResultData(data) && data.mes
 // a model with bars that become lines
 export const hasDiagrams = (data: any): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.diagram) && data.meshResults.some((m) => m.rings);
+// whether some diagram is drawn with one of the results chosen (the whole model's, or a collection's): its scale
+// changes nothing otherwise
+export const diagramShown = (data: any, results: (string | undefined)[]): boolean =>
+    isFemResultData(data) &&
+    results.some((result) => {
+        const chosen = availableResult(data, result);
+        return data.meshResults.some((_, i) => femRole(data, i, chosen) === "diagram");
+    });
 
 // shrinks each section towards its centre, where the deformation has left it
 const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number) => {

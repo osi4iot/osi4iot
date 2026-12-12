@@ -1,4 +1,4 @@
-import React, { FC, useEffect, useRef } from 'react'
+import React, { FC, useEffect, useRef, useState } from 'react'
 import styled from 'styled-components';
 import { IResultRenderInfo } from '../Main/Model';
 
@@ -25,10 +25,18 @@ const SimulationLegendDiv = styled.div`
   overflow: hidden;
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
+  transform-origin: left center;
   left: 20px;
   z-index: 900;
 `;
+
+// The legend is drawn 360 px high: in a lower panel it is made smaller, so that it leaves room for the bar of the
+// animation and the minimum and maximum, at the bottom of the panel
+const LEGEND_HEIGHT = 360;
+const ROOM_BELOW = 170;
+const MIN_SCALE = 0.35;
+export const legendScale = (panelHeight: number): number =>
+    panelHeight > 0 ? Math.min(1, Math.max(MIN_SCALE, (panelHeight - ROOM_BELOW) / LEGEND_HEIGHT)) : 1;
 
 const LegendTitle = styled.div`
     text-align: center;
@@ -44,6 +52,18 @@ const SimulationLegend: FC<SimulationLegendProps> = ({
     title,
 }) => {
     const mountRef = useRef(null);
+    const [scale, setScale] = useState(1);
+
+    // the panel it is drawn over (the element it is placed in)
+    useEffect(() => {
+        const element = (mountRef.current as HTMLElement | null)?.offsetParent as HTMLElement | null | undefined;
+        if (!element) return;
+        const measure = () => setScale(legendScale(element.getBoundingClientRect().height));
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
     
     useEffect(() => {
         if (resultRenderInfo === undefined) return;
@@ -75,7 +95,7 @@ const SimulationLegend: FC<SimulationLegendProps> = ({
 
     return (
         <SimulationLegendContainer containerHeight={canvasContainerRef.current.getBoundingClientRect().height} >
-            <SimulationLegendDiv ref={mountRef}>{title && <LegendTitle>{title}</LegendTitle>}</SimulationLegendDiv>
+            <SimulationLegendDiv ref={mountRef} style={{ transform: `translateY(-50%) scale(${scale})` }}>{title && <LegendTitle>{title}</LegendTitle>}</SimulationLegendDiv>
         </SimulationLegendContainer >
     )
 
