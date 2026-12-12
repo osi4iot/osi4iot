@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"pipelines/common"
@@ -247,7 +248,7 @@ func (n *FuncNode) precompileScript(log *logger.Logger) error {
 
 	_, err = vm.RunProgram(program)
 	if err != nil {
-		return fmt.Errorf("failed to execute script: %w", err)
+		return scriptError("failed to execute script", err)
 	}
 
 	processFunc, ok := goja.AssertFunction(vm.Get("process"))
@@ -281,7 +282,7 @@ func (n *FuncNode) executeInitializationScript(log *logger.Logger) error {
 
 	_, err = vm.RunProgram(program)
 	if err != nil {
-		return fmt.Errorf("failed to execute initialization script: %w", err)
+		return scriptError("failed to execute initialization script", err)
 	}
 
 	initFunc, ok := goja.AssertFunction(vm.Get("init"))
@@ -291,8 +292,9 @@ func (n *FuncNode) executeInitializationScript(log *logger.Logger) error {
 
 	_, err = initFunc(goja.Undefined())
 	if err != nil {
-		log.Errorf("Script execution error in node %s: %v", n.NodeUid, err)
-		return fmt.Errorf("script execution error: %w", err)
+		err = scriptError("script execution error", err)
+		log.Errorf("Error in node %s: %v", n.NodeUid, err)
+		return err
 	}
 	return nil
 }
@@ -314,7 +316,7 @@ func (n *FuncNode) executeStartScript(log *logger.Logger) error {
 
 	_, err = vm.RunProgram(program)
 	if err != nil {
-		return fmt.Errorf("failed to execute start script: %w", err)
+		return scriptError("failed to execute start script", err)
 	}
 
 	startFunc, ok := goja.AssertFunction(vm.Get("start"))
@@ -324,8 +326,9 @@ func (n *FuncNode) executeStartScript(log *logger.Logger) error {
 
 	_, err = startFunc(goja.Undefined())
 	if err != nil {
-		log.Errorf("Script execution error in node %s: %v", n.NodeUid, err)
-		return fmt.Errorf("script execution error: %w", err)
+		err = scriptError("script execution error", err)
+		log.Errorf("Error in node %s: %v", n.NodeUid, err)
+		return err
 	}
 
 	return nil
@@ -386,7 +389,23 @@ func (n *FuncNode) startRun(vm *goja.Runtime, timeout time.Duration) func() {
 	}
 }
 
+// maxCallStack bounds the depth of the calls of a script (that of browsers is about 10 000): a recursion without end
+// ends the script with an error of its message (scriptError; the script cannot catch it), instead of growing the
+// stack of the VM until the replica runs out of memory, or out of Go's stack, a fatal error that recover does not
+// catch.
+const maxCallStack = 10000
+
+// scriptError tells an error of a script, in words for a stack overflow (goja's has none).
+func scriptError(what string, err error) error {
+	var deep *goja.StackOverflowError
+	if errors.As(err, &deep) {
+		return fmt.Errorf("%s: the script called functions more than %d deep (a recursion without end?)%s", what, maxCallStack, deep.String())
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
 func (n *FuncNode) setupJSGlobals(vm *goja.Runtime, log *logger.Logger) {
+	vm.SetMaxCallStackSize(maxCallStack)
 	// each VM runs one message at a time: its scripts have the context of that one
 	script := &scriptNode{FuncNode: n}
 	n.scripts.Store(vm, script)
@@ -454,8 +473,9 @@ func (n *FuncNode) processGojaFunc(message common.Message, log *logger.Logger) (
 
 	result, err := processFunc(goja.Undefined(), jsData)
 	if err != nil {
-		log.Errorf("Script execution error in node %s: %v", n.NodeUid, err)
-		return nil, fmt.Errorf("script execution error: %w", err)
+		err = scriptError("script execution error", err)
+		log.Errorf("Error in node %s: %v", n.NodeUid, err)
+		return nil, err
 	}
 
 	if result == nil || goja.IsUndefined(result) || goja.IsNull(result) {
