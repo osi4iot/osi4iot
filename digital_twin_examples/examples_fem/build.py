@@ -166,8 +166,8 @@ def run(examples, check=False):
 # The text panels
 
 
-def compact_json(value, indent=0, budget=None):
-    """JSON with the arrays of numbers on one line; long lists shortened (with how many are left out)."""
+def compact_json(value, indent=0):
+    """JSON with the arrays of numbers on one line."""
     pad = "  " * indent
 
     def scalar(v):
@@ -179,21 +179,15 @@ def compact_json(value, indent=0, budget=None):
     if isinstance(value, dict):
         if not value:
             return "{}"
-        items = [f'{pad}  {scalar(k)}: {compact_json(v, indent + 1, budget)}' for k, v in value.items()]
-        line = "{ " + ", ".join(f"{scalar(k)}: {compact_json(v, indent + 1, budget)}" for k, v in value.items()) + " }"
+        items = [f'{pad}  {scalar(k)}: {compact_json(v, indent + 1)}' for k, v in value.items()]
+        line = "{ " + ", ".join(f"{scalar(k)}: {compact_json(v, indent + 1)}" for k, v in value.items()) + " }"
         if len(line) <= 100 and "\n" not in line:
             return line
         return "{\n" + ",\n".join(items) + f"\n{pad}}}"
     if isinstance(value, list):
         if number_list(value):
-            text = "[" + ", ".join(fmt_number(x) for x in value) + "]"
-            if budget and len(value) > budget:
-                text = "[" + ", ".join(fmt_number(x) for x in value[:budget]) + f", … {len(value) - budget} more]"
-            return text
-        shown = value if not budget or len(value) <= budget else value[:budget]
-        parts = [compact_json(v, indent + 1, budget) for v in shown]
-        if budget and len(value) > budget:
-            parts.append(f"… {len(value) - budget} more")  # not valid JSON: the panel offers no download of it
+            return "[" + ", ".join(fmt_number(x) for x in value) + "]"
+        parts = [compact_json(v, indent + 1) for v in value]
         line = "[" + ", ".join(parts) + "]"
         if len(line) <= 100 and "\n" not in line:
             return line
@@ -223,15 +217,13 @@ def dense_json(model):
 
 
 def model_json(model):
-    for budget in (None, "dense", 40, 12, 6):
-        text = dense_json(model) if budget == "dense" else compact_json(model, budget=budget)
-        if budget == "dense":
-            if len(text) < 19500:  # the panel takes 20000 characters
-                return text, " Its numbers have 7 digits here."
-        elif len(text) < 16000:
-            note = "" if budget is None else f"\n\nLong lists are shortened here (the first {budget} items)."
-            return text, note
-    return text, "\n\nLong lists are shortened here."
+    """The model of the JSON panel, always whole (it can be downloaded): readable if it is short, if not dense."""
+    text = compact_json(model)
+    if len(text) < 16000:
+        return text, ""
+    text = dense_json(model)
+    assert len(text) < 195000, f"the JSON of the model has {len(text)} characters: the panel takes 200000"
+    return text, " Its numbers have 7 digits here."
 
 
 def static_table(rows):
@@ -295,8 +287,8 @@ def slide_of(e):
                            f"The model the node gives `fem.Solve` with the simulator's default values.{note}\n\n"
                            f"```json\n{text}\n```"))
     for p in panels:
-        if p["type"] == "markdown" and len(p["text"]) > 20000:
-            sys.exit(f"{sid}: the panel {p['id']} has {len(p['text'])} characters (at most 20000)")
+        if p["type"] == "markdown" and len(p["text"]) > 200000:
+            sys.exit(f"{sid}: the panel {p['id']} has {len(p['text'])} characters (at most 200000)")
     return {"id": sid, "title": e["title"], "tag": e["category"], "panels": panels}
 
 
