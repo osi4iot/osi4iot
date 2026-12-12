@@ -87,6 +87,7 @@ type system struct {
 	j2s          []*shellJ2 // the elastoplastic shells (shell_plastic.go)
 	j2sBy        map[*element]*shellJ2
 	plasticLast  plasticSteps // the last step reached
+	path         *pathFrames  // the steps of a static path, for an animation in the viewer (path_animation.go)
 }
 
 // Solve analyses a validated model.
@@ -962,10 +963,11 @@ func (s *system) nodalResults(r *Result) {
 
 // idleSupports tells of the supports of bars that take no force while there are loads: they fix
 // directions in which nothing pushes (a roller that fixes uy under loads along z), which is
-// usually a mistake. Only the nodes of bars: a corner of a clamped plate takes nothing.
+// usually a mistake. Only the nodes of bars: a corner of a clamped plate takes nothing. Only in 3D: in
+// a plane model a support that takes nothing holds it sideways (the top of a pinned column).
 func (s *system) idleSupports(react []float64, scale float64) []string {
 	m := s.m
-	if scale == 0 || len(m.fixed) < 2 {
+	if scale == 0 || len(m.fixed) < 2 || m.Dim != 3 {
 		return nil
 	}
 	ofBars := map[int]bool{}

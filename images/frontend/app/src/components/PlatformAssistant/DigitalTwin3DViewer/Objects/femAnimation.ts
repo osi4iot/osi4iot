@@ -2,7 +2,8 @@
 // modes of the file, at their times, that the viewer plays by itself. Between two frames they are mixed linearly.
 
 export interface FemAnimation {
-    // "mode": a vibration mode over one period; "transient": the response along the analysis
+    // "mode": a vibration mode over one period; "transient": the response along the analysis; "path": the steps of a
+    // static path (geometry nonlinear, plasticity), whose times are their order along it
     kind: string;
     times: number[];
     frames: number[][];
@@ -11,6 +12,10 @@ export interface FemAnimation {
     loop: boolean;
     mode?: number;
     frequency?: number;
+    // of a buckling mode: its critical load factor
+    factor?: number;
+    // of a path: the load factor of each frame
+    loads?: number[];
 }
 
 // The animation of some FEM results, if they have a valid one
@@ -21,23 +26,25 @@ export const femAnimationOf = (data: any): FemAnimation | null => {
     if (a.times.length < 2 || a.frames.length !== a.times.length || !n) return null;
     if (!a.frames.every((f: unknown) => Array.isArray(f) && f.length === n && f.every(Number.isFinite))) return null;
     if (!a.times.every(Number.isFinite)) return null;
+    const path = a.kind === "path" && Array.isArray(a.loads) && a.loads.length === a.times.length && a.loads.every(Number.isFinite);
     return {
-        kind: a.kind === "mode" ? "mode" : "transient",
+        kind: a.kind === "mode" ? "mode" : path ? "path" : "transient",
         times: a.times,
         frames: a.frames,
         duration: Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 8,
         loop: a.loop !== false,
         mode: a.mode,
         frequency: a.frequency,
+        ...(Number.isFinite(a.factor) ? { factor: a.factor } : {}),
+        ...(path ? { loads: a.loads } : {}),
     };
 };
 
-// The coefficients at a time of the analysis, mixing the two frames around it
-export const femAnimationFrame = (a: FemAnimation, time: number): number[] => {
-    const { times, frames } = a;
+// The two frames around a time, and how far it is from the first to the second
+const around = (times: number[], time: number): { lo: number; hi: number; w: number } => {
     const last = times.length - 1;
-    if (!(time > times[0])) return frames[0];
-    if (time >= times[last]) return frames[last];
+    if (!(time > times[0])) return { lo: 0, hi: 0, w: 0 };
+    if (time >= times[last]) return { lo: last, hi: last, w: 0 };
     let lo = 0;
     let hi = last;
     while (hi - lo > 1) {
@@ -46,7 +53,14 @@ export const femAnimationFrame = (a: FemAnimation, time: number): number[] => {
         else hi = mid;
     }
     const span = times[hi] - times[lo];
-    const w = span > 0 ? (time - times[lo]) / span : 0;
+    return { lo, hi, w: span > 0 ? (time - times[lo]) / span : 0 };
+};
+
+// The coefficients at a time of the analysis, mixing the two frames around it
+export const femAnimationFrame = (a: FemAnimation, time: number): number[] => {
+    const { lo, hi, w } = around(a.times, time);
+    const { frames } = a;
+    if (lo === hi) return frames[lo];
     return frames[lo].map((x, k) => x + w * (frames[hi][k] - x));
 };
 
@@ -70,11 +84,18 @@ export const femAnimationAdvance = (
 
 // The instant, as the bar shows it
 export const femAnimationLabel = (a: FemAnimation, time: number): string => {
+    if (a.kind === "mode" && a.factor !== undefined) return `Buckling mode ${a.mode ?? ""} · factor ${a.factor.toPrecision(4)}`;
     if (a.kind === "mode") {
         const period = a.times[a.times.length - 1] - a.times[0];
         const phase = period > 0 ? Math.round((360 * (time - a.times[0])) / period) : 0;
         const freq = a.frequency ? ` · ${a.frequency.toPrecision(3)} Hz` : "";
         return `Mode ${a.mode ?? ""}${freq} · ${phase}°`;
+    }
+    if (a.kind === "path" && a.loads) {
+        // the load factor, between two steps mixed as their fields are
+        const { lo, hi, w } = around(a.times, time);
+        const load = a.loads[lo] + w * (a.loads[hi] - a.loads[lo]);
+        return `Load × ${load.toFixed(3)} · ${w < 0.5 ? lo + 1 : hi + 1}/${a.times.length}`;
     }
     // long analyses (a thermal transient of hours) in minutes or hours
     const end = Math.abs(a.times[a.times.length - 1]);

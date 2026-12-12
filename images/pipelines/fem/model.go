@@ -245,6 +245,8 @@ type Model struct {
 	zero            float64            // absolute zero on the scale of the temperatures
 	sigma           float64            // the Stefan–Boltzmann constant
 	geo             geoOptions         // geometry nonlinear (geometric.go)
+	// the static path keeps its steps, for an animation in the viewer (path_animation.go): set by the export alone
+	animatePath bool
 }
 
 type pointMass struct {

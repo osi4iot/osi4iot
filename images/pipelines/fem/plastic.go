@@ -733,13 +733,42 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	}
 	var path []PathPoint
 	w := &pathWatch{m: m, monitored: func() float64 { return m.monitoredOf(p.u) }, ref: s.loadAlong()}
+	// the results at a load factor: the displacements reached; the loads scaled to them, and the forces of the hinges
+	// as extra forces. The loads are kept as they are, to be scaled again for each step of an animation.
+	loads := func() {}
+	settle := func(lam float64) {
+		loads()
+		copy(s.u, p.u)
+		s.extra = append([]float64(nil), p.fh...)
+		s.scaleLoads(lam, p.mu, p.fixed)
+	}
+	// a step reached, kept for an animation in the viewer (path_animation.go)
+	keep := func(lambda float64) {
+		if s.path == nil {
+			return
+		}
+		state, plastic := p.save(), s.savePlastic()
+		s.keepStep(lambda, m.monitoredOf(p.u), func() {
+			p.restore(state)
+			if plastic != nil {
+				plastic()
+			}
+			p.evaluate(lambda)
+			settle(lambda)
+		})
+	}
 	onStep := func(lambda float64) {
 		path = append(path, PathPoint{Load: lambda, Value: m.monitoredOf(p.u)})
+		keep(lambda)
 	}
 	if fixedReached < 1 {
 		err = errNoConvergence
 	} else {
 		p.evaluate(0)
+		if s.startPath(); s.path != nil {
+			loads = s.saveLoads()
+			keep(0)
+		}
 		w.lastV = m.monitoredOf(p.u)
 		if m.plastic {
 			ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
@@ -762,10 +791,18 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	}
 	conv.Residual = p.residual()
 	conv.Converged = err == nil && !w.mechanism && (m.geo.push == nil || w.reached)
-	// the results: the displacements reached; the loads scaled to them, and the forces of the hinges as extra forces
-	copy(s.u, p.u)
-	s.extra = append([]float64(nil), p.fh...)
-	s.scaleLoads(lam, p.mu, p.fixed)
+	settle(lam)
+	if s.path != nil {
+		state, plastic := p.save(), s.savePlastic()
+		s.endPath(func() {
+			p.restore(state)
+			if plastic != nil {
+				plastic()
+			}
+			p.evaluate(lam)
+			settle(lam)
+		})
+	}
 	r := s.result()
 	r.Solver, r.Convergence, r.Path = "arc-length", conv, path
 	if !m.plastic {

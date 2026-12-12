@@ -776,3 +776,52 @@ func TestViewerDispMagnitude(t *testing.T) {
 		}
 	}
 }
+
+// A beam with rigid arms to the faces of wide columns, hinged at the faces: its strip of Mz goes on over the arms to the
+// nodes, from 0 at each face to V·c/2 at each node, with the arms moving rigidly with their nodes.
+func TestViewerDiagramOverRigidArms(t *testing.T) {
+	const L, c, q = 6.0, 0.6, 30e3
+	f := view(t, `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[0,4],[6,4],[6,0]],"elements":[[0,1],[1,2],[2,3]],
+		"materials":{"c":{"E":3e10,"nu":0.2}},"sections":{"col":{"shape":{"rect":[0.3,0.6]}},"beam":{"shape":{"rect":[0.3,0.6]}}},
+		"properties":[{"elements":[0,2],"section":"col"},
+			{"elements":1,"section":"beam","offset":{"start":[0.3,0],"end":[-0.3,0]},"releases":{"start":["rz"],"end":["rz"]}}],
+		"supports":[{"nodes":[0,3],"fix":"fixed"}],"loads":[{"elements":1,"qy":-30000}]}`, `{"diagrams":["Mz"]}`)
+	mesh := -1
+	for i, m := range f.Results.MeshResults {
+		if strings.HasSuffix(m.Name, "_Mz") {
+			mesh = i
+		}
+	}
+	if mesh < 0 {
+		t.Fatal("no strip of Mz")
+	}
+	V := q * (L - c) / 2
+	atNode := map[float64]bool{}
+	for v := range f.pos[mesh] {
+		x, z := f.pos[mesh][v][0], f.pos[mesh][v][1]
+		if math.Abs(z-4) > 1e-9 {
+			continue // the columns
+		}
+		m := f.field(mesh, v, "Bending_Moment_Z", nil)
+		switch {
+		case x < c/2-1e-9 || x > L-c/2+1e-9: // on an arm: linear from 0 at the face
+			s := x - (L - c/2)
+			if x < c/2 {
+				s = c/2 - x
+			}
+			if want := -V * s; math.Abs(m-want) > 1e-6*V {
+				t.Errorf("M on the arm at x = %g: %g, want %g", x, m, want)
+			}
+			if math.Abs(x) < 1e-9 || math.Abs(x-L) < 1e-9 {
+				atNode[x] = true
+			}
+		case math.Abs(x-L/2) < 1e-9:
+			if want := q * (L - c) * (L - c) / 8; math.Abs(m-want) > 1e-6*want {
+				t.Errorf("midspan M %g, want %g", m, want)
+			}
+		}
+	}
+	if !atNode[0] || !atNode[L] {
+		t.Errorf("the strip does not reach both nodes: %v", atNode)
+	}
+}

@@ -2173,12 +2173,12 @@ interface FemViewerOptions {
     momentSide?: string;
     /** The loads, the supports and the reactions (forces and moments, of a static result), as four meshes (true by default) */
     symbols?: boolean;
-    /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), the response of a transient, a thermal transient */
+    /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), a buckling mode, the response of a transient, a thermal transient, or the steps of a static path (geometry nonlinear, plasticity, pushover), with the load factor of each */
     animation?: boolean | FemAnimationOptions;
 }
 
 interface FemAnimationOptions {
-    /** Number of frames: 48 per period of a mode; all the kept steps of a modal transient (up to 200); 40 of a direct or thermal transient (at most 100, each the whole fields) */
+    /** Number of frames: 48 per period of a mode; all the kept steps of a modal transient (up to 200); 40 of a direct or thermal transient or of a static path (at most 100, each the whole fields) */
     frames?: number;
     /** Seconds of a playback at speed 1 (2 for a mode, 8 otherwise) */
     duration?: number;

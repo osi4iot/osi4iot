@@ -862,8 +862,55 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		st = &stability{}
 	}
 	unstableAtStart := st.prevNeg
+	// the results at a load factor: the displacements reached; the internal forces as forces of the elements on the
+	// nodes (extra), and the elements' pieces with the loads reached only, so the reactions are internal − external
+	// forces
+	settle := func(lam float64) {
+		copy(s.u, p.u)
+		s.extra = append([]float64(nil), p.fint...)
+		for _, sp := range s.linearSprings() { // the springs take their part through their pieces
+			for i, di := range sp.dofs {
+				for j, dj := range sp.dofs {
+					s.extra[di] -= sp.k[i*sp.n+j] * p.u[dj]
+				}
+			}
+		}
+		for i, piece := range s.pieces {
+			q := *piece
+			q.k = make([]float64, len(piece.k))
+			q.f = make([]float64, len(piece.f))
+			s.pieces[i] = &q
+		}
+		for d := range p.F {
+			s.nodal[d] = p.external(d)
+		}
+		s.geo = p
+		s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
+	}
+	// a step reached, kept for an animation in the viewer (path_animation.go)
+	keep := func(lambda float64) {
+		if s.path == nil {
+			return
+		}
+		state, plastic := p.save(), s.savePlastic()
+		s.keepStep(lambda, p.monitored(), func() {
+			p.restore(state)
+			if plastic != nil {
+				plastic()
+			}
+			p.evaluate(lambda)
+			settle(lambda)
+		})
+	}
+	if fixedReached == 1 {
+		if s.startPath(); s.path != nil {
+			p.evaluate(0)
+			keep(0)
+		}
+	}
 	onStep := func(lambda float64) {
 		path = append(path, PathPoint{Load: lambda, Value: p.monitored(), Unstable: st.last})
+		keep(lambda)
 	}
 	w := &pathWatch{m: m, monitored: p.monitored, ref: s.loadAlong()}
 	if plastic || m.geo.push != nil {
@@ -902,28 +949,18 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		}
 	}
 	conv.Converged = err == nil && !w.mechanism && (m.geo.push == nil || w.reached)
-	// the results: the displacements reached; the internal forces as forces of the elements on the nodes (extra),
-	// and the elements' pieces with the loads reached only, so the reactions are internal − external forces
-	copy(s.u, p.u)
-	s.extra = append([]float64(nil), p.fint...)
-	for _, sp := range s.linearSprings() { // the springs take their part through their pieces
-		for i, di := range sp.dofs {
-			for j, dj := range sp.dofs {
-				s.extra[di] -= sp.k[i*sp.n+j] * p.u[dj]
+	settle(lam)
+	if s.path != nil {
+		state, plastic, lamNow := p.save(), s.savePlastic(), p.lam
+		s.endPath(func() {
+			p.restore(state)
+			if plastic != nil {
+				plastic()
 			}
-		}
+			p.evaluate(lamNow)
+			settle(lam)
+		})
 	}
-	for i, piece := range s.pieces {
-		q := *piece
-		q.k = make([]float64, len(piece.k))
-		q.f = make([]float64, len(piece.f))
-		s.pieces[i] = &q
-	}
-	for d := range p.F {
-		s.nodal[d] = p.external(d)
-	}
-	s.geo = p
-	s.extraScale = lam * p.floor // a structure only moved by its supports may have no forces at all
 	r := s.result()
 	r.Solver, r.Convergence, r.Path, r.Critical, r.Imperfection = "Newton-Raphson", conv, path, st.points, s.imperfection
 	if len(st.points) > 0 {

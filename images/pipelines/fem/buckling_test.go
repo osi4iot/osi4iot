@@ -189,7 +189,10 @@ func TestBucklingViewer(t *testing.T) {
 	if a == nil || a.Kind != "mode" || a.Mode != 1 || len(a.Frames) != 21 {
 		t.Fatalf("animation %+v", a)
 	}
-	near(t, "frequency", a.Frequency, 0.5, 1e-12)
+	// it does not vibrate: no frequency, its critical factor, and grows and shrinks every two seconds
+	near(t, "frequency", a.Frequency, 0, 0)
+	near(t, "factor", a.Factor, f.Result.Buckling[0].Factor, 1e-5*a.Factor)
+	near(t, "period", a.Times[20], 2, 1e-12)
 	ux := f.Results.MeshResults[0].ResultFields["Disp_X"].DefaultModalValues
 	if len(ux) != 3 || ux[0] == 0 || ux[1] != 0 {
 		t.Errorf("modal values %v", ux)

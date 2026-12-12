@@ -14,7 +14,7 @@ import (
 
 // ViewerAnimation is what the viewer plays (metadata.animation).
 type ViewerAnimation struct {
-	// "mode" or "transient"
+	// "mode", "transient" or "path" (a static path)
 	Kind string `json:"kind"`
 	// the time of each frame, in seconds (of the analysis; in a mode, within its period)
 	Times []float64 `json:"times"`
@@ -26,6 +26,10 @@ type ViewerAnimation struct {
 	// the mode that vibrates (from 1), and its frequency in Hz
 	Mode      int     `json:"mode,omitempty"`
 	Frequency float64 `json:"frequency,omitempty"`
+	// a buckling mode (kind "mode", without a frequency): its critical load factor
+	Factor float64 `json:"factor,omitempty"`
+	// "path": the load factor of each frame (times are then the frames' order along the path)
+	Loads []float64 `json:"loads,omitempty"`
 }
 
 type viewerAnimationOptions struct {
@@ -116,6 +120,29 @@ func (x *viewerExporter) setShotStates() {
 	}
 }
 
+// setPathStates makes a state of some steps of a static path, evenly spread along it, from its start to its end, and
+// leaves the system as the analysis left it.
+func (x *viewerExporter) setPathStates() {
+	steps := x.s.path.steps
+	n := x.p.animation.frames
+	if n == 0 {
+		n = defaultStateFrames
+	}
+	n = min(n, len(steps))
+	last := -1
+	for i := range n {
+		k := int(math.Round(float64(i) * float64(len(steps)-1) / float64(n-1)))
+		if k == last {
+			continue
+		}
+		last = k
+		steps[k].apply()
+		x.addState(x.s.result())
+		x.pathLoads = append(x.pathLoads, round6(steps[k].lam))
+	}
+	x.s.path.end()
+}
+
 // animate writes the frames, after setCoefficients.
 func (x *viewerExporter) animate(r *Result, largest []float64) error {
 	a := x.p.animation
@@ -124,6 +151,15 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 	}
 	n := len(x.states)
 	switch {
+	case x.pathLoads != nil:
+		anim := &ViewerAnimation{Kind: "path", Loop: a.loop, Duration: a.duration, Loads: x.pathLoads}
+		for i := range x.pathLoads {
+			f := make([]float64, n)
+			f[i] = 1
+			anim.Frames = append(anim.Frames, f)
+			anim.Times = append(anim.Times, float64(i))
+		}
+		x.animation = anim
 	case x.shots:
 		anim := &ViewerAnimation{Kind: "transient", Loop: a.loop, Duration: a.duration}
 		for i := range x.s.shots {
@@ -184,6 +220,9 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 			f = 0.5 // a buckling shape does not vibrate: it is shown growing and shrinking every two seconds
 		}
 		anim := &ViewerAnimation{Kind: "mode", Loop: true, Duration: a.duration, Mode: k + 1, Frequency: f}
+		if x.m.Analysis == "buckling" {
+			anim.Frequency, anim.Factor = 0, round6(p.lambda)
+		}
 		// a whole period: the last frame is the first again
 		for i := 0; i <= frames; i++ {
 			phase := 2 * math.Pi * float64(i) / float64(frames)
@@ -201,7 +240,7 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 		x.combos = [][]float64{x.coefs}
 		x.animation = anim
 	default:
-		return &ValidationError{[]FieldError{{"options.animation", "only applies to a modal, transient or thermalTransient analysis"}}}
+		return &ValidationError{[]FieldError{{"options.animation", "only applies to a modal, buckling, transient or thermalTransient analysis, or to a static one with geometry nonlinear or plasticity (its path)"}}}
 	}
 	if x.animation.Duration == 0 {
 		x.animation.Duration = 8

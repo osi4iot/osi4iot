@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.31"
+version: "1.32"
 tags: [viewer, output-format]
 ---
 
@@ -289,7 +289,7 @@ period am I looking at?" from it.
 |---|---|---|
 | goTo | object | goes once to a slide and / or a frame (not kept as an option): {"slide": <ref>, "frame": <ref>}. A ref is the position (1 the first), "next", "previous", "first", "last", or the title of the slide or the name of the frame as the note writes it (or the only one that starts with or contains the words). A frame alone is one of the slide shown; with a slide, of that slide |
 | simulator | object | {"running": true} starts the simulator (its values are sent to the digital twin, the live measurements are not read: the "Start simulation" of its panel), false stops it. Changing digitalTwinSimulatorState already starts it |
-| femAnimation | object | the animation of the FEM results (modes, transients: its bar over the 3D model): {"action": "play" / "pause" / "stop"} (stop: back to its start), "speed" (0.25, 0.5, 1, 2 or 4: the nearest), "time" (the instant, between the start and the end of the note), "loop" (boolean) |
+| femAnimation | object | the animation of the FEM results (modes, transients, the steps of a static path: its bar over the 3D model): {"action": "play" / "pause" / "stop"} (stop: back to its start), "speed" (0.25, 0.5, 1, 2 or 4: the nearest), "time" (the instant, between the start and the end of the note), "loop" (boolean) |
 | panel | object | how a panel in sight is seen, once (the layout is not changed): {"view": "maximized" / "fullscreen" / "normal", "panel": <ref>}. maximized: the panel fills the slide (full page); fullscreen: it fills the screen; normal: back in its place (out of full page and full screen). The ref is its position in the note, its title, or its type when there is only one of it ("model"); without it, the only panel in sight or the one maximized. On a slide with a canvas the panels are not maximized: "fullscreen" shows the whole slide in full screen |
 | timeRange | object | the range of time of the charts of the page and their refresh, as the time picker's (not saved): {"from": <time>, "to": <time>, "refresh": <interval>}. A time is relative to now as in Grafana ("now-6h", "now-7d", "now"; "now/d" the start of today as from, its end as to; "now-1d/d" yesterday; "now/w" this week) or a date "2026-11-09 10:00:00". refresh: "" (off), "5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h". Send from and to together |
 
@@ -299,7 +299,7 @@ period am I looking at?" from it.
 - With goTo and femAnimation in the same answer, the animation played is
   that of the slide gone to.
 - Without an animation in the note, there is none to play on that slide:
-  say so (a dynamic analysis, a mode or a transient, makes one).
+  say so (a mode, a transient or a static path animated makes one).
 - Use only the slides, frames and panels of the note; if the user names one
   that is not there, or several could be meant, say which there are.
 - The browser lets a page fill the screen only right after a click: from

@@ -410,12 +410,25 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	} else if p.hasTime {
 		return &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
 	}
+	// a static path (geometry nonlinear, plasticity) animated: the analysis keeps its steps (path_animation.go)
+	path := p.animation != nil && m.Analysis == "static" && (m.geo.on || m.plastic)
+	if path {
+		if len(m.combos) > 0 {
+			return &ValidationError{[]FieldError{{"options.animation", "a static path is animated without load combinations"}}}
+		}
+		if p.animation.frames > maxStateFrames {
+			return &ValidationError{[]FieldError{{"options.animation.frames", "a static path takes at most 100 frames (each is the whole fields)"}}}
+		}
+		saved := m.animatePath
+		m.animatePath = true
+		defer func() { m.animatePath = saved }()
+	}
 	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
 		return &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
 	}
 	var s *system
 	var r *Result
-	if !direct {
+	if !direct && !path { // a path animated needs its steps, which a solution kept does not have
 		var done func()
 		if s, r, done = takeRun(m); s != nil {
 			defer done()
@@ -431,6 +444,9 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	// a modal or harmonic analysis is shown by its modes
 	if (m.Analysis == "modal" || m.Analysis == "harmonic" || m.Analysis == "buckling" || m.Analysis == "spectrum") && len(s.pairs) == 0 {
 		return &SolveError{"the analysis found no modes to show"}
+	}
+	if path && s.path == nil {
+		return &SolveError{"the path has no steps to animate (it stopped under the fixed loads, or the model has contact)"}
 	}
 	x := &viewerExporter{m: m, s: s, p: p}
 	x.setStates(r)
@@ -459,6 +475,7 @@ type viewerExporter struct {
 	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
 	shots     bool
 	animation *ViewerAnimation
+	pathLoads []float64 // of a static path: the load factor of each state
 	// the bars on each node, for the symbols (viewer_symbols.go)
 	barsAt map[int][]int
 	// the box around the support symbols of each node, where the arrows of its reactions end
@@ -488,6 +505,9 @@ func (x *viewerExporter) setStates(r *Result) {
 			}
 			x.addState(x.s.result())
 		}
+	case x.s.path != nil && x.p.animation != nil:
+		x.shots = true
+		x.setPathStates()
 	case x.m.varies() && x.p.animation != nil:
 		x.shots = true
 		x.setShotStates()
@@ -684,6 +704,11 @@ func (x *viewerExporter) build() {
 	x.symbols()
 }
 
+// alone tells whether each state is shown by itself: the one of a static analysis, or the frames of an animation of
+// instants or of a path (between two of them the viewer mixes them, which is close enough), not modes that add up.
+// Only then the fields that do not add (von Mises, the size of the displacement) are written.
+func (x *viewerExporter) alone() bool { return x.plain || x.shots }
+
 func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 	if x.s.per != 6 {
 		return vec3{}
@@ -735,7 +760,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 				v.push(v.onPoints, "Temperature", s, temp)
 			}
 			for _, f := range solidFields {
-				if vals := st.r.Nodes[f[1]]; vals != nil && (f[1] != "vonMises" || x.plain) {
+				if vals := st.r.Nodes[f[1]]; vals != nil && (f[1] != "vonMises" || x.alone()) {
 					sum := 0.0
 					for i, n := range nodes {
 						sum += weights[i] * vals[n]
@@ -861,7 +886,7 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
 			}
-			if x.plain {
+			if x.alone() {
 				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
 				for i := range 3 {
 					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
@@ -1181,8 +1206,13 @@ func (x *viewerExporter) diagram(name string) {
 		}
 		// Where the force changes sign between two stations the strip has a point at its zero, so that it goes to
 		// the axis and changes side there: with only its two ends, it would cross the axis aslant. (The viewer takes
-		// a live update of a strip with other points: fitsModel.) With several states, the zeros of the first one.
-		own := forceValues(x.states[0].r, name, k)
+		// a live update of a strip with other points: fitsModel.) With several states, the zeros of the first one (of
+		// the last one in an animation of instants or of a path).
+		ref := x.states[0].r
+		if x.shots { // the instants or the steps of a path: the zeros of the last one, shown first (often 0 at the start)
+			ref = x.states[len(x.states)-1].r
+		}
+		own := forceValues(ref, name, k)
 		exact := x.exactForces(k, at)
 		value := func(force string, f []float64, i, next int, t float64) float64 {
 			if exact != nil && t > 0 {
@@ -1193,12 +1223,34 @@ func (x *viewerExporter) diagram(name string) {
 		type sample struct {
 			i, next int
 			t       float64 // from station i to next
+			// on a rigid arm (offset) along the axis: 0 none, 1 that of the start, 2 that of the end; t then goes
+			// from the node (0) to the end of the bar (1)
+			arm int
 		}
 		var samples []sample
 		idx := x.drawnStations(at)
+		armSamples := func(end int) []sample {
+			length := el.bar.arm[end].norm()
+			if length == 0 || el.bar.arm[end].cross(el.bar.axes[0]).norm() > 1e-6*length {
+				return nil // no arm, or one across the bar: it has no diagram
+			}
+			out := []sample{{arm: end + 1}}
+			// the zero of the force along it, where it changes sign (linear)
+			a, b := armForce(ref, name, k, end, at, 1, length), armForce(ref, name, k, end, at, 0, length)
+			if a*b < 0 {
+				out = append(out, sample{arm: end + 1, t: b / (b - a)})
+			}
+			if end == 1 { // from the end of the bar to the node
+				for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+					out[i], out[j] = out[j], out[i]
+				}
+			}
+			return out
+		}
+		samples = append(samples, armSamples(0)...)
 		for j, i := range idx {
 			next := idx[min(j+1, len(idx)-1)]
-			samples = append(samples, sample{i, next, 0})
+			samples = append(samples, sample{i, next, 0, 0})
 			if j+1 == len(idx) || at[next] == at[i] {
 				continue
 			}
@@ -1221,19 +1273,36 @@ func (x *viewerExporter) diagram(name string) {
 					t = (lo + hi) / 2
 				}
 			}
-			samples = append(samples, sample{i, next, t})
+			samples = append(samples, sample{i, next, t, 0})
 		}
+		samples = append(samples, armSamples(1)...)
 		base := len(v.points)
 		for _, smp := range samples {
 			i, t, next := smp.i, smp.t, smp.next
 			p := el.bar.a.add(el.bar.axes[0].scale(lerp(at[i], at[next], t)))
+			end, station := smp.arm-1, 0
+			if smp.arm > 0 {
+				if end == 1 {
+					station = len(at) - 1
+				}
+				face := el.bar.a.add(el.bar.axes[0].scale(at[station]))
+				p = face.sub(el.bar.arm[end].scale(1 - t))
+			}
 			for edge := range 2 {
 				v.point(x.place(p))
 				v.offsets = append(v.offsets, x.place(side.scale(float64(edge))))
 				for s := range x.states {
-					d := x.motion(&x.states[s], k, i, 0, 0, 0)
-					if t > 0 {
-						d = d.add(x.motion(&x.states[s], k, next, 0, 0, 0).sub(d).scale(t))
+					var d vec3
+					if smp.arm > 0 { // rigid: between its node and the end of the bar
+						n := el.nodes[end]
+						u := x.states[s].u
+						node := vec3{u[6*n], u[6*n+1], u[6*n+2]}
+						d = node.add(x.motion(&x.states[s], k, station, 0, 0, 0).sub(node).scale(t))
+					} else {
+						d = x.motion(&x.states[s], k, i, 0, 0, 0)
+						if t > 0 {
+							d = d.add(x.motion(&x.states[s], k, next, 0, 0, 0).sub(d).scale(t))
+						}
 					}
 					v.displace(s, x.place(d))
 					// the forces are on the points: each point is at one place of the bar
@@ -1242,7 +1311,11 @@ func (x *viewerExporter) diagram(name string) {
 						// truss does not have is zero.
 						val := 0.0
 						if f := forceValues(x.states[s].r, other, k); f != nil {
-							val = value(other, f, i, next, t)
+							if smp.arm > 0 {
+								val = armForce(x.states[s].r, other, k, end, at, t, el.bar.arm[end].norm())
+							} else {
+								val = value(other, f, i, next, t)
+							}
 						} else if !x.hasForce(other) {
 							continue
 						}
@@ -1253,7 +1326,7 @@ func (x *viewerExporter) diagram(name string) {
 		}
 		for n := 0; n+1 < len(samples); n++ {
 			from, to := samples[n], samples[n+1]
-			if to.t == 0 && at[to.i] == at[from.i] {
+			if from.arm == 0 && to.arm == 0 && to.t == 0 && at[to.i] == at[from.i] {
 				continue // two stations at the same place
 			}
 			a, b := base+2*n, base+2*n+2
@@ -1270,6 +1343,40 @@ func (x *viewerExporter) diagram(name string) {
 }
 
 func lerp(a, b, t float64) float64 { return a + (b-a)*t }
+
+// armForce is a force of frame k on the rigid arm (offset) of an end (0 start, 1 end) along its axis, at t from its
+// node (0) to the end of the bar (1), length long: the arm carries no loads, so the forces of that end stay and the moments change
+// with the shears (dMz/dx = Vy, dMy/dx = −Vz along the bar).
+func armForce(r *Result, name string, k, end int, at []float64, t, length float64) float64 {
+	f := forceValues(r, name, k)
+	if f == nil {
+		return 0
+	}
+	i := 0
+	if end == 1 {
+		i = len(at) - 1
+	}
+	value := f[min(i, len(f)-1)]
+	e := r.Elements
+	// how far along the axis from the end of the bar: back from the start, on from the end
+	dx := -(1 - t) * length
+	if end == 1 {
+		dx = -dx
+	}
+	shear := func(list [][]float64) float64 {
+		if list == nil || list[k] == nil {
+			return 0
+		}
+		return list[k][min(i, len(list[k])-1)]
+	}
+	switch name {
+	case "Mz":
+		value += shear(e.Vy) * dx
+	case "My":
+		value -= shear(e.Vz) * dx
+	}
+	return value
+}
 
 // exactForces gives the forces of frame k at any point of it, from the polynomials of its sub-elements, when the
 // model has one state and they are those of its results at the stations (nil: they are not, and the points between
@@ -1301,7 +1408,7 @@ func (x *viewerExporter) exactForces(k int, at []float64) func(force string, pos
 // fieldOrder is the order of the fields in the file, with their units in SI.
 var fieldOrder = []ViewerField{
 	{ResultName: "Disp_X", Units: "m"}, {ResultName: "Disp_Y", Units: "m"}, {ResultName: "Disp_Z", Units: "m"},
-	{ResultName: "Disp_Magnitude", Units: "m", Description: "|displacement|: with one state only (static), not with modes or instants"},
+	{ResultName: "Disp_Magnitude", Units: "m", Description: "|displacement|: of one state (static) or of the frames of an animation, not of modes"},
 	{ResultName: "Temperature", Units: "°C"}, {ResultName: "Voltage", Units: "V"},
 	// the stresses in cross sections (section_stresses.go): τ of the face whose normal is the local x of the bar
 	{ResultName: "Normal_Stress", Units: "Pa"}, {ResultName: "Shear_Stress", Units: "Pa", Description: "|τ|"},
@@ -1354,22 +1461,25 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	if moves {
 		deformation, signs = dispFields[:], deformationSigns
 	}
-	// the size of the displacement (how much an axisymmetric tank swells), only of one state: the viewer adds the
-	// states (modes, instants) value by value, and the size of a sum is not the sum of the sizes
-	if moves && len(x.states) == 1 {
+	// the size of the displacement (how much an axisymmetric tank swells), only where each state is shown alone: the
+	// viewer adds the states (modes) value by value, and the size of a sum is not the sum of the sizes
+	if moves && x.alone() {
 		for _, v := range x.meshes {
 			if v.symbols != "" {
 				continue // a symbol has its own colour: it is not coloured by a result
 			}
 			dx, dy, dz := v.onPoints[dispFields[0]], v.onPoints[dispFields[1]], v.onPoints[dispFields[2]]
-			if len(dx) != 1 || len(dy) != 1 || len(dz) != 1 {
+			if len(dx) != len(x.states) || len(dy) != len(dx) || len(dz) != len(dx) {
 				continue
 			}
-			mag := make([]float64, len(dx[0]))
-			for i := range mag {
-				mag[i] = math.Sqrt(dx[0][i]*dx[0][i] + dy[0][i]*dy[0][i] + dz[0][i]*dz[0][i])
+			mag := make([][]float64, len(dx))
+			for s := range dx {
+				mag[s] = make([]float64, len(dx[s]))
+				for i := range mag[s] {
+					mag[s][i] = math.Sqrt(dx[s][i]*dx[s][i] + dy[s][i]*dy[s][i] + dz[s][i]*dz[s][i])
+				}
 			}
-			v.onPoints["Disp_Magnitude"] = [][]float64{mag}
+			v.onPoints["Disp_Magnitude"] = mag
 		}
 	}
 	for _, f := range fieldOrder {

@@ -49,6 +49,24 @@ describe("an animation of FEM results", () => {
             metadata: { animation: { kind: "mode", mode: 2, frequency: 3.2104, times: [0, 0.5], frames: [[0], [0]], duration: 2 } },
         })!;
         expect(femAnimationLabel(mode, 0.125)).toBe("Mode 2 · 3.21 Hz · 90°");
+        const buckling = femAnimationOf({
+            metadata: { animation: { kind: "mode", mode: 1, factor: 442.21, times: [0, 2], frames: [[0], [0]] } },
+        })!;
+        expect(femAnimationLabel(buckling, 0.5)).toBe("Buckling mode 1 · factor 442.2");
+    });
+
+    it("tells the load factor of a static path, mixed between its steps", () => {
+        const path = femAnimationOf({
+            metadata: { animation: { kind: "path", times: [0, 1, 2], loads: [0, 0.66, 0.4], frames: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } },
+        })!;
+        expect(path.kind).toBe("path");
+        expect(femAnimationLabel(path, 0)).toBe("Load × 0.000 · 1/3");
+        expect(femAnimationLabel(path, 1.5)).toBe("Load × 0.530 · 3/3");
+        expect(femAnimationLabel(path, 2)).toBe("Load × 0.400 · 3/3");
+        expect(femAnimationFrame(path, 0.5)).toEqual([0.5, 0.5, 0]);
+        // without a load for each frame it is a transient
+        const bad = femAnimationOf({ metadata: { animation: { kind: "path", times: [0, 1], loads: [0], frames: [[1], [0]] } } })!;
+        expect(bad.kind).toBe("transient");
     });
 });
 
