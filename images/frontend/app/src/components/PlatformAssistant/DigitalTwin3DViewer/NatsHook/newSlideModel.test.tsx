@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import useNatsSubscription from "./useNatsSubcription";
+import { setAnimationStatus, subscribeAnimationCommands } from "../Utils/viewerCommands";
 
 const v = "0123456789abcdef";
 const topics = [
@@ -46,5 +47,22 @@ describe("a model saved by the pipeline", () => {
                 [topics[0].natsSubject, { newFemResFile: 1 }],
             ]),
         ).toEqual([]);
+    });
+});
+
+describe("the animation of the FEM results", () => {
+    it("is moved by a dtm2sim message of the slide shown, and by no other", async () => {
+        const commands: unknown[] = [];
+        const end = subscribeAnimationCommands((c) => commands.push(c));
+        setAnimationStatus({ kind: "transient", playing: false, instant: "", time: 0, start: 0, end: 1, speed: 1, loop: false });
+        await listen([
+            [topics[0].natsSubject, { $slide: "s", femAnimation: { action: "pause", time: 0.4 } }],
+            [topics[0].natsSubject, { $slide: "other", femAnimation: { action: "pause", time: 0.7 } }],
+            [topics[0].natsSubject, { $slide: "s", femAnimation: { time: "x" } }],
+            [topics[1].natsSubject, { $slide: "s", femAnimation: { action: "play" } }],
+        ]);
+        end();
+        setAnimationStatus(null);
+        expect(commands).toEqual([{ action: "pause", time: 0.4 }]);
     });
 });

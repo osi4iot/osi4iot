@@ -1,4 +1,5 @@
 import { femModelUpdateOf } from "../Objects/femUpdate";
+import { sanitizeAnimationCommand, sendAnimationCommand } from "../Utils/viewerCommands";
 import { useEffect, useRef } from "react";
 import { objectFieldValue } from "../ViewerTools/objectFields";
 import { sanitizeTranslation } from "../ChatAssitant/chatLanguages";
@@ -332,6 +333,13 @@ const updateObjectsState = (
             }));
 
             let digitalTwinState = "OK";
+
+            // the pipeline moves the animation of the FEM results (a slider of the simulator over a precomputed
+            // analysis): its bar follows it, as the commands of the AI agent
+            if (messageTopicRef === "dtm2sim") {
+                const animation = sanitizeAnimationCommand(natsMessage.femAnimation);
+                if (animation) sendAnimationCommand(animation);
+            }
 
             if (isGroupDTDemo && messageTopicRef === "dev2pdb_3") {
                 genericObjects.forEach((obj) => {
