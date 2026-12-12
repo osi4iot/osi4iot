@@ -13,7 +13,7 @@ import { StringCodec } from "../../../../tools/natsCodec";
 import { IPipelineEdge, IPipelineNode, Viewer3DProps, ViewerOptions } from "../Types/types";
 import { LEGACY_COLOR_MANAGEMENT, BUTTON_LABELS } from "../Utils/constants";
 import { type NamedView, sendCameraCommand } from "../Utils/cameraControl";
-import { resolvePanel, resolveStep, subscribeViewerCommands, type PanelCommand, type StepItem, type StepRef, type ViewerCommand } from "../Utils/viewerCommands";
+import { hasPendingAnimationCommand, resolvePanel, resolveStep, subscribePendingAnimation, subscribeViewerCommands, type PanelCommand, type StepItem, type StepRef, type ViewerCommand } from "../Utils/viewerCommands";
 
 // Components
 import { Stage } from "../Utils/Stage";
@@ -126,7 +126,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { toast } from "react-toastify";
 import { Download, Pencil, SlidersHorizontal, Upload, Video } from "lucide-react";
 import FemAnimationBar from "../Objects/FemAnimationBar";
-import { FemAnimation, femAnimationOf } from "../Objects/femAnimation";
+import { FemAnimation, femAnimationFrame, femAnimationOf, femAnimationRest, femScaleAnimation, scaledModalValues } from "../Objects/femAnimation";
 import { ImageFrame } from "../PhotoFrame/PhotoFrame";
 import ViewerWorkspace, { PanelAction, StageControls } from "../Workspace/ViewerWorkspace";
 import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
@@ -925,11 +925,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femResultShown = availableResult(state.femResultData, opts.femSimulationResult);
     // the animation of the FEM results, played by the bar over the model: the same while a live update brings the
     // same frames (the bar does not stop with each message)
+    // (results without steps: from 0 to their size)
     const femAnimationKey = useMemo(() => {
-        const a = femAnimationOf(state.femResultData);
+        const a = femAnimationOf(state.femResultData) ?? femScaleAnimation(state.femResultData);
         return a ? JSON.stringify(a) : "";
     }, [state.femResultData]);
-    const femAnimation = useMemo(() => (femAnimationKey ? (JSON.parse(femAnimationKey) as FemAnimation) : null), [femAnimationKey]);
+    const femAnimation = useMemo(
+        () => (femAnimationKey ? (JSON.parse(femAnimationKey) as FemAnimation) : null),
+        // another model starts again, even with the same frames
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [femAnimationKey, state.femResultModel],
+    );
+    // the Animation switch of the FEM settings: until it is used, only those with steps have their bar
+    const femAnimationShown = !!femAnimation && (opts.showFemAnimation ?? femAnimation.kind !== "scale");
+    // a command (of the AI agent, of the pipeline) for a bar that is not shown: it is shown, and takes it
+    useEffect(() => {
+        if (!femAnimation || femAnimationShown) return;
+        const show = () => {
+            if (hasPendingAnimationCommand()) setOpts((prev) => ({ ...prev, showFemAnimation: true }));
+        };
+        show();
+        return subscribePendingAnimation(show);
+    }, [femAnimation, femAnimationShown, setOpts]);
     // the strips of the diagrams are not objects for the user
     const femObjectsListed = useMemo(() => {
         const strips = diagramNames(state.femResultData);
@@ -1098,8 +1115,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     useEffect(() => keepPart("generic", currentGenericObjectsState), [currentGenericObjectsState]);
     useEffect(() => keepPart("fem", currentFemSimulationObjectsState), [currentFemSimulationObjectsState]);
     // a frame of the FEM animation: the same coefficients for every mesh and field (pipelines fem/viewer_animation.go)
+    const femStateRef = useRef(currentFemSimulationObjectsState);
+    femStateRef.current = currentFemSimulationObjectsState;
+    // what the results of a single state were shown with, at their size (scaled: the factor they are drawn with now)
+    const femScaled = useRef<{ model?: string; base: Record<string, number[]>[]; factor: number } | null>(null);
     const playFemFrame = useCallback(
         (coefs: number[]) => {
+            if (femAnimation?.kind === "scale") {
+                const factor = coefs[0];
+                const model = state.femResultModel;
+                if (!femScaled.current || femScaled.current.factor === 1 || femScaled.current.model !== model) {
+                    femScaled.current = { model, base: femStateRef.current.map((obj) => obj.resultFieldModalValues), factor };
+                }
+                femScaled.current.factor = factor;
+                const { base } = femScaled.current;
+                setCurrentFemSimulationObjectsState((prev) =>
+                    prev.map((obj, i) => ({
+                        ...obj,
+                        resultFieldModalValues: { ...obj.resultFieldModalValues, ...scaledModalValues(state.femResultData, i, base[i], factor) },
+                    })),
+                );
+                return;
+            }
             const fields: string[] = (state.femResultData?.metadata?.resultFields ?? []).map((f: { resultName: string }) => f.resultName);
             setCurrentFemSimulationObjectsState((prev) =>
                 prev.map((obj) => ({
@@ -1108,8 +1145,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 })),
             );
         },
-        [state.femResultData],
+        [state.femResultData, state.femResultModel, femAnimation],
     );
+    // the bar hidden: the results as they were before playing (the last step; a mode at its largest)
+    const femPlayed = useRef<{ shown: boolean; animation: FemAnimation | null }>({ shown: false, animation: null });
+    useEffect(() => {
+        const before = femPlayed.current;
+        femPlayed.current = { shown: femAnimationShown, animation: femAnimation };
+        if (!before.shown || femAnimationShown || !femAnimation || before.animation !== femAnimation) return;
+        playFemFrame(femAnimationFrame(femAnimation, femAnimationRest(femAnimation)));
+    }, [femAnimationShown, femAnimation, playFemFrame]);
 
     // Sync initial states with current states when they change
     useEffect(() => {
@@ -2339,6 +2384,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             ...Object.values(opts.femSimulationObjectsVisibilityState ?? {}).map((o) => o?.femSimulationResult),
         ]),
         femHasSymbols: hasSymbols(state.femResultData),
+        femAnimation: femAnimation ? (femAnimation.kind === "scale" ? ("scale" as const) : ("steps" as const)) : undefined,
         femHasForceReactions: hasReactions(state.femResultData, "reactions"),
         femHasMomentReactions: hasReactions(state.femResultData, "reaction_moments"),
         // the collections with shells, which can show their local axes
@@ -3229,7 +3275,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             </button>
                         </FollowCameraBar>
                     )}
-                    {state.activeViewer === "3D" && femAnimation && state.femSimulationObjects.length !== 0 && (
+                    {state.activeViewer === "3D" && femAnimation && femAnimationShown && state.femSimulationObjects.length !== 0 && (
                         <FemAnimationBar animation={femAnimation} onFrame={playFemFrame} />
                     )}
                     {/* the object under the mouse */}

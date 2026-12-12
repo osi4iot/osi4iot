@@ -358,6 +358,14 @@ const CollectionList = styled.div`
     padding: 0 12px;
 `;
 
+const FemHint = styled.p`
+    margin: 0;
+    padding: 0 6px 8px 28px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #9aa1aa;
+`;
+
 const EmptyText = styled.p`
     margin: 8px 18px;
     font-size: 12px;
@@ -384,6 +392,9 @@ interface AssistantPanelProps {
     femHasDiagrams?: boolean;
     // whether a diagram is drawn now (an internal force is the result chosen)
     femDiagramShown?: boolean;
+    // the results can be animated: whether they have steps (then their bar is shown unless it is switched off), or are
+    // of a single state (scaled from 0 to 1 when it is switched on)
+    femAnimation?: "steps" | "scale";
     // the FEM model has its loads and supports drawn (pipelines fem): they can be shown or hidden
     femHasSymbols?: boolean;
     // the FEM model has the arrows of the forces of its reactions, and the arcs of their moments (a static result of pipelines fem)
@@ -489,6 +500,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femBarScope,
     femHasDiagrams,
     femDiagramShown,
+    femAnimation,
     femHasSymbols = false,
     femHasForceReactions = false,
     femHasMomentReactions = false,
@@ -931,6 +943,14 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     // (a result that another model has: kept for when it comes back)
     const listed = listedResults(femResultNames);
     const offered = (result: string | undefined) => (result && listed.includes(result) ? result : "None result");
+    const femAnimated = opts.showFemAnimation ?? femAnimation === "steps";
+    // whether a frame of the animation changes something: a result or the deformation, of the model or of a collection
+    const femSeen =
+        offered(opts.femSimulationResult) !== "None result" ||
+        !!opts.showFemSimulationDeformation ||
+        Object.values(opts.femSimulationObjectsVisibilityState ?? {}).some(
+            (c) => c?.showDeformation || offered(c?.femSimulationResult) !== "None result",
+        );
 
     const femBarSize = barSizeOf(opts.femBarSizes, femBarScope, femSavedSizes);
     const femDiagramScale = diagramScaleOf(opts.femDiagramScales, femBarScope, femSavedSizes);
@@ -1078,6 +1098,12 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 step={0.01}
                                 onChange={(v) => set(["femSimulationDefScale"], v)}
                             />
+                        )}
+                        {femAnimation && (
+                            <SwitchRow label="Animation" checked={femAnimated} onChange={(v) => set(["showFemAnimation"], v)} />
+                        )}
+                        {femAnimation && femAnimated && !femSeen && (
+                            <FemHint>Choose a result or turn on Deformation to see the animation.</FemHint>
                         )}
                         {femHasSymbols && (
                             <>

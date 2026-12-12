@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationOf } from "./femAnimation";
+import { femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationOf, femAnimationRest, femScaleAnimation, scaledModalValues } from "./femAnimation";
 import FemAnimationBar, { nearestSpeed } from "./FemAnimationBar";
 import { animationStatus, sendAnimationCommand } from "../Utils/viewerCommands";
 
@@ -67,6 +67,26 @@ describe("an animation of FEM results", () => {
         // without a load for each frame it is a transient
         const bad = femAnimationOf({ metadata: { animation: { kind: "path", times: [0, 1], loads: [0], frames: [[1], [0]] } } })!;
         expect(bad.kind).toBe("transient");
+    });
+});
+
+describe("results of a single state", () => {
+    const data = {
+        metadata: { resultFields: [{ resultName: "Disp_Z" }, { resultName: "Von_Mises" }] },
+        meshResults: [{ resultFields: { Disp_Z: { numberOfModes: 2, defaultModalValues: [1, 0.5] }, Von_Mises: { numberOfModes: 2, defaultModalValues: [1, 0] } } }],
+    };
+    it("go from 0 to their size", () => {
+        expect(femAnimationOf(data)).toBeNull();
+        const a = femScaleAnimation(data)!;
+        expect(femAnimationFrame(a, 0.25)).toEqual([0.25]);
+        expect(femAnimationRest(a)).toBe(1);
+        expect(femAnimationLabel(a, 0.5)).toBe("Result × 0.50");
+        expect(femScaleAnimation(null)).toBeNull();
+        expect(femScaleAnimation({ metadata: { resultFields: [] }, meshResults: [] })).toBeNull();
+    });
+    it("are scaled from what the messages gave, if it is of this model", () => {
+        expect(scaledModalValues(data, 0, { Disp_Z: [4, 2], Von_Mises: [3] }, 0.5)).toEqual({ Disp_Z: [2, 1], Von_Mises: [0.5, 0] });
+        expect(scaledModalValues(data, 3, undefined, 0.5)).toEqual({});
     });
 });
 

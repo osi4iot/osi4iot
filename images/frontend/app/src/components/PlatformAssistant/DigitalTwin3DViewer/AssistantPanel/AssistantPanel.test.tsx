@@ -353,7 +353,7 @@ describe("Assistant panel on a phone", () => {
 });
 
 describe("AssistantPanel, FEM: the size of the bars", () => {
-    const Fem = ({ scope, onSave, diagrams = true }: { scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean }) => {
+    const Fem = ({ scope, onSave, diagrams = true, animation }: { scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean; animation?: "steps" | "scale" }) => {
         const [opts, setOpts] = useState<ViewerOptions>(() => ({ ...baseOpts(), femBarSizes: { "slide-2": 1 } }));
         latest = opts;
         return (
@@ -373,6 +373,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
                 femBarScope={scope}
                 femHasDiagrams={diagrams}
                 femSavedSizes={{ femBarSize: 0.4 }}
+                femAnimation={animation}
                 onSaveFemSizes={onSave}
                 digitalTwinSimulationFormat={{}}
                 getLastMeasurementsButtomLabel=""
@@ -420,6 +421,23 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         showFem();
         expect(screen.getByLabelText("Bar size as lines")).toBeTruthy();
         expect(screen.queryByLabelText("Log diagram scale")).toBeNull();
+    });
+    it("has the Animation switch, on at first only when the results have steps", () => {
+        const { unmount } = render(<Fem animation="steps" />);
+        showFem();
+        fireEvent.click(screen.getByRole("switch", { name: "Animation", checked: true }));
+        expect(latest.showFemAnimation).toBe(false);
+        unmount();
+        render(<Fem animation="scale" />);
+        showFem();
+        const hint = /Choose a result or turn on Deformation/;
+        expect(screen.queryByText(hint)).toBeNull();
+        fireEvent.click(screen.getByRole("switch", { name: "Animation", checked: false }));
+        expect(latest.showFemAnimation).toBe(true);
+        // nothing to see yet
+        expect(screen.getByText(hint)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("switch", { name: "Deformation" }));
+        expect(screen.queryByText(hint)).toBeNull();
     });
     it("offers Hide legend under the result, only with a result, and the deformation scale only with the deformation", () => {
         render(<Fem />);

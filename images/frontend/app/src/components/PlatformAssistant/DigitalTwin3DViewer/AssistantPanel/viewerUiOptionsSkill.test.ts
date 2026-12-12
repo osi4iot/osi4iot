@@ -68,6 +68,7 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     femSimulationResult: true,
     femResultDate: true,
     showFemSimulationDeformation: true,
+    showFemAnimation: true,
     femSimulationDefScale: true,
     femBarSizes: true,
     femModelOptions: true,

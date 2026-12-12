@@ -4,7 +4,7 @@
 import { FC, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Pause, Play, Repeat } from "lucide-react";
-import { FemAnimation, femAnimationAdvance, femAnimationFrame, femAnimationLabel } from "./femAnimation";
+import { FemAnimation, femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationRest } from "./femAnimation";
 import { AnimationCommand, setAnimationStatus, subscribeAnimationCommands, takePendingAnimationCommand } from "../Utils/viewerCommands";
 
 // the viewer redraws the meshes with each frame: at most this many a second
@@ -99,7 +99,7 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
     const start = animation.times[0];
     const end = animation.times[animation.times.length - 1];
     // before playing, the last instant (what the file shows; in a mode, its largest)
-    const [time, setTime] = useState(animation.kind === "mode" ? start + (end - start) / 4 : end);
+    const [time, setTime] = useState(femAnimationRest(animation));
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(1);
     const [loop, setLoop] = useState(animation.loop);
@@ -109,12 +109,12 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
 
     // another animation: from its start, stopped
     useEffect(() => {
-        const first = animation.kind === "mode" ? start + (end - start) / 4 : end;
+        const first = femAnimationRest(animation);
         timeRef.current = first;
         setTime(first);
         setPlaying(false);
         setLoop(animation.loop);
-    }, [animation, start, end]);
+    }, [animation]);
 
     const show = (t: number) => {
         timeRef.current = t;

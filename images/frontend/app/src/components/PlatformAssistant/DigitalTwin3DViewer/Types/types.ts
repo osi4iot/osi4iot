@@ -171,6 +171,9 @@ export interface ViewerOptions {
     femSimulationResult: string;
     femResultDate: string;
     showFemSimulationDeformation: boolean;
+    // the bar that plays the results: undefined, shown when they have steps (instants, the steps of a path, a mode that
+    // vibrates); true, also those of a single state, scaled from 0 to 1 (Objects/femAnimation.ts)
+    showFemAnimation?: boolean;
     // the loads and the supports of a FEM model (pipelines fem): undefined, shown (on the surface of the solids of the
     // bars, or on their axis when they are lines); true or false, as the user chose
     showFemLoads?: boolean;

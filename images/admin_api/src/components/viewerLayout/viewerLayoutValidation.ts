@@ -74,7 +74,7 @@ export const VIEWER_LAYOUT_MAX_SLIDES = 100;
 export const VIEWER_LAYOUT_COLS = 12;
 export const VIEWER_LAYOUT_MAX_ROWS = 96;
 export const VIEWER_LAYOUT_MAX_PANELS = 40;
-export const VIEWER_LAYOUT_MAX_BYTES = 1000000;
+export const VIEWER_LAYOUT_MAX_BYTES = 2000000;
 // the settings of a chart (options, fieldConfig): JSON objects, at most this size and depth
 export const CHART_SETTINGS_MAX_BYTES = 20000;
 export const CHART_SETTINGS_MAX_DEPTH = 8;
@@ -244,7 +244,7 @@ const validatePictureBindings = (raw: unknown): IPictureBinding[] | string => {
 	return out;
 };
 // the text of a Text panel (markdown, LaTeX and {{topicRef.path}} values of the NATS messages)
-export const VIEWER_MARKDOWN_MAX_LENGTH = 20000;
+export const VIEWER_MARKDOWN_MAX_LENGTH = 200000;
 
 // A 3D Surface panel: the formula is only kept here (the Viewer evaluates it with its own interpreter, never as
 // code), so it is checked for its length and its characters only

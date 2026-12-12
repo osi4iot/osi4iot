@@ -211,6 +211,16 @@ let status: AnimationStatus | null = null;
 // shows an animation, if it is recent
 const PENDING_MS = 15000;
 let pending: { command: AnimationCommand; at: number } | null = null;
+// told when a command waits for a bar that is not shown (the Animation switch is off): the viewer shows it
+const pendingListeners = new Set<() => void>();
+
+export const subscribePendingAnimation = (listener: () => void) => {
+    pendingListeners.add(listener);
+    return () => {
+        pendingListeners.delete(listener);
+    };
+};
+export const hasPendingAnimationCommand = (now = Date.now()): boolean => pending !== null && now - pending.at <= PENDING_MS;
 
 export const subscribeAnimationCommands = (listener: AnimationListener) => {
     animationListeners.add(listener);
@@ -233,9 +243,9 @@ export const sendAnimationCommand = (command: AnimationCommand, wait = false): b
                 if (pending === entry && status !== null && animationListeners.size > 0) {
                     pending = null;
                     animationListeners.forEach((listener) => listener(command));
-                }
+                } else if (pending === entry) pendingListeners.forEach((listener) => listener());
             }, PENDING_DELIVERY_MS);
-        }
+        } else pendingListeners.forEach((listener) => listener());
         return false;
     }
     pending = null;

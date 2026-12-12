@@ -3,7 +3,8 @@
 
 export interface FemAnimation {
     // "mode": a vibration mode over one period; "transient": the response along the analysis; "path": the steps of a
-    // static path (geometry nonlinear, plasticity), whose times are their order along it
+    // static path (geometry nonlinear, plasticity), whose times are their order along it; "scale": results of a single
+    // state, from 0 to their size (made here: femScaleAnimation)
     kind: string;
     times: number[];
     frames: number[][];
@@ -40,6 +41,28 @@ export const femAnimationOf = (data: any): FemAnimation | null => {
     };
 };
 
+// The animation of results without steps (a static state, a mode, a response at an instant): scaled from 0 to 1. Its
+// frames are the factor (scaledModalValues applies it).
+export const femScaleAnimation = (data: any): FemAnimation | null => {
+    const fields = data?.metadata?.resultFields;
+    if (!Array.isArray(fields) || fields.length === 0 || !Array.isArray(data?.meshResults)) return null;
+    return { kind: "scale", times: [0, 1], frames: [[0], [1]], duration: 3, loop: true };
+};
+
+type ModalValues = Record<string, number[]>;
+
+// The coefficients of the modes of each field of a mesh, scaled: those it was shown with (base: of the messages, if
+// they are of this model), or those of the file
+export const scaledModalValues = (data: any, meshIndex: number, base: ModalValues | undefined, factor: number): ModalValues => {
+    const out: ModalValues = {};
+    for (const [field, values] of Object.entries<any>(data?.meshResults?.[meshIndex]?.resultFields ?? {})) {
+        const shown = base?.[field];
+        const coefs: number[] = Array.isArray(shown) && shown.length === values.numberOfModes ? shown : values.defaultModalValues ?? [];
+        out[field] = coefs.map((c) => c * factor);
+    }
+    return out;
+};
+
 // The two frames around a time, and how far it is from the first to the second
 const around = (times: number[], time: number): { lo: number; hi: number; w: number } => {
     const last = times.length - 1;
@@ -64,6 +87,12 @@ export const femAnimationFrame = (a: FemAnimation, time: number): number[] => {
     return frames[lo].map((x, k) => x + w * (frames[hi][k] - x));
 };
 
+// The instant shown before playing: the last one (what the file shows; in a mode, its largest)
+export const femAnimationRest = (a: FemAnimation): number => {
+    const end = a.times[a.times.length - 1];
+    return a.kind === "mode" ? a.times[0] + (end - a.times[0]) / 4 : end;
+};
+
 // The time of the analysis after some seconds of playback at a speed: in a loop it starts again, if not it stops at
 // the end (ended)
 export const femAnimationAdvance = (
@@ -84,6 +113,7 @@ export const femAnimationAdvance = (
 
 // The instant, as the bar shows it
 export const femAnimationLabel = (a: FemAnimation, time: number): string => {
+    if (a.kind === "scale") return `Result × ${time.toFixed(2)}`;
     if (a.kind === "mode" && a.factor !== undefined) return `Buckling mode ${a.mode ?? ""} · factor ${a.factor.toPrecision(4)}`;
     if (a.kind === "mode") {
         const period = a.times[a.times.length - 1] - a.times[0];

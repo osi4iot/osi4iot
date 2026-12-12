@@ -50,7 +50,7 @@ export type PanelType =
     | "orgOverview"
     | "simulator";
 // the text of a Text panel (markdown, LaTeX and {{topicRef.path}} values): at most these characters
-export const MARKDOWN_MAX_LENGTH = 20000;
+export const MARKDOWN_MAX_LENGTH = 200000;
 // how an Image panel shows the frames of its source: as a video (live, with pause) or as a photo (the last
 // one and when it arrived)
 export type ImageDisplay = "video" | "photo";

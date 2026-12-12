@@ -9,6 +9,8 @@ import {
     sendAnimationCommand,
     setAnimationStatus,
     subscribeAnimationCommands,
+    subscribePendingAnimation,
+    hasPendingAnimationCommand,
     takePendingAnimationCommand,
     type AnimationStatus,
 } from "./viewerCommands";
@@ -95,7 +97,13 @@ describe("the animation of the FEM results played by the AI agent", () => {
         const got = vi.fn();
         const stop = subscribeAnimationCommands(got);
         // no animation shown: it waits
+        const waiting = vi.fn();
+        const stopWaiting = subscribePendingAnimation(waiting);
         expect(sendAnimationCommand({ action: "play" })).toBe(false);
+        // a bar hidden by its switch can be shown for it
+        expect(waiting).toHaveBeenCalledTimes(1);
+        expect(hasPendingAnimationCommand()).toBe(true);
+        stopWaiting();
         expect(got).not.toHaveBeenCalled();
         expect(takePendingAnimationCommand()).toEqual({ action: "play" });
         expect(takePendingAnimationCommand()).toBeNull();

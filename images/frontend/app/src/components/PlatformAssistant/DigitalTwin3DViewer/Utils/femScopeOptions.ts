@@ -15,6 +15,7 @@ export const FEM_SCOPE_KEYS = [
     "femSimulationResult",
     "femResultDate",
     "showFemSimulationDeformation",
+    "showFemAnimation",
     "showFemLoads",
     "showFemSupports",
     "showFemForceReactions",
@@ -35,6 +36,7 @@ export const femOptionsOf = (opts: ViewerOptions): FemScopeOptions =>
 export const defaultFemOptions = (): FemScopeOptions => ({
     ...femOptionsOf(DEFAULT_VIEWER_OPTIONS as unknown as ViewerOptions),
     femSimulationObjectsVisibilityState: {},
+    showFemAnimation: undefined,
     showFemLoads: undefined,
     showFemSupports: undefined,
     showFemForceReactions: undefined,
