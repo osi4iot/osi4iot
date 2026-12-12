@@ -4,6 +4,7 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"sync/atomic"
 )
 
 // The element-independent co-rotational formulation (EICR) of C. A. Felippa and B. Haugen, "A unified formulation of
@@ -299,19 +300,26 @@ func triangleGradients(x []vec3) (dx, dy [3]float64) {
 // added in the same order by the caller.
 func (p *geoProblem) corotForces(lam float64) [][]float64 {
 	out := make([][]float64, len(p.corots))
-	workers := min(runtime.GOMAXPROCS(0), len(p.corots)/128, 16)
+	parallelFor(len(p.corots), 64, func(k int) { out[k] = p.corot(p.corots[k], lam, nil) })
+	return out
+}
+
+// parallelFor calls do(0) … do(n−1), each on its own data, among several goroutines when there are many: each takes the
+// next block when it ends one, as the cores may not be alike. A panic goes to the caller, where the analysis recovers it
+// (panics.go).
+func parallelFor(n, block int, do func(i int)) {
+	workers := min(runtime.GOMAXPROCS(0), n/(2*block), 16)
 	if workers < 2 {
-		for k, c := range p.corots {
-			out[k] = p.corot(c, lam, nil)
+		for i := range n {
+			do(i)
 		}
-		return out
+		return
 	}
+	var next atomic.Int64
 	var wg sync.WaitGroup
 	var failed any
 	var once sync.Once
-	chunk := (len(p.corots) + workers - 1) / workers
-	for lo := 0; lo < len(p.corots); lo += chunk {
-		hi := min(lo+chunk, len(p.corots))
+	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -320,16 +328,22 @@ func (p *geoProblem) corotForces(lam float64) [][]float64 {
 					once.Do(func() { failed = x })
 				}
 			}()
-			for k := lo; k < hi; k++ {
-				out[k] = p.corot(p.corots[k], lam, nil)
+			for {
+				hi := int(next.Add(int64(block)))
+				lo := hi - block
+				if lo >= n {
+					return
+				}
+				for i := lo; i < min(hi, n); i++ {
+					do(i)
+				}
 			}
 		}()
 	}
 	wg.Wait()
 	if failed != nil {
-		panic(failed) // where the analysis recovers it (panics.go), as in one goroutine
+		panic(failed)
 	}
-	return out
 }
 
 // corot evaluates a co-rotational element: its internal forces on the 6 degrees of freedom of each node, in global
@@ -338,7 +352,9 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 	nn, m := len(c.n), c.size()
 	// the nodes from their centroid, from the displacements: not from the positions, whose rounding would be that of
 	// the coordinates of the model, not of the element
-	x := make([]vec3, nn)
+	var xs, xls [3]vec3
+	var hss [3]mat3
+	x, xl, hs := xs[:nn], xls[:nn], hss[:nn]
 	var mean vec3
 	for _, n := range c.n {
 		mean = mean.add(p.disp(n))
@@ -347,12 +363,10 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 	for a, n := range c.n {
 		x[a] = c.xc[a].add(p.disp(n).sub(mean))
 	}
-	xl := make([]vec3, nn)
 	e, g := p.frame(c, x, xl)
 	c.E = e
 	em, e0 := axesMatrix(e), axesMatrix(c.E0)
 	// the deformation
-	hs := make([]mat3, nn)
 	for a, n := range c.n {
 		th := logRot(em.t().mul(p.rot[n]).mul(e0))
 		for i := range 3 {
@@ -367,7 +381,7 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 		dl := (2*X21.dot(u21) + u21.dot(u21)) / (x[1].sub(x[0]).norm() + L)
 		c.ud[0], c.ud[6] = -dl/2, dl/2
 	}
-	pb := make([]float64, m)
+	var pb []float64
 	kbar := c.k
 	if c.j2 != nil && k == nil { // the forces alone: the law without its tangent
 		pb = c.j2.evalLocal(c.ud, lam, nil)
@@ -379,6 +393,7 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 		pb = c.j2.evalLocal(c.ud, lam, c.kt)
 		kbar = c.kt
 	} else {
+		pb = make([]float64, m)
 		for i := range m {
 			pb[i] = -lam * c.fth[i]
 			for j := range m {
@@ -394,6 +409,29 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 	for a := range nn {
 		v := hs[a].t().vec(vec3{pb[6*a+3], pb[6*a+4], pb[6*a+5]})
 		copy(h[6*a+3:6*a+6], v[:])
+	}
+	if k == nil && !c.wantB { // the forces alone: n̄ = Pᵀ·h without writing P (below)
+		var sum, turn vec3 // Σ of the forces, and Ψᵀ·h: their moment and the moments about the centroid
+		for a := range nn {
+			fa, ma := vec3{h[6*a], h[6*a+1], h[6*a+2]}, vec3{h[6*a+3], h[6*a+4], h[6*a+5]}
+			sum = sum.add(fa)
+			turn = turn.add(xl[a].cross(fa)).add(ma)
+		}
+		f := make([]float64, m)
+		for b := range 2 * nn {
+			var v vec3
+			for i := range 3 {
+				j := 3*b + i
+				v[i] = h[j] - g[0][j]*turn[0] - g[1][j]*turn[1] - g[2][j]*turn[2]
+				if b%2 == 0 {
+					v[i] -= sum[i] / float64(nn)
+				}
+				c.nl[j] = v[i]
+			}
+			v = fromAxes(e, v)
+			copy(f[3*b:3*b+3], v[:])
+		}
+		return f
 	}
 	// P = I − Pₜ − Ψ·G, Ψₐ = [−Spin(x̄ₐ); I]
 	pm := make([]float64, m*m)
@@ -425,9 +463,6 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 	for b := range 2 * nn {
 		v := fromAxes(e, vec3{c.nl[3*b], c.nl[3*b+1], c.nl[3*b+2]})
 		copy(f[3*b:3*b+3], v[:])
-	}
-	if k == nil && !c.wantB {
-		return f
 	}
 	// H·P
 	hp := append([]float64(nil), pm...)

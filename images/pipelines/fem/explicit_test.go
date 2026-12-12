@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"math/rand/v2"
@@ -353,4 +354,62 @@ func smooth(T float64) map[string]any {
 	ts = append(ts, T)
 	vs = append(vs, 1)
 	return map[string]any{"type": "table", "t": ts, "v": vs}
+}
+
+// A run that its time limit stops is shown up to the instant reached: the one kept, not solved again with less time,
+// also when nothing but the start had been kept (the viewer failed there).
+func TestExplicitStopped(t *testing.T) {
+	const b, L, th, crush = 0.05, 0.1, 0.0012, 0.05
+	for _, animation := range []any{nil, map[string]any{"animation": false}} {
+		model, _ := squareTubeX(b, L, th, 12, 24, crush, crush/5, 400)
+		data, _ := json.Marshal(model)
+		m, err := ParseJSON(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		r, err := Solve(ctx, m, Options{KeepForViewer: true})
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Convergence.Converged || !r.Convergence.TimedOut || len(r.Warnings) == 0 {
+			t.Fatalf("it should have stopped: %+v %v", r.Convergence, r.Warnings)
+		}
+		last := r.Snapshots[len(r.Snapshots)-1].Time
+		if want := r.Convergence.Load * 400 * m.dyn.dt; math.Abs(last-want) > 1e-9 {
+			t.Errorf("the last instant is %g, it reached %g", last, want)
+		}
+		begin := time.Now()
+		x, err := ExportViewer(t.Context(), m, Options{}, animation)
+		if err != nil || len(x.GLB) == 0 {
+			t.Fatalf("not shown: %v", err)
+		}
+		if took := time.Since(begin); took > time.Second {
+			t.Errorf("the export took %v: it solved the model again", took)
+		}
+		// and solved by the export itself, stopped too
+		kept.Lock()
+		kept.runs = nil
+		kept.Unlock()
+		ctx, cancel = context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		_, err = ExportViewer(ctx, m, Options{}, animation)
+		cancel()
+		if err != nil {
+			t.Errorf("solved by the export: %v", err)
+		}
+	}
+}
+
+// The iteration of the strain through the thickness gives no stress there.
+func TestPlaneStressZZ(t *testing.T) {
+	l := &j2Law{K: 2e11 / (3 * 0.4), G: 2e11 / 2.6, fy: 2e8, H: 1e9, Hk: 5e8}
+	st := j2State{ep: [6]float64{1e-3, -4e-4, -6e-4, 2e-4}, beta: [6]float64{1e7, -4e6, -6e6, 2e6}, alpha: 1e-3, ezz: -6e-4}
+	for _, e := range [][3]float64{{3e-3, 0, 0}, {0.02, -0.01, 0.004}, {-0.05, -0.05, 0}, {0.3, 0.1, 0.2}} {
+		eps := [6]float64{e[0], e[1], 0, e[2], 0, 0}
+		eps[2] = l.planeStressZZ(&eps, 0, &st)
+		if sig, _, _, _ := l.updateZZ(eps, st); math.Abs(sig[2]) > 1e-10*l.fy {
+			t.Errorf("%v: a stress of %g through the thickness", e, sig[2])
+		}
+	}
 }

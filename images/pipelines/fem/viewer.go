@@ -489,6 +489,8 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		// animated without being asked: what the run kept has is enough (its instants, if they end where the analysis
 		// does, or its result alone)
 		enough := s != nil && p.auto && (path || len(r.Snapshots) > 0 && sameInstants(&Result{Snapshots: r.Snapshots[len(r.Snapshots)-1:]}, m.dyn.times[len(m.dyn.times)-1:]))
+		// one that its time limit stopped is shown up to there: solved again, with less time, it would stop before
+		enough = enough || explicit && s != nil && r.Convergence != nil && r.Convergence.TimedOut && len(r.Snapshots) > 0 && !p.hasTime
 		if s != nil && !enough && (path && s.path == nil || direct && !sameInstants(r, m.dyn.times)) {
 			done() // a path animated needs its steps, a transient its instants
 			s, r = nil, nil
@@ -583,6 +585,11 @@ func (x *viewerExporter) setStates(r *Result) {
 		x.setShotStates(r)
 	case x.m.varies():
 		x.plain = true
+		if n := len(x.s.shots); n > 0 && x.s.shots[n-1].result != nil { // kept whole (explicit.go)
+			copy(x.s.u, x.s.shots[n-1].u)
+			x.addState(x.s.shots[n-1].result)
+			return
+		}
 		copy(x.s.u, x.s.shot)
 		x.s.shotLoads()
 		x.addState(x.s.result())

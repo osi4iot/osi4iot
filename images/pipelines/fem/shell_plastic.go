@@ -69,6 +69,48 @@ func (w shellJ2Iso) point(e [5]float64, free [3]float64, st j2State) (sig [5]flo
 	return sig, c, next, yielded
 }
 
+// planeStressZZ is the strain through the thickness of a point that yields, with no stress there: the iteration of
+// stress on the few numbers that change with it (the shears and the state do not), so that stress only has to confirm it.
+func (l *j2Law) planeStressZZ(eps *[6]float64, a float64, st *j2State) float64 {
+	ezz := st.ezz
+	e0, e1 := eps[0]-st.ep[0], eps[1]-st.ep[1]
+	shear, size := 0.0, l.fy
+	for i := 3; i < 6; i++ {
+		x := l.G*(eps[i]-st.ep[i]) - st.beta[i]
+		shear += 2 * x * x
+	}
+	limit := sqrt23 * (l.fy + l.H*st.alpha)
+	hard := 1 / (2*l.G + 2.0/3*(l.H+l.Hk))
+	turn := 1 / (1 + (l.H+l.Hk+3e-6*l.G)/(3*l.G))
+	for range 50 {
+		e2 := ezz - a - st.ep[2]
+		tr := e0 + e1 + e2
+		x0, x1 := 2*l.G*(e0-tr/3)-st.beta[0], 2*l.G*(e1-tr/3)-st.beta[1]
+		sz := 2 * l.G * (e2 - tr/3)
+		x2 := sz - st.beta[2]
+		norm := math.Sqrt(x0*x0 + x1*x1 + x2*x2 + shear)
+		f := norm - limit
+		if f <= 1e-12*l.fy {
+			ezz -= (l.K*tr + sz) / (l.K + 4*l.G/3)
+			return ezz // elastic on the way: stress goes on from here
+		}
+		dg, nz := f*hard, x2/norm
+		stress := l.K*tr + sz - 2*l.G*dg*nz
+		if math.Abs(stress) <= 1e-14*size {
+			break
+		}
+		theta := 1 - 2*l.G*dg/norm
+		step := stress / (l.K + theta*4*l.G/3 - 2*l.G*(turn-(1-theta))*nz*nz)
+		ezz -= step
+		if math.Abs(step) <= 1e-15*math.Abs(ezz) {
+			break
+		}
+	}
+	return ezz
+}
+
+var sqrt23 = math.Sqrt(2.0 / 3)
+
 // stress is point without the tangent: at a point that stays elastic the stress of plane stress straight away (εzz
 // the one that makes σzz zero, as the iteration of point finds it), at one that yields that of point.
 func (w shellJ2Iso) stress(e [5]float64, free [3]float64, st j2State) (sig [5]float64, next j2State, yielded bool) {
@@ -97,7 +139,7 @@ func (w shellJ2Iso) stress(e [5]float64, free [3]float64, st j2State) (sig [5]fl
 		eps[1] -= a
 		var s3 [6]float64
 		var c22 float64
-		ezz := st.ezz
+		ezz := l.planeStressZZ(&eps, a, &st)
 		for it := range 50 {
 			eps[2] = ezz - a
 			s3, c22, next, yielded = l.updateZZ(eps, st)

@@ -38,6 +38,8 @@ const (
 	femSolverServer   = "fem_solver"
 	femToolPrefix     = femSolverServer + "__"
 	femToolTimeout    = 60 * time.Second
+	femLongTimeout    = 5 * time.Minute  // of a transient by the explicit method, which takes thousands of small steps
+	femShowTimeout    = 60 * time.Second // to show a model solved, apart from what it took
 	femToolMemoryMB   = 1024
 	femMaxModelBytes  = 1 << 20
 	femMaxModels      = 8 // of each user
@@ -107,7 +109,7 @@ func (f *femTools) tools() []interfaces.Tool {
 	model := interfaces.ParameterSpec{Type: object, Description: "The model" + kind + ": a whole one (problem, mesh, materials, sections, supports, loads…), never empty."}
 	id := interfaces.ParameterSpec{Type: "string", Description: "Instead of model: an earlier model_id, \"last\" (the last solved, also before) or \"shown\" (the one in the 3D viewer), or \"attached:…\" (a JSON file)."}
 	tools := []interfaces.Tool{
-		&femTool{name: "solve", run: f.solve, params: map[string]interfaces.ParameterSpec{
+		&femTool{name: "solve", run: f.solve, limit: femLongTimeout + femShowTimeout, params: map[string]interfaces.ParameterSpec{
 			"model": model, "model_id": id,
 			"changes":         {Type: object, Description: "With model_id: JSON merge patch" + kind + " with only what changes (null removes a key; arrays are replaced whole)."},
 			"expected_size":   {Type: "array", Items: &interfaces.ParameterSpec{Type: "number"}, Description: "Required with model. Overall size [x, y, z] that the USER described, not that of the model: 4 columns of 4 m in a square of 5 m: [5, 5, 4]; a beam of 6 m: [6, 0]."},
@@ -142,6 +144,7 @@ func (f *femTools) tools() []interfaces.Tool {
 type femTool struct {
 	name, description string
 	params            map[string]interfaces.ParameterSpec
+	limit             time.Duration // 0: femToolTimeout
 	run               func(ctx context.Context, args map[string]any) (any, error)
 }
 
@@ -166,7 +169,11 @@ func (t *femTool) Execute(ctx context.Context, text string) (string, error) {
 			return "", fmt.Errorf("%s has no parameter %q", t.Name(), k)
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, femToolTimeout)
+	limit := t.limit
+	if limit == 0 {
+		limit = femToolTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out, err := t.run(ctx, args)
 	if err != nil {
@@ -747,7 +754,13 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	opt := femOptions()
 	// it is exported again for the viewer: it takes this solution
 	opt.KeepForViewer = f.show != nil
-	r, err := fem.Solve(ctx, m, opt)
+	limit := femToolTimeout
+	if m.Explicit() {
+		limit = femLongTimeout
+	}
+	solveCtx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	r, err := fem.Solve(solveCtx, m, opt)
 	if fem.TooLarge(err) {
 		return nil, fmt.Errorf("%w. Make the mesh coarser: a model of fem_solver__from_scene, build it again (like its model_id) "+
 			"with larger sizes in mesh, or smaller zones (a fine band all around a tank is costly), or without them; tell the user", err)

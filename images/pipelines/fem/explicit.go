@@ -231,9 +231,7 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 	// the internal and contact forces, the damping and the accelerations of the free degrees of freedom
 	forces := func(t float64, first bool) {
 		p.evaluate(motion(t))
-		for _, e := range s.j2s {
-			e.commit()
-		}
+		parallelFor(len(s.j2s), 256, func(i int) { s.j2s[i].commit() })
 		copy(prevInt, fint)
 		copy(fint, p.fint)
 		clear(fc)
@@ -465,6 +463,10 @@ steps:
 		record(i, float64(i)*d.dt)
 		if !soft.IsZero() && time.Now().After(soft) && i < d.steps {
 			reached, conv.TimedOut = i, true
+			// the last instant reached, as the one at the end: the results and the viewer show it
+			if n := len(r.result.Snapshots); len(d.times) > 0 && (n == 0 || r.result.Snapshots[n-1].Time < (float64(i)-0.5)*d.dt) {
+				shot(float64(i) * d.dt)
+			}
 			break steps
 		}
 	}
@@ -492,7 +494,7 @@ steps:
 	conv.Converged = reached == d.steps
 	conv.Load = float64(reached) / float64(d.steps)
 	if !conv.Converged {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("the analysis stopped at t = %.4g, step %d of %d: the time limit stopped it; the results are those up to then",
+		res.Warnings = append(res.Warnings, fmt.Sprintf("the analysis stopped at t = %.4g, step %d of %d: the time limit stopped it; the results are those up to then (a coarser mesh, a shorter time or more density, mass scaling, take less)",
 			float64(reached)*d.dt, reached, d.steps))
 	}
 	if k := energy.Kinetic; len(k) > 0 && strain > 0 && k[len(k)-1] > 0.1*strain && len(moving) > 0 {
@@ -501,6 +503,9 @@ steps:
 	}
 	return res, nil
 }
+
+// Explicit tells whether the model is a transient by the explicit method, which takes long.
+func (m *Model) Explicit() bool { return m.Analysis == "transient" && m.dyn.method == "explicit" }
 
 // checkExplicit tells of what the explicit method does not take.
 func (m *Model) checkExplicit(e *errorList) {
@@ -772,16 +777,19 @@ func (c *shellContact) forces(p *geoProblem, v []float64, f []float64) {
 			boxes[t] = [2]vec3{lo, hi}
 		}
 		c.grid.build(boxes, math.Max(size, 2*reach))
-		for k, n := range ep.nodes {
+		// the nearest triangle to each node on each side of it; then the forces, in order
+		type touch struct {
+			t   int
+			d   float64
+			dir vec3
+			w   [3]float64
+			pen float64
+		}
+		touches := make([][2]touch, len(ep.nodes))
+		parallelFor(len(ep.nodes), 64, func(k int) {
+			n := ep.nodes[k]
 			x := pos(n)
-			type touch struct {
-				t   int
-				d   float64
-				dir vec3
-				w   [3]float64
-				pen float64
-			}
-			var best [2]touch
+			best := &touches[k]
 			best[0].t, best[1].t = -1, -1
 			for _, t32 := range c.grid.near(x) {
 				t := int(t32)
@@ -811,7 +819,9 @@ func (c *shellContact) forces(p *geoProblem, v []float64, f []float64) {
 					best[1] = cand
 				}
 			}
-			for _, b := range best {
+		})
+		for k, n := range ep.nodes {
+			for _, b := range touches[k] {
 				if b.t < 0 {
 					continue
 				}
