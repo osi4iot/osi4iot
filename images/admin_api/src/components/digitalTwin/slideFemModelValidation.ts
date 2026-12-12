@@ -88,7 +88,7 @@ export const slideFemModelProblem = (glb: Buffer, results: unknown): string | nu
 	const meshes = meshesOfGlb(glb);
 	if (typeof meshes === "string") return meshes;
 	if (!isObj(results) || !isObj(results.metadata) || !Array.isArray(results.metadata.resultFields)) return "the results have no metadata";
-	const { resultFields, deformationFields } = results.metadata;
+	const { resultFields, deformationFields, deformationSigns } = results.metadata;
 	const fields: string[] = [];
 	for (const f of resultFields as unknown[]) {
 		if (!isObj(f) || typeof f.resultName !== "string") return "a field of the results has no name";
@@ -103,6 +103,15 @@ export const slideFemModelProblem = (glb: Buffer, results: unknown): string | nu
 		!deformationFields.every((f) => fields.includes(f))
 	) {
 		return "deformationFields must have three fields of the results, or none";
+	}
+	// optional: the sign of each deformation field (go.fem: [1, -1, 1])
+	if (
+		deformationSigns !== undefined &&
+		(!Array.isArray(deformationSigns) ||
+			deformationSigns.length !== deformationFields.length ||
+			!deformationSigns.every((s) => s === 1 || s === -1))
+	) {
+		return "deformationSigns must be 1 or -1 for each deformation field";
 	}
 	if (!Array.isArray(results.meshResults) || results.meshResults.length !== meshes.length) return "the results do not have the meshes of the glb";
 	const modes = { n: 0 };

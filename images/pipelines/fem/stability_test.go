@@ -78,11 +78,13 @@ func TestStabilityBifurcation(t *testing.T) {
 	}
 }
 
-// branch secondary leaves the straight path at the bifurcation and follows the buckled one: at 1.5 times Euler's load
-// the elastica of the pinned column has 2·K(k)/π = √1.5 and its middle out by δ/L = k/K(k) (k = sin(α/2)).
+// branch secondary leaves the straight path at the bifurcation and follows the buckled one: the elastica of the pinned
+// column has 2·K(k)/π = √(P/Pc) and its middle out by δ/L = k/K(k) (k = sin(α/2)), Pc the bifurcation of the
+// discrete column (above Euler's load by a fraction of a percent: near it δ grows as √(P/Pc − 1)). At 1.1 the
+// bifurcation is in the step that goes past the loads (before, the path did not leave the straight column there); with
+// 16 divisions and at 2.5 the state at the bifurcation is singular (before, the path stopped there). Past 2.18 the ends
+// of the elastica have crossed (they meet at k = 0.909), and the rigid turn about the pin leaves another bifurcation.
 func TestStabilityBranchSwitch(t *testing.T) {
-	const ratio = 1.5
-	// k from 2K(k)/π = √ratio, by bisection
 	ellipticK := func(k float64) float64 {
 		a, b := 1.0, math.Sqrt(1-k*k)
 		for range 40 {
@@ -90,25 +92,40 @@ func TestStabilityBranchSwitch(t *testing.T) {
 		}
 		return math.Pi / (2 * a)
 	}
-	lo, hi := 0.0, 0.999
-	for range 100 {
-		k := (lo + hi) / 2
-		if 2*ellipticK(k)/math.Pi < math.Sqrt(ratio) {
-			lo = k
-		} else {
-			hi = k
+	elastica := func(ratio float64) float64 { // k from 2K(k)/π = √ratio, by bisection
+		lo, hi := 0.0, 0.999
+		for range 100 {
+			k := (lo + hi) / 2
+			if 2*ellipticK(k)/math.Pi < math.Sqrt(ratio) {
+				lo = k
+			} else {
+				hi = k
+			}
 		}
+		k := (lo + hi) / 2
+		return k / ellipticK(k)
 	}
-	k := (lo + hi) / 2
-	want := k / ellipticK(k)
-	r := solve(t, pinnedColumn(ratio, `,"increments":10,"control":"arcLength","branch":"secondary","monitor":{"node":1,"dof":"ux"}`))
-	t.Logf("δ/L %.5f (elastica %.5f), %d steps, critical %+v, %v", math.Abs(r.Nodes["ux"][1]), want, len(r.Path), r.Critical[0].Load, r.Warnings)
-	if !r.Convergence.Converged || len(r.Critical) == 0 || r.Critical[0].Kind != "bifurcation" {
-		t.Fatalf("%+v %+v", r.Convergence, r.Critical)
-	}
-	near(t, "deflection", math.Abs(r.Nodes["ux"][1]), want, 1e-2)
-	if last := r.Path[len(r.Path)-1]; last.Unstable != 0 {
-		t.Errorf("the buckled column is stable: %+v", last)
+	for _, c := range []struct {
+		ratio     float64
+		divisions int
+	}{{1.5, 8}, {1.1, 8}, {1.3, 8}, {1.5, 16}, {2.5, 8}} {
+		model := strings.Replace(pinnedColumn(c.ratio, `,"increments":10,"control":"arcLength","branch":"secondary","monitor":{"node":1,"dof":"ux"}`),
+			`"frameDivisions":8`, fmt.Sprintf(`"frameDivisions":%d`, c.divisions), 1)
+		r := solve(t, model)
+		name := fmt.Sprintf("P/Pe %g, %d divisions", c.ratio, c.divisions)
+		if !r.Convergence.Converged || len(r.Critical) == 0 || r.Critical[0].Kind != "bifurcation" {
+			t.Fatalf("%s: %+v %+v", name, r.Convergence, r.Critical)
+		}
+		want := elastica(c.ratio / (r.Critical[0].Load * c.ratio))
+		t.Logf("%s: δ/L %.5f (elastica %.5f), %d steps, critical %v, %v", name, math.Abs(r.Nodes["ux"][1]), want, len(r.Path), r.Critical, r.Warnings)
+		near(t, name+": deflection", math.Abs(r.Nodes["ux"][1]), want, 1e-2)
+		last := r.Path[len(r.Path)-1]
+		if c.ratio < 2.18 && (last.Unstable != 0 || len(r.Critical) != 1) {
+			t.Errorf("%s: the buckled column is stable: %+v %+v", name, last, r.Critical)
+		}
+		if c.ratio > 2.18 && (len(r.Critical) != 2 || math.Abs(r.Critical[1].Load*c.ratio-2.18) > 0.02 || !strings.Contains(strings.Join(r.Warnings, " "), "further bifurcation")) {
+			t.Errorf("%s: %+v %v", name, r.Critical, r.Warnings)
+		}
 	}
 }
 

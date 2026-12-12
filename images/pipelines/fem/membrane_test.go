@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"encoding/base64"
 	"math"
 	"testing"
 	"time"
@@ -64,6 +65,64 @@ func TestMembraneCableSag(t *testing.T) {
 	}
 	if e := r.Summary.Equilibrium; e > 1e-4 {
 		t.Fatalf("equilibrium error %g", e)
+	}
+}
+
+// A cable hung as it was cut (a parabola, without tension) under its weight and a point load at a third of its
+// span, far from the funicular shape of the weight: a mechanism until the weight, applied first and alone, tensions
+// it (before, the two together did not let Newton start: load 0 after 300 iterations). The shape it takes: the
+// horizontal component of the tension the same in every segment, the reactions the weight and the load. The same
+// loads at the start of the dynamics (initial: static).
+func TestMembraneCableWeightFirst(t *testing.T) {
+	n, L, f0, P := 30, 100.0, 8.0, 10e3
+	A, E, rho, g := math.Pi*0.03*0.03/4, 1.6e11, 7850.0, 9.81
+	nodes := [][]float64{}
+	for i := 0; i <= n; i++ {
+		x := L * float64(i) / float64(n)
+		nodes = append(nodes, []float64{x, 0, -4 * f0 * x * (L - x) / (L * L)})
+	}
+	els := [][]int{}
+	length := 0.0
+	for i := 0; i < n; i++ {
+		els = append(els, []int{i, i + 1})
+		length += math.Hypot(nodes[i+1][0]-nodes[i][0], nodes[i+1][2]-nodes[i][2])
+	}
+	model := func(analysis map[string]any) map[string]any {
+		return map[string]any{"problem": "structural", "elemType": "CABLE3D", "nodes": nodes, "elements": els,
+			"materials": map[string]any{"strand": map[string]any{"E": E, "rho": rho}}, "sections": map[string]any{"c": map[string]any{"A": A}},
+			"supports": []any{map[string]any{"nodes": []int{0, n}, "fix": "pinned"}, map[string]any{"nodes": "all", "fix": "uy"}},
+			"loads":    []any{map[string]any{"gravity": []float64{0, 0, -g}}, map[string]any{"nodes": n / 3, "fz": -P}},
+			"analysis": analysis}
+	}
+	for _, p := range []float64{1e3, 10e3, 100e3} {
+		m := model(map[string]any{"type": "membrane"})
+		m["loads"].([]any)[1].(map[string]any)["fz"] = -p
+		r := solveMap(t, m)
+		c := r.Convergence
+		if !c.Converged || c.Load != 1 || c.Stages != 2 || c.Iterations > 40 || len(r.Warnings) > 0 {
+			t.Fatalf("P = %g: %+v %v", p, c, r.Warnings)
+		}
+		if want := rho*A*g*length + p; math.Abs(r.Summary.Reactions["fz"]-want) > 1e-4*want {
+			t.Errorf("P = %g: vertical reactions %g, want %g", p, r.Summary.Reactions["fz"], want)
+		}
+		at := func(i int) (float64, float64) { return nodes[i][0] + r.Nodes["ux"][i], nodes[i][2] + r.Nodes["uz"][i] }
+		H0 := 0.0
+		for i := 0; i < n; i++ {
+			xa, za := at(i)
+			xb, zb := at(i + 1)
+			H := r.Elements.N[i][0] * (xb - xa) / math.Hypot(xb-xa, zb-za)
+			if i == 0 {
+				H0 = H
+			} else if math.Abs(H-H0) > 1e-4*H0 {
+				t.Fatalf("P = %g: horizontal tension %g in segment %d, %g in the first", p, H, i, H0)
+			}
+		}
+	}
+	// the dynamics brought to equilibrium under the same loads at t = 0 stays there
+	r := solveMap(t, model(map[string]any{"type": "membrane", "dt": 0.05, "steps": 4, "initial": "static"}))
+	s := solveMap(t, model(map[string]any{"type": "membrane"}))
+	if got, want := r.Nodes["uz"][n/3], s.Nodes["uz"][n/3]; math.Abs(got-want) > 1e-5*math.Abs(want) {
+		t.Errorf("dynamics from the static shape: uz %g, want %g", got, want)
 	}
 }
 
@@ -329,7 +388,7 @@ func TestMembraneViewer(t *testing.T) {
 	for _, f := range x.Results.Metadata.ResultFields {
 		fields[f.ResultName] = f
 	}
-	for _, name := range []string{"Disp_X", "Deform_Y", "Disp_Z", "Disp_Magnitude", "Membrane_N1", "Membrane_N2", "Membrane_State", "Cable_Tension"} {
+	for _, name := range []string{"Disp_X", "Disp_Y", "Disp_Z", "Disp_Magnitude", "Membrane_N1", "Membrane_N2", "Membrane_State", "Cable_Tension"} {
 		if _, ok := fields[name]; !ok {
 			t.Fatalf("no field %s", name)
 		}
@@ -377,6 +436,34 @@ func TestMembraneViewer(t *testing.T) {
 			}
 		}
 	}
+	// the same in a message (fem.ViewerUpdate): the meshes of the file, by name, with their points, triangles and
+	// fields, and the frames of the animation
+	for _, c := range []struct {
+		options map[string]any
+		file    *ViewerExport
+	}{{map[string]any{"name": "tube"}, x}, {map[string]any{"name": "tube", "animation": true}, a}} {
+		u, err := UpdateViewer(context.Background(), m, Options{}, c.options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(u.Meshes) != len(c.file.Results.MeshResults) || len(u.Fields) != len(c.file.Results.Metadata.ResultFields) ||
+			len(u.ModeScales) != len(c.file.Layout.ModeScales) || (u.Animation == nil) != (c.file.Results.Metadata.Animation == nil) {
+			t.Fatalf("%v: update %d meshes, %d fields, %d states; file %d, %d, %d", c.options, len(u.Meshes), len(u.Fields), len(u.ModeScales),
+				len(c.file.Results.MeshResults), len(c.file.Results.Metadata.ResultFields), len(c.file.Layout.ModeScales))
+		}
+		for i, mesh := range u.Meshes {
+			want := c.file.Results.MeshResults[i]
+			index, _ := base64.StdEncoding.DecodeString(mesh.Index)
+			if mesh.Name != want.Name || mesh.Points == "" || len(index) != 4*len(want.ElemConnectivities.Array) || len(mesh.Values) != len(u.Fields) {
+				t.Fatalf("%v: mesh %s (%d index bytes), want %s (%d vertices)", c.options, mesh.Name, len(index), want.Name, len(want.ElemConnectivities.Array))
+			}
+			for k, f := range u.Fields {
+				if len(mesh.Values[k]) != len(u.ModeScales) {
+					t.Fatalf("%v: %s %s: %d states", c.options, mesh.Name, f.ResultName, len(mesh.Values[k]))
+				}
+			}
+		}
+	}
 }
 
 // Near the time limit of the call the analysis stops and gives the last load it reached, with a warning, instead of
@@ -408,7 +495,8 @@ func TestMembraneTimeLimit(t *testing.T) {
 	t.Logf("%+v %.0f ms: %s", *r.Convergence, r.TimeMs, r.Warnings[len(r.Warnings)-1])
 }
 
-// The functions that need a linear system refuse a membrane model with an error; Check does not break on it.
+// The functions that need a linear system (drawings, stresses in cross sections) refuse a membrane model with an error;
+// the live update takes it; Check does not break on it.
 func TestMembraneOtherFunctions(t *testing.T) {
 	m, err := Parse(roundTrip(t, map[string]any{
 		"problem": "structural", "elemType": "CABLE3D",
@@ -424,8 +512,8 @@ func TestMembraneOtherFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := UpdateViewer(ctx, m, Options{}, nil); err == nil {
-		t.Error("UpdateViewer must refuse it")
+	if u, err := UpdateViewer(ctx, m, Options{}, nil); err != nil || len(u.Meshes) != 1 { // the cables (TestMembraneViewer)
+		t.Errorf("UpdateViewer: %v", err)
 	}
 	if _, err := Draw(ctx, m, Options{}, 0); err == nil {
 		t.Error("Draw must refuse it")

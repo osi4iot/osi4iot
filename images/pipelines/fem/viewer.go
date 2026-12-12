@@ -44,8 +44,11 @@ type ViewerMetadata struct {
 	Version           int           `json:"version"`
 	ResultFields      []ViewerField `json:"resultFields"`
 	DeformationFields []string      `json:"deformationFields"`
-	Normalization     string        `json:"normalization"`
-	ModeScales        []float64     `json:"modeScales"`
+	// the sign of each deformation field in the viewer: the glTF has y up, so the viewer moves its +Z (the −y of the
+	// model) by −Disp_Y (FORMAT.md, "Axes"); without it, all +1
+	DeformationSigns []float64 `json:"deformationSigns,omitempty"`
+	Normalization    string    `json:"normalization"`
+	ModeScales       []float64 `json:"modeScales"`
 	// the frames that the viewer plays (options.animation, viewer_animation.go)
 	Animation *ViewerAnimation `json:"animation,omitempty"`
 	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
@@ -338,6 +341,9 @@ func (v *viewerMesh) push(to map[string][][]float64, field string, mode int, x f
 }
 
 var dispFields = [3]string{"Disp_X", "Disp_Y", "Disp_Z"}
+
+// deformationSigns are the metadata's deformationSigns of a model that moves.
+var deformationSigns = []float64{1, -1, 1}
 
 // displace adds the displacement of the next point.
 func (v *viewerMesh) displace(mode int, d vec3) {
@@ -1296,7 +1302,6 @@ func (x *viewerExporter) exactForces(k int, at []float64) func(force string, pos
 var fieldOrder = []ViewerField{
 	{ResultName: "Disp_X", Units: "m"}, {ResultName: "Disp_Y", Units: "m"}, {ResultName: "Disp_Z", Units: "m"},
 	{ResultName: "Disp_Magnitude", Units: "m", Description: "|displacement|: with one state only (static), not with modes or instants"},
-	{ResultName: "Deform_Y", Units: "m", Description: "-Disp_Y: the viewer moves the mesh with it"},
 	{ResultName: "Temperature", Units: "°C"}, {ResultName: "Voltage", Units: "V"},
 	// the stresses in cross sections (section_stresses.go): τ of the face whose normal is the local x of the bar
 	{ResultName: "Normal_Stress", Units: "Pa"}, {ResultName: "Shear_Stress", Units: "Pa", Description: "|τ|"},
@@ -1322,7 +1327,7 @@ var fieldOrder = []ViewerField{
 }
 
 func isDisplacement(field string) bool {
-	return field == "Deform_Y" || field == dispFields[0] || field == dispFields[1] || field == dispFields[2]
+	return field == dispFields[0] || field == dispFields[1] || field == dispFields[2]
 }
 
 // drawn tells whether a field is written: the internal forces only with a strip.
@@ -1345,14 +1350,17 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	var used []ViewerField
 	// a thermal or electric problem does not move the mesh: it has no displacements
 	moves := x.s.per != 1
-	deformation := []string{}
+	deformation, signs := []string{}, []float64(nil)
 	if moves {
-		deformation = []string{"Disp_X", "Deform_Y", "Disp_Z"}
+		deformation, signs = dispFields[:], deformationSigns
 	}
 	// the size of the displacement (how much an axisymmetric tank swells), only of one state: the viewer adds the
 	// states (modes, instants) value by value, and the size of a sum is not the sum of the sizes
 	if moves && len(x.states) == 1 {
 		for _, v := range x.meshes {
+			if v.symbols != "" {
+				continue // a symbol has its own colour: it is not coloured by a result
+			}
 			dx, dy, dz := v.onPoints[dispFields[0]], v.onPoints[dispFields[1]], v.onPoints[dispFields[2]]
 			if len(dx) != 1 || len(dy) != 1 || len(dz) != 1 {
 				continue
@@ -1368,7 +1376,8 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		if !moves && isDisplacement(f.ResultName) {
 			continue
 		}
-		found := f.ResultName == "Deform_Y"
+		// the viewer moves every mesh by the three displacements
+		found := moves && isDisplacement(f.ResultName)
 		for _, v := range x.meshes {
 			found = found || v.onPoints[f.ResultName] != nil || v.onVertex[f.ResultName] != nil
 		}
@@ -1386,7 +1395,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 	}
 	modes := len(x.states)
-	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation,
+	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs,
 		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))
@@ -1431,10 +1440,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			}
 		}
 		for i, f := range used {
-			location, list, sign := "OnNodes", v.onPoints[f.ResultName], 1.0
-			if f.ResultName == "Deform_Y" {
-				list, sign = v.onPoints["Disp_Y"], -1
-			}
+			location, list := "OnNodes", v.onPoints[f.ResultName]
 			if list == nil && v.onVertex[f.ResultName] != nil {
 				location, list = "OnGaussPoints", v.onVertex[f.ResultName]
 			}
@@ -1444,7 +1450,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 				if list != nil {
 					a = make([]float64, len(list[s]))
 					for j, y := range list[s] {
-						a[j] = sign * y / x.scales[s]
+						a[j] = y / x.scales[s]
 					}
 				}
 				vals.ModalValues[fmt.Sprintf("%s__%d", f.ResultName, s+1)] = viewerArray{1, a}
@@ -1460,7 +1466,6 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 					for s := range list {
 						sum += q[s] / x.scales[s] * list[s][j]
 					}
-					sum *= sign
 					if !seen[i] || sum < lo[i] {
 						lo[i] = sum
 					}

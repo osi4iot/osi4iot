@@ -657,6 +657,16 @@ func solveMembraneDynamics(ctx context.Context, m *Model) (*Result, error) {
 		return (&memBody{memProblem: memProblem{s, sys, true}}).followAt(func(cas int) float64 { return factor(t, cas) })
 	}
 	if d.fromStatic {
+		// without chambers, the own weight first, alone (weightFirst)
+		if s.weightFirst = len(mm.chambers) == 0 && mm.gravity != (vec3{}); s.weightFirst {
+			if err := ns.ramp(ctx, &memProblem{s, sys, false}, conv); err != nil {
+				if err == errNoConvergence {
+					return nil, &SolveError{fmt.Sprintf("initial: static: the structure could not carry its own weight beyond %.0f%% of it: "+
+						"it may be a mechanism (check the supports)", 100*conv.Load)}
+				}
+				return nil, err
+			}
+		}
 		s.dead, s.pf = dead(0), followAt(0)
 		conv.Load = 0
 		if err := ns.ramp(ctx, &memProblem{s, sys, true}, conv); err != nil {

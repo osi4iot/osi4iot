@@ -11,6 +11,8 @@ const femResultCalcWorkersManager = (
     workers: Worker[],
     femSimulationResult: string,
     deformationFields: string[],
+    // the sign of each deformation field (femDisplay.ts, deformationSignsOf)
+    deformationSigns: number[],
     showFemSimulationDeformation: boolean,
     femSimulationDefScale: number,
     showFemMesh: boolean,
@@ -87,6 +89,7 @@ const femResultCalcWorkersManager = (
             initialIndex,
             finalIndex,
             femSimulationDefScale,
+            deformationSigns,
             resultType,
             count,
             iworker,

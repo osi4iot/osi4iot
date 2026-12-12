@@ -1016,6 +1016,8 @@ check(T, EA * (Math.hypot(1, sag) - 1), 1e-3);  // and are stretched by their te
 check(r.convergence.converged, true);
 ```
 
+A cable that hangs is given in the shape it was cut to (a parabola through its supports, which fixes its length at rest) with `rho` and `gravity`: the analysis hangs it under its weight first, which tensions it, and then applies the other loads, so a point load anywhere along it is carried. Without weight or air a cable or a fabric cut without tension is a mechanism under a load that is not along it.
+
 An inflated structure is a mesh of `MEMBRANE3` (and its straps, `CABLE3D`), with:
 
 - **the fabric per unit width**: `t: 1` and E·t in N/m. The card of a fabric gives its strength (daN/5 cm: ×200 for N/m) and its elongation under load; E·t is roughly the load over the elongation. Its warp (`orientation`, one vector per element if it turns with the surface) matters when the fabric is orthotropic, above all for its small shear stiffness `G`.
@@ -1025,6 +1027,8 @@ An inflated structure is a mesh of `MEMBRANE3` (and its straps, `CABLE3D`), with
 What to look at: `membranes.N1` against the strength of the fabric, `summary.membrane.wrinkledArea` (a wrinkled fabric has lost its stiffness across the wrinkles: a large area is a structure close to folding), the tension of the straps (`elements.N`), the reactions of the anchors and the pressure of the chambers (`chambers`). If `convergence.converged` is false, the loads were more than the tension can carry from some fraction on (`convergence.load`), or the model is a mechanism (a cable network without supports in some direction).
 
 The fabric moving in time, a gust that shakes the hangar or a tent that flaps, is the same model with `dt` and `steps` in `analysis`, `rho` in every material and a `function` on the loads that vary (§6.8 of [FORMAT.md](FORMAT.md#68-membrane)): the chambers are inflated first, then the steps keep the energy exactly while the fabric wrinkles and the straps slacken. Ask for `output.history` (`uz` of a node, `N1` of an element, `N` of a strap) and look at `summary.peaks`. A step costs two to five iterations of the static analysis.
+
+To follow it live, `fem.ViewerUpdate(model, options)` gives the message of a membrane model as of any other (`fem.Solve` first, for the values of the text panels: the update takes that result without solving again); the slide needs a model saved with the same options, and the mesh, the same.
 
 A hangar of 2400 nodes takes 0.3 s inflated and 1 to 2.5 s with a strong wind: fine every few minutes, not for every sample. A script that solves several cases shares the time of the script among them with `timeLimit` (`fem.Solve(model, {timeLimit: 2})`): a membrane analysis that reaches it gives the fraction of the loads it reached (`convergence.load`, `convergence.timedOut`) instead of failing. `fem.ToViewer` of the same model right after takes that result without solving again.
 

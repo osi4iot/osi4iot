@@ -2,6 +2,7 @@ package fem
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -284,6 +285,21 @@ func TestPlaneHydrostatic(t *testing.T) {
 		r := solve(t, head[:len(head)-1]+`,"problem":"structural","materials":{"m":{"E":3e10,"nu":0.2}},"sections":{"s":{"t":0.5}},
 			"supports":[{"nodes":"bottom","fix":"fixed"}],"loads":[{"boundary":"left","hydrostatic":{"level":1.5}}]}`)
 		near(t, typ+" dam", r.Summary.Reactions["fx"], -9810*1.5*1.5/2*0.5, 1e-9)
+		// both sides selected, the liquid on the left: a point [x, y] in it (or [x, y, 0]) leaves the dry side out
+		for _, fluid := range []string{"[-1,0.5]", "[-1,0.5,0]"} {
+			r := solve(t, head[:len(head)-1]+`,"problem":"structural","materials":{"m":{"E":3e10,"nu":0.2}},"sections":{"s":{"t":0.5}},
+				"supports":[{"nodes":"bottom","fix":"fixed"}],"loads":[{"boundary":{"union":["left","right"]},"hydrostatic":{"level":1.5,"fluid":`+fluid+`}}]}`)
+			near(t, typ+" dam, fluid "+fluid, r.Summary.Reactions["fx"], -9810*1.5*1.5/2*0.5, 1e-9)
+		}
+	}
+	// four numbers, or two in 3D, are errors
+	mesh, _ := Generate("rect", map[string]any{"lx": 1.0, "ly": 2.0, "nx": 1.0, "ny": 1.0})
+	head := js(mesh)
+	var v any
+	_ = json.Unmarshal([]byte(head[:len(head)-1]+`,"problem":"structural","materials":{"m":{"E":3e10,"nu":0.2}},
+		"supports":[{"nodes":"bottom","fix":"fixed"}],"loads":[{"boundary":"left","hydrostatic":{"level":1,"fluid":[-1,0,0,0]}}]}`), &v)
+	if _, err := Parse(v); err == nil || !strings.Contains(err.Error(), "2 or 3 numbers") {
+		t.Error(err)
 	}
 }
 

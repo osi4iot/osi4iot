@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,9 +41,21 @@ func TestViewerSymbols(t *testing.T) {
 	if len(reactions.LabelOf) != 3*14 {
 		t.Errorf("%d points of reactions", len(reactions.LabelOf))
 	}
-	// the moment of the fixed end: an arc of 18 prisms and an arrowhead
-	if ms := strings.Join(moments.Labels, " | "); len(moments.Labels) != 1 || !strings.HasPrefix(ms, "My = ") || !strings.HasSuffix(ms, "(node 4)") || len(moments.LabelOf) != 18*6+8 {
+	// the moment of the fixed end: a tube of 16 pieces that share their rings of 3 points, and an arrowhead
+	if ms := strings.Join(moments.Labels, " | "); len(moments.Labels) != 1 || !strings.HasPrefix(ms, "My = ") || !strings.HasSuffix(ms, "(node 4)") || len(moments.LabelOf) != 17*3+8 {
 		t.Errorf("moments %q, %d points", ms, len(moments.LabelOf))
+	}
+	if n := len(moments.ElemConnectivities.Array) / 3; n != 1+16*6+12 {
+		t.Errorf("%d triangles of the moment", n)
+	}
+	// the symbols are not coloured: no size of the displacement, which only the beam has
+	if _, ok := moments.ResultFields["Disp_Magnitude"]; !ok {
+		t.Error("every mesh has every field")
+	} else if vals := moments.ResultFields["Disp_Magnitude"].ModalValues["Disp_Magnitude__1"].Array; slices.Max(vals) != 0 {
+		t.Error("a symbol has the size of its displacement")
+	}
+	if beam := x.Results.MeshResults[0].ResultFields["Disp_Magnitude"].ModalValues["Disp_Magnitude__1"].Array; slices.Max(beam) == 0 {
+		t.Error("the beam has no size of its displacement")
 	}
 	// a point load, and on each of the 4 bars 7 arrows joined by a line (an arrow: 8 + 12 triangles; a prism 8)
 	if n := len(loads.ElemConnectivities.Array) / 3; n != (1+4*7)*(8+12)+4*8 {

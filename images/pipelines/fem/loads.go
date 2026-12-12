@@ -617,8 +617,15 @@ func (m *Model) hydrostatic(c *object) (level, gamma float64, fluid []float64, o
 		ok = false
 	}
 	if h.has("fluid") {
-		if fluid = h.vector("fluid", 3); fluid == nil {
+		// a point in the liquid: [x, y] in a 2D model (or [x, y, 0]), [x, y, z] in 3D
+		sizes := []int{3}
+		if m.Dim == 2 {
+			sizes = []int{2, 3}
+		}
+		if fluid = h.vector("fluid", sizes...); fluid == nil {
 			ok = false
+		} else if len(fluid) == 2 {
+			fluid = append(fluid, 0)
 		}
 	}
 	return level, gamma, fluid, ok

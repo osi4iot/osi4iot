@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, deformationSignsOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -163,6 +163,20 @@ describe("what is drawn of a FEM model", () => {
     it("the strip follows the deformed bar, and its width does not depend on the deformation scale", () => {
         const { positions } = drawFemMesh(data(), 1, strip, undefined, "M", 2);
         expect(list(positions)).toEqual([0, 2, 0, 0, 2.4, 0, 10, 5.2, 0]);
+    });
+
+    it("moves the mesh by each deformation field with its sign: go.fem gives Disp_Y, which the +Z of the glTF has the other way", () => {
+        const d = data();
+        d.meshResults[0].resultFields.Dy = field("Dy", [1, 2, 3]);
+        const moved = (signs?: unknown) => {
+            const e = structuredClone(d);
+            if (signs !== undefined) (e.metadata as any).deformationSigns = signs;
+            return list(drawFemMesh(e, 0, barPositions, undefined, "S", 1).positions).filter((_, i) => i % 3 === 2);
+        };
+        expect(moved()).toEqual([1, 2, 3]); // GiD, and go.fem with Deform_Y
+        expect(moved([1, -1, 1])).toEqual([-1, -2, -3]);
+        expect(moved([1, 2, 1])).toEqual([1, 2, 3]); // wrong: as if there were none
+        expect(deformationSignsOf(null)).toEqual([1, 1, 1]);
     });
 
     it("the bar is a line where the deformation leaves it", () => {

@@ -50,7 +50,10 @@ func (s *memState) numbering(m *Model) (*memSystem, *nlSolver) {
 		sys.skew = append(sys.skew, sk)
 	}
 	sys.skew.link(first)
-	return sys, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane"}
+	// the line search on the work of the out-of-balance forces (energy): their norm rejects the steps that bring a
+	// cable or a fabric towards its new shape under a load far from the old one, while its tension grows, and Newton
+	// crawls with a large regularisation
+	return sys, &nlSolver{n: n, first: first, tol: mm.tol, maxIter: mm.maxIter, what: "membrane", energy: true}
 }
 
 // memProblem is a stage of the membrane analysis for the Newton solver: all its loads, or (not all) the chambers

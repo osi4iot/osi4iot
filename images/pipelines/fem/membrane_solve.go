@@ -63,13 +63,18 @@ type memState struct {
 	dead []vec3
 	// pf is the pressure that follows each membrane now, of the loads that do (nil: none); it acts on the shape now
 	// with the factor flam of the last forces (that of the loads; 0 while the chambers are inflated)
-	pf    []float64
-	flam  float64
-	S     [][3]float64
-	state []int8
-	e1    []float64
-	th    []float64 // direction of the wrinkles of each membrane, where stress looks for them next (NaN: none yet)
-	T     []float64
+	pf   []float64
+	flam float64
+	// weightFirst: without chambers, the own weight is a stage of its own before the other loads, as the inflation
+	// is with chambers: a fabric or a cable cut without tension is a mechanism, which only its tension holds; the
+	// weight, on a shape near its own (a cable hung as it was cut), gives that tension, and a point load far from the
+	// funicular shape, applied together with it, does not let Newton start
+	weightFirst bool
+	S           [][3]float64
+	state       []int8
+	e1          []float64
+	th          []float64 // direction of the wrinkles of each membrane, where stress looks for them next (NaN: none yet)
+	T           []float64
 }
 
 func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
@@ -93,7 +98,8 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
 	inflated, inflation := true, 1.0
-	if len(mm.chambers) > 0 {
+	s.weightFirst = len(mm.chambers) == 0 && mm.gravity != (vec3{})
+	if len(mm.chambers) > 0 || s.weightFirst {
 		err := ns.ramp(ctx, &memProblem{s, sys, false}, &conv)
 		if err != nil && err != errNoConvergence {
 			return nil, err
@@ -140,6 +146,13 @@ func solveMembrane(ctx context.Context, m *Model) (*Result, error) {
 	r.inflated = atInflation
 	switch {
 	case conv.Converged:
+	case !inflated && s.weightFirst && conv.TimedOut:
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit while applying the own weight, at %.0f%% of it, "+
+			"after %d iterations: the other loads were not applied (a coarser mesh is faster)", 100*inflation, conv.Iterations))
+	case !inflated && s.weightFirst:
+		r.Warnings = append(r.Warnings, fmt.Sprintf("the structure could not carry its own weight beyond %.0f%% of it (after %d iterations): "+
+			"it may be a mechanism (check the supports; a fabric or a cable without tension needs a shape that sags under its weight, "+
+			"or a chamber); the other loads were not applied", 100*inflation, conv.Iterations))
 	case !inflated && conv.TimedOut:
 		r.Warnings = append(r.Warnings, fmt.Sprintf("the analysis was stopped by the time limit while inflating the chambers, at %.0f%% of their "+
 			"pressure, after %d iterations: the other loads were not applied (a coarser mesh is faster)", 100*inflation, conv.Iterations))
@@ -235,9 +248,10 @@ func (s *memState) forcesScaled(all bool, lambda float64) {
 	}
 	pr := s.pressures() // along the normal of each membrane
 	// the own weight grows with the pressure while the chambers are inflated (a fabric without air cannot carry
-	// it), and with the other loads if there are no chambers; then it is all there
+	// it), alone in a stage of its own if there are no chambers (weightFirst), or else with the other loads; then
+	// it is all there
 	gravity := mm.gravity
-	if !all || len(mm.chambers) == 0 {
+	if !all || len(mm.chambers) == 0 && !s.weightFirst {
 		gravity = gravity.scale(lambda)
 	}
 	add := func(n int, v vec3) { s.ext[n] = s.ext[n].add(v) }

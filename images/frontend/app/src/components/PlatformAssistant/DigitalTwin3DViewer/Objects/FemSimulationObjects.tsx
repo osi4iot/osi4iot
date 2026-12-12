@@ -22,6 +22,7 @@ import { FEM_VALUE, femNormalized } from "./femResultMaterial";
 import { setFemValues } from "./femCurved";
 import {
     availableResult,
+    deformationSignsOf,
     drawFemMesh,
     femResultUnits,
     femRole,
@@ -153,6 +154,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     if (isThereFemResData && femResultData.metadata.deformationFields) {
         deformationFields = femResultData.metadata.deformationFields;
     }
+    const deformationSigns = deformationSignsOf(isThereFemResData ? femResultData : null);
     const [mixer, setMixer] = useState<THREE.AnimationMixer | null>(null);
     const [clipsDuration, setClipsDuration] = useState(0);
     const currentJobIdRef = useRef(0);
@@ -496,6 +498,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                             workers,
                             femSimulationResult,
                             deformationFields,
+                            deformationSigns,
                             showFemSimulationDeformation,
                             femSimulationDefScale,
                             showFemMesh,
@@ -603,7 +606,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                         let dispXPath = `${deformationFields[0]}__${imode}`;
                         const modalDispX = meshResult.resultFields[deformationFields[0]].modalValues[dispXPath];
                         const modalValueX =
-                            femSimulationObjectState.resultFieldModalValues[deformationFields[0]][imode - 1];
+                            deformationSigns[0] * femSimulationObjectState.resultFieldModalValues[deformationFields[0]][imode - 1];
                         currentCoordX += modalDispX.array[inode] * modalValueX * deformationScale;
                     }
 
@@ -612,7 +615,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                         let dispYPath = `${deformationFields[1]}__${imode}`;
                         const modalDispY = meshResult.resultFields[deformationFields[1]].modalValues[dispYPath];
                         const modalValueY =
-                            femSimulationObjectState.resultFieldModalValues[deformationFields[1]][imode - 1];
+                            deformationSigns[1] * femSimulationObjectState.resultFieldModalValues[deformationFields[1]][imode - 1];
                         currentCoordZ += modalDispY.array[inode] * modalValueY * deformationScale;
                     }
 
@@ -621,7 +624,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                         let dispZPath = `${deformationFields[2]}__${imode}`;
                         const modalDispZ = meshResult.resultFields[deformationFields[2]].modalValues[dispZPath];
                         const modalValueZ =
-                            femSimulationObjectState.resultFieldModalValues[deformationFields[2]][imode - 1];
+                            deformationSigns[2] * femSimulationObjectState.resultFieldModalValues[deformationFields[2]][imode - 1];
                         currentCoordY += modalDispZ.array[inode] * modalValueZ * deformationScale;
                     }
 

@@ -34,6 +34,7 @@ const calFemResultwithSAB = () => {
         const initialIndex = generalData.initialIndex;
         const finalIndex = generalData.finalIndex;
         const femSimulationDefScale = generalData.femSimulationDefScale;
+        const [signX, signY, signZ]: number[] = generalData.deformationSigns ?? [1, 1, 1];
         const resultType = generalData.resultType;
         const count = generalData.count;
         const paramsArray = new Float32Array(paramsBuffer);
@@ -111,15 +112,15 @@ const calFemResultwithSAB = () => {
                 for (let imode = 1; imode <= numberOfModes; imode++) {
                     const nodalDispX = dispXNodalValues[(imode - 1) * count + inode];
                     const modalValueX = dispXModalValues[imode - 1];
-                    currentCoordX += nodalDispX * modalValueX * deformationScale;
+                    currentCoordX += signX * nodalDispX * modalValueX * deformationScale;
 
                     const nodalDispY = dispYNodalValues[(imode - 1) * count + inode];
                     const modalValueY = dispYModalValues[imode - 1];
-                    currentCoordZ += nodalDispY * modalValueY * deformationScale;
+                    currentCoordZ += signY * nodalDispY * modalValueY * deformationScale;
 
                     const nodalDispZ = dispZNodalValues[(imode - 1) * count + inode];
                     const modalValueZ = dispZModalValues[imode - 1];
-                    currentCoordY += nodalDispZ * modalValueZ * deformationScale;
+                    currentCoordY += signZ * nodalDispZ * modalValueZ * deformationScale;
                 }
 
                 currentPositionArray.push(currentCoordX, currentCoordY, currentCoordZ);

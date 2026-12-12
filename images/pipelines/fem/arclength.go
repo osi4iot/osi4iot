@@ -57,7 +57,9 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 			return peak, err
 		}
 		start := p.save()
-		if !prepare(lam) {
+		// the first step on a new branch starts at the bifurcation, where the tangent may be singular: its predictor
+		// goes along the branch and does not need it, and the corrector factorises the tangent away from there
+		if !prepare(lam) && branch == nil {
 			conv.Load = lam
 			return peak, errNoConvergence
 		}
@@ -148,22 +150,26 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		}
 		before := lam
 		lam, last, branch = now, total, nil
+		// switch goes on along another path from a bifurcation (branch secondary)
+		switchTo := func(sw *branchStart) {
+			p.restore(sw.state)
+			lam, last, branch = sw.lam, nil, sw.dir
+			p.evaluate(lam)
+			// the steps of the new path: a fortieth of a "large" step of the problem, whatever the old ones were
+			// (along a stiff path, its axial shortening, they may be far smaller than a buckled shape needs)
+			if big := p.stepLength(branch) / math.Sqrt(dotf(branch, branch)); big > 0 {
+				dl = 0.025 / big
+				dlMin, dlMax = math.Min(dlMin, dl*1e-4), math.Max(dlMax, 8*dl)
+			}
+			peak = math.Max(peak, lam)
+			if onStep != nil {
+				onStep(lam)
+			}
+		}
 		crossing := before < 1 && lam >= 1 && !ns.past // told of after it is brought back to the loads
 		if ns.after != nil && !crossing {
 			if sw := ns.after(lam); sw != nil {
-				p.restore(sw.state)
-				lam, last, branch = sw.lam, nil, sw.dir
-				p.evaluate(lam)
-				// the steps of the new path: a fortieth of a "large" step of the problem, whatever the old ones were
-				// (along a stiff path, its axial shortening, they may be far smaller than a buckled shape needs)
-				if big := p.stepLength(branch) / math.Sqrt(dotf(branch, branch)); big > 0 {
-					dl = 0.025 / big
-					dlMin, dlMax = math.Min(dlMin, dl*1e-4), math.Max(dlMax, 8*dl)
-				}
-				peak = math.Max(peak, lam)
-				if onStep != nil {
-					onStep(lam)
-				}
+				switchTo(sw)
 				continue
 			}
 		}
@@ -173,7 +179,12 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 			if err := ns.newton(ctx, p, 1, conv); err == nil {
 				conv.Load = 1
 				if ns.after != nil {
-					ns.after(1)
+					// a bifurcation in the step that went past the loads (branch secondary): the path goes on from
+					// it along the other one, below the loads, until it reaches them again
+					if sw := ns.after(1); sw != nil {
+						switchTo(sw)
+						continue
+					}
 				}
 				if onStep != nil {
 					onStep(1)

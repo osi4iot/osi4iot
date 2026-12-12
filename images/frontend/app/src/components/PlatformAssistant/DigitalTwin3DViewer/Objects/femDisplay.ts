@@ -42,16 +42,23 @@ export interface FemMeshResult {
 }
 
 export interface FemResultData {
-    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; model?: unknown; animation?: unknown };
+    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; model?: unknown; animation?: unknown };
     meshResults: FemMeshResult[];
 }
 
 // whether some data are FEM results (not, e.g., the JSON of an error of the server)
 export const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
 
-// The results offered to the user: not those that only move the mesh (pipelines fem: Deform_Y = −Disp_Y, which the
-// Deformation switch already shows)
+// The results offered to the user: not those that only move the mesh (Deform_Y = −Disp_Y, of the models of go.fem
+// saved before deformationSigns, which the Deformation switch already shows)
 export const listedResults = (names: string[]): string[] => names.filter((name) => !name.startsWith("Deform_"));
+
+// The sign by which each deformation field moves the mesh (pipelines fem/FORMAT.md, "Axes": go.fem gives Disp_Y,
+// which moves the +Z of the glTF the other way); +1 when the results do not tell (those of GiD, and older ones)
+export const deformationSignsOf = (data: any): number[] => {
+    const signs = data?.metadata?.deformationSigns;
+    return Array.isArray(signs) && signs.length === 3 && signs.every((s) => s === 1 || s === -1) ? signs : [1, 1, 1];
+};
 
 // The result chosen, if the model shown has it: the choice outlives the model (another slide, another model)
 export const availableResult = (data: any, result: string | undefined): string =>
@@ -339,10 +346,12 @@ export const drawFemMesh = (
     }
     const deformation = data.metadata.deformationFields ?? [];
     if (deformationScale !== 0 && deformation.length === 3) {
-        // the second field moves z, and the third y (pipelines fem/FORMAT.md, "Axes")
+        // the second field moves z, and the third y (pipelines fem/FORMAT.md, "Axes"), each by its sign
+        const signs = deformationSignsOf(data);
         [0, 2, 1].forEach((axis, f) => {
             const moved = combined(mesh, deformation[f], modalValuesOf(state, mesh, deformation[f]));
-            for (let i = 0; i < moved.length; i++) positions[3 * i + axis] += deformationScale * moved[i];
+            const scale = signs[f] * deformationScale;
+            for (let i = 0; i < moved.length; i++) positions[3 * i + axis] += scale * moved[i];
         });
     }
     if (role === "line") shrinkRings(positions, mesh, barSize);

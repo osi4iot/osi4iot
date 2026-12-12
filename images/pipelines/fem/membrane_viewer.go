@@ -19,17 +19,36 @@ var membraneViewerFields = []ViewerField{
 }
 
 func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options any) (*ViewerExport, error) {
-	p, err := readViewerOptions(options)
+	x, r, err := buildMembraneViewer(ctx, m, opt, options)
 	if err != nil {
 		return nil, err
 	}
+	res, err := x.write()
+	if err != nil {
+		return nil, err
+	}
+	glb, err := x.glb()
+	if err != nil {
+		return nil, err
+	}
+	return &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res, Result: r,
+		Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}}, nil
+}
+
+// buildMembraneViewer solves a membrane model (or takes the result the script just found) and builds its meshes,
+// for the file of the viewer or for a message (UpdateViewer).
+func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any) (*viewerExporter, *Result, error) {
+	p, err := readViewerOptions(options)
+	if err != nil {
+		return nil, nil, err
+	}
 	if p.hasTime {
-		return nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
+		return nil, nil, &ValidationError{[]FieldError{{"options.time", "only applies to a direct or thermal transient"}}}
 	}
 	r := takeMembrane(m) // solved just now by the script
 	if r == nil {
 		if r, err = Solve(ctx, m, opt); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// the states written: the result, or, animated, the fabric as cut (unstressed), inflated and under every load;
@@ -197,14 +216,5 @@ func exportMembraneViewer(ctx context.Context, m *Model, opt Options, options an
 		}
 		x.animation = anim
 	}
-	res, err := x.write()
-	if err != nil {
-		return nil, err
-	}
-	glb, err := x.glb()
-	if err != nil {
-		return nil, err
-	}
-	return &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res, Result: r,
-		Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}}, nil
+	return x, r, nil
 }

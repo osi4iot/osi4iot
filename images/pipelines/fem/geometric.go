@@ -934,6 +934,10 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		case c.Kind == "bifurcation" && m.geo.branch && i == 0:
 			r.Warnings = append(r.Warnings, fmt.Sprintf("the path met a bifurcation at %.4g times the loads and went on along the other "+
 				"path (branch secondary)", c.Load))
+		case c.Kind == "bifurcation" && m.geo.branch:
+			r.Warnings = append(r.Warnings, fmt.Sprintf("the path went through a further bifurcation at %.4g times the loads and stayed "+
+				"on its branch, unstable past it (%d unstable directions): only the first bifurcation is followed (branch secondary); "+
+				"past this one a real structure would take another shape", c.Load, c.Unstable))
 		case c.Kind == "bifurcation":
 			r.Warnings = append(r.Warnings, fmt.Sprintf("the path went through a bifurcation at %.4g times the loads and stayed on its "+
 				"own branch, unstable past it (%d unstable directions): a real structure would buckle there; give it an imperfection "+

@@ -189,7 +189,11 @@ func (f *fakeViewer) deformed(mesh, vertex int, coefs []float64) (was, is vec3) 
 	if len(d) == 0 {
 		return vec3{p[0], -p[2], p[1]}, vec3{p[0], -p[2], p[1]}
 	}
-	q := [3]float64{p[0] + f.field(mesh, vertex, d[0], coefs), p[1] + f.field(mesh, vertex, d[2], coefs), p[2] + f.field(mesh, vertex, d[1], coefs)}
+	sign := []float64{1, 1, 1}
+	if s := f.Results.Metadata.DeformationSigns; s != nil {
+		sign = s
+	}
+	q := [3]float64{p[0] + sign[0]*f.field(mesh, vertex, d[0], coefs), p[1] + sign[2]*f.field(mesh, vertex, d[2], coefs), p[2] + sign[1]*f.field(mesh, vertex, d[1], coefs)}
 	return vec3{p[0], -p[2], p[1]}, vec3{q[0], -q[2], q[1]}
 }
 

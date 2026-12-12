@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 )
 
 // maxUpdateBytes leaves room for the rest of the message: NATS takes 1 MB.
@@ -21,6 +20,7 @@ type ViewerUpdate struct {
 	Version           int           `json:"version"`
 	Fields            []ViewerField `json:"fields"`
 	DeformationFields []string      `json:"deformationFields"`
+	DeformationSigns  []float64     `json:"deformationSigns,omitempty"`
 	ModeScales        []float64     `json:"modeScales"`
 	Coefs             []float64     `json:"coefs"`
 	// the frames that the viewer plays (options.animation)
@@ -83,13 +83,38 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 	opt.Budget = opt.Budget.scoped()
 	defer caught(&err, opt.Budget)
 	var out *ViewerUpdate
+	if m.mem != nil { // the membrane analysis has its own meshes (membrane_viewer.go)
+		x, _, err := buildMembraneViewer(ctx, m, opt, options)
+		if err != nil {
+			return nil, err
+		}
+		if out, err = x.update(); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
 	err = buildViewer(ctx, m, opt, options, func(x *viewerExporter, _ *Result) error {
+		var err error
+		out, err = x.update()
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// update writes the message of the meshes built.
+func (x *viewerExporter) update() (*ViewerUpdate, error) {
+	var out *ViewerUpdate
+	err := func() error {
 		res, err := x.write()
 		if err != nil {
 			return err
 		}
 		out = &ViewerUpdate{Version: 1, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
-			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}
+			DeformationSigns: res.Metadata.DeformationSigns,
+			ModeScales:       x.scales, Coefs: x.coefs, Animation: x.animation}
 		size := 0
 		for i, mesh := range res.MeshResults {
 			var points []float64
@@ -143,7 +168,7 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 			return &SolveError{fmt.Sprintf("the model is too large for a message (%d kB, and the most is %d kB): use a coarser mesh, fewer diagrams or fewer modes, or fem.SaveToSlide", size/1000, maxUpdateBytes/1000)}
 		}
 		return nil
-	})
+	}()
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +178,11 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 // draws tells whether the viewer uses a field in a mesh: the forces of the bars
 // are only seen in the strips, and each strip only has its own.
 func (x *viewerExporter) draws(v *viewerMesh, field string) bool {
-	if slices.Contains([]string{"Disp_X", "Disp_Z", "Deform_Y"}, field) {
+	if isDisplacement(field) {
 		return true // they move the mesh
+	}
+	if v.symbols != "" {
+		return false // a symbol is only moved, not coloured
 	}
 	if v.force != "" {
 		return field == forceFields[v.force]

@@ -42,6 +42,11 @@ func TestViewerUpdate(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
+		moves := name != "thermal"
+		if fmt.Sprint(u.DeformationFields, u.DeformationSigns) != fmt.Sprint(f.Results.Metadata.DeformationFields, f.Results.Metadata.DeformationSigns) ||
+			moves != (fmt.Sprint(u.DeformationFields, u.DeformationSigns) == "[Disp_X Disp_Y Disp_Z] [1 -1 1]") || !moves && u.DeformationSigns != nil {
+			t.Errorf("%s: deformation %v %v", name, u.DeformationFields, u.DeformationSigns)
+		}
 		if len(u.Meshes) != len(f.names) || len(u.Fields) != f.Layout.Fields || len(u.Coefs) != len(f.Layout.ModeScales) {
 			t.Fatalf("%s: %d meshes, %d fields, %d modes", name, len(u.Meshes), len(u.Fields), len(u.Coefs))
 		}
@@ -78,6 +83,42 @@ func TestViewerUpdate(t *testing.T) {
 				t.Errorf("%s: the marks of %s", name, mesh.Name)
 			}
 		}
+	}
+}
+
+// The symbols carry only the displacements that move them: they have their own colour.
+func TestViewerUpdateSymbols(t *testing.T) {
+	symbolsByDefault = true
+	defer func() { symbolsByDefault = false }()
+	model := dynBeam(clamped, `[{"elements":0,"at":0.3,"fy":-30}]`, `{"type":"static"}`, "")
+	m, err := ParseJSON([]byte(model))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := UpdateViewer(context.Background(), m, Options{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbols := 0
+	for _, mesh := range u.Meshes {
+		for k, fd := range u.Fields {
+			sent := false
+			for _, text := range mesh.Values[k] {
+				sent = sent || text != ""
+			}
+			if mesh.Symbols != "" && sent && !isDisplacement(fd.ResultName) {
+				t.Errorf("%s has %s", mesh.Name, fd.ResultName)
+			}
+			if mesh.Symbols == "" && mesh.Diagram == nil && fd.ResultName == "Disp_Magnitude" && !sent {
+				t.Errorf("%s has no %s", mesh.Name, fd.ResultName)
+			}
+		}
+		if mesh.Symbols != "" {
+			symbols++
+		}
+	}
+	if symbols == 0 {
+		t.Error("no symbols")
 	}
 }
 

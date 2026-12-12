@@ -142,7 +142,7 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 	begin := time.Now()
 	if m.mem != nil {
 		// the exports that need a linear system (drawings, live updates, stresses in cross sections)
-		return nil, nil, &ValidationError{[]FieldError{{"analysis.type", "this function does not take a membrane analysis: fem.Solve and fem.ToViewer do"}}}
+		return nil, nil, &ValidationError{[]FieldError{{"analysis.type", "this function does not take a membrane analysis: fem.Solve, fem.ToViewer and fem.ViewerUpdate do"}}}
 	}
 	v := m.resultValues()
 	if len(m.combos) > 0 && m.Analysis == "static" {

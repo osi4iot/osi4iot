@@ -554,10 +554,30 @@ func (s symbolMesh) arc(c, e1, e2 vec3, rad, turn, r float64, nodes []int) {
 	at := func(th float64) vec3 {
 		return c.add(e1.scale(rad * math.Cos(th))).add(e2.scale(rad * math.Sin(th)))
 	}
-	const pieces = 18
+	// a tube of three sides whose pieces share their rings, in the axes of the arc (towards its centre and along
+	// its axis), so that it does not twist
+	const pieces = 16
 	head := math.Copysign(math.Min(0.35*math.Abs(turn), 0.25*math.Pi), turn) // the angle of the arrowhead
-	for k := range pieces {
-		s.prism(at((turn-head)*float64(k)/pieces), at((turn-head)*float64(k+1)/pieces), r, nodes)
+	axis := e1.cross(e2)
+	var last [3]int
+	for k := range pieces + 1 {
+		th := (turn - head) * float64(k) / pieces
+		p, out := at(th), e1.scale(math.Cos(th)).add(e2.scale(math.Sin(th)))
+		var ring [3]int
+		for j := range 3 {
+			a := 2 * math.Pi * float64(j) / 3
+			ring[j] = s.at(p.add(out.scale(r*math.Cos(a))).add(axis.scale(r*math.Sin(a))), nodes)
+		}
+		if k == 0 {
+			s.v.triangle(ring[0], ring[2], ring[1]) // its start (its end is in the arrowhead)
+		} else {
+			for j := range 3 {
+				n := (j + 1) % 3
+				s.v.triangle(last[j], last[n], ring[n])
+				s.v.triangle(last[j], ring[n], ring[j])
+			}
+		}
+		last = ring
 	}
 	s.cone(at(turn-head), at(turn), 3.5*r, nodes)
 }
