@@ -306,8 +306,8 @@ func (m *Model) facetFrame(f *facet, a, b float64) (n []float64, x, ta, tb vec3)
 // the side, a segment or the parabola of its 3 nodes, lies in the triangle of its Bézier points (its ends and twice the
 // middle minus the mean of the ends), and those are all on one side of the line, or all farther than reach along it.
 func (m *Model) misses(f *facet, x, dir vec3, reach float64) bool {
-	if f.ft != nil || f.shell {
-		return false
+	if f.ft != nil {
+		return m.missesFace(f, x, dir, reach)
 	}
 	p0, p1 := m.pos(f.nodes[0]), m.pos(f.nodes[1])
 	pts := [3]vec3{p0, p1, p0}
@@ -324,11 +324,42 @@ func (m *Model) misses(f *facet, x, dir vec3, reach float64) bool {
 	return sLo > eps || sHi < -eps || aLo > reach+eps || aHi < -reach-eps
 }
 
+// missesFace is misses in 3D: the box of the face seen along the line, from that of its nodes (of the points whose
+// hull has it in, for one of 6 nodes).
+func (m *Model) missesFace(f *facet, x, dir vec3, reach float64) bool {
+	least := 0
+	for c := 1; c < 3; c++ {
+		if math.Abs(dir[c]) < math.Abs(dir[least]) {
+			least = c
+		}
+	}
+	var e vec3
+	e[least] = 1
+	u := dir.cross(e)
+	u = u.scale(1 / u.norm())
+	v := dir.cross(u)
+	lo, hi := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	for i, k := range f.nodes {
+		p := m.pos(k)
+		if len(f.nodes) == 6 && i > 2 {
+			e := tr6Ends[i-3]
+			p = p.scale(2).sub(m.pos(f.nodes[e[0]]).add(m.pos(f.nodes[e[1]])).scale(0.5))
+		}
+		d := p.sub(x)
+		for c, s := range [3]float64{d.dot(u), d.dot(v), d.dot(dir)} {
+			lo[c], hi[c] = math.Min(lo[c], s), math.Max(hi[c], s)
+		}
+	}
+	eps := 1e-6 * (hi[0] - lo[0] + hi[1] - lo[1] + hi[2] - lo[2])
+	return lo[0] > eps || hi[0] < -eps || lo[1] > eps || hi[1] < -eps || lo[2] > reach+eps || hi[2] < -reach-eps
+}
+
 // project finds where the line x + α·n meets a facet: its natural point and α, and whether it is inside the facet.
 func (m *Model) project(f *facet, x, dir vec3) (a, b, alpha float64, ok bool) {
 	if f.ft != nil && f.ft.corners == 3 {
 		a, b = 1.0/3, 1.0/3
 	}
+	found := false
 	for range 30 {
 		_, p, ta, tb := m.facetFrame(f, a, b)
 		r := p.sub(x).sub(dir.scale(alpha))
@@ -354,9 +385,16 @@ func (m *Model) project(f *facet, x, dir vec3) (a, b, alpha float64, ok bool) {
 		}
 		a, b, alpha = a+da, b+db, alpha+dal
 		if math.Abs(da)+math.Abs(db) < 1e-12 && math.Abs(dal) <= 1e-12*(math.Abs(alpha)+ta.norm()) {
+			found = true
 			break
 		}
 		if math.Abs(a) > 10 || math.Abs(b) > 10 {
+			return 0, 0, 0, false
+		}
+	}
+	if !found { // within the rounding, or lost on a bent face
+		_, p, ta, _ := m.facetFrame(f, a, b)
+		if !(p.sub(x).sub(dir.scale(alpha)).norm() <= 1e-9*(math.Abs(alpha)+ta.norm())) {
 			return 0, 0, 0, false
 		}
 	}

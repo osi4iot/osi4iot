@@ -1201,8 +1201,8 @@ Nodes and elements are numbered from 0. A beam:
   sliding (exact contact and stick), for all the solids in 2D and 3D and
   for shells, static with geometry "nonlinear", by load steps (slide less
   than an element in each), not "self"; the slave the softer body (a
-  stiff, finer slave gives alternating pressures); in 3D it is usually
-  faster than the penalty. "penalty" forces the penalty (to compare
+  stiff, finer slave gives alternating pressures); it usually takes
+  fewer iterations than the penalty. "penalty" forces the penalty (to compare
   them). Not in
   modal, buckling, harmonic, spectrum or thermomechanical analyses. The
   tool gives contact per pair (in_contact, max_pressure, force_on_slave,

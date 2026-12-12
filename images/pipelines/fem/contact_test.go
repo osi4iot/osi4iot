@@ -3,6 +3,7 @@ package fem
 import (
 	"encoding/json"
 	"math"
+	"math/rand"
 	"sort"
 	"strings"
 	"testing"
@@ -526,5 +527,45 @@ func TestContactViewer(t *testing.T) {
 	}
 	if !found["Contact_Pressure"] || !found["Ground_Pressure"] {
 		t.Error(found)
+	}
+}
+
+// What misses leaves out before the projection is never a face that the line meets.
+func TestContactMissesFace(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	rnd := func(s float64) float64 { return s * (2*rng.Float64() - 1) }
+	for _, flat := range [][]vec3{
+		{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}},
+		{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}},
+		{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0.5, 0, 0}, {0.5, 0.5, 0}, {0, 0.5, 0}},
+	} {
+		met, left := 0, 0
+		for range 5000 {
+			m := &Model{Dim: 3}
+			f := facet{ft: faceType(len(flat)), sign: 1}
+			for k, p := range flat {
+				m.Nodes = append(m.Nodes, p.add(vec3{rnd(0.15), rnd(0.15), rnd(0.15)}))
+				f.nodes = append(f.nodes, k)
+			}
+			dir := vec3{rnd(1), rnd(1), rnd(1)}
+			dir = dir.scale(1 / dir.norm())
+			x := vec3{0.5 + rnd(1), 0.5 + rnd(1), rnd(1)}
+			a, b, al, ok := m.project(&f, x, dir)
+			if _, p, _ := m.facetAt(&f, a, b); ok && p.sub(x.add(dir.scale(al))).norm() > 1e-6 {
+				t.Fatalf("%d nodes: not a point of the line: %v", len(flat), p)
+			}
+			meets, misses := ok && math.Abs(al) <= 0.8, m.misses(&f, x, dir, 0.8)
+			if meets && misses {
+				t.Fatalf("%d nodes: left out a face that the line meets at %g", len(flat), al)
+			}
+			if meets {
+				met++
+			} else if misses {
+				left++
+			}
+		}
+		if met < 200 || left < 2000 {
+			t.Errorf("%d nodes: %d met, %d left out", len(flat), met, left)
+		}
 	}
 }
