@@ -39,6 +39,8 @@ export interface FemMeshResult {
     lifts?: ArrayLike<number>;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
+    // the results came in a message without its geometry (femUpdate.ts): that of the file, drawn in the page too
+    live?: true;
 }
 
 export interface FemResultData {
@@ -88,7 +90,7 @@ export const femRole = (data: any, meshIndex: number, result: string): FemRole =
 
 // the meshes drawn here, and not in the workers (which only know the colours and the deformation of a fixed mesh)
 export const isDrawnInPage = (mesh: FemMeshResult | null | undefined): boolean =>
-    !!(mesh && (mesh.rings || mesh.diagram || mesh.positions || mesh.symbols));
+    !!(mesh && (mesh.rings || mesh.diagram || mesh.positions || mesh.live || mesh.symbols));
 
 // the meshes of the loads and the supports
 export const isSymbols = (data: any, meshIndex: number): boolean => !!data?.meshResults?.[meshIndex]?.symbols;

@@ -46,7 +46,7 @@ import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
 import EmptyModelPanel from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
-import { hasSlideModel, loadSlideModel, slideModelKey, useSlideModel } from "./slideModel";
+import { hasSlideModel, loadSlideModel, sameView, slideModelKey, useSlideModel } from "./slideModel";
 import { NO_FEM_INFO, resolveSetStateAction, withField } from "./stableState";
 import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
@@ -308,10 +308,10 @@ const ShaderPrewarm: FC<{ gltfData: any }> = ({ gltfData }) => {
     return null;
 };
 
-// The camera left on a slide, if it was on the model shown: a new model of the slide (another one made by the chat or
-// the pipeline) is framed again
+// The camera left on a slide, if it was on the model shown or on its same scene (sameView): another model of the slide
+// is framed again
 const cameraOfModel = (view: CameraView | undefined, model: string | undefined): CameraView | undefined =>
-    view && (view.model === undefined || view.model === model) ? view : undefined;
+    view && (view.model === undefined || sameView(view.model, model)) ? view : undefined;
 
 // Visibilidad por colección: al volver a montar el visor se conserva la que tenía el usuario para las
 // colecciones que siguen existiendo

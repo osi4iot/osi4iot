@@ -9,6 +9,16 @@ const bytesOf = (text: string): ArrayBuffer => {
     return out.buffer;
 };
 const floats = (text: string) => new Float32Array(bytesOf(text));
+// the values of a mesh without its geometry: "<n>*" before the base64, each value is that of n in a row
+const runs = (text: string): Float32Array => {
+    const at = text.indexOf("*");
+    if (at < 0) return floats(text);
+    const [n, list] = [Number(text.slice(0, at)), floats(text.slice(at + 1))];
+    if (!Number.isInteger(n) || n < 1 || n > 1000) throw new Error("wrong runs");
+    const out = new Float32Array(n * list.length);
+    list.forEach((v, i) => out.fill(v, n * i, n * (i + 1)));
+    return out;
+};
 // uint32, or uint16 when the mesh says so (pipelines fem, ViewerUpdateMesh.Uint16): always read as Uint32Array
 const integers = (text: string, small = false) => (small ? Uint32Array.from(new Uint16Array(bytesOf(text))) : new Uint32Array(bytesOf(text)));
 
@@ -85,10 +95,13 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
         const modes: number = update.coefs.length;
         const meshResults: FemMeshResult[] = taken.map((k, m) => {
             const mesh = update.meshes[k];
-            const points = floats(mesh.points);
             const small = mesh.uint16 === true;
-            const index = integers(mesh.index, small);
-            const count = points.length / 3;
+            // without its geometry (geometry: false): that of the model shown, if it has as many points and vertices
+            const same: [number, number] | null = Array.isArray(mesh.same) ? mesh.same : null;
+            const points = same ? null : floats(mesh.points);
+            const index = same ? Uint32Array.from(base.meshResults[m].elemConnectivities.array) : integers(mesh.index, small);
+            const count = points ? points.length / 3 : same![0];
+            if (same && index.length !== same[1]) throw new Error("another mesh");
             const labels: string[] | null = Array.isArray(mesh.labels) ? mesh.labels.filter((l: unknown): l is string => typeof l === "string") : null;
             const labelOf = labels && typeof mesh.labelOf === "string" ? integers(mesh.labelOf, small) : null;
             // values of each label (a symbol moves as a whole): to each point, that of its label
@@ -99,14 +112,14 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                 if (list.length !== labels!.length) throw new Error("wrong values");
                 return Float32Array.from(labelOf!, (l) => list[l - 1]);
             };
-            const positions = new Float32Array(3 * index.length);
+            const positions = points ? new Float32Array(3 * index.length) : undefined;
             for (let i = 0; i < index.length; i++) {
                 if (!(index[i] >= 1 && index[i] <= count)) throw new Error("wrong index");
-                for (let a = 0; a < 3; a++) positions[3 * i + a] = points[3 * (index[i] - 1) + a];
+                if (points && positions) for (let a = 0; a < 3; a++) positions[3 * i + a] = points[3 * (index[i] - 1) + a];
             }
             const resultFields: FemMeshResult["resultFields"] = {};
             update.fields.forEach(({ resultName }: { resultName: string }, f: number) => {
-                const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? atPoints(floats(text)) : null));
+                const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? atPoints(runs(text)) : null));
                 if (lists.length !== modes) throw new Error("wrong modes");
                 const size = lists.find((list) => list)?.length ?? count;
                 // per point or per vertex: a mesh has more vertices than points
@@ -118,7 +131,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                     modalValues: Object.fromEntries(lists.map((list, k) => [`${resultName}__${k + 1}`, { array: list ?? new Float32Array(size) }])),
                 };
             });
-            const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, positions };
+            const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, ...(positions ? { positions } : { live: true as const }) };
             if (typeof mesh.symbols === "string" && mesh.symbols) out.symbols = mesh.symbols;
             if (typeof mesh.localX === "string" && mesh.localX) out.localX = floats(mesh.localX);
             if (typeof mesh.barAxes === "string" && mesh.barAxes) out.barAxes = floats(mesh.barAxes);

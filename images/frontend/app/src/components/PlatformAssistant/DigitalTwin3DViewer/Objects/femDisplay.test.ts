@@ -357,6 +357,21 @@ describe("a FEM model in a message", () => {
         expect(applyFemModelUpdate(base, { ...u, meshes: [u.meshes[0], u.meshes[1], { ...reactions, labelOf: U16([1, 1, 0, 2]) }] })).toBeNull();
     });
 
+    it("without its geometry takes that of the model shown, if it has as many points", () => {
+        const u = update();
+        const values = [[""], ["3*" + F([2])], [""], [""], [F([1, 2, 3])]];
+        u.meshes = [{ name: u.meshes[0].name, points: "", index: "", same: [3, 3], values, rings: u.meshes[0].rings }, u.meshes[1]] as any;
+        const d = applyFemModelUpdate(data(), u)!;
+        const mesh = d.meshResults[0];
+        expect(mesh.positions).toBeUndefined();
+        expect(isDrawnInPage({ ...mesh, rings: undefined })).toBe(true);
+        expect(Array.from(mesh.elemConnectivities.array)).toEqual([1, 2, 3]);
+        expect(Array.from(mesh.resultFields.Dz.modalValues.Dz__1.array)).toEqual([2, 2, 2]);
+        expect(list(drawFemMesh(d, 0, barPositions, undefined, "S", 0).positions)).toEqual(list(barPositions));
+        const other = { ...u, meshes: [{ ...u.meshes[0], same: [3, 6] }, u.meshes[1]] };
+        expect(applyFemModelUpdate(data(), other)).toBeNull();
+    });
+
     it("brings its animation, or none", () => {
         const animation = { kind: "transient", times: [0, 1], frames: [[1], [0]], duration: 2, loop: true };
         const base = data();

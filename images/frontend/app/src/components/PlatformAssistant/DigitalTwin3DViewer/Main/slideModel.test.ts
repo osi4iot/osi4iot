@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelShown, slideModelKey } from "./slideModel";
+import { modelShown, sameView, slideModelKey } from "./slideModel";
 import { slideModelCacheKey } from "../../../../tools/fileSystem";
 
 describe("the 3D model of a slide", () => {
@@ -15,6 +15,23 @@ describe("the 3D model of a slide", () => {
     it("is kept in the browser apart from the other slides' (a twin's uid has no '-')", () => {
         expect(slideModelCacheKey("Abc123xX", "s-k2")).toBe("Abc123xX--s-k2");
         expect(slideModelCacheKey("Abc123xX", "s-k2").split("--")[0]).toBe("Abc123xX");
+    });
+});
+
+describe("the camera of a slide", () => {
+    const info = (file: string, date: string, fem: string) => ({
+        gltfFileName: file, gltfFileDate: date, gltfFileSize: 1, femResults: 0,
+        femModels: [{ name: "fem", gltfFileName: fem, gltfFileDate: fem, gltfFileSize: 1, femResults: 1 }],
+    });
+    const key = (...a: [string, string, string]) => slideModelKey("s-1", info(...a) as any) as string;
+    it("stays when the pipeline saves new results over the same scene", () => {
+        expect(sameView(key("hangar.glb", "1", "fem_a.glb"), key("hangar.glb", "1", "fem_b.glb"))).toBe(true);
+    });
+    it("is framed again with another scene, or without a scene", () => {
+        expect(sameView(key("hangar.glb", "1", "fem_a.glb"), key("hangar.glb", "2", "fem_a.glb"))).toBe(false);
+        expect(sameView(key("", "", "fem_a.glb"), key("", "", "fem_b.glb"))).toBe(false);
+        expect(sameView(key("", "", "fem_a.glb"), key("", "", "fem_a.glb"))).toBe(true);
+        expect(sameView(undefined, key("hangar.glb", "1", "fem_a.glb"))).toBe(false);
     });
 });
 

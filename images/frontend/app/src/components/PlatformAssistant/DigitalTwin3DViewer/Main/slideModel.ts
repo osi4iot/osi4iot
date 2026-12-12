@@ -35,6 +35,19 @@ export const slideModelKey = (slideId: string | null, info: SlideModelInfo | und
               .join("")}${femModelsOf(info).length > 0 && keepsSceneFem(info) ? "|sceneFem" : ""}`
         : null;
 
+// Whether a camera left on a model of a slide (its key) is good for another one: the same model, or the same scene with
+// other FEM models over it (the pipeline saved new results: the user keeps the zoom and the rotation). A slide without
+// a scene shows only its FEM model: another one may be another structure, and it is framed again
+export const sameView = (a: string | undefined, b: string | undefined): boolean => {
+    if (a === b) return true;
+    const sceneOf = (key: string | undefined) => {
+        const [slide, file, date] = (key ?? "").split("|");
+        return file && file !== "null" && file !== "undefined" ? `${slide}|${file}|${date}` : null;
+    };
+    const scene = sceneOf(a);
+    return scene !== null && scene === sceneOf(b);
+};
+
 // the name shown of a slide's model
 const modelNameOf = (info: SlideModelInfo | undefined): string => info?.gltfFileName || femModelsOf(info)[0]?.gltfFileName || "";
 
