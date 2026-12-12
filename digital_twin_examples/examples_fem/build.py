@@ -313,7 +313,7 @@ The finite element package of the platform, `go.fem`, solves structural, thermal
 **On each slide**
 
 - **Simulator** (left): press **Start simulation** and move the sliders. The node solves the model again with each change.
-- **3D model**: the mesh and the results, which change in real time. Open its settings (**FEM**) to choose the result shown (`Disp_Z`, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.
+- **3D model**: the mesh and the results, which change in real time. Open its settings (**FEM**) to choose the result shown (`Disp_Y` is the vertical displacement of the 2D models and `Disp_Z` that of the 3D ones, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.
 - **Results (live)**: the values the node computes. Where the example is a **benchmark**, the target value, the difference and the reference it comes from.
 - **About this example**: what it shows, what to try and the `go.fem` features it uses.
 - **Model JSON**: the model given to `fem.Solve` at the default values. Copy it into a Function node, or into the chat.
@@ -413,6 +413,7 @@ briefly, with units.
 - Check the order of magnitude with a formula (P*L^3/(3EI), q*L^2/8) and the equilibrium (reactions against loads).
 - "Show me Von Mises", "the bending moment", "the deformed shape": do not solve again; answer with the JSON of the
   skill viewer-ui-options (femSimulationResult: Von_Mises, Bending_Moment_Z, Disp_Z...).
+  The vertical displacement is Disp_Z in a 3D model and Disp_Y in a 2D one.
 - If a tool fails, do not repeat the same call: fix the arguments or tell the user what happened.
 - Only the Editors and administrators of the group can save scenes or models in a slide.
 - Say what the analysis assumes (linear, elastic, small displacements…) and do not certify a structure.
@@ -453,7 +454,7 @@ def pipeline_of(examples):
                        outputs=0)
     agent = node("FEM and Blender assistant", "AiAgent", 380, y_agent, {
         "systemPrompt": Literal(prompt),
-        "llmModel": "gpt-6-luna",
+        "llmModel": "eu.anthropic.claude-haiku-5-5",
         "llmTemperature": 0.2,
         "llmTopK": 40,
         "llmTopP": 0.95,
@@ -461,7 +462,7 @@ def pipeline_of(examples):
         "flowTools": [],
         "skills": ["platform:fem-modelling", "platform:materials", "platform:attachments", "platform:viewer-ui-options",
                    "platform:answer-format", "platform:blender-scenes"],
-        "imageModel": "gpt-6-luna",
+        "imageModel": "eu.anthropic.claude-haiku-5-5",
     }, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 40, y_agent, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])

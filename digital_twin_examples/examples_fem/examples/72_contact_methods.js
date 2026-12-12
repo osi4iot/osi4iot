@@ -36,7 +36,8 @@ about: |
   The soft block is the slave. With the stiff roller as the slave the dual method would ask for more nodes in exact
   contact than the straight sides of the block can follow, and the pressures would alternate from node to node.
 
-  The dual method takes all the solids, in 2D and in 3D (next slide), and shells, static, with `geometry: "nonlinear"`
+  The dual method takes all the solids, in 2D and in 3D (next slide), and shells, static or
+  transient, with `geometry: "nonlinear"`
   (M. Gitterle, TU München 2012; A. Popp, M. W. Gee and W. A. Wall, IJNME 79, 2009). The force at each step is `path[i].contact`.
 ---*/
 function rollerModel(p, fem, method) {

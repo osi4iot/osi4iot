@@ -38,7 +38,8 @@ about: |
   much finer than this asks the dual method for more nodes in exact contact than the flat faces of the
   block can follow, and it converges badly.
 
-  The dual method takes all the solids and shells (`SHELL3D`), static, with `geometry: "nonlinear"` (A. Popp,
+  The dual method takes all the solids and shells (`SHELL3D`), static or transient, with
+  `geometry: "nonlinear"` (A. Popp,
   M. Gitterle, M. W. Gee and W. A. Wall, IJNME 83, 2010).
 ---*/
 function ringModel(p, fem, method) {

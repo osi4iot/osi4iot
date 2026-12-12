@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 73 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 74 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -27,7 +27,7 @@ The first slide has the index of the examples; the last, **Workshop**, an empty 
 3. In the Viewer: *Viewer data › Load files…* with `viewer_data.zip`, and load everything. It brings the layout, the
    pipeline, the FEM models of every slide and the Blender scene of the slide *A structure from a 3D scene*.
 4. If the node **FEM and Blender assistant** does not start, open it and choose a language model (the pipeline leaves
-   `gpt-6-luna`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
+   `eu.anthropic.claude-haiku-5-5`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
 5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not.
 
 ## The pipeline
@@ -113,6 +113,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 71 | A cube into a sphere | Membranes and cables | the same for a closed cube: its edges and corners disappear |
 | 72 | Two contact methods: penalty and dual multipliers | Contact and ground | a roller dragged over a soft block, solved by both: shear = μ·p where it slides; penetration, pressures and iterations side by side |
 | 73 | Contact in 3D: a half ring dragged askew, two methods | Contact and ground | friction between solids in 3D by both methods: size μ·N, direction against the drag (it turns with it); penetration, pressures and iterations side by side |
+| 74 | Hertz contact in 3D: a ball on a plane | Contact and ground | a = ∛(3PR/(4E*)), p0 = 3P/(2πa²) (within 2 %); the pressure on the print against Hertz's; small and large displacements |
 
 ## Building it again
 
