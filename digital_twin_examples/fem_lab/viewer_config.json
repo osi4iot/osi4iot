@@ -548,7 +548,7 @@
             "w": 9,
             "h": 4,
             "title": "How it moves",
-            "text": "{{dtm2sim.modes.table}}\n\nIn the settings of the 3D panel turn **the deformed shape** on (scale ×1) and choose `Disp_Z`. With **Show** = 1 to 4 you see a mode, and the **phase** moves it; with **Show** = 0, the impact at the chosen **instant**. The message carries only the modal coordinates: `fem.ViewerCoordinates(q, layout)`.\n\n**Save in 3D:** {{dtm2sim.modes.saved}}"
+            "text": "{{dtm2sim.modes.table}}\n\nIn the settings of the 3D panel turn **the deformed shape** on (scale ×1) and choose `Disp_Y`. With **Show** = 1 to 4 you see a mode, and the **phase** moves it; with **Show** = 0, the impact at the chosen **instant**. The message carries only the modal coordinates: `fem.ViewerCoordinates(q, layout)`.\n\n**Save in 3D:** {{dtm2sim.modes.saved}}"
           }
         ]
       },

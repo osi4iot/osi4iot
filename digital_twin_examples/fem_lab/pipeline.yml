@@ -1117,7 +1117,7 @@ nodes:
         the model you wrote. If the tool rejects the model, correct the model; change those values only if you had misread
         the request.
       - "Show me Mz", "the shear", "the axial force", "the deformed shape" of the model solved: do not recompute. Answer with the JSON of the viewer-ui-options skill (femSimulationResult:
-        Bending_Moment_Z, Shear_Y, Axial_Force, Disp_Z…).
+        Bending_Moment_Z, Shear_Y, Axial_Force, Disp_Z in 3D, Disp_Y in 2D…).
       - If a tool fails, do not repeat the same call: correct the arguments or tell the user what happened.
       - With the result, compare summary.structure (bars by direction and length, supports, and loadedBars: which bars carry
         the load and at what height) with the request. If they do not match, correct the model and repeat: do not answer
@@ -1147,7 +1147,7 @@ nodes:
       Slides: beam, frame, modes, plate, solid, heat, earthquake, slab, tank (with a simulator) and chat (your model in
       3D); the user may add others with a 3D scene. The code of each one is in a Function node of the pipeline, with
       comments: if they ask how something is done, explain it with fem.Beam, fem.Solve…
-    llmModel: gpt-6-luna
+    llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
     llmTopP: 0.95
@@ -1164,7 +1164,7 @@ nodes:
     - platform:viewer-ui-options
     - platform:answer-format
     - platform:blender-scenes
-    imageModel: gpt-6-luna
+    imageModel: eu.anthropic.claude-haiku-5-5
   wires:
   - - nodeEndUid: YeXNsL8anTFreCchCa0Z
 - name: Publish llm2sim

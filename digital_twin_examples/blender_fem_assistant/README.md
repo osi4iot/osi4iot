@@ -17,7 +17,7 @@ results drawn over it.
    uses no devices. Create a digital twin in it with the chat assistant enabled. The icon is `blender_fem.svg`.
 2. In the Viewer: *Viewer data › Load files…* with `viewer_data.zip`, and load everything.
 3. If the node **Blender and FEM assistant** does not start, open it and choose a language model (the pipeline leaves
-   `gpt-6-luna`). Modelling from photos needs a model that reads images in *Image model*.
+   `eu.anthropic.claude-haiku-5-5`). Modelling from photos needs a model that reads images in *Image model*.
 
 ## The slides
 

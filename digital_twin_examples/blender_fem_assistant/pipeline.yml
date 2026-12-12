@@ -96,7 +96,7 @@ nodes:
         weight and 2 kN/m2 on the top. Answer questions about it with model_id "shown". Do not save new scenes in this slide
         unless the user asks: suggest the slide workshop.
       - workshop: an empty 3D Model panel: save the scenes and show the models here.
-    llmModel: gpt-6-luna
+    llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
     llmTopP: 0.95
@@ -113,7 +113,7 @@ nodes:
     - platform:attachments
     - platform:viewer-ui-options
     - platform:answer-format
-    imageModel: gpt-6-luna
+    imageModel: eu.anthropic.claude-haiku-5-5
   wires:
   - - nodeEndUid: GkRcI1RxuhNCoMHHM3PP
 - name: Publish llm2sim

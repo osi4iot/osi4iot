@@ -116,7 +116,7 @@ def node(name, type_, x, y, settings, wires=None, outputs=1):
 publish = node("Publish llm2sim", "Publish", 650, 200, {"publishTo": "Topic reference", "topic": "llm2sim"}, outputs=0)
 agent = node("Blender and FEM assistant", "AiAgent", 350, 200, {
     "systemPrompt": Literal(SYSTEM_PROMPT),
-    "llmModel": "gpt-6-luna",
+    "llmModel": "eu.anthropic.claude-haiku-5-5",
     "llmTemperature": 0.2,
     "llmTopK": 40,
     "llmTopP": 0.95,
@@ -124,7 +124,7 @@ agent = node("Blender and FEM assistant", "AiAgent", 350, 200, {
     "flowTools": [],
     "skills": ["platform:blender-scenes", "platform:fem-modelling", "platform:materials", "platform:attachments",
                "platform:viewer-ui-options", "platform:answer-format"],
-    "imageModel": "gpt-6-luna",
+    "imageModel": "eu.anthropic.claude-haiku-5-5",
 }, wires=[[publish["nodeUid"]]])
 listen = node("Listen sim2llm (chat)", "Listen", 40, 200, {"listenTo": "Topic reference", "topic": "sim2llm"},
               wires=[[agent["nodeUid"]]])
