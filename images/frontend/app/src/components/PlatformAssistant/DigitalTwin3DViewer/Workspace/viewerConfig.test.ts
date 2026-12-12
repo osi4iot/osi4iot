@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildViewerConfig, checkViewerConfigRefs, describeViewerConfig, parseViewerConfig, viewerConfigFileName } from "./viewerConfig";
-import { WorkspaceLayout } from "./workspaceLayout";
+import { MAX_SLIDES, WorkspaceLayout } from "./workspaceLayout";
 
 const layout: WorkspaceLayout = {
     version: 2,
@@ -46,6 +46,14 @@ describe("viewer configuration file", () => {
         expect(parsed.layout).toBeNull();
         expect(parsed.lighting).toEqual({ exposure: 1 });
         expect(parsed.warnings).toEqual(["Its layout is not valid: it is left out.", "Lighting values not valid, left out: environment, foo."]);
+    });
+
+    it("tells when it has more slides than a viewer can have", () => {
+        const many = { ...layout, slides: Array.from({ length: MAX_SLIDES + 5 }, (_, i) => ({ id: `s-${i}`, title: `S${i}`, tag: `S_${i}`, panels: [] })) };
+        const parsed = parseViewerConfig(JSON.stringify(buildViewerConfig({ layout: many as WorkspaceLayout, lighting: {}, digitalTwinUid: "t" })));
+        if ("error" in parsed) throw new Error(parsed.error);
+        expect(parsed.layout?.slides).toHaveLength(MAX_SLIDES);
+        expect(parsed.warnings).toEqual([`It has ${MAX_SLIDES + 5} slides and a viewer has at most ${MAX_SLIDES}: those past slide ${MAX_SLIDES} are left out.`]);
     });
 
     it("tells the sensors and device topics this twin does not have", () => {

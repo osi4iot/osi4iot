@@ -3,6 +3,7 @@ package fem
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -807,13 +808,18 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		if continuum {
 			away, h = out, x.supportSize(n, h)
 		}
-		// in local axes, a support that holds one translation (a roller on an inclined plane) stands against it
+		// a support that holds one translation (a roller) stands against it: on an inclined plane in local axes, on
+		// the side of the bar when it holds the horizontal one; from below, or from the negative side
 		rot, local := m.axes[n]
-		if local && t == 1 {
+		if t == 1 && !continuum {
 			for c := range 3 {
 				if _, ok := dofs[c]; ok {
-					away = vec3(rot[c])
-					if away.dot(down) < 0 {
+					away = vec3{}
+					away[c] = -1
+					if local {
+						away = vec3(rot[c]).scale(-1)
+					}
+					if away.dot(down) < -1e-9 {
 						away = away.scale(-1)
 					}
 				}
@@ -869,13 +875,49 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		p := x.onSurface(m.Nodes[sp.node], d.scale(-1), x.barsAt[sp.node])
 		s.v.lift = p.sub(m.Nodes[sp.node])
 		s.label(fmt.Sprintf("Spring k%s = %s%s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), axes, sp.node))
-		s.prism(p, p.sub(d.scale(3*h)), 0.3*h, []int{sp.node})
-		grow(sp.node, p, p.sub(d.scale(3*h)), 0.3*h)
+		side, _ := across(d)
+		s.spring(p, d.scale(-1), side, 3*h, 1.2*h, []int{sp.node})
+		grow(sp.node, p, p.sub(d.scale(3*h)), 0.8*h)
 	}
-	// the ground: a spring under some nodes of the elements on it
+	// the ground under the bars: springs spread along them, at about the same spacing, each moving with its bar
+	var bars []int
+	length := 0.0
+	for k := range m.foundations {
+		if el := m.elems[k]; el.bar != nil {
+			bars = append(bars, k)
+			length += el.bar.L
+		}
+	}
+	sort.Ints(bars)
+	for _, k := range bars {
+		el := m.elems[k]
+		a, b := m.Nodes[el.nodes[0]], m.Nodes[el.nodes[1]]
+		axis := b.sub(a).scale(1 / el.bar.L)
+		side := axis.sub(down.scale(axis.dot(down)))
+		if side.norm() < 1e-6 {
+			side, _ = across(down)
+		}
+		side = side.scale(1 / side.norm())
+		count := max(1, int(math.Round(groundSprings*el.bar.L/length)))
+		for i := range count {
+			p := a.add(b.sub(a).scale((float64(i) + 0.5) / float64(count)))
+			top := x.onSurface(p, down, []int{k})
+			s.v.lift = top.sub(p)
+			if x.s.per == 6 {
+				s.v.onBar = k + 1
+			}
+			s.label(x.groundElemLabel(k))
+			s.spring(top, down, side, 2.5*h, 1.2*h, []int{el.nodes[0], el.nodes[1]})
+			s.v.onBar = 0
+		}
+	}
+	// the ground under shells and the continuum: a spring under some nodes of the elements on it
 	var ground []int
 	seen := map[int]bool{}
 	for k := range m.foundations {
+		if m.elems[k].bar != nil {
+			continue
+		}
 		for _, n := range m.elems[k].nodes {
 			if !seen[n] {
 				seen[n] = true
@@ -889,33 +931,63 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		p := x.onSurface(m.Nodes[ground[i]], down, x.barsAt[ground[i]])
 		s.v.lift = p.sub(m.Nodes[ground[i]])
 		s.label(x.groundLabel(ground[i]))
-		s.prism(p, p.add(down.scale(2*h)), 0.25*h, []int{ground[i]})
+		side, _ := across(down)
+		s.spring(p, down, side, 2.5*h, 1.2*h, []int{ground[i]})
 	}
 	s.v.lift = vec3{}
 }
 
 // groundLabel tells the stiffness of the ground under a node (that of the first element on it).
 func (x *viewerExporter) groundLabel(node int) string {
-	for k, f := range x.m.foundations {
-		el := x.m.elems[k]
-		for _, n := range el.nodes {
-			if n != node {
-				continue
-			}
-			unit := "N/m³"
-			if el.bar != nil {
-				unit = "N/m²"
-			}
-			var parts []string
-			for a, name := range []string{"x", "y", "z"} {
-				if f[a][a] != 0 {
-					parts = append(parts, fmt.Sprintf("k%s = %s", name, siValue(f[a][a], unit)))
-				}
-			}
-			return "Ground: " + strings.Join(parts, ", ")
+	ks := make([]int, 0, len(x.m.foundations))
+	for k := range x.m.foundations {
+		ks = append(ks, k)
+	}
+	sort.Ints(ks)
+	for _, k := range ks {
+		if slices.Contains(x.m.elems[k].nodes, node) {
+			return x.groundElemLabel(k)
 		}
 	}
 	return "Ground"
+}
+
+// groundElemLabel tells the stiffness of the ground under an element: per unit length under a bar, per unit area
+// under a shell or a face.
+func (x *viewerExporter) groundElemLabel(k int) string {
+	f, el := x.m.foundations[k], x.m.elems[k]
+	unit := "N/m³"
+	if el.bar != nil {
+		unit = "N/m²"
+	}
+	var parts []string
+	for a, name := range []string{"x", "y", "z"} {
+		if f[a][a] != 0 {
+			parts = append(parts, fmt.Sprintf("k%s = %s", name, siValue(f[a][a], unit)))
+		}
+	}
+	return "Elastic ground: " + strings.Join(parts, ", ")
+}
+
+// groundSprings is about how many springs are drawn under the bars on the ground, spread over their length.
+const groundSprings = 24
+
+// spring adds a spring from top along dir (a unit vector) of length l: a zigzag across (a unit vector) of width w
+// between two straight ends, and a plate at its foot, so that it reads as an elastic support.
+func (s symbolMesh) spring(top, dir, across vec3, l, w float64, nodes []int) {
+	const zigs = 6
+	r := 0.08 * w
+	points := []vec3{top, top.add(dir.scale(0.15 * l))}
+	for k := range zigs {
+		side := []float64{1, -1}[k%2]
+		points = append(points, top.add(dir.scale((0.15+0.7*(float64(k)+0.5)/zigs)*l)).add(across.scale(side*w/2)))
+	}
+	foot := top.add(dir.scale(l))
+	points = append(points, top.add(dir.scale(0.85*l)), foot)
+	for i := range len(points) - 1 {
+		s.prism(points[i], points[i+1], r, nodes)
+	}
+	s.prism(foot.sub(across.scale(0.7*w)), foot.add(across.scale(0.7*w)), 1.5*r, nodes)
 }
 
 // edgeArrow is the arrow of a load on a face of the 3D continuum or an edge of the 2D continuum, at its centre: per unit

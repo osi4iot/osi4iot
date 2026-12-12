@@ -12,7 +12,7 @@
 // Another twin can use the file: what it names that the twin does not have (sensors, image topics) is told as a
 // warning, and those panels show nothing.
 import { LIGHTING_KEYS, LightingOptions, sanitizeLighting } from "../Utils/lighting";
-import { ChartSeriesRef, DEVICE_IMAGE_SOURCE, WorkspaceLayout, panelTitle, sanitizeWorkspaceLayout } from "./workspaceLayout";
+import { ChartSeriesRef, DEVICE_IMAGE_SOURCE, MAX_SLIDES, WorkspaceLayout, panelTitle, sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 export const VIEWER_CONFIG_FORMAT = "osi4iot-viewer-config";
 export const VIEWER_CONFIG_VERSION = 1;
@@ -92,8 +92,12 @@ export const parseViewerConfig = (text: string): ParsedViewerConfig | { error: s
         if (!layout) warnings.push("Its layout is not valid: it is left out.");
         else {
             const rawSlides = plainObject(raw.layout) && Array.isArray(raw.layout.slides) ? raw.layout.slides.length : null;
-            if (rawSlides !== null && rawSlides > layout.slides.length) {
-                warnings.push(`${rawSlides - layout.slides.length} of its slides are not valid: they are left out.`);
+            if (rawSlides !== null && rawSlides > MAX_SLIDES) {
+                warnings.push(`It has ${rawSlides} slides and a viewer has at most ${MAX_SLIDES}: those past slide ${MAX_SLIDES} are left out.`);
+            }
+            const kept = rawSlides === null ? 0 : Math.min(rawSlides, MAX_SLIDES);
+            if (kept > layout.slides.length) {
+                warnings.push(`${kept - layout.slides.length} of its slides are not valid: they are left out.`);
             }
         }
     }

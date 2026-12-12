@@ -18,7 +18,7 @@ import { AssetStateField, sanitizeAssetStateSettings } from "./assetStatePanel";
 import { OrgOverviewPeriod, sanitizeOrgOverviewSettings } from "./orgOverview";
 
 export const WORKSPACE_LAYOUT_VERSION = 2;
-export const MAX_SLIDES = 20;
+export const MAX_SLIDES = 100;
 export const SLIDE_TITLE_MAX = 60;
 // a tag: letters (any language), digits, spaces, _ . - (as admin_api)
 export const SLIDE_TAG = /^[\p{L}\p{N} _.-]{1,40}$/u;

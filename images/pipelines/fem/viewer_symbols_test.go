@@ -472,3 +472,58 @@ func TestViewerSupportsAtCornersOfTheContinuum(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A beam on elastic ground has springs spread along it (not only at its nodes), each moving with the beam; a support
+// that holds only the horizontal translation stands beside the node, not under it.
+func TestViewerGroundSpringsAndRollers(t *testing.T) {
+	m := parsed(t, `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[20,0],[40,0]],"elements":[[0,1],[1,2]],
+"materials":{"steel":{"E":2e11}},"sections":{"s":{"A":0.01,"Iz":4e-5}},
+"springs":[{"elements":"all","k":{"uy":5e7}}],"supports":[{"nodes":1,"fix":["ux"]}],"loads":[{"nodes":1,"fy":-1e5}]}`)
+	x, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"symbols": true, "diagrams": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var supports ViewerMesh
+	for _, mesh := range x.Results.MeshResults {
+		if mesh.Symbols == "supports" {
+			supports = mesh
+		}
+	}
+	ground, roller := 0, -1
+	for i, l := range supports.Labels {
+		if strings.HasPrefix(l, "Elastic ground: ky = 50.0 MN/m²") {
+			ground++
+		}
+		if l == "Support (node 1): ux" {
+			roller = i + 1
+		}
+	}
+	if ground != groundSprings || roller < 0 {
+		t.Fatalf("labels %q", supports.Labels)
+	}
+	// in the glb (y up): the springs reach below the beam along its length, the roller is left of node 1 at its height
+	f := view(t, `{"problem":"structural","elemType":"FRAME2D","nodes":[[0,0],[20,0],[40,0]],"elements":[[0,1],[1,2]],
+"materials":{"steel":{"E":2e11}},"sections":{"s":{"A":0.01,"Iz":4e-5}},
+"springs":[{"elements":"all","k":{"uy":5e7}}],"supports":[{"nodes":1,"fix":["ux"]}],"loads":[{"nodes":1,"fy":-1e5}]}`, `{"symbols":true,"diagrams":[]}`)
+	for i, name := range f.names {
+		if !strings.HasSuffix(name, "_supports") {
+			continue
+		}
+		mesh := f.Results.MeshResults[i]
+		lowest, xs := 0.0, map[float64]bool{}
+		for v, p := range f.pos[i] {
+			point := mesh.ElemConnectivities.Array[v] - 1
+			if mesh.LabelOf[point] == roller {
+				if p[0] > 20+1e-9 || math.Abs(p[1]) > 1 {
+					t.Errorf("the roller has a point at %v", p)
+				}
+				continue
+			}
+			lowest = math.Min(lowest, p[1])
+			xs[math.Round(p[0])] = true
+		}
+		if lowest > -1 || len(xs) < 20 {
+			t.Errorf("springs down to %g, at %d places", lowest, len(xs))
+		}
+	}
+}

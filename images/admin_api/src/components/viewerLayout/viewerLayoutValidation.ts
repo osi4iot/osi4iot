@@ -70,7 +70,7 @@ const femPlacementOf = (value: unknown): IFemPlacement | string => {
 };
 
 export const VIEWER_LAYOUT_VERSION = 2;
-export const VIEWER_LAYOUT_MAX_SLIDES = 20;
+export const VIEWER_LAYOUT_MAX_SLIDES = 100;
 export const VIEWER_LAYOUT_COLS = 12;
 export const VIEWER_LAYOUT_MAX_ROWS = 96;
 export const VIEWER_LAYOUT_MAX_PANELS = 40;
