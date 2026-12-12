@@ -193,7 +193,7 @@ def compact_json(value, indent=0, budget=None):
         shown = value if not budget or len(value) <= budget else value[:budget]
         parts = [compact_json(v, indent + 1, budget) for v in shown]
         if budget and len(value) > budget:
-            parts.append(f'"… {len(value) - budget} more"')
+            parts.append(f"… {len(value) - budget} more")  # not valid JSON: the panel offers no download of it
         line = "[" + ", ".join(parts) + "]"
         if len(line) <= 100 and "\n" not in line:
             return line
