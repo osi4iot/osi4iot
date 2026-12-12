@@ -17,7 +17,8 @@ import (
 type Options struct {
 	MaxMemoryMB int     // 512 by default
 	Budget      *Budget // memory shared with other calls; nil: no limit but the previous
-	// KeepForViewer keeps the solution, for the next export to the viewer of the same model (kept.go)
+	// KeepForViewer keeps the solution, for the next export to the viewer of the same model (kept.go), with the steps
+	// of a static path for its animation
 	KeepForViewer bool
 }
 
@@ -50,7 +51,10 @@ type system struct {
 	dofOf   []int // degree of freedom of each equation
 	k       *skyline[float64]
 	profile int
-	mass    []*piece
+	// base: the profile of the tangent without the contact (nil without contact), which a nonlinear analysis couples
+	// only where the contact meets now
+	base []int
+	mass []*piece
 	// elementMass are the masses of the elements, one per stiffness piece.
 	elementMass []*piece
 	pairs       []eigenpair       // of a modal analysis or superposition
@@ -100,6 +104,11 @@ func Solve(ctx context.Context, m *Model, opt Options) (_ *Result, err error) {
 			keepMembrane(m, r)
 		}
 		return r, err
+	}
+	// a solution kept keeps the steps of a static path too, for its animation (path_animation.go)
+	if opt.KeepForViewer && m.Analysis == "static" && (m.geo.on || m.plastic) && len(m.combos) == 0 && !m.animatePath {
+		m.animatePath = true
+		defer func() { m.animatePath = false }()
 	}
 	s, r, err := run(ctx, m, opt)
 	if err != nil {
@@ -199,6 +208,8 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 	case "transient":
 		if m.thermal != nil {
 			r, err = s.thermomechanical(ctx, opt)
+		} else if m.geo.on && m.dyn.method == "explicit" {
+			r, err = s.explicit(ctx)
 		} else if m.geo.on {
 			r, err = s.geoTransient(ctx)
 		} else {
@@ -281,6 +292,9 @@ func (m *Model) resultValues() int {
 		v += 16 * len(m.Nodes) * len(m.dyn.times)
 	}
 	snapshots := max(1, len(m.dyn.times))
+	if m.Analysis == "transient" && m.dyn.method == "explicit" { // its instants keep the von Mises stress alone (explicit.go)
+		return v + len(m.elems)*(90+9*len(m.dyn.times))
+	}
 	for _, el := range m.elems {
 		switch el.typ.kind {
 		case kindShell:
@@ -443,8 +457,12 @@ func (s *system) number(ctx context.Context, opt Options) error {
 			}
 		}
 	}
-	for _, group := range s.contactGroups() { // the contact may couple any of their nodes: a chain keeps them near
-		for i := 1; i < len(group); i++ {
+	// The static analysis with geometry nonlinear couples through the contact only the nodes that meet (contactProfile):
+	// its order is that of the structure alone, and the best is the one with the least profile without the contact.
+	// The others may couple any nodes of the surfaces: a chain keeps them near.
+	fitted := m.Analysis == "static" && m.geo.on
+	for _, group := range s.contactGroups() {
+		for i := 1; i < len(group) && !fitted; i++ {
 			near[group[i-1]][group[i]], near[group[i]][group[i-1]] = true, true
 		}
 	}
@@ -455,9 +473,16 @@ func (s *system) number(ctx context.Context, opt Options) error {
 		}
 		sort.Ints(adj[i])
 	}
+	cost := func(first []int) int {
+		if fitted && s.base != nil {
+			return profile(s.base)
+		}
+		return profile(first)
+	}
 	first := s.assign(sequence(0, s.nodes-1, 1))
+	plain := cost(first)
 	order := rcm(adj)
-	if other := s.assign(order); profile(other) <= profile(first) {
+	if other := s.assign(order); cost(other) <= plain {
 		first = other
 	} else {
 		first = s.assign(sequence(0, s.nodes-1, 1))
@@ -504,6 +529,25 @@ func (s *system) assign(order []int) []int {
 		}
 	}
 	first := sequence(0, len(s.dofOf)-1, 1)
+	for _, p := range s.stiffness() {
+		dofs := s.withPartners(p.dofs)
+		lo := math.MaxInt
+		for _, d := range dofs {
+			if e := s.eq[d]; e >= 0 && e < lo {
+				lo = e
+			}
+		}
+		for _, d := range dofs {
+			if e := s.eq[d]; e >= 0 && lo < first[e] {
+				first[e] = lo
+			}
+		}
+	}
+	// the profile without the contact: a nonlinear analysis fits it to the nodes that meet (contactProfile)
+	s.base = nil
+	if groups := s.contactGroups(); len(groups) > 0 {
+		s.base = append([]int(nil), first...)
+	}
 	for _, group := range s.contactGroups() { // all the translations of a group coupled
 		lo := math.MaxInt
 		for _, n := range group {
@@ -518,20 +562,6 @@ func (s *system) assign(order []int) []int {
 				if e := s.eq[6*n+d]; e >= 0 && lo < first[e] {
 					first[e] = lo
 				}
-			}
-		}
-	}
-	for _, p := range s.stiffness() {
-		dofs := s.withPartners(p.dofs)
-		lo := math.MaxInt
-		for _, d := range dofs {
-			if e := s.eq[d]; e >= 0 && e < lo {
-				lo = e
-			}
-		}
-		for _, d := range dofs {
-			if e := s.eq[d]; e >= 0 && lo < first[e] {
-				first[e] = lo
 			}
 		}
 	}
@@ -693,7 +723,8 @@ type Result struct {
 	Critical        []CriticalPoint        `json:"critical,omitempty"` // geometry nonlinear: the critical points of the path (stability.go)
 	// geometry nonlinear: the shapes of linear buckling added to the geometry (imperfection.go)
 	Imperfection []ImperfectionUsed `json:"imperfection,omitempty"`
-	Energy       *EnergyHistory     `json:"energy,omitempty"` // nonlinear dynamics: the balance of energy
+	Energy       *EnergyHistory     `json:"energy,omitempty"`   // nonlinear dynamics: the balance of energy
+	Explicit     *ExplicitResult    `json:"explicit,omitempty"` // the explicit method: its substeps (explicit.go)
 	Summary      *Summary           `json:"summary"`
 
 	Modes          []Mode             `json:"modes,omitempty"`

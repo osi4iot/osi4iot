@@ -13,10 +13,11 @@ import (
 //	K·δuF = q (q = ∂r/∂λ, the loads, with the prescribed values and ΔT), K·δur = r,
 //	δu = δur + δλ·δuF,  ‖Δu + δu‖² = Δl²,
 //
-// a quadratic in δλ whose root is the one that keeps the step nearest the direction it had. The predictor goes on in
+// a quadratic in δλ whose root is the one that keeps the step nearest the direction it had (without roots, the δλ that
+// comes nearest: a correction along a soft mode, a mechanism forming, much longer than the step). The predictor goes on in
 // the direction of the last step (its product with δuF). The first step is a fraction first of the loads; Δl grows
 // where the steps converge in few iterations, up to four times that of the first (the path is drawn with them), and is
-// halved where they do not (or the quadratic has no root). It stops where λ reaches 1, brought there by Newton at
+// halved where they do not (or the quadratic has no root again and again). It stops where λ reaches 1, brought there by Newton at
 // constant load, or after maxSteps steps. onStep, if not nil, is told of each step reached.
 func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergence, maxSteps int, first float64,
 	onStep func(lambda float64)) (peak float64, err error) {
@@ -32,8 +33,7 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 	uF := make([]float64, n)
 	var fact linSolver
 	prepare := func(lambda float64) bool {
-		clear(ns.k.v)
-		p.tangent(ns.k)
+		ns.assemble(p)
 		var err error
 		if fact, _, err = ns.factorise(ctx, p); err != nil {
 			return false
@@ -92,7 +92,7 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		p.advance(start, total, 1)
 		now := lam + dlam
 		p.evaluate(now)
-		ok, its := false, 0
+		ok, its, noRoot := false, 0, 0
 		for ; its < ns.maxIter; its++ {
 			conv.Residual = p.residual()
 			if conv.Residual <= ns.tol {
@@ -115,10 +115,14 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 				c += x * x
 			}
 			c -= dl * dl
-			if d = b*b - 4*a*c; d < 0 {
+			// without a root (the correction much longer than the step, along a soft mode: a mechanism that forms)
+			// the δλ that comes nearest to the sphere, at most three times in a step
+			roots := [2]float64{-b / (2 * a), -b / (2 * a)}
+			if d = b*b - 4*a*c; d >= 0 {
+				roots = [2]float64{(-b + math.Sqrt(d)) / (2 * a), (-b - math.Sqrt(d)) / (2 * a)}
+			} else if noRoot++; noRoot > 3 {
 				break
 			}
-			roots := [2]float64{(-b + math.Sqrt(d)) / (2 * a), (-b - math.Sqrt(d)) / (2 * a)}
 			// the root whose step goes on most in the direction of the step so far
 			best, along := 0.0, math.Inf(-1)
 			for _, x := range roots {
@@ -215,17 +219,16 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 	return peak, errNoConvergence
 }
 
-// load is q = ∂r/∂λ in the state of the problem, by central differences: the loads, the forces of the prescribed
+// load is q = ∂r/∂λ in the state of the problem, by a forward difference: the loads, the forces of the prescribed
 // values and those of the changes of temperature, which all grow with λ. It leaves the problem evaluated at lambda.
 func (ns *nlSolver) load(p nlProblem, lambda float64, q []float64) {
 	h := 1e-6 * math.Max(1, math.Abs(lambda))
-	minus := make([]float64, len(q))
+	at := make([]float64, len(q))
 	p.evaluate(lambda + h)
 	p.outOfBalanceOn(q)
-	p.evaluate(lambda - h)
-	p.outOfBalanceOn(minus)
+	p.evaluate(lambda) // forward: two evaluations (each one, with contact, its search), and the state left at lambda
+	p.outOfBalanceOn(at)
 	for i := range q {
-		q[i] = (q[i] - minus[i]) / (2 * h)
+		q[i] = (q[i] - at[i]) / h
 	}
-	p.evaluate(lambda)
 }

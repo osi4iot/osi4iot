@@ -61,6 +61,10 @@ func NewFem(node common.Node, fm common.Manager) *Fem {
 	return f
 }
 
+// SetFemTimeout changes the time limit of each call of f (tools that run a long analysis once, outside the
+// pipelines). A function, not a method: the scripts see the methods of Fem, and must not raise their own limit.
+func SetFemTimeout(f *Fem, d time.Duration) { f.timeout = d }
+
 func throwFem(vm *goja.Runtime, err error) {
 	e := vm.NewGoError(err)
 	_ = e.Set("name", "FemError")
@@ -128,7 +132,8 @@ func (f *Fem) Solve(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	if err != nil {
 		throwFem(vm, err)
 	}
-	r, err := fem.Solve(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget})
+	// kept for the export of the same model that usually follows (fem.ViewerUpdate, fem.ToViewer): it is not solved again
+	r, err := fem.Solve(ctx, m, fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget, KeepForViewer: true})
 	if err != nil {
 		throwFem(vm, err)
 	}

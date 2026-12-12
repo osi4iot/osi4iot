@@ -69,6 +69,58 @@ func (w shellJ2Iso) point(e [5]float64, free [3]float64, st j2State) (sig [5]flo
 	return sig, c, next, yielded
 }
 
+// stress is point without the tangent: at a point that stays elastic the stress of plane stress straight away (εzz
+// the one that makes σzz zero, as the iteration of point finds it), at one that yields that of point.
+func (w shellJ2Iso) stress(e [5]float64, free [3]float64, st j2State) (sig [5]float64, next j2State, yielded bool) {
+	l := w.l
+	a := free[0]
+	// the elastic strains of the plane, less the plastic ones; εzz from σzz = 0
+	var ee [6]float64
+	ee[0], ee[1] = e[0]-a-st.ep[0], e[1]-a-st.ep[1]
+	ee[3], ee[4], ee[5] = e[2]-st.ep[3], e[4]-st.ep[4], e[3]-st.ep[5]
+	lame := l.K - 2*l.G/3
+	ee[2] = -lame / (lame + 2*l.G) * (ee[0] + ee[1])
+	tr := ee[0] + ee[1] + ee[2]
+	norm := 0.0
+	var dev [6]float64
+	for i := range 3 {
+		dev[i] = 2*l.G*(ee[i]-tr/3) - st.beta[i]
+		dev[i+3] = l.G*ee[i+3] - st.beta[i+3]
+		norm += dev[i]*dev[i] + 2*dev[i+3]*dev[i+3]
+	}
+	if math.Sqrt(norm)-math.Sqrt(2.0/3)*(l.fy+l.H*st.alpha) > 1e-12*l.fy { // it yields: the iteration of point
+		var eps [6]float64
+		for i, v := range voigt5Of6 {
+			eps[v] = e[i]
+		}
+		eps[0] -= a
+		eps[1] -= a
+		var s3 [6]float64
+		var c22 float64
+		ezz := st.ezz
+		for it := range 50 {
+			eps[2] = ezz - a
+			s3, c22, next, yielded = l.updateZZ(eps, st)
+			if math.Abs(s3[2]) <= 1e-13*(math.Abs(s3[0])+math.Abs(s3[1])+math.Abs(s3[3])+math.Abs(s3[4])+math.Abs(s3[5])+l.fy) || it == 49 {
+				break
+			}
+			ezz -= s3[2] / c22
+		}
+		next.ezz = ezz
+		for i, v := range voigt5Of6 {
+			sig[i] = s3[v]
+		}
+		return sig, next, yielded
+	}
+	next = st
+	next.ezz = ee[2] + st.ep[2] + a
+	s3 := [6]float64{l.K*tr + 2*l.G*(ee[0]-tr/3), l.K*tr + 2*l.G*(ee[1]-tr/3), 0, l.G * ee[3], l.G * ee[4], l.G * ee[5]}
+	for i, v := range voigt5Of6 {
+		sig[i] = s3[v]
+	}
+	return sig, next, false
+}
+
 // shellHill is Hill's law at a point of an orthotropic ply: its elasticity c and the matrix p of its yield function,
 // both in the local axes (σᵀ·p·σ = (X + H·ε̄ₚ)² at yield), X and H. The state keeps the plastic strain in ep[0:5].
 type shellHill struct {
@@ -334,6 +386,9 @@ func (m *Model) newShellJ2(el *element) *shellJ2 {
 // node, in its axes) for the displacements ul there at the load factor lam, from the state of the last step reached,
 // and, if k is not nil, its tangent (by rows).
 func (e *shellJ2) evalLocal(ul []float64, lam float64, k []float64) []float64 {
+	if k == nil {
+		return e.forcesLocal(ul, lam)
+	}
 	el := e.el
 	t, area := el.sec.T, el.shell.area
 	dT := el.loads.dT
@@ -420,6 +475,74 @@ func (e *shellJ2) evalLocal(ul []float64, lam float64, k []float64) []float64 {
 					v += b[a][i] * db[a][j]
 				}
 				k[i*18+j] += area / 3 * v
+			}
+		}
+	}
+	return f
+}
+
+// forcesLocal is evalLocal without the tangent (the explicit method evaluates the forces alone, many times): the same
+// forces, by the sparse rows of B, and at the points that stay elastic the stress without the tangent of the law.
+func (e *shellJ2) forcesLocal(ul []float64, lam float64) []float64 {
+	el := e.el
+	t, area := el.sec.T, el.shell.area
+	dT := el.loads.dT
+	f := make([]float64, 18)
+	for p := range 3 {
+		var g [8]float64
+		for i := range 3 {
+			bm, bb := &e.bm[p][i], &e.bb[p][i]
+			for j := range 9 {
+				g[i] += bm[j] * ul[membraneDOF[j]]
+				g[3+i] += bb[j] * ul[plateDOF[j]]
+			}
+		}
+		if e.thick {
+			for i := range 2 {
+				for j := range 9 {
+					g[6+i] += e.bs[p][i][j] * ul[plateDOF[j]]
+				}
+			}
+		}
+		var sg [8]float64
+		for q, pt := range e.pts {
+			z, fz := pt.z, pt.f
+			strain := [5]float64{g[0] + z*g[3], g[1] + z*g[4], g[2] + z*g[5], fz * g[6], fz * g[7]}
+			th := lam * (dT[0] + dT[2]*z/t)
+			free := [3]float64{pt.alpha[0] * th, pt.alpha[1] * th, pt.alpha[2] * th}
+			var s [5]float64
+			var next j2State
+			var y bool
+			if iso, ok := pt.law.(shellJ2Iso); ok {
+				s, next, y = iso.stress(strain, free, e.state[p][q])
+			} else {
+				s, _, next, y = pt.law.point(strain, free, e.state[p][q])
+			}
+			e.trial[p][q], e.yielded[p][q], e.sig[p][q] = next, y, s
+			w := pt.w
+			sg[0] += w * s[0]
+			sg[1] += w * s[1]
+			sg[2] += w * s[2]
+			sg[3] += w * z * s[0]
+			sg[4] += w * z * s[1]
+			sg[5] += w * z * s[2]
+			sg[6] += w * fz * s[3]
+			sg[7] += w * fz * s[4]
+		}
+		e.res[p] = [6]float64{sg[0], sg[1], sg[2], sg[3], sg[4], sg[5]}
+		a3 := area / 3
+		for i := range 3 {
+			bm, bb := &e.bm[p][i], &e.bb[p][i]
+			for j := range 9 {
+				f[membraneDOF[j]] += a3 * bm[j] * sg[i]
+				f[plateDOF[j]] += a3 * bb[j] * sg[3+i]
+			}
+		}
+		if e.thick {
+			for i := range 2 {
+				for j := range 9 {
+					f[plateDOF[j]] += a3 * e.bs[p][i][j] * sg[6+i]
+				}
 			}
 		}
 	}

@@ -61,8 +61,7 @@ func newStability(ctx context.Context, ns *nlSolver, p *geoProblem, branch bool)
 // eigenvector (normalised). ok is false if it could not be factorised (singular: mu 0).
 func (w *stability) measure() (neg int, mu float64, phi []float64, ok bool) {
 	ns := w.ns
-	clear(ns.k.v)
-	w.p.tangent(ns.k)
+	ns.assemble(w.p)
 	fact, neg, err := ns.factorise(w.ctx, w.p)
 	if err != nil {
 		if _, singular := errors.AsType[*pivotError](err); !singular && w.err == nil {
@@ -227,8 +226,7 @@ func (w *stability) equilibriumAt(a any, dq []float64, lamA, lamB, t float64) (f
 		}
 		p.outOfBalanceOn(r)
 		ns.load(p, lam, q)
-		clear(ns.k.v)
-		p.tangent(ns.k)
+		ns.assemble(p)
 		fact, _, err := ns.factorise(w.ctx, p)
 		if err != nil {
 			return lam, false

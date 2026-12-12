@@ -769,6 +769,8 @@ checkTrue(h.min[0] < 0 && h.tMin[0] > 0);
 
 With large displacements and rotations (a pendulum, a mast that whips, a cable that swings) add `geometry: "nonlinear"` to the analysis: each step is then solved by Newton with a scheme that keeps the energy exactly ([FORMAT.md §6.4](FORMAT.md#64-transient)), stable with any `dt` where Newmark's would blow up. `r.energy` has the kinetic and strain energy, the work of the loads and what the damping took at each kept step; without damping `r.energy.balance` (about 10⁻⁸) tells that nothing was lost. It costs a few factorisations per step instead of one for the whole run.
 
+For what snaps and folds, a tube crushed into lobes, a crash box, an impact of shells, use `method: "explicit"` instead ([FORMAT.md §6.4b](FORMAT.md#64b-transient-by-the-explicit-method)): central differences with the mass lumped, no system to solve, substeps below the stable one (microseconds: a slow crushing takes thousands, so give the density a factor, mass scaling, and keep `r.energy.kinetic` small against `r.energy.strain`). It takes shells only, with their plasticity and their contact (`self` too), and moves the supports with values along `analysis.motion` (a function) or at a constant speed. `r.explicit.drive` is the force of those supports at each instant. Such a run takes minutes: solve it once and save it in a slide (`fem.SaveToSlide(fem.ToViewer(model, {animation: {frames: 31}, fields: ["Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure"]}))`), not in a node that answers live.
+
 With `geometry: "nonlinear"`, static or in time, a load with `"follower": true` turns with the structure ([FORMAT.md §5.2](FORMAT.md#52-structural-loads)): a pressure acts on the surface as it is now (the water on a roof that sags gets deeper), a force at a node of a frame or shell turns with the node, and the loads of a frame turn with the bar. Use it where the load comes from something that moves with the structure (a fluid, a thruster, a cable fixed to it); the others (weight, a load hung from a fixed point) are dead. A column pushed along its axis by a load that follows its top does not buckle; in time it flutters.
 
 ## Earthquakes
@@ -911,7 +913,7 @@ const x = fem.ToViewer(
 checkTrue(x.results.metadata.animation.frames.length === 37);
 ```
 
-To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out):
+To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 
 ```js
 const { fem } = Go().All();

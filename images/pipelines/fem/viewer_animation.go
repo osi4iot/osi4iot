@@ -44,6 +44,9 @@ type viewerShot struct {
 	u     []float64
 	loads func()
 	temps []float64
+	// the results of the instant, when the analysis keeps them whole (the explicit method: its plastic strains and
+	// stresses are those of their history, which the state at the end cannot give again)
+	result *Result
 }
 
 const (
@@ -114,6 +117,10 @@ func animationTimes(m *Model, a *viewerAnimationOptions) ([]float64, error) {
 func (x *viewerExporter) setShotStates() {
 	for _, shot := range x.s.shots {
 		copy(x.s.u, shot.u)
+		if shot.result != nil {
+			x.addState(shot.result)
+			continue
+		}
 		shot.loads()
 		x.s.temps = shot.temps
 		x.addState(x.s.result())
@@ -137,7 +144,11 @@ func (x *viewerExporter) setPathStates() {
 		}
 		last = k
 		steps[k].apply()
-		x.addState(x.s.result())
+		r := x.s.result()
+		if len(x.s.j2) > 0 || len(x.s.j2s) > 0 { // the plastic strain of the continuum and of the shells at the step
+			x.s.j2Results(r, &PlasticSummary{})
+		}
+		x.addState(r)
 		x.pathLoads = append(x.pathLoads, round6(steps[k].lam))
 	}
 	x.s.path.end()

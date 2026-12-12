@@ -167,7 +167,7 @@ func TestPlasticErrors(t *testing.T) {
 		{strings.Replace(plasticBeam, `"Mp":100%s`, `"at":[0]%s`, 1), "need Mp"},
 		{strings.Replace(plasticBeam, `"divisions":12,`, `"divisions":12,"releases":{"start":["rz"]},`, 1), "releases and a plastic hinge"},
 		{strings.Replace(strings.Replace(plasticBeam, `"plasticHinges":{"at":[0,0.5,1],"Mp":100%s}`, `"divisions":2%s`, 1), `"type":"static"%s`, `"type":"static","increments":5%s`, 1), "plastic hinges"},
-		{strings.Replace(plasticBeam, `"type":"static"%s`, `"type":"static","control":"load"%s`, 1), "arc length"},
+		{strings.Replace(plasticBeam, `"type":"static"%s`, `"type":"static","control":"load","collapse":true%s`, 1), "arc length"},
 		{strings.Replace(plasticBeam, `"type":"static"%s`, `"type":"static","pushover":{"node":1,"dof":"ux"}%s`, 1), "target"},
 		{strings.Replace(plasticBeam, `"type":"static"%s`, `"type":"static","branch":"secondary"%s`, 1), "geometry nonlinear only"},
 		{strings.Replace(plasticBeam, `"Mp":100%s`, `"Mp":-1%s`, 1), "greater than 0"},

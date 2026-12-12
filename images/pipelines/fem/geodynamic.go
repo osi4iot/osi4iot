@@ -573,9 +573,12 @@ func (m *Model) checkGeoTransient(e *errorList) {
 	if m.thermal != nil {
 		e.add("analysis.type", "geometry nonlinear does not take the thermomechanical analysis")
 	}
+	if d.method == "explicit" {
+		m.checkExplicit(e)
+	}
 	for _, n := range sortedKeys(m.fixed) {
 		for _, v := range m.fixed[n] {
-			if v != 0 {
+			if v != 0 && d.method != "explicit" {
 				e.add("supports", "the nonlinear transient takes no prescribed displacements that are not zero (node %d)", n)
 				return
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -183,6 +184,48 @@ func (ns *nlSolver) ramp(ctx context.Context, p nlProblem, conv *Convergence) er
 	return nil
 }
 
+// contactProfiled is a problem whose tangent couples, through the contact, only the nodes that meet now: the profile
+// of its tangent follows them (contactProfile gives the new one, nil when the current one is still right).
+type contactProfiled interface{ contactProfile(current []int) []int }
+
+// assemble assembles the tangent of the last evaluation into ns.k, its profile first fitted to the contact.
+func (ns *nlSolver) assemble(p nlProblem) {
+	if cp, ok := p.(contactProfiled); ok {
+		if first := cp.contactProfile(ns.k.first); first != nil {
+			ns.first, ns.k, ns.lu = first, newSkyline[float64](first), nil
+		}
+	}
+	clear(ns.k.v)
+	p.tangent(ns.k)
+}
+
+// widen widens the profile of the tangent assembled in ns.k to the contact of the last evaluation, keeping its values:
+// the part that is not symmetric is added with it, and a line search between two tries may have moved it since.
+func (ns *nlSolver) widen(p nlProblem) {
+	cp, ok := p.(contactProfiled)
+	if !ok {
+		return
+	}
+	need := cp.contactProfile(ns.k.first)
+	if need == nil {
+		return
+	}
+	first, wider := make([]int, len(need)), false
+	for j, f := range need {
+		first[j] = min(f, ns.k.first[j])
+		wider = wider || first[j] < ns.k.first[j]
+	}
+	if !wider {
+		return
+	}
+	k := newSkyline[float64](first)
+	for j := range first {
+		old := ns.k.first[j]
+		copy(k.v[k.start[j]+old-first[j]:k.start[j+1]], ns.k.v[ns.k.start[j]:ns.k.start[j+1]])
+	}
+	ns.first, ns.k, ns.lu = first, k, nil
+}
+
 // newton brings the problem to equilibrium under its loads times lambda. It returns errNoConvergence, leaving the
 // state as it was, when it does not get there.
 func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, conv *Convergence) error {
@@ -210,8 +253,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 			return nil
 		}
 		conv.Iterations++
-		clear(ns.k.v)
-		p.tangent(ns.k)
+		ns.assemble(p)
 		maxd := 0.0
 		for j := 0; j < ns.n; j++ {
 			maxd = math.Max(maxd, math.Abs(ns.k.diag(j)))
@@ -225,6 +267,9 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 		accepted := false
 		for tries := 0; tries < 14 && !accepted; tries++ {
 			if tries > 0 {
+				if !slices.Equal(ns.k.first, k0.first) { // the watchdog fitted the profile to another contact
+					ns.first, ns.k, ns.lu = k0.first, newSkyline[float64](k0.first), nil
+				}
 				copy(ns.k.v, k0.v)
 			}
 			for j := 0; j < ns.n; j++ {
@@ -298,6 +343,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 // (then as L·U, in ns.lu). It gives the factors and the number of negative pivots.
 func (ns *nlSolver) factorise(ctx context.Context, p nlProblem) (linSolver, int, error) {
 	if sk, ok := p.(nlSkewed); ok && sk.skewed() {
+		ns.widen(p)
 		if ns.lu == nil {
 			ns.lu = newLUSkyline(ns.k.first)
 		}
@@ -336,8 +382,7 @@ func (ns *nlSolver) watch(ctx context.Context, p nlProblem, lambda float64, befo
 		if ctx.Err() != nil || (!ns.soft.IsZero() && time.Now().After(ns.soft)) {
 			break
 		}
-		clear(ns.k.v)
-		p.tangent(ns.k)
+		ns.assemble(p)
 		fact, _, err := ns.factorise(ctx, p)
 		if err != nil {
 			break

@@ -2,6 +2,7 @@ package fem
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -335,8 +336,10 @@ func (c *contactRun) skew(add func(di, dj int, x float64)) {
 // commit keeps the state u (that of the last evaluation) as the one reached: its tractions, and where the nodes are.
 func (c *contactRun) commit(u []float64) {
 	copy(c.uc, u)
+	before := map[*contactPair]map[int]bool{}
 	for _, pair := range c.m.contacts {
 		if pair.mu > 0 {
+			before[pair] = pair.slid
 			pair.held, pair.slid = map[int]vec3{}, map[int]bool{}
 		}
 	}
@@ -344,7 +347,8 @@ func (c *contactRun) commit(u []float64) {
 		it := &c.items[i]
 		if it.pair.mu > 0 {
 			it.pair.held[it.node] = it.t
-			it.pair.slid[it.node] = it.slip
+			// a node that slipped and has not moved since (a state kept again) slips still, as in the results
+			it.pair.slid[it.node] = it.slip || it.rub && before[it.pair][it.node] && it.t.norm() >= it.pair.mu*it.p*(1-1e-9)
 		}
 	}
 }
@@ -446,6 +450,39 @@ func (s *system) contactSkew(add func(i, j int, x float64)) {
 }
 
 func (p *geoProblem) contacting() bool { return p.s.con != nil }
+
+// contactProfile is the profile of the tangent with the contact of the last evaluation: the base one (without the
+// contact) with the nodes of each slave node in contact coupled, not all those of its surfaces (whose block, in a
+// self contact or a surface met all along, makes the factorisation nearly dense). nil when it is current.
+func (p *geoProblem) contactProfile(current []int) []int {
+	s := p.s
+	if s.con == nil || s.base == nil || len(s.base) != len(current) {
+		return nil
+	}
+	first := append([]int(nil), s.base...)
+	for i := range s.con.items {
+		it := &s.con.items[i]
+		lo := math.MaxInt
+		for _, n := range it.nodes {
+			for a := range s.con.dim {
+				if e := s.eq[6*n+a]; e >= 0 && e < lo {
+					lo = e
+				}
+			}
+		}
+		for _, n := range it.nodes {
+			for a := range s.con.dim {
+				if e := s.eq[6*n+a]; e >= 0 && lo < first[e] {
+					first[e] = lo
+				}
+			}
+		}
+	}
+	if slices.Equal(first, current) {
+		return nil
+	}
+	return first
+}
 
 // addContact adds the forces of the contact on the structure in the state now (ecContact).
 func (p *geoProblem) addContact(f []float64, add func(i, j int, x float64)) {

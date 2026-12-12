@@ -137,7 +137,7 @@ func (m *Model) readContacts(o *object, s *selector) {
 			pair.self = true
 			pair.slave = surface("self")
 			for _, f := range pair.slave {
-				if f.shell {
+				if f.shell && m.dyn.method != "explicit" {
 					c.fail("self", "self contact is of the free sides or faces of the continuum, not of shells")
 					return
 				}
@@ -178,6 +178,17 @@ func (m *Model) settleContacts(e *errorList) {
 		return
 	case m.Analysis != "static" && m.Analysis != "transient":
 		e.add("contacts", "contact is for the static and transient analyses (the %s analysis does not take it)", m.Analysis)
+		return
+	}
+	if m.Analysis == "transient" && m.dyn.method == "explicit" { // the contact of shells of explicit.go
+		for _, pair := range m.contacts {
+			for _, f := range append(append([]facet(nil), pair.slave...), pair.master...) {
+				if !f.shell || len(f.nodes) != 3 {
+					e.add(pair.path, "the explicit method takes the contact of shells (elements: shells)")
+					return
+				}
+			}
+		}
 		return
 	}
 	m.contactNL = m.contactNonlinear()
@@ -262,6 +273,28 @@ func (m *Model) facetFrame(f *facet, a, b float64) (n []float64, x, ta, tb vec3)
 		tb = tb.add(m.pos(k).scale(db[i]))
 	}
 	return n, x, ta, tb
+}
+
+// misses tells, before the projection, that the line x + α·dir (dir of length 1) cannot meet a side (2D) within reach:
+// the side, a segment or the parabola of its 3 nodes, lies in the triangle of its Bézier points (its ends and twice the
+// middle minus the mean of the ends), and those are all on one side of the line, or all farther than reach along it.
+func (m *Model) misses(f *facet, x, dir vec3, reach float64) bool {
+	if f.ft != nil || f.shell {
+		return false
+	}
+	p0, p1 := m.pos(f.nodes[0]), m.pos(f.nodes[1])
+	pts := [3]vec3{p0, p1, p0}
+	if len(f.nodes) == 3 {
+		pts[2] = m.pos(f.nodes[2]).scale(2).sub(p0.add(p1).scale(0.5))
+	}
+	eps := 1e-6 * p1.sub(p0).norm()
+	sLo, sHi, aLo, aHi := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+	for _, p := range pts {
+		d := p.sub(x)
+		s, a := d[0]*dir[1]-d[1]*dir[0], d.dot(dir)
+		sLo, sHi, aLo, aHi = math.Min(sLo, s), math.Max(sHi, s), math.Min(aLo, a), math.Max(aHi, a)
+	}
+	return sLo > eps || sHi < -eps || aLo > reach+eps || aHi < -reach-eps
 }
 
 // project finds where the line x + α·n meets a facet: its natural point and α, and whether it is inside the facet.
@@ -415,8 +448,13 @@ func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 	reach := pair.search + thick
 	grid := m.newFacetGrid(pair.master, math.Max(size, reach), reach)
 	cs := &contactSearch{dim: dim}
-	// the master point that the line x + α·dir meets nearest to x, within reach; in self contact not on the facets
-	// that share a node with the slave's (own), facing it, and no deeper than a third of the slave's facets
+	solids := true // the slave has no shells (whose side towards the master is found by the search below)
+	for i := range pair.slave {
+		solids = solids && !pair.slave[i].shell
+	}
+	// the master point that the line x + α·dir meets nearest to x, within reach, on a facet that faces the slave (of
+	// the continuum, both); in self contact not on the facets that share a node with the slave's (own), and no deeper
+	// than a third of the slave's facets
 	hit := func(x, dir vec3) (int, float64, float64, float64, bool) {
 		best, ba, bb, bal := -1, 0.0, 0.0, math.Inf(1)
 	next:
@@ -431,13 +469,23 @@ func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 					}
 				}
 			}
+			if m.misses(mf, x, dir, reach) {
+				continue
+			}
 			a, b, al, ok := m.project(mf, x, dir)
 			if !ok || math.Abs(al) > reach || math.Abs(al) >= math.Abs(bal) {
 				continue
 			}
-			if pair.self {
+			switch {
+			case pair.self:
 				_, _, nm := m.facetAt(mf, a, b)
 				if nm.dot(dir) >= 0 || al < -slaveSize/3 {
+					continue
+				}
+			case solids && !mf.shell:
+				// the faces of two bodies that touch face each other: one that faces away is the far side of a body
+				// (the plate on the other side of a thin wall, seen through it), not a penetration
+				if _, _, nm := m.facetAt(mf, a, b); nm.dot(dir) >= 0 {
 					continue
 				}
 			}

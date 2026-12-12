@@ -62,6 +62,12 @@ func keepRun(m *Model, s *system, r *Result) {
 	for _, p := range s.pairs {
 		values += len(p.phi)
 	}
+	if s.path != nil && values+len(s.path.steps)*s.path.per > keptValues { // the steps of its path are left out
+		s.path = nil
+	}
+	if s.path != nil {
+		values += len(s.path.steps) * s.path.per
+	}
 	if values > keptValues {
 		return
 	}

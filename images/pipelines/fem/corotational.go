@@ -1,6 +1,10 @@
 package fem
 
-import "math"
+import (
+	"math"
+	"runtime"
+	"sync"
+)
 
 // The element-independent co-rotational formulation (EICR) of C. A. Felippa and B. Haugen, "A unified formulation of
 // small-strain corotational finite elements: I. Theory", CMAME 194 (2005) 2285–2335, for FRAME3D and SHELL3D in the
@@ -290,6 +294,44 @@ func triangleGradients(x []vec3) (dx, dy [3]float64) {
 	return dx, dy
 }
 
+// corotForces evaluates the internal forces of every co-rotational element (global axes), among several goroutines
+// when they are many: each element is its own (its frame, its state), so the forces are those of corot one by one,
+// added in the same order by the caller.
+func (p *geoProblem) corotForces(lam float64) [][]float64 {
+	out := make([][]float64, len(p.corots))
+	workers := min(runtime.GOMAXPROCS(0), len(p.corots)/128, 16)
+	if workers < 2 {
+		for k, c := range p.corots {
+			out[k] = p.corot(c, lam, nil)
+		}
+		return out
+	}
+	var wg sync.WaitGroup
+	var failed any
+	var once sync.Once
+	chunk := (len(p.corots) + workers - 1) / workers
+	for lo := 0; lo < len(p.corots); lo += chunk {
+		hi := min(lo+chunk, len(p.corots))
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				if x := recover(); x != nil {
+					once.Do(func() { failed = x })
+				}
+			}()
+			for k := lo; k < hi; k++ {
+				out[k] = p.corot(p.corots[k], lam, nil)
+			}
+		}()
+	}
+	wg.Wait()
+	if failed != nil {
+		panic(failed) // where the analysis recovers it (panics.go), as in one goroutine
+	}
+	return out
+}
+
 // corot evaluates a co-rotational element: its internal forces on the 6 degrees of freedom of each node, in global
 // axes (moments conjugate to the spins), and, if k is not nil, its tangent there (6N × 6N by rows).
 func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
@@ -327,7 +369,9 @@ func (p *geoProblem) corot(c *geoCorot, lam float64, k []float64) []float64 {
 	}
 	pb := make([]float64, m)
 	kbar := c.k
-	if c.j2 != nil {
+	if c.j2 != nil && k == nil { // the forces alone: the law without its tangent
+		pb = c.j2.evalLocal(c.ud, lam, nil)
+	} else if c.j2 != nil {
 		if len(c.kt) != m*m {
 			c.kt = make([]float64, m*m)
 		}

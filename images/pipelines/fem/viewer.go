@@ -180,7 +180,8 @@ type viewerOptions struct {
 	hasTime     bool
 	normalize   string
 	ranges      map[string][]float64
-	diagrams    []string // all of them by default
+	only        map[string]bool // fields: the results written (nil all), the displacements always
+	diagrams    []string        // all of them by default
 	scale       float64
 	scales      map[string]float64
 	compression bool
@@ -262,6 +263,21 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		}
 		c.done()
 	}
+	if o.has("fields") {
+		p.only = map[string]bool{}
+		for i, f := range o.array("fields") {
+			name, ok := f.(string)
+			known := false
+			for _, x := range fieldOrder {
+				known = known || x.ResultName == name
+			}
+			if !ok || !known {
+				e.add(fmt.Sprintf("%s[%d]", o.at("fields"), i), "%v is not the name of a field of the viewer (Von_Mises, Shell_Von_Mises, Plastic_Strain…)", f)
+				continue
+			}
+			p.only[name] = true
+		}
+	}
 	if o.has("range") {
 		c := newObject(o.at("range"), o.get("range"), e)
 		for name := range c.m {
@@ -275,6 +291,19 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 	}
 	o.done()
 	return p, e.err()
+}
+
+// sameInstants tells whether a transient kept its full fields at the times asked for.
+func sameInstants(r *Result, times []float64) bool {
+	if len(r.Snapshots) != len(times) {
+		return false
+	}
+	for i, t := range times {
+		if math.Abs(r.Snapshots[i].Time-t) > 1e-9*math.Max(math.Abs(t), 1e-12) {
+			return false
+		}
+	}
+	return true
 }
 
 // viewerState is one of the modes of the file: the full fields of the model.
@@ -428,9 +457,14 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	}
 	var s *system
 	var r *Result
-	if !direct && !path { // a path animated needs its steps, which a solution kept does not have
+	// the explicit method keeps its instants whole (explicit.go): a run kept at the instants asked for is taken
+	explicit := m.Analysis == "transient" && m.dyn.method == "explicit"
+	if !direct || explicit {
 		var done func()
-		if s, r, done = takeRun(m); s != nil {
+		if s, r, done = takeRun(m); s != nil && (path && s.path == nil || direct && !sameInstants(r, m.dyn.times)) {
+			done() // a path animated needs its steps, a transient its instants
+			s, r = nil, nil
+		} else if s != nil {
 			defer done()
 			m = s.m // solved just now (KeepForViewer)
 		}
@@ -446,7 +480,7 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		return &SolveError{"the analysis found no modes to show"}
 	}
 	if path && s.path == nil {
-		return &SolveError{"the path has no steps to animate (it stopped under the fixed loads, or the model has contact)"}
+		return &SolveError{"the path has no steps to animate (it stopped under the fixed loads)"}
 	}
 	x := &viewerExporter{m: m, s: s, p: p}
 	x.setStates(r)
@@ -859,6 +893,12 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					if x.states[s].temp != nil {
 						v.push(v.onPoints, "Temperature", s, x.states[s].temp[n])
 					}
+					// the fields of the nodes: on the points (a third, or less, of the values on the vertices)
+					for _, f := range [][2]string{{"Plastic_Strain", "plasticStrain"}, {"Contact_Pressure", "contactPressure"}, {"Ground_Pressure", "groundPressure"}} {
+						if ps := x.states[s].r.Nodes[f[1]]; ps != nil { // shell_plastic.go, contact.go, surface.go
+							v.push(v.onPoints, f[0], s, ps[n])
+						}
+					}
 				}
 			}
 			at[i] = index[n]
@@ -877,11 +917,17 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				continue
 			}
 			for c, vals := range sh.smooth {
+				if vals == nil { // an instant of the explicit method keeps the von Mises stress alone
+					continue
+				}
 				for i := range 3 {
 					v.push(v.onVertex, "Shell_"+shellNames[c], s, vals[k][i])
 				}
 			}
 			for c, name := range []string{"Shell_Qx", "Shell_Qy"} {
+				if sh.smoothQ[c] == nil {
+					continue
+				}
 				for i := range 3 {
 					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
@@ -890,18 +936,6 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
 				for i := range 3 {
 					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
-				}
-			}
-			if ps := x.states[s].r.Nodes["plasticStrain"]; ps != nil { // shells with plasticity (shell_plastic.go)
-				for i := range 3 {
-					v.push(v.onVertex, "Plastic_Strain", s, ps[el.nodes[i]])
-				}
-			}
-			for _, f := range [][2]string{{"Contact_Pressure", "contactPressure"}, {"Ground_Pressure", "groundPressure"}} {
-				if ps := x.states[s].r.Nodes[f[1]]; ps != nil { // contact.go, surface.go
-					for i := range 3 {
-						v.push(v.onVertex, f[0], s, ps[el.nodes[i]])
-					}
 				}
 			}
 		}
@@ -1439,6 +1473,9 @@ func isDisplacement(field string) bool {
 
 // drawn tells whether a field is written: the internal forces only with a strip.
 func (x *viewerExporter) drawn(field string) bool {
+	if x.p.only != nil && !x.p.only[field] && !isDisplacement(field) {
+		return false
+	}
 	for force, name := range forceFields {
 		if name != field {
 			continue

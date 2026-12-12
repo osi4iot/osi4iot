@@ -423,7 +423,9 @@ func (el *element) plasticRelease() endRelease {
 
 // plasticRun tells whether the analysis follows the plastic hinges: the static one. In the other analyses a plastic
 // hinge is rigid (its elastic spring).
-func (m *Model) plasticRun() bool { return m.plastic && m.Analysis == "static" }
+func (m *Model) plasticRun() bool {
+	return m.plastic && (m.Analysis == "static" || m.Analysis == "transient" && m.dyn.method == "explicit")
+}
 
 // pushover is analysis.pushover: the path goes on past all the loads until the displacement monitored reaches target.
 type pushover struct {
@@ -747,11 +749,14 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 		if s.path == nil {
 			return
 		}
-		state, plastic := p.save(), s.savePlastic()
+		state, plastic, contact := p.save(), s.savePlastic(), s.saveContact()
 		s.keepStep(lambda, m.monitoredOf(p.u), func() {
 			p.restore(state)
 			if plastic != nil {
 				plastic()
+			}
+			if contact != nil {
+				contact()
 			}
 			p.evaluate(lambda)
 			settle(lambda)
@@ -770,10 +775,10 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 			keep(0)
 		}
 		w.lastV = m.monitoredOf(p.u)
-		if m.plastic {
+		if m.plastic && m.geo.arc {
 			ns.past, ns.stop = m.geo.push != nil || m.geo.collapse, w.stop
 			_, err = ns.arcLength(ctx, p, conv, m.geo.maxSteps, 1/float64(m.geo.increments), onStep)
-		} else { // contact alone: in load steps
+		} else { // contact alone, or control "load": in load steps
 			ns.onStep = onStep
 			err = ns.ramp(ctx, p, conv)
 		}
@@ -793,11 +798,14 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	conv.Converged = err == nil && !w.mechanism && (m.geo.push == nil || w.reached)
 	settle(lam)
 	if s.path != nil {
-		state, plastic := p.save(), s.savePlastic()
+		state, plastic, contact := p.save(), s.savePlastic(), s.saveContact()
 		s.endPath(func() {
 			p.restore(state)
 			if plastic != nil {
 				plastic()
+			}
+			if contact != nil {
+				contact()
 			}
 			p.evaluate(lam)
 			settle(lam)
@@ -1009,7 +1017,7 @@ func (m *Model) readSteps(a *object) {
 		a.fail("tolerance", "must be between 0 and 1")
 	}
 	m.geo.loadGiven = a.oneOf("control", "arcLength", "load", "arcLength") == "load"
-	m.geo.arc = true
+	m.geo.arc = !m.geo.loadGiven // load steps: a path driven by prescribed displacements, through contact
 	m.geo.maxSteps = a.integer("maxSteps", 200, 1, 100000)
 	m.readPushover(a)
 	m.readMonitor(a)
@@ -1083,8 +1091,8 @@ func (m *Model) checkSteps(e *errorList) {
 	if !m.plastic && m.geo.push == nil {
 		return
 	}
-	if m.geo.loadGiven {
-		e.add("analysis.control", "the plastic hinges and the pushover follow the path by arc length: leave control out")
+	if m.geo.loadGiven && (m.geo.collapse || m.geo.push != nil) {
+		e.add("analysis.control", "the collapse and the pushover follow the path by arc length: leave control out")
 	}
 	if m.geo.branch {
 		e.add("analysis.branch", "takes no plastic hinges nor pushover")
@@ -1095,7 +1103,7 @@ func (m *Model) checkSteps(e *errorList) {
 	if d := m.geo.monitor; d >= 0 && d/6 >= len(m.Nodes) {
 		e.add("analysis.monitor.node", "there is no node %d", d/6)
 	}
-	m.geo.arc = true
+	m.geo.arc = !m.geo.loadGiven
 	if !m.geo.incGiven {
 		m.geo.increments = 10
 	}

@@ -1,5 +1,7 @@
 package fem
 
+import "maps"
+
 // The animation of a static path (geometry nonlinear, plastic hinges, plasticity of the continuum, pushover) in the
 // viewer: the analysis keeps the steps it reaches, each as the state that gives its results again, and the export
 // (viewer_animation.go) writes the whole fields of some of them, evenly spread along the path, as the frames.
@@ -17,17 +19,31 @@ type pathStep struct {
 type pathFrames struct {
 	steps   []pathStep
 	stride  int       // one step kept of every stride
+	per     int       // about how many values each step keeps (for the solutions kept, kept.go)
 	seen    int       // the steps reached since the first kept
 	pending *pathStep // the last step reached, when it was not kept: the path ends with it
 	// end puts the system back as the analysis left it, its results
 	end func()
 }
 
-// startPath begins to keep the steps of a static path, if the export asked for them.
+// startPath begins to keep the steps of a static path, if the export asked for them (or a solution kept for it).
 func (s *system) startPath() {
-	if s.m.animatePath && s.con == nil {
-		s.path = &pathFrames{stride: 1}
+	if !s.m.animatePath {
+		return
 	}
+	per := len(s.u)
+	if s.con != nil {
+		per += len(s.u)
+	}
+	for _, e := range s.j2 {
+		per += 14 * len(e.state)
+	}
+	for _, e := range s.j2s {
+		for p := range 3 {
+			per += 14 * len(e.state[p])
+		}
+	}
+	s.path = &pathFrames{stride: 1, per: per}
 }
 
 // keepStep keeps a step reached, which apply gives back.
@@ -130,6 +146,30 @@ func (s *system) savePlastic() func() {
 			}
 		}
 		s.plasticLast, s.plasticOrder = last, order
+	}
+}
+
+// saveContact gives what puts the state reached of the contact (where its nodes were, and the tractions of its friction)
+// back as it is now (nil: the model has no contact in a nonlinear analysis).
+func (s *system) saveContact() func() {
+	c := s.con
+	if c == nil {
+		return nil
+	}
+	uc := append([]float64(nil), c.uc...)
+	type friction struct {
+		held map[int]vec3
+		slid map[int]bool
+	}
+	pairs := make([]friction, len(s.m.contacts))
+	for i, pair := range s.m.contacts {
+		pairs[i] = friction{maps.Clone(pair.held), maps.Clone(pair.slid)}
+	}
+	return func() {
+		copy(c.uc, uc)
+		for i, pair := range s.m.contacts {
+			pair.held, pair.slid = maps.Clone(pairs[i].held), maps.Clone(pairs[i].slid)
+		}
 	}
 }
 

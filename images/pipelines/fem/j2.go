@@ -180,6 +180,62 @@ func (l *j2Law) update(eps [6]float64, st j2State) (sig [6]float64, c [6][6]floa
 	return sig, c, next, true
 }
 
+// updateZZ is update with only ∂σzz/∂εzz of the tangent (the plane stress of a shell iterates on εzz with it, and the
+// explicit method needs no more).
+func (l *j2Law) updateZZ(eps [6]float64, st j2State) (sig [6]float64, c22 float64, next j2State, yielded bool) {
+	next = st
+	var ee [6]float64
+	for i := range 6 {
+		ee[i] = eps[i] - st.ep[i]
+	}
+	tr := ee[0] + ee[1] + ee[2]
+	var s, xi [6]float64
+	for i := range 3 {
+		s[i] = 2 * l.G * (ee[i] - tr/3)
+		s[i+3] = l.G * ee[i+3]
+	}
+	norm := 0.0
+	for i := range 6 {
+		xi[i] = s[i] - st.beta[i]
+		w := 1.0
+		if i >= 3 {
+			w = 2
+		}
+		norm += w * xi[i] * xi[i]
+	}
+	norm = math.Sqrt(norm)
+	f := norm - math.Sqrt(2.0/3)*(l.fy+l.H*st.alpha)
+	if f <= 1e-12*l.fy {
+		for i := range 3 {
+			sig[i] = l.K*tr + s[i]
+			sig[i+3] = s[i+3]
+		}
+		return sig, l.K + 4*l.G/3, next, false
+	}
+	dg := f / (2*l.G + 2.0/3*(l.H+l.Hk))
+	var n [6]float64
+	for i := range 6 {
+		n[i] = xi[i] / norm
+	}
+	for i := range 6 {
+		s[i] -= 2 * l.G * dg * n[i]
+		w := 1.0
+		if i >= 3 {
+			w = 2
+		}
+		next.ep[i] += w * dg * n[i]
+		next.beta[i] += 2.0 / 3 * l.Hk * dg * n[i]
+	}
+	next.alpha += math.Sqrt(2.0/3) * dg
+	for i := range 3 {
+		sig[i] = l.K*tr + s[i]
+		sig[i+3] = s[i+3]
+	}
+	theta := 1 - 2*l.G*dg/norm
+	thetaBar := 1/(1+(l.H+l.Hk+3e-6*l.G)/(3*l.G)) - (1 - theta)
+	return sig, l.K + theta*4*l.G/3 - 2*l.G*thetaBar*n[2]*n[2], next, true
+}
+
 // voigt2Of3 are the places of the plane components (xx, yy, xy) in the three-dimensional Voigt order.
 var voigt2Of3 = [3]int{0, 1, 3}
 

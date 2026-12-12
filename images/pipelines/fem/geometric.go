@@ -241,9 +241,27 @@ func (s *system) newGeoProblem() *geoProblem {
 		}
 	}
 	p.size = 0.2 * hi.sub(lo).norm()
-	// what the linear stiffness (assembled in s.k) makes of the prescribed values, as if the structure did not follow
-	// them: the scale of the forces of a structure moved only by its supports, whose forces may all be nothing (a
-	// rigid motion)
+	// the scale of the forces of a structure moved only by its supports, whose forces may all be nothing (a rigid
+	// motion): what the linear stiffness of the elements makes of the prescribed values on the free equations, as if
+	// the structure did not follow them (K_fp·u_p: an element whose nodes are all held, a rigid plate moved by its
+	// supports, makes nothing), and at least a millionth of the stiffest equation moved by the largest prescribed value
+	coupled := make([]float64, len(s.u))
+	for _, pc := range s.pieces {
+		for i, di := range pc.dofs {
+			if s.eq[di] < 0 {
+				continue
+			}
+			for j, dj := range pc.dofs {
+				if s.eq[dj] == -1 && p.fixed[dj] != 0 {
+					coupled[di] += pc.k[i*pc.n+j] * p.fixed[dj]
+				}
+			}
+		}
+	}
+	held := 0.0
+	for _, f := range coupled {
+		held = math.Max(held, math.Abs(f))
+	}
 	var kt, kr, dt, dr float64
 	for d, e := range s.eq {
 		switch {
@@ -257,7 +275,7 @@ func (s *system) newGeoProblem() *geoProblem {
 			dr = math.Max(dr, math.Abs(p.fixed[d]))
 		}
 	}
-	p.floor = math.Max(kt*(dt+5*p.size*dr), kr*dr)
+	p.floor = math.Max(held, 1e-6*math.Max(kt*(dt+5*p.size*dr), kr*dr))
 	// the rounding of the internal forces of the co-rotational elements: that of their positions in their frame
 	// (eps·h) times their stiffness (the trusses and the FRAME2D measure their stretch without it)
 	noise := 0.0
@@ -440,9 +458,8 @@ func (p *geoProblem) evaluate(lambda float64) {
 			p.fint[d] += f[i]
 		}
 	})
-	for _, c := range p.corots {
-		f := p.corot(c, lambda, nil)
-		for i, d := range corotDofs(c) {
+	for k, f := range p.corotForces(lambda) {
+		for i, d := range corotDofs(p.corots[k]) {
 			p.fint[d] += f[i]
 		}
 	}
@@ -892,11 +909,14 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 		if s.path == nil {
 			return
 		}
-		state, plastic := p.save(), s.savePlastic()
+		state, plastic, contact := p.save(), s.savePlastic(), s.saveContact()
 		s.keepStep(lambda, p.monitored(), func() {
 			p.restore(state)
 			if plastic != nil {
 				plastic()
+			}
+			if contact != nil {
+				contact()
 			}
 			p.evaluate(lambda)
 			settle(lambda)
@@ -951,11 +971,14 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	conv.Converged = err == nil && !w.mechanism && (m.geo.push == nil || w.reached)
 	settle(lam)
 	if s.path != nil {
-		state, plastic, lamNow := p.save(), s.savePlastic(), p.lam
+		state, plastic, contact, lamNow := p.save(), s.savePlastic(), s.saveContact(), p.lam
 		s.endPath(func() {
 			p.restore(state)
 			if plastic != nil {
 				plastic()
+			}
+			if contact != nil {
+				contact()
 			}
 			p.evaluate(lamNow)
 			settle(lam)

@@ -252,7 +252,8 @@ type dynamics struct {
 	lumped      bool
 	modes       int
 	method      string
-	modalNM     bool // modal superposition integrated with Newmark
+	motion      string // the explicit method: the function of the prescribed displacements (explicit.go)
+	modalNM     bool   // modal superposition integrated with Newmark
 	gamma, beta float64
 	dt          float64
 	steps       int
@@ -311,7 +312,17 @@ func (m *Model) readDynamics(a *object) {
 	if m.Analysis == "harmonic" {
 		def = "modal"
 	}
-	d.method = a.oneOf("method", def, "direct", "modal")
+	if m.Analysis == "transient" {
+		d.method = a.oneOf("method", def, "direct", "modal", "explicit")
+	} else {
+		d.method = a.oneOf("method", def, "direct", "modal")
+	}
+	if d.method == "explicit" {
+		if !m.geo.on {
+			a.fail("method", "the explicit method is for geometry nonlinear (analysis.geometry)")
+		}
+		d.motion = a.str("motion")
+	}
 	if d.method == "modal" && d.modes == 0 {
 		a.fail("modes", "is required by modal superposition")
 	}
