@@ -55,7 +55,7 @@ func TestFemResultsZip(t *testing.T) {
 		"has no results":   {"a.post.msh": testGidMesh},
 		"several projects": {"a.post.msh": testGidMesh, "b.post.msh": testGidMesh},
 		"binary file":      {"a.post.bin": "x"},
-		"cannot be loaded": {"manifest.json": "{}"},
+		"its type must be": {"manifest.json": "{}"},
 		"a.post.res":       {"a.post.msh": testGidMesh, "a.post.res": "GiD Post Results File 1.0\n"},
 	} {
 		if _, err := processTestZip(t, files, 1<<20); err == nil || !strings.Contains(err.Error(), want) {

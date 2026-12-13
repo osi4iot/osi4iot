@@ -288,6 +288,11 @@ func (fr *FemResultsProcessor) process(data *simulationData, warnings []string) 
 		}
 	}
 
+	return fr.writeManifest(data.Metadata, set, fields, files)
+}
+
+// writeManifest writes the index of a set whose files are done. metadata is what else it says.
+func (fr *FemResultsProcessor) writeManifest(metadata map[string]json.RawMessage, set *femSet, fields []map[string]any, files FemSetFiles) error {
 	files.States, files.Steps, files.Histories = list(files.States), list(files.Steps), list(files.Histories)
 
 	set.describeFields(fields)
@@ -300,7 +305,7 @@ func (fr *FemResultsProcessor) process(data *simulationData, warnings []string) 
 	for i := range content.Sequences {
 		content.Sequences[i].Values, content.Sequences[i].Labels, content.Sequences[i].Entries = nil, nil, nil
 	}
-	delete(data.Metadata, "animation")
+	delete(metadata, "animation")
 	for key, value := range map[string]any{
 		"type":               FemResultsType,
 		"format":             FemResultsFormat,
@@ -324,9 +329,9 @@ func (fr *FemResultsProcessor) process(data *simulationData, warnings []string) 
 		if err != nil {
 			return fmt.Errorf("failed to marshal the manifest: %w", err)
 		}
-		data.Metadata[key] = raw
+		metadata[key] = raw
 	}
-	manifest, err := json.Marshal(data.Metadata)
+	manifest, err := json.Marshal(metadata)
 	if err != nil {
 		return fmt.Errorf("failed to marshal the manifest: %w", err)
 	}
@@ -367,8 +372,10 @@ type femKind struct {
 	stepEntry []int
 	// of each column, the states that have a column in the files
 	stateColumns map[string]map[int]bool
-	schema       *arrow.Schema
-	props        *parquet.WriterProperties
+	// a set that came in files (femResultsSet.go): its values are read from them, and values is nil
+	source *femKindFiles
+	schema *arrow.Schema
+	props  *parquet.WriterProperties
 }
 
 func (k *femKind) entry(name string, mesh, entry int) []float32 {
@@ -378,9 +385,33 @@ func (k *femKind) entry(name string, mesh, entry int) []float32 {
 	return nil
 }
 
-func (k *femKind) state(name string, mesh, id int) []float32 { return k.entry(name, mesh, id-1) }
+func (k *femKind) state(name string, mesh, id int) []float32 {
+	if k.source != nil {
+		return k.source.state(name, mesh, id)
+	}
+	return k.entry(name, mesh, id-1)
+}
+
 func (k *femKind) step(name string, mesh, step int) []float32 {
+	if k.source != nil {
+		return k.source.step(name, mesh, step)
+	}
 	return k.entry(name, mesh, k.stepEntry[step])
+}
+
+// has says whether there is such a result, and hasIn whether a mesh has it
+func (k *femKind) has(name string) bool {
+	if k.source != nil {
+		return k.source.fields[name] != nil
+	}
+	return k.values[name] != nil
+}
+
+func (k *femKind) hasIn(name string, mesh int) bool {
+	if k.source != nil {
+		return k.has(name) && k.source.fields[name][mesh]
+	}
+	return k.has(name) && len(k.values[name][mesh]) > 0
 }
 
 func newFemSet(metadata map[string]json.RawMessage, meshes []MeshResult, fields []map[string]any, deformation []string) *femSet {
@@ -584,7 +615,7 @@ func (s *femSet) readResults(fields []map[string]any) {
 				problem = "its rule is not known"
 			}
 			for component, of := range d.Of {
-				if s.nodal.values[of] == nil && s.elem.values[of] == nil {
+				if !s.nodal.has(of) && !s.elem.has(of) {
 					problem = fmt.Sprintf("there is no result %q, its component %s", of, component)
 				}
 			}
@@ -597,7 +628,7 @@ func (s *femSet) readResults(fields []map[string]any) {
 				continue
 			}
 			r.Derived = d
-		} else if s.nodal.values[name] == nil && s.elem.values[name] == nil {
+		} else if !s.nodal.has(name) && !s.elem.has(name) {
 			continue
 		} else if linear, ok := field["linear"].(bool); ok {
 			r.Nonlinear = !linear
@@ -616,7 +647,7 @@ func (s *femSet) derivedKind(d *FemDerived) *femKind {
 	for _, k := range []*femKind{&s.nodal, &s.elem} {
 		all := len(d.Of) > 0
 		for _, of := range d.Of {
-			all = all && k.values[of] != nil
+			all = all && k.has(of)
 		}
 		if all {
 			return k
@@ -641,7 +672,7 @@ func (s *femSet) places(r FemResult, use func(v femMeshValues)) {
 		for m, mesh := range s.meshes {
 			has := mesh.Symbols == ""
 			for _, name := range names {
-				has = has && k.values[name] != nil && len(k.values[name][m]) > 0
+				has = has && k.hasIn(name, m)
 			}
 			if has {
 				use(femMeshValues{k, m})
@@ -716,13 +747,18 @@ func (s *femSet) ranges() map[string]map[string]*[2]float64 {
 			if len(b.Factors) == 1 && len(mixes[0].States) == 0 && len(mixes[0].Steps) == 1 && s.sequenceRange(b, r, of) {
 				continue
 			}
+			sums := 0.0
 			s.places(r, func(v femMeshValues) {
 				for _, mix := range mixes {
-					left -= float64(v.rows() * (len(mix.States) + len(mix.Steps)))
+					sums += float64(v.rows() * (len(mix.States) + len(mix.Steps)))
 				}
 			})
-			if left < 0 {
-				return out
+			if sums > left {
+				continue
+			}
+			left -= sums
+			if len(mixes) > 1 && s.tooLarge(r, mixes) {
+				continue
 			}
 			var found *[2]float64
 			for _, mix := range mixes {
@@ -737,6 +773,33 @@ func (s *femSet) ranges() map[string]map[string]*[2]float64 {
 		out[b.Name] = of
 	}
 	return out
+}
+
+// tooLarge says whether the states of some mixes do not fit in memory, in a set that is in files: each mix would read
+// them again
+func (s *femSet) tooLarge(r FemResult, mixes []*FemMix) bool {
+	ids := map[int]bool{}
+	for _, mix := range mixes {
+		for id := range mix.States {
+			ids[id] = true
+		}
+	}
+	bytes := 0
+	for _, k := range []*femKind{&s.nodal, &s.elem} {
+		components := []string{r.Name}
+		if r.Derived != nil {
+			components = nil
+			for _, of := range r.Derived.Of {
+				components = append(components, of)
+			}
+		}
+		for _, name := range components {
+			if k.source != nil && k.has(name) {
+				bytes += 4 * k.totalRows() * len(ids)
+			}
+		}
+	}
+	return bytes > femColumnsCache
 }
 
 // sequenceRange takes the range of a sequence alone from the extremes of its steps

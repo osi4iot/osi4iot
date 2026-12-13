@@ -11,8 +11,9 @@ import (
 	"strings"
 )
 
-// The .zip of FEM results: the two text files of GiD (<project>.post.msh and <project>.post.res), which the viewer puts
-// together when they are chosen, so that they arrive at once and are one version.
+// The .zip of FEM results. Either the two text files of GiD (<project>.post.msh and <project>.post.res), which the viewer
+// puts together when they are chosen, so that they arrive at once and are one version; or a set of Parquet files with
+// their manifest.json (femResultsSet.go).
 
 // what the files of a .zip may take once decompressed: a .zip of a few MB can say that it has any size
 const femZipMaxBytes = 8 << 30
@@ -32,13 +33,14 @@ func (fr *FemResultsProcessor) processZip(zipPath, workDir string, maxBytes int6
 		return fmt.Errorf("%s is not a valid .zip: %w", filepath.Base(zipPath), err)
 	}
 	defer archive.Close()
+	for _, f := range archive.File {
+		if entryName(f) == FemManifest {
+			return fr.processSet(archive.File, workDir, maxBytes)
+		}
+	}
 	var msh, res *zip.File
 	for _, f := range archive.File {
-		// (only its name is used: it may say that it goes anywhere)
-		name := strings.ToLower(path.Base(strings.ReplaceAll(f.Name, `\`, "/")))
-		if f.FileInfo().IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(f.Name, "__MACOSX/") {
-			continue
-		}
+		name := strings.ToLower(entryName(f))
 		var into **zip.File
 		switch {
 		case strings.HasSuffix(name, ".post.msh"):
@@ -47,8 +49,6 @@ func (fr *FemResultsProcessor) processZip(zipPath, workDir string, maxBytes int6
 			into = &res
 		case strings.HasSuffix(name, ".post.bin"), strings.HasSuffix(name, ".post.h5"):
 			return fmt.Errorf("%s is a binary file of GiD: export the results as text (.post.msh and .post.res)", path.Base(f.Name))
-		case name == FemManifest:
-			return errors.New("a .zip with manifest.json and Parquet files cannot be loaded yet")
 		default:
 			continue
 		}
@@ -58,12 +58,12 @@ func (fr *FemResultsProcessor) processZip(zipPath, workDir string, maxBytes int6
 		*into = f
 	}
 	if msh == nil || res == nil {
-		return errors.New("the .zip has no results: it must have the two files of GiD, <project>.post.msh and <project>.post.res")
+		return errors.New("the .zip has no results: it must have the two files of GiD, <project>.post.msh and <project>.post.res, or manifest.json and its Parquet files")
 	}
 	var paths []string
 	for _, f := range []*zip.File{msh, res} {
 		// (the name of the project is in the messages)
-		p := filepath.Join(workDir, filepath.Base(strings.ReplaceAll(f.Name, `\`, "/")))
+		p := filepath.Join(workDir, entryName(f))
 		n, err := extract(f, p, maxBytes)
 		if err != nil {
 			return err
@@ -72,6 +72,16 @@ func (fr *FemResultsProcessor) processZip(zipPath, workDir string, maxBytes int6
 		paths = append(paths, p)
 	}
 	return fr.ProcessGiDFiles(paths[0], paths[1])
+}
+
+// entryName is the name of a file of a .zip without its folders, which may say that it goes anywhere; "" for a folder, and
+// for what the systems add.
+func entryName(f *zip.File) string {
+	name := path.Base(strings.ReplaceAll(f.Name, `\`, "/"))
+	if f.FileInfo().IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(f.Name, "__MACOSX/") {
+		return ""
+	}
+	return name
 }
 
 // extract decompresses a file, of at most limit bytes

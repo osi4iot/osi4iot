@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -165,6 +167,38 @@ func TestSaveToSlide(t *testing.T) {
 	k.saved = false
 	if got := run(t, vm, "save(y)"); got != "unchanged" || len(k.told) != 4 {
 		t.Errorf("%s, told %v", got, k.told)
+	}
+}
+
+// results that do not fit as JSON go as the .zip of their Parquet files, which the conversion takes
+func TestSaveToSlidePacked(t *testing.T) {
+	vm, k := slideVM(t)
+	if got := run(t, vm, "save(x)"); got != "saved" || k.puts[0]["resultsZip"] != nil {
+		t.Fatal(got)
+	}
+	results := k.puts[0]["results"].(json.RawMessage)
+	glb, err := base64.StdEncoding.DecodeString(k.puts[0]["glb"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(n int) { slideModelMaxBytes = n }(slideModelMaxBytes)
+	slideModelMaxBytes = len(glb) + len(results) - 1
+	k.later("slide-1")
+	if got := run(t, vm, `save(x, {slide: "slide-2"})`); got != "saved" {
+		t.Fatal(got)
+	}
+	packed, ok := k.puts[1]["resultsZip"].([]byte)
+	if !ok || k.puts[1]["results"] != nil || k.puts[1]["version"] != k.puts[0]["version"] || len(packed) >= len(results) {
+		t.Fatalf("%d bytes of %d", len(packed), len(results))
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x.zip")
+	if err := os.WriteFile(path, packed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out")
+	if err := utils.NewFemResultsProcessor(out, "x.zip", "today").Process(path, t.TempDir()); err != nil {
+		t.Error(err)
 	}
 }
 

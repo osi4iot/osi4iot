@@ -1,6 +1,7 @@
 package function_library
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -25,8 +26,11 @@ import (
 // Model panel an Editor marked. The Viewer is told with a dtm2sim message, and
 // loads the new model if it shows that slide.
 
+// what a slide admits: of the glb and the JSON of its results or, when they take more, of the glb and the .zip of their
+// Parquet files, which only the viewers that read the bucket show (a variable for the tests)
+var slideModelMaxBytes = 50 << 20
+
 const (
-	slideModelMaxBytes = 50 << 20
 	// a slide is saved once in this time in the long run, whatever the replica, and up to slideModelBurst times in a
 	// row: somebody who changes a structure does not wait, and a script that saves with every message does
 	slideModelInterval = time.Minute
@@ -128,8 +132,9 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 	if err != nil {
 		return "", "", errors.New("fem.SaveToSlide needs a glb in base64, as fem.ToViewer returns it")
 	}
-	if n := len(glb) + len(data); n > slideModelMaxBytes {
-		return "", "", fmt.Errorf("the model and its results have %.1f MB: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
+	packed := len(glb)+len(data) > slideModelMaxBytes
+	if n := len(glb); n > slideModelMaxBytes {
+		return "", "", fmt.Errorf("the model has %.1f MB: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
 	}
 	h := sha256.New()
 	h.Write(glb)
@@ -171,8 +176,11 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 		})
 	}
 
-	body := map[string]any{"version": version, "glb": glb64, "results": json.RawMessage(data)}
-	saved, err := f.putSlide(ctx, target, body)
+	saved := false
+	body, err := slideBody(version, glb64, glb, data, packed)
+	if err == nil {
+		saved, err = f.putSlide(ctx, target, body)
+	}
 	if err != nil {
 		_ = settle(func(s *slideModelState) {
 			// a failure takes less
@@ -191,6 +199,21 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 		f.node.HandleWarn("fem.SaveToSlide: the model is saved, but the Viewer was not told: " + err.Error())
 	}
 	return version, "", nil
+}
+
+// slideBody is what admin_api takes; packed: the results as a .zip of Parquet files, some ten times smaller than the JSON
+func slideBody(version, glb64 string, glb, data []byte, packed bool) (map[string]any, error) {
+	if !packed {
+		return map[string]any{"version": version, "glb": glb64, "results": json.RawMessage(data)}, nil
+	}
+	var out bytes.Buffer
+	if err := utils.FemResultsZip(data, nil, &out); err != nil {
+		return nil, fmt.Errorf("the results could not be compressed: %w", err)
+	}
+	if n := len(glb) + out.Len(); n > slideModelMaxBytes {
+		return nil, fmt.Errorf("the model and its results have %.1f MB, compressed: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
+	}
+	return map[string]any{"version": version, "glb": glb64, "resultsZip": out.Bytes()}, nil
 }
 
 func (f *Fem) putSlideModel(ctx context.Context, t slideTarget, body map[string]any) (bool, error) {
