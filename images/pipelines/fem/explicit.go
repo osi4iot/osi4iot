@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// maxInstantShells is up to how many shells, all the instants kept together, these keep their forces and moments for
+// the viewer (some 400 bytes each).
+const maxInstantShells = 500_000
+
 // Explicit dynamics (fem/FORMAT.md §6.4b): the transient with geometry nonlinear and method "explicit" integrates a
 // model of any elements by central differences with the mass lumped (T. Belytschko, W. K. Liu and B. Moran, *Nonlinear
 // Finite Elements for Continua and Structures*, §6.2): each substep
@@ -299,7 +303,8 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 			x.Nodes[name], x.Nodes["a"+name[1:]] = vs, as
 		}
 		// the instant keeps its nodes, reactions, the forces of the bars and, for the viewer, the von Mises stress of the
-		// faces of the shells (not their forces and moments: many instants of a large model)
+		// faces of the shells, with their forces and moments if they do not take too much memory (many instants of a
+		// large model)
 		snap := Snapshot{Time: t, Nodes: x.Nodes, Reactions: x.Reactions}
 		lean := &Result{Nodes: x.Nodes, Reactions: x.Reactions}
 		if lines {
@@ -307,7 +312,10 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 		}
 		r.result.Snapshots = append(r.result.Snapshots, snap)
 		if sh := x.Shells; sh != nil {
-			lean.Shells = &ShellResults{}
+			lean.Shells = &ShellResults{instant: true}
+			if len(d.times)*len(m.elems) <= maxInstantShells {
+				lean.Shells.smooth, lean.Shells.smoothQ = sh.smooth, sh.smoothQ
+			}
 			for _, f := range []struct{ from, to **ShellStress }{{&sh.Top, &lean.Shells.Top}, {&sh.Mid, &lean.Shells.Mid}, {&sh.Bottom, &lean.Shells.Bottom}} {
 				if *f.from != nil {
 					*f.to = &ShellStress{Smoothed: (*f.from).Smoothed}

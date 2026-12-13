@@ -1032,7 +1032,7 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				continue
 			}
 			for c, vals := range sh.smooth {
-				if vals == nil { // an instant of the explicit method keeps the von Mises stress alone
+				if vals == nil || sh.instant && x.p.only == nil { // a smaller message, if they are not asked for
 					continue
 				}
 				for i := range 3 {
@@ -1040,7 +1040,7 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 				}
 			}
 			for c, name := range []string{"Shell_Qx", "Shell_Qy"} {
-				if sh.smoothQ[c] == nil {
+				if sh.smoothQ[c] == nil || sh.instant && x.p.only == nil {
 					continue
 				}
 				for i := range 3 {

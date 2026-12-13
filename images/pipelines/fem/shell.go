@@ -580,6 +580,8 @@ type ShellResults struct {
 	// elements of the node that are in its plane: what the viewer draws.
 	smooth  [6][][]float64
 	smoothQ [2][][]float64
+	// an instant of the explicit method: the viewer writes its forces only when options.fields names them
+	instant bool
 	// Thermal problem: heat flux in the local axes.
 	Fx []*float64 `json:"qx,omitempty"`
 	Fy []*float64 `json:"qy,omitempty"`
