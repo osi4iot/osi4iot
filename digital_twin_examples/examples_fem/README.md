@@ -115,7 +115,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 72 | Two contact methods: penalty and dual multipliers | Contact and ground | a roller dragged over a soft block, solved by both: shear = μ·p where it slides; penetration, pressures and iterations side by side |
 | 73 | Contact in 3D: a half ring dragged askew, two methods | Contact and ground | friction between solids in 3D by both methods: size μ·N, direction against the drag (it turns with it); penetration, pressures and iterations side by side |
 | 74 | Hertz contact in 3D: a ball on a plane | Contact and ground | a = ∛(3PR/(4E*)), p0 = 3P/(2πa²) (within 2 %); the pressure on the print against Hertz's; small and large displacements |
-| 75 | Necking of a round bar (large plastic strains) | Plasticity | Considère: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)) |
+| 75 | Necking of a round bar (large plastic strains) | Plasticity | Considère, for the straight bar: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)) |
 | 76 | Centrifugal stresses in a spinning disc (body of revolution) | 2D continuum | σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko) |
 | 77 | A strip that heats as it is pulled (two-way coupling) | Heat and electricity | pulled fast: ΔT = χ·∫σ·dεp/(ρc) − T0·α·σ/(ρc) |
 | 78 | Residual stresses of a weld (hot plasticity) | Heat and electricity | cold again, the seam is left in tension at its yield strength at 20 °C, in equilibrium with the compression beside it |
