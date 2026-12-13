@@ -197,6 +197,7 @@ type Model struct {
 	Analysis  string
 	Stations  int
 	planeType string
+	spin      float64 // the speed of a body of revolution (rad/s), for its symbol in the viewer
 	axisReach float64 // axisymmetric: the radius below which a node is on the axis
 	elemType  string
 	elems     []*element

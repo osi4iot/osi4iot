@@ -115,6 +115,9 @@ func (m *Model) readSpin(c *object, s *selector) {
 		c.fail("spin", `is the speed (rad/s) of a body of revolution: it needs planeType "axisymmetric"`)
 		return
 	}
+	if math.Abs(w) > math.Abs(m.spin) {
+		m.spin = w
+	}
 	sel := sequence(0, len(m.elems)-1, 1)
 	if c.has("elements") {
 		sel = s.elements(c, "elements")

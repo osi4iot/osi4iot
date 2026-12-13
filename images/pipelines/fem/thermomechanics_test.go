@@ -341,6 +341,18 @@ func TestWearUnloads(t *testing.T) {
 		if out, _ := json.Marshal(x.Results); !strings.Contains(string(out), "Contact_Wear") {
 			t.Errorf("%s: the viewer has no Contact_Wear", method)
 		}
+		// the worn surface is drawn where it is: what the block has lost, not inside the base
+		if err := buildViewer(t.Context(), m, Options{}, map[string]any{"animation": false}, func(x *viewerExporter, r *Result) error {
+			st := &x.states[len(x.states)-1]
+			for _, c := range r.Contact.Pairs[0].Points {
+				if c.Pressure > 0 {
+					near(t, method+" drawn", x.nodeDisp(st, c.Node)[1]-st.u[6*c.Node+1], c.Wear, 1e-9)
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

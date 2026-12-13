@@ -256,6 +256,7 @@ func (x *viewerExporter) symbols() {
 	moments := symbolMesh{x, x.mesh("_reaction_moments")}
 	moments.v.symbols = "reaction_moments"
 	x.loadArrows(loads, size)
+	x.spinArrow(loads, size)
 	x.supportSymbols(supports, size)
 	x.hingeSymbols(supports, size)
 	x.plasticSymbols(supports, size)
@@ -629,6 +630,22 @@ func components(name string, v vec3, unit string, dim int) string {
 	}
 	_ = dim
 	return strings.Join(parts, ", ")
+}
+
+// spinArrow draws the spin of a body of revolution: an arrow that turns about its axis (y), over the body.
+func (x *viewerExporter) spinArrow(s symbolMesh, size float64) {
+	w := x.m.spin
+	if w == 0 {
+		return
+	}
+	top, inner, outer := math.Inf(-1), math.Inf(1), 0.0
+	for _, n := range x.m.Nodes {
+		top, inner, outer = math.Max(top, n[1]), math.Min(inner, n[0]), math.Max(outer, n[0])
+	}
+	s.label(fmt.Sprintf("Spin: %.4g rpm (%.4g rad/s)", w*30/math.Pi, w))
+	// over the hole, or over a solid body, about its middle
+	rad := math.Max(inner, 0.3*outer)
+	s.arc(vec3{0, top + 0.08*size, 0}, vec3{0, 0, 1}, vec3{1, 0, 0}, rad, math.Copysign(1.5*math.Pi, w), 0.012*size, nil)
 }
 
 func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {

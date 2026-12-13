@@ -1179,6 +1179,8 @@ func (m *Model) updateContacts(uMax float64) []uniChange {
 // ContactResult tells how the pairs of surfaces touch.
 type ContactResult struct {
 	Pairs []ContactPairResult `json:"pairs"`
+	// where the surface of each worn node is now, from the node: the depth worn, into the body (the viewer draws it)
+	lost map[int]vec3
 }
 
 // ContactPairResult is a pair: its slave nodes within reach of the master and out of it, those in contact, the
@@ -1214,6 +1216,7 @@ func (m *Model) contactResults(r *Result) {
 	}
 	out := &ContactResult{}
 	nodal, worn, wears := make([]float64, len(m.Nodes)), make([]float64, len(m.Nodes)), false
+	out.lost = map[int]vec3{}
 	for _, pair := range m.contacts {
 		wears = wears || pair.wear > 0
 		pr := ContactPairResult{Path: pair.path, Nodes: len(pair.nodes), OutOfReach: pair.ignored, Points: []ContactNodeResult{}}
@@ -1234,7 +1237,9 @@ func (m *Model) contactResults(r *Result) {
 			if c.worn > 0 {
 				pr.MaxWear = math.Max(pr.MaxWear, c.worn)
 				pr.WornVolume += c.worn * c.d
-				worn[c.node] = math.Max(worn[c.node], c.worn)
+				if c.worn > worn[c.node] {
+					worn[c.node], out.lost[c.node] = c.worn, c.normal.scale(-c.worn)
+				}
 			}
 			if c.slip {
 				pr.Slipping++

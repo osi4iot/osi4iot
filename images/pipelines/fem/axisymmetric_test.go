@@ -307,6 +307,28 @@ func TestAxisymmetricViewer(t *testing.T) {
 	}
 }
 
+// The spin has its symbol among the loads: an arrow about the axis, with its speed.
+func TestSpinSymbol(t *testing.T) {
+	model := axisTube(t, "QU08", 0.5, 1, 0.4, 2, 2)
+	model["materials"] = map[string]any{"m": map[string]any{"E": 2e11, "nu": 0.3, "rho": 7850}}
+	model["loads"] = []any{map[string]any{"spin": 100 * math.Pi}}
+	data, _ := json.Marshal(model)
+	m, err := ParseJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := buildViewer(t.Context(), m, Options{}, map[string]any{"revolve": 360, "symbols": true}, func(x *viewerExporter, _ *Result) error {
+		for _, v := range x.meshes {
+			if v.symbols == "loads" && (len(v.labels) != 1 || v.labels[0] != "Spin: 3000 rpm (314.2 rad/s)") {
+				t.Errorf("labels %q", v.labels)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAxisymmetricErrors(t *testing.T) {
 	for want, change := range map[string]func(map[string]any){
 		"must not be negative": func(m map[string]any) { m["nodes"].([]any)[0] = []any{-0.1, 0} },

@@ -847,6 +847,9 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 	if x.m.barAxis != (vec3{}) {
 		d = x.m.barAxis.scale(st.u[6*n])
 	}
+	if st.r != nil && st.r.Contact != nil { // a worn surface is drawn where it is, not inside the other body
+		d = d.add(st.r.Contact.lost[n])
+	}
 	return d
 }
 
