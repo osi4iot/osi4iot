@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 84 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 85 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -125,6 +125,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 82 | A mesh of bricks, wedges, pyramids and tetrahedra | Solids | in tension the stress is uniform, exactly F/A in every element: the patch test |
 | 83 | A double pendulum (explicit method with hinges) | Dynamics | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |
 | 84 | Load cases and an earthquake, added up in the viewer | Dynamics | each combination against `fem.Solve` of all its loads together; the earthquake against the direct transient (Newmark) |
+| 85 | Response spectrum combined with the loads, and the envelope | Dynamics | the spectrum against the `spectrum` analysis of `fem.Solve`; the envelope against the combinations one by one |
 
 ## Building it again
 
