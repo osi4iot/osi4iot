@@ -59,6 +59,7 @@ type system struct {
 	// elementMass are the masses of the elements, one per stiffness piece.
 	elementMass []*piece
 	pairs       []eigenpair       // of a modal analysis or superposition
+	residuals   []modalResidual   // the static correction of a modal superposition (response.go)
 	shot        []float64         // displacements of the last snapshot
 	temps       []float64         // temperatures of the nodes, in a thermomechanical analysis
 	shotLoads   func()            // sets the loads of the last snapshot
@@ -156,7 +157,7 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 		return nil, nil, &ValidationError{[]FieldError{{"analysis.type", "this function does not take a membrane analysis: fem.Solve, fem.ToViewer and fem.ViewerUpdate do"}}}
 	}
 	v := m.resultValues()
-	if len(m.combos) > 0 && m.Analysis == "static" {
+	if len(m.combos) > 0 && m.Analysis == "static" && !m.superposed {
 		v *= 5 // the envelope: least, greatest and their combinations
 	}
 	if v > maxValues {
@@ -629,7 +630,7 @@ func (s *system) static(ctx context.Context) error {
 	localMatrix(s.skew, s.k, true)
 	localVector(s.skew, rhs)
 	var a *skyline[float64]
-	linear := len(s.m.combos) > 0 && s.m.Analysis == "static" && !s.m.geo.on && s.m.uni == nil
+	linear := (len(s.m.combos) > 0 || s.m.superposed) && s.m.Analysis == "static" && !s.m.geo.on && s.m.uni == nil
 	if f := s.m.reuse; linear && f != nil && f.k.n == s.k.n { // a combination after the first: the same stiffness
 		s.k, a = f.k, f.a
 	} else {

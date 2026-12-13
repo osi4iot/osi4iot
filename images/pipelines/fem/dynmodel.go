@@ -254,6 +254,7 @@ type dynamics struct {
 	method      string
 	motion      string // the explicit method: the function of the prescribed displacements (explicit.go)
 	modalNM     bool   // modal superposition integrated with Newmark
+	residual    bool   // modal superposition: the static correction is wanted (viewer_superposition.go)
 	gamma, beta float64
 	dt          float64
 	steps       int

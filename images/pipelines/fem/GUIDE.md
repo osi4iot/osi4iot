@@ -951,6 +951,34 @@ const x = fem.ToViewer(
 checkTrue(x.results.metadata.animation.frames.length === 37);
 ```
 
+**Load cases, modes and an earthquake in one file.** `{superposition: true}` writes each load case of a linear static model as a state of the file, and the viewer adds them up with any factors. With `dynamics` it also has the vibration modes and the response along the time, to be combined with the cases:
+
+```js
+const { fem } = Go().All();
+const frame = {
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [0, 4], [6, 4], [6, 0]], elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { steel: { E: 210e9, rho: 7850 } }, sections: { s: { A: 118e-4, Iz: 14920e-8, hy: 0.26 } },
+    supports: [{ nodes: [0, 3], fix: "fixed" }],
+    loads: [{ elements: "all", gravity: [0, -9.81], case: "G" }, { elements: 1, qy: -12000, case: "Q" }],
+    loadCases: { G: { type: "permanent", label: "Self weight" }, Q: { type: "variable", label: "Live load" } },
+    combinations: [{ rule: "ULS" }],
+};
+const x = fem.ToViewer(frame, { superposition: {
+    dynamics: [{
+        name: "quake",
+        analysis: { type: "transient", method: "modal", modes: 3, dt: 0.01, steps: 400, damping: { ratio: 0.05 }, base: { direction: "x", function: "a" } },
+        functions: { a: { type: "harmonic", frequency: 2 } },
+        masses: [{ elements: 1, mPerLength: 600 }],
+    }],
+    combinations: [{ name: "seismic", factors: { G: 1, Q: 0.3, quake: 1 } }],
+} });
+checkTrue(x.results.metadata.states.map((s) => s.name).join(" ") === "G Q mode_1 mode_2 mode_3 quake_residual");
+checkTrue(x.results.metadata.defaultCombination === "seismic");
+```
+
+Save it once with `fem.SaveToSlide`. From then on the node only sends factors by name in `dtm2sim`, without solving again: `femResultsModalValues: { G: 1.35, Q: 1.5 }`, or `femResultsHistory` with the coefficients along the time and the constant ones in `base`. The last state is the static correction, what the modes left out give ([FORMAT.md §11.0](FORMAT.md#110-load-cases-modes-and-histories-in-one-file-superposition)). It is only for linear models: with plasticity, large displacements or one-way supports the cases do not add up, and it is an error.
+
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 
 ```js

@@ -243,6 +243,7 @@ type Model struct {
 	baseCases       []loadCase   // the cases as read, while a combination is in the model
 	baseFollows     []followLoad // the same for the follower loads
 	reuse           *staticFactor
+	superposed      bool               // its cases are solved one by one, for the viewer to add them up (viewer_superposition.go)
 	plastic         bool               // plastic hinges of frames (plastic.go) or plasticity of the continuum (j2.go)
 	uni             *unilateral        // one-way trusses, supports and springs (unilateral.go)
 	surfaceSupports []*surfaceSupport  // the ground under surfaces (surface.go)

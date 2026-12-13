@@ -27,6 +27,7 @@ type caseKind struct {
 	psi0, psi1, psi2 float64
 	group            string // variable cases of one group do not act together (the directions of the wind)
 	declared         bool
+	label            string // what the viewer calls it (options.superposition)
 }
 
 // combination multiplies each load case by a factor.
@@ -68,7 +69,7 @@ func (m *Model) readCombinations(o *object) {
 		for _, name := range stringKeys(lc.m) {
 			c := newObject(lc.at(name), lc.m[name], lc.e)
 			lc.used[name] = true
-			k := &caseKind{declared: true}
+			k := &caseKind{declared: true, label: c.str("label")}
 			k.permanent = c.oneOf("type", "variable", "permanent", "variable") == "permanent"
 			if k.permanent {
 				k.gamma, k.gammaInf = c.numOr("gamma", 1.35), c.numOr("gammaInf", 1)

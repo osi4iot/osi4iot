@@ -129,6 +129,9 @@ func (f *fakeViewer) check(t *testing.T) {
 			}
 		}
 		for _, fd := range r.Metadata.ResultFields {
+			if fd.Derived != nil {
+				continue // the viewer calculates it
+			}
 			v, ok := m.ResultFields[fd.ResultName]
 			if !ok || v.NumberOfModes != modes || len(v.DefaultModalValues) != modes || len(v.ModalValues) != modes {
 				t.Fatalf("mesh %s: field %s", m.Name, fd.ResultName)

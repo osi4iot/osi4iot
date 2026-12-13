@@ -26,6 +26,8 @@ type ViewerExport struct {
 	Results *ViewerResults `json:"results"`
 	Layout  ViewerLayout   `json:"layout"`
 	Result  *Result        `json:"result"`
+	// options.superposition: the result of each entry of dynamics, by its name (Result is that of all the loads together)
+	Dynamics map[string]*Result `json:"dynamics,omitempty"`
 }
 
 // ViewerLayout is what ViewerCoordinates needs to write a message.
@@ -61,6 +63,12 @@ type ViewerMetadata struct {
 	// the legend of a FEM model drawn next to it, in 3D (a cross section, SectionStresses): the middle of the side
 	// of it next to the model, in the axes of the glTF, its height, and on which side of the model it is
 	Legend *ViewerLegend `json:"legend,omitempty"`
+	// options.superposition: what each "<field>__<k>" is, how some of them move along the time, and the combinations
+	// (viewer_superposition.go; docs/formato_resultados_fem.md, section 7)
+	States             []ViewerState       `json:"states,omitempty"`
+	Histories          []ViewerHistory     `json:"histories,omitempty"`
+	Combinations       []ViewerCombination `json:"combinations,omitempty"`
+	DefaultCombination string              `json:"defaultCombination,omitempty"`
 }
 
 // ViewerLegend is a legend in 3D, beside its FEM model.
@@ -90,6 +98,8 @@ type ViewerField struct {
 	Description string  `json:"description,omitempty"`
 	MaxValue    float64 `json:"maxValue"`
 	MinValue    float64 `json:"minValue"`
+	// options.superposition: it has no values of its own, the viewer calculates it from others once they are added up
+	Derived *ViewerDerived `json:"derived,omitempty"`
 }
 
 type ViewerMesh struct {
@@ -103,6 +113,8 @@ type ViewerMesh struct {
 	Diagram *ViewerDiagram `json:"diagram,omitempty"`
 	// "loads" or "supports": symbols, drawn with their own colour and without results
 	Symbols string `json:"symbols,omitempty"`
+	// of the loads of a case (options.superposition): the states they are drawn with; without it, always
+	Of []string `json:"of,omitempty"`
 	// of the symbols: what each is ("Fz = −15 kN"), and of each point 1 + its label (0 none), for the pointer
 	Labels  []string `json:"labels,omitempty"`
 	LabelOf []int    `json:"labelOf,omitempty"`
@@ -196,6 +208,7 @@ type viewerOptions struct {
 	animation   *viewerAnimationOptions
 	still       bool // animation: false
 	auto        bool // animated without being asked (autoAnimate)
+	superpose   *superpositionOptions
 }
 
 var diagramForces = []string{"N", "Vy", "Vz", "T", "My", "Mz"}
@@ -264,6 +277,7 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		p.mirror[d] = true
 	}
 	readAnimation(o, p)
+	p.superpose = readSuperposition(o)
 	p.scale = 0.2
 	if o.has("diagramScale") {
 		p.scale = positive(o, "diagramScale")
@@ -359,6 +373,7 @@ type viewerMesh struct {
 	offsets  []vec3 // of each point of a strip: its direction
 	scale    float64
 	symbols  string    // "loads" or "supports" (viewer_symbols.go)
+	of       []string  // as ViewerMesh.Of
 	labels   []string  // what each symbol is, for the pointer
 	labelOf  []int     // of each point: 1 + its label (0 none)
 	tag      int       // the label of the points being added
@@ -463,6 +478,9 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 		}
 		out = &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res, Result: r,
 			Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}}
+		if x.content != nil {
+			out.Dynamics = x.content.results
+		}
 		return nil
 	})
 	return out, err
@@ -484,6 +502,9 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		}
 	} else if p.revolve > 0 && !m.axisymmetric() {
 		return &ValidationError{[]FieldError{{"options.revolve", `only applies to models of planeType "axisymmetric"`}}}
+	}
+	if p.superpose != nil {
+		return buildSuperposed(ctx, m, opt, p, done)
 	}
 	m.autoAnimate(p)
 	direct := m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal"
@@ -594,6 +615,8 @@ type viewerExporter struct {
 	combos [][]float64 // the combinations that give the ranges
 	meshes []*viewerMesh
 	plain  bool // one state, which is the response itself
+	// options.superposition: what each state is (viewer_superposition.go)
+	content *superposed
 	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
 	shots     bool
 	animation *ViewerAnimation
@@ -1656,13 +1679,23 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		for _, f := range used {
 			known = known || f.ResultName == name
 		}
+		if x.content != nil { // the derived ones
+			known = known || name == "Disp_Magnitude" || name == "Von_Mises"
+		}
 		if !known {
 			return nil, &ValidationError{[]FieldError{{"options.range." + name, "there is no such field"}}}
 		}
 	}
 	modes := len(x.states)
+	var derived []ViewerField
+	if x.content != nil {
+		derived = x.derivedFields(used)
+	}
 	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs, Axes: x.gltfAxes(),
 		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
+	if c := x.content; c != nil {
+		res.Metadata.States, res.Metadata.Histories, res.Metadata.Combinations, res.Metadata.DefaultCombination = c.states, c.histories, c.combinations, c.shown.Name
+	}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))
 	for _, v := range x.meshes {
@@ -1683,7 +1716,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		out.Rings = v.rings
 		out.AxisShift, out.BarAxes = v.shifts, v.barAxes
-		out.Symbols = v.symbols
+		out.Symbols, out.Of = v.symbols, v.of
 		for _, a := range v.localX {
 			// as the points of the glTF: (x, z, −y)
 			out.LocalX = append(out.LocalX, round6(a[0]), round6(a[2]), round6(-a[1]))
@@ -1730,7 +1763,9 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 				for j := range list[0] {
 					sum := 0.0
 					for s := range list {
-						sum += q[s] / x.scales[s] * list[s][j]
+						if q[s] != 0 {
+							sum += q[s] / x.scales[s] * list[s][j]
+						}
 					}
 					if !seen[i] || sum < lo[i] {
 						lo[i] = sum
@@ -1744,9 +1779,13 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		}
 		res.MeshResults = append(res.MeshResults, out)
 	}
+	for _, f := range derived {
+		a, b := x.derivedRange(f)
+		used, lo, hi = append(used, f), append(lo, a), append(hi, b)
+	}
 	for i, f := range used {
 		f.MinValue, f.MaxValue = lo[i], hi[i]
-		if !x.plain && len(x.combos) == 1 { // a mode moves both ways
+		if !x.plain && x.content == nil && len(x.combos) == 1 { // a mode moves both ways
 			top := math.Max(math.Abs(lo[i]), math.Abs(hi[i]))
 			f.MinValue, f.MaxValue = -top, top
 		}

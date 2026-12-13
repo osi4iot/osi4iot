@@ -247,6 +247,18 @@ func (x *viewerExporter) symbols() {
 		}
 	}
 	x.boundaryNormals()
+	if x.content != nil {
+		// the loads of each case; the reactions are those of a state alone
+		x.caseArrows(size, centre)
+		supports := symbolMesh{x, x.mesh("_supports")}
+		supports.v.symbols = "supports"
+		x.spinArrow(supports, size)
+		x.supportSymbols(supports, size)
+		x.hingeSymbols(supports, size)
+		x.lineHingeSymbols(supports, size)
+		supports.filled(centre)
+		return
+	}
 	loads := symbolMesh{x, x.mesh("_loads")}
 	loads.v.symbols = "loads"
 	supports := symbolMesh{x, x.mesh("_supports")}

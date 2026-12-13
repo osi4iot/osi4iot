@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"math/cmplx"
+	"slices"
 	"sort"
 
 	"gonum.org/v1/gonum/mat"
@@ -1071,6 +1072,11 @@ func (r *response) newModal(ctx context.Context, u0, v0 []float64) (stepper, err
 	if err != nil {
 		return nil, err
 	}
+	if d.residual {
+		if err := r.staticCorrection(ctx, pairs); err != nil {
+			return nil, err
+		}
+	}
 	st := &superposition{r: r, pairs: pairs, q: make([]float64, len(pairs)), load: make([][]float64, len(r.cases)), base: make([]float64, len(pairs))}
 	mu, mv := r.m.mul(u0), r.m.mul(v0)
 	last := 0.0
@@ -1107,6 +1113,66 @@ func (r *response) newModal(ctx context.Context, u0, v0 []float64) (stepper, err
 	}
 	st.gather()
 	return st, nil
+}
+
+// modalResidual is what the modes left out of a superposition add to the response to one excitation, as if they had no
+// inertia nor damping: the static displacements under it, without those of the modes kept.
+type modalResidual struct {
+	label string
+	u     []float64               // on the equations, for a unit of the excitation
+	loads func()                  // puts in the system the loads of a unit of it
+	at    func(t float64) float64 // the excitation
+}
+
+// staticCorrection calculates the residual of the base and of each function of the loads.
+func (r *response) staticCorrection(ctx context.Context, pairs []eigenpair) error {
+	type excitation struct {
+		f []float64
+		modalResidual
+	}
+	var list []excitation
+	if r.baseLoad != nil {
+		f := make([]float64, len(r.baseLoad))
+		for e, v := range r.baseLoad {
+			f[e] = -v
+		}
+		list = append(list, excitation{f, modalResidual{label: "base " + r.s.m.dyn.base.function, loads: func() { r.mixAll(make([]float64, len(r.cases)), nil) }, at: r.ground}})
+	}
+	for c, x := range r.cases {
+		if !slices.ContainsFunc(x.f, func(v float64) bool { return v != 0 }) {
+			continue
+		}
+		label := "constant loads"
+		if name := r.s.m.cases[c].function; name != "" {
+			label = "loads " + name
+		}
+		one := make([]float64, len(r.cases))
+		one[c] = 1
+		list = append(list, excitation{x.f, modalResidual{label: label, loads: func() { r.mixAll(one, nil) }, at: x.function.at}})
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	fact := r.k.clone()
+	if _, err := fact.factorise(ctx); err != nil {
+		if pivot, ok := errors.AsType[*pivotError](err); ok {
+			return &SolveError{"the static correction needs a static solution (correction: false leaves it out), but " + r.s.free(r.s.dofOf[pivot.eq])}
+		}
+		return interrupted(err)
+	}
+	for _, x := range list {
+		u := append([]float64(nil), x.f...)
+		fact.solve(u)
+		for _, p := range pairs {
+			q := dot(p.phi, x.f) / (p.omega() * p.omega())
+			for e, v := range p.phi {
+				u[e] -= q * v
+			}
+		}
+		x.u = u
+		r.s.residuals = append(r.s.residuals, x.modalResidual)
+	}
+	return nil
 }
 
 func (s *superposition) modalLoad(i int, t float64) float64 {

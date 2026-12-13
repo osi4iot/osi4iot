@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // maxUpdateBytes leaves room for the rest of the message: NATS takes 1 MB.
@@ -36,6 +37,8 @@ type ViewerUpdate struct {
 	// the frames that the viewer plays (options.animation)
 	Animation *ViewerAnimation   `json:"animation,omitempty"`
 	Meshes    []ViewerUpdateMesh `json:"meshes"`
+	// options.superposition: what each state is
+	States []ViewerState `json:"states,omitempty"`
 	// the model (ShownModel)
 	Model json.RawMessage `json:"model,omitempty"`
 }
@@ -58,6 +61,7 @@ type ViewerUpdateMesh struct {
 	Values  [][]string `json:"values"`
 	Rings   string     `json:"rings,omitempty"` // uint32 (uint16 with Uint16)
 	Symbols string     `json:"symbols,omitempty"`
+	Of      []string   `json:"of,omitempty"` // as ViewerMesh.Of
 	Labels  []string   `json:"labels,omitempty"`
 	LabelOf string     `json:"labelOf,omitempty"` // uint32 (uint16 with Uint16): 1 + the label of each point
 	LocalX  string     `json:"localX,omitempty"`  // float32: the local x of each shell element
@@ -202,7 +206,9 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 		if err != nil {
 			return err
 		}
-		out = &ViewerUpdate{Version: 1, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
+		// the derived results (options.superposition) have no values: the viewer calculates them from a file alone
+		res.Metadata.ResultFields = slices.DeleteFunc(res.Metadata.ResultFields, func(f ViewerField) bool { return f.Derived != nil })
+		out = &ViewerUpdate{Version: 1, States: res.Metadata.States, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
 			DeformationSigns: res.Metadata.DeformationSigns, Axes: res.Metadata.Axes,
 			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}
 		size := 0
@@ -221,7 +227,7 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 			if mesh.Rings != nil {
 				u.Rings = packInts(mesh.Rings, small)
 			}
-			u.Symbols = mesh.Symbols
+			u.Symbols, u.Of = mesh.Symbols, mesh.Of
 			if len(mesh.LocalX) > 0 {
 				u.LocalX = packFloats(mesh.LocalX)
 				size += len(u.LocalX)

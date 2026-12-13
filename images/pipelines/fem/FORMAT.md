@@ -575,6 +575,7 @@ Added to the masses of the elements (from `rho`). A point mass with `at`/`atDist
   - `ULS` (6.10): the permanent cases all with `gamma` (1.35) or all with `gammaInf` (1.0); alone, or with each variable case leading with its `gamma` (1.5) and each one of the other groups accompanying with `gamma·psi0`, or absent.
   - `SLS` (characteristic): permanent 1, the leading variable 1, the others `psi0`. `SLSfrequent`: the leading `psi1`, the others `psi2`. `SLSquasiPermanent`: the variables `psi2`.
   - The variable cases of one `group` never act together (the directions of the wind, two positions of a crane): one of them, or none. Defaults: `psi0` 0.7, `psi1` 0.5, `psi2` 0.3 (EN 1990 Table A1.1, categories A and B). Repeated combinations are given once; more than 500 is an error (put exclusive cases in groups, or give the combinations one by one).
+- `loadCases.<case>.label` is what the viewer calls the case with `options.superposition` (§11.0), which writes every case in one file and leaves the factors for later.
 - Without `combinations`, and with more than one case, each case is analysed alone (a combination with factor 1).
 - Each combination is a whole analysis of its loads: a linear static analysis factorises the stiffness once, for all; with geometry nonlinear each one follows its own path (no superposition); in buckling each one has its factors. Loads with `"fixed": true` are multiplied by the factor of their case and stay unmultiplied by the load or buckling factor.
 - The fields of the result (`nodes`, `reactions`, `elements`…, what the viewer shows) are those of one combination: `analysis.combination` (its name), or else the first (in buckling, the one with the lowest factor); `combination` names it. `combinations` sums up each one and, in the static analysis, `envelope` gives the least and greatest value of each field over all of them, and which combination gives it (§7.2).
@@ -1072,6 +1073,7 @@ Differences from sopy_fem:
 | `diagrams`, `diagramScale`, `diagramScales`, `momentSide` | — | Internal force diagrams (below) |
 | `symbols` | `true` | The loads and the supports, as two meshes (below) |
 | `animation` | with steps, on | `true`, `false` or `{frames, duration, mode, loop}`: frames that the viewer plays by itself: a mode, a transient or the steps of a static path (below) |
+| `superposition` | no | `true` or `{dynamics, combinations, show}`: the load cases of a linear static model, its vibration modes and its responses along the time, all in one file, for the viewer to add them up (§11.0) |
 
 **Geometry.** 2D continuum: its faces (`TR06` four triangles, `QU08` and `QU09` eight), and its sides with `thickness`. 3D continuum: the faces outside (those of a single element), the triangles of 6 nodes of `TETRA10` cut into four, the quadrilaterals of `HEXA8` into two. Shells: the mid-surface. Bars, trusses and frames: a prism with the section (which the viewer draws as a thin line, shrinking each ring towards its centre, unless the result chosen is one of the bars: a displacement, `Temperature`, `Voltage`, `Heat_Flux`, `Current`) (`hy` × `hz`, or 12 sides when it is round, unknown or `radius` is given), with a ring of points at each station of the frames (§7.2). The points of a ring also turn with the section. Where frames meet, the joint is closed: two bars of the same section at an angle are cut as a mitre, by the plane that halves it; three or more, or two of different sections (a mitre would leave their faces apart), end in a block, a box centred at the node in the axes of the largest bar, which moves with that bar's end as a rigid body and has its values. A cut takes at most 45 % of a bar; bars in a line, joints sharper than 15°, nodes with an offset and trusses are not cut. A mixed mesh has one object per kind (`_shells`, `_frames`, `_trusses`).
 
@@ -1151,6 +1153,45 @@ Writing results on a glTF made elsewhere (a Blender model with its own mesh) is 
 - It counts in the time of the function. Messages (`femResultsModalValues`) animate a model without saving it again: save only when the geometry or the modes change.
 - `fem.RemoveFromSlide({slide, fem})` removes a FEM model and its results from a slide, with the same permission; `{removed: false}` when it had none of that name. The viewers are told (`{"newSlideModel": {"slide", "fem", "removed": true}}`) and load the slide again without it, and the same model can be saved again at once.
 - The agents' `fem_solver` does not save. Their `fem_results` servers read the results of every FEM model of the slide (one server each: see the README).
+
+### 11.0 Load cases, modes and histories in one file (`superposition`)
+
+```json
+{
+  "superposition": {
+    "dynamics": [{
+      "name": "quake", "label": "El Centro, x",
+      "analysis": { "type": "transient", "method": "modal", "modes": 6, "dt": 0.01, "steps": 2000,
+                    "damping": { "ratio": 0.05 }, "base": { "direction": "x", "function": "a", "scale": 9.81 } },
+      "functions": { "a": { "type": "table", "dt": 0.02, "v": [0, 0.01, 0.03] } },
+      "masses": [{ "elements": "floors", "mPerLength": 600 }]
+    }],
+    "combinations": [{ "name": "seismic", "factors": { "G": 1, "Q": 0.3, "quake": 1 } }],
+    "show": "seismic"
+  }
+}
+```
+
+The model is a **linear static** one, with its loads in cases (§5.6). Each `<field>__<k>` of the file is a **state**, named in `metadata.states` as `{id: k, name, label, kind, frequency, scale}`:
+
+| `kind` | What it is |
+|---|---|
+| `load` | a load case alone, with factor 1. Its `label` is that of `loadCases.<case>.label`. Loads without a case are one state, `loads` |
+| `load`, named `imposed` | the prescribed displacements, when there are any: they belong to no case, and have factor 1 in every combination that does not give them another |
+| `vibration` | a mode (`mode_1`…). Analyses with the same modes share them (an earthquake in two directions) |
+| `correction` | `<name>_residual`: the static correction, below |
+
+- **`dynamics`**: the same structure with other loads. Each entry has `name`, `analysis` (`modal`, only for its modes, or `transient` with `method: "modal"`) and, if needed, `label`, `functions`, `loads` (with `function`, along the time), `masses` (added to those of the model: the part of the live load that moves), `output` (`every`, `history`) and `correction`. `frameDivisions` and `shearDeformation` are those of the model. A transient is a **history** (`metadata.histories`: `{name, axis: "time", units: "s", states, values, coefficients, duration, loop}`), with the coefficients of its states in each instant kept (`output.every`).
+- **Static correction** (`correction`, on by default): the modes left out answer almost as if they had no mass. For the base, and for each function of the loads, the static displacements without those of the modes kept are a state more, whose coefficient is the excitation itself. It needs a structure that can be solved statically, and it matters for the internal forces more than for the displacements. The comparison to make is with more modes.
+- **`combinations`** (`metadata.combinations`: `{name, label, factors, frame}`): those given here, whose factors are of load cases, histories or any other state, and then those of the model (`ULS 1` is called `ULS_1`, with its name and expression in `label`). `frame` is the instant of the history that moves most. `show` is the one shown at first (`metadata.defaultCombination`): a combination, a case or a history; by default the first combination, or `analysis.combination`.
+- Names have letters, digits, `_` and `-`; the others of the cases become `_` (`Wind +x` is `Wind_x`).
+- **Derived results.** von Mises and the size of the displacement do not add up: `Disp_Magnitude` and, in the continuum, `Von_Mises` are in `resultFields` with `derived: {rule, of}` and without values, and the viewer calculates them after adding up. They are not in a JSON that could not be converted, nor in `fem.ViewerUpdate`. The von Mises stress of shells is not given.
+- **Symbols.** The loads of each case are a mesh of their own, `<name>_loads_<case>`, with `of: ["<case>"]`: they are drawn when the case acts. There are no reactions.
+- With a history in what is shown, `metadata.animation` plays it too (at most 200 instants), for who does not read histories. `duration`, `loop` and `frames` are those of `options.animation`.
+- `result` is the analysis of all the loads together, and `dynamics` of the export has the result of each entry.
+- **Only what is linear.** Geometry nonlinear, plasticity, one-way bars, supports or springs and nonlinear contact are refused, and the sum of the cases is compared with the analysis of all the loads together: a difference of more than 10⁻⁶ of the largest displacement is an error.
+
+The pipeline then changes the combination with a few numbers, by name, without solving or sending any model: `femResultsModalValues: {"G": 1.35, "Q": 1.5}`, or a whole history with `femResultsHistory`, whose `base` are the constant factors (`docs/formato_resultados_fem.md`, section 8).
 
 ### 11.1 Stresses in cross sections
 
