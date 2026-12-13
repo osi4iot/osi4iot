@@ -115,6 +115,24 @@ func GetS3Object(ctx context.Context, c *s3.Client, bucket, key string) (data []
 	return data, true, nil
 }
 
+// DownloadS3File writes an object to a file, without holding it in memory.
+func DownloadS3File(ctx context.Context, c *s3.Client, bucket, key, filePath string) error {
+	out, err := c.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if err != nil {
+		return fmt.Errorf("error getting s3://%s/%s: %w", bucket, key, err)
+	}
+	defer out.Body.Close()
+	file, err := os.OpenFile(filePath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if _, err := io.Copy(file, out.Body); err != nil {
+		return fmt.Errorf("error reading s3://%s/%s: %w", bucket, key, err)
+	}
+	return file.Close()
+}
+
 // S3ObjectVersion identifies an object's current content: its ETag and
 // last modification. "" when the object does not exist.
 func S3ObjectVersion(ctx context.Context, c *s3.Client, bucket, key string) (string, error) {

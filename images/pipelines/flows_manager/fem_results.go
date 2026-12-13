@@ -2,9 +2,13 @@ package flows_manager
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,9 +30,10 @@ import (
 //	org_data/org_<org>/group_<group>/digitalTwin_<dt>/slides/<slideId>/
 //	    (or …/slides/<slideId>/frames/<frameId>/ for the model of a frame of
 //	    its canvas: the scope "<slideId>:<frameId>")
-//	    femResJson/<file>.json                 those of the FEM objects of the scene
+//	    femResJson/<file>.json | .zip          those of the FEM objects of the scene (a .zip: the two text files of GiD)
 //	    femResParquet/manifest.json, <set>/*.parquet
 //	                                           their index and their files (utils/femResults.go)
+//	    femResParquet/error.json               why the newest file could not be converted (until another is)
 //	    femModels/<name>/femResJson/, femModels/<name>/femResParquet/
 //	                                           those of each FEM model (admin_api slideModels.ts)
 //
@@ -52,6 +57,10 @@ import (
 // Every replica receives the admin message; one does the work. The
 // others find the set current in the bucket, or the lock in the leader
 // KV store taken, and skip it.
+
+// femResultsError is the file that says why the newest results could not be converted: admin_api gives it to the viewer
+// (femResultsAccess.ts).
+const femResultsError = "error.json"
 
 // The digital twin's folders of FEM results (see above).
 const (
@@ -301,22 +310,30 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	}
 	defer os.RemoveAll(tmpDir)
 
-	data, err := fm.Admin.DownloadDigitalTwinFile(ctx, dt.GroupId, dt.Id, femResultsJSONFolder, fileName, slideId, fem)
-	if err != nil {
-		return fmt.Errorf("error downloading %s: %w", fileName, err)
+	// (from the bucket to the disk: the files of GiD can be very large)
+	base := strings.TrimSuffix(prefix, femResultsParquetFolder)
+	source := filepath.Join(tmpDir, "source"+filepath.Ext(fileName))
+	if err := utils.DownloadS3File(ctx, fm.S3Client, fm.S3BucketName, base+femResultsJSONFolder+"/"+fileName, source); err != nil {
+		return err
 	}
-	jsonPath := filepath.Join(tmpDir, fileName)
-	if err := os.WriteFile(jsonPath, data, 0o600); err != nil {
-		return fmt.Errorf("error writing %s: %w", jsonPath, err)
+	parquetDir, workDir := filepath.Join(tmpDir, "parquet"), filepath.Join(tmpDir, "work")
+	for _, dir := range []string{parquetDir, workDir} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return err
+		}
 	}
-	data = nil
-
-	parquetDir := filepath.Join(tmpDir, "parquet")
 	processor := utils.NewFemResultsProcessor(parquetDir, fileName, lastModified)
-	if err := processor.ProcessJSONFile(jsonPath); err != nil {
+	if err := processor.Process(source, workDir); err != nil {
+		fm.saveFemResultsError(ctx, tmpDir, prefix, fileName, lastModified, err)
 		return fmt.Errorf("error converting %s: %w", fileName, err)
 	}
-	_ = os.Remove(jsonPath)
+	_ = os.Remove(source)
+	_ = os.RemoveAll(workDir)
+
+	// the 3D model that the results bring, before them: who sees the results finds it
+	if err := fm.uploadGidModel(ctx, filepath.Join(parquetDir, utils.GidModel), base+"gltfFile/", fem); err != nil {
+		return err
+	}
 
 	// the set that this one replaces
 	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
@@ -342,6 +359,58 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	fm.log.Infof("FEM results of digital twin %d converted and uploaded to s3://%s/%s (took %v)",
 		dt.Id, fm.S3BucketName, prefix, time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// saveFemResultsError leaves in the bucket why a file of results could not be converted.
+func (fm *FlowsManager) saveFemResultsError(ctx context.Context, tmpDir, prefix, fileName, lastModified string, problem error) {
+	text, err := json.Marshal(map[string]string{"fileName": fileName, "date": lastModified, "error": problem.Error()})
+	if err == nil {
+		path := filepath.Join(tmpDir, femResultsError)
+		if err = os.WriteFile(path, text, 0o600); err == nil {
+			err = utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName, path, prefix+"/"+femResultsError, "")
+		}
+	}
+	if err != nil {
+		fm.log.Errorf("Error saving why the FEM results were not converted: %v", err)
+	}
+}
+
+// gidModelFile is the name of the 3D models made from the results of GiD: only these are replaced with the results.
+var gidModelFile = regexp.MustCompile(`^gid_[0-9a-f]{12}\.glb$`)
+
+// uploadGidModel puts the 3D model made from the results of GiD as that of their FEM model, unless it has one of its
+// own: that of the user stays. Without a FEM model (the FEM objects of the scene), there is nothing to put.
+func (fm *FlowsManager) uploadGidModel(ctx context.Context, path, prefix, fem string) error {
+	if fem == "" {
+		return nil
+	}
+	glb, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	current, err := utils.NewestS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(glb)
+	name := "gid_" + hex.EncodeToString(sum[:6]) + ".glb"
+	if !replacesModel(filepath.Base(current), name) {
+		return nil
+	}
+	if err := utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName, path, prefix+name, ""); err != nil {
+		return err
+	}
+	return utils.DeleteS3PrefixExcept(ctx, fm.S3Client, fm.S3BucketName, prefix, func(key string) bool {
+		return !replacesModel(filepath.Base(key), name)
+	})
+}
+
+// replacesModel says whether a 3D model made from the results takes the place of the one there is ("." none).
+func replacesModel(current, name string) bool {
+	return current != name && (current == "." || gidModelFile.MatchString(current))
 }
 
 // keepFemResultsObject says whether an object of femResParquet (its name

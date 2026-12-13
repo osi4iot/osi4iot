@@ -57,3 +57,13 @@ func TestKeepFemResultsObject(t *testing.T) {
 		t.Error("the files of the older format stay")
 	}
 }
+
+// the 3D model of the user is not replaced with that of the results of GiD
+func TestReplacesModel(t *testing.T) {
+	const name = "gid_0123456789ab.glb"
+	for current, want := range map[string]bool{".": true, "gid_ba9876543210.glb": true, name: false, "frame.glb": false, "gid_mine.glb": false} {
+		if got := replacesModel(current, name); got != want {
+			t.Errorf("%q: %v, want %v", current, got, want)
+		}
+	}
+}
