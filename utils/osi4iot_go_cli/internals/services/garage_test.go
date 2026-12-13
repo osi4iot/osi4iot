@@ -33,7 +33,8 @@ func TestGarageInstanceServices(t *testing.T) {
 			t.Fatalf("%s not DNS round-robin", svc.Name)
 		}
 		nets := svc.TaskTemplate.Networks
-		if len(nets) != 1 || len(nets[0].Aliases) != 1 || nets[0].Aliases[0] != "garage" {
+		// the alias of the S3 clients is not for Traefik's network
+		if len(nets) != 2 || len(nets[0].Aliases) != 1 || nets[0].Aliases[0] != "garage" || len(nets[1].Aliases) != 0 {
 			t.Fatalf("%s networks %+v", svc.Name, nets)
 		}
 		// Three instances on one node cannot all publish 3900.
@@ -84,5 +85,27 @@ func TestGarageInstanceWithoutClientAlias(t *testing.T) {
 	svc := GarageService(pd, pt.SwarmData{}, resources.SvcResources{}, pd.PlatformInfo.GarageInstances[0], false, false)
 	if aliases := svc.TaskTemplate.Networks[0].Aliases; len(aliases) != 0 {
 		t.Fatalf("aliases %v, want none", aliases)
+	}
+	// nor does Traefik send it browsers
+	if _, ok := svc.Annotations.Labels["traefik.enable"]; ok {
+		t.Fatalf("labels %v", svc.Annotations.Labels)
+	}
+}
+
+func TestGarageClientLabels(t *testing.T) {
+	pi := pt.PlatformInfo{DomainName: "iot.org", S3BucketName: "data", S3BucketType: utils.S3BucketTypeGarage, DeploymentMode: "production"}
+	labels := GarageClientLabels(pi, true)
+	want := "Host(`iot.org`) && PathPrefix(`/data/org_data/`) && (Method(`GET`) || Method(`HEAD`)) && Query(`X-Amz-Algorithm`, `AWS4-HMAC-SHA256`)"
+	if got := labels["traefik.http.routers.s3_public.rule"]; got != want {
+		t.Errorf("rule %s", got)
+	}
+	// a middleware could change what is signed; only the development server needs CORS
+	if m, ok := labels["traefik.http.routers.s3_public.middlewares"]; ok {
+		t.Errorf("middlewares %s", m)
+	}
+	pi.DeploymentMode = "development"
+	labels = GarageClientLabels(pi, true)
+	if labels["traefik.http.middlewares.s3_public-cors.headers.accesscontrolalloworiginlist"] != "http://localhost:3000,http://localhost:3001" {
+		t.Errorf("%v", labels)
 	}
 }

@@ -42,7 +42,8 @@ import (
 // it directly with the AWS SDK. Nothing else applies.
 //
 // With "Local Garage" there is normally no way in from the operator's
-// machine: the service publishes no host port and has no Traefik route.
+// machine: the service publishes no host port, and its Traefik route is
+// only for browsers to read org_data (services.GarageClientLabels).
 // So:
 //
 //   - In development mode the service DOES publish its S3 and admin

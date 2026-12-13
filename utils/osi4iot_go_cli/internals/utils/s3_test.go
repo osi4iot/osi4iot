@@ -157,3 +157,17 @@ func TestGarageProvisionSpec(t *testing.T) {
 		}
 	}
 }
+
+func TestS3PublicEndpoint(t *testing.T) {
+	pi := garagePI()
+	pi.DomainName = "iot.org"
+	if got := S3PublicEndpoint(pi); got != "https://iot.org" {
+		t.Errorf("Garage: %q", got)
+	}
+	if got := S3PublicEndpoint(osi_types.PlatformInfo{S3BucketType: S3BucketTypeAWS, DomainName: "iot.org"}); got != "" {
+		t.Errorf("AWS: %q", got)
+	}
+	if got := BrowserOrigins(pi); len(got) != 1 || got[0] != "https://iot.org" {
+		t.Errorf("origins %v", got)
+	}
+}

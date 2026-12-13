@@ -42,6 +42,9 @@ func GenerateConfigs(pd *pt.PlatformData) map[string]pt.Config {
 		// bucket's region and no endpoint.
 		fmt.Sprintf("AWS_REGION=%s", utils.S3Region(pi)),
 		fmt.Sprintf("AWS_ENDPOINT=%s", utils.S3Endpoint(pi)),
+		// The endpoint that the presigned URLs given to browsers are
+		// signed for; empty with AWS, as above.
+		fmt.Sprintf("AWS_PUBLIC_ENDPOINT=%s", utils.S3PublicEndpoint(pi)),
 	}
 	adminAPIConfig := strings.Join(adminAPIConfigArray, "\n")
 	adminAPIConfigHash := utils.GetMD5Hash(adminAPIConfig)

@@ -142,6 +142,42 @@ func S3Endpoint(pi osi_types.PlatformInfo) string {
 	return ""
 }
 
+// S3PublicPrefix is the part of the bucket that browsers may read through
+// the public endpoint: the organizations' files. The rest of the bucket —
+// the databases' WAL, the NATS backups, the state file — has no route.
+const S3PublicPrefix = "org_data/"
+
+// S3PublicEndpoint is the endpoint as a browser reaches it: the one
+// admin_api signs the presigned URLs it hands out for, because S3
+// signatures cover the host. "" for real AWS, whose regional endpoint the
+// SDK builds and browsers reach as it is.
+//
+// With Garage it is the platform's own domain: path-style addresses begin
+// with the bucket's name, so Traefik can tell them from the platform's
+// own paths and pass them on untouched, signature included (see
+// services.GarageClientLabels). Always https: Traefik redirects http.
+func S3PublicEndpoint(pi osi_types.PlatformInfo) string {
+	if IsGarage(pi) {
+		return "https://" + pi.DomainName
+	}
+	return ""
+}
+
+// DevelopmentOrigins are the addresses of the frontend's development
+// server (vite, and its proxy), which reads the bucket from another origin
+// than the platform's.
+var DevelopmentOrigins = []string{"http://localhost:3000", "http://localhost:3001"}
+
+// BrowserOrigins are the origins of the pages that read the bucket with
+// presigned URLs.
+func BrowserOrigins(pi osi_types.PlatformInfo) []string {
+	origins := []string{"https://" + pi.DomainName}
+	if pi.DeploymentMode == "development" {
+		origins = append(origins, DevelopmentOrigins...)
+	}
+	return origins
+}
+
 // S3KeyOf returns where a consumer's Garage key lives in the state.
 func S3KeyOf(pi *osi_types.PlatformInfo, c S3Consumer) *osi_types.S3Credentials {
 	switch c {

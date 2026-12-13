@@ -1,6 +1,8 @@
 package services
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/docker/docker/api/types/mount"
@@ -29,6 +31,10 @@ import (
 // entrypoint provisions the cluster: the first layout, the platform's
 // bucket, one key per S3 consumer and their permissions. The others just
 // run Garage.
+//
+// Browsers read the organizations' files from it at the platform's own
+// domain, through Traefik, with the presigned URLs of admin_api: see
+// GarageClientLabels.
 //
 // Clients reach the cluster as http://garage:3900: every instance
 // carries the alias "garage" on internal_net, in DNS round-robin mode, so
@@ -117,6 +123,7 @@ func GarageService(
 	one := uint64(1)
 	return NewService(name, pd, sd).
 		WithImage(image).
+		WithAnnotationsLabels(GarageClientLabels(pd.PlatformInfo, serveClients)).
 		WithHostname(name).
 		WithEnv([]string{
 			"GARAGE_CONFIG_FILE=/run/secrets/garage.toml",
@@ -163,6 +170,8 @@ func GarageService(
 				Target:  sd.Networks["internal_net"].Name,
 				Aliases: GarageClientAliases(serveClients),
 			},
+			// For Traefik alone, and so without the alias.
+			{Target: sd.Networks["traefik_public"].Name},
 		}).
 		Build()
 }
@@ -181,4 +190,60 @@ func GarageClientAliases(serveClients bool) []string {
 		return []string{utils.GarageServiceName}
 	}
 	return nil
+}
+
+// garagePublicRouter names the Traefik router and service of the public
+// side of the bucket.
+const garagePublicRouter = "s3_public"
+
+// GarageClientLabels publishes the organizations' files of the bucket at
+// https://<domain>/<bucket>/org_data/, for browsers to read large files
+// (FEM results) without admin_api in the middle. None for an instance that
+// does not serve clients (see GarageClientAliases).
+//
+// The request reaches Garage as it came — same host, same path, no
+// middleware that touches them — since its signature covers both.
+//
+// What gets through: only reads, only under org_data, and only presigned
+// URLs. Garage checks the signature and its expiration; the route merely
+// keeps the rest of the S3 API off the internet.
+//
+// Every instance carries the same labels: Traefik merges them into one
+// service with a server for each.
+func GarageClientLabels(pi pt.PlatformInfo, serveClients bool) map[string]string {
+	if !serveClients {
+		return map[string]string{}
+	}
+	development := pi.DeploymentMode == "development"
+	methods := "Method(`GET`) || Method(`HEAD`)"
+	if development {
+		methods += " || Method(`OPTIONS`)"
+	}
+	router := "traefik.http.routers." + garagePublicRouter
+	labels := map[string]string{
+		"traefik.enable":        "true",
+		"traefik.swarm.network": "traefik_public",
+		router + ".rule": fmt.Sprintf("Host(`%s`) && PathPrefix(`/%s/%s`) && (%s) && Query(`X-Amz-Algorithm`, `AWS4-HMAC-SHA256`)",
+			pi.DomainName, pi.S3BucketName, utils.S3PublicPrefix, methods),
+		router + ".entrypoints":      "websecure",
+		router + ".tls":              "true",
+		router + ".tls.certresolver": "",
+		router + ".service":          garagePublicRouter,
+		// A presigned URL is a password while it lasts: not in the log.
+		router + ".observability.accesslogs":                                        "false",
+		"traefik.http.services." + garagePublicRouter + ".loadbalancer.server.port": fmt.Sprint(utils.GarageS3Port),
+	}
+	if development {
+		// The frontend's development server is another origin. Traefik
+		// answers the preflight itself.
+		cors := "traefik.http.middlewares." + garagePublicRouter + "-cors.headers."
+		labels[cors+"accesscontrolalloworiginlist"] = strings.Join(utils.DevelopmentOrigins, ",")
+		labels[cors+"accesscontrolallowmethods"] = "GET,HEAD"
+		labels[cors+"accesscontrolallowheaders"] = "Range"
+		labels[cors+"accesscontrolexposeheaders"] = "Content-Range,Content-Length,ETag"
+		labels[cors+"accesscontrolmaxage"] = "3600"
+		labels[cors+"addvaryheader"] = "true"
+		labels[router+".middlewares"] = garagePublicRouter + "-cors"
+	}
+	return labels
 }

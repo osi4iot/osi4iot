@@ -6,6 +6,7 @@ import (
 	"log"
 
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
+	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
 
 // EnsurePlatformBucket creates the platform's object-store bucket if it
@@ -65,6 +66,15 @@ func EnsurePlatformBucket(pd *pt.PlatformData, dc *pt.DockerClient, logger *log.
 	// exactly how the first version of this went unnoticed.
 	if created {
 		reportBucket(logger, fmt.Sprintf("Created the platform's S3 bucket '%s'", bucket))
+	}
+
+	configured, err := store.EnsureBrowserAccess(context.Background(), utils.BrowserOrigins(pd.PlatformInfo))
+	if err != nil {
+		reportBucket(logger, "Warning: "+err.Error())
+		reportBucket(logger, "  Until then browsers cannot read the bucket directly, "+
+			"which the Viewer needs for large FEM results. Nothing else is affected.")
+	} else if configured {
+		reportBucket(logger, fmt.Sprintf("Allowed the platform's pages to read the S3 bucket '%s' (CORS)", bucket))
 	}
 }
 

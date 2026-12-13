@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,11 +147,13 @@ func (r *realGarageCluster) CreateInstance(inst pt.GarageInstance) error {
 	for _, v := range created {
 		sd.Volumes[v.Name] = v
 	}
-	internalNet, err := networks.GetNetworkByName(dc, "internal_net")
-	if err != nil {
-		return fmt.Errorf("error getting the internal network: %w", err)
+	for _, name := range []string{"internal_net", "traefik_public"} {
+		net, err := networks.GetNetworkByName(dc, name)
+		if err != nil {
+			return fmt.Errorf("error getting the network %s: %w", name, err)
+		}
+		sd.Networks[name] = *net
 	}
-	sd.Networks["internal_net"] = *internalNet
 
 	one := uint64(1)
 	res := resources.SvcResources{
@@ -186,9 +190,9 @@ func (r *realGarageCluster) RemoveInstance(inst pt.GarageInstance) error {
 	return nil
 }
 
-// SetClientAlias gives an instance the "garage" alias or takes it away
-// (see services.GarageClientAliases), and waits for Swarm to have
-// replaced its task.
+// SetClientAlias gives an instance the "garage" alias and the public route
+// to the bucket, or takes them away (see services.GarageClientAliases and
+// GarageClientLabels), and waits for Swarm to have replaced its task.
 //
 // Changing a service's networks redeploys its task, and that is part of
 // the point: the restart also closes the HTTP connections clients keep
@@ -201,21 +205,22 @@ func (r *realGarageCluster) SetClientAlias(inst pt.GarageInstance, serve bool) e
 	if err != nil || svc == nil {
 		return fmt.Errorf("error reading %s: %v", name, err)
 	}
-	want := services.GarageClientAliases(serve)
+	publicNet, err := networks.GetNetworkByName(r.dc, "traefik_public")
+	if err != nil {
+		return fmt.Errorf("error getting the network traefik_public: %w", err)
+	}
 
 	spec := svc.Spec
-	changed := false
-	for i := range spec.TaskTemplate.Networks {
-		if !sameAliases(spec.TaskTemplate.Networks[i].Aliases, want) {
-			spec.TaskTemplate.Networks[i].Aliases = want
-			changed = true
-		}
-	}
+	changed, restarts := setGarageClients(&spec, r.pd.PlatformInfo, serve, publicNet.ID, publicNet.Name)
 	if !changed {
 		return nil
 	}
 	if _, err := r.dc.Cli.ServiceUpdate(r.dc.Ctx, svc.ID, svc.Version, spec, types.ServiceUpdateOptions{}); err != nil {
 		return fmt.Errorf("error updating %s: %w", name, err)
+	}
+
+	if !restarts {
+		return nil // only the route: Traefik takes it from the service
 	}
 
 	// Wait for the rolling update to finish: the new task runs.
@@ -235,6 +240,41 @@ func (r *realGarageCluster) SetClientAlias(inst pt.GarageInstance, serve bool) e
 			return fmt.Errorf("%s was not redeployed within 5 minutes (docker service ps %s)", name, name)
 		}
 	}
+}
+
+// setGarageClients changes the service of a Garage instance so that clients
+// reach it or not, and reports whether there was anything to change and
+// whether that restarts its task.
+// publicNet is Traefik's network, by any of its names (Swarm gives back the
+// ID of a network that was asked for by name): the alias is not for it. An
+// instance that is not on it yet, of a platform deployed by an earlier
+// version, gets no route until the platform is stopped and run again.
+func setGarageClients(spec *swarm.ServiceSpec, pi pt.PlatformInfo, serve bool, publicNet ...string) (changed, restarts bool) {
+	aliases := services.GarageClientAliases(serve)
+	public := false
+	for i := range spec.TaskTemplate.Networks {
+		net := &spec.TaskTemplate.Networks[i]
+		if slices.Contains(publicNet, net.Target) {
+			public = true
+			continue
+		}
+		if !sameAliases(net.Aliases, aliases) {
+			net.Aliases = aliases
+			changed, restarts = true, true
+		}
+	}
+
+	labels := maps.Clone(spec.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	maps.DeleteFunc(labels, func(key, _ string) bool { return strings.HasPrefix(key, "traefik.") })
+	maps.Copy(labels, services.GarageClientLabels(pi, serve && public))
+	if !maps.Equal(labels, spec.Labels) {
+		spec.Labels = labels
+		changed = true
+	}
+	return changed, restarts
 }
 
 func sameAliases(a, b []string) bool {

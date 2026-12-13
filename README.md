@@ -253,6 +253,10 @@ Backups (WAL-G for both databases, NATS streams, the state file) and the platfor
 -	**Local Garage**: a Garage cluster inside the platform. Replication factor 1 in a local deployment, 3 in a cluster. Its instances are spread over the workers without a GPU: 1 worker holds 3, 2 workers 2 and 1, 3 or more one each. It needs no external service, but the bucket goes away with the platform's volumes.
 -	**Cloud AWS S3**: an external bucket. It outlives the platform, so a deleted platform can be brought back from it (`osi4iot init --from-bucket`).
 
+Browsers can read the organizations' files (`org_data/`) straight from the bucket, with short-lived presigned URLs signed by admin_api; the rest of the bucket (backups, state file) is not published:
+-	With **Local Garage**, at the platform's own domain: `https://<domain>/<bucket>/org_data/...`, through Traefik, for reading only. It needs no DNS name or certificate of its own. A platform deployed by an earlier version gets the route when it is stopped and run again.
+-	With **Cloud AWS S3**, at the bucket's own address. `osi4iot run` adds to the bucket a CORS rule (`osi4iot-browser-read`) for the platform's domain, and leaves any other rule as it is; the credentials need `s3:GetBucketCORS` and `s3:PutBucketCORS`. Without them the command warns and the rest of the platform works.
+
 ## Operating the platform
 
 ### Lifecycle
