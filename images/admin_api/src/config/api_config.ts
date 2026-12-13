@@ -46,6 +46,7 @@ interface IProcessEnv extends Record<string, string | string[] | string[][]> {
 	AWS_SECRET_ACCESS_KEY: string;
 	AWS_REGION: string;
 	AWS_ENDPOINT: string;
+	AWS_PUBLIC_ENDPOINT: string;
 	MESSAGING_SYSTEM: string;
 	NATS_ADMIN_USERNAME: string;
 	NATS_ADMIN_PASSWORD: string;
@@ -106,6 +107,8 @@ const process_env: IProcessEnv = {
 	// Empty with AWS S3; http://garage:3900 with the platform's Garage.
 	// Set by the CLI in /run/configs/admin_api.conf, read below.
 	AWS_ENDPOINT: process.env.AWS_ENDPOINT || "",
+	// The store as browsers reach it, for presigned URLs (s3Config.ts)
+	AWS_PUBLIC_ENDPOINT: process.env.AWS_PUBLIC_ENDPOINT || "",
 	MESSAGING_SYSTEM: process.env.MESSAGING_SYSTEM,
 	NATS_ADMIN_USERNAME: process.env.NATS_ADMIN_USERNAME,
 	NATS_ADMIN_PASSWORD: process.env.NATS_ADMIN_PASSWORD,

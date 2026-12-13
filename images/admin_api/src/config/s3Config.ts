@@ -14,6 +14,9 @@ import process_env from "./api_config";
 //                   signature — or the bucket's region with AWS.
 //   - AWS_ENDPOINT  (admin_api config): "http://garage:3900" with Garage,
 //                   empty with AWS.
+//   - AWS_PUBLIC_ENDPOINT (admin_api config): the store as browsers reach
+//                   it: "https://<domain>" with Garage (Traefik passes
+//                   /<bucket>/org_data/ on to it), empty with AWS.
 //   - AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (admin_api secret):
 //                   admin_api's own Garage key, or the bucket's AWS
 //                   credentials.
@@ -45,11 +48,13 @@ const garageChecksumOptions =
 			}
 		: {};
 
+const credentials = {
+	accessKeyId: process_env.AWS_ACCESS_KEY_ID,
+	secretAccessKey: process_env.AWS_SECRET_ACCESS_KEY,
+};
+
 const s3Client = new S3Client({
-	credentials: {
-		accessKeyId: process_env.AWS_ACCESS_KEY_ID,
-		secretAccessKey: process_env.AWS_SECRET_ACCESS_KEY,
-	},
+	credentials,
 	region,
 	// Garage is reached by service name: no virtual-host DNS, so
 	// path-style. Harmless with AWS, where it was already set.
@@ -97,5 +102,18 @@ s3Client.middlewareStack.add(
 		priority: "low",
 	}
 );
+
+// The client that signs the URLs given to browsers: a signature covers the
+// host, and theirs is not the one admin_api uses with Garage. It sends
+// nothing. null: browsers do not reach the store (a platform deployed by a
+// CLI from before AWS_PUBLIC_ENDPOINT).
+const publicEndpoint = (process_env.AWS_PUBLIC_ENDPOINT || "").trim();
+
+export const s3BrowserClient: S3Client | null =
+	endpoint === ""
+		? s3Client
+		: publicEndpoint !== ""
+			? new S3Client({ credentials, region, forcePathStyle: true, endpoint: publicEndpoint, ...garageChecksumOptions })
+			: null;
 
 export default s3Client;

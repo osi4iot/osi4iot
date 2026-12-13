@@ -368,8 +368,14 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 	}
 	names = append(names, "metadata.json")
 	for _, name := range names {
+		// The files of a set never change (a new one has another folder):
+		// the browsers that read them keep them.
+		cacheControl := "private, max-age=86400, immutable"
+		if name == "metadata.json" {
+			cacheControl = ""
+		}
 		if err := utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName,
-			filepath.Join(dir, name), prefix+"/"+name); err != nil {
+			filepath.Join(dir, name), prefix+"/"+name, cacheControl); err != nil {
 			return err
 		}
 	}

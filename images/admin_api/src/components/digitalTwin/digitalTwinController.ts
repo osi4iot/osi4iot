@@ -100,6 +100,7 @@ import {
 	slidesInOrder,
 	twinKeyBase,
 } from "./slideModels";
+import { getFemResultsAccess } from "./femResultsAccess";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel } from "./slideFemModel";
@@ -250,6 +251,14 @@ class DigitalTwinController implements IController {
 				digitalTwinAndGroupExist,
 				groupViewerAuth,
 				this.getDigitalTwinFileInfoList
+			)
+			// the FEM results of a model of a slide, to read them straight from the bucket (femResultsAccess.ts):
+			// ?slide=<slide id>&fem=<FEM model>
+			.get(
+				`${this.path}_fem_results_access/:groupId/:digitalTwinId`,
+				digitalTwinAndGroupExist,
+				groupViewerAuth,
+				this.getFemResultsAccess
 			)
 			.delete(
 				`${this.path}_delete_file/:groupId/:digitalTwinId/:folder/:fileName`,
@@ -971,6 +980,21 @@ class DigitalTwinController implements IController {
 			}
 			const stream = data.Body as unknown as ReadStream;
 			stream.pipe(res);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getFemResultsAccess = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const scope = scopeOfQuery(req.query.slide);
+			if (!scope) throw new HttpException(req, res, 400, "The slide of the FEM results is missing or invalid: ?slide=<slide id>");
+			const fem = femOfQuery(req.query.fem);
+			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model");
+			const access = await getFemResultsAccess(req.digitalTwin, scope, fem);
+			// the URLs are passwords while they last
+			res.setHeader("Cache-Control", "no-store");
+			res.status(200).json(access);
 		} catch (error) {
 			next(error);
 		}

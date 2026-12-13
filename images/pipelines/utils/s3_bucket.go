@@ -137,18 +137,23 @@ func S3ObjectVersion(ctx context.Context, c *s3.Client, bucket, key string) (str
 	return version, nil
 }
 
-// UploadFileToS3WithContext uploads a local file.
-func UploadFileToS3WithContext(ctx context.Context, c *s3.Client, bucket, filePath, key string) error {
+// UploadFileToS3WithContext uploads a local file, with the Cache-Control that
+// its readers will get ("" none).
+func UploadFileToS3WithContext(ctx context.Context, c *s3.Client, bucket, filePath, key, cacheControl string) error {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return fmt.Errorf("error opening %s: %w", filePath, err)
 	}
 	defer file.Close()
-	if _, err := c.PutObject(ctx, &s3.PutObjectInput{
+	input := &s3.PutObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(key),
 		Body:   file,
-	}); err != nil {
+	}
+	if cacheControl != "" {
+		input.CacheControl = aws.String(cacheControl)
+	}
+	if _, err := c.PutObject(ctx, input); err != nil {
 		return fmt.Errorf("error uploading s3://%s/%s: %w", bucket, key, err)
 	}
 	return nil
