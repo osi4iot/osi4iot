@@ -1,0 +1,513 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
+
+// table gives the values of the results of a place of the first mesh, from the Parquet files (FemValues).
+type table struct {
+	f     *FemResults
+	place string
+}
+
+func (t table) rows() int {
+	mesh := t.f.manifest.Meshes[0]
+	if t.place == onNodes {
+		return mesh.NumNodes
+	}
+	return 3 * mesh.NumElems
+}
+
+func (t table) order() string {
+	if t.place == onNodes {
+		return "node"
+	}
+	return "elem, point"
+}
+
+// fileOf is the file of a state or a step ("": there is none)
+func (t table) fileOf(ranges []fileRange, n int) string {
+	for _, r := range ranges {
+		file := r.Nodal
+		if t.place == onElements {
+			file = r.Elem
+		}
+		if r.First <= n && n <= r.Last && file != nil {
+			return joinResultsPath(t.f.setPath, file.Name)
+		}
+	}
+	return ""
+}
+
+func (f *FemResults) hasState(result string, id int) bool {
+	for _, field := range f.manifest.ResultFields {
+		if field.ResultName == result && field.States != nil {
+			for _, has := range field.States {
+				if has == id {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return true
+}
+
+func (t table) State(result string, id int) ([]float32, error) {
+	if !t.f.hasState(result, id) {
+		return nil, nil
+	}
+	key := fmt.Sprintf("%s %s__%d", t.place, result, id)
+	if v, ok := t.f.cache[key]; ok {
+		return v, nil
+	}
+	file := t.fileOf(t.f.manifest.Files.States, id)
+	if file == "" {
+		return nil, fmt.Errorf("there are no values of '%s'", result)
+	}
+	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = 0 ORDER BY %s",
+		quoteIdentifier(fmt.Sprintf("%s__%d", result, id)), quoteString(file), t.order()))
+}
+
+func (t table) Step(result string, step int) ([]float32, error) {
+	key := fmt.Sprintf("%s %s step %d", t.place, result, step)
+	if v, ok := t.f.cache[key]; ok {
+		return v, nil
+	}
+	file := t.fileOf(t.f.manifest.Files.Steps, step)
+	if file == "" {
+		return nil, fmt.Errorf("there are no values of '%s'", result)
+	}
+	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = 0 AND step = %d ORDER BY %s",
+		quoteIdentifier(result), quoteString(file), step, t.order()))
+}
+
+// read reads a column and keeps it. A null is NaN.
+func (f *FemResults) read(key string, n int, query string) ([]float32, error) {
+	rows, err := f.db.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("error reading the values: %w", err)
+	}
+	defer rows.Close()
+	out := make([]float32, 0, n)
+	for rows.Next() {
+		var v sql.NullFloat64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		if !v.Valid {
+			v.Float64 = math.NaN()
+		}
+		out = append(out, float32(v.Float64))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if f.cacheBytes += 4 * len(out); f.cacheBytes > cacheLimit {
+		f.cache, f.cacheBytes = map[string][]float32{}, 4*len(out)
+	}
+	f.cache[key] = out
+	return out, nil
+}
+
+// rowsOf gives the values of some consecutive rows: those of a node or an element. It reads all the steps of a result
+// at once, to follow them along a sequence.
+type rowsOf struct {
+	table
+	first, n int
+	where    string
+	steps    map[string]map[int][]float32
+}
+
+func (r rowsOf) rows() int { return r.n }
+
+func (r rowsOf) State(result string, id int) ([]float32, error) {
+	v, err := r.table.State(result, id)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	return v[min(r.first, len(v)):min(r.first+r.n, len(v))], nil
+}
+
+func (r rowsOf) Step(result string, step int) ([]float32, error) {
+	if r.steps[result] == nil {
+		var files []string
+		for _, s := range r.f.manifest.Files.Steps {
+			if file := r.fileOf([]fileRange{s}, s.First); file != "" {
+				files = append(files, quoteString(file))
+			}
+		}
+		if len(files) == 0 {
+			return nil, fmt.Errorf("there are no values of '%s'", result)
+		}
+		rows, err := r.f.db.Query(fmt.Sprintf("SELECT step, %s FROM read_parquet([%s]) WHERE mesh = 0 AND %s ORDER BY step, %s",
+			quoteIdentifier(result), strings.Join(files, ", "), r.where, r.order()))
+		if err != nil {
+			return nil, fmt.Errorf("error reading the values: %w", err)
+		}
+		defer rows.Close()
+		of := map[int][]float32{}
+		for rows.Next() {
+			var s int
+			var v sql.NullFloat64
+			if err := rows.Scan(&s, &v); err != nil {
+				return nil, err
+			}
+			if !v.Valid {
+				v.Float64 = math.NaN()
+			}
+			of[s] = append(of[s], float32(v.Float64))
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		r.steps[result] = of
+	}
+	return r.steps[result][step], nil
+}
+
+// values is some rows of the results
+type values interface {
+	FemValues
+	rows() int
+}
+
+// AxisValues gives the values of the axis of a history or a sequence (FemAxisData).
+func (f *FemResults) AxisValues(t FemTimed) ([]float64, error) {
+	if t.History != nil {
+		if _, err := f.history(t.History); err != nil {
+			return nil, err
+		}
+		return f.axes[t.Name], nil
+	}
+	if v, ok := f.axes[t.Name]; ok {
+		return v, nil
+	}
+	rows, err := f.stepIndex("value", t.Sequence)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []float64
+	for rows.Next() {
+		var v sql.NullFloat64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v.Float64)
+	}
+	f.axes[t.Name] = out
+	return out, rows.Err()
+}
+
+func (f *FemResults) stepIndex(columns string, s *FemSequence) (*sql.Rows, error) {
+	if f.manifest.Files.StepIndex == nil {
+		return nil, errors.New("the results have no index of their steps")
+	}
+	return f.db.Query(fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE step BETWEEN %d AND %d ORDER BY step",
+		columns, quoteString(joinResultsPath(f.setPath, f.manifest.Files.StepIndex.Name)), s.First, s.Last))
+}
+
+func (f *FemResults) labels(s *FemSequence) ([]string, error) {
+	rows, err := f.stepIndex("label", s)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v sql.NullString
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v.String)
+	}
+	return out, rows.Err()
+}
+
+func (f *FemResults) HistoryFrame(h *FemHistory, frame int) (map[int]float64, error) {
+	frames, err := f.history(h)
+	if err != nil {
+		return nil, err
+	}
+	if frame < 0 || frame >= len(frames) {
+		return nil, fmt.Errorf("the history %q has no instant %d", h.Name, frame+1)
+	}
+	return frames[frame], nil
+}
+
+// history reads a history whole: they are only some numbers for each instant
+func (f *FemResults) history(h *FemHistory) ([]map[int]float64, error) {
+	if frames, ok := f.histories[h.Name]; ok {
+		return frames, nil
+	}
+	index := -1
+	for i := range f.manifest.Histories {
+		if f.manifest.Histories[i].Name == h.Name {
+			index = i
+		}
+	}
+	var files, columns []string
+	for _, file := range f.manifest.Files.Histories {
+		files = append(files, quoteString(joinResultsPath(f.setPath, file.Name)))
+	}
+	for _, id := range h.States {
+		columns = append(columns, fmt.Sprintf("c__%d", id))
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("the history %q has no file", h.Name)
+	}
+	rows, err := f.db.Query(fmt.Sprintf("SELECT value, %s FROM read_parquet([%s]) WHERE history = %d ORDER BY frame",
+		strings.Join(columns, ", "), strings.Join(files, ", "), index))
+	if err != nil {
+		return nil, fmt.Errorf("error reading the history %q: %w", h.Name, err)
+	}
+	defer rows.Close()
+	var axis []float64
+	var frames []map[int]float64
+	read := make([]float64, 1+len(columns))
+	into := make([]any, len(read))
+	for i := range read {
+		into[i] = &read[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(into...); err != nil {
+			return nil, err
+		}
+		axis = append(axis, read[0])
+		coefs := make(map[int]float64, len(columns))
+		for i, id := range h.States {
+			coefs[id] = read[1+i]
+		}
+		frames = append(frames, coefs)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	f.axes[h.Name], f.histories[h.Name] = axis, frames
+	return frames, nil
+}
+
+// extreme is the value that a question looks for, with its row and where it was found
+type extreme struct {
+	value float64
+	row   int
+	when  string
+	found bool
+}
+
+// goal is what is looked for among the values: the largest score of a value
+type goal func(v float64) float64
+
+var (
+	largest  goal = func(v float64) float64 { return v }
+	smallest goal = func(v float64) float64 { return -v }
+	critical goal = math.Abs
+)
+
+// pick looks for the best value of some results for a mix. With several, the first place where one of them has it.
+func (f *FemResults) pick(mix *FemMix, results []ResultField, of values, g goal) (extreme, error) {
+	best := extreme{}
+	for _, r := range results {
+		all, err := mix.Evaluate(r.femResult(), of.rows(), of)
+		if err != nil {
+			return best, err
+		}
+		for row, v := range all {
+			if math.IsNaN(v) {
+				continue
+			}
+			if !best.found || g(v) > g(best.value) || g(v) == g(best.value) && row < best.row {
+				best = extreme{value: v, row: row, found: true}
+			}
+		}
+	}
+	return best, nil
+}
+
+// the sums that a search along the time may take: when all the instants would take more, some of them are looked at
+// and then those around the best
+const searchSums = 3e9
+
+// search looks for the best value in all the instants of a combination.
+func (f *FemResults) search(b FemCombination, results []ResultField, of values, g goal) (extreme, error) {
+	timed, err := f.manifest.Timed(b.Factors)
+	if err != nil {
+		return extreme{}, err
+	}
+	if len(timed) == 0 {
+		mix, err := f.manifest.Mix(b, nil, f)
+		if err != nil {
+			return extreme{}, err
+		}
+		best, err := f.pick(mix, results, of, g)
+		return best, err
+	}
+	var ats []FemAt
+	if len(timed) == 1 {
+		for frame := range timed[0].Frames() {
+			ats = append(ats, FemAt{Frame: float64(frame)})
+		}
+	} else {
+		var all []float64
+		for _, t := range timed {
+			axis, err := f.AxisValues(t)
+			if err != nil {
+				return extreme{}, err
+			}
+			all = append(all, axis...)
+		}
+		sort.Float64s(all)
+		for i, v := range all {
+			if i == 0 || v != all[i-1] {
+				ats = append(ats, FemAt{Value: v, ByValue: true})
+			}
+		}
+	}
+
+	best, at, note := extreme{}, -1, ""
+	looked := map[int]bool{}
+	look := func(i int) error {
+		if looked[i] {
+			return nil
+		}
+		looked[i] = true
+		mix, err := f.manifest.Mix(b, &ats[i], f)
+		if err != nil {
+			return err
+		}
+		e, err := f.pick(mix, results, of, g)
+		if err == nil && e.found && (!best.found || g(e.value) > g(best.value)) {
+			best, at = e, i
+		}
+		return err
+	}
+
+	whole, isTable := of.(table)
+	if s := timed[0].Sequence; s != nil && len(b.Factors) == 1 && isTable {
+		// the extremes of each step, of all the meshes, are in the index: the steps that cannot have the best value are
+		// not read
+		bounds, err := f.stepBounds(s, timed[0].Factor, results, g)
+		if err != nil {
+			return extreme{}, err
+		}
+		order := make([]int, len(bounds))
+		for i := range order {
+			order[i] = i
+		}
+		sort.SliceStable(order, func(i, j int) bool { return bounds[order[i]] > bounds[order[j]] })
+		for _, i := range order {
+			if best.found && bounds[i] <= g(best.value) {
+				break
+			}
+			if err := look(i); err != nil {
+				return extreme{}, err
+			}
+		}
+	} else {
+		mix, err := f.manifest.Mix(b, &ats[len(ats)/2], f)
+		if err != nil {
+			return extreme{}, err
+		}
+		sums := float64(of.rows()*len(results)) * float64(max(1, len(mix.States)+len(mix.Steps))) * float64(len(ats))
+		stride := 1
+		if isTable && whole.rows() > 0 {
+			stride = max(1, int(math.Ceil(sums/searchSums)))
+		}
+		for i := 0; i < len(ats); i += stride {
+			if err := look(i); err != nil {
+				return extreme{}, err
+			}
+		}
+		for i, last := max(0, at-stride), min(len(ats)-1, at+stride); at >= 0 && i <= last; i++ {
+			if err := look(i); err != nil {
+				return extreme{}, err
+			}
+		}
+		if len(looked) < len(ats) {
+			note = fmt.Sprintf("; %d of its %d instants were looked at", len(looked), len(ats))
+		}
+	}
+	if at < 0 {
+		return best, nil
+	}
+	when, err := f.when(timed, &ats[at])
+	best.when = when + note
+	return best, err
+}
+
+// stepBounds are the best scores that some results may have in each step of a sequence
+func (f *FemResults) stepBounds(s *FemSequence, factor float64, results []ResultField, g goal) ([]float64, error) {
+	var columns []string
+	for _, r := range results {
+		columns = append(columns, quoteIdentifier(r.ResultName+"__min"), quoteIdentifier(r.ResultName+"__max"))
+	}
+	rows, err := f.stepIndex(strings.Join(columns, ", "), s)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []float64
+	read := make([]sql.NullFloat64, len(columns))
+	into := make([]any, len(read))
+	for i := range read {
+		into[i] = &read[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(into...); err != nil {
+			return nil, err
+		}
+		bound := math.Inf(-1)
+		for i, v := range read {
+			if v.Valid {
+				if r := results[i/2]; factor < 0 && (r.Derived != nil || r.femResult().Nonlinear) {
+					bound = math.Inf(1) // not the extreme times the factor: the step is read
+				} else {
+					// (with the rounding of the values, that are read as numbers of 32 bits)
+					score := g(v.Float64 * factor)
+					bound = math.Max(bound, score+1e-6*math.Abs(score))
+				}
+			}
+		}
+		out = append(out, bound)
+	}
+	return out, rows.Err()
+}
+
+// when says an instant of what moves in a combination
+func (f *FemResults) when(timed []FemTimed, at *FemAt) (string, error) {
+	if len(timed) == 0 {
+		return "", nil
+	}
+	t := timed[0]
+	if len(timed) > 1 {
+		return axisText(t, at.Value), nil
+	}
+	if at.ByValue {
+		return axisText(t, at.Value), nil
+	}
+	frame := min(max(int(at.Frame), 0), t.Frames()-1)
+	step := fmt.Sprintf("step %d of %d", frame+1, t.Frames())
+	if t.Axis() == "case" || t.Axis() == "envelope" {
+		labels, err := f.labels(t.Sequence)
+		if err != nil || frame >= len(labels) {
+			return step, err
+		}
+		return fmt.Sprintf("case %q", labels[frame]), nil
+	}
+	axis, err := f.AxisValues(t)
+	if err != nil || frame >= len(axis) {
+		return step, err
+	}
+	return axisText(t, axis[frame]) + ", " + step, nil
+}
+
+func axisText(t FemTimed, v float64) string {
+	name := map[string]string{"time": "t", "loadFactor": "load factor", "parameter": "parameter", "frequency": "frequency"}[t.Axis()]
+	return strings.TrimSpace(fmt.Sprintf("%s = %.6g %s", name, v, t.Units()))
+}

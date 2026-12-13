@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// testResults writes three steps of two nodes and one triangle, in two files of each kind, as pipelines does
+// testResults are a triangle with two load cases, a mode with a history, a transient of three steps in two files and two
+// cases of a nonlinear analysis, as pipelines writes them
 func testResults(t *testing.T) *FemResults {
 	t.Helper()
 	db, err := sql.Open("duckdb", "")
@@ -21,77 +25,162 @@ func testResults(t *testing.T) *FemResults {
 	if err := os.Mkdir(filepath.Join(dir, "set_1"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range [][2]int{{0, 1}, {2, 2}} {
-		for kind, query := range map[string]string{
-			// the value of a node is 100·step + node; that of the second mesh is not to be read
-			"nodal": "SELECT step, mesh, node, (100*step + node + 5000*mesh)::FLOAT AS Disp_X, (-1000*step)::FLOAT AS Disp_Y FROM range(%d, %d) s(step), range(2) m(mesh), range(1, 3) n(node)",
-			"elem":  "SELECT step, 0 AS mesh, 1 AS elem, point, (10*step + point)::FLOAT AS Stress FROM range(%d, %d) s(step), range(1, 4) p(point)",
-		} {
-			file := filepath.Join(dir, "set_1", fmt.Sprintf("%s_results_%04d-%04d.parquet", kind, r[0], r[1]))
-			if _, err := db.Exec("COPY (" + fmt.Sprintf(query, r[0], r[1]+1) + ") TO " + quoteString(file) + " (FORMAT parquet)"); err != nil {
-				t.Fatal(err)
-			}
+	for name, query := range map[string]string{
+		// (the values of the second mesh are not to be read)
+		"nodal_states_0001-0002":  "SELECT mesh, node, (node + 5000*mesh)::FLOAT AS Disp_X__1, (10*node)::FLOAT AS Disp_X__2 FROM range(2) m(mesh), range(1, 4) n(node)",
+		"nodal_states_0003-0003":  "SELECT mesh, node, (100*(2 - node))::FLOAT AS Disp_X__3 FROM range(2) m(mesh), range(1, 4) n(node)",
+		"elem_states_0001-0002":   "SELECT 0 AS mesh, 1 AS elem, point, point::FLOAT AS Sx__1, 3::FLOAT AS Sy__2, 5::FLOAT AS VM__1, 6::FLOAT AS VM__2 FROM range(1, 4) p(point)",
+		"elem_states_0003-0003":   "SELECT 0 AS mesh, 1 AS elem, point, 7::FLOAT AS VM__3 FROM range(1, 4) p(point)",
+		"nodal_results_0000-0001": "SELECT step, mesh, node, (step + node/10 + 5000*mesh)::FLOAT AS Disp_X FROM range(2) s(step), range(2) m(mesh), range(1, 4) n(node)",
+		"nodal_results_0002-0004": "SELECT step, mesh, node, (CASE step WHEN 2 THEN -20 WHEN 3 THEN 3 ELSE 4 END + node/10)::FLOAT AS Disp_X FROM range(2, 5) s(step), range(1) m(mesh), range(1, 4) n(node)",
+		"elem_results_0000-0001":  "SELECT step, 0 AS mesh, 1 AS elem, point, 0::FLOAT AS Sx, 0::FLOAT AS Sy, 1::FLOAT AS VM FROM range(2) s(step), range(1, 4) p(point)",
+		"elem_results_0002-0004":  "SELECT step, 0 AS mesh, 1 AS elem, point, 0::FLOAT AS Sx, 0::FLOAT AS Sy, step::FLOAT AS VM FROM range(2, 5) s(step), range(1, 4) p(point)",
+		// the second mesh has the largest values of the steps 0 and 1
+		"steps":               "SELECT * FROM (VALUES (0, 0.0, NULL, 0.1, 5000.3, 1, 1), (1, 0.5, NULL, 1.1, 5001.3, 1, 1), (2, 2.0, NULL, -19.9, -19.7, 2, 2), (3, NULL, 'ULS 1', 3.1, 3.3, 3, 3), (4, NULL, 'ULS 2', 4.1, 4.3, 4, 4)) v(step, value, label, Disp_X__min, Disp_X__max, VM__min, VM__max)",
+		"histories_0000-0002": "SELECT * FROM (VALUES (0, 0, 0.0, 0.0), (0, 1, 1.0, 2.0), (0, 2, 2.0, -1.0)) v(history, frame, value, c__3)",
+	} {
+		if _, err := db.Exec("COPY (" + query + ") TO " + quoteString(filepath.Join(dir, "set_1", name+".parquet")) + " (FORMAT parquet)"); err != nil {
+			t.Fatal(name, err)
 		}
 	}
-	metadata := `{"format": 2, "path": "set_1", "numberOfSteps": 3,
-		"resultFields": [{"resultName": "Disp_X", "units": "m", "defaultModalValues": [0, 0, 1]}, {"resultName": "Disp_Y", "units": "m"}, {"resultName": "Stress", "units": "Pa"}],
-		"meshes": [{"numNodes": 2, "numElems": 1, "nodalFields": ["Disp_X", "Disp_Y"], "elemFields": ["Stress"]}, {"numNodes": 2, "numElems": 0, "nodalFields": ["Disp_X"], "elemFields": []}],
-		"ranges": [{"first": 0, "last": 1, "nodal": {"name": "nodal_results_0000-0001.parquet"}, "elem": {"name": "elem_results_0000-0001.parquet"}},
-			{"first": 2, "last": 2, "nodal": {"name": "nodal_results_0002-0002.parquet"}, "elem": {"name": "elem_results_0002-0002.parquet"}}]}`
-	if err := os.WriteFile(filepath.Join(dir, "metadata.json"), []byte(metadata), 0o644); err != nil {
+	manifest := `{"format": 3, "path": "set_1", "numberOfSteps": 5,
+		"resultFields": [{"resultName": "Disp_X", "units": "m"}, {"resultName": "Sx", "units": "Pa", "states": [1]}, {"resultName": "Sy", "units": "Pa", "states": [2]}, {"resultName": "VM", "units": "Pa", "linear": false},
+			{"resultName": "Mises", "units": "Pa", "derived": {"rule": "vonMises", "of": {"xx": "Sx", "xy": "Sy"}}}],
+		"states": [{"id": 1, "name": "G", "label": "Self weight", "kind": "load"}, {"id": 2, "name": "Q"}, {"id": 3, "name": "mode_1", "kind": "vibration", "frequency": 2.5}],
+		"histories": [{"name": "quake", "axis": "time", "units": "s", "states": [3], "firstRow": 0, "frames": 3}],
+		"sequences": [{"name": "wind", "axis": "time", "units": "s", "first": 0, "last": 2, "superposable": true}, {"name": "contact", "axis": "case", "first": 3, "last": 4}],
+		"spectra": [{"name": "EC8", "states": [3], "rule": "SRSS", "directions": []}],
+		"combinations": [{"name": "ULS", "factors": {"G": 1, "Q": 2}}, {"name": "seismic", "factors": {"G": 1, "quake": 1}}, {"name": "all", "factors": {"G": 1, "quake": 1, "wind": 1}}, {"name": "spectral", "factors": {"EC8": 1}}],
+		"defaultCombination": "ULS",
+		"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"], "elemFields": ["Sx", "Sy", "VM"]}, {"numNodes": 3, "numElems": 0, "nodalFields": ["Disp_X"], "elemFields": []}],
+		"files": {"states": [{"first": 1, "last": 2, "nodal": {"name": "nodal_states_0001-0002.parquet"}, "elem": {"name": "elem_states_0001-0002.parquet"}},
+				{"first": 3, "last": 3, "nodal": {"name": "nodal_states_0003-0003.parquet"}, "elem": {"name": "elem_states_0003-0003.parquet"}}],
+			"steps": [{"first": 0, "last": 1, "nodal": {"name": "nodal_results_0000-0001.parquet"}, "elem": {"name": "elem_results_0000-0001.parquet"}},
+				{"first": 2, "last": 4, "nodal": {"name": "nodal_results_0002-0004.parquet"}, "elem": {"name": "elem_results_0002-0004.parquet"}}],
+			"stepIndex": {"name": "steps.parquet"}, "histories": [{"first": 0, "last": 2, "name": "histories_0000-0002.parquet"}]}}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	results, err := newFemResults(db, dir)
+	f, err := newFemResults(db, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return results
+	return f
 }
 
-func TestSource(t *testing.T) {
+func TestAnswers(t *testing.T) {
 	f := testResults(t)
-	if got := strings.Join(f.resultsList.GetResultNames(), " "); got != "Disp_X Disp_Y Stress" || f.numNodes != 2 || f.numElements != 1 {
-		t.Fatal(got, f.numNodes, f.numElements)
-	}
+	type args = map[string]any
 	for _, c := range []struct {
-		location string
-		params   []float64
-		names    []string
-		query    string
-		want     float64
+		tool string
+		args args
+		want string
 	}{
-		{"nodes", nil, []string{"Disp_X"}, "SELECT v0 FROM %s WHERE node = 2", 202},                      // the model's own factors
-		{"nodes", nil, []string{"Disp_Y"}, "SELECT max(v0) FROM %s", 0},                                  // without them, the first step
-		{"nodes", []float64{1, 0.5, 2}, []string{"Disp_X"}, "SELECT v0 FROM %s WHERE node = 1", 453.5},   // of both files
-		{"nodes", []float64{0, 1e-7}, []string{"Disp_X"}, "SELECT 1e7 * v0 FROM %s WHERE node = 1", 101}, // a small factor is not 0
-		{"nodes", []float64{0, 0, 0}, []string{"Disp_X"}, "SELECT count(*) + max(v0) FROM %s", 2},        // all 0
-		{"nodes", []float64{0, 1}, []string{"Disp_X", "Disp_Y"}, "SELECT max(" + criticalExpression(2) + ") FROM %s", 1000},
-		{"gauss_points", []float64{0, 1, 1}, []string{"Stress"}, "SELECT sum(v0) FROM %s WHERE elem = 1", 102},
+		{"max", args{"result_name": "Disp_X"}, "Max value 63m in Node 3"}, // the default: 3 + 2 · 30
+		{"max", args{"result_name": "Disp_X", "params": []any{0.0, 1.0}}, "Max value 30m in Node 3"},
+		{"max", args{"result_name": "Disp_X", "params": []any{0.0, 0.0, 1.0}}, "Max value 100m in Node 1"},
+		{"min", args{"result_name": "Disp_X", "coefficients": args{"G": -2.0}}, "Min value -6m in Node 3"},
+		{"max", args{"result_name": "Disp_X", "combination": "Q"}, `Max value 30m in Node 3 (combination "Q")`}, // a state alone
+		// with the history: at its end, in an instant, between two, and the worst
+		{"max", args{"result_name": "Disp_X", "combination": "seismic"}, `Max value 103m in Node 3 (combination "seismic", t = 2 s, step 3 of 3)`},
+		{"max", args{"result_name": "Disp_X", "combination": "seismic", "at": 0.5}, `Max value 101m in Node 1 (combination "seismic", t = 0.5 s)`},
+		{"max", args{"result_name": "Disp_X", "combination": "seismic", "over": "time"}, `Max value 201m in Node 1 (combination "seismic", t = 1 s, step 2 of 3)`},
+		{"critical", args{"result_names": []any{"Disp_X"}, "over": "combinations"}, `Critical value 202.7m in Node 3 (combination "all", t = 1 s; left out: "spectral" ("EC8": response spectra are not calculated yet))`},
+		// a history and a sequence: G + 2 · mode + wind at 1 s, a third of the way between its steps at 0.5 and 2 s
+		{"max", args{"result_name": "Disp_X", "combination": "all", "at": 1.0}, `Max value 195.1m in Node 1 (combination "all", t = 1 s)`},
+		// the sequences: the largest of the second mesh is not looked at
+		{"max", args{"result_name": "Disp_X", "combination": "wind", "over": "time"}, `Max value 1.3m in Node 3 (combination "wind", t = 0.5 s, step 2 of 3)`},
+		{"critical", args{"result_names": []any{"Disp_X"}, "combination": "wind", "over": "time"}, `Critical value 19.9m in Node 1 (combination "wind", t = 2 s, step 3 of 3)`},
+		{"max", args{"result_name": "Disp_X", "combination": "wind", "step": 1.0}, `Max value 0.3m in Node 3 (combination "wind", t = 0 s, step 1 of 3)`},
+		{"max", args{"result_name": "Disp_X", "combination": "contact", "case": "ULS 1"}, `Max value 3.3m in Node 3 (combination "contact", case "ULS 1")`},
+		{"max", args{"result_name": "VM", "combination": "contact", "over": "time"}, `Max value 4Pa at element 1, gauss point 1 (combination "contact", case "ULS 2")`},
+		// what is calculated from the components: √(Sx² + 3 Sxy²), with Sy as the shear
+		{"max", args{"result_name": "Mises"}, "Max value 10.817Pa at element 1, gauss point 3"},
+		{"max", args{"result_name": "VM", "combination": "Q"}, `Max value 6Pa at element 1, gauss point 1 (combination "Q")`},
+		{"node", args{"result_name": "Disp_X", "node_id": 2.0}, "Node value for 'Disp_X': 42m"},
+		{"node", args{"result_name": "Disp_X", "node_id": 1.0, "combination": "seismic", "over": "time"}, `Node value for 'Disp_X': max= 201m (combination "seismic", t = 1 s, step 2 of 3), min= -99m (combination "seismic", t = 2 s, step 3 of 3)`},
+		{"node", args{"result_name": "Disp_X", "node_id": 1.0, "combination": "wind", "over": "time"}, `Node value for 'Disp_X': max= 1.1m (combination "wind", t = 0.5 s, step 2 of 3), min= -19.9m (combination "wind", t = 2 s, step 3 of 3)`},
+		{"elem", args{"result_name": "Sx", "element_id": 1.0}, "Element values for 'Sx': avg= 2Pa, min= 1Pa, max= 3Pa"},
+		{"elem", args{"result_name": "Sx", "element_id": 1.0, "combination": "Q"}, `Element values for 'Sx': avg= 0.0Pa, min= 0.0Pa, max= 0.0Pa (combination "Q")`},
+		// what cannot be answered is said
+		{"max", args{"result_name": "VM"}, "error: the values of VM do not add up"},
+		{"max", args{"result_name": "Disp_X", "coefficients": args{"contact": 1.0, "G": 1.0}}, `error: the sequence "contact" is of a nonlinear analysis`},
+		{"max", args{"result_name": "Disp_X", "combination": "nothing"}, `error: there is no combination "nothing"`},
+		{"max", args{"result_name": "Disp_X", "coefficients": args{"X": 1.0}}, `error: there is no state, history or sequence "X"`},
+		{"max", args{"result_name": "Disp_X", "combination": "spectral"}, "error: \"EC8\": response spectra"},
+		{"max", args{"result_name": "Disp_X", "combination": "seismic", "at": 7.0}, "error: 'at' is out of the results, which go from t = 0 s to t = 2 s"},
+		{"max", args{"result_name": "Disp_X", "combination": "contact", "case": "ULS 9"}, `error: there is no case "ULS 9"`},
+		{"max", args{"result_name": "Disp_X", "at": 1.0}, "error: this combination does not change"},
+		{"max", args{"result_name": "Disp_X", "combination": "wind", "step": 4.0}, "error: invalid 'step' argument: they go from 1 to 3"},
+		{"node", args{"result_name": "Disp_X", "node_id": 0.0}, "error: invalid or missing 'node_id'"},
 	} {
-		source, err := f.source(c.location, c.params, c.names...)
+		call := map[string]func() (*mcp.CallToolResult, error){
+			"max":      func() (*mcp.CallToolResult, error) { return f.extremeValue(c.args, "Max", largest) },
+			"min":      func() (*mcp.CallToolResult, error) { return f.extremeValue(c.args, "Min", smallest) },
+			"critical": func() (*mcp.CallToolResult, error) { return f.extremeValue(c.args, "Critical", critical) },
+			"node":     func() (*mcp.CallToolResult, error) { return f.valueAt(c.args, onNodes) },
+			"elem":     func() (*mcp.CallToolResult, error) { return f.valueAt(c.args, onElements) },
+		}[c.tool]
+		r, err := call()
+		got := ""
 		if err != nil {
+			got = "error: " + err.Error()
+		} else {
+			got = r.Content[0].(mcp.TextContent).Text
+		}
+		if got != c.want && !(err != nil && strings.HasPrefix(c.want, "error") && strings.HasPrefix(got, c.want)) {
+			t.Errorf("%s %v:\n%s, want\n%s", c.tool, c.args, got, c.want)
+		}
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	got := testResults(t).describe()
+	for _, want := range []string{"Mesh: 3 nodes, 1 elements.", "Disp_X [m]", "- G (Self weight), load", "- mode_1, vibration, 2.5 Hz",
+		"History of the states quake: 3 steps, from t = 0 s to t = 2 s.", "the cases: ULS 1, ULS 2; it goes alone", "- ULS = 1·G + 2·Q (the one shown by default)", "spectral = 1·EC8 (not available"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in\n%s", want, got)
+		}
+	}
+}
+
+// the sums that are not done twice: only the files of the states and steps asked for are read
+func TestOnlyWhatIsNeeded(t *testing.T) {
+	f := testResults(t)
+	for _, name := range []string{"nodal_states_0003-0003", "nodal_results_0000-0001", "elem_states_0001-0002"} {
+		if err := os.Remove(filepath.Join(f.setPath, name+".parquet")); err != nil {
 			t.Fatal(err)
 		}
-		var got float64
-		if err := f.db.QueryRow(fmt.Sprintf(c.query, source)).Scan(&got); err != nil {
-			t.Fatal(err, source)
-		}
-		if d := got - c.want; d > 1e-4 || d < -1e-4 {
-			t.Errorf("%v %v: %v, want %v\n%s", c.names, c.params, got, c.want, source)
-		}
 	}
-	// only the file of the step asked for
-	if source, _ := f.source("nodes", nil, "Disp_X"); strings.Contains(source, "0000-0001") || !strings.Contains(source, "0002-0002") {
-		t.Error(source)
+	for _, args := range []map[string]any{{"result_name": "Disp_X"}, {"result_name": "Disp_X", "combination": "contact"}} {
+		if _, err := f.extremeValue(args, "Max", largest); err != nil {
+			t.Error(args, err)
+		}
 	}
 }
 
 func TestOlderFormat(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "metadata.json"), []byte(`{"version": 1}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"format": 2, "meshes": [{}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newFemResults(nil, dir); err == nil {
-		t.Error("the older format is taken as the present one")
+	if _, err := newFemResults(nil, dir); err == nil || !strings.Contains(fmt.Sprint(err), "format 2") {
+		t.Error(err)
+	}
+}
+
+// the values are combined as in pipelines: the file is the same
+func TestSameContent(t *testing.T) {
+	ours, err := os.ReadFile("fem_content.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := os.ReadFile("../../utils/fem_content.go")
+	if err != nil {
+		t.Skip(err)
+	}
+	after := func(b []byte) []byte { _, rest, _ := bytes.Cut(b, []byte("\n")); return rest }
+	if !bytes.Equal(after(ours), after(theirs)) {
+		t.Error("fem_content.go is not that of pipelines/utils: copy it, with package main")
 	}
 }

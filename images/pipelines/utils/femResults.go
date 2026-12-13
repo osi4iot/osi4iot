@@ -1,61 +1,73 @@
 package utils
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/apache/arrow/go/v14/arrow"
-	"github.com/apache/arrow/go/v14/arrow/array"
-	"github.com/apache/arrow/go/v14/arrow/memory"
 	"github.com/apache/arrow/go/v14/parquet"
-	"github.com/apache/arrow/go/v14/parquet/compress"
-	"github.com/apache/arrow/go/v14/parquet/file"
-	"github.com/apache/arrow/go/v14/parquet/pqarrow"
 )
 
-// The FEM results in Parquet
+// The FEM results in Parquet (docs/formato_resultados_fem.md)
 //
-// A set of results is a folder of its own (metadata.json's "path", inside femResParquet), so that a new one does not
+// A set of results is a folder of its own (manifest.json's "path", inside femResParquet), so that a new one does not
 // touch the files that somebody is reading:
 //
-//	metadata.json                        the index of the set: outside the folder, written last
-//	<path>/mesh.parquet                  mesh, elem, node_1, node_2, node_3
+//	manifest.json                            the index of the set: outside the folder, written last
+//	<path>/mesh.parquet                      mesh, elem, node_1, node_2, node_3 (and local_x, local_y, local_z)
+//	<path>/points.parquet                    what only the drawing needs of some points
+//	<path>/nodal_states_0001-0017.parquet    mesh, node, and a column for each result and state: Disp_X__1, Disp_X__2…
+//	<path>/elem_states_0001-0017.parquet     mesh, elem, point, and the same
 //	<path>/nodal_results_0000-0011.parquet   step, mesh, node, and a column for each result
 //	<path>/elem_results_0000-0011.parquet    step, mesh, elem, point, and a column for each result
+//	<path>/steps.parquet                     step, value, label, and the extremes of each result: Disp_X__min, Disp_X__max
+//	<path>/histories_0000-1999.parquet       history, frame, value, and the coefficient of each state: c__1, c__2…
 //
-// step (from 0) is the instant of an animation, the load case or the mode: the k-th of the JSON's modalValues is the
-// step k−1. mesh (from 0) is the mesh of the JSON; node, elem and point (the vertex of the triangle) begin at 1, as the
-// connectivities. The rows are in the order of step, mesh, node (or elem, point), and every step has the same ones: a
-// reader may take the values by their position. A result that a mesh has not, or not in that step, is null.
+// The states (load cases, vibration modes…) are added up with coefficients, and the steps (of the sequences: instants,
+// cases of a nonlinear analysis) are whole fields, taken one by one: fem_content.go says how. A result without a column
+// for a state is 0 in it.
 //
-// Both kinds of files have the same ranges of steps. Two sizes are chosen apart:
+// mesh and step begin at 0 (mesh: that of the JSON); node, elem, point (the vertex of the triangle) and the states at 1,
+// as the connectivities. The rows are in the order of step, mesh, node (or elem, point), and every step has the same
+// ones: a reader may take the values by their position. A result that a mesh has not, or not in that step, is null.
+//
+// The two kinds of files have the same ranges. In those of the steps, two sizes are chosen apart:
 //   - the file: what is uploaded at once (femFileBytes);
 //   - the row group: some consecutive steps, whose values of a result are contiguous in the file. It is what a reader
 //     downloads of each result to show one of its steps, and so how far ahead the animation is loaded (femChunkBytes).
 
 const (
 	// FemResultsFormat is the version of the files above. The sets of another one are converted again.
-	FemResultsFormat = 2
+	FemResultsFormat = 3
+	// FemResultsType is the "type" of their index, unlike those of other packages.
+	FemResultsType = "osi4iot-fem-results"
+	// FemManifest is the name of the index.
+	FemManifest = "manifest.json"
 
-	femFileBytes  = 32 << 20
+	femFileBytes  = 50 << 20
 	femChunkBytes = 3 << 19 // 1.5 MB
+	// of the files of states: the index inside of a file, which every reader downloads, grows with them
+	femFileColumns = 2000
 
 	gaussPointsPerElement = 3
+
+	// the instants of a combination that are looked at for its ranges, and how many sums all of them may take
+	femRangeFrames = 200
+	femRangeSums   = 4_000_000_000
 )
 
 type ModalValue struct {
 	ItemSize int       `json:"itemSize"`
-	Array    []float64 `json:"array"`
+	Array    []float32 `json:"array"`
 }
 
 type ResultField struct {
@@ -70,37 +82,64 @@ type ElemConnectivities struct {
 	Array    []int `json:"array"`
 }
 
+// MeshResult is a mesh of the JSON (fem/viewer.go, ViewerMesh, says what each thing is).
 type MeshResult struct {
 	Name               string                 `json:"name"`
 	ElemConnectivities ElemConnectivities     `json:"elemConnectivities"`
 	ResultFields       map[string]ResultField `json:"resultFields"`
-	// "loads" or "supports": symbols, which have no results but their displacements
-	Symbols string `json:"symbols"`
+	// "loads", "supports"…: symbols, which have no results but their displacements; Of: the states that they are drawn
+	// with (none: always)
+	Symbols   string    `json:"symbols"`
+	Of        []string  `json:"of"`
+	Labels    []string  `json:"labels"`
+	LabelOf   []int     `json:"labelOf"`
+	Rings     []int     `json:"rings"`
+	LocalX    []float32 `json:"localX"`
+	Lifts     []float32 `json:"lifts"`
+	AxisShift []float32 `json:"axisShift"`
+	BarAxes   []float32 `json:"barAxes"`
+	Diagram   *struct {
+		Field   string    `json:"field"`
+		Offsets []float32 `json:"offsets"`
+		Scale   float64   `json:"scale"`
+		Fixed   bool      `json:"fixed"`
+	} `json:"diagram"`
 }
 
-// simulationData is the JSON of the results. Its metadata go whole to metadata.json, also what is not known here.
+// simulationData is the JSON of the results. Its metadata go whole to manifest.json, also what is not known here.
 type simulationData struct {
 	Metadata    map[string]json.RawMessage `json:"metadata"`
 	MeshResults []MeshResult               `json:"meshResults"`
 }
 
-// FemMeshInfo is a mesh in metadata.json, with the results that it has in each kind of file.
+// FemMeshInfo is a mesh in manifest.json, with the results that it has in each kind of file.
 type FemMeshInfo struct {
-	Name        string   `json:"name"`
-	Symbols     string   `json:"symbols,omitempty"`
-	NumNodes    int      `json:"numNodes"`
-	NumElems    int      `json:"numElems"`
-	NodalFields []string `json:"nodalFields"`
-	ElemFields  []string `json:"elemFields"`
+	Name        string          `json:"name"`
+	Symbols     string          `json:"symbols,omitempty"`
+	Of          []string        `json:"of,omitempty"`
+	NumNodes    int             `json:"numNodes"`
+	NumElems    int             `json:"numElems"`
+	NodalFields []string        `json:"nodalFields"`
+	ElemFields  []string        `json:"elemFields"`
+	Labels      []string        `json:"labels,omitempty"`
+	BarAxes     []float32       `json:"barAxes,omitempty"`
+	Diagram     *FemMeshDiagram `json:"diagram,omitempty"`
 }
 
-// FemStepRange is a range of steps, both ends included.
+// FemMeshDiagram is a strip that draws a force: its offsets are in points.parquet.
+type FemMeshDiagram struct {
+	Field string  `json:"field"`
+	Scale float64 `json:"scale"`
+	Fixed bool    `json:"fixed,omitempty"`
+}
+
+// FemStepRange is a range of steps (states, rows), both ends included.
 type FemStepRange struct {
 	First int `json:"first"`
 	Last  int `json:"last"`
 }
 
-// FemFile is a file of results, by its name in the folder of the set.
+// FemFile is a file of a set, by its name in its folder.
 type FemFile struct {
 	Name  string `json:"name"`
 	Bytes int64  `json:"bytes"`
@@ -114,12 +153,36 @@ type FemFileRange struct {
 	Groups []FemStepRange `json:"groups"`
 }
 
+// FemStatesFiles is the files of a range of states, by their ids.
+type FemStatesFiles struct {
+	FemStepRange
+	Nodal *FemFile `json:"nodal,omitempty"`
+	Elem  *FemFile `json:"elem,omitempty"`
+}
+
+// FemRowsFile is a file with a range of rows.
+type FemRowsFile struct {
+	FemStepRange
+	FemFile
+}
+
+// FemSetFiles is the files of a set in manifest.json.
+type FemSetFiles struct {
+	Mesh      *FemFile         `json:"mesh"`
+	Points    *FemFile         `json:"points,omitempty"`
+	States    []FemStatesFiles `json:"states"`
+	StepIndex *FemFile         `json:"stepIndex,omitempty"`
+	Steps     []FemFileRange   `json:"steps"`
+	Histories []FemRowsFile    `json:"histories"`
+}
+
 type FemResultsProcessor struct {
 	parquetDir           string
 	jsonFileName         string
 	jsonFileLastModified string
 	fileBytes            int64
 	chunkBytes           int64
+	fileColumns          int
 }
 
 func NewFemResultsProcessor(femResultsDir string, jsonFileName string, jsonFileLastModified string) *FemResultsProcessor {
@@ -129,34 +192,35 @@ func NewFemResultsProcessor(femResultsDir string, jsonFileName string, jsonFileL
 		jsonFileLastModified: jsonFileLastModified,
 		fileBytes:            femFileBytes,
 		chunkBytes:           femChunkBytes,
+		fileColumns:          femFileColumns,
 	}
 }
 
-// FemResultsMetadataMatches reports whether a metadata.json written by
+// FemResultsManifestMatches reports whether a manifest.json written by
 // ProcessJSONFile belongs to this FEM results file (same name and same
 // modification date) and has the present format: then its Parquet files
 // are up to date.
-func FemResultsMetadataMatches(metadataJSON []byte, fileName string, lastModified string) bool {
-	var metadata struct {
+func FemResultsManifestMatches(manifest []byte, fileName string, lastModified string) bool {
+	var m struct {
 		Format       int    `json:"format"`
 		FileName     string `json:"fileName"`
 		LastModified string `json:"date"`
 	}
-	if err := json.Unmarshal(metadataJSON, &metadata); err != nil {
+	if err := json.Unmarshal(manifest, &m); err != nil {
 		return false
 	}
-	return metadata.Format == FemResultsFormat && metadata.FileName == fileName && metadata.LastModified == lastModified
+	return m.Format == FemResultsFormat && m.FileName == fileName && m.LastModified == lastModified
 }
 
-// FemResultsPath is the folder of the set that a metadata.json describes ("" none: an older format).
-func FemResultsPath(metadataJSON []byte) string {
-	var metadata struct {
+// FemResultsPath is the folder of the set that a manifest.json describes ("" none: an older format).
+func FemResultsPath(manifest []byte) string {
+	var m struct {
 		Path string `json:"path"`
 	}
-	if json.Unmarshal(metadataJSON, &metadata) != nil || strings.ContainsAny(metadata.Path, "/.") {
+	if json.Unmarshal(manifest, &m) != nil || strings.ContainsAny(m.Path, "/.") {
 		return ""
 	}
-	return metadata.Path
+	return m.Path
 }
 
 // path is the folder of the set: the same for the same JSON
@@ -165,7 +229,7 @@ func (fr *FemResultsProcessor) path() string {
 	return "set_" + hex.EncodeToString(sum[:6])
 }
 
-// ProcessJSONFile writes the Parquet files of a JSON of results, and their metadata.json.
+// ProcessJSONFile writes the Parquet files of a JSON of results, and their manifest.json.
 func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 	jsonData, err := os.ReadFile(jsonPath)
 	if err != nil {
@@ -176,6 +240,9 @@ func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 		return err
 	}
 	jsonData = nil
+	if data.Metadata == nil {
+		data.Metadata = map[string]json.RawMessage{}
+	}
 
 	var fields []map[string]any
 	if raw := data.Metadata["resultFields"]; raw != nil {
@@ -194,106 +261,142 @@ func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	set := newFemSet(data.MeshResults, fields, deformation)
-	if err := writeMeshes(filepath.Join(dir, "mesh.parquet"), data.MeshResults); err != nil {
-		return fmt.Errorf("error writing the meshes: %w", err)
-	}
-	ranges, err := set.write(dir, fr.fileBytes, fr.chunkBytes)
-	if err != nil {
-		return fmt.Errorf("error writing the results: %w", err)
+	set := newFemSet(data.Metadata, data.MeshResults, fields, deformation)
+	var files FemSetFiles
+	for _, write := range []struct {
+		what string
+		do   func() error
+	}{
+		{"meshes", func() (err error) { files.Mesh, err = writeMeshes(dir, data.MeshResults); return }},
+		{"points", func() (err error) { files.Points, err = writePoints(dir, data.MeshResults, set.info); return }},
+		{"states", func() (err error) { files.States, err = set.writeStates(dir, fr.fileBytes, fr.fileColumns); return }},
+		{"steps", func() (err error) { files.Steps, err = set.writeSteps(dir, fr.fileBytes, fr.chunkBytes); return }},
+		{"index of the steps", func() (err error) { files.StepIndex, err = set.writeStepIndex(dir); return }},
+		{"histories", func() (err error) {
+			files.Histories, err = writeHistories(dir, set.content.Histories, fr.fileBytes)
+			return
+		}},
+	} {
+		if err := write.do(); err != nil {
+			return fmt.Errorf("error writing the %s: %w", write.what, err)
+		}
 	}
 
+	files.States, files.Steps, files.Histories = list(files.States), list(files.Steps), list(files.Histories)
+
 	set.describeFields(fields)
-	if data.Metadata == nil {
-		data.Metadata = map[string]json.RawMessage{}
+	ranges := set.ranges()
+	// what is in the files now does not go in the index too, which every reader downloads
+	content := set.content
+	for i := range content.Histories {
+		content.Histories[i].Values, content.Histories[i].Coefficients = nil, nil
 	}
+	for i := range content.Sequences {
+		content.Sequences[i].Values, content.Sequences[i].Labels, content.Sequences[i].Entries = nil, nil, nil
+	}
+	delete(data.Metadata, "animation")
 	for key, value := range map[string]any{
-		"format":        FemResultsFormat,
-		"path":          fr.path(),
-		"fileName":      fr.jsonFileName,
-		"date":          fr.jsonFileLastModified,
-		"resultFields":  fields,
-		"numberOfSteps": set.steps,
-		"stepAccess":    stepAccess(data.Metadata["animation"], set.steps),
-		"meshes":        set.info,
-		"ranges":        ranges,
+		"type":               FemResultsType,
+		"format":             FemResultsFormat,
+		"path":               fr.path(),
+		"fileName":           fr.jsonFileName,
+		"date":               fr.jsonFileLastModified,
+		"resultFields":       fields,
+		"states":             list(content.States),
+		"histories":          list(content.Histories),
+		"sequences":          list(content.Sequences),
+		"spectra":            list(content.Spectra),
+		"combinations":       list(content.Combinations),
+		"defaultCombination": content.DefaultCombination,
+		"numberOfSteps":      set.steps,
+		"meshes":             set.info,
+		"ranges":             ranges,
+		"files":              files,
+		"warnings":           list(set.warnings),
 	} {
 		raw, err := json.Marshal(value)
 		if err != nil {
-			return fmt.Errorf("failed to marshal metadata: %w", err)
+			return fmt.Errorf("failed to marshal the manifest: %w", err)
 		}
 		data.Metadata[key] = raw
 	}
-	metadata, err := json.Marshal(data.Metadata)
+	manifest, err := json.Marshal(data.Metadata)
 	if err != nil {
-		return fmt.Errorf("failed to marshal metadata: %w", err)
+		return fmt.Errorf("failed to marshal the manifest: %w", err)
 	}
-	return os.WriteFile(filepath.Join(fr.parquetDir, "metadata.json"), metadata, 0o644)
+	return os.WriteFile(filepath.Join(fr.parquetDir, FemManifest), manifest, 0o644)
 }
 
-// stepAccess says how an animation reads the steps: "range" when each frame is a step or lies between two that follow
-// one another, and they can be loaded as it goes on; "all" when a frame adds up more of them (the modes of a transient),
-// or there is no animation (load cases).
-func stepAccess(animation json.RawMessage, steps int) string {
-	var a struct {
-		Frames [][]float64 `json:"frames"`
+// list writes an empty list as [], and not null
+func list[T any](l []T) []T {
+	if l == nil {
+		return []T{}
 	}
-	if steps < 2 || json.Unmarshal(animation, &a) != nil || len(a.Frames) == 0 {
-		return "all"
-	}
-	for _, frame := range a.Frames {
-		first := -1
-		for k, c := range frame {
-			if c == 0 {
-				continue
-			}
-			if first < 0 {
-				first = k
-			}
-			if k-first > 1 {
-				return "all"
-			}
-		}
-	}
-	return "range"
+	return l
 }
 
-// femSet is the results of the JSON, ready to be taken by steps.
+// femSet is the results of the JSON, ready to be written.
 type femSet struct {
-	meshes []MeshResult
-	info   []FemMeshInfo
-	steps  int
-	nodal  femKind
-	elem   femKind
+	meshes   []MeshResult
+	info     []FemMeshInfo
+	content  FemContent
+	warnings []string
+	steps    int
+	nodal    femKind
+	elem     femKind
+	// the results that can be shown, with those calculated from others, and how each is combined
+	results []FemResult
+	// of each result, its smallest and largest value in each step (nil none)
+	extremes map[string][]*[2]float64
 }
 
 // femKind is what goes to one kind of file.
 type femKind struct {
 	name    string // "nodal" or "elem"
 	columns []string
-	// of each column and mesh, the values of each step (nil none)
-	values map[string][][][]float64
-	rows   []int // of each mesh, in a step
-	schema *arrow.Schema
-	props  *parquet.WriterProperties
+	// of each column and mesh, the values of each entry "<result>__<k>" of the JSON, from k−1 (nil none)
+	values map[string][][][]float32
+	rows   []int // of each mesh, in a state or a step
+	// the k−1 of each step
+	stepEntry []int
+	// of each column, the states that have a column in the files
+	stateColumns map[string]map[int]bool
+	schema       *arrow.Schema
+	props        *parquet.WriterProperties
 }
 
-func newFemSet(meshes []MeshResult, fields []map[string]any, deformation []string) *femSet {
+func (k *femKind) entry(name string, mesh, entry int) []float32 {
+	if of := k.values[name]; of != nil && entry < len(of[mesh]) {
+		return of[mesh][entry]
+	}
+	return nil
+}
+
+func (k *femKind) state(name string, mesh, id int) []float32 { return k.entry(name, mesh, id-1) }
+func (k *femKind) step(name string, mesh, step int) []float32 {
+	return k.entry(name, mesh, k.stepEntry[step])
+}
+
+func newFemSet(metadata map[string]json.RawMessage, meshes []MeshResult, fields []map[string]any, deformation []string) *femSet {
 	s := &femSet{meshes: meshes}
 	isDeformation := map[string]bool{}
 	for _, name := range deformation {
 		isDeformation[name] = true
 	}
-	nodal, elem := map[string][][][]float64{}, map[string][][][]float64{}
-	put := func(kind map[string][][][]float64, name string, mesh int, steps [][]float64) {
+	nodal, elem := map[string][][][]float32{}, map[string][][][]float32{}
+	put := func(kind map[string][][][]float32, name string, mesh int, entries [][]float32) {
 		if kind[name] == nil {
-			kind[name] = make([][][]float64, len(meshes))
+			kind[name] = make([][][]float32, len(meshes))
 		}
-		kind[name][mesh] = steps
+		kind[name][mesh] = entries
 	}
+	entries := 0
 	for m, mesh := range meshes {
-		info := FemMeshInfo{Name: mesh.Name, Symbols: mesh.Symbols, NodalFields: []string{}, ElemFields: []string{},
-			NumElems: len(mesh.ElemConnectivities.Array) / 3}
+		info := FemMeshInfo{Name: mesh.Name, Symbols: mesh.Symbols, Of: mesh.Of, Labels: mesh.Labels, BarAxes: mesh.BarAxes,
+			NodalFields: []string{}, ElemFields: []string{}, NumElems: len(mesh.ElemConnectivities.Array) / 3}
+		if d := mesh.Diagram; d != nil {
+			info.Diagram = &FemMeshDiagram{d.Field, d.Scale, d.Fixed}
+		}
 		for _, node := range mesh.ElemConnectivities.Array {
 			info.NumNodes = max(info.NumNodes, node)
 		}
@@ -301,24 +404,24 @@ func newFemSet(meshes []MeshResult, fields []map[string]any, deformation []strin
 			if mesh.Symbols != "" && !isDeformation[name] {
 				continue
 			}
-			steps := stepsOf(name, field)
-			if len(steps) == 0 {
+			values := entriesOf(name, field)
+			if len(values) == 0 {
 				continue
 			}
 			switch field.ResultLocation {
 			case "OnNodes":
-				put(nodal, name, m, steps)
+				put(nodal, name, m, values)
 				info.NodalFields = append(info.NodalFields, name)
-				for _, values := range steps {
-					info.NumNodes = max(info.NumNodes, len(values))
+				for _, v := range values {
+					info.NumNodes = max(info.NumNodes, len(v))
 				}
 			case "OnGaussPoints":
-				put(elem, name, m, steps)
+				put(elem, name, m, values)
 				info.ElemFields = append(info.ElemFields, name)
 			default:
 				continue
 			}
-			s.steps = max(s.steps, len(steps))
+			entries = max(entries, len(values))
 		}
 		s.info = append(s.info, info)
 	}
@@ -355,8 +458,17 @@ func newFemSet(meshes []MeshResult, fields []map[string]any, deformation []strin
 			sort.Slice(names, func(i, j int) bool { return less(names[i], names[j]) })
 		}
 	}
-	s.nodal = newFemKind("nodal", []string{"node"}, nodal, less)
-	s.elem = newFemKind("elem", []string{"elem", "point"}, elem, less)
+	defaults, differ := defaultCoefficients(meshes, deformation)
+	if differ {
+		s.warnings = append(s.warnings, "defaultModalValues is not the same in every result: that of the displacements is taken for all of them")
+	}
+	content, stepEntry, warning := readFemContent(metadata, entries, defaults)
+	if warning != "" {
+		s.warnings = append(s.warnings, warning)
+	}
+	s.content, s.steps = content, len(stepEntry)
+	s.nodal = s.newKind("nodal", nodal, stepEntry, less)
+	s.elem = s.newKind("elem", elem, stepEntry, less)
 	for _, info := range s.info {
 		nodes, points := 0, 0
 		if len(info.NodalFields) > 0 {
@@ -368,345 +480,579 @@ func newFemSet(meshes []MeshResult, fields []map[string]any, deformation []strin
 		s.nodal.rows = append(s.nodal.rows, nodes)
 		s.elem.rows = append(s.elem.rows, points)
 	}
+	s.readResults(fields)
+	s.findExtremes()
 	return s
 }
 
-// stepsOf are the values of each step of a field, from its modalValues "<name>__1", "<name>__2"…
-func stepsOf(name string, field ResultField) [][]float64 {
-	var steps [][]float64
+// entriesOf are the values of each "<name>__1", "<name>__2"… of a field
+func entriesOf(name string, field ResultField) [][]float32 {
+	var entries [][]float32
 	for key, value := range field.ModalValues {
-		mode, ok := strings.CutPrefix(key, name+"__")
-		k, err := strconv.Atoi(mode)
+		number, ok := strings.CutPrefix(key, name+"__")
+		k, err := strconv.Atoi(number)
 		// (more than these is no set of results, but a key gone wrong)
 		if !ok || err != nil || k < 1 || k > 1_000_000 {
 			continue
 		}
-		for len(steps) < k {
-			steps = append(steps, nil)
+		for len(entries) < k {
+			entries = append(entries, nil)
 		}
-		steps[k-1] = value.Array
+		entries[k-1] = value.Array
 	}
-	return steps
+	return entries
 }
 
-func newFemKind(name string, ids []string, values map[string][][][]float64, less func(a, b string) bool) femKind {
-	k := femKind{name: name, values: values}
+// defaultCoefficients are those that the results are shown with at first: of the first displacement, or else of any
+// result; and whether another result has others.
+func defaultCoefficients(meshes []MeshResult, deformation []string) (coefs []float64, differ bool) {
+	for _, mesh := range meshes {
+		for _, name := range deformation {
+			if f, ok := mesh.ResultFields[name]; ok && coefs == nil {
+				coefs = f.DefaultModalValues
+			}
+		}
+	}
+	for _, mesh := range meshes {
+		names := make([]string, 0, len(mesh.ResultFields))
+		for name := range mesh.ResultFields {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			other := mesh.ResultFields[name].DefaultModalValues
+			if coefs == nil {
+				coefs = other
+			}
+			differ = differ || other != nil && fmt.Sprint(other) != fmt.Sprint(coefs)
+		}
+	}
+	return coefs, differ
+}
+
+func (s *femSet) newKind(name string, values map[string][][][]float32, stepEntry []int, less func(a, b string) bool) femKind {
+	k := femKind{name: name, values: values, stepEntry: stepEntry, stateColumns: map[string]map[int]bool{}}
 	for column := range values {
 		k.columns = append(k.columns, column)
 	}
 	sort.Slice(k.columns, func(i, j int) bool { return less(k.columns[i], k.columns[j]) })
-
-	fields := []arrow.Field{{Name: "step", Type: arrow.PrimitiveTypes.Int32}, {Name: "mesh", Type: arrow.PrimitiveTypes.Int32}}
-	options := append(writerOptions(), parquet.WithDictionaryFor("step", true), parquet.WithDictionaryFor("mesh", true))
-	for _, id := range ids {
-		fields = append(fields, arrow.Field{Name: id, Type: arrow.PrimitiveTypes.Int32})
-		if id == "point" {
-			options = append(options, parquet.WithDictionaryFor(id, true))
-		} else {
-			options = append(options, parquet.WithEncodingFor(id, parquet.Encodings.DeltaBinaryPacked)) // 1, 2, 3…
-		}
-	}
 	for _, column := range k.columns {
-		fields = append(fields, arrow.Field{Name: column, Type: arrow.PrimitiveTypes.Float32, Nullable: true})
+		has := map[int]bool{}
+		for _, state := range s.content.States {
+			for mesh := range s.meshes {
+				for _, v := range k.state(column, mesh, state.ID) {
+					if v != 0 {
+						has[state.ID] = true
+						break
+					}
+				}
+			}
+		}
+		if len(has) == 0 && len(s.content.States) > 0 { // it is 0 in all of them: a column says that there is such a result
+			has[s.content.States[0].ID] = true
+		}
+		k.stateColumns[column] = has
+	}
+	fields := append([]arrow.Field{int32Column("step"), int32Column("mesh")}, k.idFields()...)
+	for _, column := range k.columns {
+		fields = append(fields, float32Column(column))
 	}
 	k.schema = arrow.NewSchema(fields, nil)
-	k.props = parquet.NewWriterProperties(options...)
+	k.props = parquet.NewWriterProperties(append(append(writerOptions(), parquet.WithDictionaryFor("step", true)), k.idOptions()...)...)
 	return k
 }
 
-func writerOptions() []parquet.WriterProperty {
-	return []parquet.WriterProperty{
-		parquet.WithCompression(compress.Codecs.Zstd),
-		parquet.WithDictionaryDefault(false),
-		parquet.WithDataPageSize(1 << 20),
-		parquet.WithMaxRowGroupLength(math.MaxInt64),
-	}
-}
+// the results whose values do not add up, when the JSON does not say it
+var femNonlinearName = regexp.MustCompile(`(?i)mises`)
 
-// record gives the rows of some steps
-func (k *femKind) record(steps FemStepRange) arrow.Record {
-	b := array.NewRecordBuilder(memory.NewGoAllocator(), k.schema)
-	defer b.Release()
-	n := 0
-	for _, rows := range k.rows {
-		n += rows
-	}
-	b.Reserve(n * (steps.Last - steps.First + 1))
-	ids := len(k.schema.Fields()) - len(k.columns)
-	for step := steps.First; step <= steps.Last; step++ {
-		for mesh, rows := range k.rows {
-			for row := 0; row < rows; row++ {
-				b.Field(0).(*array.Int32Builder).UnsafeAppend(int32(step))
-				b.Field(1).(*array.Int32Builder).UnsafeAppend(int32(mesh))
-				if ids == 3 {
-					b.Field(2).(*array.Int32Builder).UnsafeAppend(int32(row + 1))
-				} else {
-					b.Field(2).(*array.Int32Builder).UnsafeAppend(int32(row/gaussPointsPerElement + 1))
-					b.Field(3).(*array.Int32Builder).UnsafeAppend(int32(row%gaussPointsPerElement + 1))
+// readResults finds the results that can be shown and how each is combined.
+func (s *femSet) readResults(fields []map[string]any) {
+	for _, field := range fields {
+		name, _ := field["resultName"].(string)
+		r := FemResult{Name: name}
+		if raw, ok := field["derived"]; ok {
+			b, _ := json.Marshal(raw)
+			d := &FemDerived{}
+			problem := ""
+			if err := json.Unmarshal(b, d); err != nil || femRules[d.Rule] == nil {
+				problem = "its rule is not known"
+			}
+			for component, of := range d.Of {
+				if s.nodal.values[of] == nil && s.elem.values[of] == nil {
+					problem = fmt.Sprintf("there is no result %q, its component %s", of, component)
 				}
 			}
-			for c, column := range k.columns {
-				builder := b.Field(ids + c).(*array.Float32Builder)
-				var values []float64
-				if of := k.values[column][mesh]; step < len(of) {
-					values = of[step]
-				}
-				for row := 0; row < rows; row++ {
-					if row < len(values) {
-						builder.UnsafeAppend(float32(values[row]))
-					} else {
-						builder.UnsafeAppendBoolToBitmap(false)
-					}
-				}
+			if problem == "" && s.derivedKind(d) == nil {
+				problem = "its components are not all on the nodes, or all on the elements"
+			}
+			if problem != "" {
+				s.warnings = append(s.warnings, fmt.Sprintf("the derived result %q is left out: %s", name, problem))
+				delete(field, "derived")
+				continue
+			}
+			r.Derived = d
+		} else if s.nodal.values[name] == nil && s.elem.values[name] == nil {
+			continue
+		} else if linear, ok := field["linear"].(bool); ok {
+			r.Nonlinear = !linear
+		} else if femNonlinearName.MatchString(name) {
+			r.Nonlinear = true
+			if len(s.content.States) > 1 {
+				s.warnings = append(s.warnings, fmt.Sprintf("the values of %s do not add up: it can only be shown for one state alone", name))
 			}
 		}
+		s.results = append(s.results, r)
 	}
-	return b.NewRecord()
 }
 
-func (k *femKind) empty() bool { return len(k.columns) == 0 }
-
-// largestChunk is how much the largest column of a step takes in the file
-func (k *femKind) largestChunk(step int) (int64, error) {
-	if k.empty() {
-		return 0, nil
-	}
-	var buf bytes.Buffer
-	w, err := pqarrow.NewFileWriter(k.schema, &buf, k.props, pqarrow.DefaultWriterProps())
-	if err != nil {
-		return 0, err
-	}
-	rec := k.record(FemStepRange{step, step})
-	defer rec.Release()
-	if err := w.Write(rec); err != nil {
-		return 0, err
-	}
-	if err := w.Close(); err != nil {
-		return 0, err
-	}
-	r, err := file.NewParquetReader(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		return 0, err
-	}
-	defer r.Close()
-	largest := int64(0)
-	group := r.MetaData().RowGroup(0)
-	for c := 0; c < group.NumColumns(); c++ {
-		chunk, err := group.ColumnChunk(c)
-		if err != nil {
-			return 0, err
+// derivedKind is where the components of a derived result are: nil when not all of them are in the same place
+func (s *femSet) derivedKind(d *FemDerived) *femKind {
+	for _, k := range []*femKind{&s.nodal, &s.elem} {
+		all := len(d.Of) > 0
+		for _, of := range d.Of {
+			all = all && k.values[of] != nil
 		}
-		largest = max(largest, chunk.TotalCompressedSize())
-	}
-	return largest, nil
-}
-
-// stepsPerGroup is how many steps make the largest column take about chunkBytes in a row group
-func (s *femSet) stepsPerGroup(chunkBytes int64) (int, error) {
-	largest := int64(1)
-	// not the first: there is often nothing yet
-	for _, step := range []int{s.steps / 2, s.steps - 1} {
-		for _, k := range []*femKind{&s.nodal, &s.elem} {
-			chunk, err := k.largestChunk(step)
-			if err != nil {
-				return 0, err
-			}
-			largest = max(largest, chunk)
+		if all {
+			return k
 		}
 	}
-	return int(min(max(chunkBytes/largest, 1), int64(s.steps))), nil
-}
-
-// write makes the files of results. Each is closed when another row group would make the larger of the two kinds pass
-// fileBytes.
-func (s *femSet) write(dir string, fileBytes, chunkBytes int64) ([]FemFileRange, error) {
-	ranges := []FemFileRange{}
-	if s.steps == 0 {
-		return ranges, nil
-	}
-	perGroup, err := s.stepsPerGroup(chunkBytes)
-	if err != nil {
-		return nil, err
-	}
-	nodal, elem := &femFileWriter{kind: &s.nodal, dir: dir}, &femFileWriter{kind: &s.elem, dir: dir}
-	defer nodal.abort()
-	defer elem.abort()
-	var groups []FemStepRange
-	finish := func() error {
-		steps := FemStepRange{groups[0].First, groups[len(groups)-1].Last}
-		r := FemFileRange{FemStepRange: steps, Groups: groups}
-		var err error
-		if r.Nodal, err = nodal.finish(steps); err != nil {
-			return err
-		}
-		if r.Elem, err = elem.finish(steps); err != nil {
-			return err
-		}
-		ranges, groups = append(ranges, r), nil
-		return nil
-	}
-	for first := 0; first < s.steps; first += perGroup {
-		steps := FemStepRange{first, min(first+perGroup, s.steps) - 1}
-		if len(groups) > 0 && max(nodal.bytes+nodal.last, elem.bytes+elem.last) > fileBytes {
-			if err := finish(); err != nil {
-				return nil, err
-			}
-		}
-		for _, w := range []*femFileWriter{nodal, elem} {
-			if err := w.write(steps); err != nil {
-				return nil, err
-			}
-		}
-		groups = append(groups, steps)
-	}
-	if err := finish(); err != nil {
-		return nil, err
-	}
-	return ranges, nil
-}
-
-// femFileWriter writes the files of a kind, one after another. They take their names, which have their range of steps,
-// when they are finished.
-type femFileWriter struct {
-	kind *femKind
-	dir  string
-	file *os.File
-	w    *pqarrow.FileWriter
-	// of the open file, and of its last row group
-	bytes, last int64
-}
-
-func (f *femFileWriter) tmp() string { return filepath.Join(f.dir, f.kind.name+".tmp") }
-
-func (f *femFileWriter) Write(p []byte) (int, error) {
-	n, err := f.file.Write(p)
-	f.bytes += int64(n)
-	return n, err
-}
-
-func (f *femFileWriter) write(steps FemStepRange) error {
-	if f.kind.empty() {
-		return nil
-	}
-	if f.w == nil {
-		var err error
-		if f.file, err = os.Create(f.tmp()); err != nil {
-			return err
-		}
-		f.bytes = 0
-		// (only its Write is offered: the file is closed here)
-		if f.w, err = pqarrow.NewFileWriter(f.kind.schema, struct{ io.Writer }{f}, f.kind.props, pqarrow.DefaultWriterProps()); err != nil {
-			return err
-		}
-	}
-	before := f.bytes
-	rec := f.kind.record(steps)
-	defer rec.Release()
-	if err := f.w.Write(rec); err != nil {
-		return err
-	}
-	f.last = f.bytes - before
 	return nil
 }
 
-func (f *femFileWriter) finish(steps FemStepRange) (*FemFile, error) {
-	if f.w == nil {
-		return nil, nil
+// places are the meshes with values of a result, without the symbols, and the kind of file that has them
+func (s *femSet) places(r FemResult, use func(v femMeshValues)) {
+	names := []string{r.Name}
+	if r.Derived != nil {
+		names = nil
+		for _, of := range r.Derived.Of {
+			names = append(names, of)
+		}
 	}
-	if err := f.w.Close(); err != nil {
-		return nil, err
+	for _, k := range []*femKind{&s.nodal, &s.elem} {
+		if r.Derived != nil && k != s.derivedKind(r.Derived) {
+			continue
+		}
+		for m, mesh := range s.meshes {
+			has := mesh.Symbols == ""
+			for _, name := range names {
+				has = has && k.values[name] != nil && len(k.values[name][m]) > 0
+			}
+			if has {
+				use(femMeshValues{k, m})
+			}
+		}
 	}
-	if err := f.file.Close(); err != nil {
-		return nil, err
-	}
-	out := &FemFile{Name: fmt.Sprintf("%s_results_%04d-%04d.parquet", f.kind.name, steps.First, steps.Last), Bytes: f.bytes}
-	f.w, f.bytes, f.last = nil, 0, 0
-	return out, os.Rename(f.tmp(), filepath.Join(f.dir, out.Name))
 }
 
-// abort leaves nothing open when the writing failed
-func (f *femFileWriter) abort() {
-	if f.file != nil {
-		_ = f.file.Close()
-		_ = os.Remove(f.tmp())
+// femMeshValues gives the values of a mesh (FemValues)
+type femMeshValues struct {
+	kind *femKind
+	mesh int
+}
+
+func (v femMeshValues) State(result string, id int) ([]float32, error) {
+	return v.kind.state(result, v.mesh, id), nil
+}
+
+func (v femMeshValues) Step(result string, step int) ([]float32, error) {
+	return v.kind.step(result, v.mesh, step), nil
+}
+
+func (v femMeshValues) rows() int { return v.kind.rows[v.mesh] }
+
+// mixRange is the smallest and the largest value of a result for a mix; nil when it has none
+func (s *femSet) mixRange(r FemResult, mix *FemMix) *[2]float64 {
+	var out *[2]float64
+	s.places(r, func(v femMeshValues) {
+		values, err := mix.Evaluate(r, v.rows(), v)
+		if err != nil {
+			return
+		}
+		out = widen(out, values)
+	})
+	return out
+}
+
+func widen(r *[2]float64, values []float64) *[2]float64 {
+	low, high, ok := FemRange(values)
+	switch {
+	case !ok:
+		return r
+	case r == nil:
+		return &[2]float64{low, high}
+	}
+	return &[2]float64{math.Min(r[0], low), math.Max(r[1], high)}
+}
+
+// findExtremes looks for the smallest and the largest value of each result in each step
+func (s *femSet) findExtremes() {
+	s.extremes = map[string][]*[2]float64{}
+	for _, r := range s.results {
+		s.extremes[r.Name] = make([]*[2]float64, s.steps)
+		for step := range s.steps {
+			s.extremes[r.Name][step] = s.mixRange(r, &FemMix{Steps: map[int]float64{step: 1}})
+		}
 	}
 }
 
-// describeFields adds to each result of the metadata what is needed without reading the files: its smallest and largest
-// value in each step (of the meshes that are no symbols), for the colour scale, and the factors that the model was
-// computed with, which the fem_results server uses when it is asked without params.
+// ranges are the smallest and the largest value of each result in each combination, for the colour scale: those of the
+// states do not give them. With a history, in some of its instants. They are left out when they would take too long.
+func (s *femSet) ranges() map[string]map[string]*[2]float64 {
+	out := map[string]map[string]*[2]float64{}
+	left := float64(femRangeSums)
+	for _, b := range s.content.Combinations {
+		mixes := s.mixesOf(b)
+		if len(mixes) == 0 {
+			continue
+		}
+		of := map[string]*[2]float64{}
+		for _, r := range s.results {
+			if len(b.Factors) == 1 && len(mixes[0].States) == 0 && len(mixes[0].Steps) == 1 && s.sequenceRange(b, r, of) {
+				continue
+			}
+			s.places(r, func(v femMeshValues) {
+				for _, mix := range mixes {
+					left -= float64(v.rows() * (len(mix.States) + len(mix.Steps)))
+				}
+			})
+			if left < 0 {
+				return out
+			}
+			var found *[2]float64
+			for _, mix := range mixes {
+				if e := s.mixRange(r, mix); e != nil {
+					found = widen(found, e[:])
+				}
+			}
+			if found != nil {
+				of[r.Name] = found
+			}
+		}
+		out[b.Name] = of
+	}
+	return out
+}
+
+// sequenceRange takes the range of a sequence alone from the extremes of its steps
+func (s *femSet) sequenceRange(b FemCombination, r FemResult, of map[string]*[2]float64) bool {
+	for _, q := range s.content.Sequences {
+		if b.Factors[q.Name] != 1 {
+			continue
+		}
+		var found *[2]float64
+		for _, e := range s.extremes[r.Name][q.First : q.Last+1] {
+			if e != nil {
+				found = widen(found, e[:])
+			}
+		}
+		if found != nil {
+			of[r.Name] = found
+		}
+		return true
+	}
+	return false
+}
+
+// mixesOf are the mixes of a combination in some of its instants: one, when nothing moves in it
+func (s *femSet) mixesOf(b FemCombination) []*FemMix {
+	timed, err := s.content.Timed(b.Factors)
+	if err != nil {
+		return nil
+	}
+	data := femGivenAxes{}
+	var ats []*FemAt
+	switch {
+	case len(timed) == 0:
+		ats = []*FemAt{nil}
+	case len(timed) == 1:
+		n := timed[0].Frames()
+		for i := range min(n, femRangeFrames) {
+			ats = append(ats, &FemAt{Frame: math.Round(float64(i) * float64(n-1) / float64(max(1, min(n, femRangeFrames)-1)))})
+		}
+	default:
+		first, last := math.Inf(1), math.Inf(-1)
+		for _, t := range timed {
+			if values, _ := data.AxisValues(t); len(values) > 0 {
+				first, last = math.Min(first, values[0]), math.Max(last, values[len(values)-1])
+			}
+		}
+		for i := range femRangeFrames {
+			ats = append(ats, &FemAt{Value: first + (last-first)*float64(i)/(femRangeFrames-1), ByValue: true})
+		}
+	}
+	var out []*FemMix
+	for _, at := range ats {
+		if mix, err := s.content.Mix(b, at, data); err == nil {
+			out = append(out, mix)
+		}
+	}
+	return out
+}
+
+// femGivenAxes are the axes and the histories as the JSON gives them (FemAxisData)
+type femGivenAxes struct{}
+
+func (femGivenAxes) AxisValues(t FemTimed) ([]float64, error) {
+	if t.History != nil {
+		return t.History.Values, nil
+	}
+	return t.Sequence.Values, nil
+}
+
+func (femGivenAxes) HistoryFrame(h *FemHistory, frame int) (map[int]float64, error) {
+	coefs := map[int]float64{}
+	for i, id := range h.States {
+		coefs[id] = h.Coefficients[frame][i]
+	}
+	return coefs, nil
+}
+
+// describeFields adds to each result of the manifest where it is, whether its values add up, and the states that have a
+// column of it, when not all do.
 func (s *femSet) describeFields(fields []map[string]any) {
 	for _, field := range fields {
 		name, _ := field["resultName"].(string)
-		low, high := make([]float64, s.steps), make([]float64, s.steps)
-		found := false
-		for m, mesh := range s.meshes {
-			result, ok := mesh.ResultFields[name]
-			if !ok || mesh.Symbols != "" {
+		for _, r := range s.results {
+			if r.Name != name {
 				continue
 			}
-			if _, ok := field["defaultModalValues"]; !ok && result.DefaultModalValues != nil {
-				field["defaultModalValues"] = result.DefaultModalValues
-			}
-			for _, kind := range []*femKind{&s.nodal, &s.elem} {
-				if kind.values[name] == nil {
-					continue
-				}
-				for step, values := range kind.values[name][m] {
-					for i, v := range values {
-						if i == 0 && !found {
-							low[step], high[step] = v, v
-						}
-						low[step], high[step] = math.Min(low[step], v), math.Max(high[step], v)
+			s.places(r, func(v femMeshValues) {
+				field["location"] = map[string]string{"nodal": "nodes", "elem": "elements"}[v.kind.name]
+				if has := v.kind.stateColumns[name]; has != nil && len(has) < len(s.content.States) {
+					states := make([]int, 0, len(has))
+					for id := range has {
+						states = append(states, id)
 					}
+					sort.Ints(states)
+					field["states"] = states
 				}
-				found = found || len(kind.values[name][m]) > 0
+			})
+			if r.Nonlinear {
+				field["linear"] = false
 			}
-		}
-		if found {
-			field["stepMin"], field["stepMax"] = low, high
 		}
 	}
 }
 
-// writeMeshes writes the triangles of all the meshes
-func writeMeshes(path string, meshes []MeshResult) error {
-	schema := arrow.NewSchema([]arrow.Field{
-		{Name: "mesh", Type: arrow.PrimitiveTypes.Int32},
-		{Name: "elem", Type: arrow.PrimitiveTypes.Int32},
-		{Name: "node_1", Type: arrow.PrimitiveTypes.Int32},
-		{Name: "node_2", Type: arrow.PrimitiveTypes.Int32},
-		{Name: "node_3", Type: arrow.PrimitiveTypes.Int32},
-	}, nil)
-	b := array.NewRecordBuilder(memory.NewGoAllocator(), schema)
-	defer b.Release()
-	for m, mesh := range meshes {
-		if size := mesh.ElemConnectivities.ItemSize; size != 3 {
-			return fmt.Errorf("mesh %d: only triangular elements (itemSize=3) are supported, got %d", m, size)
+// readFemContent finds what each "<result>__<k>" of a JSON is: as its metadata say or, when they do not, from its
+// animation. stepEntry is the k−1 of each step. What is said and cannot be used is left out whole, with a warning.
+func readFemContent(metadata map[string]json.RawMessage, entries int, defaults []float64) (content FemContent, stepEntry []int, warning string) {
+	given := false
+	for _, key := range []string{"states", "histories", "sequences", "spectra", "combinations"} {
+		given = given || metadata[key] != nil && string(metadata[key]) != "null"
+	}
+	if given {
+		c, steps, err := declaredContent(metadata, entries)
+		if err == nil {
+			c.setDefault(defaults, steps)
+			return *c, steps, ""
 		}
-		nodes := mesh.ElemConnectivities.Array
-		for e := 0; e+2 < len(nodes); e += 3 {
-			for c, v := range []int{m, e/3 + 1, nodes[e], nodes[e+1], nodes[e+2]} {
-				b.Field(c).(*array.Int32Builder).Append(int32(v))
+		warning = "the states, sequences and combinations of the file are not used: " + err.Error()
+	}
+	c, steps := inferredContent(metadata["animation"], entries)
+	c.setDefault(defaults, steps)
+	if len(c.States) > FemMaxStates {
+		warning = strings.TrimPrefix(fmt.Sprintf("%s; only the first %d states of %d are used", warning, FemMaxStates, len(c.States)), "; ")
+		c.States = c.States[:FemMaxStates]
+		c.Histories, c.Combinations, c.DefaultCombination = nil, nil, c.States[0].Name
+	}
+	return *c, steps, warning
+}
+
+func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemContent, []int, error) {
+	c := &FemContent{}
+	for key, into := range map[string]any{"states": &c.States, "histories": &c.Histories, "sequences": &c.Sequences,
+		"spectra": &c.Spectra, "combinations": &c.Combinations, "defaultCombination": &c.DefaultCombination} {
+		if raw := metadata[key]; raw != nil {
+			if err := json.Unmarshal(raw, into); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", key, err)
 			}
 		}
 	}
-	rec := b.NewRecord()
-	defer rec.Release()
-	f, err := os.Create(path)
-	if err != nil {
-		return err
+	used := make([]bool, entries)
+	use := func(what string, k int) error {
+		if k < 1 || k > entries {
+			return fmt.Errorf("%s: the results have no __%d", what, k)
+		}
+		if used[k-1] {
+			return fmt.Errorf("%s: __%d is used twice", what, k)
+		}
+		used[k-1] = true
+		return nil
 	}
-	defer f.Close()
-	w, err := pqarrow.NewFileWriter(schema, struct{ io.Writer }{f}, parquet.NewWriterProperties(writerOptions()...), pqarrow.DefaultWriterProps())
-	if err != nil {
-		return err
+	sort.SliceStable(c.States, func(i, j int) bool { return c.States[i].ID < c.States[j].ID })
+	for _, s := range c.States {
+		if err := use("state "+s.Name, s.ID); err != nil {
+			return nil, nil, err
+		}
 	}
-	if err := w.Write(rec); err != nil {
-		return err
+	var stepEntry []int
+	for i := range c.Sequences {
+		s := &c.Sequences[i]
+		if len(s.Entries) != 2 || s.Entries[1] < s.Entries[0] {
+			return nil, nil, fmt.Errorf("sequence %s: entries must be its first and last k", s.Name)
+		}
+		s.First = len(stepEntry)
+		for k := s.Entries[0]; k <= s.Entries[1]; k++ {
+			if err := use("sequence "+s.Name, k); err != nil {
+				return nil, nil, err
+			}
+			stepEntry = append(stepEntry, k-1)
+		}
+		s.Last = len(stepEntry) - 1
+		n := s.Last - s.First + 1
+		if isCase := s.Axis == "case" || s.Axis == "envelope"; isCase && len(s.Labels) != n || !isCase && len(s.Values) != n {
+			return nil, nil, fmt.Errorf("sequence %s: it has %d steps, and not as many values (or labels, for an axis \"case\")", s.Name, n)
+		}
 	}
-	if err := w.Close(); err != nil {
-		return err
+	for k, is := range used {
+		if !is {
+			return nil, nil, fmt.Errorf("nothing says what __%d is: a state or a step of a sequence", k+1)
+		}
 	}
-	return f.Close()
+	row := 0
+	for i := range c.Histories {
+		h := &c.Histories[i]
+		h.Frames, h.FirstRow = len(h.Values), row
+		row += h.Frames
+		if len(h.Coefficients) != h.Frames {
+			return nil, nil, fmt.Errorf("history %s: it has %d values and %d rows of coefficients", h.Name, h.Frames, len(h.Coefficients))
+		}
+		for _, q := range h.Coefficients {
+			if len(q) != len(h.States) {
+				return nil, nil, fmt.Errorf("history %s: each row of coefficients must have those of its %d states", h.Name, len(h.States))
+			}
+		}
+	}
+	return c, stepEntry, c.Check()
+}
+
+// inferredContent is the content of a file that does not say it: a sequence, when each frame of its animation is one of
+// its entries (a direct transient, a path); else states, and the animation a history of them (a mode that vibrates, a
+// modal transient).
+func inferredContent(animation json.RawMessage, entries int) (*FemContent, []int) {
+	var a struct {
+		Kind      string      `json:"kind"`
+		Times     []float64   `json:"times"`
+		Frames    [][]float64 `json:"frames"`
+		Loads     []float64   `json:"loads"`
+		Duration  float64     `json:"duration"`
+		Loop      *bool       `json:"loop"`
+		Mode      int         `json:"mode"`
+		Frequency float64     `json:"frequency"`
+		Factor    float64     `json:"factor"`
+	}
+	valid := json.Unmarshal(animation, &a) == nil && len(a.Frames) > 1 && len(a.Frames) == len(a.Times)
+	each := valid && len(a.Frames) == entries && a.Kind != "mode"
+	for i, frame := range a.Frames {
+		valid = valid && len(frame) == entries
+		for k, q := range frame {
+			each = each && (q == 1 && k == i || q == 0 && k != i)
+		}
+	}
+	loop := a.Loop == nil || *a.Loop
+	c := &FemContent{}
+	if valid && each {
+		s := FemSequence{Name: "animation", Axis: "time", Units: "s", Last: entries - 1, Values: a.Times, Duration: a.Duration, Loop: loop}
+		if len(a.Loads) == entries {
+			s.Axis, s.Units, s.Values = "loadFactor", "", a.Loads
+		}
+		c.Sequences = []FemSequence{s}
+		stepEntry := make([]int, entries)
+		for k := range stepEntry {
+			stepEntry[k] = k
+		}
+		return c, stepEntry
+	}
+	for k := 1; k <= entries; k++ {
+		s := FemState{ID: k, Name: fmt.Sprintf("state_%d", k)}
+		if valid && a.Kind == "mode" {
+			s.Name, s.Kind = fmt.Sprintf("mode_%d", k), "vibration"
+			if a.Factor != 0 {
+				s.Kind = "buckling"
+			}
+			if k == a.Mode {
+				s.Frequency, s.Factor = a.Frequency, a.Factor
+			}
+		}
+		c.States = append(c.States, s)
+	}
+	if valid {
+		h := FemHistory{Name: "animation", Axis: "time", Units: "s", Frames: len(a.Times), Duration: a.Duration, Loop: loop, Values: a.Times}
+		h.Coefficients = make([][]float64, len(a.Frames))
+		for k := range entries { // only the states that move
+			moves := false
+			for _, frame := range a.Frames {
+				moves = moves || frame[k] != 0
+			}
+			if moves {
+				h.States = append(h.States, k+1)
+				for i, frame := range a.Frames {
+					h.Coefficients[i] = append(h.Coefficients[i], frame[k])
+				}
+			}
+		}
+		if len(h.States) > 0 {
+			c.Histories = []FemHistory{h}
+		}
+	}
+	return c, nil
+}
+
+// setDefault chooses the combination that is shown at first, when the file does not: its first one or, when it has
+// none, "default", of its defaultModalValues.
+func (c *FemContent) setDefault(defaults []float64, stepEntry []int) {
+	if c.DefaultCombination != "" {
+		return
+	}
+	if len(c.Combinations) > 0 {
+		c.DefaultCombination = c.Combinations[0].Name
+		return
+	}
+	b := FemCombination{Name: "default", Factors: map[string]float64{}}
+	for _, s := range c.States {
+		if s.ID <= len(defaults) && defaults[s.ID-1] != 0 {
+			b.Factors[s.Name] = defaults[s.ID-1]
+		}
+	}
+	if len(b.Factors) == 0 && len(c.States) > 0 && len(c.Sequences) == 0 {
+		b.Factors[c.States[0].Name] = 1
+	}
+	if len(b.Factors) == 0 && len(c.Sequences) > 0 {
+		q := c.Sequences[0]
+		b.Factors[q.Name] = 1
+		for step := q.First; step < q.Last; step++ { // (the last is the one shown when it says nothing)
+			if k := stepEntry[step]; k < len(defaults) && defaults[k] == 1 {
+				frame := step - q.First
+				b.Frame = &frame
+				break
+			}
+		}
+	}
+	if len(b.Factors) == 0 {
+		return
+	}
+	for _, name := range c.names() {
+		if name == b.Name { // a state called so
+			b.Name = "default_combination"
+		}
+	}
+	c.Combinations, c.DefaultCombination = []FemCombination{b}, b.Name
+}
+
+func (c *FemContent) names() []string {
+	var out []string
+	for _, s := range c.States {
+		out = append(out, s.Name)
+	}
+	for _, h := range c.Histories {
+		out = append(out, h.Name)
+	}
+	for _, s := range c.Sequences {
+		out = append(out, s.Name)
+	}
+	for _, s := range c.Spectra {
+		out = append(out, s.Name)
+	}
+	return out
 }

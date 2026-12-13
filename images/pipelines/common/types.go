@@ -382,7 +382,7 @@ type SlideModel struct {
 
 // FemResultsSet is the Parquet FEM results of a model of a slide, for the AI
 // agents: Model is the FEM model ("" the FEM objects of the scene), URI its
-// s3:// folder and Version that of its metadata.json.
+// s3:// folder and Version that of its manifest.json.
 type FemResultsSet struct {
 	Model   string
 	URI     string

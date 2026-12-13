@@ -27,9 +27,8 @@ import (
 //	    (or …/slides/<slideId>/frames/<frameId>/ for the model of a frame of
 //	    its canvas: the scope "<slideId>:<frameId>")
 //	    femResJson/<file>.json                 those of the FEM objects of the scene
-//	    femResParquet/metadata.json, <set>/mesh.parquet, <set>/nodal_results_<first>-<last>.parquet,
-//	        <set>/elem_results_<first>-<last>.parquet
-//	                                           by ranges of steps (utils/femResults.go)
+//	    femResParquet/manifest.json, <set>/*.parquet
+//	                                           their index and their files (utils/femResults.go)
 //	    femModels/<name>/femResJson/, femModels/<name>/femResParquet/
 //	                                           those of each FEM model (admin_api slideModels.ts)
 //
@@ -44,7 +43,7 @@ import (
 // where the MCP server reads them directly. Nothing is kept on the
 // pipelines' disk, so pipelines stays stateless.
 //
-// metadata.json is uploaded last and records the JSON's name and date, the
+// manifest.json is uploaded last and records the JSON's name and date, the
 // version of the format and the folder of the set: its presence means the
 // set is complete, and comparing it with the JSON tells whether the set is
 // current. A new set goes to a folder of its own, and the one it replaces
@@ -140,7 +139,7 @@ func exportMcpS3Env(cfg config.AwsS3Config) {
 
 // FemResultsSets returns the Parquet FEM results of a slide's 3D model
 // that are complete, those of the FEM objects of its scene and of each of
-// its FEM models, with the version of each set (its metadata.json's ETag
+// its FEM models, with the version of each set (its manifest.json's ETag
 // and date, uploaded last); none when there is no complete set to query.
 // slideId "": the first slide, in the order of the layout, that has a
 // complete set. The AI agents compare the versions to notice results
@@ -161,7 +160,7 @@ func (fm *FlowsManager) FemResultsSets(ctx context.Context, orgId, groupId, digi
 		var sets []common.FemResultsSet
 		for _, fem := range femSources(m) {
 			prefix := femResultsParquetPrefix(orgId, groupId, digitalTwinId, m.SlideId, fem)
-			version, err := utils.S3ObjectVersion(ctx, fm.S3Client, fm.S3BucketName, prefix+"/metadata.json")
+			version, err := utils.S3ObjectVersion(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
 			if err != nil {
 				return nil, err
 			}
@@ -320,15 +319,15 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	_ = os.Remove(jsonPath)
 
 	// the set that this one replaces
-	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/metadata.json")
+	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
 	if err != nil {
 		return err
 	}
-	metadata, err := os.ReadFile(filepath.Join(parquetDir, "metadata.json"))
+	manifest, err := os.ReadFile(filepath.Join(parquetDir, utils.FemManifest))
 	if err != nil {
-		return fmt.Errorf("error reading the metadata: %w", err)
+		return fmt.Errorf("error reading the manifest: %w", err)
 	}
-	set := utils.FemResultsPath(metadata)
+	set := utils.FemResultsPath(manifest)
 	if err := fm.uploadFemResultsParquet(ctx, parquetDir, set, prefix); err != nil {
 		return err
 	}
@@ -346,17 +345,17 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 }
 
 // keepFemResultsObject says whether an object of femResParquet (its name
-// in it) stays when a set replaces another: the metadata and both sets.
+// in it) stays when a set replaces another: the manifest and both sets.
 func keepFemResultsObject(name, set, old string) bool {
 	folder, _, inFolder := strings.Cut(name, "/")
 	if !inFolder {
-		return name == "metadata.json"
+		return name == utils.FemManifest
 	}
 	return folder == set || folder == old
 }
 
 // uploadFemResultsParquet uploads the Parquet files of a set, then
-// metadata.json: the marker that the set is complete.
+// manifest.json: the marker that the set is complete.
 func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, prefix string) error {
 	entries, err := os.ReadDir(filepath.Join(dir, set))
 	if err != nil {
@@ -366,12 +365,12 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 	for _, e := range entries {
 		names = append(names, set+"/"+e.Name())
 	}
-	names = append(names, "metadata.json")
+	names = append(names, utils.FemManifest)
 	for _, name := range names {
 		// The files of a set never change (a new one has another folder):
 		// the browsers that read them keep them.
 		cacheControl := "private, max-age=86400, immutable"
-		if name == "metadata.json" {
+		if name == utils.FemManifest {
 			cacheControl = ""
 		}
 		if err := utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName,
@@ -383,12 +382,12 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 }
 
 func (fm *FlowsManager) femResultsCurrent(ctx context.Context, prefix, fileName, lastModified string) bool {
-	meta, found, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/metadata.json")
+	manifest, found, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
 	if err != nil {
 		fm.log.Errorf("%v", err)
 		return false
 	}
-	return found && utils.FemResultsMetadataMatches(meta, fileName, lastModified)
+	return found && utils.FemResultsManifestMatches(manifest, fileName, lastModified)
 }
 
 // lockFemResults takes the digital twin's conversion lock in the leader

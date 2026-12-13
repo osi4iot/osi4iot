@@ -1,0 +1,461 @@
+# Formato de los resultados FEM: estados, historias, secuencias y combinaciones
+
+Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
+12. **Estado:** la entrega 1 (pipelines, servidor MCP y admin_api) está implementada; el visor todavía lee el JSON.
+
+## 1. Objetivo
+
+Un solo formato para todos los análisis que enseña el visor y consultan los agentes: casos de carga lineales, cargas
+móviles, dinámica lineal y no lineal, espectro de respuesta, combinaciones de todos ellos y modelos reducidos (ROM).
+Debe servir para modelos grandes: los Parquet están en el bucket S3 (AWS o Garage) y cada lector descarga solo lo que
+necesita.
+
+## 2. Lo que ya existe
+
+- El **JSON de resultados**: el que se sube a mano en el panel «3D Solids» y el que guarda `fem.SaveToSlide`. Al guardar
+  desde un pipeline, el modelo y sus resultados tienen un límite de 50 MB. La subida a mano no lo tiene, pero pipelines
+  carga el JSON entero en memoria para convertirlo.
+- Los **Parquet del formato 2**, que pipelines escribe a partir del JSON, con todo en filas con una columna `step`.
+- El **servidor MCP `fem_results`**, que los lee de S3, y las **URLs firmadas** de admin_api para el navegador.
+
+Esta especificación es el **formato 3**. Los conjuntos del formato 2 se convierten de nuevo al arrancar pipelines. Su
+índice, que se llamaba `metadata.json`, pasa a ser `manifest.json`.
+
+### Dos formas de entregar los resultados
+
+| | **JSON** | **`.zip`** |
+|---|---|---|
+| Contenido | Un archivo, como hasta ahora (sección 7) | `manifest.json` y los Parquet (sección 10) |
+| Para | Modelos pequeños, GiD, los gemelos que ya existen | Modelos grandes y programas que escriben Parquet |
+| Qué hace pipelines | Lo convierte | Lo comprueba y completa lo que falte |
+
+Las dos se cargan en el mismo sitio del panel «3D Solids» y terminan en el mismo conjunto de archivos del bucket. Los
+lectores no saben de cuál viene.
+
+## 3. Conceptos
+
+| Concepto | Qué es | Ejemplos |
+|---|---|---|
+| **Estado** | Un campo completo que se multiplica por un coeficiente y se suma | Peso propio, nieve, un modo de vibración, una posición de la carga |
+| **Historia** | Los coeficientes de varios estados a lo largo de un eje (normalmente el tiempo) | La respuesta modal a un sismo |
+| **Secuencia** | Campos completos, uno por *step* | Un transitorio no lineal, las combinaciones de un cálculo con contacto |
+| **Espectro** | Una regla cuadrática sobre estados, que da un máximo sin signo | CQC, SRSS, viento turbulento |
+| **Combinación** | Factores sobre todo lo anterior, con un nombre | ELU 1 = 1,35·G + 1,5·Q |
+
+Reglas:
+
+1. **Hay una única lista de estados por modelo**, común a todas las mallas y a todos los resultados. El estado 3 es el
+   mismo en `Disp_X` y en `Stress_XX`, y tiene un solo coeficiente.
+2. **Si un resultado no tiene la columna de un estado, ese estado le aporta cero** (la nieve a la temperatura).
+3. Un conjunto puede tener estados, secuencias o ambos.
+4. Estados, historias, secuencias, espectros y combinaciones comparten un único espacio de nombres, sin repetir. Un
+   nombre tiene de 1 a 60 letras, cifras, `_` y `-`. El texto que ve el usuario va aparte, en `label`.
+5. Donde se pide una combinación vale también el nombre de un estado, una historia o una secuencia: es ella sola, con
+   factor 1.
+6. **El nombre de un estado no dice de qué tipo es.** `Mode_1` puede ser una carga o una posición: así se han tenido que
+   llamar en muchos archivos. El tipo sale de `kind` o, si falta, queda sin indicar; nunca se deduce del nombre.
+
+## 4. Cómo se calcula un valor
+
+En un punto *x* y un instante *t*, para una combinación:
+
+```
+lineal(x,t) = Σ γ_e · estado_e(x)                      estados
+            + Σ γ_h · Σ_e q_he(t) · estado_e(x)        historias
+            + Σ γ_s · secuencia_s(x,t)                 secuencias
+
+con un espectro E:   r_max = lineal + |γ_E| · E(x)     r_min = lineal − |γ_E| · E(x)
+```
+
+- El orden es siempre: **primero se combinan las componentes y después se calculan los derivados** (von Mises, tensiones
+  principales, módulo del desplazamiento). Nunca se suman valores derivados.
+- Entre dos instantes se interpola linealmente, si el eje lo permite. Antes del primero y después del último se usa el
+  del extremo.
+- Dos historias o secuencias de la misma combinación comparten reloj: las dos deben ir a lo largo del tiempo.
+- Si no se dice el instante, es el último, o el que indique `frame` en la combinación (desde 0).
+- Los coeficientes son **los de la columna tal como está guardada**. Si los modos se normalizaron al escribirlos,
+  `scale` guarda el divisor, solo como información.
+- En los nodos de las mallas de símbolos (cargas y apoyos) solo se combinan los desplazamientos.
+
+### Lo que no se puede superponer
+
+- Un estado con `"fixed": true` es de referencia (un pretensado): su factor solo puede ser 1.
+- Una secuencia con `"superposable": false` viene de un cálculo no lineal: solo puede ir sola y con factor 1.
+- Un resultado con `"linear": false` que venga dado en los estados (el `Von_Mises` de un JSON externo) solo se muestra
+  cuando actúa un único estado, multiplicado por el valor absoluto de su coeficiente, o en los steps de una secuencia.
+
+En los demás casos el lector no da un número: dice por qué no puede.
+
+## 5. Archivos del conjunto
+
+```
+femResParquet/
+  manifest.json                              índice del conjunto; se escribe el último
+  set_<hash>/
+    mesh.parquet                             triángulos
+    points.parquet                           datos de los puntos que solo necesita el dibujo (si hay)
+    nodal_states_0001-0017.parquet           estados, resultados en nodos
+    elem_states_0001-0017.parquet            estados, resultados en elementos
+    nodal_results_0000-0011.parquet          secuencias, por rangos de steps (como en el formato 2)
+    elem_results_0000-0011.parquet
+    steps.parquet                            el eje de los steps y los extremos de cada uno (si hay secuencias)
+    histories_0000-1999.parquet              coeficientes de las historias, por rangos de filas
+```
+
+Todos en zstd; los campos en `float32`. Las mallas y los steps empiezan en 0; los nodos, elementos, puntos de elemento y
+estados, en 1.
+
+### Estados: una columna por resultado y estado
+
+| mesh | node | Disp_X__1 | Disp_X__2 | … | Disp_Y__1 | … |
+|---|---|---|---|---|---|---|
+
+- `elem_states` tiene `mesh, elem, point` en vez de `mesh, node`.
+- Las columnas van agrupadas por resultado, con los desplazamientos primero: leer todos los estados de un resultado es
+  leer un tramo seguido del archivo.
+- Normalmente hay un solo archivo de cada tipo. Si pasa de unos 50 MB se reparte por rangos de estados, que es lo que
+  indica el nombre.
+- Máximo: 1.000 estados. Un archivo tiene como mucho 2.000 columnas de resultados, para que su índice interno, que todo
+  lector descarga, siga siendo pequeño; con más, se reparte también por rangos de estados.
+
+Con los resultados de `Portico_biempotrado_Yolo` (10 posiciones de la carga), estos archivos ocupan unos 0,5 MB frente a
+los 9 MB del JSON. Combinar dos estados en un modelo sintético 100 veces mayor cuesta 9,5 ms con esta disposición y
+129 ms con la columna `step`.
+
+### Secuencias: una columna por resultado y una fila por step
+
+Sin cambios respecto al formato 2. Todas las secuencias del conjunto comparten la numeración de los steps, y un bloque
+interno (*row group*) nunca mezcla dos secuencias.
+
+**No hay límite de steps.** Lo que se limita es el tamaño de cada archivo (unos 50 MB): a más steps, más archivos.
+
+`steps.parquet` tiene una fila por step: `step, value` (el tiempo u otro eje), `label` y el mínimo y el máximo de cada
+resultado, `Disp_X__min` y `Disp_X__max`, para la escala de colores. Así el índice no crece con el número de steps.
+
+### Historias
+
+Una historia **no son campos**: son solo los coeficientes de los estados en cada instante. Los campos completos, uno por
+step, son las secuencias.
+
+`histories_0000-….parquet`: `history, frame, value` (el tiempo u otro eje) y `c__1 … c__n` en `float64`, una por estado.
+Nulo: la historia no actúa sobre ese estado. Con 12 modos y 2.000 instantes son 24.000 números. **Tampoco hay límite de
+instantes**: se guardan todos, y a partir de unos 50 MB se reparten en varios archivos, numerados por filas.
+
+### Datos para dibujar
+
+Son los que hoy solo están en el JSON. Con ellos el visor deja de necesitarlo:
+
+| Dato del JSON | Dónde va |
+|---|---|
+| `localX` | `mesh.parquet`: `local_x, local_y, local_z` de cada triángulo |
+| `rings`, `labelOf`, `lifts`, `axisShift`, `diagram.offsets` | `points.parquet`: `mesh, node` y una columna por dato o componente |
+| `labels`, `barAxes`, `symbols`, `diagram.field`, `.scale` y `.fixed` | `manifest.json`, en su malla |
+
+## 6. `manifest.json`
+
+Ejemplo abreviado, con la estática, un sismo en el tiempo y otro por espectro:
+
+```json
+{
+  "type": "osi4iot-fem-results",
+  "format": 3,
+  "path": "set_41b4da5fd92b",
+  "fileName": "portico_res.json",
+  "date": "2026-12-13T16:21:00.000Z",
+  "resultFields": [
+    { "resultName": "Disp_X", "units": "m", "location": "nodes" },
+    { "resultName": "Stress_XX", "units": "Pa", "location": "elements" },
+    { "resultName": "Von_Mises", "units": "Pa", "location": "elements",
+      "derived": { "rule": "vonMises", "of": { "xx": "Stress_XX", "yy": "Stress_YY", "xy": "Stress_XY" } } }
+  ],
+  "deformationFields": ["Disp_X", "Disp_Y", "Disp_Z"],
+  "states": [
+    { "id": 1, "name": "G", "label": "Peso propio", "kind": "load" },
+    { "id": 2, "name": "Q", "label": "Sobrecarga", "kind": "load" },
+    { "id": 3, "name": "S", "label": "Nieve", "kind": "load" },
+    { "id": 4, "name": "T", "label": "Temperatura", "kind": "load" },
+    { "id": 5, "name": "mode_1", "label": "Modo 1", "kind": "vibration", "frequency": 2.31, "scale": 1.0 },
+    { "id": 6, "name": "mode_2", "label": "Modo 2", "kind": "vibration", "frequency": 7.84, "scale": 1.0 },
+    { "id": 7, "name": "residual_x", "label": "Corrección estática X", "kind": "correction" }
+  ],
+  "histories": [
+    { "name": "El_Centro", "label": "El Centro 1940", "axis": "time", "units": "s", "states": [5, 6, 7],
+      "firstRow": 0, "frames": 2000, "interpolate": true, "duration": 20, "loop": false }
+  ],
+  "spectra": [
+    { "name": "EC8_x", "label": "Espectro EC8, X", "states": [5, 6], "rule": "CQC", "damping": 0.05,
+      "directions": [{ "name": "x", "factor": 1, "peaks": [0.0312, -0.0021] }] }
+  ],
+  "sequences": [],
+  "combinations": [
+    { "name": "ELU_1", "label": "1,35·G + 1,5·Q + 0,75·S", "factors": { "G": 1.35, "Q": 1.5, "S": 0.75 } },
+    { "name": "sismica_t", "label": "G + 0,3·Q + El Centro", "factors": { "G": 1, "Q": 0.3, "El_Centro": 1 } },
+    { "name": "sismica_E", "label": "G + 0,3·Q ± E", "factors": { "G": 1, "Q": 0.3, "EC8_x": 1 } }
+  ],
+  "defaultCombination": "ELU_1",
+  "ranges": { "ELU_1": { "Disp_X": [-0.0021, 0.0034] } },
+  "meshes": [],
+  "files": {
+    "mesh": { "name": "mesh.parquet", "bytes": 16072 },
+    "states": [{ "first": 1, "last": 7, "nodal": { "name": "nodal_states_0001-0007.parquet", "bytes": 184815 } }],
+    "steps": [],
+    "histories": [{ "first": 0, "last": 1999, "name": "histories_0000-1999.parquet", "bytes": 130000 }]
+  },
+  "warnings": []
+}
+```
+
+- **`type`** distingue este índice del `manifest.json` de los `.zip` de datos del visor (`osi4iot-viewer-data`).
+- **`states[].kind`**: `load`, `position`, `vibration`, `correction`, `buckling`, `pod` u `other`. Sirve para agruparlos
+  en el visor y explicarlos al agente; no cambia el cálculo. Los de pandeo no se combinan por defecto con los demás,
+  porque su amplitud es arbitraria.
+- **`position`** lleva además `at`: un número (la posición a lo largo de un recorrido) o `[x, y]`. Con un recorrido, el
+  lector puede obtener una posición intermedia interpolando entre los dos estados vecinos.
+- **`ranges`**: mínimo y máximo de cada resultado en cada combinación, para la escala de colores. No se pueden deducir de
+  los de cada estado. Los calcula pipelines; con una historia, sobre un máximo de 200 instantes.
+  Si llevaría demasiado tiempo calcularlos, faltan, y el lector los calcula.
+- **`resultFields[].states`**: los estados que tienen columna de ese resultado, cuando no son todos. En los demás es cero.
+- **`histories[].firstRow`** es la fila en que empieza en los archivos de historias.
+- **`files`**: los archivos con sus rangos y tamaños. Los de steps llevan además `groups`, los steps de cada bloque.
+- **`warnings`**: lo que pipelines no entendió o tuvo que suponer, para enseñarlo en el visor.
+- Los demás metadatos del JSON (`axes`, `deformationSigns`, `model`, `legend`…) se conservan tal cual.
+- Un lector ignora los campos que no conoce: los opcionales se podrán añadir sin cambiar `format`.
+
+### Secuencias
+
+```json
+{ "name": "impacto", "label": "Impacto", "axis": "time", "units": "s", "first": 0, "last": 39,
+  "interpolate": true, "superposable": false, "duration": 8, "loop": true }
+```
+
+`first` y `last` son steps. Los valores del eje y los nombres de los casos están en `steps.parquet`.
+
+| `axis` | `value` | `interpolate` por defecto |
+|---|---|---|
+| `time` | tiempos | sí |
+| `loadFactor` | factores de carga | sí |
+| `parameter` | el valor de un parámetro (posición, espesor) | sí |
+| `frequency` | frecuencias | no |
+| `case` | no hay; cada step tiene su nombre en `label` | no, nunca |
+| `envelope` | no hay; dos steps, `min` y `max` | no, nunca |
+
+Con `loadFactor` la animación avanza **por step**, no por el valor: en un pandeo con salto o en una curva de capacidad el
+factor sube y baja. Buscar un factor da el primer step en que se alcanza.
+
+`case` es para los cálculos no lineales, en los que cada combinación se resuelve entera. `superposable` es `false` si no
+se indica.
+
+### Espectros
+
+Con *pᵢ* el máximo del coeficiente del modo *i* (`peaks`) y φᵢ su campo:
+
+```
+E_d(x) = √( Σᵢ Σⱼ ρᵢⱼ · pᵢ · pⱼ · φᵢ(x) · φⱼ(x) )
+```
+
+- `rule`: `CQC` (ρ se calcula con `damping` y las frecuencias), `SRSS` (ρ es la identidad) o `matrix` (ρ se da en
+  `matrix`; sirve para las covarianzas del viento turbulento).
+- `directionRule`: `SRSS` (por defecto) o `30%`, cuando hay varias direcciones.
+- `E` no tiene signo. Los derivados no se calculan con espectros: los máximos de las componentes no ocurren a la vez.
+
+### Resultados derivados
+
+`derived.rule` es una de una lista cerrada, sin fórmulas libres: `vonMises`, `principalMax`, `principalMin` y
+`magnitude`. Las componentes que falten en `of` valen cero. El valor sale de las componentes guardadas. Si estas están
+suavizadas en los nodos, puede diferir algo del von Mises calculado en los puntos de Gauss.
+
+## 7. Cambios en el JSON de entrada
+
+Todos son **opcionales**, dentro de `metadata`. Un JSON actual sigue valiendo sin tocarlo. Las claves
+`<Resultado>__1 … __N` de `modalValues` no cambian: lo que se añade es qué es cada número.
+
+```json
+{
+  "metadata": {
+    "version": 2,
+    "states": [
+      { "id": 1, "name": "G", "label": "Peso propio", "kind": "load" },
+      { "id": 2, "name": "mode_1", "kind": "vibration", "frequency": 2.31 }
+    ],
+    "histories": [
+      { "name": "El_Centro", "axis": "time", "units": "s", "states": [2],
+        "values": [0, 0.02, 0.04], "coefficients": [[0], [0.0012], [0.0047]] }
+    ],
+    "sequences": [
+      { "name": "impacto", "axis": "time", "units": "s", "entries": [3, 42], "values": [0, 0.001] }
+    ],
+    "combinations": [
+      { "name": "sismica_t", "factors": { "G": 1, "El_Centro": 1 } }
+    ],
+    "defaultCombination": "sismica_t"
+  }
+}
+```
+
+- `states[].id` es el número *k* de `__k`.
+- `sequences[].values` son los valores del eje y `sequences[].labels`, en los casos sueltos, sus nombres: uno por step.
+- `sequences[].entries` son el primer y el último *k* de la secuencia.
+- Un *k* no puede ser a la vez estado y step.
+- `spectra` y `resultFields[].derived` se escriben igual que en `manifest.json`.
+
+### Si faltan
+
+Para los JSON actuales, los de GiD y los 83 ejemplos, pipelines lo deduce en este orden:
+
+1. Hay `animation`, no es de tipo `mode`, y cada fotograma es exactamente una entrada, en orden: **una secuencia**, con
+   los tiempos o factores de carga de la animación. Esto cubre los transitorios directos y las trayectorias de carga.
+2. Hay `animation` de otro tipo (un modo que vibra, un transitorio modal): **estados y una historia**, `animation`.
+3. No hay `animation`: **estados** `state_1 … state_N`.
+
+Además:
+
+- `defaultModalValues` pasa a ser la combinación `default`. Si difiere entre resultados se toma el de los desplazamientos
+  y se deja un aviso.
+- Si lo que se declara no se puede usar (un nombre repetido, un *k* sin explicar), no se usa nada de ello: se deduce todo
+  como aquí y se deja un aviso. Los resultados no se pierden.
+- Un resultado llamado `Von_Mises`, o que contenga `mises` (`VonMises_top`), se marca `"linear": false` cuando hay más de un estado.
+
+`Portico_biempotrado_Yolo_res.json` entra en el caso 3: diez estados, sin tocar el archivo. Añadiendo `kind: "position"`
+y `at`, el visor podría mover la carga por sí solo.
+
+### Archivos de GiD
+
+Se suben juntos `<proyecto>.post.msh` y `<proyecto>.post.res`, y pipelines los convierte directamente a Parquet.
+
+- **Cada análisis con un solo step es un estado de carga independiente.** GiD los escribe como combinaciones porque el
+  programa pide definir una por caso de carga, pero aquí son los ingredientes que el pipeline combina después.
+- El nombre del análisis (`Mode_1`, `LoadA`) es el del estado.
+- Un análisis con varios steps es una secuencia.
+
+## 8. Las combinaciones, desde el pipeline
+
+En un proyecto real las combinaciones las escribe el pipeline, en `femResultsModalValues` del mensaje de `dtm2sim`. El
+campo admite tres formas:
+
+```json
+{ "femResultsModalValues": { "G": 1.35, "Q": 1.5, "S": 0.75 } }
+```
+
+1. **Por nombre** (nueva): el coeficiente de cada estado. Los que no se nombran valen 0.
+2. **Por orden** (nueva): una lista con los coeficientes de los estados, `[1.35, 1.5, 0.75]`.
+3. **`[malla][resultado][estado]`**, la de los gemelos actuales, que sigue funcionando igual.
+
+Una **historia entera** va en un solo mensaje cuando cabe (NATS admite 1 MB), y el visor la reproduce:
+
+```json
+{ "femResultsHistory": { "name": "El_Centro", "axis": "time", "units": "s", "states": ["mode_1", "mode_2"],
+  "values": [0, 0.02], "coefficients": [[0, 0], [0.0012, 0.0003]], "base": { "G": 1, "Q": 0.3 } } }
+```
+
+`base` son los coeficientes constantes que la acompañan. Las historias más largas, o las que deben quedar guardadas, van
+en los archivos del conjunto. Las combinaciones de `manifest.json` son opcionales: las usan los programas que ya las
+traen, como `go.fem`, y el servidor MCP.
+
+**ROM.** Los estados `pod` son campos extraídos de varios cálculos completos. Si se extraen con todos los resultados a la
+vez, comparten coeficientes y cumplen la regla 1. Los coeficientes los calcula una red ONNX en pipelines y llegan con
+este mismo mensaje: el formato no necesita nada más.
+
+## 9. Lectores
+
+### Servidor MCP `fem_results`
+
+Las herramientas actuales siguen funcionando igual con `params`. Se añade:
+
+- **`describe-results`**: qué estados, historias, secuencias y combinaciones hay, con sus nombres, y los resultados.
+- En las herramientas de valores, parámetros opcionales: `combination` (un nombre) o `coefficients` (por nombre), y `at`
+  (un valor del eje), `step` (desde 1) o `case` (el nombre de un caso).
+- **`over`**: busca en todos los instantes (`time`) o en todas las combinaciones (`combinations`), y devuelve también
+  **cuándo o en cuál** se produce. Responde a «¿cuándo es máxima la tensión?» y a «¿qué combinación es la peor?».
+
+Las respuestas dicen siempre el instante o el caso al que corresponden. Con una historia muy larga sobre un modelo grande
+mira primero algunos instantes y después los que rodean al mejor, y lo dice. Cuando haya espectros devolverá los dos
+valores, máximo y mínimo.
+
+### Visor
+
+- **Estados:** descarga todas las columnas del resultado que se muestra y de los desplazamientos, una vez. Cambiar de
+  combinación o mover un control solo cambia coeficientes.
+- **Historias:** la barra de animación recorre sus instantes, sin descargar nada más.
+- **Secuencias:** carga el rango del step actual y el siguiente.
+- Lo que se muestra es la **combinación que escribe el pipeline** (sección 8). Hasta que llega el primer mensaje, la de
+  `defaultCombination`. El visor no tiene un editor de combinaciones.
+- Si no hay Parquet y los resultados llegaron como JSON, usa el JSON como hasta ahora.
+
+Las cuentas de la sección 4 se hacen en tres sitios. pipelines y el servidor MCP usan **el mismo archivo**,
+`fem_content.go`, y una prueba comprueba que no difieren. El visor, que está en TypeScript, pasará los mismos casos de
+prueba.
+
+### Símbolos de cargas y apoyos
+
+Una malla de símbolos puede llevar `"of": ["S"]`: sus flechas solo se ven cuando ese estado actúa. Sin `of`, siempre. En
+la primera entrega las flechas de las reacciones no se recalculan al cambiar de combinación: se ocultan si no
+corresponden a la que se muestra.
+
+## 10. El `.zip` de resultados
+
+```
+resultados.zip
+  manifest.json
+  mesh.parquet
+  points.parquet                        si hay
+  nodal_states_0001-0017.parquet
+  elem_states_0001-0017.parquet
+  nodal_results_0000-0011.parquet       si hay secuencias
+  elem_results_0000-0011.parquet
+  steps.parquet                         si hay secuencias
+  histories_0000-1999.parquet           si hay historias
+```
+
+- Son los archivos de la sección 5, sin la carpeta `set_<hash>`, que la pone pipelines.
+- En su `manifest.json` son obligatorios `type`, `format`, `resultFields`, `deformationFields`, `meshes`, `files` y los
+  estados o secuencias que haya. `path`, `fileName`, `date`, `ranges` y `warnings` los escribe pipelines.
+- pipelines comprueba, antes de sustituir los resultados anteriores: nombres de archivo, columnas y tipos, número y orden
+  de las filas, y que todo lo que se nombra existe. Si algo falla, se conservan los anteriores y el panel dice qué es.
+- No hace falta respetar los tamaños de archivo y de bloque recomendados, pero de ellos depende que el visor cargue con
+  fluidez. Si se alejan mucho, pipelines deja un aviso.
+- El `.zip` original se guarda igual que hoy el JSON: se puede descargar, se copia al duplicar la diapositiva y cuenta
+  entre los resultados que se conservan.
+- **No hay JSON de respaldo.** Estos resultados solo se ven cuando el visor lea Parquet, y en plataformas con la ruta
+  pública al bucket. Por eso llega después del visor.
+- `go.fem` podrá escribir este mismo conjunto directamente, sin el límite de 50 MB.
+
+## 11. Lo que queda fuera
+
+- Mallas que cambian durante el cálculo (remallado). Las fases constructivas sí caben: valores nulos en lo que todavía no
+  existe.
+- Velocidades y aceleraciones como resultados. Tienen la forma de los modos, pero con las derivadas de los coeficientes.
+- Combinar dos espectros en una misma combinación.
+- Fatiga, recuento de ciclos y otros resultados que dependen de toda la historia.
+
+## 12. Entregas
+
+| | Contenido | Servicios |
+|---|---|---|
+| **1** (hecha) | Formato 3 con estados, secuencias, historias y combinaciones lineales; derivados; datos de dibujo | pipelines, MCP y las comprobaciones de admin_api |
+| **2** | El visor lee el formato 3 | frontend |
+| **3** | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
+| **4** | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos |
+| **5** | Espectro y envolventes | pipelines, MCP, frontend |
+| **6** | ROM, con un ejemplo pequeño | pipelines |
+
+Los espectros y las envolventes quedan definidos desde la entrega 1. Hasta la 5, quien los encuentre avisa y no los usa.
+
+**Ejemplo de la entrega 4:** un pórtico con peso propio, sobrecarga, nieve, temperatura, viento y un sismo en el tiempo.
+
+**Comprobaciones:**
+
+- Una combinación estática da lo mismo que calcular el pórtico con esas cargas juntas, con una diferencia relativa menor
+  que 10⁻⁵.
+- La gravedad más el sismo coinciden con el transitorio directo, dentro del error de los modos omitidos, que se mide con
+  y sin la corrección estática.
+- Un mismo modelo entregado como JSON y como `.zip` da los mismos valores.
+- Los 83 ejemplos y `Portico_biempotrado_Yolo` dan los mismos valores que con el formato 2.
+
+## 13. Decisiones tomadas (2026-12-13)
+
+1. **Un solo coeficiente por estado**, común a todos los resultados. Se sigue aceptando el mensaje antiguo, que permite
+   que difieran.
+2. **Hasta 1.000 estados.**
+3. **Sin límite de steps ni de instantes.** Se limita el tamaño de cada Parquet, no su número.
+4. **«Estado»** es lo que antes se llamaba «modo». «Modo» queda solo para los de vibración y pandeo.
+5. Los resultados se entregan como **JSON o como `.zip`** con `manifest.json` y los Parquet.

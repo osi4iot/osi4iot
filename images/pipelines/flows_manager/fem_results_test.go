@@ -41,11 +41,12 @@ func TestFemSources(t *testing.T) {
 
 func TestKeepFemResultsObject(t *testing.T) {
 	for name, want := range map[string]bool{
-		"metadata.json": true,
-		"set_new/nodal_results_0000-0003.parquet":   true,
+		"manifest.json":                             true,
+		"metadata.json":                             false, // of the older format
+		"set_new/nodal_states_0001-0003.parquet":    true,
 		"set_old/elem_results_0000-0003.parquet":    true,
 		"set_older/nodal_results_0000-0003.parquet": false,
-		"mesh_0.parquet": false, // of the older format
+		"mesh_0.parquet":                            false, // of the older format
 	} {
 		if got := keepFemResultsObject(name, "set_new", "set_old"); got != want {
 			t.Errorf("%s: %v", name, got)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"flag"
@@ -9,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -18,71 +16,47 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+// resultsFormat is the version of the files that this server reads (pipelines utils/femResults.go, where each file is
+// described). How the values are combined is in fem_content.go.
+const resultsFormat = 3
+
 type ResultField struct {
 	ResultName string `json:"resultName"`
 	Units      string `json:"units"`
-	// the coefficients of the modes (load cases) of the model as it was computed (pipelines utils/femResults.go)
-	DefaultModalValues []float64 `json:"defaultModalValues,omitempty"`
+	// false: its values do not add up (a von Mises given in the states)
+	Linear *bool `json:"linear"`
+	// the states that have a column of it (nil: all of them); it is 0 in the others
+	States  []int       `json:"states"`
+	Derived *FemDerived `json:"derived"`
 }
 
-// the coefficients of each result when a tool is called without params: those of the model as it was computed
-var defaultCoefs = map[string][]float64{}
-
-type ResultsList struct {
-	onNodesResults []ResultField
-	onGPResults    []ResultField
+func (r ResultField) femResult() FemResult {
+	return FemResult{Name: r.ResultName, Derived: r.Derived, Nonlinear: r.Linear != nil && !*r.Linear}
 }
 
-func (r *ResultsList) GetResultNames() []string {
-	var names []string
-
-	for _, field := range r.onNodesResults {
-		names = append(names, field.ResultName)
-	}
-
-	for _, field := range r.onGPResults {
-		names = append(names, field.ResultName)
-	}
-
-	return names
-}
-
-func (rf ResultField) FormatValue(value float64) string {
-	var valueStr string
+func (r ResultField) FormatValue(value float64) string {
 	if value == 0 {
-		valueStr = fmt.Sprintf("0.0%s", rf.Units)
-	} else {
-		valueStr = fmt.Sprintf("%.5g%s", value, rf.Units)
+		return "0.0" + r.Units
 	}
-	return valueStr
+	return fmt.Sprintf("%.5g%s", value, r.Units)
 }
 
-func (r *ResultsList) ExistsResult(name string, location string) bool {
-	if location == "nodes" || location == "all" {
-		for _, field := range r.onNodesResults {
-			if field.ResultName == name {
-				return true
-			}
-		}
-	}
-
-	if location == "gauss_points" || location == "all" {
-		for _, field := range r.onGPResults {
-			if field.ResultName == name {
-				return true
-			}
-		}
-
-	}
-	return false
+// fileRange is the files of a range of states or steps, both ends included
+type fileRange struct {
+	First int        `json:"first"`
+	Last  int        `json:"last"`
+	Nodal *namedFile `json:"nodal"`
+	Elem  *namedFile `json:"elem"`
 }
 
-// resultsFormat is the version of the files that this server reads (pipelines utils/femResults.go)
-const resultsFormat = 2
+type namedFile struct {
+	Name string `json:"name"`
+}
 
-// Metadata is the part of metadata.json that is used here. The questions are about the first mesh: the others are the
+// Manifest is the part of manifest.json that is used here. The questions are about the first mesh: the others are the
 // symbols of the loads and supports, the diagrams…
-type Metadata struct {
+type Manifest struct {
+	FemContent
 	Format       int           `json:"format"`
 	Path         string        `json:"path"`
 	ResultFields []ResultField `json:"resultFields"`
@@ -92,74 +66,102 @@ type Metadata struct {
 		NodalFields []string `json:"nodalFields"`
 		ElemFields  []string `json:"elemFields"`
 	} `json:"meshes"`
-	NumberOfSteps int         `json:"numberOfSteps"`
-	Ranges        []StepRange `json:"ranges"`
+	Files struct {
+		States    []fileRange `json:"states"`
+		Steps     []fileRange `json:"steps"`
+		StepIndex *namedFile  `json:"stepIndex"`
+		Histories []namedFile `json:"histories"`
+	} `json:"files"`
+	Warnings []string `json:"warnings"`
 }
 
-// StepRange is the files of a range of steps (load cases, modes or instants), both ends included, from 0
-type StepRange struct {
-	First int         `json:"first"`
-	Last  int         `json:"last"`
-	Nodal *ResultFile `json:"nodal"`
-	Elem  *ResultFile `json:"elem"`
-}
-
-type ResultFile struct {
-	Name string `json:"name"`
-}
+// the places of the results
+const (
+	onNodes    = "nodes"
+	onElements = "elements" // three points in each element (triangle)
+)
 
 type FemResults struct {
-	db            *sql.DB
-	setPath       string
-	ranges        []StepRange
-	numberOfSteps int
-	numNodes      int
-	numElements   int
-	resultsList   *ResultsList
+	db       *sql.DB
+	setPath  string
+	manifest Manifest
+	nodes    []ResultField
+	elements []ResultField
+
+	// what was read last, by its file, column and step
+	cache      map[string][]float32
+	cacheBytes int
+	histories  map[string][]map[int]float64
+	axes       map[string][]float64
 }
 
-// newFemResults reads the metadata of the results in a folder or an s3:// prefix
+// the values kept in memory: each FEM model of a conversation has a server of its own
+const cacheLimit = 128 << 20
+
+// newFemResults reads the manifest of the results in a folder or an s3:// prefix
 func newFemResults(db *sql.DB, resultsPath string) (*FemResults, error) {
-	jsonData, err := readMetadata(db, joinResultsPath(resultsPath, "metadata.json"))
+	data, err := readManifest(db, joinResultsPath(resultsPath, "manifest.json"))
 	if err != nil {
-		return nil, fmt.Errorf("error reading metadata JSON: %w", err)
+		return nil, fmt.Errorf("error reading the manifest: %w", err)
 	}
-	var metadata Metadata
-	if err := json.Unmarshal(jsonData, &metadata); err != nil {
-		return nil, fmt.Errorf("error parsing metadata JSON: %w", err)
+	f := &FemResults{db: db, cache: map[string][]float32{}, histories: map[string][]map[int]float64{}, axes: map[string][]float64{}}
+	if err := json.Unmarshal(data, &f.manifest); err != nil {
+		return nil, fmt.Errorf("error parsing the manifest: %w", err)
 	}
-	if metadata.Format != resultsFormat {
-		return nil, fmt.Errorf("the results have the format %d, not %d: pipelines converts them when it starts", metadata.Format, resultsFormat)
+	m := &f.manifest
+	if m.Format != resultsFormat {
+		return nil, fmt.Errorf("the results have the format %d, not %d: pipelines converts them when it starts", m.Format, resultsFormat)
 	}
-	if len(metadata.Meshes) == 0 {
+	if len(m.Meshes) == 0 {
 		return nil, fmt.Errorf("the results have no mesh")
 	}
-	for _, f := range metadata.ResultFields {
-		if len(f.DefaultModalValues) > 0 {
-			defaultCoefs[f.ResultName] = f.DefaultModalValues
-		}
+	if err := m.Check(); err != nil {
+		return nil, err
 	}
-	mesh := metadata.Meshes[0]
-	list := &ResultsList{}
+	f.setPath = joinResultsPath(resultsPath, m.Path)
 	for _, of := range []struct {
 		names []string
 		list  *[]ResultField
-	}{{mesh.NodalFields, &list.onNodesResults}, {mesh.ElemFields, &list.onGPResults}} {
+	}{{m.Meshes[0].NodalFields, &f.nodes}, {m.Meshes[0].ElemFields, &f.elements}} {
+		has := map[string]bool{}
 		for _, name := range of.names {
-			if field, exists := findResultField(metadata.ResultFields, name); exists {
-				*of.list = append(*of.list, *field)
+			has[name] = true
+			for _, field := range m.ResultFields {
+				if field.ResultName == name && field.Derived == nil {
+					*of.list = append(*of.list, field)
+				}
+			}
+		}
+		for _, field := range m.ResultFields {
+			all := field.Derived != nil && len(field.Derived.Of) > 0
+			if all {
+				for _, component := range field.Derived.Of {
+					all = all && has[component]
+				}
+			}
+			if all {
+				*of.list = append(*of.list, field)
 			}
 		}
 	}
-	return &FemResults{
-		db:            db,
-		setPath:       joinResultsPath(resultsPath, metadata.Path),
-		ranges:        metadata.Ranges,
-		numberOfSteps: metadata.NumberOfSteps,
-		numNodes:      mesh.NumNodes,
-		numElements:   mesh.NumElems,
-		resultsList:   list,
-	}, nil
+	return f, nil
+}
+
+func (f *FemResults) Close() error { return f.db.Close() }
+
+// find looks for a result and the place where it is
+func (f *FemResults) find(name string) (ResultField, string, error) {
+	for _, of := range []struct {
+		place  string
+		fields []ResultField
+	}{{onNodes, f.nodes}, {onElements, f.elements}} {
+		for _, field := range of.fields {
+			if field.ResultName == name {
+				return field, of.place, nil
+			}
+		}
+	}
+	return ResultField{}, "", fmt.Errorf("result '%s' not found", name)
 }
 
 var (
@@ -204,58 +206,6 @@ func GetFemResultsInstance() *FemResults {
 	return femResultsInstance
 }
 
-// GetDB retorna la conexión de base de datos
-func (f *FemResults) GetDB() *sql.DB {
-	return f.db
-}
-
-// Close cierra la conexión de la base de datos
-func (f *FemResults) Close() error {
-	if f.db != nil {
-		return f.db.Close()
-	}
-	return nil
-}
-
-func (f *FemResults) GetNumElements() int {
-	return f.numElements
-}
-
-func (f *FemResults) GetNumNodes() int {
-	return f.numNodes
-}
-
-func (f *FemResults) findResultField(location string, targetName string) (*ResultField, bool) {
-	var fields []ResultField
-	switch location {
-	case "nodes":
-		fields = f.resultsList.onNodesResults
-	case "gauss_points":
-		fields = f.resultsList.onGPResults
-	}
-	for i, field := range fields {
-		if field.ResultName == targetName {
-			return &fields[i], true
-		}
-	}
-	return nil, false
-}
-
-func (f *FemResults) FormatValue(resultName string, value float64) (string, error) {
-	var resultField *ResultField
-	resultField, exists1 := f.findResultField("nodes", resultName)
-	if exists1 {
-		return resultField.FormatValue(value), nil
-	}
-
-	resultField, exists2 := f.findResultField("gauss_points", resultName)
-	if exists2 {
-		return resultField.FormatValue(value), nil
-	}
-
-	return "", fmt.Errorf("result field not found")
-}
-
 // modelLabel says what the results are of ("the FEM model portico of the slide"): the agent starts a server for each
 // FEM model of a slide, and tells them apart by it
 var modelLabel string
@@ -268,8 +218,28 @@ func forModel(t mcp.Tool) mcp.Tool {
 	return t
 }
 
-const paramsDescription = "Optional: the factor of each load case (or mode), in order; the value is sum(factor_i * result_i). " +
-	"Leave it out for the results as the model was computed."
+// withSelection adds to a tool the arguments that say which values are asked for: a combination, an instant of it…
+func withSelection(t *mcp.Tool) {
+	for _, option := range []mcp.ToolOption{
+		mcp.WithString("combination",
+			mcp.Description("Optional: the name of a combination, or of a state, history or sequence alone (describe-results lists them). Leave it out for the one shown by default.")),
+		mcp.WithObject("coefficients",
+			mcp.Description("Optional, instead of combination: the factor of each state, history or sequence by its name, as {\"G\": 1.35, \"Q\": 1.5}. Those left out are 0."),
+			mcp.AdditionalProperties(map[string]any{"type": "number"})),
+		mcp.WithNumber("at",
+			mcp.Description("Optional, for results that change along an axis: the time (or load factor, frequency…) at which they are wanted, in the units that describe-results gives. Leave it out for the instant shown by default.")),
+		mcp.WithNumber("step",
+			mcp.Description("Optional, instead of at: the number of the step, from 1.")),
+		mcp.WithString("case",
+			mcp.Description("Optional, instead of at: the name of the case, when the steps are cases of a nonlinear analysis.")),
+		mcp.WithString("over", mcp.Enum("time", "combinations"),
+			mcp.Description("Optional: look in all the instants or steps of the combination (\"time\"), or in all the combinations and their instants (\"combinations\"), and say when, or in which one, the value is found.")),
+		mcp.WithArray("params", mcp.WithNumberItems(),
+			mcp.Description("Optional, instead of combination: the factor of each state (or of each step, when there are no states), in order.")),
+	} {
+		option(t)
+	}
+}
 
 func main() {
 	// Obtener la instancia única de los resultados FEM
@@ -292,6 +262,14 @@ func main() {
 		),
 	)
 	mcpServer.AddTool(forModel(resultsListTool), handleResultsList)
+
+	describeTool := mcp.NewTool(
+		"describe-results",
+		mcp.WithDescription(
+			"Say what the results are: their names and units, the states (load cases, vibration modes, positions of a load) that are added up with coefficients, the histories and sequences along the time or another axis, and the combinations that there are. Call it before asking for a combination or an instant.",
+		),
+	)
+	mcpServer.AddTool(forModel(describeTool), handleDescribe)
 
 	// Create and add the num-elements tool
 	numElementsTool := mcp.NewTool(
@@ -321,12 +299,8 @@ func main() {
 			mcp.Description("Name of the result"),
 			mcp.Required(),
 		),
-		mcp.WithArray(
-			"params",
-			mcp.WithNumberItems(),
-			mcp.Description(paramsDescription),
-		),
 	)
+	withSelection(&maxValueTool)
 	mcpServer.AddTool(forModel(maxValueTool), handleMaxValue)
 
 	// Create and add the min-value tool
@@ -339,19 +313,15 @@ func main() {
 			mcp.Description("Name of the result"),
 			mcp.Required(),
 		),
-		mcp.WithArray(
-			"params",
-			mcp.WithNumberItems(),
-			mcp.Description(paramsDescription),
-		),
 	)
+	withSelection(&minValueTool)
 	mcpServer.AddTool(forModel(minValueTool), handleMinValue)
 
 	// Create and add the critical-value tool
 	criticalValueTool := mcp.NewTool(
 		"critical-value",
 		mcp.WithDescription(
-			"Get the critical value of the indicated result",
+			"Get the critical value (the largest absolute value) of the indicated results",
 		),
 		mcp.WithArray(
 			"result_names",
@@ -359,12 +329,8 @@ func main() {
 			mcp.Min(1),
 			mcp.Required(),
 		),
-		mcp.WithArray(
-			"params",
-			mcp.WithNumberItems(),
-			mcp.Description(paramsDescription),
-		),
 	)
+	withSelection(&criticalValueTool)
 	mcpServer.AddTool(forModel(criticalValueTool), handleCriticalValue)
 
 	// Create and add the nodal-value tool
@@ -381,12 +347,8 @@ func main() {
 			mcp.Description("ID of the node"),
 			mcp.Required(),
 		),
-		mcp.WithArray(
-			"params",
-			mcp.WithNumberItems(),
-			mcp.Description(paramsDescription),
-		),
 	)
+	withSelection(&nodalValueTool)
 	mcpServer.AddTool(forModel(nodalValueTool), handleNodalValue)
 
 	// Create and add the elem-value tool
@@ -403,540 +365,14 @@ func main() {
 			mcp.Description("ID of the element"),
 			mcp.Required(),
 		),
-		mcp.WithArray(
-			"params",
-			mcp.WithNumberItems(),
-			mcp.Description(paramsDescription),
-		),
 	)
+	withSelection(&elemValueTool)
 	mcpServer.AddTool(forModel(elemValueTool), handleElemValue)
 
 	// Run server
 	if err := server.ServeStdio(mcpServer); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
-}
-
-// handleResultsList handles the results-list tool calls
-func handleResultsList(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	femResults := GetFemResultsInstance()
-	resultsList := femResults.resultsList.GetResultNames()
-	return mcp.NewToolResultText(strings.Join(resultsList, "\n")), nil
-}
-
-func handleNumElements(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	femResults := GetFemResultsInstance()
-	numElements := femResults.numElements
-	return mcp.NewToolResultText(fmt.Sprintf("%d", numElements)), nil
-}
-
-func handleNumNodes(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	femResults := GetFemResultsInstance()
-	numNodes := femResults.numNodes
-	return mcp.NewToolResultText(fmt.Sprintf("%d", numNodes)), nil
-}
-
-func handleMaxValue(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	arguments := request.GetArguments()
-	resultName, ok := arguments["result_name"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'result_name' argument")
-	}
-
-	params, err := getParams(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching params: %v", err)
-	}
-
-	femResults := GetFemResultsInstance()
-	db := femResults.GetDB()
-	resultsList := femResults.resultsList
-
-	if !resultsList.ExistsResult(resultName, "all") {
-		return nil, fmt.Errorf("result '%s' not found", resultName)
-	}
-
-	var maxValue float64
-	var maxNode int32
-	var maxElem int32
-	var maxGP int32
-
-	if resultsList.ExistsResult(resultName, "nodes") {
-		source, err := femResults.source("nodes", params, resultName)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
-		}
-		query := fmt.Sprintf(`
-			SELECT 
-				v0 AS max_val,
-				node AS max_node
-			FROM %s
-			ORDER BY v0 DESC NULLS LAST, node
-			LIMIT 1;
-        `, source)
-
-		err = db.QueryRow(query).Scan(&maxValue, &maxNode)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for nodes: %v", err)
-		}
-
-		maxValueWithUnits, err := femResults.FormatValue(resultName, maxValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting max value: %v", err)
-		}
-		return mcp.NewToolResultText(fmt.Sprintf("Max value %s in Node %d", maxValueWithUnits, maxNode)), nil
-	}
-
-	if resultsList.ExistsResult(resultName, "gauss_points") {
-		source, err := femResults.source("gauss_points", params, resultName)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
-		}
-
-		query := fmt.Sprintf(`
-			SELECT 
-				v0 AS max_val,
-				elem AS max_elem,
-				point AS max_gp
-			FROM %s
-			ORDER BY v0 DESC NULLS LAST, elem, point
-			LIMIT 1;
-        `, source)
-
-		err = db.QueryRow(query).Scan(&maxValue, &maxElem, &maxGP)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for gauss points: %v", err)
-		}
-
-		maxValueWithUnits, err := femResults.FormatValue(resultName, maxValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting max value: %v", err)
-		}
-		message := fmt.Sprintf("Max value %s at element %d, gauss point %d", maxValueWithUnits, maxElem, maxGP)
-		return mcp.NewToolResultText(message), nil
-	}
-
-	return nil, fmt.Errorf("result '%s' not found", resultName)
-}
-
-func handleMinValue(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	arguments := request.GetArguments()
-	resultName, ok := arguments["result_name"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'result_name' argument")
-	}
-
-	params, err := getParams(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching params: %v", err)
-	}
-
-	femResults := GetFemResultsInstance()
-	db := femResults.GetDB()
-	resultsList := femResults.resultsList
-
-	if !resultsList.ExistsResult(resultName, "all") {
-		return nil, fmt.Errorf("result '%s' not found", resultName)
-	}
-
-	var minValue float64
-	var minNode int32
-	var minElem int32
-	var minGP int32
-
-	if resultsList.ExistsResult(resultName, "nodes") {
-		source, err := femResults.source("nodes", params, resultName)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
-		}
-
-		query := fmt.Sprintf(`
-			SELECT 
-				v0 AS min_val,
-				node AS min_node
-			FROM %s
-			ORDER BY v0 ASC NULLS LAST, node
-			LIMIT 1;
-        `, source)
-
-		err = db.QueryRow(query).Scan(&minValue, &minNode)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for nodes: %v", err)
-		}
-
-		minValueWithUnits, err := femResults.FormatValue(resultName, minValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting min value: %v", err)
-		}
-		return mcp.NewToolResultText(fmt.Sprintf("Min value %s in Node %d", minValueWithUnits, minNode)), nil
-	}
-
-	if resultsList.ExistsResult(resultName, "gauss_points") {
-		source, err := femResults.source("gauss_points", params, resultName)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
-		}
-
-		// Opción 1: Query simple que encuentra el mínimo y luego obtiene elem/GP
-		query := fmt.Sprintf(`
-			SELECT 
-				v0 AS min_val,
-				elem AS min_elem,
-				point AS min_gp
-			FROM %s
-			ORDER BY v0 ASC NULLS LAST, elem, point
-			LIMIT 1;
-        `, source)
-
-		err = db.QueryRow(query).Scan(&minValue, &minElem, &minGP)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for gauss points: %v", err)
-		}
-
-		minValueWithUnits, err := femResults.FormatValue(resultName, minValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting min value: %v", err)
-		}
-		message := fmt.Sprintf("Min value %s at element %d, gauss point %d", minValueWithUnits, minElem, minGP)
-		return mcp.NewToolResultText(message), nil
-	}
-
-	return nil, fmt.Errorf("result '%s' not found", resultName)
-}
-
-func handleCriticalValue(
-	ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	arguments := request.GetArguments()
-
-	resultNames, err := getResultNames(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching result names: %v", err)
-	}
-
-	params, err := getParams(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching params: %v", err)
-	}
-
-	femResults := GetFemResultsInstance()
-	db := femResults.GetDB()
-	resultsList := femResults.resultsList
-
-	location := ""
-	for ires, resultName := range resultNames {
-		resultLocation := ""
-		if resultsList.ExistsResult(resultName, "nodes") {
-			resultLocation = "nodes"
-		}
-		if resultsList.ExistsResult(resultName, "gauss_points") {
-			resultLocation = "gauss_points"
-		}
-		if ires == 0 && resultLocation != "" {
-			location = resultLocation
-		} else if resultLocation != location {
-			return nil, fmt.Errorf("invalid result names: %v", err)
-		}
-	}
-	if location == "" {
-		return nil, fmt.Errorf("invalid result names: %v", err)
-	}
-
-	var criticalValue float64
-	var criticalNode int32
-	var criticalElem int32
-	var criticalGP int32
-
-	if location == "nodes" {
-		source, err := femResults.source("nodes", params, resultNames...)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
-		}
-		query := fmt.Sprintf(`
-			SELECT 
-				%s AS max_val,
-				node AS max_node
-			FROM %s
-			ORDER BY %s DESC NULLS LAST, node
-			LIMIT 1;
-        `, criticalExpression(len(resultNames)), source, criticalExpression(len(resultNames)))
-
-		err = db.QueryRow(query).Scan(&criticalValue, &criticalNode)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for nodes: %v", err)
-		}
-
-		criticalValueWithUnits, err := femResults.FormatValue(resultNames[0], criticalValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting critical value: %v", err)
-		}
-		return mcp.NewToolResultText(fmt.Sprintf("Critical value %s in Node %d", criticalValueWithUnits, criticalNode)), nil
-	}
-
-	if location == "gauss_points" {
-		source, err := femResults.source("gauss_points", params, resultNames...)
-		if err != nil {
-			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
-		}
-
-		query := fmt.Sprintf(`
-			SELECT 
-				%s AS max_val,
-				elem AS max_elem,
-				point AS max_gp
-			FROM %s
-			ORDER BY %s DESC NULLS LAST, elem, point
-			LIMIT 1;
-        `, criticalExpression(len(resultNames)), source, criticalExpression(len(resultNames)))
-
-		err = db.QueryRow(query).Scan(&criticalValue, &criticalElem, &criticalGP)
-		if err != nil {
-			return nil, fmt.Errorf("error executing query for gauss points: %v", err)
-		}
-
-		criticalValueWithUnits, err := femResults.FormatValue(resultNames[0], criticalValue)
-		if err != nil {
-			return nil, fmt.Errorf("error formatting critical value: %v", err)
-		}
-		message := fmt.Sprintf("Critical value %s at element %d, gauss point %d", criticalValueWithUnits, criticalElem, criticalGP)
-		return mcp.NewToolResultText(message), nil
-	}
-
-	return nil, fmt.Errorf("invalid result names: %v", err)
-}
-
-func handleNodalValue(ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	femResults := GetFemResultsInstance()
-	arguments := request.GetArguments()
-	resultName, ok := arguments["result_name"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'result_name' parameter")
-	}
-
-	nodeIDFloat, ok := arguments["node_id"].(float64)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'node_id' parameter")
-	}
-	nodeID := int(nodeIDFloat)
-	if nodeID < 0 || nodeID > femResults.GetNumNodes() {
-		return nil, fmt.Errorf("invalid 'node_id' parameter")
-	}
-
-	params, err := getParams(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching params: %v", err)
-	}
-
-	db := femResults.GetDB()
-	resultsList := femResults.resultsList
-	if !resultsList.ExistsResult(resultName, "nodes") {
-		return nil, fmt.Errorf("result '%s' not found in nodes", resultName)
-	}
-
-	source, err := femResults.source("nodes", params, resultName)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
-	}
-
-	var nodalValue float64
-
-	query := fmt.Sprintf(`
-        SELECT v0 as node_value
-        FROM %s
-        WHERE node = ?;
-    `, source)
-
-	err = db.QueryRow(query, nodeID).Scan(&nodalValue)
-	if err != nil {
-		return nil, fmt.Errorf("error executing query for nodes: %v", err)
-	}
-
-	nodalValueWithUnits, err := femResults.FormatValue(resultName, nodalValue)
-	if err != nil {
-		return nil, fmt.Errorf("error formatting nodal value: %v", err)
-	}
-
-	return mcp.NewToolResultText(fmt.Sprintf("Node value for '%s': %s", resultName, nodalValueWithUnits)), nil
-}
-
-func handleElemValue(ctx context.Context,
-	request mcp.CallToolRequest,
-) (*mcp.CallToolResult, error) {
-	femResults := GetFemResultsInstance()
-	arguments := request.GetArguments()
-	resultName, ok := arguments["result_name"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'result_name' parameter")
-	}
-
-	elementIDFloat, ok := arguments["element_id"].(float64)
-	if !ok {
-		return nil, fmt.Errorf("invalid or missing 'element_id' parameter")
-	}
-	elementID := int(elementIDFloat)
-	if elementID < 0 || elementID > femResults.GetNumElements() {
-		return nil, fmt.Errorf("invalid 'element_id' parameter")
-	}
-
-	params, err := getParams(arguments)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching params: %v", err)
-	}
-
-	db := femResults.GetDB()
-	resultsList := femResults.resultsList
-	if !resultsList.ExistsResult(resultName, "gauss_points") {
-		return nil, fmt.Errorf("result '%s' not found in elements", resultName)
-	}
-
-	source, err := femResults.source("gauss_points", params, resultName)
-	if err != nil {
-		return nil, fmt.Errorf("error fetching expression for elements: %v", err)
-	}
-
-	var avgValue float64
-	var minValue float64
-	var maxValue float64
-
-	query := fmt.Sprintf(`
-        SELECT 
-            AVG(v0) as avg_result,
-            MIN(v0) as min_result,
-            MAX(v0) as max_result,
-        FROM %s
-        WHERE elem = ?
-        GROUP BY elem;
-    `, source)
-
-	err = db.QueryRow(query, elementID).Scan(&avgValue, &minValue, &maxValue)
-	if err != nil {
-		return nil, fmt.Errorf("error executing query for elements: %v", err)
-	}
-
-	avgValueWithUnits, err := femResults.FormatValue(resultName, avgValue)
-	if err != nil {
-		return nil, fmt.Errorf("error formatting element value: %v", err)
-	}
-
-	minValueWithUnits, err := femResults.FormatValue(resultName, minValue)
-	if err != nil {
-		return nil, fmt.Errorf("error formatting element value: %v", err)
-	}
-
-	maxValueWithUnits, err := femResults.FormatValue(resultName, maxValue)
-	if err != nil {
-		return nil, fmt.Errorf("error formatting element value: %v", err)
-	}
-
-	return mcp.NewToolResultText(fmt.Sprintf("Element values for '%s': avg= %v, min= %v, max= %v", resultName,
-		avgValueWithUnits,
-		minValueWithUnits,
-		maxValueWithUnits,
-	)), nil
-}
-
-// source gives the values of some results in the first mesh as a table for a query: node (or elem and point) and v0, v1…,
-// one for each result: the sum of its steps (load cases, modes or instants) by their factors. Only the steps whose factor
-// is not 0 are read.
-func (f *FemResults) source(location string, params []float64, resultNames ...string) (string, error) {
-	ids := "node"
-	if location == "gauss_points" {
-		ids = "elem, point"
-	}
-	steps := map[int]bool{}
-	var sums []string
-	for i, name := range resultNames {
-		var cases strings.Builder
-		for step, factor := range coefsOf(name, params, f.numberOfSteps) {
-			if step >= f.numberOfSteps || factor == 0 {
-				continue
-			}
-			steps[step] = true
-			fmt.Fprintf(&cases, " WHEN %d THEN %s", step, strconv.FormatFloat(factor, 'g', -1, 64))
-		}
-		if cases.Len() == 0 {
-			sums = append(sums, fmt.Sprintf("0.0::DOUBLE AS v%d", i))
-			continue
-		}
-		sums = append(sums, fmt.Sprintf("SUM(%s::DOUBLE * CASE step%s ELSE 0 END) AS v%d", quoteIdentifier(name), cases.String(), i))
-	}
-	if len(steps) == 0 {
-		steps[0] = true // every value is 0, but the rows are needed
-	}
-	var files, wanted []string
-	for _, r := range f.ranges {
-		file := r.Nodal
-		if location == "gauss_points" {
-			file = r.Elem
-		}
-		needed := false
-		for step := r.First; step <= r.Last; step++ {
-			if steps[step] {
-				needed = true
-				wanted = append(wanted, strconv.Itoa(step))
-			}
-		}
-		if needed && file != nil {
-			files = append(files, quoteString(joinResultsPath(f.setPath, file.Name)))
-		}
-	}
-	if len(files) == 0 {
-		return "", fmt.Errorf("there are no values of '%s'", strings.Join(resultNames, "', '"))
-	}
-	return fmt.Sprintf("(SELECT %s, %s FROM read_parquet([%s]) WHERE mesh = 0 AND step IN (%s) GROUP BY %s)",
-		ids, strings.Join(sums, ", "), strings.Join(files, ", "), strings.Join(wanted, ", "), ids), nil
-}
-
-// criticalExpression is the largest of the absolute values of the results of a source
-func criticalExpression(results int) string {
-	var values []string
-	for i := 0; i < results; i++ {
-		values = append(values, fmt.Sprintf("ABS(v%d)", i))
-	}
-	return "GREATEST(" + strings.Join(values, ", ") + ")"
-}
-
-func quoteString(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-
-func quoteIdentifier(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
-
-// coefsOf gives the factors of a result: those given, else those the model was computed with (one per mode)
-func coefsOf(resultName string, params []float64, modes int) []float64 {
-	if len(params) > 0 {
-		return params
-	}
-	if d := defaultCoefs[resultName]; len(d) > 0 {
-		return d
-	}
-	ones := make([]float64, modes)
-	for i := range ones {
-		ones[i] = 1
-	}
-	if modes > 1 {
-		// without the model's factors, the first load case
-		for i := 1; i < modes; i++ {
-			ones[i] = 0
-		}
-	}
-	return ones
 }
 
 func isS3Path(p string) bool {
@@ -951,9 +387,9 @@ func joinResultsPath(base, name string) string {
 	return filepath.Join(base, name)
 }
 
-// readMetadata reads metadata.json from S3 (through DuckDB's httpfs) or
+// readManifest reads manifest.json from S3 (through DuckDB's httpfs) or
 // from disk.
-func readMetadata(db *sql.DB, path string) ([]byte, error) {
+func readManifest(db *sql.DB, path string) ([]byte, error) {
 	if !isS3Path(path) {
 		return os.ReadFile(path)
 	}
@@ -1039,24 +475,9 @@ func setupS3(db *sql.DB) error {
 	return nil
 }
 
-func getParams(arguments map[string]any) ([]float64, error) {
-	if arguments["params"] == nil {
-		return nil, nil // the model's own factors
-	}
-	rawParams, ok := arguments["params"].([]interface{})
-	if !ok {
-		return nil, fmt.Errorf("invalid 'params' argument: a list of numbers")
-	}
-	var params []float64
-	for _, param := range rawParams {
-		if f, ok := param.(float64); ok {
-			params = append(params, f)
-		} else {
-			return nil, fmt.Errorf("invalid param type: expected number")
-		}
-	}
-	return params, nil
-}
+func quoteString(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+func quoteIdentifier(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
 func getResultNames(arguments map[string]any) ([]string, error) {
 	rawResultNames, ok := arguments["result_names"].([]interface{})
@@ -1072,13 +493,4 @@ func getResultNames(arguments map[string]any) ([]string, error) {
 		}
 	}
 	return resultNames, nil
-}
-
-func findResultField(fields []ResultField, targetName string) (*ResultField, bool) {
-	for i, field := range fields {
-		if field.ResultName == targetName {
-			return &fields[i], true
-		}
-	}
-	return nil, false
 }
