@@ -61,6 +61,9 @@ def read_examples():
         meta = yaml.safe_load(m.group(1))
         slide = re.sub(r"^\d+_", "", name[:-3])
         meta["id"] = slide
+        for s in [s for c in meta.get("charts") or [] for s in c["series"]]:  # what admin_api takes: it refuses the whole layout
+            if s.get("style", "line") not in ("line", "scatter", "bar", "area") or len(s["name"]) > 40:
+                sys.exit(f"{name}: the series {s['name']} has an unknown style or a name of more than 40 characters")
         meta["file"] = name
         code = m.group(2).strip()
         meta["script"] = f'const SLIDE = "{slide}";\n\n{code}\n\n{prelude.strip()}\n'
@@ -308,7 +311,7 @@ def intro_slides(examples):
     index = "\n".join(rows)
     start = """## A slide for each capability of `go.fem`
 
-The finite element package of the platform, `go.fem`, solves structural, thermal and electrical problems: bars, trusses, frames, shells, 2D and 3D solids, membranes and cables. It does static, modal, buckling, spectrum, harmonic, transient, thermal and thermomechanical analyses. It covers geometry and material nonlinearity, contact and one-way supports. This digital twin has **one example per slide**, each made by a short **Function node** of the pipeline.
+The finite element package of the platform, `go.fem`, solves structural, thermal and electrical problems: bars, trusses, frames, shells, 2D and 3D solids, membranes and cables. It does static, modal, buckling, spectrum, harmonic, transient, thermal and thermomechanical analyses. It covers bodies of revolution, large displacements and strains, plasticity, contact with friction, heat and wear, and one-way supports. This digital twin has **one example per slide**, each made by a short **Function node** of the pipeline.
 
 **On each slide**
 
@@ -439,17 +442,21 @@ def pipeline_of(examples):
         if e["category"] not in cats:
             cats.append(e["category"])
     functions, comments = [], []
+    sizes = [sum(e["category"] == cat for e in examples) for cat in cats]
+    top = [120]  # of each row of four categories: below the longest one of the row before
+    for i in range(0, len(cats), 4):
+        top.append(top[-1] + 70 * max(sizes[i:i + 4]) + 110)
     for ci, cat in enumerate(cats):
         x = 320 + 260 * (ci % 4)
         members = [e for e in examples if e["category"] == cat]
-        y0 = 120 + 760 * (ci // 4)
+        y0 = top[ci // 4]
         comments.append(node(cat, "Comment", x, y0 - 60, {"comment": cat, "commentWidth": 220}, outputs=0))
         for i, e in enumerate(members):
             functions.append(node(e["title"], "Function", x, y0 + 70 * i, {"onMessageScript": Literal(e["script"])},
                                   wires=[[publish["nodeUid"]]]))
     listen = node("Listen sim2dtm (simulators)", "Listen", 40, 300, {"listenTo": "Topic reference", "topic": "sim2dtm"},
                   wires=[[f["nodeUid"] for f in functions]])
-    y_agent = 120 + 760 * ((len(cats) + 3) // 4) + 80
+    y_agent = top[-1] + 20
     publish_llm = node("Publish llm2sim", "Publish", 700, y_agent, {"publishTo": "Topic reference", "topic": "llm2sim"},
                        outputs=0)
     agent = node("FEM and Blender assistant", "AiAgent", 380, y_agent, {

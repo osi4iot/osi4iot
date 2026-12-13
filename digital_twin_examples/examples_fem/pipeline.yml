@@ -1,6 +1,6 @@
 nodes:
 - name: Examples FEM
-  nodeUid: zWcV78NKWc2DzMEgn6rH
+  nodeUid: pJoByAnOVa5pSkzorZvf
   type: Comment
   x: 40
   y: 40
@@ -13,7 +13,7 @@ nodes:
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulators)
-  nodeUid: 9auWaQ2ASe1aPaJiUB5h
+  nodeUid: o71AfXH0c8T1XFQAk3yV
   type: Listen
   x: 40
   y: 300
@@ -52,51 +52,60 @@ nodes:
     - nodeEndUid: 6nWhlvOolQecjGQcYbyt
     - nodeEndUid: AEFlS993J2SPPTdxB4Ab
     - nodeEndUid: pnOySXUguis5IV4PgdJ9
-    - nodeEndUid: wNQPEgA13Tqu6zEuvaq9
+    - nodeEndUid: LoLkMGaPSUQVkWHuBG2I
     - nodeEndUid: C8ZDUFgvAzPHExNWT0Ql
     - nodeEndUid: kD0onHLU1SbqlbXZB8SP
     - nodeEndUid: 7gVQ8biznKQSQ5huRucc
+    - nodeEndUid: UKbrrsozYQu7A03oOlhT
     - nodeEndUid: cq1zXuMEaB6Jli9n2WpI
-    - nodeEndUid: YTC8R4vvCCkWb2LikdeL
     - nodeEndUid: HP0iQDpjxyAmuNIMNIvQ
     - nodeEndUid: r5DrkKSYoGC5IhaAnWia
     - nodeEndUid: BwFgGEXfAc8Rl3wRsc5m
     - nodeEndUid: saER8LpbpEJzUCrWNDTk
     - nodeEndUid: jWjaNJxuk1pJpxy1GXnq
+    - nodeEndUid: uDS5xa28XiyveBxVrLpt
     - nodeEndUid: XT1gcPEJxOB4EqdvRFsy
     - nodeEndUid: WhMOfkijvPDAEhp5rwXs
     - nodeEndUid: nkv96BLT1vTLFmN6IMw9
-    - nodeEndUid: JnHqKvvr7oiNSWZSQksZ
     - nodeEndUid: kkqkPnqRgJm6dkCCEgCE
     - nodeEndUid: oaH75FM3ndTCHnvNu8Go
     - nodeEndUid: QTBR1Egc0TZvRtheLXX2
     - nodeEndUid: oLTsfuhkp4qD0NvY0H66
     - nodeEndUid: GWLAuP1XtZv7OZYXOp1d
     - nodeEndUid: U7a8ouURmfPlnKuys9Vg
+    - nodeEndUid: svzLlnUj9cwNdgNz2eqe
     - nodeEndUid: Oy9DAI8IaZBj0JLohhhf
     - nodeEndUid: l4Rb09Th66DpxXwNFV2I
     - nodeEndUid: awCnuHpn2Uw78qjqkpeU
     - nodeEndUid: TfUvyQ3GLjT85ILyigTg
     - nodeEndUid: q7BX9IX4RaPhjTmQpXI5
-    - nodeEndUid: JwlMDKB8Ni06zsjYpVaq
     - nodeEndUid: XVFkfZS7vUCh6ShXmDlu
     - nodeEndUid: 9R1DodoapkbHKhQ3fg1G
     - nodeEndUid: dAQNSLII4sgnOHes1k1W
+    - nodeEndUid: KwXWYvp1CiMStHEIeL5o
     - nodeEndUid: 3RCbkWqyd8HMXuQaD9tt
     - nodeEndUid: OJAyVCwVkllfPH7erPW6
     - nodeEndUid: 7nkUiIMhCqHmpo4twgcD
     - nodeEndUid: M41ocL1BDVxroatrxIKa
     - nodeEndUid: CtXL7tLiAQNoipbtKKNf
     - nodeEndUid: b40NZxB8Cj7l03epUw7j
-    - nodeEndUid: m0zdzfNGsZ1mJhU6EjCF
     - nodeEndUid: R3jM7xkAc7oOWXgUOiM0
+    - nodeEndUid: Lrv7gGeonnvUTSjEkM8x
     - nodeEndUid: O5YHafusjd7EuEo7QWKm
     - nodeEndUid: rZI7RF7g4efT0BkdFrh1
     - nodeEndUid: yjdIJ4wWX0oxKFHcER8Y
     - nodeEndUid: GqhjnS2JIsGzwwf4Lk27
     - nodeEndUid: RO0eGbkDx8J6GiN99Rno
+    - nodeEndUid: p0eJl5iKtcuNsjgsOQkW
     - nodeEndUid: jslwgFmHZOeokNk5iiCO
     - nodeEndUid: c8z75QJ2N7F5R97NrwFH
+    - nodeEndUid: eJNklIKNv6Em7py99kZo
+    - nodeEndUid: ulbXlnTZXxg94McTfecF
+    - nodeEndUid: h21Q5zSm59RiWRgqssmT
+    - nodeEndUid: zWcV78NKWc2DzMEgn6rH
+    - nodeEndUid: 2WiqGXAqez7DJzxTeB3Z
+    - nodeEndUid: XSvAKssecQQaH2O59z9T
+    - nodeEndUid: N1fa8ydnGr7OVZr5zPZC
 - name: Beams and frames
   nodeUid: VTvU8jFwj7PQ3Wetq4Yw
   type: Comment
@@ -142,10 +151,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: 2D continuum
-  nodeUid: LoLkMGaPSUQVkWHuBG2I
+  nodeUid: wNQPEgA13Tqu6zEuvaq9
   type: Comment
   x: 320
-  y: 820
+  y: 1080
   numOutputs: 0
   debug: 'off'
   settings:
@@ -153,10 +162,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Shells and plates
-  nodeUid: UKbrrsozYQu7A03oOlhT
+  nodeUid: YTC8R4vvCCkWb2LikdeL
   type: Comment
   x: 580
-  y: 820
+  y: 1080
   numOutputs: 0
   debug: 'off'
   settings:
@@ -164,10 +173,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Solids
-  nodeUid: uDS5xa28XiyveBxVrLpt
+  nodeUid: lw8fCybAGnZQv2cK0mrf
   type: Comment
   x: 840
-  y: 820
+  y: 1080
   numOutputs: 0
   debug: 'off'
   settings:
@@ -175,10 +184,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Contact and ground
-  nodeUid: lw8fCybAGnZQv2cK0mrf
+  nodeUid: JnHqKvvr7oiNSWZSQksZ
   type: Comment
   x: 1100
-  y: 820
+  y: 1080
   numOutputs: 0
   debug: 'off'
   settings:
@@ -186,10 +195,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Dynamics
-  nodeUid: svzLlnUj9cwNdgNz2eqe
+  nodeUid: JwlMDKB8Ni06zsjYpVaq
   type: Comment
   x: 320
-  y: 1580
+  y: 2030
   numOutputs: 0
   debug: 'off'
   settings:
@@ -197,10 +206,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Heat and electricity
-  nodeUid: KwXWYvp1CiMStHEIeL5o
+  nodeUid: m0zdzfNGsZ1mJhU6EjCF
   type: Comment
   x: 580
-  y: 1580
+  y: 2030
   numOutputs: 0
   debug: 'off'
   settings:
@@ -208,10 +217,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Membranes and cables
-  nodeUid: Lrv7gGeonnvUTSjEkM8x
+  nodeUid: 9auWaQ2ASe1aPaJiUB5h
   type: Comment
   x: 840
-  y: 1580
+  y: 2030
   numOutputs: 0
   debug: 'off'
   settings:
@@ -219,10 +228,10 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Tools
-  nodeUid: p0eJl5iKtcuNsjgsOQkW
+  nodeUid: nvhP8gOVRwrdqIEeB7Fg
   type: Comment
   x: 1100
-  y: 1580
+  y: 2030
   numOutputs: 0
   debug: 'off'
   settings:
@@ -3484,11 +3493,135 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: Necking of a round bar (large plastic strains)
+  nodeUid: LoLkMGaPSUQVkWHuBG2I
+  type: Function
+  x: 1100
+  y: 400
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "necking";
+
+      function example(p, fem) {
+          const E = 2e11, fy = p.fy * 1e6, H = p.ratio * fy, R = 0.006, half = 0.025, nx = 5, ny = 16;
+          const mesh = fem.Rect({ lx: R, ly: half, nx: nx, ny: ny, elemType: "QU04" });
+          // finer towards the middle (y = 0), and the radius a little smaller there
+          const nodes = mesh.nodes.map(([x, y]) => {
+              const s = y / half, Y = half * (0.45 * s + 0.55 * s * s);
+              return [x * (1 - (p.flaw / 100) * Math.max(0, 1 - Y / R) ** 2), Y];
+          });
+          const top = nodes.findIndex((n) => Math.abs(n[0]) < 1e-12 && Math.abs(n[1] - half) < 1e-9);
+          const model = {
+              problem: "structural", planeType: "axisymmetric", elemType: "QU04",
+              nodes: nodes, elements: mesh.elements,
+              materials: { steel: { E: E, nu: 0.3, fy: fy } },
+              properties: [{ elements: "all", material: "steel", plasticity: { hardening: H } }],
+              supports: [{ nodes: { y: 0 }, fix: ["uy"] }],
+              loads: [{ boundary: { y: half }, qy: H }],
+              analysis: { type: "static", geometry: "nonlinear", increments: 10, maxSteps: 400, pushover: { node: top, dof: "uy", target: (half * p.elong) / 100 } },
+          };
+          const uniform = (e) => { const l = Math.log(1 + e), s = Math.min(E * l, (fy + H * l) / (1 + H / E)); return (s / (1 + e)) / 1e6; };
+          return {
+              model: model,
+              view: { animation: { frames: 16 }, revolve: 180, fields: ["Plastic_Strain", "Von_Mises"] },
+              report: (r) => {
+                  const e = [0, ...r.path.map((x) => (100 * x.value) / half)], s = [0, ...r.path.map((x) => (x.load * H) / 1e6)];
+                  const peak = Math.max(...s), at = e[s.indexOf(peak)];
+                  const ux = r.nodes.ux, low = nodes.map((n, i) => i).filter((i) => nodes[i][1] < 1e-12);
+                  const neck = Math.max(...low.map((i) => nodes[i][0] + ux[i]));
+                  const eU = [], sU = [];
+                  for (let i = 0; i <= 60; i++) { const x = (p.elong / 100) * (i / 60) ** 2; eU.push(100 * x); sU.push(uniform(x)); }
+                  return {
+                      rows: [
+                          { q: "Largest load, P/A0", v: peak, unit: "MPa", target: (H * Math.exp(-(1 - fy / H))) / 1e6, ref: "H·e^(−(1 − fy/H)) (Considère)", tol: 0.02 },
+                          { q: "Elongation at the largest load", v: at, unit: "%", ref: "even bar: e^(1 − fy/H) − 1 = " + (100 * (Math.exp(1 - fy / H) - 1)).toFixed(1) + " %" },
+                          { q: "Load at the end, P/A0", v: s[s.length - 1], unit: "MPa" },
+                          { q: "Reduction of area at the neck", v: 100 * (1 - (neck / R) ** 2), unit: "%" },
+                          { q: "Largest plastic strain", v: 100 * r.plastic.maxPlasticStrain, unit: "%" },
+                      ],
+                      data: { e: e, s: s, eU: eU, sU: sU },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: '2D elements: a cantilever in plane stress'
-  nodeUid: wNQPEgA13Tqu6zEuvaq9
+  nodeUid: C8ZDUFgvAzPHExNWT0Ql
   type: Function
   x: 320
-  y: 880
+  y: 1140
   numOutputs: 1
   debug: 'off'
   settings:
@@ -3590,10 +3723,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Plate with a hole (Kirsch)
-  nodeUid: C8ZDUFgvAzPHExNWT0Ql
+  nodeUid: kD0onHLU1SbqlbXZB8SP
   type: Function
   x: 320
-  y: 950
+  y: 1210
   numOutputs: 1
   debug: 'off'
   settings:
@@ -3719,10 +3852,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thick cylinder under pressure (Lamé)
-  nodeUid: kD0onHLU1SbqlbXZB8SP
+  nodeUid: 7gVQ8biznKQSQ5huRucc
   type: Function
   x: 320
-  y: 1020
+  y: 1280
   numOutputs: 1
   debug: 'off'
   settings:
@@ -3841,10 +3974,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Gravity dam
-  nodeUid: 7gVQ8biznKQSQ5huRucc
+  nodeUid: UKbrrsozYQu7A03oOlhT
   type: Function
   x: 320
-  y: 1090
+  y: 1350
   numOutputs: 1
   debug: 'off'
   settings:
@@ -3946,11 +4079,121 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
-- name: Rectangular plate (Navier)
+- name: A disc that spins (body of revolution)
   nodeUid: cq1zXuMEaB6Jli9n2WpI
   type: Function
+  x: 320
+  y: 1420
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "spinning_disc";
+
+      function example(p, fem) {
+          const E = 2.1e11, nu = 0.3, rho = 7850, h = 0.02, a = p.a, b = p.b, w = (p.rpm * 2 * Math.PI) / 60, k = rho * w * w;
+          const model = {
+              ...fem.Rect({ lx: b - a, ly: h, nx: 16, ny: 2, origin: [a, 0], elemType: "QU08" }),
+              problem: "structural", planeType: "axisymmetric",
+              materials: { steel: { E: E, nu: nu, rho: rho } },
+              supports: [{ nodes: { near: [a, 0] }, fix: ["uy"] }],
+              loads: [{ spin: w }],
+          };
+          const hoop = (r) => ((3 + nu) / 8) * k * (a * a + b * b + (a * a * b * b) / (r * r) - ((1 + 3 * nu) / (3 + nu)) * r * r);
+          return {
+              model: model,
+              view: { revolve: parseInt(p.turn, 10) },
+              report: (r) => {
+                  const mid = model.nodes.map((n, i) => [n[0], i]).filter(([, i]) => Math.abs(model.nodes[i][1] - h / 2) < 1e-9).sort((x, y) => x[0] - y[0]);
+                  const rim = mid[mid.length - 1][1];
+                  return {
+                      rows: [
+                          { q: "Hoop stress at the hole", v: r.nodes.szz[mid[0][1]] / 1e6, unit: "MPa", target: hoop(a) / 1e6, ref: "ρω²/4·((3 + ν)b² + (1 − ν)a²)", tol: 0.01 },
+                          { q: "The rim moves out", v: r.nodes.ux[rim] * 1000, unit: "mm", target: ((hoop(b) * b) / E) * 1000, ref: "σθ(b)·b/E", tol: 0.005 },
+                          { q: "Speed of the rim", v: w * b, unit: "m/s" },
+                          { q: "Largest von Mises", v: r.summary.max.vonMises.value / 1e6, unit: "MPa" },
+                      ],
+                      data: { x: mid.map((m) => m[0]), hoop: mid.map((m) => r.nodes.szz[m[1]] / 1e6), radial: mid.map((m) => r.nodes.sxx[m[1]] / 1e6), exact: mid.map((m) => hoop(m[0]) / 1e6) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: Rectangular plate (Navier)
+  nodeUid: HP0iQDpjxyAmuNIMNIvQ
+  type: Function
   x: 580
-  y: 880
+  y: 1140
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4054,10 +4297,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Scordelis–Lo roof
-  nodeUid: YTC8R4vvCCkWb2LikdeL
+  nodeUid: r5DrkKSYoGC5IhaAnWia
   type: Function
   x: 580
-  y: 950
+  y: 1210
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4169,10 +4412,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Rectangular water tank
-  nodeUid: HP0iQDpjxyAmuNIMNIvQ
+  nodeUid: BwFgGEXfAc8Rl3wRsc5m
   type: Function
   x: 580
-  y: 1020
+  y: 1280
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4274,10 +4517,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Line hinges in slabs
-  nodeUid: r5DrkKSYoGC5IhaAnWia
+  nodeUid: saER8LpbpEJzUCrWNDTk
   type: Function
   x: 580
-  y: 1090
+  y: 1350
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4381,10 +4624,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Composite laminate (CFRP)
-  nodeUid: BwFgGEXfAc8Rl3wRsc5m
+  nodeUid: jWjaNJxuk1pJpxy1GXnq
   type: Function
   x: 580
-  y: 1160
+  y: 1420
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4518,10 +4761,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thick plates (DKMT)
-  nodeUid: saER8LpbpEJzUCrWNDTk
+  nodeUid: uDS5xa28XiyveBxVrLpt
   type: Function
   x: 580
-  y: 1230
+  y: 1490
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4623,10 +4866,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Buckling of a plate in compression
-  nodeUid: jWjaNJxuk1pJpxy1GXnq
+  nodeUid: XT1gcPEJxOB4EqdvRFsy
   type: Function
   x: 580
-  y: 1300
+  y: 1560
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4733,11 +4976,11 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
-- name: 'Solids: TETRA4, TETRA10 and HEXA8'
-  nodeUid: XT1gcPEJxOB4EqdvRFsy
+- name: 'Solids: tetrahedra, bricks, wedges and pyramids'
+  nodeUid: WhMOfkijvPDAEhp5rwXs
   type: Function
   x: 840
-  y: 880
+  y: 1140
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4746,20 +4989,22 @@ nodes:
 
       function example(p, fem) {
           const L = 2, b = 0.2, h = 0.3, F = p.F * 1e3, E = 210e9, nu = 0.3, G = E / (2 * (1 + nu)), n = Math.round(p.nyz);
+          const type = p.type.split(" ")[0];
           const model = {
-              ...fem.Brick({ lx: L, ly: b, lz: h, nx: Math.round(p.nx), ny: n, nz: Math.max(n, 1), elemType: p.type }),
+              ...fem.Brick({ lx: L, ly: b, lz: h, nx: Math.round(p.nx), ny: n, nz: Math.max(n, 1), elemType: type }),
               problem: "structural",
               materials: { steel: { E: E, nu: nu } },
               supports: [{ nodes: "left", fix: "fixed" }],
               loads: [{ boundary: "right", qz: -F / (b * h) }],
           };
+          if (p.type !== type) model.properties = [{ elements: "all", material: "steel", incompatibleModes: false }];
           const I = (b * h ** 3) / 12, target = (F * L ** 3) / (3 * E * I) + (F * L) / ((5 / 6) * G * b * h);
           return {
               model: model,
               view: {},
               report: (r) => ({
                   rows: [
-                      { q: "Tip deflection", v: -r.summary.max.uz.value * 1000, unit: "mm", target: target * 1000, ref: "Timoshenko beam", tol: p.type === "TETRA10" ? 0.03 : 0.5 },
+                      { q: "Tip deflection", v: -r.summary.max.uz.value * 1000, unit: "mm", target: target * 1000, ref: "Timoshenko beam", tol: p.type === "TETRA10" || p.type === "HEXA8" ? 0.03 : 0.5 },
                       { q: "Largest von Mises", v: r.summary.max.vonMises.value / 1e6, unit: "MPa", ref: "M·(h/2)/I = " + ((F * L * h) / 2 / I / 1e6).toFixed(1) },
                       { q: "Elements", v: model.elements.length },
                   ],
@@ -4837,11 +5082,161 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A mesh of bricks, wedges, pyramids and tetrahedra
+  nodeUid: nkv96BLT1vTLFmN6IMw9
+  type: Function
+  x: 840
+  y: 1210
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "mixed_mesh";
+
+      function mixedMesh(n) { // cells of the x axis by type; each cell of the last two zones has a node at its centre
+          const L = 1, b = 0.2, nx = 5 * n, dx = L / nx, d = b / n, nodes = [], groups = { HEXA8: [], WEDGE6: [], PYRA5: [], TETRA4: [] };
+          const id = (i, j, k) => (i * (n + 1) + j) * (n + 1) + k;
+          for (let i = 0; i <= nx; i++) for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) nodes.push([i * dx, j * d, k * d]);
+          const zone = (i) => (i < 2 * n ? "HEXA8" : i < 3 * n ? "WEDGE6" : i === 3 * n ? "PYRA5" : "TETRA4");
+          const minus = (a, c) => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
+          // the apex of a pyramid or a tetrahedron on the side from which its base is counter-clockwise
+          const add = (typ, base, apex) => {
+              const [o, u, v] = [nodes[base[0]], minus(nodes[base[1]], nodes[base[0]]), minus(nodes[base[2]], nodes[base[0]])], w = minus(nodes[apex], o);
+              const up = (u[1] * v[2] - u[2] * v[1]) * w[0] + (u[2] * v[0] - u[0] * v[2]) * w[1] + (u[0] * v[1] - u[1] * v[0]) * w[2];
+              groups[typ].push([...(up > 0 ? base : base.slice().reverse()), apex]);
+          };
+          for (let i = 0; i < nx; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+              const v = (a, c, e) => id(i + a, j + c, k + e), typ = zone(i);
+              if (typ === "HEXA8") groups.HEXA8.push([v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0), v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)]);
+              else if (typ === "WEDGE6") {
+                  groups.WEDGE6.push([v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 0, 1), v(1, 0, 1), v(1, 1, 1)]);
+                  groups.WEDGE6.push([v(0, 0, 0), v(1, 1, 0), v(0, 1, 0), v(0, 0, 1), v(1, 1, 1), v(0, 1, 1)]);
+              } else {
+                  const c = nodes.push([(i + 0.5) * dx, (j + 0.5) * d, (k + 0.5) * d]) - 1;
+                  const faces = [[v(0, 0, 0), v(0, 1, 0), v(0, 1, 1), v(0, 0, 1)], [v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)],
+                      [v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)], [v(0, 1, 0), v(1, 1, 0), v(1, 1, 1), v(0, 1, 1)],
+                      [v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0)], [v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)]];
+                  faces.forEach((f, side) => {
+                      // quadrilaterals between pyramids and towards the wedges; triangles towards the tetrahedra, cut alike from both sides
+                      if (typ === "PYRA5" && side !== 1) add("PYRA5", f, c);
+                      else { add("TETRA4", [f[0], f[1], f[2]], c); add("TETRA4", [f[0], f[2], f[3]], c); }
+                  });
+              }
+          }
+          return { nodes: nodes, groups: groups };
+      }
+
+      function example(p, fem) {
+          const L = 1, b = 0.2, E = 2.1e11, nu = 0.3, F = p.F * 1000, A = b * b, mesh = mixedMesh(Math.round(p.n)), bend = p.load === "Bending";
+          const elements = [], properties = [{ elements: "all", material: "steel" }], sets = {};
+          for (const typ of Object.keys(mesh.groups)) {
+              const from = elements.length;
+              elements.push(...mesh.groups[typ]);
+              sets[typ] = Array.from({ length: elements.length - from }, (_, i) => from + i);
+              properties.push({ elements: typ, elemType: typ });
+          }
+          const model = {
+              problem: "structural", elemType: "HEXA8", nodes: mesh.nodes, elements: elements, elementSets: sets, properties: properties,
+              materials: { steel: { E: E, nu: nu } },
+              supports: bend ? [{ nodes: { x: 0 }, fix: "fixed" }]
+                  : [{ nodes: { x: 0 }, fix: ["ux"] }, { nodes: { near: [0, 0, 0] }, fix: ["ux", "uy", "uz"] }, { nodes: { near: [0, b, 0] }, fix: ["ux", "uz"] }],
+              loads: [bend ? { boundary: { x: L }, qz: -F / A } : { boundary: { x: L }, qx: F / A }],
+          };
+          const G = E / (2 * (1 + nu)), I = b ** 4 / 12, beam = (F * L ** 3) / (3 * E * I) + (F * L) / ((5 / 6) * G * A);
+          return {
+              model: model,
+              view: {},
+              report: (r) => {
+                  const s = r.nodes.sxx, ends = bend ? r.nodes.uz : r.nodes.ux, u = Math.max(...ends.map(Math.abs));
+                  return {
+                      rows: bend ? [
+                          { q: "Tip deflection", v: u * 1000, unit: "mm", target: beam * 1000, ref: "Timoshenko beam", tol: 0.15 },
+                      ] : [
+                          { q: "Smallest stress σx", v: Math.min(...s) / 1e6, unit: "MPa", target: F / A / 1e6, ref: "F/A", tol: 1e-8 },
+                          { q: "Largest stress σx", v: Math.max(...s) / 1e6, unit: "MPa", target: F / A / 1e6, ref: "F/A", tol: 1e-8 },
+                          { q: "Elongation", v: u * 1000, unit: "mm", target: ((F * L) / (E * A)) * 1000, ref: "F·L/(E·A)", tol: 1e-8 },
+                      ],
+                      text: "| Bricks | Wedges | Pyramids | Tetrahedra |\n|---|---|---|---|\n| " + Object.keys(mesh.groups).map((t) => mesh.groups[t].length).join(" | ") + " |",
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Footing on the ground (one-way)
-  nodeUid: WhMOfkijvPDAEhp5rwXs
+  nodeUid: kkqkPnqRgJm6dkCCEgCE
   type: Function
   x: 1100
-  y: 880
+  y: 1140
   numOutputs: 1
   debug: 'off'
   settings:
@@ -4946,10 +5341,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Hertz contact of a cylinder
-  nodeUid: nkv96BLT1vTLFmN6IMw9
+  nodeUid: oaH75FM3ndTCHnvNu8Go
   type: Function
   x: 1100
-  y: 950
+  y: 1210
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5079,10 +5474,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Contact between meshes that do not match
-  nodeUid: JnHqKvvr7oiNSWZSQksZ
+  nodeUid: QTBR1Egc0TZvRtheLXX2
   type: Function
   x: 1100
-  y: 1020
+  y: 1280
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5192,10 +5587,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Sliding with friction
-  nodeUid: kkqkPnqRgJm6dkCCEgCE
+  nodeUid: oLTsfuhkp4qD0NvY0H66
   type: Function
   x: 1100
-  y: 1090
+  y: 1350
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5310,15 +5705,15 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Self contact
-  nodeUid: oaH75FM3ndTCHnvNu8Go
+  nodeUid: GWLAuP1XtZv7OZYXOp1d
   type: Function
   x: 1100
-  y: 1160
+  y: 1420
   numOutputs: 1
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":120534,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":106635,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
@@ -5522,10 +5917,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A block that slides to a stop
-  nodeUid: QTBR1Egc0TZvRtheLXX2
+  nodeUid: U7a8ouURmfPlnKuys9Vg
   type: Function
   x: 1100
-  y: 1230
+  y: 1490
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5642,10 +6037,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Two contact methods: penalty and dual multipliers'
-  nodeUid: oLTsfuhkp4qD0NvY0H66
+  nodeUid: svzLlnUj9cwNdgNz2eqe
   type: Function
   x: 1100
-  y: 1300
+  y: 1560
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5789,10 +6184,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Contact in 3D: a half ring dragged askew, two methods'
-  nodeUid: GWLAuP1XtZv7OZYXOp1d
+  nodeUid: Oy9DAI8IaZBj0JLohhhf
   type: Function
   x: 1100
-  y: 1370
+  y: 1630
   numOutputs: 1
   debug: 'off'
   settings:
@@ -5945,10 +6340,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Hertz contact in 3D: a ball on a plane'
-  nodeUid: U7a8ouURmfPlnKuys9Vg
+  nodeUid: l4Rb09Th66DpxXwNFV2I
   type: Function
   x: 1100
-  y: 1440
+  y: 1700
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6101,11 +6496,377 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A gap that closes with the heat (thermal contact)
+  nodeUid: awCnuHpn2Uw78qjqkpeU
+  type: Function
+  x: 1100
+  y: 1770
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "thermal_contact";
+
+      function example(p, fem) {
+          const E = 1.1e11, al = 1.7e-5, k = 390, L = 0.2, b = 0.04, Tc = 20, gap = p.gap / 1000, nx = 20, ny = 4;
+          const A = fem.Rect({ lx: L, ly: b, nx: nx, ny: ny }), B = fem.Rect({ lx: L, ly: b, nx: nx, ny: ny, origin: [L + gap, 0] });
+          const n0 = A.nodes.length, range = (a, c) => Array.from({ length: c - a }, (_, i) => a + i);
+          const model = {
+              problem: "thermomechanical", elemType: "QU04",
+              nodes: [...A.nodes, ...B.nodes], elements: [...A.elements, ...B.elements.map((e) => e.map((n) => n + n0))],
+              elementSets: { hot: range(0, nx * ny), cold: range(nx * ny, 2 * nx * ny) },
+              materials: { copper: { E: E, nu: 0.34, rho: 8900, c: 385, k: k, alpha: al } },
+              sections: { s: { t: b } },
+              supports: [{ nodes: { x: 0 }, fix: ["ux"] }, { nodes: { x: 2 * L + gap }, fix: ["ux"] }, { nodes: { y: 0 }, fix: ["uy"] }],
+              temperatures: [{ nodes: { x: 0 }, T: p.Th }, { nodes: { x: 2 * L + gap }, T: Tc }],
+              contacts: [{ slave: { elements: "cold", boundary: { x: L + gap } }, master: { elements: "hot", boundary: { x: L } }, conductance: [[0, p.h0], [5e7, p.h1]] }],
+              analysis: { type: "thermomechanical", dt: 40, steps: 50, T0: Tc, Tref: Tc },
+              output: { fields: "last", history: [{ nodes: { near: [L, 0] }, fields: ["T"] }] },
+          };
+          const press = (E / (2 * L)) * (al * L * (p.Th - Tc) - gap), closed = press > 0;
+          const h = p.h0 + ((p.h1 - p.h0) * Math.min(press, 5e7)) / 5e7, q = closed ? (p.Th - Tc) / ((2 * L) / k + 1 / h) : 0;
+          return {
+              model: model,
+              view: {},
+              report: (r) => {
+                  const T = r.snapshots[r.snapshots.length - 1].nodes.T, pair = r.contact.pairs[0];
+                  const low = model.nodes.map((n, i) => i).filter((i) => model.nodes[i][1] === 0);
+                  const force = Math.abs(pair.force[0]) / (b * b), here = T[low.find((i) => Math.abs(model.nodes[i][0] - L) < 1e-9)];
+                  return {
+                      rows: [
+                          { q: "Pressure of the contact", v: force / 1e6, unit: "MPa", target: closed ? press / 1e6 : 0, ref: closed ? "E/(2L)·(αL(Th − Tc) − gap)" : "the gap stays open", tol: 0.02 },
+                          { q: "Heat through it", v: ((k * (p.Th - here)) / L) / 1000, unit: "kW/m²", target: q / 1000, ref: closed ? "(Th − Tc)/(2L/k + 1/h(p))" : "none", tol: closed ? 0.02 : 1 },
+                          { q: "Jump of temperature", v: here - T[low.find((i) => Math.abs(model.nodes[i][0] - L - gap) < 1e-9)], unit: "°C", target: closed ? q / h : undefined, ref: closed ? "q/h(p)" : "", tol: 0.03 },
+                      ],
+                      data: { x: low.map((i) => model.nodes[i][0]), T: low.map((i) => T[i]) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: 'A brake pad: the heat of the friction'
+  nodeUid: TfUvyQ3GLjT85ILyigTg
+  type: Function
+  x: 1100
+  y: 1840
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "friction_heat";
+
+      function example(p, fem) {
+          const E = 2e11, rho = 7850, c = 480, k = 45, T0 = 20, b = 0.05, steps = 40;
+          const s = p.drag / 1000, q = p.press * 1e6, time = s / p.v, range = (a, d) => Array.from({ length: d - a }, (_, i) => a + i);
+          const H = 0.012, rail = fem.Rect({ lx: 0.28, ly: H, nx: 42, ny: 5 }), pad = fem.Rect({ lx: 0.05, ly: H, nx: 9, ny: 5 });
+          const n0 = rail.nodes.length, e0 = rail.elements.length;
+          const fine = (y) => H * (1 - Math.pow(1 - y / H, 2)); // finer by the surfaces that rub
+          const nodes = [...rail.nodes.map(([x, y]) => [x, fine(y)]), ...pad.nodes.map(([x, y]) => [0.015 + x, 2 * H - fine(H - y)])];
+          const model = {
+              problem: "thermomechanical", elemType: "QU04", nodes: nodes,
+              elements: [...rail.elements, ...pad.elements.map((e) => e.map((n) => n + n0))],
+              elementSets: { rail: range(0, e0), pad: range(e0, e0 + pad.elements.length) },
+              materials: { steel: { E: E, nu: 0.3, rho: rho, c: c, k: k, alpha: 1.2e-5 } },
+              sections: { s: { t: b } },
+              supports: [{ nodes: { y: 0 }, fix: "fixed" }, { nodes: { y: 2 * H }, fix: { ux: s } }],
+              loads: [{ boundary: { y: 2 * H }, qy: -q * b }],
+              functions: { drag: { type: "ramp", t1: time } },
+              contacts: [{ slave: { elements: "pad", boundary: { y: H } }, master: { elements: "rail", boundary: { y: H } }, friction: p.mu, conductance: 2e4 }],
+              analysis: { type: "thermomechanical", geometry: "nonlinear", coupling: "twoWay", motion: "drag", absoluteZero: -273.15, T0: T0, Tref: T0, dt: time / steps, steps: steps, mass: "lumped" },
+              output: { fields: "last", history: [{ nodes: 0, fields: ["T"] }] },
+          };
+          return {
+              model: model,
+              view: {},
+              report: (r) => {
+                  const T = r.snapshots[r.snapshots.length - 1].nodes.T;
+                  let heat = 0; // J: ρ·c·volume·(mean temperature of the element − T0)
+                  for (const e of model.elements) {
+                      const area = Math.abs(nodes[e[2]][0] - nodes[e[0]][0]) * Math.abs(nodes[e[2]][1] - nodes[e[0]][1]);
+                      heat += rho * c * area * b * (e.reduce((a, n) => a + T[n], 0) / 4 - T0);
+                  }
+                  const top = range(0, n0).filter((i) => Math.abs(nodes[i][1] - H) < 1e-9), pair = r.contact.pairs[0];
+                  return {
+                      rows: [
+                          { q: "Heat in the two bodies", v: heat / 1000, unit: "kJ", target: (p.mu * q * 0.05 * b * s) / 1000, ref: "μ·p·A·s", tol: 0.03 },
+                          { q: "Friction force", v: Math.abs(pair.force[0]) / 1000, unit: "kN", target: (p.mu * q * 0.05 * b) / 1000, ref: "μ·p·A", tol: 0.02 },
+                          { q: "Hottest point of the pad", v: Math.max(...T.slice(n0)), unit: "°C" },
+                          { q: "Hottest point of the rail", v: Math.max(...T.slice(0, n0)), unit: "°C" },
+                      ],
+                      data: { x: top.map((i) => nodes[i][0] * 1000), T: top.map((i) => T[i]) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A round pin that wears flat (Archard)
+  nodeUid: q7BX9IX4RaPhjTmQpXI5
+  type: Function
+  x: 1100
+  y: 1910
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "wear";
+
+      function pinModel(p, fem, drag) {
+          const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i), w = 0.02, h = 0.02, hp = 0.01, R = p.R / 1000;
+          const plate = fem.Rect({ lx: 0.16, ly: hp, nx: 40, ny: 2 }), pin = fem.Rect({ lx: w, ly: h, nx: 16, ny: 8 });
+          const n0 = plate.nodes.length, e0 = plate.elements.length;
+          // the round end, pushed a hundredth of a millimetre into the plate so that it is held from the start
+          const nodes = [...plate.nodes, ...pin.nodes.map(([x, y]) => [0.02 + x, hp - 1e-5 + y + (((x - w / 2) ** 2) / (2 * R)) * (1 - y / h)])];
+          return {
+              problem: "structural", elemType: "QU04", planeType: "planeStrain", nodes: nodes,
+              elements: [...plate.elements, ...pin.elements.map((e) => e.map((n) => n + n0))],
+              elementSets: { plate: range(0, e0), pin: range(e0, e0 + pin.elements.length) },
+              sets: { end: range(n0, n0 + 17), top: range(nodes.length - 17, nodes.length) },
+              materials: { steel: { E: 2e11, nu: 0.3 }, plastic: { E: 2e9, nu: 0.35 } }, sections: { s: { t: 1 } },
+              properties: [{ elements: "plate", material: "steel" }, { elements: "pin", material: "plastic" }],
+              supports: [{ nodes: { y: 0 }, fix: "fixed" }, { nodes: "top", fix: { ux: drag } }],
+              loads: [{ boundary: "top", qy: (-p.N * 1000) / w, fixed: true }],
+              contacts: [{ slave: { elements: "pin", boundary: "end" }, master: { elements: "plate", boundary: { y: hp } }, wear: p.k * 1e-10, method: p.method === "Penalty" ? "penalty" : "dual" }],
+              analysis: { type: "static", geometry: "nonlinear", increments: 30 },
+          };
+      }
+
+      function example(p, fem) {
+          const s = p.s / 1000, model = pinModel(p, fem, s);
+          return {
+              model: model,
+              view: { animation: { frames: 25 }, fields: ["Contact_Pressure", "Contact_Wear", "Von_Mises"] },
+              report: (r, fem) => {
+                  const fresh = fem.Solve(pinModel(p, fem, 1e-6)), at = (x, f) => model.sets.end.map((n) => x.nodes[f][n]);
+                  const p0 = at(fresh, "contactPressure"), p1 = at(r, "contactPressure"), worn = at(r, "wear"), pair = r.contact.pairs[0];
+                  return {
+                      rows: [
+                          { q: "Volume worn", v: pair.wornVolume * 1e6, unit: "mm³/mm", target: p.k * 1e-10 * p.N * 1000 * s * 1e6, ref: "k·N·s", tol: 0.02 },
+                          { q: "Largest depth worn", v: pair.maxWear * 1000, unit: "mm" },
+                          { q: "Largest pressure, new", v: Math.max(...p0) / 1e6, unit: "MPa" },
+                          { q: "Largest pressure, worn", v: Math.max(...p1) / 1e6, unit: "MPa", ref: "even over the pin: " + (p.N / 20).toFixed(1) + " MPa" },
+                          { q: "Nodes in contact", v: pair.active, ref: "new: " + fresh.contact.pairs[0].active },
+                      ],
+                      data: { x: model.sets.end.map((n) => (model.nodes[n][0] - 0.02) * 1000), p0: p0.map((v) => v / 1e6), p1: p1.map((v) => v / 1e6), worn: worn.map((v) => v * 1000) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Natural frequencies of a cantilever
-  nodeUid: Oy9DAI8IaZBj0JLohhhf
+  nodeUid: XVFkfZS7vUCh6ShXmDlu
   type: Function
   x: 320
-  y: 1640
+  y: 2090
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6205,10 +6966,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Shear building
-  nodeUid: l4Rb09Th66DpxXwNFV2I
+  nodeUid: 9R1DodoapkbHKhQ3fg1G
   type: Function
   x: 320
-  y: 1710
+  y: 2160
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6318,10 +7079,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Vibration of a plate
-  nodeUid: awCnuHpn2Uw78qjqkpeU
+  nodeUid: dAQNSLII4sgnOHes1k1W
   type: Function
   x: 320
-  y: 1780
+  y: 2230
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6421,10 +7182,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Response spectrum (EN 1998-1)
-  nodeUid: TfUvyQ3GLjT85ILyigTg
+  nodeUid: KwXWYvp1CiMStHEIeL5o
   type: Function
   x: 320
-  y: 1850
+  y: 2300
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6539,10 +7300,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Frequency response (harmonic)
-  nodeUid: q7BX9IX4RaPhjTmQpXI5
+  nodeUid: 3RCbkWqyd8HMXuQaD9tt
   type: Function
   x: 320
-  y: 1920
+  y: 2370
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6650,10 +7411,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Harmonic base motion and fem.Amplification
-  nodeUid: JwlMDKB8Ni06zsjYpVaq
+  nodeUid: OJAyVCwVkllfPH7erPW6
   type: Function
   x: 320
-  y: 1990
+  y: 2440
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6765,10 +7526,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A load applied suddenly (Newmark)
-  nodeUid: XVFkfZS7vUCh6ShXmDlu
+  nodeUid: 7nkUiIMhCqHmpo4twgcD
   type: Function
   x: 320
-  y: 2060
+  y: 2510
   numOutputs: 1
   debug: 'off'
   settings:
@@ -6884,10 +7645,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Earthquake time history
-  nodeUid: 9R1DodoapkbHKhQ3fg1G
+  nodeUid: M41ocL1BDVxroatrxIKa
   type: Function
   x: 320
-  y: 2130
+  y: 2580
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7002,10 +7763,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A pendulum (large rotations in time)
-  nodeUid: dAQNSLII4sgnOHes1k1W
+  nodeUid: CtXL7tLiAQNoipbtKKNf
   type: Function
   x: 320
-  y: 2200
+  y: 2650
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7120,11 +7881,148 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A double pendulum (explicit method with hinges)
+  nodeUid: b40NZxB8Cj7l03epUw7j
+  type: Function
+  x: 320
+  y: 2720
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "double_pendulum";
+
+      function pendulum(a1, a2, m1, m2, time, n) { // [x, y] of the second mass at n + 1 instants, L = 1
+          const g = 9.81, sub = 40, h = time / n / sub;
+          const f = ([p, q, u, v]) => {
+              const d = p - q, D = 2 * m1 + m2 - m2 * Math.cos(2 * d);
+              return [u, v,
+                  (-g * (2 * m1 + m2) * Math.sin(p) - m2 * g * Math.sin(p - 2 * q) - 2 * Math.sin(d) * m2 * (v * v + u * u * Math.cos(d))) / D,
+                  (2 * Math.sin(d) * (u * u * (m1 + m2) + g * (m1 + m2) * Math.cos(p) + v * v * m2 * Math.cos(d))) / D];
+          };
+          const plus = (y, k, s) => y.map((v, i) => v + s * k[i]);
+          let y = [a1, a2, 0, 0];
+          const out = [];
+          for (let i = 0; i <= n; i++) {
+              out.push([Math.sin(y[0]) + Math.sin(y[1]), -Math.cos(y[0]) - Math.cos(y[1])]);
+              for (let j = 0; j < sub; j++) {
+                  const k1 = f(y), k2 = f(plus(y, k1, h / 2)), k3 = f(plus(y, k2, h / 2)), k4 = f(plus(y, k3, h));
+                  y = y.map((v, c) => v + (h / 6) * (k1[c] + 2 * k2[c] + 2 * k3[c] + k4[c]));
+              }
+          }
+          return out;
+      }
+
+      function example(p, fem) {
+          const rad = Math.PI / 180, a1 = p.a1 * rad, a2 = p.a2 * rad, m1 = 10, steps = 150;
+          const A = [Math.sin(a1), -Math.cos(a1)], B = [A[0] + Math.sin(a2), A[1] - Math.cos(a2)];
+          const model = {
+              problem: "structural", elemType: "FRAME2D",
+              nodes: [[0, 0], A, B], elements: [[0, 1], [1, 2]],
+              materials: { steel: { E: 1e10, rho: 1 } },
+              sections: { bar: { shape: { rect: [0.03, 0.03] } } },
+              properties: [{ elements: "all", material: "steel", section: "bar", divisions: 1 }, { elements: 1, releases: { start: ["rz"] } }],
+              supports: [{ nodes: 0, fix: "pinned" }],
+              masses: [{ nodes: 1, m: m1 }, { nodes: 2, m: p.m2 }],
+              loads: [{ gravity: [0, -9.81] }],
+              analysis: { type: "transient", geometry: "nonlinear", method: "explicit", dt: p.time / steps, steps: steps },
+              output: { history: [{ nodes: 2, fields: ["ux", "uy"] }] },
+          };
+          return {
+              model: model,
+              view: { animation: { frames: 60, duration: p.time } },
+              report: (r) => {
+                  const of = (f) => r.history.find((h) => h.field === f).values.map((v) => v[0]);
+                  const x = of("ux").map((v) => v + B[0]), y = of("uy").map((v) => v + B[1]), ref = pendulum(a1, a2, m1, p.m2, p.time, steps);
+                  const off = x.map((v, i) => Math.hypot(v - ref[i][0], y[i] - ref[i][1])), second = Math.min(steps, Math.round(steps / p.time));
+                  return {
+                      rows: [
+                          { q: "Distance to Runge–Kutta in the first second", v: Math.max(...off.slice(0, second + 1)) * 1000, unit: "mm", target: 0, ref: "the same motion (of bars of 1 m)", tol: 20 },
+                          { q: "Distance in the whole run", v: Math.max(...off) * 1000, unit: "mm", ref: "it grows: the motion is chaotic" },
+                          { q: "Energy balance", v: r.energy.balance, ref: "0: the hinge does no work" },
+                          { q: "Substeps", v: r.explicit.substeps },
+                      ],
+                      data: { x: x, y: y, xr: ref.map((v) => v[0]), yr: ref.map((v) => v[1]) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat through a wall
-  nodeUid: 3RCbkWqyd8HMXuQaD9tt
+  nodeUid: R3jM7xkAc7oOWXgUOiM0
   type: Function
   x: 580
-  y: 1640
+  y: 2090
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7224,10 +8122,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cooling fin
-  nodeUid: OJAyVCwVkllfPH7erPW6
+  nodeUid: Lrv7gGeonnvUTSjEkM8x
   type: Function
   x: 580
-  y: 1710
+  y: 2160
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7334,10 +8232,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat generated inside
-  nodeUid: 7nkUiIMhCqHmpo4twgcD
+  nodeUid: O5YHafusjd7EuEo7QWKm
   type: Function
   x: 580
-  y: 1780
+  y: 2230
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7436,10 +8334,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Radiation and convection
-  nodeUid: M41ocL1BDVxroatrxIKa
+  nodeUid: rZI7RF7g4efT0BkdFrh1
   type: Function
   x: 580
-  y: 1850
+  y: 2300
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7549,10 +8447,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heating in time
-  nodeUid: CtXL7tLiAQNoipbtKKNf
+  nodeUid: yjdIJ4wWX0oxKFHcER8Y
   type: Function
   x: 580
-  y: 1920
+  y: 2370
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7664,10 +8562,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thermal stresses in time (thermomechanical)
-  nodeUid: b40NZxB8Cj7l03epUw7j
+  nodeUid: GqhjnS2JIsGzwwf4Lk27
   type: Function
   x: 580
-  y: 1990
+  y: 2440
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7776,10 +8674,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A restrained plate heated
-  nodeUid: m0zdzfNGsZ1mJhU6EjCF
+  nodeUid: RO0eGbkDx8J6GiN99Rno
   type: Function
   x: 580
-  y: 2060
+  y: 2510
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7879,10 +8777,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A Wheatstone bridge (electrical)
-  nodeUid: R3jM7xkAc7oOWXgUOiM0
+  nodeUid: p0eJl5iKtcuNsjgsOQkW
   type: Function
   x: 580
-  y: 2130
+  y: 2580
   numOutputs: 1
   debug: 'off'
   settings:
@@ -7987,11 +8885,258 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A strip that heats as it is pulled (two-way coupling)
+  nodeUid: jslwgFmHZOeokNk5iiCO
+  type: Function
+  x: 580
+  y: 2650
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "heat_of_plasticity";
+
+      function example(p, fem) {
+          const E = 2e11, al = 1.2e-5, rho = 7850, c = 480, k = 45, fy = p.fy * 1e6, H = 1e9, L = 0.1, T0 = 20, steps = 60;
+          const time = Math.pow(10, p.time), strain = p.strain / 100;
+          const model = {
+              ...fem.Rect({ lx: L, ly: 0.02, nx: 20, ny: 3 }),
+              problem: "thermomechanical",
+              materials: { steel: { E: E, nu: 0.3, rho: rho, c: c, k: k, alpha: al, fy: fy } },
+              sections: { s: { t: 0.002 } },
+              properties: [{ elements: "all", material: "steel", section: "s", plasticity: { hardening: H } }],
+              supports: [{ nodes: "left", fix: ["ux"] }, { nodes: "right", fix: { ux: strain * L } }, { nodes: 0, fix: ["uy"] }],
+              temperatures: [{ nodes: "left", T: T0 }, { nodes: "right", T: T0 }],
+              functions: { pull: { type: "table", t: [0, 0.1 * time, time], v: [0, Math.min(0.1, (1.2 * fy) / E / strain), 1] } },
+              analysis: { type: "thermomechanical", coupling: "twoWay", plasticHeat: p.chi, motion: "pull", absoluteZero: -273.15, T0: T0, Tref: T0, dt: time / steps, steps: steps },
+              output: { history: [{ nodes: { near: [L / 2, 0] }, fields: ["T"] }] },
+          };
+          const f = model.functions.pull;
+          const move = (t) => (t <= f.t[1] ? (f.v[1] * t) / f.t[1] : f.v[1] + ((1 - f.v[1]) * (t - f.t[1])) / (f.t[2] - f.t[1])) * strain;
+          const alone = (e) => { // the temperature of a point that loses no heat, by hand
+              const s = Math.min(E * e, (fy + H * e) / (1 + H / E)), ep = e - s / E;
+              return T0 + (p.chi * (fy * ep + (H * ep * ep) / 2) - (T0 + 273.15) * al * s) / (rho * c);
+          };
+          const fast = (k * time) / (rho * c * (L / 2) ** 2) < 0.02;
+          return {
+              model: model,
+              view: {},
+              report: (r) => {
+                  const T = r.history[0].values.map((v) => v[0]), e = r.time.map(move);
+                  return {
+                      rows: [
+                          { q: "Temperature rise at the middle", v: T[T.length - 1] - T0, unit: "°C", target: fast ? alone(strain) - T0 : undefined, ref: fast ? "(χ·∫σ dεp − T0·α·σ)/(ρc)" : "slow: the grips carry heat away", tol: 0.02 },
+                          { q: "Largest cooling while elastic", v: Math.min(...T) - T0, unit: "°C", ref: "−T0·α·fy/(ρc) = " + ((-(T0 + 273.15) * al * fy) / (rho * c)).toFixed(3) + " if fast" },
+                          { q: "Largest plastic strain", v: 100 * r.plastic.maxPlasticStrain, unit: "%" },
+                      ],
+                      data: { e: e.map((x) => 100 * x), T: T, adiabatic: e.map(alone) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: Residual stresses of a weld (hot plasticity)
+  nodeUid: c8z75QJ2N7F5R97NrwFH
+  type: Function
+  x: 580
+  y: 2720
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "residual_stress";
+
+      function example(p, fem) {
+          const L = 0.12, W = 0.06, nx = 10, ny = 15, w = p.w / 1000, fy = p.fy * 1e6, T0 = 20;
+          const model = {
+              ...fem.Rect({ lx: L, ly: W, nx: nx, ny: ny }),
+              problem: "thermomechanical",
+              materials: { steel: {
+                  E: [[20, 2.1e11], [100, 2.1e11], [500, 1.26e11], [600, 6.51e10], [800, 1.89e10], [1200, 2.1e9]], nu: 0.3, rho: 7850,
+                  fy: [[20, fy], [400, fy], [500, 0.78 * fy], [600, 0.47 * fy], [700, 0.23 * fy], [800, 0.11 * fy], [1200, 0.02 * fy]],
+                  alpha: [[20, 1.22e-5], [700, 1.45e-5], [1200, 1.4e-5]], k: [[20, 53], [800, 27], [1200, 27]], c: [[20, 440], [600, 760], [1200, 650]],
+              } },
+              sections: { s: { t: 0.01 } },
+              properties: [{ elements: "all", material: "steel", section: "s", plasticity: { hardening: 1e8 } }],
+              supports: [{ nodes: "left", fix: ["ux"] }, { nodes: "bottom", fix: ["uy"] }],
+              functions: { arc: { type: "table", t: [0, 4, 6, 1000], v: [1, 1, 0, 0] } },
+              temperatures: [{ nodes: "top", T: T0 }],
+              analysis: { type: "thermomechanical", dt: 2, steps: 150, T0: T0, Tref: T0 },
+              output: { fields: [4, 300], history: [{ nodes: 0, fields: ["T"] }] },
+          };
+          const seam = model.elements.map((e, i) => i).filter((i) => Math.max(...model.elements[i].map((n) => model.nodes[n][1])) <= w + 1e-9);
+          model.loads = [{ elements: seam, qv: (p.heat * 1e9) / 5, function: "arc" }];
+          return {
+              model: model,
+              view: {},
+              report: (r) => {
+                  const line = model.nodes.map((n, i) => i).filter((i) => Math.abs(model.nodes[i][0]) < 1e-9).sort((i, j) => model.nodes[i][1] - model.nodes[j][1]);
+                  const at = (s) => line.map((i) => s.nodes.sxx[i] / 1e6);
+                  const hot = at(r.snapshots[0]), cold = at(r.snapshots[r.snapshots.length - 1]), end = r.snapshots[r.snapshots.length - 1];
+                  let pull = 0, push = 0; // the forces across the plate, with the nodal stresses
+                  for (let i = 1; i < line.length; i++) { const f = ((cold[i] + cold[i - 1]) / 2) * (W / ny) * 1000 * 10; if (f > 0) pull += f; else push -= f; }
+                  const yielded = r.plastic && r.plastic.maxPlasticStrain > 1.2 * (fy / 2.1e11);
+                  const T = r.history[0].values.map((v) => v[0]);
+                  return {
+                      rows: [
+                          { q: "Highest temperature of the seam", v: Math.max(...T), unit: "°C" },
+                          { q: "Equivalent stress of the cold seam", v: end.nodes.vonMises[0] / 1e6, unit: "MPa", target: yielded ? p.fy : undefined, ref: yielded ? "fy at 20 °C" : "it did not yield both ways", tol: 0.05 },
+                          { q: "Residual stress along the seam", v: cold[0], unit: "MPa" },
+                          { q: "Tension of half the plate", v: pull / 1000, unit: "kN", target: yielded ? push / 1000 : undefined, ref: "the compression beside it", tol: 0.08 },
+                          { q: "Largest compression beside it", v: Math.min(...cold), unit: "MPa" },
+                          { q: "Largest plastic strain", v: r.plastic ? 100 * r.plastic.maxPlasticStrain : 0, unit: "%" },
+                      ],
+                      data: { y: line.map((i) => model.nodes[i][1] * 1000), hot: hot, cold: cold },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A hanging cable (elastic catenary)
-  nodeUid: O5YHafusjd7EuEo7QWKm
+  nodeUid: eJNklIKNv6Em7py99kZo
   type: Function
   x: 840
-  y: 1640
+  y: 2090
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8111,10 +9256,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: An air-supported hall
-  nodeUid: rZI7RF7g4efT0BkdFrh1
+  nodeUid: ulbXlnTZXxg94McTfecF
   type: Function
   x: 840
-  y: 1710
+  y: 2160
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8257,10 +9402,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cable struck by a load (membrane dynamics)
-  nodeUid: yjdIJ4wWX0oxKFHcER8Y
+  nodeUid: h21Q5zSm59RiWRgqssmT
   type: Function
   x: 840
-  y: 1780
+  y: 2230
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8379,10 +9524,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Airbag: two flat discs become a sphere'
-  nodeUid: GqhjnS2JIsGzwwf4Lk27
+  nodeUid: zWcV78NKWc2DzMEgn6rH
   type: Function
   x: 840
-  y: 1850
+  y: 2300
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8513,10 +9658,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cube inflated into a sphere
-  nodeUid: RO0eGbkDx8J6GiN99Rno
+  nodeUid: 2WiqGXAqez7DJzxTeB3Z
   type: Function
   x: 840
-  y: 1920
+  y: 2370
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8649,10 +9794,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A model of sopy_fem
-  nodeUid: jslwgFmHZOeokNk5iiCO
+  nodeUid: XSvAKssecQQaH2O59z9T
   type: Function
   x: 1100
-  y: 1640
+  y: 2090
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8756,10 +9901,10 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A structure from a 3D scene
-  nodeUid: c8z75QJ2N7F5R97NrwFH
+  nodeUid: N1fa8ydnGr7OVZr5zPZC
   type: Function
   x: 1100
-  y: 1710
+  y: 2160
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8870,22 +10015,22 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: h21Q5zSm59RiWRgqssmT
+  nodeUid: AwqQPogtvVUNriIL5zKw
   type: Listen
   x: 40
-  y: 2480
+  y: 2920
   numOutputs: 1
   debug: 'off'
   settings:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: ulbXlnTZXxg94McTfecF
+  - - nodeEndUid: nSkU9vWqUuGNQUQupIGM
 - name: FEM and Blender assistant
-  nodeUid: ulbXlnTZXxg94McTfecF
+  nodeUid: nSkU9vWqUuGNQUQupIGM
   type: AiAgent
   x: 380
-  y: 2480
+  y: 2920
   numOutputs: 1
   debug: 'off'
   settings:
@@ -8967,7 +10112,7 @@ nodes:
       - composite_laminate: Composite laminate (CFRP) (Shells and plates). orthotropic materials, layered sections (layers with angle), ply stresses and the Tsai–Wu index Benchmark: classical lamination theory: ply stresses and Tsai–Wu index computed by hand.
       - thick_plate: Thick plates (DKMT) (Shells and plates). shearDeformation on shells: the DKMT of Katili, the DKT as its thin limit Benchmark: a plate strip as a Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A).
       - plate_buckling: Buckling of a plate in compression (Shells and plates). buckling of SHELL3D (the geometric stiffness of the co-rotational shell), hard simple supports Benchmark: Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))².
-      - solid_cantilever: Solids: TETRA4, TETRA10 and HEXA8 (Solids). fem.Brick, the 3D continuum, face loads on a boundary, locking of linear solids in bending Benchmark: Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A).
+      - solid_cantilever: Solids: tetrahedra, bricks, wedges and pyramids (Solids). fem.Brick, the 3D continuum (TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5), face loads on a boundary, locking in bending and the incompatible modes of the brick Benchmark: Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A).
       - footing_ground: Footing on the ground (one-way) (Contact and ground). ground supports on surfaces (springs on a boundary with k.n), unilateral ground, lift-off, Ground_Pressure Benchmark: p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing).
       - hertz_contact: Hertz contact of a cylinder (Contact and ground). contact between surfaces (dual mortar, frictionless), the primal–dual active set, a graded mesh Benchmark: Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa).
       - mortar_patch_test: Contact between meshes that do not match (Contact and ground). contacts with slave and master on boundaries of element sets, non-matching meshes, the patch test of the dual mortar Benchmark: the contact patch test: a uniform pressure goes through uniform.
@@ -9001,6 +10146,15 @@ nodes:
       - contact_methods: Two contact methods: penalty and dual multipliers (Contact and ground). the same contact with friction by the penalty and by dual Lagrange multipliers (method), large sliding, 2D Benchmark: the friction force μ·N, with N the load, once the roller slides.
       - contact_3d: Contact in 3D: a half ring dragged askew, two methods (Contact and ground). contact with friction between solids in 3D, large sliding in any direction, by dual multipliers and by the penalty Benchmark: the friction force: its size μ·N and its direction, against the drag.
       - hertz_3d: Hertz contact in 3D: a ball on a plane (Contact and ground). contact of a curved solid in 3D by dual multipliers, a mesh graded to the contact, the two geometries (linear and nonlinear) Benchmark: Hertz: a = ∛(3PR/(4E*)), p0 = 3P/(2πa²).
+      - necking: Necking of a round bar (large plastic strains) (Plasticity). bodies of revolution (planeType axisymmetric), plasticity with large strains, the fall of the load past its maximum (pushover), the body drawn turned around its axis Benchmark: Considère: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)).
+      - spinning_disc: A disc that spins (body of revolution) (2D continuum). planeType axisymmetric, the centrifugal load spin, hoop stresses, the section drawn turned around its axis (revolve) Benchmark: σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko).
+      - heat_of_plasticity: A strip that heats as it is pulled (two-way coupling) (Heat and electricity). thermomechanical with coupling twoWay: the cooling of the elastic stretch (Kelvin) and the heat of the plastic flow (Taylor–Quinney); supports that follow motion Benchmark: pulled fast: ΔT = χ·∫σ·dεp/(ρc) − T0·α·σ/(ρc).
+      - residual_stress: Residual stresses of a weld (hot plasticity) (Heat and electricity). properties by tables of temperature (E, fy, alpha, k, c), plasticity in the thermomechanical analysis, residual stresses Benchmark: cold again, the seam is left in tension at its yield strength at 20 °C, in equilibrium with the compression beside it.
+      - thermal_contact: A gap that closes with the heat (thermal contact) (Contact and ground). conductance of a contact by its pressure, thermomechanical analysis with contact: the heat moves the bodies and their contact lets the heat through Benchmark: p = E/(2L)·(α·L·(Th − Tc) − gap); q = (Th − Tc)/(2L/k + 1/h(p)).
+      - friction_heat: A brake pad: the heat of the friction (Contact and ground). coupling twoWay with friction: half of its work heats each surface; large sliding, conductance between the surfaces Benchmark: the heat held by the two bodies is the work of the friction, μ·p·A·s.
+      - wear: A round pin that wears flat (Archard) (Contact and ground). wear of a contact (Archard), by the penalty or by dual multipliers; nodes.wear, maxWear and wornVolume; how the pressure spreads Benchmark: the volume worn is k·N·s, whatever the shape of the pressure.
+      - mixed_mesh: A mesh of bricks, wedges, pyramids and tetrahedra (Solids). WEDGE6 and PYRA5, elemType by elements in properties: the mixed meshes of other programs Benchmark: in tension the stress is uniform, exactly F/A in every element: the patch test.
+      - double_pendulum: A double pendulum (explicit method with hinges) (Dynamics). the explicit method with released ends of frames: the hinge is tied exactly, without a penalty; energy; animation Benchmark: the equations of the double pendulum of two point masses, integrated by Runge–Kutta.
     llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
@@ -9020,12 +10174,12 @@ nodes:
     - platform:blender-scenes
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: eJNklIKNv6Em7py99kZo
+  - - nodeEndUid: AxbJSaLGFc3bXKv3s1Vd
 - name: Publish llm2sim
-  nodeUid: eJNklIKNv6Em7py99kZo
+  nodeUid: AxbJSaLGFc3bXKv3s1Vd
   type: Publish
   x: 700
-  y: 2480
+  y: 2920
   numOutputs: 0
   debug: 'off'
   settings:

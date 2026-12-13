@@ -1,9 +1,10 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 74 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 83 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
+bodies of revolution, large plastic strains, residual stresses, thermal contact and wear,
 fabric and cables, and the tools that import models (sopy_fem, Blender scenes). Where an example is a benchmark,
 its slide shows the target value, the difference and the reference.
 
@@ -20,8 +21,8 @@ The first slide has the index of the examples; the last, **Workshop**, an empty 
 
 ## Setting it up
 
-1. Images `pipelines`, `admin_api` and `frontend` from the branch `multi_account`, published together (contact,
-   nonlinear dynamics and the membrane analysis are recent).
+1. Images `pipelines`, `admin_api` and `frontend` from the branch `multi_account`, published together (the examples from 75
+   on need the latest `go.fem`: bodies of revolution, large strains, two-way thermomechanics, wear).
 2. Create an asset from `assetTopicsRef.json` and `assetSensorsRef.json` (the examples use no devices), and in it a
    digital twin with the chat assistant on. The icon is `examples_fem.svg`.
 3. In the Viewer: *Viewer data › Load files…* with `viewer_data.zip`, and load everything. It brings the layout, the
@@ -80,7 +81,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 38 | Composite laminate (CFRP) | Shells and plates | classical lamination theory: ply stresses and Tsai–Wu index computed by hand |
 | 39 | Thick plates (DKMT) | Shells and plates | a plate strip as a Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |
 | 40 | Buckling of a plate in compression | Shells and plates | Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))² |
-| 41 | Solids: TETRA4, TETRA10 and HEXA8 | Solids | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |
+| 41 | Solids: tetrahedra, bricks, wedges and pyramids | Solids | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |
 | 42 | Footing on the ground (one-way) | Contact and ground | p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing) |
 | 43 | Hertz contact of a cylinder | Contact and ground | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |
 | 44 | Contact between meshes that do not match | Contact and ground | the contact patch test: a uniform pressure goes through uniform |
@@ -114,6 +115,15 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 72 | Two contact methods: penalty and dual multipliers | Contact and ground | a roller dragged over a soft block, solved by both: shear = μ·p where it slides; penetration, pressures and iterations side by side |
 | 73 | Contact in 3D: a half ring dragged askew, two methods | Contact and ground | friction between solids in 3D by both methods: size μ·N, direction against the drag (it turns with it); penetration, pressures and iterations side by side |
 | 74 | Hertz contact in 3D: a ball on a plane | Contact and ground | a = ∛(3PR/(4E*)), p0 = 3P/(2πa²) (within 2 %); the pressure on the print against Hertz's; small and large displacements |
+| 75 | Necking of a round bar (large plastic strains) | Plasticity | Considère: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)) |
+| 76 | A disc that spins (body of revolution) | 2D continuum | σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko) |
+| 77 | A strip that heats as it is pulled (two-way coupling) | Heat and electricity | pulled fast: ΔT = χ·∫σ·dεp/(ρc) − T0·α·σ/(ρc) |
+| 78 | Residual stresses of a weld (hot plasticity) | Heat and electricity | cold again, the seam is left in tension at its yield strength at 20 °C, in equilibrium with the compression beside it |
+| 79 | A gap that closes with the heat (thermal contact) | Contact and ground | p = E/(2L)·(α·L·(Th − Tc) − gap); q = (Th − Tc)/(2L/k + 1/h(p)) |
+| 80 | A brake pad: the heat of the friction | Contact and ground | the heat held by the two bodies is the work of the friction, μ·p·A·s |
+| 81 | A round pin that wears flat (Archard) | Contact and ground | the volume worn is k·N·s, whatever the shape of the pressure |
+| 82 | A mesh of bricks, wedges, pyramids and tetrahedra | Solids | in tension the stress is uniform, exactly F/A in every element: the patch test |
+| 83 | A double pendulum (explicit method with hinges) | Dynamics | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |
 
 ## Building it again
 
