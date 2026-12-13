@@ -2,6 +2,8 @@
 //
 //   PUT /digital_twin_slide_fem_model/:groupId/:digitalTwinId?slide=<scope>&fem=<name>   body { version, glb (base64), results }
 //
+// or, when the results take more than SLIDE_FEM_MODEL_MAX_BYTES, resultsZip (base64) in their place: the .zip of their
+// Parquet files (pipelines utils/femResultsSet.go), which pipelines checks when it takes them.
 // Both arrive together, because the results are of the vertices of that model. Only the pipelines' service account
 // calls it, and only for the slides whose 3D Model panel an Editor marked (modelFromPipeline), or with &byEditor=1 when
 // an Editor of the group asked for it in the chat (the AI agent's FEM models): that FEM model of the
@@ -27,23 +29,29 @@ import {
 	refreshTwinFromModels,
 	setSlideModelRow,
 } from "./slideModels";
-import { slideFemModelProblem } from "./slideFemModelValidation";
+import { slideFemModelProblem, slideFemZipProblem } from "./slideFemModelValidation";
 
 export interface ISlideFemModel {
 	version: string;
 	glb: Buffer;
-	results: Record<string, unknown>;
+	// the file of its results: the JSON, or the .zip
+	results: string | Buffer;
+	extension: "json" | "zip";
 }
 
 // the body of the request, or what is wrong in it
 export const readSlideFemModel = (body: unknown): ISlideFemModel | string => {
-	const b = (body ?? {}) as { version?: unknown; glb?: unknown; results?: unknown };
+	const b = (body ?? {}) as { version?: unknown; glb?: unknown; results?: unknown; resultsZip?: unknown };
 	if (typeof b.version !== "string" || !/^[0-9a-f]{16}$/.test(b.version)) return "version must have 16 hexadecimal digits";
 	if (typeof b.glb !== "string") return "glb must be a binary glTF in base64";
 	const glb = Buffer.from(b.glb, "base64");
+	if (b.resultsZip !== undefined) {
+		if (typeof b.resultsZip !== "string" || b.results !== undefined) return "resultsZip must be a .zip in base64, without results";
+		const zip = Buffer.from(b.resultsZip, "base64");
+		return slideFemZipProblem(glb, zip) ?? { version: b.version, glb, results: zip, extension: "zip" };
+	}
 	const problem = slideFemModelProblem(glb, b.results);
-	if (problem) return problem;
-	return { version: b.version, glb, results: b.results as Record<string, unknown> };
+	return problem ?? { version: b.version, glb, results: JSON.stringify(b.results), extension: "json" };
 };
 
 // why a pipeline cannot save in this scope of the saved layout (null: it can). byEditor: an Editor or an administrator
@@ -81,7 +89,7 @@ export const saveSlideFemModel = async (
 	const base = femModelKeyBase(digitalTwin, scope, fem);
 	const fileName = `fem_${model.version}.glb`;
 	const modelKey = `${base}/gltfFile/${fileName}`;
-	const resultsKey = `${base}/femResJson/fem_${model.version}.json`;
+	const resultsKey = `${base}/femResJson/fem_${model.version}.${model.extension}`;
 	const row = (await getSlideModelRows(digitalTwin.id)).find((r) => r.slideId === scope);
 	const stored = [...(await listObjects(`${base}/gltfFile`)), ...(await listObjects(`${base}/femResJson`))].map((o) => o.key);
 	if (stored.length === 0) {
@@ -95,7 +103,7 @@ export const saveSlideFemModel = async (
 
 	// both or none: the results of one model are not those of the other's mesh
 	try {
-		await put(resultsKey, JSON.stringify(model.results), "application/json");
+		await put(resultsKey, model.results, model.extension === "zip" ? "application/zip" : "application/json");
 		await put(modelKey, model.glb, "model/gltf-binary");
 	} catch (error) {
 		for (const key of [resultsKey, modelKey]) {

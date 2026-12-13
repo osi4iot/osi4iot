@@ -79,12 +79,25 @@ const meshProblem = (raw: unknown, mesh: Mesh, fields: string[], modes: { n: num
 	return null;
 };
 
+const sizeProblem = (size: number): string | null =>
+	size > SLIDE_FEM_MODEL_MAX_BYTES
+		? `the model and its results have ${(size / 1024 / 1024).toFixed(1)} MB: the most is ${SLIDE_FEM_MODEL_MAX_BYTES / 1024 / 1024} MB`
+		: null;
+
+// the same, with the results in a .zip: what is inside is for pipelines
+export const slideFemZipProblem = (glb: Buffer, zip: Buffer): string | null => {
+	const large = sizeProblem(glb.length + zip.length);
+	if (large) return large;
+	const meshes = meshesOfGlb(glb);
+	if (typeof meshes === "string") return meshes;
+	// "PK\x03\x04"
+	return zip.length > 22 && zip.readUInt32LE(0) === 0x04034b50 ? null : "resultsZip is not a .zip";
+};
+
 // what is wrong in a model and its results (null: nothing)
 export const slideFemModelProblem = (glb: Buffer, results: unknown): string | null => {
-	const size = glb.length + Buffer.byteLength(JSON.stringify(results ?? null));
-	if (size > SLIDE_FEM_MODEL_MAX_BYTES) {
-		return `the model and its results have ${(size / 1024 / 1024).toFixed(1)} MB: the most is ${SLIDE_FEM_MODEL_MAX_BYTES / 1024 / 1024} MB`;
-	}
+	const large = sizeProblem(glb.length + Buffer.byteLength(JSON.stringify(results ?? null)));
+	if (large) return large;
 	const meshes = meshesOfGlb(glb);
 	if (typeof meshes === "string") return meshes;
 	if (!isObj(results) || !isObj(results.metadata) || !Array.isArray(results.metadata.resultFields)) return "the results have no metadata";

@@ -4,7 +4,7 @@
 //
 //   org_data/org_<org>/group_<group>/digitalTwin_<dt>/slides/<slideId>/
 //       gltfFile/<model>.glb|.gltf     the model, the scene (one)
-//       femResJson/<results>.json      the FEM results of the FEM objects inside the scene (the newest
+//       femResJson/<results>.json|zip  the FEM results of the FEM objects inside the scene (the newest
 //                                      maxNumResFemFiles): only for compatibility, the FEM models below are the way
 //       femResParquet/…                the same, converted by pipelines for the AI agents
 //       femModels/<name>/              each FEM model over the scene (optional, at most MAX_FEM_MODELS), by its name:
