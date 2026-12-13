@@ -129,6 +129,19 @@ describe("a set of Parquet files", () => {
         expect([symbolsAct(data, 1, undefined), symbolsAct(data, 1, set.mixAt("G")), symbolsAct(data, 0, set.mixAt("G"))]).toEqual([true, false, true]);
     });
 
+    it("shows a response spectrum, and not what is derived from it", async () => {
+        const { data, set } = await open((m) => {
+            m.spectra = [{ name: "E", states: [2], rule: "SRSS", directions: [{ name: "x", factor: 1, peaks: [0.1] }] }];
+            m.combinations = [{ name: "seismic", factors: { G: 1, E: 1 } }];
+            m.defaultCombination = "seismic";
+        });
+        await set.need(["Disp_X", "Mises"], set.mixAt("E"));
+        expect(Array.from(shown(data, 0, "Disp_X")!)).toEqual([2, 4, 6]);
+        expect(Array.from(shown(data, 0, "Disp_X", set.mixAt("E"))!)).toEqual([1, 2, 3]);
+        expect(shown(data, 0, "Mises")).toBeNull();
+        expect(set.problem("Mises", set.mix)).toContain("spectrum");
+    });
+
     it("tells once what could not be read", async () => {
         const { set, read, onError } = await open();
         read.mockRejectedValue(new Error("403"));

@@ -2193,19 +2193,21 @@ interface FemViewerOptions {
 }
 
 interface FemSuperpositionOptions {
-    /** The same structure with other loads and masses, by a modal analysis or a transient by modal superposition */
+    /** The same structure with other loads and masses, by a modal analysis, a transient by modal superposition or a response spectrum */
     dynamics?: FemSuperposedDynamics[];
-    /** Besides those of the model: the factor of each load case and history, {G: 1, Q: 0.3, quake: 1} */
+    /** Besides those of the model: the factor of each load case, history and spectrum (one at most), {G: 1, Q: 0.3, quake: 1} */
     combinations?: { name: string; label?: string; factors: Record<string, number> }[];
-    /** The combination, load case or history shown at first (the first combination by default) */
+    /** The least and the greatest value of each point over the combinations (all of them by default), with every instant kept of their histories and both ends of their spectra */
+    envelope?: boolean | { name?: string; label?: string; combinations?: string[] };
+    /** The combination, load case, history, spectrum or envelope shown at first (the first combination by default) */
     show?: string;
 }
 
 interface FemSuperposedDynamics {
-    /** Name of its history: letters, digits, _ and - */
+    /** Name of its history or of its spectrum: letters, digits, _ and - */
     name: string;
     label?: string;
-    /** {type: "modal", modes} or {type: "transient", method: "modal", modes, dt, steps, damping, base} */
+    /** {type: "modal", modes} or {type: "transient", method: "modal", modes, dt, steps, damping, base} or {type: "spectrum", modes, spectrum, directions, modalCombination, directionCombination, damping} */
     analysis: any;
     /** Functions of time of its loads and of its base */
     functions?: any;

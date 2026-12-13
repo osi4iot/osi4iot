@@ -256,7 +256,7 @@ export class FemSet {
     private missing(results: string[], mix: FemMix, ahead: boolean): Map<string, () => Promise<void>> {
         const out = new Map<string, () => Promise<void>>();
         const components = [...new Set(results.flatMap((name) => componentsOf(this.resultOf(name))))];
-        const states = this.manifest.states.length > 0 && mix.states.size > 0;
+        const states = mix.states.size > 0 || !!mix.spectrum;
         const groups = new Set<number>();
         for (const step of mix.steps.keys()) {
             const at = this.groupOf(step);

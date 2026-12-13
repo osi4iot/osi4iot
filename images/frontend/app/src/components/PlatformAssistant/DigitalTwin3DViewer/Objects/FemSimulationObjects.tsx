@@ -35,7 +35,7 @@ import {
 } from "./femDisplay";
 import type { FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
-import { neededResults } from "./femPlay";
+import { neededResults, withoutSpectrum } from "./femPlay";
 import FemLocalAxes from "./FemLocalAxes";
 
 
@@ -888,7 +888,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         [femSimulationObjectsState, mix],
     );
     // a result that cannot be given for these coefficients is not shown, and it is said why
-    const problem = set && mix ? needed.map((r) => set.problem(r, mix)).find(Boolean) : undefined;
+    const problem = set && mix ? needed.map((r) => set.problem(r, mix)).find(Boolean) : withoutSpectrum(femResultData);
     useEffect(() => {
         if (problem) toast.warning(`FEM results: ${problem}`, { toastId: problem });
     }, [problem]);

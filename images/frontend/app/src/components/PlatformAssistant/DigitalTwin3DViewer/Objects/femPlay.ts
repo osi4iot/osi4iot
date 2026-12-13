@@ -6,12 +6,22 @@ import type { FemSimulationObjectState } from "../ViewerTools/ViewerUtils";
 import type { FemAnimation } from "./femAnimation";
 import type { FemResultData } from "./femDisplay";
 import type { FemSet } from "./femSet";
-import { FemContent, FemMessageHistory, FemMix, historyOfMessage, mixOfHistory, mixOfMessage } from "./femContent";
+import { FemContent, FemMessageHistory, FemMix, historyOfMessage, mixOfHistory, mixOfMessage, onSide } from "./femContent";
 
 // An animation whose frames are coefficients of the states, not a list for each field: mixAt gives them
 export interface FemMixAnimation extends FemAnimation {
     mixAt: (time: number) => FemMix;
 }
+
+// Why the JSON of some results does not show all that the file says: its first combination has a response spectrum, which
+// is only calculated from the Parquet files, and the rest of it is drawn. null: it does
+export const withoutSpectrum = (data: any): string | null => {
+    const { spectra, combinations, defaultCombination: name } = data?.set ? ({} as any) : (data?.metadata ?? {});
+    if (!Array.isArray(spectra) || !name) return null;
+    const factors = (Array.isArray(combinations) && combinations.find((c: any) => c?.name === name)?.factors) || { [name]: 1 };
+    const spectrum = spectra.find((s: any) => factors[s?.name]);
+    return spectrum ? `the response spectrum "${spectrum.name}" is calculated from the Parquet files of the results, which are not available: "${name}" is shown without it` : null;
+};
 
 // what the states of some results are; null: no results
 export const femContentOf = (data: any): FemContent | null => {
@@ -81,6 +91,12 @@ export const setAnimation = (set: FemSet): FemMixAnimation | null => {
     let name = shown;
     let timed = set.timed(shown);
     const own = timed.length > 0;
+    // a response spectrum has two ends, the smallest values and the largest: as those of an envelope
+    if (!own && set.mix.spectrum) {
+        const { mix } = set;
+        const at = mix.spectrum!.side < 0 ? 0 : 1;
+        return { kind: "cases", times: [0, 1], frames: [], labels: ["min", "max"], duration: 2, loop: true, rest: at, mixAt: (time) => onSide(mix, time < 0.5 ? -1 : 1) };
+    }
     if (!own && histories.length > 0) {
         name = histories[0].name;
         timed = set.timed(name);
@@ -117,6 +133,8 @@ export const setAnimation = (set: FemSet): FemMixAnimation | null => {
 
 // the coefficients of a mix, scaled (the steps too: a single state shown from 0 to its size)
 export const scaledMix = (mix: FemMix, factor: number): FemMix => ({
+    ...mix,
+    ...(mix.spectrum ? { spectrum: { ...mix.spectrum, factor: mix.spectrum.factor * Math.abs(factor) } } : {}),
     states: new Map([...mix.states].map(([id, f]) => [id, f * factor])),
     steps: new Map([...mix.steps].map(([step, f]) => [step, f * factor])),
 });

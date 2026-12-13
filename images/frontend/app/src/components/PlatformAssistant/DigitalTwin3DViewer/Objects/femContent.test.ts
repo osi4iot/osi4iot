@@ -10,11 +10,12 @@ const content: FemContent = {
         { name: "wind", axis: "time", units: "s", first: 0, last: 2, superposable: true },
         { name: "contact", axis: "case", first: 3, last: 4 },
     ],
-    spectra: [{ name: "EC8" }],
+    spectra: [{ name: "EC8", states: [3], rule: "SRSS", directions: [{ name: "x", factor: 1, peaks: [0.5] }] }],
     combinations: [
         { name: "ULS", factors: { G: 1, Q: 2 } },
         { name: "seismic", factors: { G: 1, quake: 1 } },
         { name: "all", factors: { G: 1, quake: 1, wind: 1 } },
+        { name: "spectral", factors: { G: 1, EC8: 1 } },
     ],
 };
 const axes: FemAxisData = {
@@ -62,6 +63,9 @@ describe("the values of a combination", () => {
         ["Disp_X", "contact", { frame: 0 }, 3.3],
         ["Disp_X", "contact", { frame: 0.4 }, 3.3],
         ["VM", "contact", { frame: 0.5 }, 4],
+        // a spectrum: 1, 2, 3 ± 0.5 · |100, 0, −100|
+        ["Disp_X", "spectral", undefined, 53],
+        ["Disp_X", { G: 1, EC8: -1 }, undefined, 2],
         // what is calculated from the components: √(Sx² + 3 Sxy²), with Sy as the shear
         ["Mises", "ULS", undefined, 10.817],
         ["VM", "Q", undefined, 6],
@@ -73,14 +77,34 @@ describe("the values of a combination", () => {
     it.each([
         ["VM", "ULS", undefined, "the values of VM do not add up"],
         ["Disp_X", { contact: 1, G: 1 }, undefined, 'the sequence "contact" is of a nonlinear analysis'],
-        ["Disp_X", { X: 1 }, undefined, 'there is no state, history or sequence "X"'],
+        ["Disp_X", { X: 1 }, undefined, 'there is no state, history, sequence or spectrum "X"'],
         ["Disp_X", "nothing", undefined, 'there is no combination "nothing"'],
-        ["Disp_X", "EC8", undefined, "response spectra"],
+        ["Mises", "spectral", undefined, "Mises is not given with a spectrum"],
+        ["Disp_X", { EC8: 1, contact: 1 }, undefined, 'the sequence "contact" is of a nonlinear analysis'],
         ["Disp_X", "all", { frame: 1 }, "give the time"],
         ["Disp_X", "contact", { value: 1 }, "has no axis"],
         ["Disp_X", { G: NaN }, undefined, "is not a number"],
     ] as [string, string | Record<string, number>, FemAt | undefined, string][])("%s of %j is refused", (result, combination, at, why) => {
         expect(() => valuesOf(result, combination, at)).toThrow(why);
+    });
+
+    // the same numbers as pipelines (utils/femResultsGoFem_test.go, TestFemSpectrumValues)
+    it.each([
+        ["CQC", undefined, 9.91369],
+        ["CQC", "30%", 9.9233],
+        ["SRSS", undefined, 8.41502],
+        ["matrix", undefined, 9.85203],
+    ])("a spectrum by %s, directions by %s", (rule, directionRule, want) => {
+        const modes: FemContent = {
+            states: [{ id: 1, name: "a", frequency: 2 }, { id: 2, name: "b", frequency: 2.2 }],
+            histories: [],
+            sequences: [],
+            combinations: [],
+            spectra: [{ name: "E", states: [1, 2], rule, damping: 0.05, matrix: [[1, 0.5], [0.5, 1]], directionRule, directions: [{ name: "x", factor: 1, peaks: [3, 2] }, { name: "y", factor: 0.5, peaks: [1, 4] }] }],
+        };
+        const mix = mixOf(modes, combinationOf(modes, "E"), undefined, axes);
+        const one: FemValues = { state: (_, id) => [[1.5, 2.5][id - 1]], step: () => null };
+        expect(evaluate({ name: "r" }, mix, 1, one)[0]).toBeCloseTo(want, 4);
     });
 
     it("a state of reference has only the factor 1", () => {
@@ -102,6 +126,14 @@ describe("the messages of the pipeline", () => {
     it("give the coefficients by name or in the order of the states", () => {
         expect([...mixOfMessage(content, { G: 1.35, mode_1: 0 })!.states]).toEqual([[1, 1.35]]);
         expect([...mixOfMessage(content, [1.35, 0, 2])!.states]).toEqual([[1, 1.35], [3, 2]]);
+    });
+    it("may have a spectrum, or be an envelope: the sign of its factor is the side", () => {
+        const withEnvelope: FemContent = { ...content, sequences: [...content.sequences, { name: "worst", axis: "envelope", first: 5, last: 6 }] };
+        expect(mixOfMessage(withEnvelope, { G: 1, EC8: -2 })).toMatchObject({ spectrum: { name: "EC8", factor: 2, side: -1 } });
+        expect([1, -1].map((f) => [...mixOfMessage(withEnvelope, { worst: f })!.steps])).toEqual([[[6, 1]], [[5, 1]]]);
+        for (const wrong of [{ worst: 1, G: 1 }, { worst: 2 }, { wind: 1 }]) expect(mixOfMessage(withEnvelope, wrong)).toBeNull();
+        const h = historyOfMessage(content, { states: ["mode_1"], values: [0, 2], coefficients: [[0], [4]], base: { G: 1, EC8: 1 } })!;
+        expect(mixOfHistory(h, 1).spectrum?.side).toBe(1);
     });
     it("of another model, or with the older form, are not taken", () => {
         for (const other of [{ X: 1 }, { G: "1" }, [1, 2], [[[1, 2, 3]]], null, 3]) expect(mixOfMessage(content, other)).toBeNull();

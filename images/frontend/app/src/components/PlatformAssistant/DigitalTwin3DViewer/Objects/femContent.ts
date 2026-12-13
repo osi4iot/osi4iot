@@ -2,8 +2,8 @@
 // as pipelines and the fem_results MCP server (fem_content.go), with their test cases.
 //
 // A state is a whole field with a coefficient: a load case, a vibration mode, a position of a load. A history is the
-// coefficients of some states along an axis. A sequence is whole fields, one for each step. A combination is factors of
-// all of them, by their names.
+// coefficients of some states along an axis. A sequence is whole fields, one for each step. A spectrum is the largest
+// response of some modes, which has no sign. A combination is factors of all of them, by their names.
 
 export interface FemState {
     // from 1: its columns are "<result>__<id>"
@@ -51,6 +51,22 @@ export interface FemCombination {
     frame?: number;
 }
 
+// A response spectrum: the largest response when only that of each state is known. In each direction it is
+// E = √(Σᵢ Σⱼ ρᵢⱼ·pᵢ·pⱼ·φᵢ·φⱼ), with p the peaks and φ the fields of the states. It has no sign: a combination with it goes
+// from its linear part − E to its linear part + E.
+export interface FemSpectrum {
+    name: string;
+    label?: string;
+    states: number[];
+    // of ρ: CQC (of the frequencies and the damping), SRSS (the identity) or matrix
+    rule: string;
+    damping?: number;
+    matrix?: number[][];
+    // SRSS (by default) or 30%
+    directionRule?: string;
+    directions: { name: string; factor: number; peaks: number[] }[];
+}
+
 export interface FemDerived {
     rule: string;
     // xx, yy, zz, xy, yz, xz of a tensor, or x, y, z of a vector: those that are missing are 0
@@ -61,7 +77,7 @@ export interface FemContent {
     states: FemState[];
     histories: FemHistory[];
     sequences: FemSequence[];
-    spectra?: { name: string }[];
+    spectra?: FemSpectrum[];
     combinations: FemCombination[];
     defaultCombination?: string;
 }
@@ -73,6 +89,21 @@ export type FemTimed = { name: string; factor: number } & ({ history: FemHistory
 export interface FemMix {
     states: Map<number, number>;
     steps: Map<number, number>;
+    // a response spectrum, on one of its sides
+    spectrum?: FemQuadratic;
+    // the values are the extremes of each component, of an envelope, which do not happen at once
+    extremes?: true;
+}
+
+// E = factor · √(φᵀ·W·φ) with the fields φ of the states: one W for each direction that is not added up in the first one
+export interface FemQuadratic {
+    name: string;
+    states: number[];
+    weights: number[][][];
+    // not negative
+    factor: number;
+    // 1: the largest values, the linear part + E; -1: the smallest, − E
+    side: 1 | -1;
 }
 
 // An instant: a place among the frames of what moves (from 0; between two, a fraction), or a value of its axis
@@ -94,7 +125,31 @@ export const framesOf = (t: FemTimed): number => (t.history ? t.history.frames :
 interface Actions {
     states: Map<number, number>;
     timed: FemTimed[];
+    spectrum?: { of: FemSpectrum; factor: number };
 }
+
+// the correlation of two modes of the same damping, by their frequencies (Der Kiureghian, 1981)
+const cqc = (fi: number, fj: number, damping: number): number => {
+    const r = fj / fi;
+    const k = 4 * damping * damping * r;
+    return (2 * k * (1 + r) * Math.sqrt(r)) / ((1 - r * r) ** 2 + k * (1 + r) ** 2);
+};
+
+// a spectrum with a factor, whose sign is the side
+const quadraticOf = (content: FemContent, s: FemSpectrum, factor: number): FemQuadratic => {
+    const frequency = s.states.map((id) => content.states.find((x) => x.id === id)?.frequency ?? 0);
+    const rho = (i: number, j: number) => (s.rule === "matrix" ? s.matrix![i][j] : i === j ? 1 : s.rule === "CQC" ? cqc(frequency[i], frequency[j], s.damping ?? 0) : 0);
+    const weights: number[][][] = [];
+    s.directions.forEach((d, k) => {
+        if (k === 0 || s.directionRule === "30%") weights.push(s.states.map(() => s.states.map(() => 0)));
+        const w = weights[weights.length - 1];
+        for (let i = 0; i < w.length; i++) for (let j = 0; j < w.length; j++) w[i][j] += d.factor ** 2 * rho(i, j) * d.peaks[i] * d.peaks[j];
+    });
+    return { name: s.name, states: s.states, weights, factor: Math.abs(factor), side: factor < 0 ? -1 : 1 };
+};
+
+// the same combination on one side of its spectrum
+export const onSide = (mix: FemMix, side: 1 | -1): FemMix => (mix.spectrum ? { ...mix, spectrum: { ...mix.spectrum, side } } : mix);
 
 // sorts out the factors of a combination, and refuses what cannot be added up
 const actionsOf = (content: FemContent, factors: Record<string, number>): Actions => {
@@ -122,10 +177,16 @@ const actionsOf = (content: FemContent, factors: Record<string, number>): Action
         const factor = take(sequence.name);
         if (factor) timed.push({ name: sequence.name, factor, sequence });
     }
-    for (const s of content.spectra ?? []) if (take(s.name)) throw new Error(`"${s.name}": response spectra are not calculated yet`);
-    if (left.size > 0) throw new Error(`there is no state, history or sequence ${[...left.keys()].sort().map((n) => `"${n}"`).join(", ")}`);
+    let spectrum: Actions["spectrum"];
+    for (const of of content.spectra ?? []) {
+        const factor = take(of.name);
+        if (!factor) continue;
+        if (spectrum) throw new Error(`"${spectrum.of.name}" and "${of.name}" do not go together: a combination has one spectrum`);
+        spectrum = { of, factor };
+    }
+    if (left.size > 0) throw new Error(`there is no state, history, sequence or spectrum ${[...left.keys()].sort().map((n) => `"${n}"`).join(", ")}`);
     for (const t of timed) {
-        if (t.sequence && !t.sequence.superposable && (t.factor !== 1 || timed.length + states.size > 1)) {
+        if (t.sequence && !t.sequence.superposable && (t.factor !== 1 || timed.length + states.size > 1 || spectrum)) {
             throw new Error(`the sequence "${t.name}" is of a nonlinear analysis: it goes alone and with factor 1`);
         }
         // two of them share the clock; the load factors may go back, and are no clock
@@ -133,7 +194,7 @@ const actionsOf = (content: FemContent, factors: Record<string, number>): Action
             throw new Error(`"${timed[0].name}" and "${t.name}" do not go together: both must be along the time`);
         }
     }
-    return { states, timed };
+    return { states, timed, spectrum };
 };
 
 // A combination by its name: that of a state, a history or a sequence is it alone, with factor 1
@@ -162,8 +223,10 @@ const around = (values: ArrayLike<number>, t: number): [number, number, number] 
 
 // The coefficients of a combination in an instant. Without one: the first shown, which is the last unless it says another
 export const mixOf = (content: FemContent, combination: FemCombination, at: FemAt | undefined, data: FemAxisData): FemMix => {
-    const { states, timed } = actionsOf(content, combination.factors);
+    const { states, timed, spectrum } = actionsOf(content, combination.factors);
     const mix: FemMix = { states: new Map(states), steps: new Map() };
+    if (spectrum) mix.spectrum = quadraticOf(content, spectrum.of, spectrum.factor);
+    if (timed.some((t) => spec(t).axis === "envelope")) mix.extremes = true;
     const add = (map: Map<number, number>, key: number, f: number) => map.set(key, (map.get(key) ?? 0) + f);
     if (timed.length > 1 && at && "frame" in at) throw new Error(`the combination "${combination.name}" has several histories: give the time`);
     for (const t of timed) {
@@ -200,7 +263,9 @@ export const sameMix = (a: FemMix | null | undefined, b: FemMix | null | undefin
     if (a === b) return true;
     if (!a || !b) return false;
     const same = (x: Map<number, number>, y: Map<number, number>) => x.size === y.size && [...x].every(([k, f]) => y.get(k) === f);
-    return same(a.states, b.states) && same(a.steps, b.steps);
+    const { spectrum: p } = a;
+    const { spectrum: q } = b;
+    return same(a.states, b.states) && same(a.steps, b.steps) && p?.name === q?.name && p?.factor === q?.factor && p?.side === q?.side;
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -230,10 +295,40 @@ export interface FemValues {
 // why the values of a nonlinear result cannot be given for a mix (null: they can)
 const refused = (name: string, mix: FemMix): string | null => {
     // between two steps of an animation every result is mixed, which is close enough
-    const several = mix.states.size > 1 || (mix.states.size === 1 && mix.steps.size > 0) || (mix.steps.size > 1 && [...mix.steps.values()].some((f) => f < 0));
+    const several = !!mix.spectrum || mix.states.size > 1 || (mix.states.size === 1 && mix.steps.size > 0) || (mix.steps.size > 1 && [...mix.steps.values()].some((f) => f < 0));
     return several ? `the values of ${name} do not add up: it can only be shown for one state or step alone` : null;
 };
-export const refusedResult = (r: FemResult, mix: FemMix): string | null => (r.nonlinear && !r.derived ? refused(r.name, mix) : null);
+export const refusedResult = (r: FemResult, mix: FemMix): string | null => {
+    if (r.derived && (mix.spectrum || mix.extremes)) {
+        return `${r.name} is not given with a spectrum or an envelope: it would need its components at the same instant, and their extremes happen at different ones`;
+    }
+    return r.nonlinear && !r.derived ? refused(r.name, mix) : null;
+};
+
+// adds a spectrum to the linear part of the values of a result
+const addSpectrum = (q: FemQuadratic, out: Float32Array, name: string, values: FemValues) => {
+    const fields = q.states.map((id) => values.state(name, id));
+    const directions = q.weights.map((w) => {
+        const sum = new Float64Array(out.length);
+        fields.forEach((a, i) => {
+            for (let j = 0; j <= i; j++) {
+                const b = fields[j];
+                if (!a || !b || Math.abs(w[i][j]) <= 1e-12 * Math.sqrt(Math.abs(w[i][i] * w[j][j]))) continue;
+                const f = i === j ? w[i][j] : 2 * w[i][j];
+                for (let row = 0; row < sum.length; row++) sum[row] += row < a.length && row < b.length ? f * a[row] * b[row] : NaN;
+            }
+        });
+        return sum.map((x) => Math.sqrt(Math.max(0, x)));
+    });
+    for (let row = 0; row < out.length; row++) {
+        let total = 0;
+        for (const e of directions) total += e[row];
+        // each direction whole, and the others at 30 %: the largest
+        let e = 0;
+        for (const one of directions) e = Math.max(e, one[row] + 0.3 * (total - one[row]));
+        out[row] += q.side * q.factor * e;
+    }
+};
 
 const linear = (name: string, nonlinear: boolean, mix: FemMix, n: number, values: FemValues): Float32Array => {
     const why = nonlinear ? refused(name, mix) : null;
@@ -246,6 +341,7 @@ const linear = (name: string, nonlinear: boolean, mix: FemMix, n: number, values
     };
     for (const [id, f] of mix.states) add(values.state(name, id), f);
     for (const [step, f] of mix.steps) add(values.step(name, step), f);
+    if (mix.spectrum) addSpectrum(mix.spectrum, out, name, values);
     return out;
 };
 
@@ -268,6 +364,8 @@ const ruleValue = (rule: string, v: number[]): number => {
 // The n values of a result for a mix, in the order of the rows; a row without a value is NaN. It throws when they
 // cannot be given
 export const evaluate = (r: FemResult, mix: FemMix, n: number, values: FemValues): Float32Array => {
+    const why = refusedResult(r, mix);
+    if (why) throw new Error(why);
     if (!r.derived) return linear(r.name, r.nonlinear === true, mix, n, values);
     const { rule, of } = r.derived;
     const names = RULES[rule];
@@ -286,7 +384,8 @@ export const evaluate = (r: FemResult, mix: FemMix, n: number, values: FemValues
 // What the pipeline writes in its messages (dtm2sim)
 
 // The coefficients of the states in femResultsModalValues: by name ({"G": 1.35}; the others are 0) or in their order
-// ([1.35, 1.5]). null: it has the older form, [mesh][result][state], or is not for these states (another model)
+// ([1.35, 1.5]). By name there may be a response spectrum too, and an envelope by itself: with a positive factor the
+// largest values, with a negative one the smallest. null: it has the older form, [mesh][result][state], or is not for these states (another model)
 export const mixOfMessage = (content: FemContent, values: unknown): FemMix | null => {
     if (!values || typeof values !== "object") return null;
     const states = new Map<number, number>();
@@ -296,12 +395,22 @@ export const mixOfMessage = (content: FemContent, values: unknown): FemMix | nul
         return { states, steps: new Map() };
     }
     const ids = new Map(content.states.map((s) => [s.name, s.id]));
-    for (const [name, f] of Object.entries(values)) {
+    const entries = Object.entries(values);
+    let spectrum: FemQuadratic | undefined;
+    for (const [name, f] of entries) {
+        if (typeof f !== "number" || !Number.isFinite(f)) return null;
         const id = ids.get(name);
-        if (id === undefined || typeof f !== "number" || !Number.isFinite(f)) return null;
-        if (f) states.set(id, f);
+        if (id !== undefined) {
+            if (f) states.set(id, f);
+            continue;
+        }
+        const envelope = content.sequences.find((s) => s.name === name && s.axis === "envelope");
+        if (envelope && entries.length === 1 && Math.abs(f) === 1) return { states, steps: new Map([[f > 0 ? envelope.last : envelope.first, 1]]), extremes: true };
+        const of = content.spectra?.find((s) => s.name === name);
+        if (!of || (spectrum && f)) return null;
+        if (f) spectrum = quadraticOf(content, of, f);
     }
-    return { states, steps: new Map() };
+    return { states, steps: new Map(), ...(spectrum ? { spectrum } : {}) };
 };
 
 // The history of a message (femResultsHistory), which the viewer plays
@@ -315,6 +424,8 @@ export interface FemMessageHistory {
     coefficients: number[][];
     // the constant coefficients that go with it, by the id of the state
     base: Map<number, number>;
+    // and a response spectrum, on one of its sides
+    spectrum?: FemQuadratic;
     duration?: number;
     loop: boolean;
 }
@@ -325,7 +436,7 @@ export const historyOfMessage = (content: FemContent, message: any): FemMessageH
     const ids = new Map(content.states.map((s) => [s.name, s.id]));
     const own = states.map((s) => ids.get(s));
     const constant = mixOfMessage(content, base);
-    if (!constant || Array.isArray(base) || own.length === 0 || own.some((id) => id === undefined) || new Set(own).size !== own.length) return null;
+    if (!constant || constant.steps.size > 0 || Array.isArray(base) || own.length === 0 || own.some((id) => id === undefined) || new Set(own).size !== own.length) return null;
     // the axis goes forwards: the bar looks for the instants in it
     if (values.length === 0 || !values.every((v, i) => Number.isFinite(v) && (i === 0 || v >= values[i - 1]))) return null;
     if (coefficients.length !== values.length) return null;
@@ -338,6 +449,7 @@ export const historyOfMessage = (content: FemContent, message: any): FemMessageH
         values,
         coefficients,
         base: constant.states,
+        ...(constant.spectrum ? { spectrum: constant.spectrum } : {}),
         ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}),
         loop: loop === true,
     };
@@ -352,5 +464,5 @@ export const mixOfHistory = (h: FemMessageHistory, value: number): FemMix => {
         states.set(id, (states.get(id) ?? 0) + q);
     });
     for (const [id, f] of states) if (f === 0) states.delete(id);
-    return { states, steps: new Map() };
+    return { states, steps: new Map(), ...(h.spectrum ? { spectrum: h.spectrum } : {}) };
 };

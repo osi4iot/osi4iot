@@ -1,7 +1,7 @@
 # Formato de los resultados FEM: estados, historias, secuencias y combinaciones
 
 Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
-12. **Estado:** las entregas 1, 2 y 3 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
+12. **Estado:** las entregas 1 a 5 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
 
 ## 1. Objetivo
 
@@ -253,10 +253,14 @@ Con *pᵢ* el máximo del coeficiente del modo *i* (`peaks`) y φᵢ su campo:
 E_d(x) = √( Σᵢ Σⱼ ρᵢⱼ · pᵢ · pⱼ · φᵢ(x) · φⱼ(x) )
 ```
 
-- `rule`: `CQC` (ρ se calcula con `damping` y las frecuencias), `SRSS` (ρ es la identidad) o `matrix` (ρ se da en
+- `rule`: `CQC` (ρ se calcula con `damping` y las frecuencias de los estados, que son obligatorios), `SRSS` (ρ es la identidad) o `matrix` (ρ se da en
   `matrix`; sirve para las covarianzas del viento turbulento).
 - `directionRule`: `SRSS` (por defecto) o `30%`, cuando hay varias direcciones.
+- `factor` de cada dirección multiplica su respuesta. Con `SRSS`, E = √(Σ E_d²); con `30%`, la mayor de E_d + 0,3·Σ de las otras.
 - `E` no tiene signo. Los derivados no se calculan con espectros: los máximos de las componentes no ocurren a la vez.
+  Tampoco con una secuencia de eje `envelope`, por lo mismo.
+- Una combinación tiene un espectro como mucho. Puede llevar también estados e historias.
+- El signo del factor elige el extremo que se muestra: `"EC8_x": 1` es lineal + E, y `"EC8_x": -1`, lineal − E.
 
 ### Resultados derivados
 
@@ -355,6 +359,8 @@ campo admite tres formas:
 ```
 
 1. **Por nombre** (nueva): el coeficiente de cada estado. Los que no se nombran valen 0.
+   También vale el nombre de un espectro, con el signo como extremo, o el de una envolvente, sola: `{"envelope": 1}`
+   es el máximo y `{"envelope": -1}`, el mínimo.
 2. **Por orden** (nueva): una lista con los coeficientes de los estados, `[1.35, 1.5, 0.75]`.
 3. **`[malla][resultado][estado]`**, la de los gemelos actuales, que sigue funcionando igual.
 
@@ -386,14 +392,16 @@ Las herramientas actuales siguen funcionando igual con `params`. Se añade:
   **cuándo o en cuál** se produce. Responde a «¿cuándo es máxima la tensión?» y a «¿qué combinación es la peor?».
 
 Las respuestas dicen siempre el instante o el caso al que corresponden. Con una historia muy larga sobre un modelo grande
-mira primero algunos instantes y después los que rodean al mejor, y lo dice. Cuando haya espectros devolverá los dos
-valores, máximo y mínimo.
+mira primero algunos instantes y después los que rodean al mejor, y lo dice. Con un espectro se miran los
+dos extremos, y el valor en un nodo o un elemento son dos: máximo y mínimo.
 
 ### Visor
 
 - **Estados:** descarga todas las columnas del resultado que se muestra y de los desplazamientos, una vez. Cambiar de
   combinación o mover un control solo cambia coeficientes.
 - **Historias:** la barra de animación recorre sus instantes, sin descargar nada más.
+- **Espectros y envolventes:** la barra tiene dos posiciones, `min` y `max`. Un resultado derivado no se muestra, y se
+  dice por qué. El espectro necesita los Parquet: con el JSON se muestra la parte lineal y se avisa.
 - **Secuencias:** carga el rango del step actual y el siguiente.
 - Lo que se muestra es la **combinación que escribe el pipeline** (sección 8). Hasta que llega el primer mensaje, la de
   `defaultCombination`. El visor no tiene un editor de combinaciones.
@@ -468,10 +476,14 @@ resultados.zip
 | **2** (hecha) | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
 | **3** (hecha) | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
 | **4** (hecha) | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos, y ajustes en frontend y admin_api |
-| **5** | Espectro y envolventes | pipelines, MCP, frontend |
+| **5** (hecha) | Espectro y envolventes; ejemplo nuevo | pipelines, MCP, frontend, ejemplos |
 | **6** | ROM, con un ejemplo pequeño | pipelines |
 
-Los espectros y las envolventes quedan definidos desde la entrega 1. Hasta la 5, quien los encuentre avisa y no los usa.
+**Entrega 5.** En `go.fem`, un análisis `spectrum` en `superposition.dynamics` da los modos y su espectro, y
+`superposition.envelope` añade la envolvente de las combinaciones: las dos últimas entradas del archivo, calculadas con
+todos los instantes guardados y los dos extremos de los espectros. El ejemplo es la diapositiva 85. Comprobado: el espectro
+que sale de los estados es el del análisis `spectrum` de `go.fem` (CQC y SRSS; direcciones por SRSS y 30 %), la
+envolvente es la de las combinaciones una a una, y pipelines y el visor dan los mismos números.
 
 **Ejemplo de la entrega 4:** un pórtico con peso propio, sobrecarga, nieve, temperatura, viento y un sismo en el tiempo.
 Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y el nodo solo envía

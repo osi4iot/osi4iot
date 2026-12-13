@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { femAnimationFrame, femAnimationLabel, femAnimationRest } from "./femAnimation";
-import { femHistoryOfMessage, femMixOfMessage, historyAnimation, neededResults, scaledMix, setAnimation, widerScales, withFemMix, withScales } from "./femPlay";
+import { femHistoryOfMessage, femMixOfMessage, historyAnimation, neededResults, scaledMix, setAnimation, widerScales, withFemMix, withoutSpectrum, withScales } from "./femPlay";
 import { FemManifest, FemSet, SetReader } from "./femSet";
 
 const field = (numberOfModes: number) => ({ numberOfModes, defaultModalValues: [], resultLocation: "OnNodes", modalValues: {} });
@@ -79,6 +79,20 @@ describe("what moves in a set", () => {
         const path = setAnimation((await open({ states: [], sequences: [{ ...sequence, axis: "loadFactor" }] })).set)!;
         expect(femAnimationLabel(path, 1)).toBe("Load × 5.000 · 2/3");
         expect([...path.mixAt(0.5).steps]).toEqual([[0, 0.5], [1, 0.5]]);
+    });
+
+    it("is the two ends of a spectrum, or of an envelope", async () => {
+        const spectra = [{ name: "E", states: [2], rule: "SRSS", directions: [{ name: "x", factor: 1, peaks: [3] }] }];
+        const combinations = [{ name: "c", factors: { G: 1, E: 1 } }];
+        const a = setAnimation((await open({ spectra, combinations })).set)!;
+        expect([a.kind, femAnimationRest(a), femAnimationLabel(a, 0), femAnimationLabel(a, 1)]).toEqual(["cases", 1, "min", "max"]);
+        expect([0, 1].map((t) => a.mixAt(t).spectrum?.side)).toEqual([-1, 1]);
+        expect(scaledMix(a.mixAt(1), 0.5).spectrum?.factor).toBe(0.5);
+        // the JSON does not have it, and says so
+        const given = { metadata: { spectra, combinations, defaultCombination: "c" } };
+        expect(withoutSpectrum(given)).toContain('"E"');
+        expect(withoutSpectrum({ metadata: { ...given.metadata, defaultCombination: "G" } })).toBeNull();
+        expect(withoutSpectrum(json())).toBeNull();
     });
 
     it("is nothing in states alone", async () => {
