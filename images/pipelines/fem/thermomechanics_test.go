@@ -112,9 +112,12 @@ func TestHotPlasticCycle(t *testing.T) {
 			"supports":     sides(typ, true),
 			"functions":    dict{"f": dict{"type": "table", "t": []any{0, 10, 20}, "v": []any{0, 1, 0}}},
 			"temperatures": []any{dict{"nodes": "all", "T": 200, "function": "f"}},
-			"output":       dict{"fields": []any{10, 20}},
+			"output":       dict{"fields": []any{10, 20}, "history": []any{dict{"nodes": 0, "fields": []any{"T"}}}},
 			"analysis":     dict{"type": "thermomechanical", "dt": 1, "steps": 20, "T0": 0, "Tref": 0}}))
 		near(t, typ+" hot", r.Snapshots[0].Nodes["sxx"][0], -2e8, 1e-5) // elastic −4e8
+		if len(r.History) != 1 || len(r.Warnings) > 0 {                 // only the history asked for
+			t.Errorf("%s: %d histories, %v", typ, len(r.History), r.Warnings)
+		}
 		near(t, typ+" cold", r.Snapshots[1].Nodes["sxx"][0], 2e8, 1e-5)
 		near(t, typ+" plastic", r.Snapshots[1].Nodes["plasticStrain"][0], 200*al-2e8/E, 1e-5)
 	}

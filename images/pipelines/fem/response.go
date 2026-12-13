@@ -129,8 +129,9 @@ func (s *system) newResponse(ctx context.Context) (*response, error) {
 // setSeries prepares the histories. Without any, that of the degree of freedom
 // that moves most under the loads applied statically.
 func (r *response) setSeries(ctx context.Context) error {
-	specs := r.s.m.dyn.history
-	if len(specs) == 0 {
+	m := r.s.m
+	specs := m.dyn.history
+	if len(specs) == 0 && (m.thermal == nil || len(m.thermal.dyn.history) == 0) { // (the temperatures asked for are in the thermal part)
 		x := make([]float64, r.k.n)
 		for _, c := range r.cases {
 			for e, v := range c.f {
