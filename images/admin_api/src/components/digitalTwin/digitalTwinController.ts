@@ -171,8 +171,9 @@ const validDigitalTwinUploadFolder = (req: IRequestWithDigitalTwinAndGroup, res:
 	if (folder === "femGltfFile" && !FEM_MODEL_FILE_NAME.test(req.params.fileName)) {
 		return next(new HttpException(req, res, 400, "A FEM model must be a .glb file (at most 200 characters)."));
 	}
-	if (folder === "femResJson" && !/^[^/\\]{1,200}\.json$/i.test(req.params.fileName)) {
-		return next(new HttpException(req, res, 400, "FEM results must be a .json file (at most 200 characters)."));
+	// (a .zip: the two text files of GiD, which pipelines converts)
+	if (folder === "femResJson" && !/^[^/\\]{1,200}\.(?:json|zip)$/i.test(req.params.fileName)) {
+		return next(new HttpException(req, res, 400, "FEM results must be a .json or .zip file (at most 200 characters)."));
 	}
 	if (folder === "viewerImages" && !VIEWER_IMAGE_NAME.test(req.params.fileName)) {
 		return next(

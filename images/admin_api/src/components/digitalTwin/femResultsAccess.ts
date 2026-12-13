@@ -55,9 +55,19 @@ export interface IFemResultsAccess {
 	urls: Record<string, string>;
 	// when the URLs stop working (ISO 8601; "": no URLs)
 	expiresAt: string;
+	// without a set: "none", there are no results; "converting", pipelines has not finished with the newest file; "failed",
+	// it could not (problem says why); "unreachable", it did, and browsers do not reach the store
+	status: "ready" | "none" | "converting" | "failed" | "unreachable";
+	problem?: string;
 }
 
-const noAccess = (): IFemResultsAccess => ({ manifest: null, urls: {}, expiresAt: "" });
+const noAccess = (status: IFemResultsAccess["status"], problem?: string): IFemResultsAccess => ({
+	manifest: null,
+	urls: {},
+	expiresAt: "",
+	status,
+	...(problem ? { problem } : {}),
+});
 
 // the files of a set; null when something in the manifest is not as pipelines writes it
 export const filesOfSet = (manifest: IFemResultsManifest): string[] | null => {
@@ -72,7 +82,7 @@ export const filesOfSet = (manifest: IFemResultsManifest): string[] | null => {
 // Whether the set is of the newest JSON of results: after an upload, the set of the previous one is there until
 // pipelines converts it, and its values are not those of the new mesh. (The date is the text that the file list gives:
 // pipelines copies it.)
-export const isSetOf = (manifest: IFemResultsManifest, json: { fileName: string; lastModified: string } | undefined): boolean =>
+export const isSetOf = (manifest: { fileName?: string; date?: string }, json: { fileName: string; lastModified: string } | undefined): boolean =>
 	json !== undefined &&
 	manifest.fileName === json.fileName.split("/").pop() &&
 	new Date(manifest.date ?? "").getTime() === new Date(json.lastModified).getTime();
@@ -82,10 +92,10 @@ export const signingWindow = (now: number): { signingDate: Date; expiresIn: numb
 	return { signingDate: new Date(start), expiresIn: (2 * URL_WINDOW_MS) / 1000, expiresAt: new Date(start + 2 * URL_WINDOW_MS) };
 };
 
-const readManifest = async (key: string): Promise<IFemResultsManifest | null> => {
+const readJson = async <T>(key: string): Promise<T | null> => {
 	try {
 		const object = await s3Client.send(new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: key }));
-		return JSON.parse(await object.Body.transformToString()) as IFemResultsManifest;
+		return JSON.parse(await object.Body.transformToString()) as T;
 	} catch (error) {
 		if ((error as Error).name === "NoSuchKey") return null;
 		throw error;
@@ -93,13 +103,17 @@ const readManifest = async (key: string): Promise<IFemResultsManifest | null> =>
 };
 
 export const getFemResultsAccess = async (digitalTwin: IDigitalTwin, scope: string, fem: string): Promise<IFemResultsAccess> => {
-	if (!s3BrowserClient) return noAccess();
 	const folder = slideFolderKey(digitalTwin, scope, "femResParquet", fem);
-	const manifest = await readManifest(`${folder}/manifest.json`);
-	const files = manifest && filesOfSet(manifest);
-	if (!files) return noAccess();
 	const [json] = await getBucketFolderInfoFileList(slideFolderKey(digitalTwin, scope, "femResJson", fem));
-	if (!isSetOf(manifest, json)) return noAccess();
+	if (!json) return noAccess("none");
+	const manifest = await readJson<IFemResultsManifest>(`${folder}/manifest.json`);
+	const files = manifest && isSetOf(manifest, json) ? filesOfSet(manifest) : null;
+	if (!files) {
+		// why pipelines could not convert it (flows_manager/fem_results.go)
+		const failed = await readJson<{ fileName?: string; date?: string; error?: string }>(`${folder}/error.json`);
+		return failed && isSetOf(failed, json) ? noAccess("failed", String(failed.error ?? "")) : noAccess("converting");
+	}
+	if (!s3BrowserClient) return noAccess("unreachable");
 
 	const { signingDate, expiresIn, expiresAt } = signingWindow(Date.now());
 	const urls: Record<string, string> = {};
@@ -107,5 +121,5 @@ export const getFemResultsAccess = async (digitalTwin: IDigitalTwin, scope: stri
 		const command = new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: `${folder}/${manifest.path}/${name}` });
 		urls[name] = await getSignedUrl(s3BrowserClient, command, { signingDate, expiresIn });
 	}
-	return { manifest, urls, expiresAt: expiresAt.toISOString() };
+	return { manifest, urls, expiresAt: expiresAt.toISOString(), status: "ready" };
 };
