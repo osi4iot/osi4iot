@@ -106,7 +106,8 @@ export const slideFemModelProblem = (glb: Buffer, results: unknown): string | nu
 	for (const f of resultFields as unknown[]) {
 		if (!isObj(f) || typeof f.resultName !== "string") return "a field of the results has no name";
 		if (!numbers([f.minValue, f.maxValue]) || !(Math.fround(f.maxValue) > Math.fround(f.minValue))) return `the range of ${f.resultName} is empty`;
-		fields.push(f.resultName);
+		// calculated from others once the states are added up: it has no values of its own
+		if (!isObj(f.derived)) fields.push(f.resultName);
 	}
 	if (fields.length === 0) return "the results have no fields";
 	// none: a model that does not move (the stresses in cross sections)
