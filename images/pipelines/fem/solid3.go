@@ -8,8 +8,12 @@ import (
 
 // The 3D continuum (fem/FORMAT.md §4.1): TETRA4, the linear tetrahedron of 4 nodes; TETRA10, the quadratic one, its
 // corners and then the middle of its edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3; HEXA8, the trilinear hexahedron, a face 0 1 2 3
-// and the opposite one 4 5 6 7, node 4 over 0 and so on. Isoparametric: each element has its natural coordinates
-// (ξ, η, ζ: the volume coordinates of the tetrahedra, from −1 to 1 in the hexahedron), its points of integration and
+// and the opposite one 4 5 6 7, node 4 over 0 and so on; and the two that join them in the meshes of other programs: WEDGE6, the linear
+// triangular prism, a face 0 1 2 and the opposite one 3 4 5, node 3 over 0 and so on; PYRA5, the pyramid, its base 0 1 2 3 and
+// its apex 4, with the rational functions that meet those of the triangles and of the quadrilaterals on its faces (G. Bedrosian, IJNME 35,
+// 1992). Isoparametric: each element has its natural coordinates
+// (ξ, η, ζ: the volume coordinates of the tetrahedra, from −1 to 1 in the hexahedron; in the prism those of
+// the triangle and ζ from −1 to 1; in the pyramid ζ from 0 at the base to 1 and ξ, η within ±(1 − ζ)), its points of integration and
 // its faces. Their nodes have only displacements (or a temperature); bars and shells joined to them at a node are
 // hinged there.
 
@@ -19,6 +23,9 @@ type solid3Type struct {
 	faces [][]int      // seen from outside counter-clockwise (the element of positive volume): corners, then middles
 	stiff []gaussPoint // the points of the stiffness, where the stresses are given
 	mass  []gaussPoint // the products of shape functions
+	vol   float64      // its natural volume
+	// dilate: in the explicit method with plasticity its points share their change of volume (j2_finite.go)
+	dilate bool
 }
 
 // tetFaces are the faces of the tetrahedra; the face k is the one opposite node k.
@@ -59,6 +66,47 @@ func hexPoints(x, w []float64) []gaussPoint {
 	return out
 }
 
+// wedgePoints are the points of a triangle by those of a line.
+func wedgePoints(tri []gaussPoint, x, w []float64) []gaussPoint {
+	var out []gaussPoint
+	for k := range x {
+		for _, g := range tri {
+			out = append(out, gaussPoint{g.xi, g.eta, g.w * w[k], x[k]})
+		}
+	}
+	return out
+}
+
+// pyramidPoints are, at heights ζ = 1 − r with weights w (of ∫r²·f dr from 0 to 1), the points of a square shrunk by r.
+func pyramidPoints(r, w []float64, square []gaussPoint) []gaussPoint {
+	var out []gaussPoint
+	for k := range r {
+		for _, g := range square {
+			out = append(out, gaussPoint{g.xi * r[k], g.eta * r[k], g.w * w[k], 1 - r[k]})
+		}
+	}
+	return out
+}
+
+// pyra8 has the two heights of Gauss–Jacobi for the weight r², the roots of r² − 4/3·r + 2/5: 2 × 2 × 2 points, exact for the gradients of a
+// pyramid with a parallelogram for a base.
+var pyra8 = func() []gaussPoint {
+	d := math.Sqrt(8.0/45) / 2
+	a, b := 2.0/3-d, 2.0/3+d
+	wb := (1.0/4 - a/3) / (b - a)
+	return pyramidPoints([]float64{a, b}, []float64{1.0/3 - wb, wb}, quad4)
+}()
+
+// pyra27 has three heights of Gauss–Legendre, the r² in their weights.
+var pyra27 = func() []gaussPoint {
+	var r, w []float64
+	for i, x := range line3x {
+		r = append(r, (1+x)/2)
+		w = append(w, line3w[i]/2*r[i]*r[i])
+	}
+	return pyramidPoints(r, w, quad9)
+}()
+
 var solid3Types = func() map[string]*solid3Type {
 	tet := [][3]float64{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
 	var faces4, faces10 [][]int
@@ -83,12 +131,18 @@ var solid3Types = func() map[string]*solid3Type {
 		tet10 = append(tet10, c)
 	}
 	hex := [][3]float64{{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}}
+	wedge := [][3]float64{{0, 0, -1}, {1, 0, -1}, {0, 1, -1}, {0, 0, 1}, {1, 0, 1}, {0, 1, 1}}
+	pyra := [][3]float64{{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, 0, 1}}
 	ones := []float64{1, 1}
 	return map[string]*solid3Type{
-		"TETRA4":  {xi: tet, faces: faces4, stiff: tet1, mass: tet4},
-		"TETRA10": {xi: tet10, faces: faces10, stiff: tet4, mass: tetConical},
+		"TETRA4":  {xi: tet, faces: faces4, stiff: tet1, mass: tet4, vol: 1.0 / 6},
+		"TETRA10": {xi: tet10, faces: faces10, stiff: tet4, mass: tetConical, vol: 1.0 / 6},
 		"HEXA8": {xi: hex, faces: [][]int{{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}},
-			stiff: hexPoints(line2, ones), mass: hexPoints(line3x, line3w)},
+			stiff: hexPoints(line2, ones), mass: hexPoints(line3x, line3w), vol: 8, dilate: true},
+		"WEDGE6": {xi: wedge, faces: [][]int{{0, 2, 1}, {3, 4, 5}, {0, 1, 4, 3}, {1, 2, 5, 4}, {2, 0, 3, 5}},
+			stiff: wedgePoints(tri3, line2, ones), mass: wedgePoints(tri6, line3x, line3w), vol: 1, dilate: true},
+		"PYRA5": {xi: pyra, faces: [][]int{{0, 3, 2, 1}, {0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}},
+			stiff: pyra8, mass: pyra27, vol: 4.0 / 3, dilate: true},
 	}
 }()
 
@@ -102,6 +156,26 @@ func (t *elemType) shape3(x, y, z float64) (n []float64, d []vec3) {
 			n[i] = a * b * e / 8
 			d[i] = vec3{c[0] * b * e / 8, a * c[1] * e / 8, a * b * c[2] / 8}
 		}
+	case "WEDGE6":
+		l := [3]float64{1 - x - y, x, y}
+		dl := [3]vec3{{-1, -1, 0}, {1, 0, 0}, {0, 1, 0}}
+		for i := range 6 {
+			s := float64(2*(i/3) - 1)
+			h := (1 + s*z) / 2
+			n[i], d[i] = l[i%3]*h, dl[i%3].scale(h).add(vec3{0, 0, l[i%3] * s / 2})
+		}
+	case "PYRA5":
+		r := 1 - z
+		p, q := 0.0, 0.0 // ξ/r and η/r: on the axis 0, also at the apex
+		if r > 1e-12 {
+			p, q = x/r, y/r
+		}
+		for i, c := range solid3Types["PYRA5"].xi[:4] { // (r + ξᵢ·ξ)·(r + ηᵢ·η)/(4·r)
+			a, b := 1+c[0]*p, 1+c[1]*q
+			n[i] = r * a * b / 4
+			d[i] = vec3{c[0] * b / 4, a * c[1] / 4, (c[0]*c[1]*p*q - 1) / 4}
+		}
+		n[4], d[4] = z, vec3{0, 0, 1}
 	default:
 		l := [4]float64{1 - x - y - z, x, y, z}
 		dl := [4]vec3{{-1, -1, -1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
@@ -161,16 +235,18 @@ func checkSolid3(m *Model, el *element) string {
 	}
 	for _, g := range points {
 		_, _, det := m.at3(el, g)
-		if el.typ.name == "HEXA8" {
-			det *= 8 // (the natural volume: 8, against 1/6 in the tetrahedra)
-		} else {
-			det /= 6
-		}
+		det *= t.vol
 		if !(det > 1e-9*size*size*size) {
 			switch el.typ.name {
 			case "TETRA4":
 				return fmt.Sprintf("its volume is not positive (%.3g): node 3 must be on the side of the face 0 1 2 from which "+
 					"0 1 2 are counter-clockwise, or the element is flat", det)
+			case "WEDGE6":
+				return fmt.Sprintf("its Jacobian is not positive (%.3g): 3 4 5 must be over 0 1 2, on the side from which 0 1 2 "+
+					"are counter-clockwise, or the element is too distorted", det)
+			case "PYRA5":
+				return fmt.Sprintf("its Jacobian is not positive (%.3g): its apex, node 4, must be on the side of its base 0 1 2 3 from which "+
+					"they are counter-clockwise, or the element is flat or too distorted", det)
 			case "TETRA10":
 				return fmt.Sprintf("its Jacobian is not positive (%.3g): node 3 must be on the side of the face 0 1 2 from which "+
 					"0 1 2 are counter-clockwise, the middle nodes near the middle of the edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3", det)
@@ -241,6 +317,26 @@ func (m *Model) solid3Piece(el *element) *piece {
 		for d := range 3 {
 			p.dofs[3*i+d] = 6*k + d
 		}
+	}
+	if el.typ.name == "HEXA8" && !el.compatible { // with its incompatible modes (enhanced.go)
+		e := m.newSolid(el)
+		e.linear, e.law = true, nil
+		zero := make([]float64, nd)
+		for i := range nd {
+			e.dofs[i] = i
+		}
+		for i, f := range e.eval(zero, 1, p.k, false) {
+			p.f[i] -= f // the free thermal strain
+		}
+		for _, g := range t.stiff {
+			n, _, det := m.at3(el, g)
+			for i := range nn {
+				for k := range 3 {
+					p.f[3*i+k] += el.loads.body[k] * n[i] * det * g.w
+				}
+			}
+		}
+		return p
 	}
 	d := elasticity3(el.mat.E, el.mat.Nu)
 	db := make([][]float64, 6)
@@ -323,6 +419,8 @@ func (m *Model) solidNames() []string {
 		return []string{"qx", "qy"}
 	case m.Dim == 3:
 		return stressNames3
+	case m.axisymmetric():
+		return stressNamesAxis
 	}
 	return stressNames
 }
@@ -341,6 +439,14 @@ func (s *system) solid3Values(el *element, g gaussPoint) []float64 {
 			q = q.add(grad[i].scale(s.u[k]))
 		}
 		return []float64{-el.mat.K * q[0], -el.mat.K * q[1], -el.mat.K * q[2]}
+	}
+	if el.typ.name == "HEXA8" && !el.compatible {
+		x := s.brick(el)
+		for q, p := range el.typ.stiffnessPoints() {
+			if p == g {
+				return x.values(q, false, 1)
+			}
+		}
 	}
 	b := solidB3(grad)
 	var e [6]float64

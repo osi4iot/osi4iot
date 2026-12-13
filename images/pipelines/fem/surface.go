@@ -48,7 +48,11 @@ func (m *Model) facetAt(f *facet, a, b float64) (n []float64, x, normal vec3) {
 			x = x.add(m.pos(k).scale(n[i]))
 			t = t.add(m.pos(k).scale(dn[i]))
 		}
-		return n, x, vec3{t[1], -t[0], 0}.scale(f.t) // the outward normal of a counter-clockwise side
+		turn := 1.0
+		if m.axisymmetric() { // (never 0: its direction is asked too, at the axis)
+			turn = m.turn(math.Max(x[0], 1e-9*t.norm()))
+		}
+		return n, x, vec3{t[1], -t[0], 0}.scale(f.t * turn) // the outward normal of a counter-clockwise side
 	}
 	pos := make([]vec3, len(f.nodes))
 	for i, k := range f.nodes {

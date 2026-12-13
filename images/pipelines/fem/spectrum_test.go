@@ -139,7 +139,7 @@ func TestSpectrumErrorsViewer(t *testing.T) {
 		{`{"type":"spectrum","spectrum":[[1,1],[0,2]]}`, "T growing"},
 		{`{"type":"spectrum","spectrum":{"ec8":{"ground":"C"}}}`, "ag"},
 		{`{"type":"spectrum","spectrum":{"ec8":{"ag":1,"q":3}},"damping":0.02}`, "5 % damping"},
-		{`{"type":"spectrum","spectrum":[[0,1],[1,1]],"geometry":"nonlinear"}`, "applies to the static and transient"},
+		{`{"type":"spectrum","spectrum":[[0,1],[1,1]],"geometry":"nonlinear"}`, "applies to the static, transient"},
 		{`{"type":"spectrum","spectrum":[[0,1],[1,1]],"directions":{"x":0}}`, "excites no direction"},
 	} {
 		_, err := ParseJSON([]byte(shearBuilding(1, c.analysis)))

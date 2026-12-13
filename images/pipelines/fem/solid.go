@@ -183,8 +183,8 @@ func (m *Model) solidPiece(el *element) *piece {
 		p := newPiece(nn)
 		copy(p.dofs, el.nodes)
 		for _, g := range el.typ.stiffnessPoints() {
-			_, dx, dy, det := m.at(el, g.xi, g.eta)
-			c := el.mat.K * el.sec.T * det * g.w
+			n, dx, dy, det := m.at(el, g.xi, g.eta)
+			c := el.mat.K * el.sec.T * det * g.w * m.turnAt(el.nodes, n)
 			for i := range dx {
 				for j := range dx {
 					p.k[i*nn+j] += c * (dx[i]*dx[j] + dy[i]*dy[j])
@@ -193,6 +193,7 @@ func (m *Model) solidPiece(el *element) *piece {
 		}
 		for _, g := range el.typ.loadPoints() {
 			n, _, _, det := m.at(el, g.xi, g.eta)
+			det *= m.turnAt(el.nodes, n)
 			for i := range n {
 				p.f[i] += n[i] * el.loads.qv * el.sec.T * det * g.w
 			}
@@ -204,7 +205,19 @@ func (m *Model) solidPiece(el *element) *piece {
 		p.dofs[2*i], p.dofs[2*i+1] = 6*k, 6*k+1
 	}
 	d, th := m.elasticity(el)
-	for _, g := range el.typ.stiffnessPoints() {
+	points := el.typ.stiffnessPoints()
+	if m.axisymmetric() { // with its hoop strain, as the continuum of the nonlinear analyses
+		e := m.newSolid(el)
+		e.linear, e.law, points = true, nil, nil
+		zero := make([]float64, p.n)
+		for i := range e.dofs {
+			e.dofs[i] = i
+		}
+		for i, f := range e.eval(zero, 1, p.k, false) {
+			p.f[i] -= f
+		}
+	}
+	for _, g := range points {
 		n, dx, dy, det := m.at(el, g.xi, g.eta)
 		w := el.sec.T * det * g.w
 		e0 := th * m.initialStrain(el, n)
@@ -222,8 +235,13 @@ func (m *Model) solidPiece(el *element) *piece {
 	}
 	for _, g := range el.typ.loadPoints() {
 		n, _, _, det := m.at(el, g.xi, g.eta)
+		bx, turn := el.loads.body[0], m.turnAt(el.nodes, n)
+		det *= turn
+		if el.loads.spin != 0 {
+			bx += el.loads.spin * turn / (2 * math.Pi)
+		}
 		for i := range n {
-			p.f[2*i] += n[i] * el.loads.body[0] * el.sec.T * det * g.w
+			p.f[2*i] += n[i] * bx * el.sec.T * det * g.w
 			p.f[2*i+1] += n[i] * el.loads.body[1] * el.sec.T * det * g.w
 		}
 	}
@@ -264,6 +282,8 @@ func (m *Model) edgePiece(x edgeLoad) *piece {
 			ty += dn[i] * m.Nodes[k][1]
 		}
 		ds := math.Hypot(tx, ty) * line3w[g]
+		turn := m.turnAt(x.nodes, n)
+		tx, ty, ds = tx*turn, ty*turn, ds*turn
 		for i := range n {
 			if per == 2 {
 				// The outward normal of a counter-clockwise side is (ty, -tx).
@@ -306,6 +326,8 @@ func (t *elemType) extrapolation() [][]float64 {
 				return []float64{1, x, y, z}
 			}
 			return []float64{1, x, y, x * y}
+		case 6:
+			return []float64{1, x, y, z, x * z, y * z}
 		case 8:
 			return []float64{1, x, y, z, x * y, y * z, x * z, x * y * z}
 		}

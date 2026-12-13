@@ -77,18 +77,20 @@ func dualRest(model, extra map[string]any) map[string]any {
 // The exact tangent of the contact by dual multipliers against differences of its equations, with the nodes open,
 // sticking and slipping, over sides and faces partly covered and bent surfaces.
 func TestContactDualTangent(t *testing.T) {
-	for _, typ := range []string{"QU04", "QU08", "TR06", "HEXA8", "TETRA4", "TETRA10", "SHELL3D"} {
-		t.Run(typ, func(t *testing.T) { dualTangent(t, typ) })
+	for _, typ := range []string{"QU04", "QU08", "TR06", "HEXA8", "TETRA4", "TETRA10", "WEDGE6", "PYRA5", "SHELL3D"} {
+		t.Run(typ, func(t *testing.T) { dualTangent(t, typ, "planeStress") })
 	}
+	t.Run("axisymmetric", func(t *testing.T) { dualTangent(t, "QU08", "axisymmetric") })
 }
 
-func dualTangent(t *testing.T, typ string) {
+func dualTangent(t *testing.T, typ, plane string) {
 	fix, dim, tries := map[string]any{"y": 0}, 2, 6
 	if elemTypes[typ].dim == 3 {
 		fix, dim, tries = map[string]any{"z": 0}, 3, 3
 	}
 	model, start := dualModel(t, typ, 0.3, map[string]any{"supports": []any{map[string]any{"nodes": fix, "fix": []any{"ux", "uy"}}},
 		"analysis": map[string]any{"type": "static", "geometry": "nonlinear"}})
+	model["planeType"] = plane
 	b, _ := json.Marshal(model)
 	m, err := ParseJSON(b)
 	if err != nil {
@@ -232,7 +234,7 @@ func TestContactDualPatch(t *testing.T) {
 // body held along z by the contact alone.
 func TestContactDualPatch3D(t *testing.T) {
 	const q, E = 1e6, 1e9
-	for _, typ := range []string{"HEXA8", "TETRA4", "TETRA10", "SHELL3D"} {
+	for _, typ := range []string{"HEXA8", "TETRA4", "TETRA10", "WEDGE6", "PYRA5", "SHELL3D"} {
 		for _, mu := range []float64{0, 0.3} {
 			model, start := dualModel(t, typ, mu, nil)
 			near3 := func(x, y, z float64) map[string]any { return map[string]any{"near": []any{x, y, z}} }

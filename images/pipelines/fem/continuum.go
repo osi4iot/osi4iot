@@ -1,7 +1,9 @@
 package fem
 
+import "math"
+
 // The continuum in the nonlinear static analysis (geometric.go): the 2D elements (TR03, TR06, QU04, QU08, QU09, plane
-// stress or strain) and the 3D one (TETRA4, TETRA10, HEXA8), total Lagrangian (Crisfield vol. 1 §5; Bathe §6.2), with Saint Venant–Kirchhoff's
+// stress or strain) and the 3D one (solid3.go), total Lagrangian (Crisfield vol. 1 §5; Bathe §6.2), with Saint Venant–Kirchhoff's
 // material: the linear elasticity D between the Green strain and the second Piola–Kirchhoff stress, which is the
 // linear material for small strains with any rotation:
 //
@@ -23,6 +25,7 @@ type geoSolid struct {
 	// the last evaluation, per point
 	F [][3][3]float64
 	S [][6]float64
+	E [][6]float64 // the total strain (engineering shears)
 	// J2 plasticity (j2.go): the law, the state of each point at the last step reached and that of the last
 	// evaluation, σzz of the 2D points and whether each yields now; linear: geometry linear (the strain ε, the
 	// stress σ, no geometric stiffness)
@@ -32,23 +35,33 @@ type geoSolid struct {
 	trial   []j2State
 	sz      []float64
 	yielded []bool
-	ever    []bool // it has yielded at a step reached
-	flowing []bool // it yielded in the last step reached
+	ever    []bool       // it has yielded at a step reached
+	flowing []bool       // it yielded in the last step reached
+	at      []float64    // (brick) the displacements and temperatures it was evaluated for
+	axis    bool         // of a body of revolution (axisymmetric.go)
+	mean    bool         // HEXA8, WEDGE6, PYRA5: one mean change of volume (j2_finite.go)
+	enh     *enhancement // HEXA8: its incompatible modes (enhanced.go)
 }
 
 // solidPoint is a point of integration: the gradients of the shape functions in the geometry given, its weight
 // (thickness and Jacobian in it) and α·ΔT there, at full load.
 type solidPoint struct {
+	n    []float64 // the shape functions
 	grad []vec3
 	w    float64
 	a    float64
+	hoop []float64 // a body of revolution: N/r, the hoop strain of a unit radial displacement
 }
 
 // voigt are the pairs of the components of the strain, in the order of D.
 var voigt2 = [][2]int{{0, 0}, {1, 1}, {0, 1}}
+var voigtAxis = [][2]int{{0, 0}, {1, 1}, {0, 1}, {2, 2}} // a body of revolution: z the hoop direction
 var voigt3 = [][2]int{{0, 0}, {1, 1}, {2, 2}, {0, 1}, {1, 2}, {0, 2}}
 
 func (e *geoSolid) voigt() [][2]int {
+	if e.axis {
+		return voigtAxis
+	}
 	if e.dim == 2 {
 		return voigt2
 	}
@@ -66,7 +79,7 @@ func (m *Model) newSolid(el *element) *geoSolid {
 	if e.dim == 3 {
 		for _, g := range el.typ.stiffnessPoints() {
 			n, grad, det := m.at3(el, g)
-			e.pts = append(e.pts, solidPoint{grad: grad, w: det * g.w, a: m.initialStrain(el, n)})
+			e.pts = append(e.pts, solidPoint{n: n, grad: grad, w: det * g.w, a: m.initialStrain(el, n)})
 		}
 		e.d, e.th = elasticity3(el.mat.E, el.mat.Nu), 1
 	} else {
@@ -75,20 +88,41 @@ func (m *Model) newSolid(el *element) *geoSolid {
 			copy(e.d[i][:3], d[i][:])
 		}
 		e.th = th
+		if e.axis = m.axisymmetric(); e.axis {
+			d3 := elasticity3(el.mat.E, el.mat.Nu)
+			for i, v := range axisOf3 {
+				for j, w := range axisOf3 {
+					e.d[i][j] = d3[v][w]
+				}
+			}
+			e.th = 1
+		}
 		for _, g := range el.typ.stiffnessPoints() {
 			n, dx, dy, det := m.at(el, g.xi, g.eta)
-			pt := solidPoint{w: el.sec.T * det * g.w, a: m.initialStrain(el, n)}
+			pt := solidPoint{n: n, w: el.sec.T * det * g.w, a: m.initialStrain(el, n)}
 			for i := range dx {
 				pt.grad = append(pt.grad, vec3{dx[i], dy[i]})
+			}
+			if e.axis {
+				turn := m.turnAt(el.nodes, n)
+				pt.w *= turn
+				for _, v := range n {
+					pt.hoop = append(pt.hoop, v*2*math.Pi/turn)
+				}
 			}
 			e.pts = append(e.pts, pt)
 		}
 	}
-	e.F, e.S = make([][3][3]float64, len(e.pts)), make([][6]float64, len(e.pts))
+	e.F, e.S, e.E = make([][3][3]float64, len(e.pts)), make([][6]float64, len(e.pts)), make([][6]float64, len(e.pts))
 	if el.j2 != nil && m.plasticRun() {
 		n := len(e.pts)
 		e.law, e.state, e.trial, e.sz, e.yielded, e.ever, e.flowing = el.j2, make([]j2State, n), make([]j2State, n), make([]float64, n), make([]bool, n),
 			make([]bool, n), make([]bool, n)
+	}
+	if e.law != nil && e.law.finite && solid3Types[el.typ.name] != nil && solid3Types[el.typ.name].dilate && m.dyn.method == "explicit" && !el.modesGiven {
+		e.mean = true
+	} else {
+		m.enhance(e)
 	}
 	return e
 }
@@ -125,13 +159,23 @@ func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool)
 	for i := range b {
 		b[i] = make([]float64, nd)
 	}
+	e.settle(u, lam)
+	var cond *condensing
+	if k != nil && e.enh != nil {
+		cond = &condensing{l: make([][enhancedModes]float64, nd)}
+	}
 	for q, pt := range e.pts {
 		F, E := e.point(u, q, b)
+		e.enh.add(q, &E)
+		e.E[q] = E
 		var S [6]float64
 		d := &e.d
 		if e.law != nil { // the law of the point, from its state at the last step reached
 			var c [6][6]float64
-			if dim == 2 {
+			switch {
+			case e.axis:
+				S, c, e.trial[q], e.yielded[q] = e.law.axis(E, lam*pt.a, e.state[q], k != nil)
+			case dim == 2:
 				var s2 [3]float64
 				var c2 [3][3]float64
 				s2, c2, e.sz[q], e.trial[q], e.yielded[q] = e.law.plane([3]float64{E[0], E[1], E[2]}, lam*pt.a, planeStrain, e.state[q])
@@ -139,13 +183,10 @@ func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool)
 				for i := range 3 {
 					copy(c[i][:3], c2[i][:])
 				}
-			} else {
+			default:
 				var e3 [6]float64
 				copy(e3[:], E[:])
-				for i := range 3 {
-					e3[i] -= lam * pt.a
-				}
-				S, c, e.trial[q], e.yielded[q] = e.law.update(e3, e.state[q])
+				S, c, e.trial[q], e.yielded[q] = e.law.update(e3, lam*pt.a, e.state[q], k != nil)
 			}
 			d = &c
 		} else {
@@ -183,6 +224,9 @@ func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool)
 				}
 			}
 		}
+		if cond != nil {
+			cond.add(&e.enh.m[q], d, pt.w, b)
+		}
 		for i := range nd {
 			for j := range nd {
 				x := 0.0
@@ -206,8 +250,14 @@ func (e *geoSolid) eval(u []float64, lam float64, k []float64, planeStrain bool)
 				for c := range dim {
 					k[(dim*i+c)*nd+dim*j+c] += pt.w * x
 				}
+				if e.axis {
+					k[dim*i*nd+dim*j] += pt.w * pt.hoop[i] * st[2][2] * pt.hoop[j]
+				}
 			}
 		}
+	}
+	if cond != nil {
+		cond.take(k)
 	}
 	return f
 }
@@ -222,6 +272,11 @@ func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 
 	for i, d := range e.dofs {
 		local[i] = u[d]
 	}
+	e.settle(u, lam)
+	var press [8]float64
+	if e.mean && e.law != nil {
+		press = e.meanDilatation(u)
+	}
 	for q := range e.pts {
 		pt := &e.pts[q]
 		var H, F, st, P [3][3]float64
@@ -233,6 +288,9 @@ func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 
 					H[a][c] += ui * g[c]
 				}
 			}
+			if e.axis {
+				H[2][2] += local[dim*i] * pt.hoop[i]
+			}
 		}
 		F = H
 		for a := range 3 {
@@ -242,23 +300,27 @@ func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 
 		for v, ab := range vg {
 			a, c := ab[0], ab[1]
 			E[v] = H[a][c] + H[c][a]
-			for k := range dim {
+			for k := range 3 {
 				E[v] += H[k][a] * H[k][c]
 			}
 			if a == c {
 				E[v] /= 2
 			}
 		}
+		e.enh.add(q, &E)
+		e.E[q] = E
 		switch {
+		case e.law != nil && e.axis:
+			S, _, e.trial[q], e.yielded[q] = e.law.axis(E, lam*pt.a, e.state[q], false)
 		case e.law != nil && dim == 2:
 			var s2 [3]float64
 			s2, _, e.sz[q], e.trial[q], e.yielded[q] = e.law.plane([3]float64{E[0], E[1], E[2]}, lam*pt.a, planeStrain, e.state[q])
 			copy(S[:3], s2[:])
 		case e.law != nil:
-			for i := range 3 {
-				E[i] -= lam * pt.a
+			S, _, e.trial[q], e.yielded[q] = e.law.update(E, lam*pt.a, e.state[q], false)
+			if e.mean {
+				pressInverse(&S, press[q], E)
 			}
-			S, _, e.trial[q], e.yielded[q] = e.law.update(E, e.state[q])
 		default:
 			for v, ab := range vg {
 				if ab[0] == ab[1] {
@@ -289,6 +351,9 @@ func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 
 					f[dim*i+a] += P[a][c] * g[c]
 				}
 			}
+			if e.axis {
+				f[dim*i] += pt.w * F[2][2] * st[2][2] * pt.hoop[i]
+			}
 		}
 	}
 	return f
@@ -298,13 +363,38 @@ func (e *geoSolid) forces(u []float64, lam float64, planeStrain bool) []float64 
 // thousands: each takes about a microsecond, and for a few hundred to wake the goroutines costs more than it saves.
 func (p *geoProblem) solidForces(lam float64) [][]float64 {
 	out := make([][]float64, len(p.solids))
-	parallelFor(len(p.solids), 512, func(k int) { out[k] = p.solid(p.solids[k], lam, nil) })
+	block := 512
+	if len(p.solids) > 0 && p.solids[0].law != nil { // the plastic ones take some ten times more
+		block = 48
+	}
+	parallelFor(len(p.solids), block, func(k int) { out[k] = p.solid(p.solids[k], lam, nil) })
 	return out
 }
 
 // solidPoint gives, at a point of a solid, F = I + Σ uᵢ ⊗ ∇Nᵢ, the Green strain E (engineering shears) and in b its
 // variation on the degrees of freedom of the element (δE = B·δu).
 func (e *geoSolid) point(u []float64, q int, b [][]float64) (F [3][3]float64, E [6]float64) {
+	dim, pt, vg := e.dim, e.pts[q], e.voigt()
+	F, E = e.strain(u, q)
+	for v, ab := range vg {
+		for i, g := range pt.grad {
+			for c := range dim {
+				x := F[c][ab[0]] * g[ab[1]]
+				if ab[0] != ab[1] {
+					x += F[c][ab[1]] * g[ab[0]]
+				}
+				b[v][dim*i+c] = x
+			}
+			if e.axis && ab[0] == 2 {
+				b[v][dim*i] = F[2][2] * pt.hoop[i]
+			}
+		}
+	}
+	return F, E
+}
+
+// strain is F and E of point, without the variation.
+func (e *geoSolid) strain(u []float64, q int) (F [3][3]float64, E [6]float64) {
 	dim, pt, vg := e.dim, e.pts[q], e.voigt()
 	// H = ∇₀u, F = I + H; E = ½·(H + Hᵀ + Hᵀ·H) from H, without the cancellation of FᵀF − I under small strains
 	var H [3][3]float64
@@ -314,6 +404,9 @@ func (e *geoSolid) point(u []float64, q int, b [][]float64) (F [3][3]float64, E 
 			for c := range dim {
 				H[a][c] += ui * g[c]
 			}
+		}
+		if e.axis {
+			H[2][2] += u[e.dofs[dim*i]] * pt.hoop[i]
 		}
 	}
 	F = H
@@ -327,23 +420,12 @@ func (e *geoSolid) point(u []float64, q int, b [][]float64) (F [3][3]float64, E 
 		a, c := ab[0], ab[1]
 		E[v] = H[a][c] + H[c][a]
 		if !e.linear {
-			for k := range dim {
+			for k := range 3 {
 				E[v] += H[k][a] * H[k][c]
 			}
 		}
 		if a == c {
 			E[v] /= 2
-		}
-	}
-	for v, ab := range vg {
-		for i, g := range pt.grad {
-			for c := range dim {
-				x := F[c][ab[0]] * g[ab[1]]
-				if ab[0] != ab[1] {
-					x += F[c][ab[1]] * g[ab[0]]
-				}
-				b[v][dim*i+c] = x
-			}
 		}
 	}
 	return F, E
@@ -364,21 +446,15 @@ func (e *geoSolid) values(q int, planeStrain bool, lam float64) []float64 {
 	for v, ab := range e.voigt() {
 		st[ab[0]][ab[1]], st[ab[1]][ab[0]] = S[v], S[v]
 	}
-	// the strains back from S: E = D⁻¹·S + E₀ would need D⁻¹; from F directly
-	var E [6]float64
-	for v, ab := range e.voigt() {
-		for c := range e.dim {
-			E[v] += F[c][ab[0]] * F[c][ab[1]]
-		}
-		if ab[0] == ab[1] {
-			E[v] = (E[v] - 1) / 2
-		}
-	}
-	if e.dim == 2 {
+	E := e.E[q]
+	if e.dim == 2 && !e.axis {
 		F[2][2] = 1
 		switch {
 		case e.law != nil:
 			st[2][2] = e.sz[q]
+			if e.law.finite && !planeStrain {
+				F[2][2] = math.Sqrt(1 + 2*e.trial[q].ezz)
+			}
 		case planeStrain:
 			st[2][2] = el.mat.Nu*(S[0]+S[1]) - el.mat.E*lam*e.pts[q].a
 		}
@@ -397,7 +473,11 @@ func (e *geoSolid) values(q int, planeStrain bool, lam float64) []float64 {
 	}
 	if e.dim == 2 {
 		sx, sy, txy, sz := sig[0][0], sig[1][1], sig[0][1], sig[2][2]
-		return []float64{sx, sy, txy, sz, vonMises(sx, sy, sz, txy), E[0], E[1], E[2]}
+		out := []float64{sx, sy, txy, sz, vonMises(sx, sy, sz, txy), E[0], E[1], E[2]}
+		if e.axis {
+			out = append(out, E[3])
+		}
+		return out
 	}
 	s := []float64{sig[0][0], sig[1][1], sig[2][2], sig[0][1], sig[1][2], sig[0][2]}
 	return append(append(s, vonMises3(s)), E[:]...)

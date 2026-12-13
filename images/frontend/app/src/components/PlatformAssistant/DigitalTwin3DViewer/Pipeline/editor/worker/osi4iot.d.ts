@@ -1838,7 +1838,7 @@ interface Fem {
     /** Mesh of a rectangle (QU04 by default), with the sets left, right, bottom, top, bl, br, tl and tr */
     Rect(options: FemRectOptions): FemMesh;
 
-    /** Block of the 3D continuum: HEXA8 by default, or TETRA4 / TETRA10 (6 per cell), with the sets left, right (x), front, back (y), bottom and top (z) */
+    /** Block of the 3D continuum: HEXA8 by default, or WEDGE6 (2 per cell), PYRA5 or TETRA4 / TETRA10 (6 per cell), with the sets left, right (x), front, back (y), bottom and top (z) */
     Brick(options: FemBrickOptions): FemMesh;
 
     /** Box of shells (SHELL3D): its faces share the nodes of their edges, their normals point out, and an opening may be centred in the top. Sets (nodes and elements) bottom, top, front, back, left, right and walls */
@@ -1873,9 +1873,9 @@ interface FemMesh {
 interface FemModel {
     /** "structural", "thermal", "electrical" or "thermomechanical" */
     problem: string;
-    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TETRA4, TETRA10, HEXA8, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
+    /** BAR02, BAR03, TRUSS2D, TRUSS3D, FRAME2D, FRAME3D, SHELL3D, TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5, TR03, TR06, QU04, QU08 or QU09 (not with mesh) */
     elemType?: string;
-    /** "planeStress" (default) or "planeStrain" */
+    /** "planeStress" (default), "planeStrain" or "axisymmetric" (a body of revolution: x the radius, y the axis) */
     planeType?: string;
     /** Instead of elemType, nodes and elements: {beam: {…}}, {frame: {…}}, {rect: {…}} or {truss: {…}}, with the options of fem.Beam, fem.Frame, fem.Rect or fem.Truss */
     mesh?: FemMeshGenerator;
@@ -1883,7 +1883,7 @@ interface FemModel {
     nodes?: number[][];
     /** Node indices of each element, from 0 (not with mesh) */
     elements?: number[][];
-    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); rubber membranes: model "neo-Hookean" with E; or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
+    /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); E, nu, alpha, fy, k and c may be tables by temperature, [[T, value], …]; rubber membranes: model "neo-Hookean" with E; or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
     /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
@@ -1897,7 +1897,7 @@ interface FemModel {
     supports?: any[];
     /** Elastic supports: [{nodes, k: {ux…rz}, angle, axes, unilateral}] (springs, in global or local axes; unilateral "+"/"-": only pushing), [{elements, k, axes: "global" | "local"}] (a foundation) or the ground under a surface [{boundary | elements, k: {n, t}, unilateral, gap, curve: [[δ, p], …]}] (sides and faces of the continuum, or shells with unilateral "+"/"-") */
     springs?: any[];
-    /** Contact between surfaces (static, or transient with geometry nonlinear): [{slave, master, search?, friction?, penalty?, method?}] or [{self, ...}], each surface {boundary?, elements?}; exact without friction, self or nonlinearity, else by a penalty (penalty·E/h, default 100); method: "penalty" forces it, "dual" takes friction and large sliding without a penalty (solids in 2D and 3D, also self, and shells, static or transient with geometry nonlinear; not the explicit method) */
+    /** Contact between surfaces (static, or transient with geometry nonlinear): [{slave, master, search?, friction?, penalty?, method?}] or [{self, ...}], each surface {boundary?, elements?}; exact without friction, self or nonlinearity, else by a penalty (penalty·E/h, default 100); method: "penalty" forces it, "dual" takes friction and large sliding without a penalty (solids in 2D and 3D, also self, and shells, static or transient with geometry nonlinear; not the explicit method); wear: Archard's rate (m²/N); conductance: W/m²·K, a number or [[pressure, h], …], and gapConductivity: the heat through it (thermal and thermomechanical problems) */
     contacts?: {
         slave?: { boundary?: any; elements?: any };
         master?: { boundary?: any; elements?: any };
@@ -1906,6 +1906,9 @@ interface FemModel {
         friction?: number;
         penalty?: number;
         method?: "auto" | "penalty" | "dual";
+        wear?: number;
+        conductance?: number | [number, number][];
+        gapConductivity?: number;
     }[];
     /** Line hinges of shells: [{nodes, k?, elements?}]: the shells of each side of the line turn freely about it (k: N·m/rad per metre) */
     lineHinges?: any[];
@@ -1927,7 +1930,7 @@ interface FemModel {
     initial?: any[];
     /** Time functions: {name: {type: "table" | "harmonic" | "step" | "ramp", …}} */
     functions?: any;
-    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; shearDeformation: true (Timoshenko frames, thick shells); spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping}; transient with geometry "nonlinear" also takes method: "explicit" (central differences in stable substeps, for impacts, crushing and waves; all its elements; motion: the function the supports with a value follow) */
+    /** {type: "static" | "modal" | "buckling" | "spectrum" | "harmonic" | "transient" | "thermalTransient" | "thermomechanical" | "membrane", …}; with plastic hinges collapse: true (to the mechanism) or pushover: {node, dof, target}; shearDeformation: true (Timoshenko frames, thick shells); spectrum: {modes, spectrum: [[T, Sa], …] | {ec8: {ag, ground, type, importance, q, qVertical, beta}}, verticalSpectrum, directions: {x, y, z}, modalCombination: "CQC" | "SRSS", directionCombination: "SRSS" | "30%", damping}; transient with geometry "nonlinear" also takes method: "explicit" (central differences in stable substeps, for impacts, crushing and waves; all its elements; motion: the function the supports with a value follow); thermomechanical: T0, Tref, coupling: "oneWay" | "twoWay" (the structure heats: plasticHeat, absoluteZero), motion, geometry "nonlinear" */
     analysis?: any;
     /** {stations, every, history, fields, absoluteAcceleration} */
     output?: any;
@@ -1986,7 +1989,10 @@ interface FemResult {
             slipping?: number;
             maxPressure: number;
             force: number[];
-            points: { node: number; pressure: number; gap: number; shear?: number; slip?: boolean }[];
+            /** With wear: the largest depth worn and the volume (per unit of thickness in 2D) */
+            maxWear?: number;
+            wornVolume?: number;
+            points: { node: number; pressure: number; gap: number; shear?: number; slip?: boolean; wear?: number }[];
         }[];
     };
     /** Ground supports on surfaces (static): their points, those that push, the greatest pressure and the force on the structure */

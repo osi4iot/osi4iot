@@ -41,9 +41,11 @@ var elemTypes = map[string]*elemType{
 	"TETRA4":  {"TETRA4", kindSolid, 4, 3, 0, "3D structures"},
 	"TETRA10": {"TETRA10", kindSolid, 10, 3, 0, "3D structures"},
 	"HEXA8":   {"HEXA8", kindSolid, 8, 3, 0, "3D structures"},
+	"WEDGE6":  {"WEDGE6", kindSolid, 6, 3, 0, "3D structures"},
+	"PYRA5":   {"PYRA5", kindSolid, 5, 3, 0, "3D structures"},
 }
 
-var typeAlias = map[string]string{"TRUSS02": "TRUSS2D", "FRAME02": "FRAME2D"}
+var typeAlias = map[string]string{"TRUSS02": "TRUSS2D", "FRAME02": "FRAME2D", "PENTA6": "WEDGE6", "PYRAMID5": "PYRA5"}
 
 type vec3 [3]float64
 
@@ -62,8 +64,10 @@ type Material struct {
 	fy                                float64 // the yield strength (NaN: not given), for the plastic hinges (plastic.go)
 	// orthotropic shells (shell_layers.go), 0 where not given: E is E1, Nu ν12 and G G12
 	E2, G13, G23, Alpha2 float64
-	Xt, Xc, Yt, Yc, S12  float64 // the strengths, for the Tsai–Wu index
-	Fy2, Fs12            float64 // the yield strengths along 2 and in shear, for Hill's plasticity (shell_plastic.go)
+	Xt, Xc, Yt, Yc, S12  float64              // the strengths, for the Tsai–Wu index
+	Fy2, Fs12            float64              // the yield strengths along 2 and in shear, for Hill's plasticity (shell_plastic.go)
+	tables               map[string]tempTable // the properties that depend on the temperature (warm.go)
+	ownG                 bool                 // G was given
 }
 
 // Section has NaN in the properties that were not given.
@@ -91,29 +95,32 @@ const RigidLinkMaterial = "rigid_link"
 func (el *element) hidden() bool { return el.matName == RigidLinkMaterial }
 
 type element struct {
-	typ       *elemType
-	nodes     []int
-	mat       *Material
-	sec       *Section
-	matName   string
-	secName   string
-	orient    []float64
-	offset    [2][]float64
-	offLocal  bool
-	divisions int
-	bar       *barGeometry // bars, trusses and frames
-	shell     *shellGeometry
-	loads     elementLoads
-	conv      []convection
-	cuts      []float64     // frames: ends of the sub-elements, as fractions
-	releases  [2]endRelease // frames: the rotations released at each end (hinges.go)
-	plastic   *plasticSpec  // frames: their plastic hinges (plastic.go)
-	j2spec    *j2Spec       // the continuum: its plasticity (j2.go)
-	j2        *j2Law
-	only      float64    // trusses: +1 tension only, −1 compression only (unilateral.go)
-	gav       [2]float64 // frames: G times the shear area along local y and z (Timoshenko); 0: Euler–Bernoulli
-	law       *shellLaw  // structural shells: the law through the thickness (shell_layers.go)
-	slack     bool       // a truss with only that does not work now
+	typ        *elemType
+	nodes      []int
+	mat        *Material
+	base       *Material // with properties that depend on the temperature: the material as given (warm.go)
+	sec        *Section
+	matName    string
+	secName    string
+	orient     []float64
+	offset     [2][]float64
+	offLocal   bool
+	divisions  int
+	bar        *barGeometry // bars, trusses and frames
+	shell      *shellGeometry
+	loads      elementLoads
+	conv       []convection
+	cuts       []float64     // frames: ends of the sub-elements, as fractions
+	releases   [2]endRelease // frames: the rotations released at each end (hinges.go)
+	plastic    *plasticSpec  // frames: their plastic hinges (plastic.go)
+	modesGiven bool          // incompatibleModes was given
+	compatible bool          // HEXA8: without its incompatible modes (enhanced.go)
+	j2spec     *j2Spec       // the continuum: its plasticity (j2.go)
+	j2         *j2Law
+	only       float64    // trusses: +1 tension only, −1 compression only (unilateral.go)
+	gav        [2]float64 // frames: G times the shear area along local y and z (Timoshenko); 0: Euler–Bernoulli
+	law        *shellLaw  // structural shells: the law through the thickness (shell_layers.go)
+	slack      bool       // a truss with only that does not work now
 }
 
 // barGeometry is the axis of a bar: its ends (after the offsets) and local axes.
@@ -153,6 +160,7 @@ type elementLoads struct {
 	point   []pointLoad
 	dT      [3]float64 // uniform, across local y, across local z
 	body    vec3       // force per unit volume, gravity included
+	spin    float64    // a body of revolution that turns: ρ·ω², its radial force per unit volume and radius
 	qv      float64
 	surface vec3 // shells: force per unit area, in local axes
 	// shells: a pressure along +z local at each corner (a hydrostatic load), linear over the element
@@ -189,6 +197,7 @@ type Model struct {
 	Analysis  string
 	Stations  int
 	planeType string
+	axisReach float64 // axisymmetric: the radius below which a node is on the axis
 	elemType  string
 	elems     []*element
 	barAxis   vec3 // BAR02, BAR03: direction of their degree of freedom
@@ -208,6 +217,11 @@ type Model struct {
 	fixedBy      map[int]string           // time function of the temperature of a node
 	thermal      *Model                   // thermomechanical: the thermal problem of the same mesh
 	usual        map[string]UsualMaterial // the materials given by their name
+	tRef         float64                  // the temperature without strains of a structural model (warm.go)
+	heatContacts []*contactPair           // thermal: the contacts that heat goes through (thermal_contact.go)
+	twoWay       bool                     // thermomechanical: the structure heats (thermomechanics.go), and the part of the
+	plasticHeat  float64                  // plastic work that does
+	heatSource   bool                     // thermal: the structure gives it heat (thermomechanics.go)
 	coupled      bool                     // it is one of the two problems of a thermomechanical analysis
 	dyn          dynamics
 	cases        []loadCase   // the loads, grouped by time function and phase
@@ -390,8 +404,13 @@ func parseProblem(o *object, part string) *Model {
 	}
 	m.readFunctions(o)
 	m.readSupports(o, s)
+	m.settleAxis(o.e)
 	m.readSprings(o, s)
-	m.readContacts(o, s)
+	if m.Problem == "thermal" {
+		m.readHeatContacts(o, s)
+	} else {
+		m.readContacts(o, s)
+	}
 	m.readLineHinges(o, s)
 	m.readMasses(o, s)
 	m.readLoads(o, s)
@@ -405,11 +424,15 @@ func parseProblem(o *object, part string) *Model {
 	m.checkGeometry(e)
 	o.done()
 	if len(e.list) == 0 {
+		m.checkTables(e)
+		m.settleWarm(e)
 		m.settleReleases(e)
 		m.settlePlastic(e)
 		m.settleJ2(e)
+		m.checkHot(e)
 		m.checkSurfaces(e)
 		m.settleContacts(e)
+		m.settleHeatContacts(e)
 		m.settleUnilateral(e)
 		m.settleShear(e)
 		m.settleShells(e)
@@ -445,7 +468,7 @@ func (m *Model) readMesh(o *object) {
 	if m.Problem == "" {
 		o.fail("problem", "is required: structural, thermal, electrical or thermomechanical")
 	}
-	m.planeType = o.oneOf("planeType", "planeStress", "planeStress", "planeStrain")
+	m.planeType = o.oneOf("planeType", "planeStress", "planeStress", "planeStrain", "axisymmetric")
 	name := o.str("elemType")
 	typ := lookupType(o, "elemType", name)
 	if typ == nil {
@@ -528,7 +551,7 @@ func lookupType(o *object, key, name string) *elemType {
 }
 
 func (m *Model) readAnalysis(o *object) (divisions int) {
-	divisions, m.Analysis, m.sigma = 4, "static", stefanBoltzmannSI
+	divisions, m.Analysis, m.sigma, m.tRef = 4, "static", stefanBoltzmannSI, 20
 	if !o.has("analysis") && m.Problem == "structural" {
 		m.readSteps(newObject("analysis", map[string]any{}, o.e)) // the defaults of the steps, for the plastic hinges
 	}
@@ -545,6 +568,10 @@ func (m *Model) readAnalysis(o *object) (divisions int) {
 		m.readGeometry(a)
 		m.showCombo = a.str("combination")
 		m.zero = a.numOr("absoluteZero", 0)
+		m.tRef = 20
+		if m.Problem == "structural" && !m.coupled {
+			m.tRef = a.numOr("Tref", 20)
+		}
 		if a.has("stefanBoltzmann") {
 			m.sigma = positive(a, "stefanBoltzmann")
 		}
@@ -619,9 +646,13 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 		plastic, hasPlastic := m.readPlastic(c)
 		j2, hasJ2 := m.readPlasticity(c)
 		only, hasOnly := readOnly(c)
+		compatible, hasModes := readIncompatible(c)
 		for _, k := range sel {
 			if hasOnly {
 				m.elems[k].only = only
+			}
+			if hasModes {
+				m.elems[k].compatible, m.elems[k].modesGiven = compatible, true
 			}
 			if hasReleases {
 				m.elems[k].releases = releases
@@ -689,7 +720,7 @@ func (m *Model) readProperties(o *object, s *selector, divisions int) {
 			nan := math.NaN()
 			el.sec = &Section{A: nan, Iz: nan, Iy: nan, J: nan, Hy: nan, Hz: nan, P: nan, T: nan}
 		}
-		if el.typ.kind == kindSolid && math.IsNaN(el.sec.T) {
+		if el.typ.kind == kindSolid && (math.IsNaN(el.sec.T) || m.axisymmetric()) { // (a body of revolution has no thickness)
 			c := *el.sec
 			c.T = 1
 			el.sec = &c
@@ -798,7 +829,9 @@ func positive(c *object, key string) float64 {
 }
 
 func readMaterial(c *object) *Material {
-	mat := &Material{E: positive(c, "E"), Nu: c.numOr("nu", 0.3), G: positive(c, "G"), Rho: positive(c, "rho"),
+	tables := readWarm(c)
+	c = untabled(c, tables)
+	mat := &Material{tables: tables, ownG: c.has("G"), E: positive(c, "E"), Nu: c.numOr("nu", 0.3), G: positive(c, "G"), Rho: positive(c, "rho"),
 		Alpha: c.numOr("alpha", math.NaN()), K: positive(c, "k"), C: positive(c, "c"), Sigma: positive(c, "sigma"), fy: positive(c, "fy")}
 	zero := func(key string) float64 {
 		if v := positive(c, key); v > 0 {

@@ -39,7 +39,7 @@ func groundModel(t *testing.T, typ string, springs map[string]any, q float64) ma
 // sides at their nodes, the quadratic ones at their points of Gauss).
 func TestGroundLinear(t *testing.T) {
 	const q, k, E = 2e5, 5e7, 1e10
-	for _, typ := range []string{"QU04", "QU08", "TR06", "HEXA8", "TETRA4", "TETRA10"} {
+	for _, typ := range []string{"QU04", "QU08", "TR06", "HEXA8", "TETRA4", "TETRA10", "WEDGE6", "PYRA5"} {
 		t.Run(typ, func(t *testing.T) {
 			m := groundModel(t, typ, map[string]any{"k": map[string]any{"n": k}}, q)
 			r := solveModel(t, m)

@@ -117,7 +117,7 @@ func (m *Model) solidMass(el *element, rho float64) *piece {
 	total := 0.0
 	for _, g := range el.typ.massPoints() {
 		n, _, _, det := m.at(el, g.xi, g.eta)
-		w := rho * det * g.w
+		w := rho * det * g.w * m.turnAt(el.nodes, n)
 		total += w
 		for i := range n {
 			for j := range n {

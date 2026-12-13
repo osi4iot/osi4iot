@@ -164,6 +164,7 @@ func hairpin(typ, method string, r, h, L, q float64, n, nr int, increments int) 
 	}
 	supports := []any{map[string]any{"nodes": ends, "fix": []any{"ux", "uy"}}}
 	if depth == 2 {
+		model["properties"] = []any{map[string]any{"elements": "all", "incompatibleModes": false}} // as the QU04 of the plane model
 		supports = []any{map[string]any{"nodes": all, "fix": []any{"uy"}}, map[string]any{"nodes": ends, "fix": []any{"ux", "uz"}}}
 	} else {
 		model["planeType"] = "planeStrain"

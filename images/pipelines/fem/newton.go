@@ -80,11 +80,27 @@ func possible(p nlProblem) bool {
 	return !ok || x.possible()
 }
 
+// nlShared is a problem some of whose equations are conditions over areas (the contact by dual multipliers): share gives
+// how large that of the equation j is against the largest, 1 for the others.
+type nlShared interface{ share(j int) float64 }
+
+// share weighs the least damping of an equation, a fraction of the largest stiffness: on the condition of a node with a
+// tiny area (by the axis of a body of revolution) it would outweigh it, and Newton would creep.
+func share(p nlProblem, j int) float64 {
+	if x, ok := p.(nlShared); ok {
+		return x.share(j)
+	}
+	return 1
+}
+
 // linSolver is a factorised matrix.
 type linSolver interface{ solve(b []float64) }
 
 // nlSolver holds the system of equations and the controls of the iterations.
 type nlSolver struct {
+	// flows: the material is plastic (j2.go): a state kept lies on its yield surface, where the tangent is the elastic one
+	// though the flow goes on; the arc length predicts with the tangent from before keeping it
+	flows   bool
 	n       int   // equations
 	first   []int // the profile: the first equation coupled with each one
 	k       *skyline[float64]
@@ -285,7 +301,7 @@ func (ns *nlSolver) predict(ctx context.Context, p nlProblem, lambda, to float64
 		maxd = math.Max(maxd, math.Abs(ns.k.diag(j)))
 	}
 	for j := range ns.n { // as the first iteration of newton
-		ns.k.add(j, j, 1e-9*math.Max(math.Abs(ns.k.diag(j)), 1e-6*maxd))
+		ns.k.add(j, j, 1e-9*math.Max(math.Abs(ns.k.diag(j)), 1e-6*maxd*share(p, j)))
 	}
 	fact, _, err := ns.factorise(ctx, p)
 	if err != nil {
@@ -415,7 +431,7 @@ func (ns *nlSolver) newton(ctx context.Context, p nlProblem, lambda float64, con
 			}
 			for j := 0; j < ns.n; j++ {
 				if ns.scaled {
-					ns.k.add(j, j, mu*math.Max(math.Abs(k0.diag(j)), 1e-6*maxd))
+					ns.k.add(j, j, mu*math.Max(math.Abs(k0.diag(j)), 1e-6*maxd*share(p, j)))
 				} else {
 					ns.k.add(j, j, mu*maxd)
 				}

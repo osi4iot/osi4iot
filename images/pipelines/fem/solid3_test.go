@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-var solid3Names = []string{"TETRA4", "TETRA10", "HEXA8"}
+var solid3Names = []string{"TETRA4", "TETRA10", "HEXA8", "WEDGE6", "PYRA5"}
 
 // brickMeshOf is the block of fem.Brick: its nodes, elements and the JSON of the mesh without its closing brace.
 func brickMeshOf(t *testing.T, typ string, n [3]int, L vec3) (nodes [][]float64, elems [][]int, head string) {
@@ -126,7 +126,7 @@ func TestSolid3Patch(t *testing.T) {
 		}
 		corner := map[int]bool{}
 		for _, e := range elems {
-			for _, k := range e[:min(len(e), 8)][:map[string]int{"TETRA4": 4, "TETRA10": 4, "HEXA8": 8}[typ]] {
+			for _, k := range e[:min(len(e), 8)][:map[string]int{"TETRA4": 4, "TETRA10": 4, "HEXA8": 8, "WEDGE6": 6, "PYRA5": 5}[typ]] {
 				corner[k] = true
 			}
 		}
@@ -212,8 +212,8 @@ func TestSolid3Loads(t *testing.T) {
 	}
 }
 
-// A slender cantilever: TETRA10 bends as Timoshenko's beam; HEXA8, fully integrated, locks in shear and bends less
-// (more so the fewer elements across its depth); TETRA4 less still.
+// A slender cantilever: TETRA10 bends as Timoshenko's beam, and HEXA8 with its incompatible modes even with one element
+// across its depth; without them it locks in shear; TETRA4 more still.
 func TestSolid3Cantilever(t *testing.T) {
 	P, I, A := 25000*0.04, 0.2*0.2*0.2*0.2/12, 0.04
 	beam := P*8/(3*2e11*I) + P*2/(5.0/6*1e11*A)
@@ -221,8 +221,15 @@ func TestSolid3Cantilever(t *testing.T) {
 		typ      string
 		n        [3]int
 		low, top float64
-	}{{"TETRA10", [3]int{10, 2, 2}, 0.97, 1.0}, {"HEXA8", [3]int{20, 2, 2}, 0.6, 0.9}, {"HEXA8", [3]int{40, 4, 4}, 0.85, 1.0}, {"TETRA4", [3]int{20, 2, 2}, 0.2, 0.6}} {
-		r := solve(t, brickModel(t, "structural", c.typ, c.n, vec3{2, 0.2, 0.2}, `"materials":{"m":{"E":2e11,"nu":0}},
+	}{{"TETRA10", [3]int{10, 2, 2}, 0.97, 1.0}, {"HEXA8", [3]int{10, 1, 1}, 0.98, 1.01}, {"HEXA8", [3]int{20, 2, 2}, 0.98, 1.01},
+		{"HEXA8 compatible", [3]int{20, 2, 2}, 0.6, 0.9}, {"TETRA4", [3]int{20, 2, 2}, 0.2, 0.6},
+		{"WEDGE6", [3]int{20, 2, 2}, 0.88, 0.95}, {"WEDGE6", [3]int{40, 4, 4}, 0.96, 1}, {"PYRA5", [3]int{20, 2, 2}, 0.78, 0.85}, {"PYRA5", [3]int{40, 4, 4}, 0.93, 1}} {
+		typ, full := strings.CutSuffix(c.typ, " compatible")
+		extra := ""
+		if full {
+			extra = `"properties":[{"elements":"all","incompatibleModes":false}],`
+		}
+		r := solve(t, brickModel(t, "structural", typ, c.n, vec3{2, 0.2, 0.2}, extra+`"materials":{"m":{"E":2e11,"nu":0}},
 			"supports":[{"nodes":"left","fix":"fixed"}],"loads":[{"boundary":"right","qz":-25000}]`))
 		got := -r.Summary.Max["uz"].Value / beam
 		t.Logf("%s %v: %.4f of the beam", c.typ, c.n, got)
@@ -266,6 +273,9 @@ func TestSolid3Thermal(t *testing.T) {
 			r := solveDyn(t, brickModel(t, "thermal", typ, [3]int{2, 2, 2}, L, `"materials":{"m":{"k":5,"rho":4,"c":0.5}},
 				"loads":[{"elements":"all","qv":3}],"analysis":{"type":"thermalTransient","dt":0.1,"steps":10,"T0":1,"mass":"`+mass+`"},"output":{"fields":"last"}`))
 			tol := 1e-9
+			if typ == "PYRA5" && mass == "lumped" {
+				tol = 1e-3 // (its apex takes 1/4 of the heat generated and a little more of the capacity)
+			}
 			if typ == "TETRA10" && mass == "lumped" {
 				tol = 0.03 // (the corners of TETRA10 take a negative share of the heat generated, ∫N = −V/20, and none of the lumped capacity's)
 			}
@@ -348,8 +358,8 @@ func TestSolid3Nonlinear(t *testing.T) {
 	}
 }
 
-// Buckling: a column of TETRA10 and of HEXA8 clamped at its foot, its first factor Euler's (π²EI/(4L²)); HEXA8 above
-// it, locked in shear as it bends (12 % with 4 elements across, 50 % with 2).
+// Buckling: a column of TETRA10 and of HEXA8 clamped at its foot, its first factor Euler's (π²EI/(4L²)); HEXA8 with
+// one element across.
 func TestSolid3Buckling(t *testing.T) {
 	L, h, E := 2.0, 0.1, 2e11
 	want := math.Pi * math.Pi * E * h * h * h * h / 12 / (4 * L * L)
@@ -357,7 +367,7 @@ func TestSolid3Buckling(t *testing.T) {
 		typ string
 		n   [3]int
 		tol float64
-	}{{"TETRA10", [3]int{1, 1, 10}, 0.01}, {"HEXA8", [3]int{4, 4, 40}, 0.15}} {
+	}{{"TETRA10", [3]int{1, 1, 10}, 0.01}, {"HEXA8", [3]int{1, 1, 20}, 0.01}} {
 		r := solve(t, brickModel(t, "structural", c.typ, c.n, vec3{h, h, L}, `"materials":{"m":{"E":2e11,"nu":0}},
 			"supports":[{"nodes":"bottom","fix":"fixed"}],"loads":[{"boundary":"top","p":1e4}],"analysis":{"type":"buckling","modes":2}`))
 		got := r.Buckling[0].Factor * 1e4 * h * h
@@ -388,13 +398,14 @@ func TestSolid3Viewer(t *testing.T) {
 	for _, c := range []struct {
 		typ       string
 		triangles int
-	}{{"HEXA8", 2 * 2 * (2*1 + 2*1 + 1*1)}, {"TETRA10", 4 * 2 * 2 * (2*1 + 2*1 + 1*1)}, {"TETRA4", 2 * 2 * (2*1 + 2*1 + 1*1)}} {
+	}{{"HEXA8", 2 * 2 * (2*1 + 2*1 + 1*1)}, {"TETRA10", 4 * 2 * 2 * (2*1 + 2*1 + 1*1)}, {"TETRA4", 2 * 2 * (2*1 + 2*1 + 1*1)},
+		{"WEDGE6", 2 * 2 * (2*1 + 2*1 + 1*1)}, {"PYRA5", 2 * 2 * (2*1 + 2*1 + 1*1)}} {
 		m, err := ParseJSON([]byte(brickModel(t, "structural", c.typ, [3]int{2, 1, 1}, vec3{2, 1, 1}, `"materials":{"m":{"E":1000,"nu":0.3}},
 			"supports":[{"nodes":"left","fix":"fixed"}],"loads":[{"boundary":"right","p":1}]`)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if f := m.freeFaces(); len(f) != map[string]int{"HEXA8": 10, "TETRA10": 20, "TETRA4": 20}[c.typ] {
+		if f := m.freeFaces(); len(f) != map[string]int{"HEXA8": 10, "TETRA10": 20, "TETRA4": 20, "WEDGE6": 14, "PYRA5": 10}[c.typ] {
 			t.Errorf("%s free faces %d", c.typ, len(f))
 		}
 		err = buildViewer(context.Background(), m, Options{}, nil, func(x *viewerExporter, r *Result) error {
@@ -433,5 +444,69 @@ func TestSolid3Errors(t *testing.T) {
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%v, want %q", err, c.want)
 		}
+	}
+}
+
+// A mesh as those that are imported, with bricks, pyramids, tetrahedra and wedges that meet on their faces: a brick, a cell of pyramids
+// about a point off its centre, the last of them cut into two tetrahedra, and a cell of two wedges. Pulled, it has one
+// stress, at small and large displacements; its mass is that of its volume; and the heat crosses it evenly.
+func TestSolid3Mixed(t *testing.T) {
+	var nodes []any
+	for x := range 4 {
+		for _, p := range [][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
+			nodes = append(nodes, []any{float64(x) + 0.2*p[1]*float64(x%3), p[0], p[1]})
+		}
+	}
+	nodes = append(nodes, []any{1.6, 0.45, 0.6}) // 16
+	cell := func(x int) []any {
+		a, b := 4*x, 4*x+4
+		return []any{a, a + 1, a + 2, a + 3, b, b + 1, b + 2, b + 3} // a face x = constant, seen from the other one
+	}
+	elems := []any{cell(0)}
+	props := []any{dict{"elements": "all", "material": "m"}}
+	add := func(typ string, at ...any) {
+		props = append(props, dict{"elements": len(elems), "elemType": typ})
+		elems = append(elems, at)
+	}
+	c := cell(1)
+	faces := solid3Types["HEXA8"].faces
+	for i, f := range faces {
+		a := []any{c[f[3]], c[f[2]], c[f[1]], c[f[0]]}
+		if i < 2 || i > 2 {
+			add("PYRA5", a[0], a[1], a[2], a[3], 16)
+			continue
+		}
+		add("TETRA4", a[0], a[1], a[2], 16)
+		add("TETRA4", a[0], a[2], a[3], 16)
+	}
+	w := cell(2)
+	add("WEDGE6", w[0], w[4], w[5], w[3], w[7], w[6]) // upright: they give the pyramid before them a quadrilateral
+	add("WEDGE6", w[0], w[5], w[1], w[3], w[6], w[2])
+	model := dict{"problem": "structural", "elemType": "HEXA8", "nodes": nodes, "elements": elems, "properties": props,
+		"materials": dict{"m": dict{"E": 1000, "nu": 0.3, "rho": 2, "k": 5}},
+		"supports":  []any{dict{"nodes": 0, "fix": "fixed"}, dict{"nodes": []any{1}, "fix": []any{"ux", "uz"}}, dict{"nodes": []any{2, 3}, "fix": []any{"ux"}}},
+		"loads":     []any{dict{"boundary": dict{"x": 3}, "qx": 7}}}
+	for _, geometry := range []string{"linear", "nonlinear"} {
+		model["analysis"] = dict{"type": "static", "geometry": geometry}
+		r := solveModel(t, model)
+		for i, v := range r.Nodes["sxx"] {
+			tol := 1e-9
+			if geometry == "nonlinear" {
+				tol = 0.005 // (the stress by the area now)
+			}
+			near(t, geometry+" sxx", v, 7, tol)
+			if math.Abs(r.Nodes["vonMises"][i]-v) > tol*7 {
+				t.Errorf("%s: von Mises %g at node %d", geometry, r.Nodes["vonMises"][i], i)
+			}
+		}
+	}
+	model["analysis"] = dict{"type": "modal", "modes": 3}
+	near(t, "mass", solveModel(t, model).TotalMass["x"], 2*3, 1e-9)
+	delete(model, "analysis")
+	delete(model, "supports")
+	delete(model, "loads")
+	model["problem"], model["temperatures"] = "thermal", []any{dict{"nodes": dict{"x": 0}, "T": 30}, dict{"nodes": dict{"x": 3}, "T": 0}}
+	for i, v := range solveModel(t, model).Nodes["T"] {
+		near(t, "T", v+1, 31-10*nodes[i].([]any)[0].(float64), 1e-9)
 	}
 }

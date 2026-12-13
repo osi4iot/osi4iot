@@ -1,11 +1,11 @@
 package fem
 
 // J2 plasticity of the continuum (von Mises): "plasticity" in properties makes the 2D elements (plane stress and
-// strain) and the 3D continuum (TETRA4, TETRA10, HEXA8) elastoplastic in the static analysis, with linear isotropic and kinematic hardening (Prager).
+// strain) and the 3D continuum (solid3.go) elastoplastic in the static analysis, with linear isotropic and kinematic hardening (Prager).
 // The return is radial (Wilkins; J. C. Simo and T. J. R. Hughes, Computational Inelasticity, §3.3), the tangent the
 // consistent one (Simo and Taylor, CMAME 48, 1985). Plane stress takes the three-dimensional return with εzz the
 // unknown that makes σzz = 0 (Newton at the point), and the tangent condensed. With geometry nonlinear the law acts
-// on Green's strain and the second Piola–Kirchhoff stress (small strains, large rotations).
+// on the logarithmic strain, for strains of any size (j2_finite.go).
 
 import (
 	"fmt"
@@ -22,6 +22,7 @@ type j2Spec struct {
 // j2Law is the law of an element: its elasticity and its hardening.
 type j2Law struct {
 	K, G, fy, H, Hk float64
+	finite          bool // geometry nonlinear: of the logarithmic strain (j2_finite.go)
 }
 
 // j2State is the state of a point: the plastic strain (engineering shears), the equivalent plastic strain and the
@@ -66,6 +67,9 @@ func (m *Model) readPlasticity(c *object) (*j2Spec, bool) {
 
 // settleJ2 checks the plasticity of the elements and makes their laws.
 func (m *Model) settleJ2(e *errorList) {
+	if m.coupled && !m.structural() { // the thermal side of a thermomechanical model
+		return
+	}
 	for k, el := range m.elems {
 		sp := el.j2spec
 		if sp == nil {
@@ -90,14 +94,26 @@ func (m *Model) settleJ2(e *errorList) {
 			return
 		}
 		E, nu := el.mat.E, el.mat.Nu
-		el.j2 = &j2Law{K: E / (3 * (1 - 2*nu)), G: E / (2 * (1 + nu)), fy: fy, H: (1 - sp.kinematic) * sp.hardening, Hk: sp.kinematic * sp.hardening}
+		el.j2 = &j2Law{K: E / (3 * (1 - 2*nu)), G: E / (2 * (1 + nu)), fy: fy, H: (1 - sp.kinematic) * sp.hardening, Hk: sp.kinematic * sp.hardening, finite: m.geo.on}
 		m.plastic = true
 	}
 }
 
-// update gives the stress (Voigt: xx, yy, zz, xy, yz, xz) and the consistent tangent for the total strain eps
+// update gives the stress and the tangent (zero without tangent, at finite strains) for the strain eps less the free
+// thermal one heat: the small strain, or Green's and the second Piola–Kirchhoff stress where the law is of finite strains.
+func (l *j2Law) update(eps [6]float64, heat float64, st j2State, tangent bool) (sig [6]float64, c [6][6]float64, next j2State, yielded bool) {
+	if l.finite {
+		return l.finiteUpdate(eps, heat, st, tangent)
+	}
+	for i := range 3 {
+		eps[i] -= heat
+	}
+	return l.radial(eps, st)
+}
+
+// radial gives the stress (Voigt: xx, yy, zz, xy, yz, xz) and the consistent tangent for the total strain eps
 // (engineering shears) from the state st of the last step reached, and the state after it.
-func (l *j2Law) update(eps [6]float64, st j2State) (sig [6]float64, c [6][6]float64, next j2State, yielded bool) {
+func (l *j2Law) radial(eps [6]float64, st j2State) (sig [6]float64, c [6][6]float64, next j2State, yielded bool) {
 	next = st
 	var ee [6]float64
 	for i := range 6 {
@@ -246,22 +262,23 @@ func (l *j2Law) plane(e2 [3]float64, a float64, planeStrain bool, st j2State) (s
 	for i, v := range voigt2Of3 {
 		eps[v] = e2[i]
 	}
-	for i := range 3 {
-		eps[i] -= a
-	}
 	var s3 [6]float64
 	var c3 [6][6]float64
 	if planeStrain {
-		s3, c3, next, yielded = l.update(eps, st)
+		s3, c3, next, yielded = l.update(eps, a, st, true)
 	} else {
 		ezz := st.ezz
 		for it := range 50 {
-			eps[2] = ezz - a
-			s3, c3, next, yielded = l.update(eps, st)
+			eps[2] = ezz
+			s3, c3, next, yielded = l.update(eps, a, st, true)
 			if math.Abs(s3[2]) <= 1e-13*(math.Abs(s3[0])+math.Abs(s3[1])+math.Abs(s3[3])+l.fy) || it == 49 {
 				break
 			}
-			ezz -= s3[2] / c3[2][2]
+			to := ezz - s3[2]/c3[2][2]
+			if l.finite { // (1 + 2·εzz is the square of the stretch)
+				to = math.Max(to, (0.25*(1+2*ezz)-1)/2)
+			}
+			ezz = to
 		}
 		next.ezz = ezz
 		for i := range 6 { // condensed: σzz stays 0

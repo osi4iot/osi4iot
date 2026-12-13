@@ -287,7 +287,7 @@ func (m *Model) freeEdges() []edge {
 	}
 	free := all[:0]
 	for _, x := range all {
-		if count[key(x.nodes)] == 1 {
+		if count[key(x.nodes)] == 1 && !m.onAxis(x.nodes) {
 			free = append(free, x)
 		}
 	}

@@ -49,12 +49,19 @@ type contactItem struct {
 	ttr   float64   // |t*| when it slips, and its direction
 	th    vec3
 	slip  bool
-	rub   bool // it has friction (also a node that only touches: it sticks at the start of a step)
+	slid  float64 // how much it has slipped since the last state reached (friction: past what sticks)
+	worn  float64 // the depth worn since
+	give  float64 // 1/(1 + ε·k·slid): the pressure with the wear it makes
+	dir   vec3    // the direction of the slip
+	rub   bool    // it has friction (also a node that only touches: it sticks at the start of a step)
 }
 
 func newContactRun(m *Model, nDofs int) *contactRun {
 	if !m.contactNL {
 		return nil
+	}
+	for _, pair := range m.contacts {
+		pair.worn = map[int]float64{}
 	}
 	return &contactRun{m: m, dim: m.surfaceDim(), uc: make([]float64, nDofs)}
 }
@@ -89,12 +96,16 @@ func (c *contactRun) evaluate(u []float64) {
 			for k, nd := range pn.nodes {
 				g += pn.c[k].dot(m.Nodes[nd].add(vec3{u[6*nd], u[6*nd+1], u[6*nd+2]}))
 			}
-			pair.nodes = append(pair.nodes, contactNode{node: pn.node, normal: pn.normal, d: pn.a, gap: g})
+			g += pair.worn[pn.node]
+			pair.nodes = append(pair.nodes, contactNode{node: pn.node, normal: pn.normal, d: pn.a, gap: g, worn: pair.worn[pn.node]})
 			cn := &pair.nodes[len(pair.nodes)-1]
 			if g > closedGap*pair.size {
 				continue
 			}
-			it := contactItem{pair: pair, node: pn.node, nodes: pn.nodes, w: pn.w, c: pn.c, n: pn.normal, d: half * pn.a, p: math.Max(0, -pair.eps*g)}
+			it := contactItem{pair: pair, node: pn.node, nodes: pn.nodes, w: pn.w, c: pn.c, n: pn.normal, d: half * pn.a, p: math.Max(0, -pair.eps*g), give: 1}
+			if pair.wear > 0 && pair.mu == 0 {
+				c.wear(&it, u, vec3{})
+			}
 			if pair.mu > 0 {
 				it.rub = true
 				var dr vec3
@@ -112,9 +123,13 @@ func (c *contactRun) evaluate(u []float64) {
 				}
 				dr = dr.sub(it.n.scale(it.n.dot(dr)))
 				ttr := t0.sub(dr.scale(pair.eps))
+				if pair.wear > 0 {
+					c.wear(&it, u, ttr)
+				}
 				if s := ttr.norm(); s > pair.mu*it.p {
 					it.th = ttr.scale(1 / s)
 					it.t, it.ttr, it.slip = it.th.scale(pair.mu*it.p), s, true
+					it.slid = math.Min((s-pair.mu*it.p)/pair.eps, dr.norm())
 					c.slip = true
 				} else {
 					it.t = ttr
@@ -124,6 +139,7 @@ func (c *contactRun) evaluate(u []float64) {
 			cn.active, cn.pressure, cn.force = true, it.p, it.phi().scale(1/half)
 			// a node that slipped to the state reached slips still where it has not moved since (the results)
 			cn.shear, cn.slip = it.t.norm(), it.slip || it.rub && pair.slid[pn.node] && it.t.norm() >= pair.mu*it.p*(1-1e-9)
+			cn.worn += it.worn
 			c.items = append(c.items, it)
 		}
 	}
@@ -269,6 +285,9 @@ func (it *contactItem) block(i, j int) [9]float64 {
 	var k [9]float64
 	mu, eps := it.pair.mu, it.pair.eps
 	ci, cj, wi, wj, n := it.c[i], it.c[j], it.w[i], it.w[j], it.n
+	if it.pair.wear > 0 { // the pressure falls with the gap and with the slip, by what wears
+		cj = cj.scale(it.give).add(it.dir.scale(it.p * it.pair.wear * it.give * wj))
+	}
 	for a := range 3 {
 		for b := range 3 {
 			v := eps * ci[a] * cj[b]
@@ -346,6 +365,7 @@ func (c *contactRun) commit(u []float64) {
 			if dn.on {
 				dn.was = dn.lh.sub(dn.n.scale(dn.lh.dot(dn.n)))
 			}
+			dn.worn, dn.wearing, dn.slid = dn.worn+dn.wearing, 0, 0
 		}
 	}
 	before := map[*contactPair]map[int]bool{}
@@ -357,6 +377,10 @@ func (c *contactRun) commit(u []float64) {
 	}
 	for i := range c.items {
 		it := &c.items[i]
+		if it.worn > 0 {
+			it.pair.worn[it.node] += it.worn
+		}
+		it.worn, it.slid = 0, 0
 		if it.pair.mu > 0 {
 			it.pair.held[it.node] = it.t
 			// a node that slipped and has not moved since (a state kept again) slips still, as in the results
@@ -369,7 +393,7 @@ func (c *contactRun) commit(u []float64) {
 // or the transient analysis.
 func (m *Model) contactNonlinear() bool {
 	for _, pair := range m.contacts {
-		if pair.mu > 0 || pair.self || pair.method == "penalty" {
+		if pair.mu > 0 || pair.wear > 0 || pair.self || pair.method == "penalty" {
 			return true
 		}
 	}

@@ -53,7 +53,7 @@ func (w shellJ2Iso) point(e [5]float64, free [3]float64, st j2State) (sig [5]flo
 	ezz := st.ezz
 	for it := range 50 {
 		eps[2] = ezz - a
-		s3, c3, next, yielded = l.update(eps, st)
+		s3, c3, next, yielded = l.radial(eps, st)
 		if math.Abs(s3[2]) <= 1e-13*(math.Abs(s3[0])+math.Abs(s3[1])+math.Abs(s3[3])+math.Abs(s3[4])+math.Abs(s3[5])+l.fy) || it == 49 {
 			break
 		}

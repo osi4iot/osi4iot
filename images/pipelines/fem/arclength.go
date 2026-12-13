@@ -47,6 +47,7 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 	var dl, dlMin, dlMax float64
 	var last []float64   // the last step, for the direction of the next
 	var branch []float64 // the direction of the first step on a new branch
+	var pred []float64   // δuF at the start of the step, where the state kept there would give another (flows)
 	const wanted = 5     // iterations a step should take
 	for step := 0; step < maxSteps; step++ {
 		if err := ns.interrupted(ctx, conv); err != nil {
@@ -59,7 +60,9 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		start := p.save()
 		// the first step on a new branch starts at the bifurcation, where the tangent may be singular: its predictor
 		// goes along the branch and does not need it, and the corrector factorises the tangent away from there
-		if !prepare(lam) && branch == nil {
+		if pred != nil { // of the plastic flow that goes on
+			copy(uF, pred)
+		} else if !prepare(lam) && branch == nil {
 			conv.Load = lam
 			return peak, errNoConvergence
 		}
@@ -154,10 +157,13 @@ func (ns *nlSolver) arcLength(ctx context.Context, p nlProblem, conv *Convergenc
 		}
 		before := lam
 		lam, last, branch = now, total, nil
+		if pred = nil; ns.flows && prepare(now) {
+			pred = append([]float64(nil), uF...)
+		}
 		// switch goes on along another path from a bifurcation (branch secondary)
 		switchTo := func(sw *branchStart) {
 			p.restore(sw.state)
-			lam, last, branch = sw.lam, nil, sw.dir
+			lam, last, branch, pred = sw.lam, nil, sw.dir, nil
 			p.evaluate(lam)
 			// the steps of the new path: a fortieth of a "large" step of the problem, whatever the old ones were
 			// (along a stiff path, its axial shortening, they may be far smaller than a buckled shape needs)

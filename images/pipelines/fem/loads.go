@@ -321,6 +321,9 @@ func (m *Model) readStructuralLoad(c *object, s *selector, has [][6]bool) {
 	case c.has("gravity"):
 		dead("the weight")
 		m.readGravity(c, s)
+	case c.has("spin"):
+		dead("the centrifugal force")
+		m.readSpin(c, s)
 	case c.has("point"):
 		m.readPointLoad(c, has, follow)
 	case c.has("boundary"):
@@ -784,6 +787,10 @@ func (m *Model) readGravity(c *object, s *selector) {
 	}
 	var g vec3
 	copy(g[:], v)
+	if m.axisymmetric() && g[0] != 0 {
+		c.fail("gravity", "must be along the axis (y) of an axisymmetric model: [0, g]")
+		return
+	}
 	if len(m.elems) > 0 && m.elems[0].typ.kind == kindBar {
 		// Only the component along the bars does something.
 		g = m.barAxis.scale(g.dot(m.barAxis))

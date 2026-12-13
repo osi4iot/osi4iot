@@ -338,11 +338,13 @@ func (s *system) elementValue(k int, field string, at float64) float64 {
 	case kindSolid:
 		sum, points := 0.0, el.typ.stiffnessPoints()
 		for q, g := range points {
-			v := s.pointValues(el, g)
+			var v []float64
 			if s.geo != nil {
 				v = s.geo.solidValues(el, q)
 			} else if e := s.j2Of(el); e != nil {
 				v = e.values(q, s.m.planeType == "planeStrain", 1)
+			} else {
+				v = s.pointValues(el, g)
 			}
 			for c, name := range s.m.solidNames() {
 				if name == field {

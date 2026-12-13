@@ -246,7 +246,6 @@ func TestExplicitErrors(t *testing.T) {
 		want   string
 	}{
 		{func(m map[string]any) { m["analysis"].(map[string]any)["geometry"] = "linear" }, "geometry nonlinear"},
-		{func(m map[string]any) { m["analysis"].(map[string]any)["initial"] = "static" }, "not from the static"},
 		{func(m map[string]any) { m["analysis"].(map[string]any)["motion"] = "nope" }, `no function "nope"`},
 		{func(m map[string]any) { m["analysis"].(map[string]any)["type"] = "static" }, "method"},
 	}
@@ -264,10 +263,10 @@ func TestExplicitErrors(t *testing.T) {
 	// what the method does not take of the frames
 	_, err := ParseJSON([]byte(`{"problem":"structural","elemType":"FRAME3D","nodes":[[0,0,0],[1,0,0],[2,0,0]],"elements":[[0,1],[1,2]],
 		"materials":{"m":{"E":2e11,"nu":0.3,"rho":7850}},"sections":{"s":{"A":1e-3,"Iy":1e-6,"Iz":1e-6,"J":1e-6}},
-		"properties":[{"elements":[0],"material":"m","section":"s","releases":{"end":["rz"]}},{"elements":[1],"material":"m","section":"s"}],
+		"properties":[{"elements":[0],"material":"m","section":"s","plasticHinges":{"Mp":1e3}},{"elements":[1],"material":"m","section":"s"}],
 		"supports":[{"nodes":0,"fix":"fixed"},{"nodes":2,"fix":"fixed"}],"analysis":{"type":"transient","geometry":"nonlinear","method":"explicit","dt":1e-3,"steps":5}}`))
-	if err == nil || !strings.Contains(err.Error(), "no releases") {
-		t.Errorf("releases: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no plastic hinges") {
+		t.Errorf("plastic hinges: %v", err)
 	}
 }
 

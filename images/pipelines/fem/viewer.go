@@ -178,6 +178,7 @@ type viewerOptions struct {
 	name        string
 	plane       string
 	thickness   bool
+	revolve     float64 // the angle (rad) that the section of a body of revolution is turned; 0: not turned
 	surface     string
 	radius      float64
 	time        float64
@@ -220,6 +221,11 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		}
 	}
 	p.plane = o.oneOf("plane", "xz", "xy", "xz", "yz")
+	if v := o.numOr("revolve", 0); v < 0 || v > 360 {
+		o.fail("revolve", "must be an angle from 0 to 360 degrees")
+	} else {
+		p.revolve = v * math.Pi / 180
+	}
 	if o.has("thickness") {
 		b, ok := o.get("thickness").(bool)
 		if !ok {
@@ -470,6 +476,14 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 	}
 	if p.mirror != ([3]bool{}) {
 		return &ValidationError{[]FieldError{{"options.mirror", "only applies to the membrane analysis"}}}
+	}
+	if m.axisymmetric() && p.thickness { // a body of revolution is drawn turned
+		p.thickness = false
+		if p.revolve == 0 {
+			p.revolve = 1.5 * math.Pi
+		}
+	} else if p.revolve > 0 && !m.axisymmetric() {
+		return &ValidationError{[]FieldError{{"options.revolve", `only applies to models of planeType "axisymmetric"`}}}
 	}
 	m.autoAnimate(p)
 	direct := m.Analysis == "thermalTransient" || m.Analysis == "transient" && m.dyn.method != "modal"
@@ -838,7 +852,7 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 
 var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"},
 	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Plastic_Strain", "plasticStrain"},
-	{"Contact_Pressure", "contactPressure"}, {"Ground_Pressure", "groundPressure"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
+	{"Contact_Pressure", "contactPressure"}, {"Contact_Wear", "wear"}, {"Ground_Pressure", "groundPressure"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
 
 // solids draws the 2D continuum, on its plane or with its thickness, and the outside of the 3D one.
 func (x *viewerExporter) solids(v *viewerMesh) {
@@ -847,6 +861,10 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		node, side int
 	}
 	index := map[key]int{}
+	last := 1 // the number of the last side
+	if x.p.revolve > 0 {
+		last = max(3, int(math.Ceil(x.p.revolve/(math.Pi/24))))
+	}
 	// point is a node, or the average of some (the centre of QU08).
 	point := func(nodes []int, weights []float64, side int, id int, t float64) int {
 		k := key{id, side}
@@ -857,7 +875,13 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		for i, n := range nodes {
 			p = p.add(m.Nodes[n].scale(weights[i]))
 		}
-		if x.p.thickness && m.Dim == 2 {
+		turn := func(q vec3) vec3 { return q }
+		switch {
+		case x.p.revolve > 0: // about y, the last side on the plane of the model
+			s, c := math.Sincos(x.p.revolve * (float64(side)/float64(last) - 1))
+			turn = func(q vec3) vec3 { return vec3{c * q[0], q[1], s * q[0]} }
+			p = turn(p)
+		case x.p.thickness && m.Dim == 2:
 			p[2] = (float64(side) - 0.5) * t
 		}
 		index[k] = v.point(x.place(p))
@@ -871,7 +895,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 					temp += weights[i] * st.temp[n]
 				}
 			}
-			v.displace(s, x.place(d))
+			v.displace(s, x.place(turn(d)))
 			if st.temp != nil {
 				v.push(v.onPoints, "Temperature", s, temp)
 			}
@@ -897,8 +921,12 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		return
 	}
 	sides := []int{0}
-	if x.p.thickness {
-		sides = []int{0, 1}
+	both := x.p.thickness || x.p.revolve > 0
+	if both {
+		sides = []int{0, last}
+		if x.p.revolve > 2*math.Pi-1e-9 {
+			sides = nil // a whole turn has no section
+		}
 	}
 	for e, el := range m.elems {
 		if el.typ.kind != kindSolid {
@@ -908,7 +936,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		for _, side := range sides {
 			at := func(i int) int { return point([]int{el.nodes[i]}, []float64{1}, side, el.nodes[i], t) }
 			tri := func(a, b, c int) {
-				if x.p.thickness && side == 0 {
+				if both && side == 0 {
 					a, b = b, a
 				}
 				v.triangle(a, b, c)
@@ -939,7 +967,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 			}
 		}
 	}
-	if !x.p.thickness {
+	if !both {
 		return
 	}
 	for _, f := range m.freeEdges() {
@@ -950,9 +978,11 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		}
 		for i := 0; i+1 < len(chain); i++ {
 			at := func(n, side int) int { return point([]int{n}, []float64{1}, side, n, el.sec.T) }
-			a, b, c, d := at(chain[i], 0), at(chain[i+1], 0), at(chain[i+1], 1), at(chain[i], 1)
-			v.triangle(a, b, c)
-			v.triangle(a, c, d)
+			for s := range last {
+				a, b, c, d := at(chain[i], s), at(chain[i+1], s), at(chain[i+1], s+1), at(chain[i], s+1)
+				v.triangle(a, b, c)
+				v.triangle(a, c, d)
+			}
 		}
 	}
 }
@@ -976,7 +1006,7 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 						v.push(v.onPoints, "Temperature", s, x.states[s].temp[n])
 					}
 					// the fields of the nodes: on the points (a third, or less, of the values on the vertices)
-					for _, f := range [][2]string{{"Plastic_Strain", "plasticStrain"}, {"Contact_Pressure", "contactPressure"}, {"Ground_Pressure", "groundPressure"}} {
+					for _, f := range [][2]string{{"Plastic_Strain", "plasticStrain"}, {"Contact_Pressure", "contactPressure"}, {"Contact_Wear", "wear"}, {"Ground_Pressure", "groundPressure"}} {
 						if ps := x.states[s].r.Nodes[f[1]]; ps != nil { // shell_plastic.go, contact.go, surface.go
 							v.push(v.onPoints, f[0], s, ps[n])
 						}
@@ -1535,6 +1565,7 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Von_Mises", Units: "Pa"},
 	{ResultName: "Plastic_Strain", Units: "", Description: "the equivalent plastic strain of the continuum and shells with plasticity (in shells, the largest through the thickness)"},
 	{ResultName: "Contact_Pressure", Units: "Pa", Description: "the pressure of contact on the slave surfaces (positive pushing)"},
+	{ResultName: "Contact_Wear", Units: "m", Description: "the depth worn, on the slave surfaces"},
 	{ResultName: "Ground_Pressure", Units: "Pa", Description: "the pressure of the ground supports on surfaces (positive pushing)"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
 	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},

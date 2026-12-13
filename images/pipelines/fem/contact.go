@@ -40,13 +40,16 @@ type contactPair struct {
 	// the penalty (contact_nl.go): the friction coefficient, the penalty given (times E/h) and that of the pair, self
 	// contact (slave and master the same surface), the tangential traction of each slave node at the last state reached
 	mu, penalty, eps float64
-	size             float64 // the lesser mean size of the facets of the two surfaces
+	size             float64      // the lesser mean size of the facets of the two surfaces
+	heat             *conductance // the heat through it (thermal_contact.go)
 	self             bool
 	sided            bool   // the side of its slave shells is known (sideShells)
 	method           string // auto, penalty or dual (contact_dual.go)
 	held             map[int]vec3
-	slid             map[int]bool  // the slave nodes that slipped to the state reached
-	pen              []penaltyNode // the slave nodes that meet the master (contact_nl.go)
+	wear             float64         // Archard: the depth worn per unit of pressure and of slip (wear.go)
+	worn             map[int]float64 // by the penalty: the depth worn at each slave node
+	slid             map[int]bool    // the slave nodes that slipped to the state reached
+	pen              []penaltyNode   // the slave nodes that meet the master (contact_nl.go)
 }
 
 // contactNode is a node of the slave surface with the master within reach.
@@ -63,6 +66,7 @@ type contactNode struct {
 	force         vec3
 	shear         float64 // the tangential traction (friction), and whether the node slips (contact_nl.go)
 	slip          bool
+	worn          float64 // the depth worn (wear.go)
 }
 
 // readContacts reads the pairs of surfaces in contact.
@@ -71,68 +75,13 @@ func (m *Model) readContacts(o *object, s *selector) {
 		o.used["contacts"] = true
 		return
 	}
-	if !m.structural() || m.coupled {
+	if !m.structural() {
 		o.fail("contacts", "contact is for structural problems")
 		return
 	}
 	o.objects("contacts", func(c *object) {
 		pair := &contactPair{path: strings.TrimSuffix(c.at(""), ".")}
-		surface := func(key string) []facet {
-			if !c.has(key) {
-				c.fail(key, "is required: {boundary: nodes} (the free sides or faces of the continuum) or {elements: shells}")
-				return nil
-			}
-			p := newObject(c.at(key), c.get(key), c.e)
-			if p.m == nil {
-				return nil
-			}
-			defer p.done()
-			var out []facet
-			if !p.has("boundary") && !p.has("elements") {
-				p.fail("boundary", "give boundary (the free sides or faces of the continuum), elements (shells, or the continuum: all its free sides or faces) or both (those of the elements on the boundary)")
-				return nil
-			}
-			var of map[int]bool // the elements of the continuum the surface is of, if given
-			if p.has("elements") {
-				of = map[int]bool{}
-				shells := 0
-				ks := s.elements(p, "elements")
-				for _, k := range ks {
-					switch m.elems[k].typ.kind {
-					case kindShell:
-						shells++
-						out = append(out, m.shellFacet(k))
-					case kindSolid:
-						of[k] = true
-					default:
-						p.fail("elements", "element %d is a %s: a surface is of shells or of the continuum", k, m.elems[k].typ.name)
-						return nil
-					}
-				}
-				if shells > 0 && (shells < len(ks) || p.has("boundary")) {
-					p.fail("elements", "a surface of shells is of shells only, without boundary")
-					return nil
-				}
-				if shells > 0 {
-					return out
-				}
-			}
-			var free []edge
-			if p.has("boundary") {
-				free = s.boundary(p, "boundary")
-			} else {
-				free = append(m.freeEdges(), m.freeFaces()...)
-			}
-			for _, x := range free {
-				if m.elems[x.elem].typ.kind == kindSolid && (of == nil || of[x.elem]) {
-					out = append(out, m.facetOf(x))
-				}
-			}
-			if len(out) == 0 {
-				p.fail("boundary", "no free side or face of those elements is on it")
-			}
-			return out
-		}
+		surface := func(key string) []facet { return m.readSurface(c, s, key) }
 		if c.has("self") {
 			if c.has("slave") || c.has("master") {
 				c.fail("self", "self contact is of one surface: give self, or slave and master")
@@ -158,6 +107,10 @@ func (m *Model) readContacts(o *object, s *selector) {
 		if pair.mu < 0 {
 			c.fail("friction", "is the coefficient of friction μ: 0 or more")
 		}
+		m.readWear(c, pair)
+		if m.coupled { // of the thermal problem
+			c.used["conductance"], c.used["gapConductivity"] = true, true
+		}
 		pair.penalty = c.numOr("penalty", defaultContactPenalty)
 		if pair.penalty <= 0 {
 			c.fail("penalty", "must be positive: the penalty is that times E/h")
@@ -172,17 +125,72 @@ func (m *Model) readContacts(o *object, s *selector) {
 	})
 }
 
+// readSurface reads one of the surfaces of a contact.
+func (m *Model) readSurface(c *object, s *selector, key string) []facet {
+	if !c.has(key) {
+		c.fail(key, "is required: {boundary: nodes} (the free sides or faces of the continuum) or {elements: shells}")
+		return nil
+	}
+	p := newObject(c.at(key), c.get(key), c.e)
+	if p.m == nil {
+		return nil
+	}
+	defer p.done()
+	var out []facet
+	if !p.has("boundary") && !p.has("elements") {
+		p.fail("boundary", "give boundary (the free sides or faces of the continuum), elements (shells, or the continuum: all its free sides or faces) or both (those of the elements on the boundary)")
+		return nil
+	}
+	var of map[int]bool // the elements of the continuum the surface is of, if given
+	if p.has("elements") {
+		of = map[int]bool{}
+		shells := 0
+		ks := s.elements(p, "elements")
+		for _, k := range ks {
+			switch m.elems[k].typ.kind {
+			case kindShell:
+				shells++
+				out = append(out, m.shellFacet(k))
+			case kindSolid:
+				of[k] = true
+			default:
+				p.fail("elements", "element %d is a %s: a surface is of shells or of the continuum", k, m.elems[k].typ.name)
+				return nil
+			}
+		}
+		if shells > 0 && (shells < len(ks) || p.has("boundary")) {
+			p.fail("elements", "a surface of shells is of shells only, without boundary")
+			return nil
+		}
+		if shells > 0 {
+			return out
+		}
+	}
+	var free []edge
+	if p.has("boundary") {
+		free = s.boundary(p, "boundary")
+	} else {
+		free = append(m.freeEdges(), m.freeFaces()...)
+	}
+	for _, x := range free {
+		if m.elems[x.elem].typ.kind == kindSolid && (of == nil || of[x.elem]) {
+			out = append(out, m.facetOf(x))
+		}
+	}
+	if len(out) == 0 {
+		p.fail("boundary", "no free side or face of those elements is on it")
+	}
+	return out
+}
+
 // settleContacts checks the pairs and builds their mortar integrals.
 func (m *Model) settleContacts(e *errorList) {
 	if len(m.contacts) == 0 {
 		return
 	}
 	switch {
-	case m.Analysis == "transient" && !m.geo.on:
+	case m.Analysis == "transient" && !m.geo.on && !m.coupled:
 		e.add("contacts", "contact in the transient analysis needs geometry nonlinear (analysis.geometry)")
-		return
-	case m.Analysis == "transient" && m.thermal != nil:
-		e.add("contacts", "contact is not taken in the thermomechanical analysis")
 		return
 	case m.Analysis != "static" && m.Analysis != "transient":
 		e.add("contacts", "contact is for the static and transient analyses (the %s analysis does not take it)", m.Analysis)
@@ -265,17 +273,27 @@ func (m *Model) settleContacts(e *errorList) {
 	}
 }
 
-// facetSize is the length of a side, or the square root of the area of a face.
-func (m *Model) facetSize(f *facet) float64 {
+// sideArea is the area of a facet; of a side, its length by the thickness (a body of revolution: the whole turn).
+func (m *Model) sideArea(f *facet) float64 {
 	a := 0.0
 	for _, q := range facetRule(f, 1) {
 		_, _, normal := m.facetAt(f, q[0], q[1])
 		a += normal.norm() * q[2]
 	}
+	return a
+}
+
+// facetSize is the length of a side, or the square root of the area of a face.
+func (m *Model) facetSize(f *facet) float64 {
 	if f.ft == nil {
-		return a / f.t
+		a := 0.0
+		for _, q := range facetRule(f, 1) {
+			_, _, t, _ := m.facetFrame(f, q[0], q[1])
+			a += t.norm() * q[2]
+		}
+		return a
 	}
-	return math.Sqrt(a)
+	return math.Sqrt(m.sideArea(f))
 }
 
 // facetFrame gives at (a, b) the shape functions, the position and the tangents of a facet.
@@ -582,7 +600,7 @@ func (m *Model) contactSearch(pair *contactPair) *contactSearch {
 		f := &pair.slave[i]
 		area := math.Pow(m.facetSize(f), float64(dim-1))
 		if f.ft == nil {
-			area = m.facetSize(f) * f.t
+			area = m.sideArea(f)
 		}
 		for j, c := range facetCorners(f) {
 			_, _, normal := m.facetAt(f, c[0], c[1])
@@ -1173,6 +1191,8 @@ type ContactPairResult struct {
 	Slipping    int                 `json:"slipping,omitempty"` // of those in contact, the ones that slip (friction)
 	MaxPressure float64             `json:"maxPressure"`
 	Force       [3]float64          `json:"force"`
+	MaxWear     float64             `json:"maxWear,omitempty"`    // the largest depth worn and the volume
+	WornVolume  float64             `json:"wornVolume,omitempty"` // (per unit thickness in 2D, as the force)
 	Points      []ContactNodeResult `json:"points"`
 }
 
@@ -1184,6 +1204,7 @@ type ContactNodeResult struct {
 	// with friction: the tangential traction and whether the node slips
 	Shear float64 `json:"shear,omitempty"`
 	Slip  bool    `json:"slip,omitempty"`
+	Wear  float64 `json:"wear,omitempty"` // the depth worn
 }
 
 // contactResults adds the contact to a result: contact, nodes.contactPressure and its peak.
@@ -1192,8 +1213,9 @@ func (m *Model) contactResults(r *Result) {
 		return
 	}
 	out := &ContactResult{}
-	nodal := make([]float64, len(m.Nodes))
+	nodal, worn, wears := make([]float64, len(m.Nodes)), make([]float64, len(m.Nodes)), false
 	for _, pair := range m.contacts {
+		wears = wears || pair.wear > 0
 		pr := ContactPairResult{Path: pair.path, Nodes: len(pair.nodes), OutOfReach: pair.ignored, Points: []ContactNodeResult{}}
 		for _, c := range pair.nodes {
 			if c.active {
@@ -1208,7 +1230,12 @@ func (m *Model) contactResults(r *Result) {
 			}
 			node := c.node
 			r.peak("contactPressure", c.pressure, Peak{Node: &node})
-			pr.Points = append(pr.Points, ContactNodeResult{c.node, c.pressure, c.gap, c.shear, c.slip})
+			pr.Points = append(pr.Points, ContactNodeResult{c.node, c.pressure, c.gap, c.shear, c.slip, c.worn})
+			if c.worn > 0 {
+				pr.MaxWear = math.Max(pr.MaxWear, c.worn)
+				pr.WornVolume += c.worn * c.d
+				worn[c.node] = math.Max(worn[c.node], c.worn)
+			}
 			if c.slip {
 				pr.Slipping++
 			}
@@ -1216,6 +1243,12 @@ func (m *Model) contactResults(r *Result) {
 		out.Pairs = append(out.Pairs, pr)
 	}
 	r.Nodes["contactPressure"] = nodal
+	if wears {
+		r.Nodes["wear"] = worn
+		for n, w := range worn {
+			r.peak("wear", w, Peak{Node: &n})
+		}
+	}
 	r.Contact = out
 }
 

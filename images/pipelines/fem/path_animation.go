@@ -160,15 +160,29 @@ func (s *system) saveContact() func() {
 	type friction struct {
 		held map[int]vec3
 		slid map[int]bool
+		worn map[int]float64
 	}
 	pairs := make([]friction, len(s.m.contacts))
 	for i, pair := range s.m.contacts {
-		pairs[i] = friction{maps.Clone(pair.held), maps.Clone(pair.slid)}
+		pairs[i] = friction{maps.Clone(pair.held), maps.Clone(pair.slid), maps.Clone(pair.worn)}
+	}
+	type multiplier struct {
+		was  vec3
+		worn float64
+	}
+	var duals []multiplier
+	if c.dual != nil {
+		for _, dn := range c.dual.nodes {
+			duals = append(duals, multiplier{dn.was, dn.worn})
+		}
 	}
 	return func() {
 		copy(c.uc, uc)
+		for i, x := range duals {
+			c.dual.nodes[i].was, c.dual.nodes[i].worn = x.was, x.worn
+		}
 		for i, pair := range s.m.contacts {
-			pair.held, pair.slid = maps.Clone(pairs[i].held), maps.Clone(pairs[i].slid)
+			pair.held, pair.slid, pair.worn = maps.Clone(pairs[i].held), maps.Clone(pairs[i].slid), maps.Clone(pairs[i].worn)
 		}
 	}
 }

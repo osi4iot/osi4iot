@@ -12,7 +12,7 @@ func TestJ2Tangent(t *testing.T) {
 	l := &j2Law{K: 2e11 / (3 * 0.4), G: 2e11 / 2.6, fy: 250e6, H: 1e9, Hk: 5e8}
 	st := j2State{ep: [6]float64{1e-4, -5e-5, -5e-5, 2e-5, 0, 1e-5}, alpha: 1e-4, beta: [6]float64{1e6, -5e5, -5e5, 2e5, 0, 0}}
 	eps := [6]float64{3e-3, -1e-3, -0.5e-3, 1.5e-3, 0.4e-3, -0.7e-3}
-	_, c, _, yielded := l.update(eps, st)
+	_, c, _, yielded := l.radial(eps, st)
 	if !yielded {
 		t.Fatal("the point does not yield")
 	}
@@ -21,8 +21,8 @@ func TestJ2Tangent(t *testing.T) {
 		ep, em := eps, eps
 		ep[j] += h
 		em[j] -= h
-		sp, _, _, _ := l.update(ep, st)
-		sm, _, _, _ := l.update(em, st)
+		sp, _, _, _ := l.radial(ep, st)
+		sm, _, _, _ := l.radial(em, st)
 		for i := range 6 {
 			near(t, fmt.Sprintf("C[%d][%d]", i, j), c[i][j], (sp[i]-sm[i])/(2*h), 1e-5*(1+2e11/math.Abs(c[i][j]+1)))
 		}
@@ -66,14 +66,14 @@ func TestJ2Strip(t *testing.T) {
 			sig, ep, tol := 1.2*fy, 0.2*fy/H, 1e-6
 			strain := sig/E + ep
 			if geo != "" {
-				// the law on Green's strain and the second Piola–Kirchhoff stress: S = P/(A·λ), E = (λ² − 1)/2 = S/E + Eₚ
+				// the law on the logarithmic strain and its stress T = P·λ/A: ln λ = T/E + εₚ
 				st := 1.0
-				for range 50 {
-					S := sig / st
-					ep = (S - fy) / H
-					st = math.Sqrt(1 + 2*(S/E+ep))
+				for range 100 {
+					T := sig * st
+					ep = (T - fy) / H
+					st = math.Exp(T/E + ep)
 				}
-				strain, sig, tol = st-1, sig/st, 1e-4
+				strain, sig, tol = st-1, sig*st, 1e-4
 			}
 			ux := 0.0
 			for _, v := range r.Nodes["ux"] {
@@ -154,7 +154,11 @@ func TestJ2Tetra(t *testing.T) {
 			near(t, "TETRA4 uy", r.Nodes["uy"][len(nodes)-2], -0.1*(nu*sig/E+ep/2), 1e-6)
 			near(t, "TETRA4 sxx", r.Gauss["sxx"][0][0], sig, 1e-6)
 		} else {
-			near(t, "TETRA4 nonlinear ux", ux, 0.4*(sig/E+ep), 0.2)
+			st := 1.0
+			for range 100 {
+				st = math.Exp(sig*st/E + (sig*st-fy)/H)
+			}
+			near(t, "TETRA4 nonlinear ux", ux, 0.4*(st-1), 1e-4)
 		}
 		near(t, "TETRA4 points", float64(r.Plastic.YieldingPoints), float64(len(elems)), 0)
 	}

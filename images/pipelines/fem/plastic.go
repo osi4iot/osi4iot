@@ -425,7 +425,7 @@ func (el *element) plasticRelease() endRelease {
 // plasticRun tells whether the analysis follows the plastic hinges: the static one. In the other analyses a plastic
 // hinge is rigid (its elastic spring).
 func (m *Model) plasticRun() bool {
-	return m.plastic && (m.Analysis == "static" || m.Analysis == "transient" && m.dyn.method == "explicit")
+	return m.plastic && (m.Analysis == "static" || m.Analysis == "transient" && (m.dyn.method == "explicit" || m.needsHot()))
 }
 
 // pushover is analysis.pushover: the path goes on past all the loads until the displacement monitored reaches target.
@@ -712,6 +712,7 @@ func (s *system) plasticStatic(ctx context.Context, opt Options) (*Result, error
 	}
 	ns := &nlSolver{n: s.k.n, k: s.k, tol: m.geo.tol, maxIter: m.geo.maxIter, what: "plastic", scaled: true, energy: m.plastic, watchdog: s.m.contactNL,
 		maxLoad: 1 / float64(m.geo.increments)}
+	ns.flows = len(s.j2)+len(s.j2s) > 0
 	if dl, ok := ctx.Deadline(); ok {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}

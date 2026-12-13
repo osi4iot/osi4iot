@@ -890,7 +890,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.66"
+version: "1.67"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1046,7 +1046,7 @@ Nodes and elements are numbered from 0. A beam:
 - **mesh** generates nodes, elements and sets: \`beam\` (one straight beam,
   and nothing else) {L, n, elemType, direction} (sets start, end); \`rect\` {lx, ly, nx, ny, elemType} (sets left,
   right, bottom, top, bl, br, tl, tr); \`brick\`, a block of solid elements,
-  {lx, ly, lz, nx, ny, nz, elemType: HEXA8 (default), TETRA10 or TETRA4}
+  {lx, ly, lz, nx, ny, nz, elemType: HEXA8 (default), TETRA10, TETRA4, WEDGE6 or PYRA5}
   (sets left, right (x), front, back (y), bottom, top (z)); \`frame\`, columns and beams, {x, y, z}:
   the spans of the bays along x and y and the heights of the storeys, as lists
   (without y, a plane frame: FRAME2D, y vertical). There are no beams at the
@@ -1066,17 +1066,21 @@ Nodes and elements are numbered from 0. A beam:
   write \`elemType\`, \`nodes\` ([[x, y], …]) and \`elements\` ([[0, 1], …]).
 - **elemType**: BAR02, BAR03 (axial, 1D), TRUSS2D, FRAME2D, TRUSS3D, FRAME3D,
   SHELL3D (triangles), TR03, TR06, QU04, QU08, QU09 (plane; planeType
-  planeStress or planeStrain); solids: TETRA10 (quadratic tetrahedra, corners
+  planeStress, planeStrain or axisymmetric: a body of revolution about
+  x = 0, x the radius and y the axis; structural or thermal); solids: TETRA10 (quadratic tetrahedra, corners
   then the middles of edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3: the one for what
   bends, two across its depth give the beam), HEXA8 (bricks, 0 1 2 3 and 4 5 6
-  7 over them; stiff in bending, four across what bends), TETRA4 (linear
+  7 over them; bends well with one or two across, the best for blocks that
+  a brick mesh fills), TETRA4 (linear
   tetrahedra: node 3 on the side from which 0 1 2 turn counter-clockwise;
-  much too stiff in bending). Use mesh brick for blocks. Frames already have what happens inside each
+  much too stiff in bending), and for imported meshes WEDGE6 (a triangle
+  0 1 2, and 3 4 5 over it) and PYRA5 (base 0 1 2 3, apex 4). Use mesh brick for blocks. Frames already have what happens inside each
   bar: one element per bar is enough.
 - **materials**: E, nu, rho (masses and gravity), alpha (thermal strains), k,
   c (heat), or a name: steel, aluminium, concrete, timber, S355, HA-30,
   GL24h… (skill materials, if you have it, has them all). Their values are in
-  SI: not with other units. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
+  SI: not with other units. E, nu, alpha, fy, k and c may be tables by
+  temperature: "E": [[20, 210e9], [600, 65e9]]. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
   {tube: [d, t]}. Bending in the vertical plane uses Iz.
 - **Deep beams and thick plates**: "analysis": {"shearDeformation": true}
@@ -1208,7 +1212,11 @@ Nodes and elements are numbered from 0. A beam:
   stiff, finer slave gives alternating pressures); it usually takes
   fewer iterations than the penalty. "penalty" forces the penalty (to compare
   them). Not in
-  modal, buckling, harmonic, spectrum or thermomechanical analyses. The
+  modal, buckling, harmonic, or spectrum analyses. "wear": k (m²/N, Archard:
+  depth = k·pressure·slip; static or thermomechanical) gives
+  pairs[].maxWear, wornVolume and field wear (viewer: Contact_Wear). "conductance": h (W/m²K, or
+  [[pressure, h], …]) and "gapConductivity" let heat through (problems
+  thermal and thermomechanical). The
   tool gives contact per pair (in_contact, max_pressure, force_on_slave,
   slipping); points carry shear and slip; field contactPressure. A body
   held only by contact must touch somewhere.
@@ -1428,16 +1436,21 @@ peak (P-Δ).
   elements, so keep the mesh even and the time short (ms for a metal part).
   Supports with a value move at a constant speed, or along "motion": a
   function from 0 to 1. A slow process: raise rho (mass scaling) while
-  energy.kinetic stays below a tenth of energy.strain. Not: releases, plastic
-  hinges, supports in local axes or "initial": "static". Plastic strains of
-  solids above 0.15 are only indicative.
+  energy.kinetic stays below a tenth of energy.strain. Releases, line
+  hinges, supports in local axes and "initial": "static" (not with contact)
+  work too. Not: plastic hinges of frames.
 - **thermalTransient** (problem thermal): dt, steps, T0. Loads: {nodes, Q},
   {boundary, q}, {elements, qv}, convection {boundary, h, Tinf}, radiation
   {boundary, emissivity, Tsur} (absolute temperatures: with °C add
   "absoluteZero": -273.15 to analysis); temperatures: [{nodes, T}]. Without
   analysis, the steady state.
 - **thermomechanical** (problem and analysis): also Tref, and the supports and
-  loads of both.
+  loads of both. For the plane elements and the solids also with plasticity
+  (residual stresses), properties by tables of temperature, contacts, and
+  "geometry": "nonlinear". "coupling": "twoWay": the structure heats too
+  (plastic flow, friction, elastic strain; with temperatures in °C add
+  "absoluteZero": -273.15). Supports with a value hold it from the start, or
+  follow "motion": a function from 0 to 1.
 
 Histories are asked for: "output": {"history": [{"nodes": "end", "fields":
 ["uy", "ay"]}, {"elements": 0, "at": 0, "fields": ["Mz"]}], "fields": "last"}.

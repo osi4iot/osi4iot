@@ -98,8 +98,10 @@ type dualNode struct {
 	on, slip, out bool    // in contact, slipping, out of reach of the master
 	side          float64 // where it slips towards, in 2D
 	lh, n         vec3
-	nodes         []int     // the nodes it couples, itself the first
-	w             []float64 // the weights of the force on each: S, −M
+	// how much it has slipped since the last state reached, the depth worn since and up to it (wear.go)
+	slid, wearing, worn float64
+	nodes               []int     // the nodes it couples, itself the first
+	w                   []float64 // the weights of the force on each: S, −M
 }
 
 // dualContact is the contact by dual multipliers of a nonlinear analysis.
@@ -118,8 +120,10 @@ type dualContact struct {
 	// 0: the exact conditions. Else they give way as a penalty of c/soft: p = −g·c/soft, and the same for the stick (a
 	// start for the exact ones, nlSolver.harden)
 	soft float64
-	self map[*contactPair]*selfOrder // the pairs of self contact: which faces are the slaves (contact_dual_self.go)
-	x    func(n int) (now, was vec3) // where a node is now, and was in the last state reached
+	// widest is the largest area of a node (share, in geometric.go)
+	widest float64
+	self   map[*contactPair]*selfOrder // the pairs of self contact: which faces are the slaves (contact_dual_self.go)
+	x      func(n int) (now, was vec3) // where a node is now, and was in the last state reached
 }
 
 // dualFacing is the cosine of the angle from which two faces do not look at each other: the side of a block that stands on
@@ -162,7 +166,7 @@ func newDualContact(m *Model, at int) *dualContact {
 			f := &pair.slave[i]
 			size := m.facetSize(f) // ∫B is the same for all the nodes of a side or a face (of a distorted quadrilateral, about)
 			if f.ft == nil {
-				size *= f.t
+				size = m.sideArea(f)
 			} else {
 				size *= size
 			}
@@ -576,6 +580,9 @@ next:
 			xi := center.add(half.times(q[0]))
 			w := half.mul(jac).times(q[1])
 			x, n := point(xi)
+			if dc.m.axisymmetric() {
+				w = w.mul(x[0].times(2 * math.Pi))
+			}
 			e := x.sub(s.y1).cross(n).div(t.cross(n))
 			bs := lineB(len(f.nodes), lineAt(part, xi))
 			nm := lineN(len(s.master.nodes), lineAt(s.part, e.times(2).sub(dconst(1))))
@@ -721,6 +728,7 @@ func (dc *dualContact) evaluate(u, uc []float64, tangent bool) {
 		}
 		if sum < 1e-3*dn.full { // no master before it: λ = 0
 			dn.out, dn.on, dn.slip, dn.d, dn.p, dn.gap, dn.lh = true, false, false, 0, 0, 0, vec3{}
+			dn.slid, dn.wearing = 0, 0
 			dn.nodes, dn.w = append(dn.nodes[:0], dn.node), append(dn.w[:0], 0)
 			for c := range dim {
 				dc.f[dim*i+c] = -dn.full * dn.lam[c]
@@ -884,6 +892,17 @@ func (dc *dualContact) node(i int, dn *dualNode, parts []dualShare, tangent bool
 		lam[c] = variable(dn.lam[c], size-dim+c)
 	}
 	p := lam.dot(n, dim).times(-1)
+	dn.slid, dn.wearing = 0, 0
+	g.v += dn.worn
+	if pair.wear > 0 && p.v > 0 { // its gap grows with what wears now: k·p·|slip|
+		s := dvec3(slip).scale(over, dim)
+		s = s.sub(n.scale(s.dot(n, dim), dim), dim)
+		if long := s.dot(s, dim); long.v > 0 {
+			more := p.mul(long.sqrt()).times(pair.wear)
+			dn.wearing = more.v
+			g = g.add(more)
+		}
+	}
 	aug := p.times(1 - dc.soft).sub(g.times(pair.eps))
 	// in contact: pressed; a node that only touches (no pressure yet) too, so that a body held by it alone is held
 	dn.on = aug.v > 0 || dn.lam == vec3{} && g.v <= closedGap*pair.size
@@ -905,6 +924,7 @@ func (dc *dualContact) node(i int, dn *dualNode, parts []dualShare, tangent bool
 			long := math.Sqrt(trial.dot(trial, dim).v)
 			if top := pair.mu * ph.v; long > top*(1-1e-8) && top > pair.eps*closedGap*pair.size {
 				dn.slip = true
+				dn.slid = s.sub(n.scale(s.dot(n, dim), dim), dim).norm(dim)
 				if dim == 2 {
 					dn.side = math.Copysign(1, trial[1].v*n[0].v-trial[0].v*n[1].v)
 				}
@@ -1073,7 +1093,7 @@ func (dc *dualContact) report() {
 		if dn.out {
 			continue
 		}
-		cn := contactNode{node: dn.node, normal: dn.n, d: dn.d, gap: dn.gap, active: dn.on}
+		cn := contactNode{node: dn.node, normal: dn.n, d: dn.d, gap: dn.gap, active: dn.on, worn: dn.worn + dn.wearing}
 		if dn.on {
 			cn.shear = dn.lh.sub(dn.n.scale(dn.lh.dot(dn.n))).norm()
 			// a node that slipped to the state reached slips still where it has not moved since (the results)

@@ -171,18 +171,40 @@ func (it solidItem) law(d []float64) ([]float64, float64) {
 	nv := len(vg)
 	s := make([]float64, len(d))
 	w := 0.0
+	var alpha [enhancedModes]float64
+	if e.enh != nil { // its incompatible modes, in equilibrium with d: W is quadratic in d still (enhanced.go)
+		for q, pt := range e.pts {
+			for i := range alpha {
+				for v := range nv {
+					x := d[q*nv+v]
+					if v < 3 {
+						x -= e.th * pt.a
+					}
+					alpha[i] -= e.enh.g[q][i][v] * x
+				}
+			}
+		}
+	}
 	for q, pt := range e.pts {
-		var el [6]float64
+		var el, all [6]float64
 		for v, ab := range vg {
 			el[v] = d[q*nv+v]
 			if ab[0] == ab[1] {
 				el[v] -= e.th * pt.a
 			}
 		}
+		all = el
+		if e.enh != nil {
+			for v := range nv {
+				for i, a := range alpha {
+					all[v] += e.enh.m[q][v][i] * a
+				}
+			}
+		}
 		for v := range nv {
 			x := 0.0
 			for u := range nv {
-				x += e.d[v][u] * el[u]
+				x += e.d[v][u] * all[u]
 			}
 			s[q*nv+v] = pt.w * x
 			w += pt.w * x * el[v] / 2
@@ -198,6 +220,27 @@ func (it solidItem) stiffness(d []float64) []float64 {
 		for v := range nv {
 			for u := range nv {
 				k[(q*nv+v)*n+q*nv+u] = pt.w * e.d[v][u]
+			}
+		}
+	}
+	if x := e.enh; x != nil { // less Pᵀ·K⁻¹·P, P = w·Mᵀ·D and g = K⁻¹·P
+		for q, pt := range e.pts {
+			var p [enhancedModes][6]float64
+			for i := range p {
+				for v := range nv {
+					for u := range nv {
+						p[i][v] += pt.w * x.m[q][u][i] * e.d[u][v]
+					}
+				}
+			}
+			for r := range e.pts {
+				for v := range nv {
+					for u := range nv {
+						for i := range p {
+							k[(q*nv+v)*n+r*nv+u] -= p[i][v] * x.g[r][i][u]
+						}
+					}
+				}
 			}
 		}
 	}
@@ -224,6 +267,9 @@ func (it solidItem) geometric(s []float64, add func(i, j int, v float64)) {
 				}
 				for c := range dim {
 					add(dim*i+c, dim*j+c, x)
+				}
+				if e.axis {
+					add(dim*i, dim*j, pt.hoop[i]*st[2][2]*pt.hoop[j])
 				}
 			}
 		}
@@ -568,6 +614,9 @@ func (s *system) geoTransient(ctx context.Context) (*Result, error) {
 // (the scheme has none), the changes of temperature and prescribed displacements that are not zero.
 func (m *Model) checkGeoTransient(e *errorList) {
 	d := &m.dyn
+	if m.coupled { // thermomechanics.go
+		return
+	}
 	if d.method == "modal" {
 		e.add("analysis.method", "geometry nonlinear integrates the whole structure: method direct")
 	}
@@ -576,9 +625,6 @@ func (m *Model) checkGeoTransient(e *errorList) {
 	}
 	if d.damping.kind == "ratios" {
 		e.add("analysis.damping", "geometry nonlinear takes a ratio or rayleigh damping")
-	}
-	if m.thermal != nil {
-		e.add("analysis.type", "geometry nonlinear does not take the thermomechanical analysis")
 	}
 	if d.method == "explicit" {
 		m.checkExplicit(e)

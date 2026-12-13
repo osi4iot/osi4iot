@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -127,7 +128,7 @@ func TestContactPatch3D(t *testing.T) {
 	for _, c := range []struct {
 		typ    string
 		na, nb int
-	}{{"HEXA8", 2, 3}, {"TETRA4", 2, 3}, {"TETRA10", 1, 2}} {
+	}{{"HEXA8", 2, 3}, {"TETRA4", 2, 3}, {"TETRA10", 1, 2}, {"WEDGE6", 2, 3}, {"PYRA5", 2, 3}} {
 		t.Run(c.typ, func(t *testing.T) {
 			nodes, elems, start := twoBodies(t, "brick",
 				map[string]any{"lx": 1, "ly": 1, "lz": 0.5, "nx": c.na, "ny": c.na, "nz": 1, "elemType": c.typ},
@@ -161,8 +162,7 @@ func TestContactPatch3D(t *testing.T) {
 			if worst > 1e-9 {
 				t.Errorf("pressure %g from the load", worst)
 			}
-			top := r.Nodes["uz"][len(r.Nodes["uz"])-1]
-			near(t, "top", top, -q*1/E, 0.01)
+			near(t, "top", slices.Min(r.Nodes["uz"]), -q*1/E, 0.01)
 		})
 	}
 	t.Run("shell", func(t *testing.T) {

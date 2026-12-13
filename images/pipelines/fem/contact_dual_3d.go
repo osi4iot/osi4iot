@@ -33,6 +33,15 @@ func (a dvec3) sub(b dvec3, dim int) (out dvec3) {
 	return out
 }
 
+// norm is the length of its values.
+func (a dvec3) norm(dim int) float64 {
+	sum := 0.0
+	for c := range dim {
+		sum += a[c].v * a[c].v
+	}
+	return math.Sqrt(sum)
+}
+
 func (a dvec3) scale(k dnum, dim int) (out dvec3) {
 	for c := range dim {
 		out[c] = a[c].mul(k)

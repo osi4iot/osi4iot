@@ -427,13 +427,13 @@ A beam below a slab is a `FRAME3D` along the sides of the shell with an `offset`
 
 ## Solids
 
-The 3D continuum has three displacements a node and no section: `TETRA4`, the linear tetrahedron; `TETRA10`, the quadratic one (its corners, then the middles of the edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3); and `HEXA8`, the brick (a face 0 1 2 3, and 4 5 6 7 over it). `fem.Brick` meshes a block of any of them, with the node sets `left`, `right` (x), `front`, `back` (y), `bottom` and `top` (z).
+The 3D continuum has three displacements a node and no section: `TETRA4`, the linear tetrahedron; `TETRA10`, the quadratic one (its corners, then the middles of the edges 0-1, 1-2, 2-0, 0-3, 1-3, 2-3); `HEXA8`, the brick (a face 0 1 2 3, and 4 5 6 7 over it); and, for imported meshes that mix them, `WEDGE6`, the wedge (a triangle 0 1 2, and 3 4 5 over it), and `PYRA5`, the pyramid (its base 0 1 2 3 and its apex 4), which joins bricks and tetrahedra. `fem.Brick` meshes a block of any of them, with the node sets `left`, `right` (x), `front`, `back` (y), `bottom` and `top` (z).
 
 ```js
 const { fem } = Go().All();
 
 // in tension the stress is uniform, which all of them give exactly
-for (const elemType of ["TETRA4", "TETRA10", "HEXA8"]) {
+for (const elemType of ["TETRA4", "TETRA10", "HEXA8", "WEDGE6", "PYRA5"]) {
     const bar = fem.Solve({
         ...fem.Brick({ lx: 1, ly: 0.2, lz: 0.2, nx: 5, elemType }),
         problem: "structural",
@@ -459,12 +459,12 @@ const tip = (elemType, nx, ny, nz) =>
         loads: [{ boundary: "right", qz: -F / (b * h) }],
     }).summary.max.uz.value / beam;
 checkTrue(tip("TETRA10", 10, 2, 2) > 0.97); // the quadratic tetrahedron: the beam
-checkTrue(tip("HEXA8", 20, 2, 3) < 0.95); // the brick locks somewhat in bending
+checkTrue(tip("HEXA8", 10, 1, 1) > 0.98); // the brick, with its incompatible modes: the beam with one across
 checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too stiff
 ```
 
-- `TETRA10` is the element for anything that bends: two cells (of 6 tetrahedra) across the depth give the beam within a percent, and its frequencies and buckling loads as close. `HEXA8` is fully integrated and locks in shear as it bends (with 2 across the depth, about 10 % too stiff; with 4, 3 %); `TETRA4` much more (half the deflection with 2 cells across).
-- Strains and stresses are those of the points of stiffness (`gauss.sxx`…: one in `TETRA4`, 4 in `TETRA10`, 8 in `HEXA8`), and `nodes.sxx`… the average of the values each element extrapolates to the node.
+- `TETRA10` is the element for anything that bends: two cells (of 6 tetrahedra) across the depth give the beam within a percent, and its frequencies and buckling loads as close. `HEXA8` has incompatible modes and bends as well with one element across (`incompatibleModes: false` in `properties` gives the classic one, about 10 % too stiff with 2 across); `TETRA4` locks much (half the deflection with 2 cells across).
+- Strains and stresses are those of the points of stiffness (`gauss.sxx`…: one in `TETRA4`, 4 in `TETRA10`, 8 in `HEXA8` and `PYRA5`, 6 in `WEDGE6`), and `nodes.sxx`… the average of the values each element extrapolates to the node.
 - Loads on its faces take the `boundary` selector: the faces outside (of one element) whose nodes are all selected, with `qx`, `qy`, `qz` per unit area, `p` normal to them or `hydrostatic`; and `gravity`, `dT`, `plasticity`, geometry nonlinear, buckling, modes and dynamics as the 2D continuum.
 - Its nodes have no rotations: `fix: "fixed"` holds the three displacements, and a frame or a shell joined at one node is hinged there.
 - From a 3D scene, `fem.FromScene` meshes the blocks with the role `solid` with tetrahedra (FORMAT.md §13).
@@ -770,7 +770,7 @@ checkTrue(h.min[0] < 0 && h.tMin[0] > 0);
 
 With large displacements and rotations (a pendulum, a mast that whips, a cable that swings) add `geometry: "nonlinear"` to the analysis: each step is then solved by Newton with a scheme that keeps the energy exactly ([FORMAT.md §6.4](FORMAT.md#64-transient)), stable with any `dt` where Newmark's would blow up. `r.energy` has the kinetic and strain energy, the work of the loads and what the damping took at each kept step; without damping `r.energy.balance` (about 10⁻⁸) tells that nothing was lost. It costs a few factorisations per step instead of one for the whole run.
 
-For what snaps and folds, a tube crushed into lobes, a crash box, an impact, a wave, use `method: "explicit"` instead ([FORMAT.md §6.4b](FORMAT.md#64b-transient-by-the-explicit-method)): central differences with the mass lumped, no system to solve, substeps below the stable one (microseconds: a slow crushing takes thousands, so give the density a factor, mass scaling, and keep `r.energy.kinetic` small against `r.energy.strain`). It takes all the elements of the nonlinear geometry, alone or mixed (solids in 2D and 3D, trusses, frames, shells), with the plasticity of solids and shells (solids: plastic strains up to about 0.15) and their contact (`self` too), and moves the supports with values along `analysis.motion` (a function) or at a constant speed. `r.explicit.drive` is the force of those supports at each instant. Such a run takes minutes: solve it once and save it in a slide (`fem.SaveToSlide(fem.ToViewer(model, {animation: {frames: 31}, fields: ["Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure"]}))`), not in a node that answers live.
+For what snaps and folds, a tube crushed into lobes, a crash box, an impact, a wave, use `method: "explicit"` instead ([FORMAT.md §6.4b](FORMAT.md#64b-transient-by-the-explicit-method)): central differences with the mass lumped, no system to solve, substeps below the stable one (microseconds: a slow crushing takes thousands, so give the density a factor, mass scaling, and keep `r.energy.kinetic` small against `r.energy.strain`). It takes all the elements of the nonlinear geometry, alone or mixed (solids in 2D and 3D, trusses, frames, shells), with the plasticity of solids and shells (solids: plastic strains of any size) and their contact (`self` too), and moves the supports with values along `analysis.motion` (a function) or at a constant speed. `r.explicit.drive` is the force of those supports at each instant. Such a run takes minutes: solve it once and save it in a slide (`fem.SaveToSlide(fem.ToViewer(model, {animation: {frames: 31}, fields: ["Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure"]}))`), not in a node that answers live.
 
 With `geometry: "nonlinear"`, static or in time, a load with `"follower": true` turns with the structure ([FORMAT.md §5.2](FORMAT.md#52-structural-loads)): a pressure acts on the surface as it is now (the water on a roof that sags gets deeper), a force at a node of a frame or shell turns with the node, and the loads of a frame turn with the bar. Use it where the load comes from something that moves with the structure (a fluid, a thruster, a cable fixed to it); the others (weight, a load hung from a fixed point) are dead. A column pushed along its axis by a load that follows its top does not buckle; in time it flutters.
 
@@ -864,6 +864,43 @@ const b = fem.Solve({
 });
 const N = b.history.find((h) => h.field === "N");
 check(N.values[10][0], a.elements.N[0][0], 0.01);
+```
+
+## Heat and structure together
+
+`thermomechanical` also takes solids whose structure is not linear: properties given by tables of temperatures, plasticity, contact (with the heat that goes through it) and large displacements. With `coupling: "twoWay"` the structure heats too: the plastic flow, the friction and the elastic strain (FORMAT.md §6.7b).
+
+```js
+const { fem } = Go().All();
+
+// a block held at its ends, heated by 400 degrees and cooled again: hot it yields, cold it is left in tension
+const E = 2e11;
+const weld = fem.Solve({
+    ...fem.Rect({ lx: 1, ly: 0.5, nx: 4, ny: 2 }),
+    problem: "thermomechanical",
+    materials: { steel: { E, nu: 0.3, rho: 7800, k: 50, c: 500, alpha: 1e-5, fy: [[0, 3e8], [400, 1e8]] } },
+    properties: [{ elements: "all", material: "steel", plasticity: true }],
+    supports: [{ nodes: "left", fix: ["ux"] }, { nodes: "right", fix: ["ux"] }, { nodes: "bottom", fix: ["uy"] }],
+    temperatures: [{ nodes: "all", T: 400, function: "cycle" }],
+    functions: { cycle: { type: "table", t: [0, 10, 20], v: [0, 1, 0] } },
+    analysis: { type: "thermomechanical", dt: 1, steps: 20, T0: 0, Tref: 0 },
+    output: { fields: [10, 20], history: [{ nodes: 0, fields: ["T", "uy"] }] },
+});
+check(weld.snapshots[0].nodes.sxx[0], -1e8, 1e-4); // at 400 degrees, its yield strength there
+check(weld.snapshots[1].nodes.sxx[0], 3e8, 1e-4); // back at 0: residual tension, up to the yield strength cold
+
+// pulled fast, it heats by its plastic flow: 0.9 of its work, over rho*c
+const pull = fem.Solve({
+    ...fem.Rect({ lx: 1, ly: 0.5, nx: 4, ny: 2 }),
+    problem: "thermomechanical",
+    materials: { steel: { E, nu: 0.3, rho: 7800, k: 50, c: 500, alpha: 0, fy: 3e8 } },
+    properties: [{ elements: "all", material: "steel", plasticity: true }],
+    supports: [{ nodes: "left", fix: ["ux"] }, { nodes: "right", fix: { ux: 0.02 } }, { nodes: "bottom", fix: ["uy"] }],
+    functions: { pull: { type: "ramp", t1: 1 } },
+    analysis: { type: "thermomechanical", coupling: "twoWay", motion: "pull", dt: 0.05, steps: 20, T0: 293, Tref: 293 },
+    output: { fields: "last", history: [{ nodes: 0, fields: ["T", "uy"] }] },
+});
+check(pull.snapshots[0].nodes.T[0] - 293, (0.9 * 3e8 * (0.02 - 3e8 / E)) / (7800 * 500), 0.01);
 ```
 
 ## The 3D viewer

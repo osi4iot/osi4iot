@@ -471,6 +471,15 @@ func (p *geoProblem) side2D(fl *follower, f, k []float64) {
 			ty += dN[i] * x[i][1]
 		}
 		w := fl.thick * line3w[g]
+		dw := 0.0 // ∂w/∂r, of a body of revolution
+		if m2 := p.s.m; m2.axisymmetric() {
+			r := 0.0
+			for i := range nn {
+				r += N[i] * x[i][0]
+			}
+			dw = w * m2.turn(1)
+			w *= m2.turn(r)
+		}
 		for i := range nn {
 			f[2*i] -= N[i] * pr * w * ty
 			f[2*i+1] += N[i] * pr * w * tx
@@ -480,6 +489,8 @@ func (p *geoProblem) side2D(fl *follower, f, k []float64) {
 			for j := range nn {
 				k[(2*i)*m+2*j+1] -= N[i] * pr * w * dN[j]
 				k[(2*i+1)*m+2*j] += N[i] * pr * w * dN[j]
+				k[(2*i)*m+2*j] -= N[i] * pr * dw * N[j] * ty
+				k[(2*i+1)*m+2*j] += N[i] * pr * dw * N[j] * tx
 				if dP[j] != 0 { // the hydrostatic pressure, with the height of the nodes (y)
 					dpr := N[j] * dP[j]
 					k[(2*i)*m+2*j+1] -= N[i] * dpr * w * ty

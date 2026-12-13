@@ -39,18 +39,19 @@ func TooLarge(err error) bool {
 
 // system is a model assembled on its equations.
 type system struct {
-	m       *Model
-	per     int // degrees of freedom per node in the numbering of the pieces
-	nodes   int // the model's and the internal ones
-	pieces  []*piece
-	frames  map[int]*frameBar
-	byElem  map[int]*piece
-	nodal   []float64
-	u       []float64
-	eq      []int // equation of each degree of freedom; -1 prescribed, -2 it does not exist
-	dofOf   []int // degree of freedom of each equation
-	k       *skyline[float64]
-	profile int
+	m        *Model
+	per      int // degrees of freedom per node in the numbering of the pieces
+	nodes    int // the model's and the internal ones
+	pieces   []*piece
+	frames   map[int]*frameBar
+	byElem   map[int]*piece
+	brickNow *geoSolid // the HEXA8 whose results were asked last (enhanced.go)
+	nodal    []float64
+	u        []float64
+	eq       []int // equation of each degree of freedom; -1 prescribed, -2 it does not exist
+	dofOf    []int // degree of freedom of each equation
+	k        *skyline[float64]
+	profile  int
 	// base: the profile of the tangent without the contact (nil without contact), which a nonlinear analysis couples
 	// only where the contact meets now
 	base []int
@@ -170,6 +171,9 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 		}
 		defer restore()
 	}
+	if m.Problem == "thermal" {
+		m.cold()
+	}
 	s = newSystem(m)
 	s.imperfectX, s.imperfection = hidden, used
 	sys := s // the results named below are nil on error
@@ -187,6 +191,8 @@ func runSolve(ctx context.Context, m *Model, opt Options) (s *system, r *Result,
 			r, err = s.geometric(ctx, opt)
 		} else if m.plastic || m.contactNL {
 			r, err = s.plasticStatic(ctx, opt)
+		} else if m.heatBent() {
+			r, err = s.staticHeat(ctx)
 		} else if terms := m.radiationTerms(); len(terms) > 0 {
 			var conv *Convergence
 			if conv, err = s.staticRadiation(ctx, terms); err == nil {
@@ -453,6 +459,17 @@ func (s *system) number(ctx context.Context, opt Options) error {
 			for _, b := range dofs {
 				if a/s.per != b/s.per {
 					near[a/s.per][b/s.per] = true
+				}
+			}
+		}
+	}
+	for _, pair := range m.heatContacts {
+		for _, pn := range pair.pen {
+			for _, a := range pn.nodes {
+				for _, b := range pn.nodes {
+					if a != b {
+						near[a][b] = true
+					}
 				}
 			}
 		}
@@ -959,7 +976,9 @@ func (s *system) nodalResults(r *Result) {
 		}
 		if d < 3 {
 			r.Summary.Applied[names[d]], r.Summary.Reactions[names[d]] = sumF, sumR
-			worst = math.Max(worst, math.Abs(sumF+sumR-sumI))
+			if d > 0 || !m.axisymmetric() || s.per == 1 { // (the radial forces of a whole circle are not a resultant)
+				worst = math.Max(worst, math.Abs(sumF+sumR-sumI))
+			}
 			for _, x := range at {
 				scale = math.Max(scale, math.Abs(x))
 			}
@@ -1240,11 +1259,13 @@ func (s *system) solidResults(r *Result) {
 			extra[el.typ] = el.typ.extrapolation()
 		}
 		for q, g := range el.typ.stiffnessPoints() {
-			values := s.pointValues(el, g)
+			var values []float64
 			if s.geo != nil {
 				values = s.geo.solidValues(el, q)
 			} else if e := s.j2Of(el); e != nil {
 				values = e.values(q, m.planeType == "planeStrain", 1)
+			} else {
+				values = s.pointValues(el, g)
 			}
 			for c, v := range values {
 				gauss[c][k] = append(gauss[c][k], v)
@@ -1279,7 +1300,7 @@ func (s *system) solidResults(r *Result) {
 	}
 	r.Gauss = map[string][][]float64{}
 	for c, name := range names {
-		if name == "szz" && m.Dim == 2 && m.planeType != "planeStrain" {
+		if name == "szz" && m.Dim == 2 && m.planeType == "planeStress" {
 			continue
 		}
 		r.Gauss[name], r.Nodes[name] = gauss[c], nodal[c]
@@ -1310,6 +1331,14 @@ func (s *system) pointValues(el *element, g gaussPoint) []float64 {
 			gy += dy[i] * s.u[k]
 		}
 		return []float64{-el.mat.K * gx, -el.mat.K * gy}
+	}
+	if m.axisymmetric() {
+		x := s.brick(el)
+		for q, p := range el.typ.stiffnessPoints() {
+			if p == g {
+				return x.values(q, false, 1)
+			}
+		}
 	}
 	var ex, ey, gxy float64
 	for i, k := range el.nodes {

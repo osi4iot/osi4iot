@@ -532,7 +532,8 @@ func rectMesh(o *object) map[string]any {
 	return map[string]any{"elemType": t.name, "nodes": nodes, "elements": elems, "sets": sets}
 }
 
-// brickMesh is a block of the 3D continuum: nx × ny × nz cells of HEXA8, or each cut into 6 tetrahedra (TETRA4,
+// brickMesh is a block of the 3D continuum: nx × ny × nz cells of HEXA8, or each cut into 2 wedges (WEDGE6, upright), 6 pyramids about its
+// centre (PYRA5) or 6 tetrahedra (TETRA4,
 // TETRA10) about its diagonal, all alike so that they meet face to face. Sets of nodes for its faces: left and right
 // (x), front and back (y), bottom and top (z).
 func brickMesh(o *object) map[string]any {
@@ -544,7 +545,7 @@ func brickMesh(o *object) map[string]any {
 		return nil
 	}
 	if t.dim != 3 {
-		o.fail("elemType", "%s is not a 3D element (HEXA8, TETRA4, TETRA10): fem.Rect generates the 2D ones", t.name)
+		o.fail("elemType", "%s is not a 3D element (HEXA8, WEDGE6, PYRA5, TETRA4, TETRA10): fem.Rect generates the 2D ones", t.name)
 		o.used["origin"] = true
 		return nil
 	}
@@ -555,7 +556,7 @@ func brickMesh(o *object) map[string]any {
 		o.fail("nx", "there are too many cells (nx·ny·nz is limited to %d)", maxGenerated/27)
 		return nil
 	}
-	// the points on a grid twice as fine, where TETRA10 has its middle nodes; only those used are numbered
+	// the points on a grid twice as fine, where TETRA10 has its middle nodes and PYRA5 its centres; only those used are numbered
 	index := map[[3]int]int{}
 	nodes, elems := []any{}, []any{}
 	var pos []vec3
@@ -585,12 +586,22 @@ func brickMesh(o *object) map[string]any {
 		for j := 0; j < n[1]; j++ {
 			for i := 0; i < n[0]; i++ {
 				c0 := [3]int{2 * i, 2 * j, 2 * k}
-				if t.name == "HEXA8" {
+				if t.name == "HEXA8" || t.name == "WEDGE6" || t.name == "PYRA5" {
 					var at []int
 					for _, d := range [][3]int{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}, {0, 0, 2}, {2, 0, 2}, {2, 2, 2}, {0, 2, 2}} {
 						at = append(at, node([3]int{c0[0] + d[0], c0[1] + d[1], c0[2] + d[2]}))
 					}
-					elems = append(elems, indices(at...))
+					switch t.name {
+					case "WEDGE6":
+						elems = append(elems, indices(at[0], at[1], at[2], at[4], at[5], at[6]), indices(at[0], at[2], at[3], at[4], at[6], at[7]))
+					case "PYRA5":
+						centre := node([3]int{c0[0] + 1, c0[1] + 1, c0[2] + 1})
+						for _, f := range solid3Types["HEXA8"].faces { // seen from inside
+							elems = append(elems, indices(at[f[3]], at[f[2]], at[f[1]], at[f[0]], centre))
+						}
+					default:
+						elems = append(elems, indices(at...))
+					}
 					continue
 				}
 				for _, p := range paths {

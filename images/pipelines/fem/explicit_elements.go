@@ -58,7 +58,7 @@ func (s *system) explicitParts() []*explicitPart {
 			x := &explicitPart{mass: make([]float64, 18)}
 			var kl []float64
 			for i := range 18 {
-				x.dofs = append(x.dofs, 6*el.nodes[i/6]+i%6)
+				x.dofs = append(x.dofs, 6*s.nodesOf(el)[i/6]+i%6) // (those of a line hinge, its own)
 				x.mass[i] = mt
 				if i%6 >= 3 {
 					x.mass[i] = jt
@@ -187,6 +187,7 @@ func (s *system) explicitStable(p *geoProblem, parts []*explicitPart, mass, iner
 			}
 		}
 	}
+	p.jointRates(rows)
 	extra := 0.0
 	for d, k := range rows {
 		mm := mass[d/6]
@@ -207,7 +208,8 @@ func (s *system) explicitStable(p *geoProblem, parts []*explicitPart, mass, iner
 func (p *geoProblem) deforms() bool { return len(p.solids)+len(p.trusses) > 0 }
 
 // grown bounds how many times its first stiffness an element of the continuum has in its last evaluation: that of the
-// material goes with ‖F‖² = the greatest eigenvalue of I + 2·E, and that of its stresses with S over D.
+// material goes with ‖F‖² = the greatest eigenvalue of C = I + 2·E (with the logarithmic strain, j2_finite.go, with 1 over the
+// least one: C's times the 1/λ² of its tangent), and that of its stresses with S over D.
 func (e *geoSolid) grown() float64 {
 	out := 1.0
 	for q := range e.pts {
@@ -215,20 +217,35 @@ func (e *geoSolid) grown() float64 {
 		F := &e.F[q]
 		for v, ab := range e.voigt() {
 			a, b := ab[0], ab[1]
-			for k := range e.dim {
+			for k := range 3 {
 				c[a][b] += F[k][a] * F[k][b]
 			}
 			c[b][a] = c[a][b]
 			st[a][b], st[b][a] = e.S[q][v], e.S[q][v]
 		}
 		big, stress := 0.0, 0.0
-		for a := range e.dim {
+		for a := range 3 {
 			x, y := 0.0, 0.0
-			for b := range e.dim {
+			for b := range 3 {
 				x += math.Abs(c[a][b])
 				y += math.Abs(st[a][b])
 			}
 			big, stress = math.Max(big, x), math.Max(stress, y)
+		}
+		if e.law != nil && e.law.finite {
+			var g [3][3]float64
+			for v, ab := range e.voigt() {
+				x := e.E[q][v]
+				if ab[0] != ab[1] {
+					x /= 2
+				}
+				g[ab[0]][ab[1]], g[ab[1]][ab[0]] = x, x
+			}
+			mu, _ := spectral(g)
+			big = 1 / (1 + 2*min(mu[0], mu[1], mu[2]))
+			if big < 0 {
+				big = math.NaN()
+			}
 		}
 		if now := big + stress/e.d[0][0]; !(now <= out) {
 			out = now

@@ -838,6 +838,20 @@ func (p *geoProblem) order() []int {
 	return nil
 }
 
+// share is that of nlShared: the area of the node of a multiplier against the largest.
+func (p *geoProblem) share(j int) float64 {
+	dc := p.dual()
+	if dc == nil || j < dc.at {
+		return 1
+	}
+	if dc.widest == 0 {
+		for _, dn := range dc.nodes {
+			dc.widest = math.Max(dc.widest, dn.full)
+		}
+	}
+	return dc.nodes[(j-dc.at)/dc.dim].full / dc.widest
+}
+
 // soften makes the contact by dual multipliers soft for a while (nlSoftened).
 func (p *geoProblem) soften(r float64) bool {
 	dc := p.dual()
@@ -938,6 +952,7 @@ func (s *system) geometric(ctx context.Context, opt Options) (*Result, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		ns.soft = begin.Add(dl.Sub(begin) * 85 / 100)
 	}
+	ns.flows = len(s.j2)+len(s.j2s) > 0
 	conv := &Convergence{}
 	// the fixed loads first, alone, in load steps; then they stay and the load factor multiplies the rest
 	if err := s.fixedLoads(ctx, opt, p); err != nil {
@@ -1414,6 +1429,12 @@ func (p *geoProblem) monitored() float64 {
 
 // readGeometry reads analysis.geometry and its keys.
 func (m *Model) readGeometry(a *object) {
+	if m.coupled {
+		for _, k := range []string{"tolerance", "maxIterations"} {
+			a.used[k] = true
+		}
+		m.geo = geoOptions{monitor: -1, increments: 1, maxIter: a.integer("maxIterations", 50, 1, 10000), tol: a.numOr("tolerance", 1e-8)}
+	}
 	if !a.has("geometry") || a.oneOf("geometry", "linear", "linear", "nonlinear") != "nonlinear" {
 		if m.Analysis == "static" && m.Problem == "structural" {
 			m.readSteps(a)
@@ -1423,18 +1444,21 @@ func (m *Model) readGeometry(a *object) {
 			return
 		}
 		for _, k := range []string{"increments", "tolerance", "maxIterations", "control", "maxSteps", "monitor", "branch", "imperfection", "pushover", "collapse"} {
-			if a.has(k) && m.Analysis != "membrane" {
+			if a.has(k) && m.Analysis != "membrane" && !(m.coupled && (k == "tolerance" || k == "maxIterations")) {
 				a.used[k] = true
 				a.fail(k, "applies to geometry nonlinear only")
 			}
 		}
 		return
 	}
-	if m.Analysis != "static" && m.Analysis != "transient" || m.Problem != "structural" {
-		a.fail("geometry", "nonlinear applies to the static and transient analyses of a structural problem")
+	if m.coupled && !m.structural() {
+		return // what the structure reads
+	}
+	if m.Analysis != "static" && m.Analysis != "transient" && !m.coupled || m.Problem != "structural" {
+		a.fail("geometry", "nonlinear applies to the static, transient and thermomechanical analyses of a structural problem")
 		return
 	}
-	if m.Analysis == "transient" {
+	if m.Analysis != "static" {
 		for _, k := range []string{"increments", "control", "maxSteps", "monitor", "branch", "imperfection", "pushover", "collapse"} {
 			if a.has(k) && k != "increments" {
 				a.used[k] = true

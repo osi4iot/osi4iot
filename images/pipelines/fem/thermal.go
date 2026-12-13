@@ -41,6 +41,7 @@ func (m *Model) readThermalAnalysis(a *object) {
 	}
 	d.tRef = tRef
 	d.quasiStatic = a.oneOf("mechanics", "quasiStatic", "quasiStatic", "dynamic") == "quasiStatic"
+	m.readCoupling(a)
 	if !d.quasiStatic && m.structural() {
 		readDamping(a, d)
 		m.Analysis = "transient" // readBase depends on it
@@ -109,7 +110,7 @@ func (m *Model) capacity(el *element) *piece {
 	case kindSolid:
 		for _, g := range el.typ.massPoints() {
 			n, _, _, det := m.at(el, g.xi, g.eta)
-			add(n, rc*el.sec.T*det*g.w)
+			add(n, rc*el.sec.T*det*g.w*m.turnAt(el.nodes, n))
 		}
 	case kindShell:
 		for _, z := range shellMid {
@@ -144,6 +145,12 @@ type thermalRun struct {
 	diag []float64
 	err  error
 	ctx  context.Context
+	// the heat that is not linear (conduction.go): the step, the pieces of the elements as given, the heat that the
+	// structure makes at each node (W) and the conductances of the contacts now
+	bent   *heatStep
+	source []float64
+	links  []*piece
+	start  []float64 // the temperatures at the start of the last step
 }
 
 // couplingTerm is an entry of the matrices between an equation and a prescribed
@@ -217,6 +224,20 @@ func (s *system) newThermalRun(ctx context.Context) (*thermalRun, error) {
 			}
 		}
 	}
+	if m.heatBent() || m.heatSource {
+		if err := m.checkRadiation(m.radiationTerms()); err != nil {
+			return nil, err
+		}
+		r.ctx, r.links = ctx, m.heatLinks(nil)
+		r.bent = &heatStep{s: s, k: append([]*piece(nil), s.pieces[:s.nElem]...), c: append([]*piece(nil), r.capacity...),
+			edges: s.pieces[s.nElem:], rad: m.radiationTerms(), dt: d.dt, theta: d.theta, warm: m.warmed(false)}
+		r.source = make([]float64, len(s.u))
+		r.temp = append([]float64(nil), d.temp0...)
+		r.prescribe(r.temp, 0)
+		r.before, r.start = r.temp, r.temp
+		r.load = r.loadAt(0)
+		return r, nil
+	}
 	r.fact = combine(1/d.dt, r.c, d.theta, r.k)
 	if r.rad = m.radiationTerms(); len(r.rad) > 0 {
 		if err := m.checkRadiation(r.rad); err != nil {
@@ -267,6 +288,15 @@ func (r *thermalRun) loadAt(t float64) []float64 {
 }
 
 func (r *thermalRun) step(t float64) {
+	if r.bent != nil {
+		next, err := r.attempt(t)
+		if err != nil {
+			r.err = err
+			return
+		}
+		r.accept(t, next)
+		return
+	}
 	s, d := r.s, &r.s.m.dyn
 	x := make([]float64, len(s.dofOf))
 	for e, dof := range s.dofOf {
@@ -293,10 +323,63 @@ func (r *thermalRun) step(t float64) {
 	r.before, r.temp, r.load, r.t = r.temp, next, load, t
 }
 
+// full is the load of the instant on every node.
+func (r *thermalRun) full(t, f float64, out []float64) {
+	for c, k := range r.factors(t) {
+		for d := range out {
+			out[d] += f * k * r.cases[c].f[d]
+		}
+	}
+}
+
+// attempt gives the temperatures of every node at t, from those of the last step, with the heat and the contacts of now.
+func (r *thermalRun) attempt(t float64) ([]float64, error) {
+	h, d := r.bent, &r.s.m.dyn
+	h.T0, h.links = r.temp, r.links
+	h.load = append([]float64(nil), r.source...)
+	r.full(t, d.theta, h.load)
+	if d.theta < 1 {
+		r.full(r.t, 1-d.theta, h.load)
+	}
+	next := append([]float64(nil), r.temp...)
+	r.prescribe(next, t)
+	conv := &Convergence{}
+	if err := h.solve(r.ctx, next, conv); err == errNoConvergence {
+		return nil, &SolveError{fmt.Sprintf("the temperatures did not converge in the step to t = %g (residual %.2g): a smaller dt, or check the "+
+			"tables of k and c, the units of the temperatures, emissivity and stefanBoltzmann", t, conv.Residual)}
+	} else if err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+// accept takes them as those of the step.
+func (r *thermalRun) accept(t float64, next []float64) {
+	r.before, r.temp, r.start, r.t = r.temp, next, r.temp, t
+}
+
 // set leaves the system with the temperatures and loads of the instant.
 func (r *thermalRun) set() {
 	s := r.s
 	copy(s.u, r.temp)
+	if h := r.bent; h != nil {
+		h.T0, h.links = r.start, r.links
+		h.leave(r.temp)
+		s.extra = nil
+		if h.warm {
+			for k, el := range s.m.elems {
+				if el.base == nil {
+					continue
+				}
+				if cr, _ := el.ratio("c", h.mean(r.temp, el)); cr != 1 || r.capacity[k] != h.c[k] {
+					p := *h.c[k]
+					p.k = scaled(p.k, cr)
+					r.capacity = append([]*piece(nil), r.capacity...)
+					r.capacity[k] = &p
+				}
+			}
+		}
+	}
 	f := r.factors(r.t)
 	for d := range s.nodal {
 		s.nodal[d] = 0
@@ -329,6 +412,12 @@ func (r *thermalRun) result() *Result {
 	stored := s.extra
 	s.extra = make([]float64, len(s.u))
 	s.addRadiation(r.rad, r.temp, s.extra)
+	if h := r.bent; h != nil {
+		h.leave(r.temp)
+		for d, v := range r.source {
+			s.extra[d] -= v
+		}
+	}
 	for d, v := range stored {
 		s.extraScale = math.Max(s.extraScale, math.Max(math.Abs(v), math.Abs(s.extra[d])))
 		s.extra[d] += v
@@ -616,9 +705,13 @@ func (s *system) thermomechanical(ctx context.Context, opt Options) (*Result, er
 	if err := ts.number(ctx, opt); err != nil {
 		return nil, err
 	}
+	m.thermal.heatSource = m.needsHot()
 	th, err := ts.newThermalRun(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if m.needsHot() {
+		return s.thermoNonlinear(ctx, th)
 	}
 	r, err := s.newResponse(ctx)
 	if err != nil {

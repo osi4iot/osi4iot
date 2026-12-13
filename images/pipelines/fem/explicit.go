@@ -29,7 +29,6 @@ const (
 	explicitSafety   = 0.85
 	explicitInertia  = 1.0 / 8
 	explicitMaxSteps = 500_000_000 // substeps × elements
-	explicitStrain   = 0.15        // the plastic strain of the continuum above which its law (of small strains) is doubtful
 	explicitCollapse = 50          // how many times shorter than the first the stable step may become
 	contactStiffness = 0.1         // the penalty of the contact of shells: this times the mass of the node over Δt²
 	solidStiffness   = 0.25        // and of the continuum
@@ -73,6 +72,7 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 	}
 	parts := s.explicitParts()
 	mass, inertia := s.explicitMasses(parts)
+	ties := s.newExplicitTies(p, mass, inertia)
 	for n := range nn {
 		for c := range 6 {
 			if s.eq[6*n+c] >= 0 && (c < 3 && mass[n] <= 0 || c >= 3 && inertia[n] <= 0) {
@@ -100,7 +100,20 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 		}
 		return t / end
 	}
-	con := s.newExplicitContact(mass)
+	con := s.newExplicitContact(ties.whole())
+	conv := &Convergence{Stages: 1}
+	if d.fromStatic {
+		loads := make([]float64, N)
+		for c, f := range r.factors(0) {
+			for dof, x := range caseLoads[c] {
+				loads[dof] += f * x
+			}
+		}
+		if err := s.explicitStatic(ctx, p, loads, r.factors(0), motion(0), conv); err != nil {
+			return nil, err
+		}
+	}
+	p.loose()
 	// the initial state
 	v := make([]float64, N)
 	for dof, x := range d.v0 {
@@ -109,9 +122,15 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 	for dof, x := range d.u0 {
 		p.u[dof] = x
 	}
-	for n := range p.rot {
-		p.rot[n] = expRot(vec3{p.u[6*n+3], p.u[6*n+4], p.u[6*n+5]})
+	ties.start(v)
+	if !d.fromStatic {
+		ties.start(p.u)
+		for n := range p.rot {
+			p.rot[n] = expRot(vec3{p.u[6*n+3], p.u[6*n+4], p.u[6*n+5]})
+		}
 	}
+	ties.square()
+	ties.project(v)
 	moving := map[int]bool{} // the nodes whose supports move
 	for dof, x := range p.fixed {
 		if s.eq[dof] == -1 && x != 0 {
@@ -180,9 +199,9 @@ func (s *system) explicit(ctx context.Context) (*Result, error) {
 				acc[dof] = (fext[dof] - fint[dof] - fc[dof] - damp[dof]) / mm
 			}
 		}
+		ties.project(acc)
 	}
 	forces(0, true)
-	conv := &Convergence{Stages: 1}
 	energy := &EnergyHistory{}
 	work, strain, lost := 0.0, 0.0, 0.0
 	info := &ExplicitResult{Dt: h, Stable: stable, Substeps: sub}
@@ -387,6 +406,7 @@ steps:
 					v[dof] = (l1 - l0) * p.fixed[dof] / h
 				}
 			}
+			ties.project(v)
 			for dof := range N {
 				if s.eq[dof] >= 0 && (dof%6 < 3 || p.rot == nil) {
 					p.u[dof] += h * v[dof]
@@ -403,6 +423,10 @@ steps:
 					p.rot[n] = expRot(w).mul(p.rot[n])
 				}
 			}
+			for n, v := range p.fixedRot {
+				p.rot[n] = expRot(v.scale(l1))
+			}
+			ties.square()
 			tNow, hOld = t1, h
 			forces(tNow, false)
 			// the work of the step: the internal (and contact, damping) forces on all the degrees of freedom, the loads
@@ -466,22 +490,12 @@ steps:
 		res.Contact = con.result()
 		res.Nodes["contactPressure"] = con.pressures()
 	}
-	conv.Iterations = total
+	conv.Iterations += total
 	conv.Converged = reached == d.steps
 	conv.Load = float64(reached) / float64(d.steps)
 	if !conv.Converged {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("the analysis stopped at t = %.4g, step %d of %d: the time limit stopped it; the results are those up to then (a coarser mesh, a shorter time or more density, mass scaling, take less)",
 			float64(reached)*d.dt, reached, d.steps))
-	}
-	largest := 0.0
-	for _, e := range s.j2 {
-		for q := range e.state {
-			largest = math.Max(largest, e.state[q].alpha)
-		}
-	}
-	if largest > explicitStrain {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("the plastic strain of the continuum reaches %.2g, and its law is of small strains: above about %g it is softer than the material when compressed, so the size of the deformed zone is only indicative",
-			largest, explicitStrain))
 	}
 	if k := energy.Kinetic; len(k) > 0 && strain > 0 && k[len(k)-1] > 0.1*strain && len(moving) > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("the kinetic energy at the end is %.0f%% of the work of the internal forces: the motion is not slow against the structure (quasi-static), if it was meant to be",
@@ -495,24 +509,14 @@ func (m *Model) Explicit() bool { return m.Analysis == "transient" && m.dyn.meth
 
 // checkExplicit tells of what the explicit method does not take.
 func (m *Model) checkExplicit(e *errorList) {
-	if len(m.axes) > 0 {
-		e.add("supports", "the explicit method takes supports in global axes only")
-	}
 	for k, el := range m.elems {
-		if el.typ.kind == kindFrame && el.releases != [2]endRelease{} {
-			e.add(fmt.Sprintf("elements[%d]", k), "the explicit method takes no releases at the ends of the frames")
-			return
-		}
 		if el.plastic != nil {
 			e.add(fmt.Sprintf("elements[%d]", k), "the explicit method takes no plastic hinges in the frames (the plasticity of the shells and of the continuum, yes)")
 			return
 		}
 	}
-	if m.dyn.fromStatic {
-		e.add("analysis.initial", "the explicit method starts at rest or from initial: not from the static equilibrium")
-	}
-	if len(m.lineHingesIn) > 0 {
-		e.add("lineHinges", "the explicit method takes no line hinges")
+	if m.dyn.fromStatic && len(m.contacts) > 0 {
+		e.add("analysis.initial", "the explicit method does not start from the static equilibrium of a model with contact: begin at rest and raise the loads by a function")
 	}
 	for n, x := range m.nodeMass {
 		if x.J != (vec3{}) {

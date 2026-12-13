@@ -344,7 +344,7 @@ func TestContactPenaltyPatch3D(t *testing.T) {
 	for _, c := range []struct {
 		typ, geo string
 		na, nb   int
-	}{{"HEXA8", "linear", 2, 3}, {"TETRA4", "linear", 2, 3}, {"TETRA10", "linear", 1, 2}, {"HEXA8", "nonlinear", 2, 3}} {
+	}{{"HEXA8", "linear", 2, 3}, {"TETRA4", "linear", 2, 3}, {"TETRA10", "linear", 1, 2}, {"WEDGE6", "linear", 2, 3}, {"PYRA5", "linear", 2, 3}, {"HEXA8", "nonlinear", 2, 3}} {
 		t.Run(c.typ+" "+c.geo, func(t *testing.T) {
 			nodes, elems, start := twoBodies(t, "brick",
 				map[string]any{"lx": 1, "ly": 1, "lz": 0.5, "nx": c.na, "ny": c.na, "nz": 1, "elemType": c.typ},

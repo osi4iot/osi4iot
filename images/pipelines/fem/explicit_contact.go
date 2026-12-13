@@ -74,7 +74,7 @@ func (s *system) newExplicitContact(mass []float64) *explicitContact {
 				seen[key] = true
 				size := m.facetSize(f)
 				if f.ft == nil {
-					size *= f.t
+					size = m.sideArea(f)
 				} else {
 					size *= size
 				}
