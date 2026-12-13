@@ -32,7 +32,8 @@ about: |
 
   **Benchmark.** The law is linear, so the volume worn is k·N·s whatever the pressure is like (here per metre of depth).
 
-  The mesh does not change: the depth worn is taken into the gap of the surfaces. The wear rate of this example is
+  The mesh of the analysis does not change: the depth worn is taken into the gap of the surfaces, and the 3D model
+  draws the end of the pin without what it has lost (with **Deformation** on, log scale 0). The wear rate of this example is
   thousands of times that of a real plastic, so that it can be seen in a few centimetres.
 
   **Try:** the bar over the 3D model plays the drag, with `Contact_Pressure` or `Contact_Wear`.

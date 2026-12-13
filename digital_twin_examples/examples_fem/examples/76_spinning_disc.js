@@ -1,5 +1,5 @@
 /*---
-title: "A disc that spins (body of revolution)"
+title: "Centrifugal stresses in a spinning disc (body of revolution)"
 category: 2D continuum
 shows: "planeType axisymmetric, the centrifugal load spin, hoop stresses, the section drawn turned around its axis (revolve)"
 benchmark: "σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko)"
@@ -18,9 +18,18 @@ charts:
       - {y: radial, name: σr (radial)}
       - {y: exact, name: σθ exact, style: scatter}
 about: |
-  A steel disc 20 mm thick with a hole, turning fast. `"planeType": "axisymmetric"` models only its section: x is the
-  radius and y the axis. A mesh of a few elements takes the place of a solid, and the forces are those of the whole turn.
-  `{"spin": ω}` in `loads` is the centrifugal force ρ·ω²·r.
+  **What it does.** A steel disc 20 mm thick with a hole, as a flywheel or a grinding wheel, turns at a constant speed
+  (the red arrow over it). The centrifugal force pulls every part outwards: the disc grows a few hundredths of a
+  millimetre and is stretched, most of all at the edge of the hole, where it would burst. The example finds that stress.
+  The 3D model does not turn: it is seen as from a camera that turns with the disc, where it stands still.
+
+  **To see it**, in the settings of the 3D model (**FEM**): the result `Stress_ZZ` (the hoop stress), and **Deformation**
+  with a log scale of 3 (×1000), since at its true size the growth is too small to be seen. **Animation** plays it from
+  rest. Then raise the speed.
+
+  **The model.** `"planeType": "axisymmetric"` models only its section: x is the radius and y the axis. A mesh of a few
+  elements takes the place of a solid, and the forces are those of the whole turn. `{"spin": ω}` in `loads` is the
+  centrifugal force ρ·ω²·r.
 
   The circles stretch as they move out, which gives the **hoop** stress σθ (`szz` in the results, `Stress_ZZ` in the 3D
   model). It is largest at the edge of the hole: twice, with a small hole, that of a disc without it.

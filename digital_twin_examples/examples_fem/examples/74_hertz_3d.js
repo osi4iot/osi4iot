@@ -30,7 +30,9 @@ about: |
   - **Nonlinear**: large displacements, with `"method": "dual"`: the same exact contact, without a penalty, on the
     deformed shape. With light loads both agree; with heavy ones (a/R near 0.15) the ball flattens and they part.
 
-  **Try:** the pressure in the 3D model (`Contact_Pressure`), and a load eight times larger.
+  **Try:** the pressure in the 3D model (`Contact_Pressure`), and a load eight times larger. See the deformation at its
+  true size (log scale 0, ×1). A larger scale multiplies the displacements but not the gap they close, so the ball is
+  drawn inside the plane, though it only rests on it.
 ---*/
 function example(p, fem) {
     const R = 1, E = p.E * 1e9, nu = 0.3, P = p.P * 1000, estar = E / (1 - nu * nu);
