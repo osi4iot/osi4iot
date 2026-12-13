@@ -240,6 +240,11 @@ func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 		return err
 	}
 	jsonData = nil
+	return fr.process(&data, nil)
+}
+
+// process writes the Parquet files of some results, and their manifest.json; warnings are those of who read them.
+func (fr *FemResultsProcessor) process(data *simulationData, warnings []string) error {
 	if data.Metadata == nil {
 		data.Metadata = map[string]json.RawMessage{}
 	}
@@ -262,6 +267,7 @@ func (fr *FemResultsProcessor) ProcessJSONFile(jsonPath string) error {
 		return err
 	}
 	set := newFemSet(data.Metadata, data.MeshResults, fields, deformation)
+	set.warnings = append(warnings, set.warnings...)
 	var files FemSetFiles
 	for _, write := range []struct {
 		what string

@@ -326,6 +326,18 @@ Se suben juntos `<proyecto>.post.msh` y `<proyecto>.post.res`, y pipelines los c
   programa pide definir una por caso de carga, pero aquí son los ingredientes que el pipeline combina después.
 - El nombre del análisis (`Mode_1`, `LoadA`) es el del estado.
 - Un análisis con varios steps es una secuencia.
+- El **tipo** del estado no se deduce del nombre.
+- **Elementos:** triángulos de 3 nodos, con resultados en los nodos o en 1 o 3 puntos de Gauss (o en otros cuyas
+  coordenadas estén en el archivo), que se llevan a los vértices. Lo demás se deja fuera con un aviso en `warnings`. Los
+  archivos binarios (`.post.bin`, `.post.h5`) se rechazan: hay que exportar en texto.
+- **Mallas:** GiD repite en mallas aparte los triángulos que tienen cargas o apoyos. Las que son copia se descartan.
+- **Nombres:** el de la componente (`Disp_X`, `Sx_top`). Si dos coinciden, llevan delante su carpeta
+  (`Stresses_Top_Sx`). Un resultado `…_2` que repite a otro se descarta.
+- **von Mises:** si el tensor trae sus 6 componentes, se calcula después de combinar (`derived`). Si solo trae `Sx Sy Sz`
+  (pasa en muchas exportaciones de RamSeries), no se puede: queda el del archivo, válido para un estado solo, y un aviso.
+  Lo mismo vale para las tensiones principales, Tresca, Rankine y las energías.
+- **Nodos sin valor:** quedan vacíos, salvo las reacciones, que son 0 donde no hay apoyo.
+- **Modelo 3D:** junto a `manifest.json` se escribe `model.glb`, con los vértices en el orden que piden los resultados.
 
 ## 8. Las combinaciones, desde el pipeline
 
@@ -432,7 +444,8 @@ resultados.zip
 | | Contenido | Servicios |
 |---|---|---|
 | **1** (hecha) | Formato 3 con estados, secuencias, historias y combinaciones lineales; derivados; datos de dibujo | pipelines, MCP y las comprobaciones de admin_api |
-| **2** | El visor lee el formato 3 | frontend |
+| **1b** (hecha, sin conectar) | Lector de los archivos de texto de GiD | pipelines |
+| **2** | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
 | **3** | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
 | **4** | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos |
 | **5** | Espectro y envolventes | pipelines, MCP, frontend |

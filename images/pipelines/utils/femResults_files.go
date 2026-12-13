@@ -260,7 +260,7 @@ func (k *femKind) writeStates(dir string, states []FemState) (*FemFile, error) {
 				b := builder(ids + c).(*array.Float32Builder)
 				values := k.state(col.name, mesh, col.id)
 				for row := range rows {
-					if row < len(values) {
+					if row < len(values) && values[row] == values[row] { // (NaN: it has none)
 						b.Append(values[row])
 					} else {
 						b.AppendNull()
@@ -410,7 +410,7 @@ func (k *femKind) record(steps FemStepRange) arrow.Record {
 				builder := b.Field(ids + c).(*array.Float32Builder)
 				values := k.step(column, mesh, step)
 				for row := 0; row < rows; row++ {
-					if row < len(values) {
+					if row < len(values) && values[row] == values[row] {
 						builder.UnsafeAppend(values[row])
 					} else {
 						builder.UnsafeAppendBoolToBitmap(false)
