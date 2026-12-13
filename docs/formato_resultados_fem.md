@@ -467,20 +467,31 @@ resultados.zip
 | **1b** (hecha) | Lector de los archivos de texto de GiD | pipelines |
 | **2** (hecha) | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
 | **3** (hecha) | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
-| **4** | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos |
+| **4** (hecha) | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos, y ajustes en frontend y admin_api |
 | **5** | Espectro y envolventes | pipelines, MCP, frontend |
 | **6** | ROM, con un ejemplo pequeño | pipelines |
 
 Los espectros y las envolventes quedan definidos desde la entrega 1. Hasta la 5, quien los encuentre avisa y no los usa.
 
 **Ejemplo de la entrega 4:** un pórtico con peso propio, sobrecarga, nieve, temperatura, viento y un sismo en el tiempo.
+Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y el nodo solo envía
+`femResultsModalValues` o `femResultsHistory`, por nombre.
+
+En `go.fem` se pide con `options.superposition` de `fem.ToViewer` (`images/pipelines/fem/FORMAT.md`, §11.0):
+
+- Los desplazamientos impuestos no son de ningún caso: van en un estado propio, `imposed`, con factor 1.
+- Antes de escribir los estados se compara su suma con el cálculo de todas las cargas juntas. Lo que no es lineal se rechaza.
+- `Von_Mises` (sólidos) y `Disp_Magnitude` van como derivados y sin valores en el JSON. Si el JSON no se llega a
+  convertir, el visor no los ofrece. El von Mises de las láminas no se da, porque haría falta guardar las tensiones de
+  sus caras.
 
 **Comprobaciones:**
 
 - Una combinación estática da lo mismo que calcular el pórtico con esas cargas juntas, con una diferencia relativa menor
   que 10⁻⁵.
 - La gravedad más el sismo coinciden con el transitorio directo, dentro del error de los modos omitidos, que se mide con
-  y sin la corrección estática.
+  y sin la corrección estática. Medido con 2 modos en un pórtico: con sismo horizontal, el error en los momentos es del
+  0,26 % con corrección y del 0,46 % sin ella; con sismo vertical, del 0,24 % y del 0,61 %.
 - Un mismo modelo entregado como JSON y como `.zip` da los mismos valores.
 - Los 83 ejemplos y `Portico_biempotrado_Yolo` dan los mismos valores que con el formato 2.
 

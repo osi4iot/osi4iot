@@ -133,6 +133,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             });
             const out: FemMeshResult = { name: mesh.name, elemConnectivities: { array: index }, resultFields, ...(positions ? { positions } : { live: true as const }) };
             if (typeof mesh.symbols === "string" && mesh.symbols) out.symbols = mesh.symbols;
+            if (Array.isArray(mesh.of)) out.of = mesh.of;
             if (typeof mesh.localX === "string" && mesh.localX) out.localX = floats(mesh.localX);
             if (typeof mesh.barAxes === "string" && mesh.barAxes) out.barAxes = floats(mesh.barAxes);
             if (typeof mesh.axisShift === "string" && mesh.axisShift) out.axisShift = floats(mesh.axisShift);
@@ -157,7 +158,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             return out;
         });
         // (its model, if it brought one: not that of the file, which is not the one shown any more)
-        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation }, meshResults };
+        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation, states: update.states }, meshResults };
     } catch {
         return null;
     }

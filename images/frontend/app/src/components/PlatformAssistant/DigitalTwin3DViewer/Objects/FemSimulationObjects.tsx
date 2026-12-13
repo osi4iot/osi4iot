@@ -903,7 +903,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
-        if (!symbolsAct(femResultData, index, mix)) return false;
+        if (!symbolsAct(femResultData, index, mix, femSimulationObjectsState[index])) return false;
         if (kind === "reactions") return !!showFemForceReactions;
         if (kind === "reaction_moments") return !!showFemMomentReactions;
         return (kind === "loads" ? showFemLoads : showFemSupports) ?? true;

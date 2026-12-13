@@ -2188,6 +2188,35 @@ interface FemViewerOptions {
     geometry?: boolean;
     /** Frames that the viewer plays by itself, with a bar over the 3D model: a vibration mode (modal), a buckling mode, the response of a transient, a thermal transient, or the steps of a static path (geometry nonlinear, plasticity, pushover), with the load factor of each, or of the inflation of a membrane (increments) */
     animation?: boolean | FemAnimationOptions;
+    /** Each load case of a linear static model is a state of the same file, which the viewer adds up with the factors of any combination (dtm2sim femResultsModalValues: {G: 1.35, Q: 1.5}). With dynamics, also the vibration modes and the response along the time */
+    superposition?: boolean | FemSuperpositionOptions;
+}
+
+interface FemSuperpositionOptions {
+    /** The same structure with other loads and masses, by a modal analysis or a transient by modal superposition */
+    dynamics?: FemSuperposedDynamics[];
+    /** Besides those of the model: the factor of each load case and history, {G: 1, Q: 0.3, quake: 1} */
+    combinations?: { name: string; label?: string; factors: Record<string, number> }[];
+    /** The combination, load case or history shown at first (the first combination by default) */
+    show?: string;
+}
+
+interface FemSuperposedDynamics {
+    /** Name of its history: letters, digits, _ and - */
+    name: string;
+    label?: string;
+    /** {type: "modal", modes} or {type: "transient", method: "modal", modes, dt, steps, damping, base} */
+    analysis: any;
+    /** Functions of time of its loads and of its base */
+    functions?: any;
+    /** Loads along the time, with function */
+    loads?: any[];
+    /** Masses besides those of the model (the part of the live load that moves) */
+    masses?: any[];
+    /** What the modes left out give statically, as a state more (true by default) */
+    correction?: boolean;
+    /** {every: 2}: one of every 2 steps */
+    output?: any;
 }
 
 interface FemAnimationOptions {
@@ -2214,6 +2243,8 @@ interface FemViewerExport {
     results: any;
     layout: FemViewerLayout;
     result: FemResult;
+    /** With options.superposition: the result of each of its dynamics, by name */
+    dynamics?: Record<string, FemResult>;
 }
 
 interface FemSlideOptions {

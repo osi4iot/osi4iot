@@ -57,7 +57,7 @@ export interface FemMeshState {
 }
 
 export interface FemResultData {
-    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown };
+    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown; states?: { id: number; name: string }[] };
     meshResults: FemMeshResult[];
     // the Parquet files that the values come from (none: they are in meshResults)
     set?: FemSet;
@@ -65,6 +65,13 @@ export interface FemResultData {
 
 // whether some data are FEM results (not, e.g., the JSON of an error of the server)
 export const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
+
+// The results of a JSON without those that are calculated from others (derived), which only the sets of Parquet files
+// do: they have no values in the JSON
+export const withoutDerived = (data: any): any => {
+    if (!isFemResultData(data) || data.set || !data.metadata.resultFields.some((f: any) => f.derived)) return data;
+    return { ...data, metadata: { ...data.metadata, resultFields: data.metadata.resultFields.filter((f: any) => !f.derived) } };
+};
 
 // The results offered to the user: not those that only move the mesh (Deform_Y = −Disp_Y, of the models of go.fem
 // saved before deformationSigns, which the Deformation switch already shows)
@@ -202,10 +209,19 @@ const valuesOf = (data: FemResultData, meshIndex: number, field: string, state: 
 };
 
 // The symbols of some loads are only drawn when one of their states acts
-export const symbolsAct = (data: any, meshIndex: number, mix: FemMix | undefined): boolean => {
-    const of: string[] | undefined = data?.meshResults?.[meshIndex]?.of;
+export const symbolsAct = (data: any, meshIndex: number, mix: FemMix | undefined, state?: FemMeshState): boolean => {
+    const mesh: FemMeshResult | undefined = data?.meshResults?.[meshIndex];
+    const of = mesh?.of;
     const set: FemSet | undefined = data?.set;
-    if (!of?.length || !set) return true;
+    if (!mesh || !of?.length) return true;
+    if (!set) {
+        // (the coefficients of the displacements, which every mesh has)
+        const states = (data as FemResultData).metadata.states;
+        const field = (data as FemResultData).metadata.deformationFields?.[0];
+        if (!Array.isArray(states) || !field) return true;
+        const coefs = modalValuesOf(state, mesh, field);
+        return states.some((s) => of.includes(s.name) && !!coefs[s.id - 1]);
+    }
     const acting = (mix ?? set.mix).states;
     return set.manifest.states.some((s) => of.includes(s.name) && acting.has(s.id));
 };

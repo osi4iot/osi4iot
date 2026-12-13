@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, symbolsAct, withoutDerived, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -329,7 +329,41 @@ const update = (): any => {
     };
 };
 
+describe("several states in the results (go.fem options.superposition)", () => {
+    it("shows the loads of a case when it acts", () => {
+        const two = data();
+        two.metadata.states = [{ id: 1, name: "G" }, { id: 2, name: "Q" }];
+        const mesh = two.meshResults[0];
+        mesh.symbols = "loads";
+        mesh.of = ["Q"];
+        mesh.resultFields.Dx = { numberOfModes: 2, defaultModalValues: [1, 0], resultLocation: "OnNodes", modalValues: { Dx__1: { array: zeros(3) }, Dx__2: { array: zeros(3) } } };
+        expect(symbolsAct(two, 0, undefined)).toBe(false);
+        expect(symbolsAct(two, 0, undefined, { resultFieldModalValues: { Dx: [1, 0.3] } })).toBe(true);
+        // without the names of the states, or of no case: always
+        expect(symbolsAct(two, 1, undefined)).toBe(true);
+        delete two.metadata.states;
+        expect(symbolsAct(two, 0, undefined)).toBe(true);
+    });
+
+    it("leaves out of a JSON the results that are calculated from others, which it has no values of", () => {
+        const some: any = data();
+        expect(withoutDerived(some)).toBe(some);
+        some.metadata.resultFields.push({ resultName: "Size", units: "m", minValue: 0, maxValue: 1, derived: { rule: "magnitude", of: { x: "Dx" } } });
+        expect(withoutDerived(some).metadata.resultFields.map((f: any) => f.resultName)).toEqual(["Dx", "Dz", "Dy", "M", "S"]);
+        expect(withoutDerived({ error: "no" })).toEqual({ error: "no" });
+    });
+});
+
 describe("a FEM model in a message", () => {
+    it("brings what its states are, and the cases of its loads", () => {
+        const u: any = update();
+        u.states = [{ id: 1, name: "G" }];
+        u.meshes[0].of = ["G"];
+        const live = applyFemModelUpdate(data(), u)!;
+        expect(live.metadata.states).toEqual([{ id: 1, name: "G" }]);
+        expect(live.meshResults[0].of).toEqual(["G"]);
+    });
+
     it("brings its model, which takes the place of that of the file (the AI agent solves the one shown)", () => {
         const base = data();
         base.metadata.model = { problem: "structural", loads: [] };
