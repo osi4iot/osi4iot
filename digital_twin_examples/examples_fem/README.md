@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 83 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 84 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -124,6 +124,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 81 | A round pin that wears flat (Archard) | Contact and ground | the volume worn is k·N·s, whatever the shape of the pressure |
 | 82 | A mesh of bricks, wedges, pyramids and tetrahedra | Solids | in tension the stress is uniform, exactly F/A in every element: the patch test |
 | 83 | A double pendulum (explicit method with hinges) | Dynamics | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |
+| 84 | Load cases and an earthquake, added up in the viewer | Dynamics | each combination against `fem.Solve` of all its loads together; the earthquake against the direct transient (Newmark) |
 
 ## Building it again
 
@@ -141,7 +142,8 @@ animation of the 3D model stopped at it.
 
 Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
 function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).
-`prelude.js` is the part every node shares.
+`prelude.js` is the part every node shares. An example whose saved model already has the states it needs
+(`superposition`) returns `states()`: the factors by name, which the node sends instead of a live model.
 
 It needs Go; the platform's go.fem is read from `../../images/pipelines` in this repository. build.py sets `GOFLAGS` and
 `CGO_LDFLAGS` itself.

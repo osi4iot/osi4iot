@@ -37,7 +37,9 @@ function process(msg) {
             return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                      extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
         }
-        out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+        // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+        if (ex.states) Object.assign(out, ex.states());
+        else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
         panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
         if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
     } catch (e) {

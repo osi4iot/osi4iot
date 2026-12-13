@@ -1,6 +1,6 @@
 nodes:
 - name: Examples FEM
-  nodeUid: pJoByAnOVa5pSkzorZvf
+  nodeUid: XqtDXHBGQqpkwxfEM2Z1
   type: Comment
   x: 40
   y: 40
@@ -13,7 +13,7 @@ nodes:
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulators)
-  nodeUid: o71AfXH0c8T1XFQAk3yV
+  nodeUid: AxbJSaLGFc3bXKv3s1Vd
   type: Listen
   x: 40
   y: 300
@@ -89,7 +89,7 @@ nodes:
     - nodeEndUid: M41ocL1BDVxroatrxIKa
     - nodeEndUid: CtXL7tLiAQNoipbtKKNf
     - nodeEndUid: b40NZxB8Cj7l03epUw7j
-    - nodeEndUid: R3jM7xkAc7oOWXgUOiM0
+    - nodeEndUid: m0zdzfNGsZ1mJhU6EjCF
     - nodeEndUid: Lrv7gGeonnvUTSjEkM8x
     - nodeEndUid: O5YHafusjd7EuEo7QWKm
     - nodeEndUid: rZI7RF7g4efT0BkdFrh1
@@ -99,13 +99,14 @@ nodes:
     - nodeEndUid: p0eJl5iKtcuNsjgsOQkW
     - nodeEndUid: jslwgFmHZOeokNk5iiCO
     - nodeEndUid: c8z75QJ2N7F5R97NrwFH
-    - nodeEndUid: eJNklIKNv6Em7py99kZo
+    - nodeEndUid: 9auWaQ2ASe1aPaJiUB5h
     - nodeEndUid: ulbXlnTZXxg94McTfecF
     - nodeEndUid: h21Q5zSm59RiWRgqssmT
     - nodeEndUid: zWcV78NKWc2DzMEgn6rH
     - nodeEndUid: 2WiqGXAqez7DJzxTeB3Z
-    - nodeEndUid: XSvAKssecQQaH2O59z9T
+    - nodeEndUid: nvhP8gOVRwrdqIEeB7Fg
     - nodeEndUid: N1fa8ydnGr7OVZr5zPZC
+    - nodeEndUid: o71AfXH0c8T1XFQAk3yV
 - name: Beams and frames
   nodeUid: VTvU8jFwj7PQ3Wetq4Yw
   type: Comment
@@ -206,7 +207,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Heat and electricity
-  nodeUid: m0zdzfNGsZ1mJhU6EjCF
+  nodeUid: R3jM7xkAc7oOWXgUOiM0
   type: Comment
   x: 580
   y: 2030
@@ -217,7 +218,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Membranes and cables
-  nodeUid: 9auWaQ2ASe1aPaJiUB5h
+  nodeUid: eJNklIKNv6Em7py99kZo
   type: Comment
   x: 840
   y: 2030
@@ -228,7 +229,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Tools
-  nodeUid: nvhP8gOVRwrdqIEeB7Fg
+  nodeUid: XSvAKssecQQaH2O59z9T
   type: Comment
   x: 1100
   y: 2030
@@ -321,7 +322,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -442,7 +445,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -572,7 +577,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -678,7 +685,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -790,7 +799,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -898,7 +909,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1003,7 +1016,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1116,7 +1131,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1232,7 +1249,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1343,7 +1362,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1451,7 +1472,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1571,7 +1594,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1676,7 +1701,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1802,7 +1829,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -1909,7 +1938,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2019,7 +2050,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2129,7 +2162,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2239,7 +2274,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2351,7 +2388,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2457,7 +2496,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2562,7 +2603,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2687,7 +2730,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2800,7 +2845,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -2909,7 +2956,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3021,7 +3070,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3139,7 +3190,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3250,7 +3303,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3356,7 +3411,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3462,7 +3519,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3590,7 +3649,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3695,7 +3756,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3824,7 +3887,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -3946,7 +4011,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4052,7 +4119,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4162,7 +4231,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4269,7 +4340,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4384,7 +4457,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4489,7 +4564,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4596,7 +4673,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4733,7 +4812,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4838,7 +4919,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -4949,7 +5032,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5055,7 +5140,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5205,7 +5292,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5313,7 +5402,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5446,7 +5537,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5559,7 +5652,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5677,7 +5772,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -5717,7 +5814,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":63333,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":138132,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
@@ -5889,7 +5986,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6009,7 +6108,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6156,7 +6257,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6312,7 +6415,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6469,7 +6574,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6587,7 +6694,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6712,7 +6821,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6835,7 +6946,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -6938,7 +7051,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7051,7 +7166,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7154,7 +7271,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7272,7 +7391,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7383,7 +7504,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7498,7 +7621,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7617,7 +7742,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7735,7 +7862,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7854,7 +7983,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -7991,7 +8122,203 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: Load cases and an earthquake, added up in the viewer
+  nodeUid: m0zdzfNGsZ1mJhU6EjCF
+  type: Function
+  x: 320
+  y: 2790
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "load_cases_and_earthquake";
+
+      function example(p, fem) {
+          const bay = 6, h = 3.5, g = 9.81, floors = 3;
+          // nodes by floors (0 the ground), three columns; the columns first, then the beams
+          const nodes = [], elements = [];
+          for (let f = 0; f <= floors; f++) for (let c = 0; c < 3; c++) nodes.push([c * bay, f * h]);
+          const columns = [], beams = [], at = (f, c) => 3 * f + c;
+          for (let f = 0; f < floors; f++) for (let c = 0; c < 3; c++) columns.push(elements.push([at(f, c), at(f + 1, c)]) - 1);
+          for (let f = 1; f <= floors; f++) for (let c = 0; c < 2; c++) beams.push(elements.push([at(f, c), at(f, c + 1)]) - 1);
+          const roof = beams.slice(-2), windward = columns.filter((e) => e % 3 === 0), corner = at(floors, 0);
+          const factors = { G: p.G, Q: p.Q, S: p.S, T: p.T, W: p.W };
+          const frame = {
+              problem: "structural", elemType: "FRAME2D", nodes: nodes, elements: elements,
+              materials: { steel: { E: 2.1e11, rho: 7850, alpha: 1.2e-5 } },
+              sections: { HEB260: { A: 118e-4, Iz: 14920e-8, hy: 0.26, hz: 0.26 }, IPE400: { A: 84.5e-4, Iz: 23130e-8, hy: 0.4, hz: 0.18 } },
+              properties: [{ elements: columns, section: "HEB260" }, { elements: beams, section: "IPE400" }],
+              supports: [{ nodes: [0, 1, 2], fix: "fixed" }],
+          };
+          const dead = 20e3, live = 12e3;
+          const loads = [
+              { elements: "all", gravity: [0, -g], case: "G" },
+              { elements: beams, qy: -dead, case: "G" },
+              { elements: beams.slice(0, -2), qy: -live, case: "Q" },
+              { elements: roof, qy: -5e3, case: "S" },
+              { elements: beams, dT: 25, case: "T" },
+              { elements: windward, qx: 4e3, case: "W" },
+          ];
+          const model = {
+              ...frame,
+              loads: loads,
+              loadCases: {
+                  G: { type: "permanent", label: "Dead load" },
+                  Q: { type: "variable", label: "Live load", psi0: 0.7, psi2: 0.3 },
+                  S: { type: "variable", label: "Snow", psi0: 0.5, psi2: 0 },
+                  T: { type: "variable", label: "Temperature +25 °C", psi0: 0.6, psi2: 0 },
+                  W: { type: "variable", label: "Wind", psi0: 0.6, psi2: 0 },
+              },
+              combinations: [
+                  { name: "now", factors: factors },
+                  { name: "ULS_live", factors: { G: 1.35, Q: 1.5, S: 0.75, W: 0.9 } },
+                  { name: "ULS_snow", factors: { G: 1.35, Q: 1.05, S: 1.5, W: 0.9 } },
+                  { name: "ULS_wind", factors: { G: 1.35, Q: 1.05, S: 0.75, W: 1.5 } },
+                  { name: "SLS_thermal", factors: { G: 1, Q: 0.7, S: 0.5, T: 1 } },
+              ],
+          };
+          // a synthetic accelerogram: three sines under an envelope, 0.25 g at most, 12 s
+          const dtg = 0.02, ag = [];
+          for (let i = 0; i <= 600; i++) {
+              const t = i * dtg, shape = t < 2 ? t / 2 : t < 6 ? 1 : Math.exp(-0.6 * (t - 6));
+              ag.push(0.25 * shape * (0.5 * Math.sin(2 * Math.PI * 1.3 * t) + 0.3 * Math.sin(2 * Math.PI * 2.9 * t + 1) + 0.2 * Math.sin(2 * Math.PI * 5.7 * t + 2)));
+          }
+          ag[0] = 0;
+          const functions = { quake: { type: "table", dt: dtg, v: ag } };
+          // the mass of the dead load and of 30 % of the live load
+          const masses = [{ elements: beams, mPerLength: dead / g }, { elements: beams.slice(0, -2), mPerLength: (0.3 * live) / g }];
+          const damping = { rayleigh: { f1: 1, xi1: 0.05, f2: 10, xi2: 0.05 } };
+          const base = { direction: "x", function: "quake", scale: g };
+          const view = {
+              diagrams: ["N", "Vy", "Mz"],
+              animation: { duration: 12, loop: true },
+              superposition: {
+                  dynamics: [{ name: "earthquake", label: "Synthetic earthquake, 0.25 g", analysis: { type: "transient", method: "modal", modes: 3, dt: 0.01, steps: 1200, damping: damping, base: base }, functions: functions, masses: masses, output: { every: 2, history: [{ nodes: corner, fields: ["ux"] }] } }],
+                  combinations: [{ name: "seismic", label: "G + 0.3·Q + earthquake", factors: { G: 1, Q: 0.3, earthquake: 1 } }],
+                  show: "seismic",
+              },
+          };
+          let file = null; // what fem.ToViewer writes: the states of the 3D model of the slide
+          const saved = () => (file = file || fem.ToViewer(model, view));
+          return {
+              model: model,
+              view: view,
+              // the message: the factors of the states, by name
+              states: () => {
+                  const h = saved().results.metadata.histories[0], names = saved().results.metadata.states.map((s) => s.name);
+                  if (!p.E) return { femResultsModalValues: factors };
+                  return {
+                      femResultsHistory: {
+                          name: "earthquake", axis: "time", units: "s", duration: 12, loop: true,
+                          states: h.states.map((id) => names[id - 1]), values: h.values,
+                          coefficients: h.coefficients.map((q) => q.map((x) => Number((p.E * x).toPrecision(6)))), base: factors,
+                      },
+                  };
+              },
+              report: (r) => {
+                  const x = saved(), meta = x.results.metadata, quake = x.dynamics.earthquake;
+                  // the largest moment of the static part, adding up the states of the file in the strip of Mz
+                  const strip = x.results.meshResults.find((m) => m.name.endsWith("_Mz")).resultFields.Bending_Moment_Z.modalValues;
+                  const act = meta.states.filter((s) => factors[s.name]);
+                  let Msum = 0;
+                  for (let i = 0; i < strip.Bending_Moment_Z__1.array.length; i++) {
+                      let m = 0;
+                      for (const s of act) m += factors[s.name] * strip["Bending_Moment_Z__" + s.id].array[i];
+                      Msum = Math.max(Msum, Math.abs(m));
+                  }
+                  // the same loads in one analysis, and the direct transient of the whole frame
+                  const together = fem.Solve({ ...frame, loads: loads.map((l) => { const f = factors[l.case], o = {}; for (const k in l) if (k !== "case") o[k] = k === "gravity" ? l[k].map((v) => v * f) : k === "elements" ? l[k] : l[k] * f; return o; }) });
+                  const M = Math.max(...together.elements.Mz.map((m) => Math.max(...m.map(Math.abs))));
+                  const direct = fem.Solve({ ...frame, masses: masses, functions: functions, analysis: { type: "transient", dt: 0.005, steps: 2400, damping: damping, base: base }, output: { every: 4, history: [{ nodes: corner, fields: ["ux"] }] } });
+                  const u0 = together.nodes.ux[corner], um = quake.history[0].values.map((v) => v[0]), ud = direct.history[0].values.map((v) => v[0]);
+                  const peak = (list) => Math.max(...list.map(Math.abs));
+                  const rows = [{ q: "Largest moment without the earthquake", v: Msum / 1e3, unit: "kN·m", target: M / 1e3, ref: "fem.Solve of the loads together", tol: 1e-4 }];
+                  if (p.E) rows.push({ q: "Peak drift of the roof, earthquake alone", v: (p.E * peak(um)) * 1e3, unit: "mm", target: (p.E * peak(ud)) * 1e3, ref: "direct transient (Newmark)", tol: 0.02 });
+                  rows.push({ q: "First frequency", v: quake.modes[0].f, unit: "Hz" }, { q: "States in the file", v: meta.states.length }, { q: "Instants of the earthquake", v: meta.histories[0].values.length });
+                  return {
+                      rows: rows,
+                      text: "States: " + meta.states.map((s) => "**" + s.name + "** " + (s.label || "")).join(" · ") + "\n\nSent to the 3D model: " + (p.E ? "`femResultsHistory`, " + meta.histories[0].states.length + " coefficients in each instant" : "`femResultsModalValues`: `" + JSON.stringify(factors) + "`"),
+                      data: { t: quake.time, u: um.map((v) => (u0 + p.E * v) * 1e3), ud: ud.map((v) => (u0 + p.E * v) * 1e3) },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  out.femAnimation = { action: "pause", time: now.time };
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8023,7 +8350,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat through a wall
-  nodeUid: R3jM7xkAc7oOWXgUOiM0
+  nodeUid: Lrv7gGeonnvUTSjEkM8x
   type: Function
   x: 580
   y: 2090
@@ -8094,7 +8421,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8126,7 +8455,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cooling fin
-  nodeUid: Lrv7gGeonnvUTSjEkM8x
+  nodeUid: O5YHafusjd7EuEo7QWKm
   type: Function
   x: 580
   y: 2160
@@ -8204,7 +8533,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8236,7 +8567,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat generated inside
-  nodeUid: O5YHafusjd7EuEo7QWKm
+  nodeUid: rZI7RF7g4efT0BkdFrh1
   type: Function
   x: 580
   y: 2230
@@ -8306,7 +8637,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8338,7 +8671,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Radiation and convection
-  nodeUid: rZI7RF7g4efT0BkdFrh1
+  nodeUid: yjdIJ4wWX0oxKFHcER8Y
   type: Function
   x: 580
   y: 2300
@@ -8419,7 +8752,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8451,7 +8786,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heating in time
-  nodeUid: yjdIJ4wWX0oxKFHcER8Y
+  nodeUid: GqhjnS2JIsGzwwf4Lk27
   type: Function
   x: 580
   y: 2370
@@ -8534,7 +8869,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8566,7 +8903,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thermal stresses in time (thermomechanical)
-  nodeUid: GqhjnS2JIsGzwwf4Lk27
+  nodeUid: RO0eGbkDx8J6GiN99Rno
   type: Function
   x: 580
   y: 2440
@@ -8646,7 +8983,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8678,7 +9017,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A restrained plate heated
-  nodeUid: RO0eGbkDx8J6GiN99Rno
+  nodeUid: p0eJl5iKtcuNsjgsOQkW
   type: Function
   x: 580
   y: 2510
@@ -8749,7 +9088,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8781,7 +9122,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A Wheatstone bridge (electrical)
-  nodeUid: p0eJl5iKtcuNsjgsOQkW
+  nodeUid: jslwgFmHZOeokNk5iiCO
   type: Function
   x: 580
   y: 2580
@@ -8858,7 +9199,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -8890,7 +9233,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A strip that heats as it is pulled (two-way coupling)
-  nodeUid: jslwgFmHZOeokNk5iiCO
+  nodeUid: c8z75QJ2N7F5R97NrwFH
   type: Function
   x: 580
   y: 2650
@@ -8978,7 +9321,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9010,7 +9355,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Residual stresses of a weld (hot plasticity)
-  nodeUid: c8z75QJ2N7F5R97NrwFH
+  nodeUid: 9auWaQ2ASe1aPaJiUB5h
   type: Function
   x: 580
   y: 2720
@@ -9105,7 +9450,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9137,7 +9484,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A hanging cable (elastic catenary)
-  nodeUid: eJNklIKNv6Em7py99kZo
+  nodeUid: ulbXlnTZXxg94McTfecF
   type: Function
   x: 840
   y: 2090
@@ -9228,7 +9575,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9260,7 +9609,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: An air-supported hall
-  nodeUid: ulbXlnTZXxg94McTfecF
+  nodeUid: h21Q5zSm59RiWRgqssmT
   type: Function
   x: 840
   y: 2160
@@ -9374,7 +9723,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9406,7 +9757,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cable struck by a load (membrane dynamics)
-  nodeUid: h21Q5zSm59RiWRgqssmT
+  nodeUid: zWcV78NKWc2DzMEgn6rH
   type: Function
   x: 840
   y: 2230
@@ -9496,7 +9847,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9528,7 +9881,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Airbag: two flat discs become a sphere'
-  nodeUid: zWcV78NKWc2DzMEgn6rH
+  nodeUid: 2WiqGXAqez7DJzxTeB3Z
   type: Function
   x: 840
   y: 2300
@@ -9630,7 +9983,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9662,7 +10017,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cube inflated into a sphere
-  nodeUid: 2WiqGXAqez7DJzxTeB3Z
+  nodeUid: nvhP8gOVRwrdqIEeB7Fg
   type: Function
   x: 840
   y: 2370
@@ -9766,7 +10121,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9798,7 +10155,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A model of sopy_fem
-  nodeUid: XSvAKssecQQaH2O59z9T
+  nodeUid: N1fa8ydnGr7OVZr5zPZC
   type: Function
   x: 1100
   y: 2090
@@ -9873,7 +10230,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -9905,7 +10264,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A structure from a 3D scene
-  nodeUid: N1fa8ydnGr7OVZr5zPZC
+  nodeUid: o71AfXH0c8T1XFQAk3yV
   type: Function
   x: 1100
   y: 2160
@@ -9976,7 +10335,9 @@ nodes:
                   return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                            extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
               }
-              out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
           } catch (e) {
@@ -10019,22 +10380,22 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: AwqQPogtvVUNriIL5zKw
+  nodeUid: pJoByAnOVa5pSkzorZvf
   type: Listen
   x: 40
-  y: 2920
+  y: 2990
   numOutputs: 1
   debug: 'off'
   settings:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: nSkU9vWqUuGNQUQupIGM
+  - - nodeEndUid: AwqQPogtvVUNriIL5zKw
 - name: FEM and Blender assistant
-  nodeUid: nSkU9vWqUuGNQUQupIGM
+  nodeUid: AwqQPogtvVUNriIL5zKw
   type: AiAgent
   x: 380
-  y: 2920
+  y: 2990
   numOutputs: 1
   debug: 'off'
   settings:
@@ -10159,6 +10520,7 @@ nodes:
       - wear: A round pin that wears flat (Archard) (Contact and ground). wear of a contact (Archard), by the penalty or by dual multipliers; nodes.wear, maxWear and wornVolume; how the pressure spreads Benchmark: the volume worn is k·N·s, whatever the shape of the pressure.
       - mixed_mesh: A mesh of bricks, wedges, pyramids and tetrahedra (Solids). WEDGE6 and PYRA5, elemType by elements in properties: the mixed meshes of other programs Benchmark: in tension the stress is uniform, exactly F/A in every element: the patch test.
       - double_pendulum: A double pendulum (explicit method with hinges) (Dynamics). the explicit method with released ends of frames: the hinge is tied exactly, without a penalty; energy; animation Benchmark: the equations of the double pendulum of two point masses, integrated by Runge–Kutta.
+      - load_cases_and_earthquake: Load cases and an earthquake, added up in the viewer (Dynamics). fem.ToViewer with superposition: load cases, vibration modes and the history of an earthquake in one file; femResultsModalValues and femResultsHistory by name Benchmark: each combination against fem.Solve of all its loads together; the earthquake against the direct transient (Newmark).
     llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
@@ -10178,12 +10540,12 @@ nodes:
     - platform:blender-scenes
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: AxbJSaLGFc3bXKv3s1Vd
+  - - nodeEndUid: nSkU9vWqUuGNQUQupIGM
 - name: Publish llm2sim
-  nodeUid: AxbJSaLGFc3bXKv3s1Vd
+  nodeUid: nSkU9vWqUuGNQUQupIGM
   type: Publish
   x: 700
-  y: 2920
+  y: 2990
   numOutputs: 0
   debug: 'off'
   settings:
