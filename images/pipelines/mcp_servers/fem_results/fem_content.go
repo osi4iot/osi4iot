@@ -6,8 +6,8 @@ package main
 // change both (a test of the server compares them). It depends on nothing else.
 //
 // A state is a whole field with a coefficient: a load case, a vibration mode, a position of a load. A history is the
-// coefficients of some states along an axis. A sequence is whole fields, one for each step. A combination is factors of
-// all of them, by their names.
+// coefficients of some states along an axis. A sequence is whole fields, one for each step. A spectrum is the largest
+// response of some modes, which has no sign. A combination is factors of all of them, by their names.
 
 import (
 	"errors"
@@ -66,20 +66,25 @@ type FemSequence struct {
 	Labels  []string  `json:"labels,omitempty"`
 }
 
-// FemSpectrum is a quadratic rule over states. Its values are not calculated yet: who finds one says so.
+// FemSpectrum is a quadratic rule over states: the largest response when only that of each state is known, and not
+// when it happens. In each direction it is E = √(Σᵢ Σⱼ ρᵢⱼ·pᵢ·pⱼ·φᵢ·φⱼ), with p the peaks and φ the fields of the states.
+// It has no sign: a combination with it goes from its linear part − E to its linear part + E.
 type FemSpectrum struct {
-	Name          string      `json:"name"`
-	Label         string      `json:"label,omitempty"`
-	States        []int       `json:"states"`
-	Rule          string      `json:"rule"`
-	Damping       float64     `json:"damping,omitempty"`
-	Matrix        [][]float64 `json:"matrix,omitempty"`
-	DirectionRule string      `json:"directionRule,omitempty"`
-	Directions    []struct {
-		Name   string    `json:"name"`
-		Factor float64   `json:"factor"`
-		Peaks  []float64 `json:"peaks"`
-	} `json:"directions"`
+	Name          string                 `json:"name"`
+	Label         string                 `json:"label,omitempty"`
+	States        []int                  `json:"states"`
+	Rule          string                 `json:"rule"` // of ρ: CQC (of the frequencies and the damping), SRSS (the identity) or matrix
+	Damping       float64                `json:"damping,omitempty"`
+	Matrix        [][]float64            `json:"matrix,omitempty"`
+	DirectionRule string                 `json:"directionRule,omitempty"` // SRSS (by default) or 30%
+	Directions    []FemSpectrumDirection `json:"directions"`
+}
+
+// FemSpectrumDirection is one direction of a spectrum: the largest coefficient of each of its states, and a factor.
+type FemSpectrumDirection struct {
+	Name   string    `json:"name"`
+	Factor float64   `json:"factor"`
+	Peaks  []float64 `json:"peaks"`
 }
 
 type FemCombination struct {
@@ -183,15 +188,20 @@ func (c *FemContent) Check() error {
 		}
 		if s.First < 0 || s.Last < s.First {
 			fail("sequence %q: its steps go from %d to %d", s.Name, s.First, s.Last)
+		} else if s.Axis == "envelope" && s.Last != s.First+1 {
+			fail("sequence %q: an envelope has two steps, the smallest values and the largest", s.Name)
 		}
 	}
 	for _, s := range c.Spectra {
 		name("spectrum", s.Name)
 		known("spectrum "+s.Name, s.States)
+		if err := c.checkSpectrum(&s); err != nil {
+			fail("spectrum %q: %v", s.Name, err)
+		}
 	}
 	for _, b := range c.Combinations {
 		name("combination", b.Name)
-		if _, err := c.actions(b.Factors); err != nil && !errors.Is(err, ErrFemSpectrum) {
+		if _, err := c.actions(b.Factors); err != nil {
 			fail("combination %q: %v", b.Name, err)
 		}
 	}
@@ -218,16 +228,172 @@ func (c *FemContent) Combination(name string) (FemCombination, error) {
 	}
 	alone := FemCombination{Name: name, Factors: map[string]float64{name: 1}}
 	if _, err := c.actions(alone.Factors); err != nil {
-		if errors.Is(err, ErrFemSpectrum) {
-			return alone, err
-		}
 		return alone, fmt.Errorf("there is no combination %q", name)
 	}
 	return alone, nil
 }
 
-// ErrFemSpectrum is the error of a combination with a spectrum.
-var ErrFemSpectrum = errors.New("response spectra are not calculated yet")
+// checkSpectrum looks for what is wrong in a spectrum, whose states exist.
+func (c *FemContent) checkSpectrum(s *FemSpectrum) error {
+	n := len(s.States)
+	switch s.Rule {
+	case "SRSS":
+	case "CQC":
+		if !(s.Damping > 0 && s.Damping < 1) {
+			return errors.New("CQC needs the damping, as a ratio (0.05)")
+		}
+		for _, id := range s.States {
+			for _, state := range c.States {
+				if state.ID == id && !(state.Frequency > 0) {
+					return fmt.Errorf("CQC needs the frequency of the state %q", state.Name)
+				}
+			}
+		}
+	case "matrix":
+		square := len(s.Matrix) == n
+		for _, row := range s.Matrix {
+			square = square && len(row) == n
+		}
+		if !square {
+			return fmt.Errorf("matrix must have %d rows of %d numbers, as its states", n, n)
+		}
+		for i, row := range s.Matrix {
+			for j, v := range row {
+				if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v-s.Matrix[j][i]) > 1e-6*(math.Abs(s.Matrix[i][i])+math.Abs(s.Matrix[j][j])) || i == j && v < 0 {
+					return errors.New("matrix must be symmetric, with nothing negative in its diagonal")
+				}
+			}
+		}
+	default:
+		return fmt.Errorf("there is no rule %q: CQC, SRSS or matrix", s.Rule)
+	}
+	if s.DirectionRule != "" && s.DirectionRule != "SRSS" && s.DirectionRule != "30%" {
+		return fmt.Errorf("there is no directionRule %q: SRSS or 30%%", s.DirectionRule)
+	}
+	if len(s.Directions) == 0 {
+		return errors.New("it has no directions")
+	}
+	for _, d := range s.Directions {
+		if len(d.Peaks) != n {
+			return fmt.Errorf("the direction %q has %d peaks, and %d states", d.Name, len(d.Peaks), n)
+		}
+		for _, v := range append([]float64{d.Factor}, d.Peaks...) {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return fmt.Errorf("the direction %q has a number that is %v", d.Name, v)
+			}
+		}
+	}
+	return nil
+}
+
+// femCQC is the correlation of two modes of the same damping, by their frequencies (Der Kiureghian, 1981).
+func femCQC(fi, fj, damping float64) float64 {
+	r := fj / fi
+	k := 4 * damping * damping * r
+	return 2 * k * (1 + r) * math.Sqrt(r) / ((1-r*r)*(1-r*r) + k*(1+r)*(1+r))
+}
+
+// FemQuadratic is the spectrum of a mix: E = Factor·√(φᵀ·W·φ) with the fields φ of States, one W for each direction
+// that is not added up in the first one.
+type FemQuadratic struct {
+	States  []int
+	Weights [][][]float64
+	Factor  float64 // not negative
+	Side    float64 // 1: the largest values, the linear part + E; -1: the smallest, − E
+}
+
+// quadratic prepares a spectrum with a factor, whose sign is the side.
+func (c *FemContent) quadratic(s *FemSpectrum, factor float64) *FemQuadratic {
+	n := len(s.States)
+	frequency := make([]float64, n)
+	for i, id := range s.States {
+		for _, state := range c.States {
+			if state.ID == id {
+				frequency[i] = state.Frequency
+			}
+		}
+	}
+	q := &FemQuadratic{States: s.States, Factor: math.Abs(factor), Side: 1}
+	if factor < 0 {
+		q.Side = -1
+	}
+	for k, d := range s.Directions {
+		if k == 0 || s.DirectionRule == "30%" {
+			w := make([][]float64, n)
+			for i := range w {
+				w[i] = make([]float64, n)
+			}
+			q.Weights = append(q.Weights, w)
+		}
+		w := q.Weights[len(q.Weights)-1]
+		for i := range n {
+			for j := range n {
+				rho := 0.0
+				switch {
+				case s.Rule == "matrix":
+					rho = s.Matrix[i][j]
+				case i == j:
+					rho = 1
+				case s.Rule == "CQC":
+					rho = femCQC(frequency[i], frequency[j], s.Damping)
+				}
+				w[i][j] += d.Factor * d.Factor * rho * d.Peaks[i] * d.Peaks[j]
+			}
+		}
+	}
+	return q
+}
+
+// add adds the spectrum to the linear part of the values of a result.
+func (q *FemQuadratic) add(out []float64, name string, values FemValues) error {
+	n := len(q.States)
+	fields := make([][]float32, n)
+	for i, id := range q.States {
+		v, err := values.State(name, id)
+		if err != nil {
+			return err
+		}
+		fields[i] = v
+	}
+	directions := make([][]float64, len(q.Weights))
+	for k, w := range q.Weights {
+		sum := make([]float64, len(out))
+		for i, a := range fields {
+			for j, b := range fields[:i+1] {
+				f := w[i][j]
+				if a == nil || b == nil || math.Abs(f) <= 1e-12*math.Sqrt(math.Abs(w[i][i]*w[j][j])) {
+					continue
+				}
+				if i != j {
+					f *= 2
+				}
+				for row := range sum {
+					if row < len(a) && row < len(b) {
+						sum[row] += f * float64(a[row]) * float64(b[row])
+					} else {
+						sum[row] = math.NaN()
+					}
+				}
+			}
+		}
+		directions[k] = sum
+	}
+	one := make([]float64, len(directions))
+	for row := range out {
+		total := 0.0
+		for k, sum := range directions {
+			one[k] = math.Sqrt(math.Max(0, sum[row]))
+			total += one[k]
+		}
+		// each direction whole, and the others at 30 %: the largest
+		e := 0.0
+		for _, v := range one {
+			e = math.Max(e, v+0.3*(total-v))
+		}
+		out[row] += q.Side * q.Factor * e
+	}
+	return nil
+}
 
 // FemTimed is a history or a sequence that acts in a combination.
 type FemTimed struct {
@@ -266,8 +432,10 @@ func (t FemTimed) interpolates() bool {
 }
 
 type femActions struct {
-	states map[int]float64 // by id
-	timed  []FemTimed
+	states   map[int]float64 // by id
+	timed    []FemTimed
+	spectrum *FemSpectrum
+	peak     float64 // its factor
 }
 
 // actions sorts out the factors of a combination, and refuses what cannot be added up.
@@ -303,9 +471,12 @@ func (c *FemContent) actions(factors map[string]float64) (*femActions, error) {
 			a.timed = append(a.timed, FemTimed{Name: c.Sequences[i].Name, Factor: f, Sequence: &c.Sequences[i]})
 		}
 	}
-	for _, s := range c.Spectra {
-		if _, ok := take(s.Name); ok {
-			return nil, fmt.Errorf("%q: %w", s.Name, ErrFemSpectrum)
+	for i := range c.Spectra {
+		if f, ok := take(c.Spectra[i].Name); ok {
+			if a.spectrum != nil {
+				return nil, fmt.Errorf("%q and %q do not go together: a combination has one spectrum", a.spectrum.Name, c.Spectra[i].Name)
+			}
+			a.spectrum, a.peak = &c.Spectra[i], f
 		}
 	}
 	if len(left) > 0 {
@@ -314,10 +485,10 @@ func (c *FemContent) actions(factors map[string]float64) (*femActions, error) {
 			unknown = append(unknown, fmt.Sprintf("%q", name))
 		}
 		sort.Strings(unknown)
-		return nil, fmt.Errorf("there is no state, history or sequence %s", strings.Join(unknown, ", "))
+		return nil, fmt.Errorf("there is no state, history, sequence or spectrum %s", strings.Join(unknown, ", "))
 	}
 	for _, t := range a.timed {
-		if t.Sequence != nil && !t.Sequence.Superposable && (t.Factor != 1 || len(a.timed)+len(a.states) > 1) {
+		if t.Sequence != nil && !t.Sequence.Superposable && (t.Factor != 1 || len(a.timed)+len(a.states) > 1 || a.spectrum != nil) {
 			return nil, fmt.Errorf("the sequence %q is of a nonlinear analysis: it goes alone and with factor 1", t.Name)
 		}
 		// two of them share the clock; the load factors may go back, and are no clock
@@ -349,6 +520,34 @@ type FemAt struct {
 type FemMix struct {
 	States map[int]float64 // the coefficient of each state, by its id
 	Steps  map[int]float64 // of each step
+	// a response spectrum, on one of its sides (nil: none)
+	Spectrum *FemQuadratic
+	// the values are the extremes of each component, of an envelope, which do not happen at once
+	Extremes bool
+}
+
+// Sides are the two ends of a mix with a spectrum, the largest values and the smallest; without one, itself.
+func (m *FemMix) Sides() []*FemMix {
+	if m.Spectrum == nil {
+		return []*FemMix{m}
+	}
+	var out []*FemMix
+	for _, side := range []float64{1, -1} {
+		q, mix := *m.Spectrum, *m
+		q.Side = side
+		mix.Spectrum = &q
+		out = append(out, &mix)
+	}
+	return out
+}
+
+// StepMix is a step of a sequence by itself.
+func (c *FemContent) StepMix(step int) *FemMix {
+	mix := &FemMix{Steps: map[int]float64{step: 1}}
+	for _, s := range c.Sequences {
+		mix.Extremes = mix.Extremes || s.Axis == "envelope" && s.First <= step && step <= s.Last
+	}
+	return mix
 }
 
 // FemAxisData gives what the index of the set does not have: the values of the axis, and the coefficients of a history
@@ -387,6 +586,9 @@ func (c *FemContent) Mix(b FemCombination, at *FemAt, data FemAxisData) (*FemMix
 	mix := &FemMix{States: map[int]float64{}, Steps: map[int]float64{}}
 	for id, f := range a.states {
 		mix.States[id] = f
+	}
+	if a.spectrum != nil {
+		mix.Spectrum = c.quadratic(a.spectrum, a.peak)
 	}
 	if len(a.timed) > 1 && at != nil && !at.ByValue {
 		return nil, fmt.Errorf("the combination %q has several histories: give the time", b.Name)
@@ -427,6 +629,7 @@ func (c *FemContent) Mix(b FemCombination, at *FemAt, data FemAxisData) (*FemMix
 				continue
 			}
 			if t.Sequence != nil {
+				mix.Extremes = mix.Extremes || t.Axis() == "envelope"
 				mix.Steps[t.Sequence.First+end.frame] += end.weight * t.Factor
 				continue
 			}
@@ -472,6 +675,9 @@ func (m *FemMix) Evaluate(r FemResult, n int, values FemValues) ([]float64, erro
 	if names == nil {
 		return nil, fmt.Errorf("%s: there is no rule %q", r.Name, r.Derived.Rule)
 	}
+	if m.Spectrum != nil || m.Extremes {
+		return nil, fmt.Errorf("%s is not given with a spectrum or an envelope: it would need its components at the same instant, and their extremes happen at different ones", r.Name)
+	}
 	components := make([][]float64, len(names))
 	for i, name := range names {
 		of := r.Derived.Of[name]
@@ -499,7 +705,7 @@ func (m *FemMix) Evaluate(r FemResult, n int, values FemValues) ([]float64, erro
 
 func (m *FemMix) linear(name string, nonlinear bool, n int, values FemValues) ([]float64, error) {
 	// between two steps of an animation the viewer mixes every result, which is close enough
-	refused := len(m.States) > 1 || len(m.States) == 1 && len(m.Steps) > 0
+	refused := len(m.States) > 1 || len(m.States) == 1 && len(m.Steps) > 0 || m.Spectrum != nil
 	for _, f := range m.Steps {
 		refused = refused || len(m.Steps) > 1 && f < 0
 	}
@@ -535,6 +741,11 @@ func (m *FemMix) linear(name string, nonlinear bool, n int, values FemValues) ([
 			return nil, err
 		}
 		add(v, m.Steps[step])
+	}
+	if m.Spectrum != nil {
+		if err := m.Spectrum.add(out, name, values); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

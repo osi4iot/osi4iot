@@ -979,6 +979,27 @@ checkTrue(x.results.metadata.defaultCombination === "seismic");
 
 Save it once with `fem.SaveToSlide`. From then on the node only sends factors by name in `dtm2sim`, without solving again: `femResultsModalValues: { G: 1.35, Q: 1.5 }`, or `femResultsHistory` with the coefficients along the time and the constant ones in `base`. The last state is the static correction, what the modes left out give ([FORMAT.md §11.0](FORMAT.md#110-load-cases-modes-and-histories-in-one-file-superposition)). It is only for linear models: with plasticity, large displacements or one-way supports the cases do not add up, and it is an error.
 
+**A response spectrum and the envelope.** With an analysis `spectrum` in `dynamics`, the file has the largest coefficient of each mode, and a combination with it has two values in each point, its loads + E and its loads − E. `envelope: true` adds the least and the greatest value of each point over all the combinations:
+
+```js
+const { fem } = Go().All();
+const x = fem.ToViewer({
+    problem: "structural", elemType: "FRAME2D",
+    nodes: [[0, 0], [0, 4], [6, 4], [6, 0]], elements: [[0, 1], [1, 2], [2, 3]],
+    materials: { steel: { E: 210e9, rho: 7850 } }, sections: { s: { A: 118e-4, Iz: 14920e-8, hy: 0.26 } },
+    supports: [{ nodes: [0, 3], fix: "fixed" }],
+    loads: [{ elements: "all", gravity: [0, -9.81], case: "G" }, { elements: 1, qy: -12000, case: "Q" }],
+}, { superposition: {
+    dynamics: [{ name: "EC8", analysis: { type: "spectrum", modes: 3, spectrum: { ec8: { ag: 1.6, ground: "C", q: 2 } } }, masses: [{ elements: 1, mPerLength: 600 }] }],
+    combinations: [{ name: "seismic", factors: { G: 1, Q: 0.3, EC8: 1 } }, { name: "ULS", factors: { G: 1.35, Q: 1.5 } }],
+    envelope: true,
+} });
+checkTrue(x.results.metadata.spectra[0].directions[0].peaks.length === 3);
+checkTrue(x.results.metadata.sequences[0].labels.join(" ") === "min max");
+```
+
+In a message, the sign of the factor of the spectrum is the side: `femResultsModalValues: { G: 1, Q: 0.3, EC8: -1 }` is G + 0.3·Q − E. `{ envelope: 1 }` is the greatest of the envelope and `{ envelope: -1 }` the least. Both are calculated from the results saved in the slide, not in `fem.ViewerUpdate`.
+
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 
 ```js

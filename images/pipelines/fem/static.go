@@ -60,6 +60,7 @@ type system struct {
 	elementMass []*piece
 	pairs       []eigenpair       // of a modal analysis or superposition
 	residuals   []modalResidual   // the static correction of a modal superposition (response.go)
+	peaks       [][3]float64      // a response spectrum: the largest coefficient of each elastic mode in each direction
 	shot        []float64         // displacements of the last snapshot
 	temps       []float64         // temperatures of the nodes, in a thermomechanical analysis
 	shotLoads   func()            // sets the loads of the last snapshot

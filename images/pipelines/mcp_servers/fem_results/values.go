@@ -310,20 +310,23 @@ var (
 	critical goal = math.Abs
 )
 
-// pick looks for the best value of some results for a mix. With several, the first place where one of them has it.
+// pick looks for the best value of some results for a mix. With several, the first place where one of them has it. With
+// a spectrum, in its two ends.
 func (f *FemResults) pick(mix *FemMix, results []ResultField, of values, g goal) (extreme, error) {
 	best := extreme{}
-	for _, r := range results {
-		all, err := mix.Evaluate(r.femResult(), of.rows(), of)
-		if err != nil {
-			return best, err
-		}
-		for row, v := range all {
-			if math.IsNaN(v) {
-				continue
+	for _, side := range mix.Sides() {
+		for _, r := range results {
+			all, err := side.Evaluate(r.femResult(), of.rows(), of)
+			if err != nil {
+				return best, err
 			}
-			if !best.found || g(v) > g(best.value) || g(v) == g(best.value) && row < best.row {
-				best = extreme{value: v, row: row, found: true}
+			for row, v := range all {
+				if math.IsNaN(v) {
+					continue
+				}
+				if !best.found || g(v) > g(best.value) || g(v) == g(best.value) && row < best.row {
+					best = extreme{value: v, row: row, found: true}
+				}
 			}
 		}
 	}
@@ -414,7 +417,11 @@ func (f *FemResults) search(b FemCombination, results []ResultField, of values, 
 		if err != nil {
 			return extreme{}, err
 		}
-		sums := float64(of.rows()*len(results)) * float64(max(1, len(mix.States)+len(mix.Steps))) * float64(len(ats))
+		terms := len(mix.States) + len(mix.Steps)
+		if q := mix.Spectrum; q != nil {
+			terms = 2 * (terms + len(q.Weights)*len(q.States)*len(q.States)/2)
+		}
+		sums := float64(of.rows()*len(results)) * float64(max(1, terms)) * float64(len(ats))
 		stride := 1
 		if isTable && whole.rows() > 0 {
 			stride = max(1, int(math.Ceil(sums/searchSums)))

@@ -202,6 +202,12 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 func (x *viewerExporter) update() (*ViewerUpdate, error) {
 	var out *ViewerUpdate
 	err := func() error {
+		if x.content != nil {
+			if err := x.content.onlyInFiles(); err != nil {
+				return err
+			}
+		}
+		x.live = true
 		res, err := x.write()
 		if err != nil {
 			return err

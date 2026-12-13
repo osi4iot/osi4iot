@@ -7,12 +7,13 @@ package fem
 //
 //	options.superposition: true, or {
 //	  dynamics: [{name, label, analysis, functions, loads, masses, output, correction}],
-//	  combinations: [{name, label, factors}], show}
+//	  combinations: [{name, label, factors}], envelope, show}
 //
 //   - Each load case is solved alone, with the stiffness factorised once. The prescribed displacements are not of any
 //     case: they are the state "imposed", with factor 1 in every combination that does not say another.
-//   - Each entry of dynamics is the same structure with other loads and masses, by a modal analysis (only its modes) or
-//     a transient by modal superposition (its modes and its history, which has its name).
+//   - Each entry of dynamics is the same structure with other loads and masses, by a modal analysis (only its modes),
+//     a transient by modal superposition (its modes and its history, which has its name) or a response spectrum (its
+//     modes and their largest coefficients: viewer_envelope.go).
 //   - Static correction: the modes left out answer to what excites them as the stiffness alone. A state for each
 //     excitation (the base, each function of the loads) has that part of the fields, and its coefficient in the
 //     history is the excitation.
@@ -73,6 +74,7 @@ type ViewerDerived struct {
 type superpositionOptions struct {
 	dynamics []superposedDynamics
 	combos   []ViewerCombination
+	envelope *envelopeOptions
 	show     string
 }
 
@@ -88,6 +90,8 @@ type superposedDynamics struct {
 type superposed struct {
 	states       []ViewerState
 	histories    []ViewerHistory
+	spectra      []ViewerSpectrum
+	envelope     *envelope // nil: none
 	combinations []ViewerCombination
 	shown        ViewerCombination
 	names        map[string]bool   // those used
@@ -149,7 +153,7 @@ func readSuperposition(o *object) *superpositionOptions {
 			x.correction = b
 		}
 		if _, ok := x.given["analysis"].(map[string]any); !ok {
-			d.fail("analysis", `is required: {"type": "modal", …} or {"type": "transient", "method": "modal", …}`)
+			d.fail("analysis", `is required: {"type": "modal", …} {"type": "transient", "method": "modal", …} or {"type": "spectrum", …}`)
 		}
 		out.dynamics = append(out.dynamics, x)
 	})
@@ -160,10 +164,11 @@ func readSuperposition(o *object) *superpositionOptions {
 			b.Factors[k], _ = f.num(k)
 		}
 		if len(f.m) == 0 {
-			d.fail("factors", `is required: the factor of each load case and history, {"G": 1, "Q": 0.3, "quake": 1}`)
+			d.fail("factors", `is required: the factor of each load case, history and spectrum, {"G": 1, "Q": 0.3, "quake": 1}`)
 		}
 		out.combos = append(out.combos, b)
 	})
+	out.envelope = readEnvelope(c, names)
 	out.show = c.str("show")
 	c.done()
 	return out
@@ -230,6 +235,9 @@ func (m *Model) dynamicModel(d superposedDynamics) (*Model, error) {
 		}
 	}
 	given["analysis"] = analysis
+	if supports, ok := src["supports"].([]any); ok { // (a response spectrum refuses those with a value)
+		given["supports"] = withoutValues(supports)
+	}
 	if len(d.masses) > 0 {
 		own, _ := src["masses"].([]any)
 		given["masses"] = append(slices.Clone(own), d.masses...)
@@ -245,8 +253,8 @@ func (m *Model) dynamicModel(d superposedDynamics) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	if dm.Analysis != "modal" && !(dm.Analysis == "transient" && dm.dyn.method == "modal") {
-		return nil, &ValidationError{[]FieldError{{d.path + ".analysis", `must be "modal", or "transient" with "method": "modal": the response is added up by its modes`}}}
+	if dm.Analysis != "modal" && dm.Analysis != "spectrum" && !(dm.Analysis == "transient" && dm.dyn.method == "modal") {
+		return nil, &ValidationError{[]FieldError{{d.path + ".analysis", `must be "modal", "spectrum", or "transient" with "method": "modal": the response is added up by its modes`}}}
 	}
 	if dm.geo.on || dm.plastic || dm.uni != nil || dm.contactNL {
 		return nil, &ValidationError{[]FieldError{{d.path + ".analysis", "must be linear"}}}
@@ -256,6 +264,27 @@ func (m *Model) dynamicModel(d superposedDynamics) (*Model, error) {
 	// the prescribed displacements are a state of their own
 	dm.holdSupports()
 	return dm, nil
+}
+
+// withoutValues gives some supports with their prescribed displacements as 0: they are a state of their own.
+func withoutValues(supports []any) []any {
+	out := slices.Clone(supports)
+	for i, v := range out {
+		support, _ := v.(map[string]any)
+		fix, ok := support["fix"].(map[string]any)
+		if !ok {
+			continue
+		}
+		support, fix = maps.Clone(support), maps.Clone(fix)
+		for dof, value := range fix {
+			if _, is := toNumber(value); is {
+				fix[dof] = 0.0
+			}
+		}
+		support["fix"] = fix
+		out[i] = support
+	}
+	return out
 }
 
 // holdSupports makes 0 the prescribed displacements; restore gives them back, and moved tells whether there were any.
@@ -334,6 +363,9 @@ func buildSuperposed(ctx context.Context, m *Model, opt Options, p *viewerOption
 	}
 	for _, b := range p.superpose.combos {
 		c.names[b.Name] = true
+	}
+	if e := p.superpose.envelope; e != nil {
+		c.names[e.name] = true
 	}
 	x := &viewerExporter{m: m, p: p, content: c}
 
@@ -514,6 +546,9 @@ func (x *viewerExporter) addDynamics(s *system, r *Result, d superposedDynamics,
 	}
 	s.clearLoads()
 	for i, p := range s.pairs {
+		if p.rigid && x.m.Analysis == "spectrum" { // it has no peak
+			continue
+		}
 		f := p.omega() / (2 * math.Pi)
 		put(globalCopy(s.skew, p.phi))
 		// the modes of an analysis before, with the same masses (an earthquake in another direction)
@@ -535,6 +570,9 @@ func (x *viewerExporter) addDynamics(s *system, r *Result, d superposedDynamics,
 		info := ViewerState{ID: len(x.states), Name: c.unique(d.name + "_residual"), Label: "Static correction, " + k.label, Kind: "correction"}
 		c.states = append(c.states, info)
 		ids = append(ids, info.ID)
+	}
+	if x.m.Analysis == "spectrum" {
+		x.addSpectrum(s, d, ids)
 	}
 	if x.m.Analysis != "transient" {
 		return
@@ -583,6 +621,10 @@ func (c *superposed) combine(m *Model, p *superpositionOptions) error {
 	for _, h := range c.histories {
 		known[h.Name] = true
 	}
+	spectra := map[string]bool{}
+	for _, s := range c.spectra {
+		known[s.Name], spectra[s.Name] = true, true
+	}
 	add := func(b ViewerCombination, path string) error {
 		factors := map[string]float64{}
 		for _, k := range stringKeys(b.Factors) {
@@ -593,11 +635,20 @@ func (c *superposed) combine(m *Model, p *superpositionOptions) error {
 				if m.kinds[k] != nil { // a case declared without loads
 					continue
 				}
-				return &ValidationError{[]FieldError{{path + ".factors." + k, "there is no load case, history or state with that name (they are " + strings.Join(stringKeys(known), ", ") + ")"}}}
+				return &ValidationError{[]FieldError{{path + ".factors." + k, "there is no load case, history, spectrum or state with that name (they are " + strings.Join(stringKeys(known), ", ") + ")"}}}
 			}
 			if v := b.Factors[k]; v != 0 {
 				factors[name] = v
 			}
+		}
+		n := 0
+		for name := range factors {
+			if spectra[name] {
+				n++
+			}
+		}
+		if n > 1 {
+			return &ValidationError{[]FieldError{{path + ".factors", "a combination has one spectrum: give the directions of the earthquake in the same one (analysis.directions)"}}}
 		}
 		if _, given := b.Factors[imposedState]; !given && known[imposedState] {
 			factors[imposedState] = 1
@@ -615,6 +666,7 @@ func (c *superposed) combine(m *Model, p *superpositionOptions) error {
 		}
 	}
 	shown := p.show
+	given := map[string]string{} // the name in the file of the combinations of the model
 	for _, b := range m.combos {
 		if len(b.factors) == 1 && b.factors[b.name] == 1 && b.rule == "" { // a case alone: its state
 			if b.name == m.showCombo && shown == "" {
@@ -623,12 +675,19 @@ func (c *superposed) combine(m *Model, p *superpositionOptions) error {
 			continue
 		}
 		name := c.unique(b.name)
+		given[b.name] = name
 		if shown == b.name || shown == "" && b.name == m.showCombo {
 			shown = name
 		}
 		if err := add(ViewerCombination{Name: name, Label: b.name + ": " + b.expression(), Factors: b.factors}, "combinations"); err != nil {
 			return err
 		}
+	}
+	if err := c.setEnvelope(p.envelope, given); err != nil {
+		return err
+	}
+	if c.envelope != nil {
+		known[c.envelope.Name] = true
 	}
 	if s, ok := c.byGiven[shown]; ok {
 		shown = s
@@ -649,7 +708,7 @@ func (c *superposed) combine(m *Model, p *superpositionOptions) error {
 		}
 	}
 	if !known[shown] {
-		return &ValidationError{[]FieldError{{"options.superposition.show", fmt.Sprintf("there is no combination, load case or history %q", shown)}}}
+		return &ValidationError{[]FieldError{{"options.superposition.show", fmt.Sprintf("there is no combination, load case, history or spectrum %q", shown)}}}
 	}
 	c.shown = ViewerCombination{Name: shown, Factors: map[string]float64{shown: 1}}
 	return nil
@@ -724,6 +783,13 @@ func (x *viewerExporter) superposedCoefficients() {
 			}
 		}
 	}
+	for _, s := range c.spectra {
+		for _, d := range s.Directions {
+			for k, id := range s.States {
+				d.Peaks[k] = round6(d.Peaks[k] * x.scales[id-1])
+			}
+		}
+	}
 	peak := func(b *ViewerCombination) float64 {
 		list := c.timed(*b)
 		if len(list) == 0 {
@@ -744,7 +810,13 @@ func (x *viewerExporter) superposedCoefficients() {
 		peak(&c.combinations[i])
 	}
 	x.coefs = c.at(c.shown, peak(&c.shown))
+	x.spectral = c.spectral(c.shown)
 	x.combos = [][]float64{x.coefs}
+	if e := c.envelope; e != nil && c.shown.Name == e.Name { // the size of the diagrams
+		for _, b := range e.combos {
+			x.combos = append(x.combos, c.at(b, peak(&b)))
+		}
+	}
 	list := c.timed(c.shown)
 	if len(list) == 0 {
 		return
@@ -842,6 +914,35 @@ func (d *ViewerDerived) value(c map[string]float64) float64 {
 	return math.Sqrt(0.5*(a*a+b*b+e*e) + 3*(c["xy"]*c["xy"]+c["yz"]*c["yz"]+c["xz"]*c["xz"]))
 }
 
+// derivedCombos are the coefficients that give the range of the derived results: those shown or, when they have no such
+// results (a spectrum, the envelope), those of the combinations that have them.
+func (x *viewerExporter) derivedCombos() [][]float64 {
+	c := x.content
+	if x.spectral == nil && (c.envelope == nil || c.shown.Name != c.envelope.Name) {
+		return x.combos
+	}
+	var out [][]float64
+	for _, b := range c.combinations {
+		if c.spectral(b) == nil {
+			t := 0.0
+			if list := c.timed(b); len(list) > 0 && b.Frame != nil {
+				t = list[0].Values[*b.Frame]
+			}
+			out = append(out, c.at(b, t))
+		}
+	}
+	if len(out) == 0 { // each state alone
+		for i := range c.states {
+			if c.states[i].Kind == "load" {
+				q := make([]float64, len(c.states))
+				q[i] = 1
+				out = append(out, q)
+			}
+		}
+	}
+	return out
+}
+
 // derivedRange is the least and the greatest value of a derived result in what the file shows.
 func (x *viewerExporter) derivedRange(f ViewerField) (lo, hi float64) {
 	first := true
@@ -855,7 +956,7 @@ func (x *viewerExporter) derivedRange(f ViewerField) (lo, hi float64) {
 		if v.symbols != "" || len(lists) < len(f.Derived.Of) {
 			continue
 		}
-		for _, q := range x.combos {
+		for _, q := range x.derivedCombos() {
 			for j := range v.points {
 				c := map[string]float64{}
 				for k, list := range lists {

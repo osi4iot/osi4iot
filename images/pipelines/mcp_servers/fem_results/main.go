@@ -222,9 +222,9 @@ func forModel(t mcp.Tool) mcp.Tool {
 func withSelection(t *mcp.Tool) {
 	for _, option := range []mcp.ToolOption{
 		mcp.WithString("combination",
-			mcp.Description("Optional: the name of a combination, or of a state, history or sequence alone (describe-results lists them). Leave it out for the one shown by default.")),
+			mcp.Description("Optional: the name of a combination, or of a state, history, sequence or spectrum alone (describe-results lists them). Leave it out for the one shown by default.")),
 		mcp.WithObject("coefficients",
-			mcp.Description("Optional, instead of combination: the factor of each state, history or sequence by its name, as {\"G\": 1.35, \"Q\": 1.5}. Those left out are 0."),
+			mcp.Description("Optional, instead of combination: the factor of each state, history, sequence or spectrum by its name, as {\"G\": 1.35, \"Q\": 1.5}. Those left out are 0."),
 			mcp.AdditionalProperties(map[string]any{"type": "number"})),
 		mcp.WithNumber("at",
 			mcp.Description("Optional, for results that change along an axis: the time (or load factor, frequency…) at which they are wanted, in the units that describe-results gives. Leave it out for the instant shown by default.")),
@@ -266,7 +266,7 @@ func main() {
 	describeTool := mcp.NewTool(
 		"describe-results",
 		mcp.WithDescription(
-			"Say what the results are: their names and units, the states (load cases, vibration modes, positions of a load) that are added up with coefficients, the histories and sequences along the time or another axis, and the combinations that there are. Call it before asking for a combination or an instant.",
+			"Say what the results are: their names and units, the states (load cases, vibration modes, positions of a load) that are added up with coefficients, the histories and sequences along the time or another axis, the response spectra, and the combinations that there are. Call it before asking for a combination or an instant.",
 		),
 	)
 	mcpServer.AddTool(forModel(describeTool), handleDescribe)

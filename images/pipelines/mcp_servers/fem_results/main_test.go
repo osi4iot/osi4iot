@@ -49,8 +49,8 @@ func testResults(t *testing.T) *FemResults {
 		"states": [{"id": 1, "name": "G", "label": "Self weight", "kind": "load"}, {"id": 2, "name": "Q"}, {"id": 3, "name": "mode_1", "kind": "vibration", "frequency": 2.5}],
 		"histories": [{"name": "quake", "axis": "time", "units": "s", "states": [3], "firstRow": 0, "frames": 3}],
 		"sequences": [{"name": "wind", "axis": "time", "units": "s", "first": 0, "last": 2, "superposable": true}, {"name": "contact", "axis": "case", "first": 3, "last": 4}],
-		"spectra": [{"name": "EC8", "states": [3], "rule": "SRSS", "directions": []}],
-		"combinations": [{"name": "ULS", "factors": {"G": 1, "Q": 2}}, {"name": "seismic", "factors": {"G": 1, "quake": 1}}, {"name": "all", "factors": {"G": 1, "quake": 1, "wind": 1}}, {"name": "spectral", "factors": {"EC8": 1}}],
+		"spectra": [{"name": "EC8", "states": [3], "rule": "SRSS", "directions": [{"name": "x", "factor": 1, "peaks": [0.5]}]}],
+		"combinations": [{"name": "ULS", "factors": {"G": 1, "Q": 2}}, {"name": "seismic", "factors": {"G": 1, "quake": 1}}, {"name": "all", "factors": {"G": 1, "quake": 1, "wind": 1}}, {"name": "spectral", "factors": {"G": 1, "EC8": 1}}],
 		"defaultCombination": "ULS",
 		"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"], "elemFields": ["Sx", "Sy", "VM"]}, {"numNodes": 3, "numElems": 0, "nodalFields": ["Disp_X"], "elemFields": []}],
 		"files": {"states": [{"first": 1, "last": 2, "nodal": {"name": "nodal_states_0001-0002.parquet"}, "elem": {"name": "elem_states_0001-0002.parquet"}},
@@ -85,7 +85,7 @@ func TestAnswers(t *testing.T) {
 		{"max", args{"result_name": "Disp_X", "combination": "seismic"}, `Max value 103m in Node 3 (combination "seismic", t = 2 s, step 3 of 3)`},
 		{"max", args{"result_name": "Disp_X", "combination": "seismic", "at": 0.5}, `Max value 101m in Node 1 (combination "seismic", t = 0.5 s)`},
 		{"max", args{"result_name": "Disp_X", "combination": "seismic", "over": "time"}, `Max value 201m in Node 1 (combination "seismic", t = 1 s, step 2 of 3)`},
-		{"critical", args{"result_names": []any{"Disp_X"}, "over": "combinations"}, `Critical value 202.7m in Node 3 (combination "all", t = 1 s; left out: "spectral" ("EC8": response spectra are not calculated yet))`},
+		{"critical", args{"result_names": []any{"Disp_X"}, "over": "combinations"}, `Critical value 202.7m in Node 3 (combination "all", t = 1 s)`},
 		// a history and a sequence: G + 2 · mode + wind at 1 s, a third of the way between its steps at 0.5 and 2 s
 		{"max", args{"result_name": "Disp_X", "combination": "all", "at": 1.0}, `Max value 195.1m in Node 1 (combination "all", t = 1 s)`},
 		// the sequences: the largest of the second mesh is not looked at
@@ -102,12 +102,18 @@ func TestAnswers(t *testing.T) {
 		{"node", args{"result_name": "Disp_X", "node_id": 1.0, "combination": "wind", "over": "time"}, `Node value for 'Disp_X': max= 1.1m (combination "wind", t = 0.5 s, step 2 of 3), min= -19.9m (combination "wind", t = 2 s, step 3 of 3)`},
 		{"elem", args{"result_name": "Sx", "element_id": 1.0}, "Element values for 'Sx': avg= 2Pa, min= 1Pa, max= 3Pa"},
 		{"elem", args{"result_name": "Sx", "element_id": 1.0, "combination": "Q"}, `Element values for 'Sx': avg= 0.0Pa, min= 0.0Pa, max= 0.0Pa (combination "Q")`},
+		// a spectrum: 1, 2, 3 ± 0.5 · |100, 0, −100|
+		{"max", args{"result_name": "Disp_X", "combination": "spectral"}, `Max value 53m in Node 3 (combination "spectral")`},
+		{"min", args{"result_name": "Disp_X", "combination": "spectral"}, `Min value -49m in Node 1 (combination "spectral")`},
+		{"critical", args{"result_names": []any{"Disp_X"}, "coefficients": args{"G": -1.0, "EC8": 2.0}}, "Critical value 103m in Node 3"},
+		{"node", args{"result_name": "Disp_X", "node_id": 1.0, "combination": "spectral"}, `Node value for 'Disp_X', with a response spectrum: max= 51m, min= -49m (combination "spectral")`},
 		// what cannot be answered is said
 		{"max", args{"result_name": "VM"}, "error: the values of VM do not add up"},
 		{"max", args{"result_name": "Disp_X", "coefficients": args{"contact": 1.0, "G": 1.0}}, `error: the sequence "contact" is of a nonlinear analysis`},
 		{"max", args{"result_name": "Disp_X", "combination": "nothing"}, `error: there is no combination "nothing"`},
-		{"max", args{"result_name": "Disp_X", "coefficients": args{"X": 1.0}}, `error: there is no state, history or sequence "X"`},
-		{"max", args{"result_name": "Disp_X", "combination": "spectral"}, "error: \"EC8\": response spectra"},
+		{"max", args{"result_name": "Disp_X", "coefficients": args{"X": 1.0}}, `error: there is no state, history, sequence or spectrum "X"`},
+		{"max", args{"result_name": "Mises", "combination": "spectral"}, "error: Mises is not given with a spectrum"},
+		{"max", args{"result_name": "Disp_X", "coefficients": args{"EC8": 1.0, "contact": 1.0}}, `error: the sequence "contact" is of a nonlinear`},
 		{"max", args{"result_name": "Disp_X", "combination": "seismic", "at": 7.0}, "error: 'at' is out of the results, which go from t = 0 s to t = 2 s"},
 		{"max", args{"result_name": "Disp_X", "combination": "contact", "case": "ULS 9"}, `error: there is no case "ULS 9"`},
 		{"max", args{"result_name": "Disp_X", "at": 1.0}, "error: this combination does not change"},
@@ -137,7 +143,7 @@ func TestAnswers(t *testing.T) {
 func TestDescribe(t *testing.T) {
 	got := testResults(t).describe()
 	for _, want := range []string{"Mesh: 3 nodes, 1 elements.", "Disp_X [m]", "- G (Self weight), load", "- mode_1, vibration, 2.5 Hz",
-		"History of the states quake: 3 steps, from t = 0 s to t = 2 s.", "the cases: ULS 1, ULS 2; it goes alone", "- ULS = 1·G + 2·Q (the one shown by default)", "spectral = 1·EC8 (not available"} {
+		"History of the states quake: 3 steps, from t = 0 s to t = 2 s.", "the cases: ULS 1, ULS 2; it goes alone", "- ULS = 1·G + 2·Q (the one shown by default)", "Response spectrum EC8: the largest response of 1 modes, by SRSS, along 1·x.", "spectral = 1·EC8 + 1·G"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing in\n%s", want, got)
 		}

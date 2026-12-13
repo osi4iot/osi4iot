@@ -727,7 +727,7 @@ func (s *femSet) findExtremes() {
 	for _, r := range s.results {
 		s.extremes[r.Name] = make([]*[2]float64, s.steps)
 		for step := range s.steps {
-			s.extremes[r.Name][step] = s.mixRange(r, &FemMix{Steps: map[int]float64{step: 1}})
+			s.extremes[r.Name][step] = s.mixRange(r, s.content.StepMix(step))
 		}
 	}
 }
@@ -744,13 +744,16 @@ func (s *femSet) ranges() map[string]map[string]*[2]float64 {
 		}
 		of := map[string]*[2]float64{}
 		for _, r := range s.results {
-			if len(b.Factors) == 1 && len(mixes[0].States) == 0 && len(mixes[0].Steps) == 1 && s.sequenceRange(b, r, of) {
+			if len(b.Factors) == 1 && len(mixes[0].States) == 0 && len(mixes[0].Steps) == 1 && mixes[0].Spectrum == nil && s.sequenceRange(b, r, of) {
 				continue
 			}
 			sums := 0.0
 			s.places(r, func(v femMeshValues) {
 				for _, mix := range mixes {
 					sums += float64(v.rows() * (len(mix.States) + len(mix.Steps)))
+					if q := mix.Spectrum; q != nil {
+						sums += float64(v.rows() * len(q.Weights) * len(q.States) * len(q.States) / 2)
+					}
 				}
 			})
 			if sums > left {
@@ -782,6 +785,11 @@ func (s *femSet) tooLarge(r FemResult, mixes []*FemMix) bool {
 	for _, mix := range mixes {
 		for id := range mix.States {
 			ids[id] = true
+		}
+		if mix.Spectrum != nil {
+			for _, id := range mix.Spectrum.States {
+				ids[id] = true
+			}
 		}
 	}
 	bytes := 0
@@ -852,7 +860,7 @@ func (s *femSet) mixesOf(b FemCombination) []*FemMix {
 	var out []*FemMix
 	for _, at := range ats {
 		if mix, err := s.content.Mix(b, at, data); err == nil {
-			out = append(out, mix)
+			out = append(out, mix.Sides()...)
 		}
 	}
 	return out
@@ -970,6 +978,9 @@ func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemCont
 		}
 		s.Last = len(stepEntry) - 1
 		n := s.Last - s.First + 1
+		if s.Axis == "envelope" && n == 2 && len(s.Labels) == 0 {
+			s.Labels = []string{"min", "max"}
+		}
 		if isCase := s.Axis == "case" || s.Axis == "envelope"; isCase && len(s.Labels) != n || !isCase && len(s.Values) != n {
 			return nil, nil, fmt.Errorf("sequence %s: it has %d steps, and not as many values (or labels, for an axis \"case\")", s.Name, n)
 		}

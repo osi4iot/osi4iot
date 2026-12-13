@@ -299,6 +299,7 @@ func (s *system) spectrumAnalysis(ctx context.Context) (*Result, error) {
 		}
 		out.Modes = append(out.Modes, row)
 	}
+	s.peaks = amp
 	rho := make([][]float64, len(used))
 	for a, i := range used {
 		rho[a] = make([]float64, len(used))

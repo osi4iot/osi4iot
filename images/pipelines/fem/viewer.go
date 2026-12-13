@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -67,6 +68,8 @@ type ViewerMetadata struct {
 	// (viewer_superposition.go; docs/formato_resultados_fem.md, section 7)
 	States             []ViewerState       `json:"states,omitempty"`
 	Histories          []ViewerHistory     `json:"histories,omitempty"`
+	Spectra            []ViewerSpectrum    `json:"spectra,omitempty"`
+	Sequences          []ViewerSequence    `json:"sequences,omitempty"` // the envelope
 	Combinations       []ViewerCombination `json:"combinations,omitempty"`
 	DefaultCombination string              `json:"defaultCombination,omitempty"`
 }
@@ -477,7 +480,7 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 			return err
 		}
 		out = &ViewerExport{GLB: base64.StdEncoding.EncodeToString(glb), Results: res, Result: r,
-			Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: x.scales}}
+			Layout: ViewerLayout{Meshes: len(x.meshes), Fields: len(res.Metadata.ResultFields), ModeScales: res.Metadata.ModeScales}}
 		if x.content != nil {
 			out.Dynamics = x.content.results
 		}
@@ -617,6 +620,9 @@ type viewerExporter struct {
 	plain  bool // one state, which is the response itself
 	// options.superposition: what each state is (viewer_superposition.go)
 	content *superposed
+	// the response spectrum of what is shown (viewer_envelope.go)
+	spectral *viewerSpectral
+	live     bool // for a message, which has no envelope
 	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
 	shots     bool
 	animation *ViewerAnimation
@@ -1324,7 +1330,8 @@ func (x *viewerExporter) forceTop(name string) (longest, top float64, count int)
 				for s := range x.states {
 					sum += q[s] / x.scales[s] * forceValues(x.states[s].r, name, k)[i]
 				}
-				top = math.Max(top, math.Abs(sum))
+				peak := x.spectral.at(func(s int) float64 { return forceValues(x.states[s].r, name, k)[i] / x.scales[s] })
+				top = math.Max(top, math.Abs(sum)+peak)
 			}
 		}
 	}
@@ -1695,6 +1702,32 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
 	if c := x.content; c != nil {
 		res.Metadata.States, res.Metadata.Histories, res.Metadata.Combinations, res.Metadata.DefaultCombination = c.states, c.histories, c.combinations, c.shown.Name
+		res.Metadata.Spectra = c.spectra
+	}
+	env, err := x.newEnvelope(used)
+	if err != nil {
+		return nil, err
+	}
+	coefs, envelopeShown := x.coefs, false
+	if env != nil {
+		e := x.content.envelope
+		envelopeShown = x.content.shown.Name == e.Name
+		res.Metadata.Sequences = []ViewerSequence{e.ViewerSequence}
+		// two entries more: the least and the greatest values
+		modes += 2
+		res.Metadata.ModeScales = append(slices.Clone(x.scales), 1, 1)
+		coefs = append(slices.Clone(x.coefs), 0, 0)
+		if envelopeShown {
+			coefs[modes-1] = 1
+		}
+		if a := x.animation; a != nil {
+			longer := *a
+			longer.Frames = nil
+			for _, q := range a.Frames {
+				longer.Frames = append(longer.Frames, append(slices.Clone(q), 0, 0))
+			}
+			res.Metadata.Animation = &longer
+		}
 	}
 	lo, hi := make([]float64, len(used)), make([]float64, len(used))
 	seen := make([]bool, len(used))
@@ -1743,10 +1776,18 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			if list == nil && v.onVertex[f.ResultName] != nil {
 				location, list = "OnGaussPoints", v.onVertex[f.ResultName]
 			}
-			vals := ViewerMeshValues{NumberOfModes: modes, DefaultModalValues: x.coefs, ResultLocation: location, ModalValues: map[string]viewerArray{}}
+			vals := ViewerMeshValues{NumberOfModes: modes, DefaultModalValues: coefs, ResultLocation: location, ModalValues: map[string]viewerArray{}}
+			var ends [2][]float64
+			if env != nil && list != nil {
+				ends[0], ends[1] = env.of(list)
+			}
 			for s := range modes {
 				a := make([]float64, len(v.points))
-				if list != nil {
+				if k := s - len(x.states); k >= 0 {
+					if list != nil {
+						a = ends[k]
+					}
+				} else if list != nil {
 					a = make([]float64, len(list[s]))
 					for j, y := range list[s] {
 						a[j] = y / x.scales[s]
@@ -1759,21 +1800,31 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			if list == nil || v.force != "" && forceFields[v.force] != f.ResultName {
 				continue
 			}
-			for _, q := range x.combos {
-				for j := range list[0] {
+			widen := func(a, b float64) {
+				if !seen[i] || a < lo[i] {
+					lo[i] = a
+				}
+				if !seen[i] || b > hi[i] {
+					hi[i] = b
+				}
+				seen[i] = true
+			}
+			if envelopeShown {
+				for j := range ends[0] {
+					widen(ends[0][j], ends[1][j])
+				}
+				continue
+			}
+			for j := range list[0] {
+				peak := x.spectral.at(func(s int) float64 { return list[s][j] / x.scales[s] })
+				for _, q := range x.combos {
 					sum := 0.0
 					for s := range list {
 						if q[s] != 0 {
 							sum += q[s] / x.scales[s] * list[s][j]
 						}
 					}
-					if !seen[i] || sum < lo[i] {
-						lo[i] = sum
-					}
-					if !seen[i] || sum > hi[i] {
-						hi[i] = sum
-					}
-					seen[i] = true
+					widen(sum-peak, sum+peak)
 				}
 			}
 		}

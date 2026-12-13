@@ -353,6 +353,14 @@ func (f *FemResults) describe() string {
 		}
 		line("%s.", text)
 	}
+	for _, s := range m.Spectra {
+		var directions []string
+		for _, d := range s.Directions {
+			directions = append(directions, fmt.Sprintf("%.4g·%s", d.Factor, d.Name))
+		}
+		line("Response spectrum %s: the largest response of %d modes, by %s, along %s. It has no sign: a combination with it has two values in each place, a largest (+) and a smallest (−).",
+			named(s.Name, s.Label), len(s.States), s.Rule, strings.Join(directions, ", "))
+	}
 	if n := len(m.Combinations); n > 0 {
 		line("Combinations (%d):", n)
 		for i, c := range m.Combinations {
@@ -518,6 +526,20 @@ func (f *FemResults) valueAt(arguments map[string]any, place string) (*mcp.CallT
 	var of values = rows
 	if len(mix.Steps) > 0 { // only the steps that count
 		of = wholeRows{rows}
+	}
+	if mix.Spectrum != nil { // two values: the linear part + and − the spectrum
+		high, err := f.pick(mix, []ResultField{r}, of, largest)
+		if err != nil {
+			return nil, err
+		}
+		low, err := f.pick(mix, []ResultField{r}, of, smallest)
+		if err != nil {
+			return nil, err
+		}
+		if !high.found {
+			return nil, fmt.Errorf("there are no values of '%s'", name)
+		}
+		return e.text("%s for '%s', with a response spectrum: max= %s, min= %s", title, name, r.FormatValue(high.value), r.FormatValue(low.value)), nil
 	}
 	v, err := mix.Evaluate(r.femResult(), per, of)
 	if err != nil {
