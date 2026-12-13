@@ -22,6 +22,7 @@ import {
     isViewerConfigDocument,
 } from "../../GroupAdminOptions/digitalTwinFileTargets";
 import { isZipName, readViewerPackage, VIEWER_PACKAGE_MAX_BYTES } from "./viewerPackage";
+import { isGidZip, joinGidFiles } from "./gidResults";
 import { listZipEntries, readZipEntry, writeZip, ZipInput } from "./zipStream";
 
 export const VIEWER_DATA_FORMAT = "osi4iot-viewer-data";
@@ -177,7 +178,7 @@ export const classifyFile = async (file: DataFile, folder?: DataFolder): Promise
     }
     if (name.endsWith(".glb")) return { item: { part: "model", file, summary: `binary glTF · ${size}` } };
     if (name.endsWith(".gltf")) return { item: { part: "model", file, summary: `glTF · ${size}` } };
-    if (folder === "fem" && name.endsWith(".json")) return { item: { part: "fem", file, summary: size } };
+    if (folder === "fem" && (name.endsWith(".json") || name.endsWith(".zip"))) return { item: { part: "fem", file, summary: size } };
     // the scene of a slide's canvas (slides/<slideId>/canvas/scene.json)
     if (folder === "canvas" && name.endsWith(".json")) return { item: { part: "canvas", file, summary: `scene · ${size}` } };
     if (folder === "canvas") return { ignored: `${file.name}: not the scene of a canvas` };
@@ -291,7 +292,19 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
             ignored.push(`${file.name}: load a simulator format in the Simulator panel (or with the .zip of all the viewer data)`);
         } else items.push(result.item);
     };
-    for (const file of files) {
+    const gid = await joinGidFiles(files);
+    ignored.push(...gid.problems);
+    // (those of GiD bring their own 3D model: they are of a FEM model, not of the FEM objects of the scene)
+    const takeGid = (file: DataFile) => {
+        if (looseModel) items.push({ part: "fem", fem: "fem", file, summary: `GiD, mesh and results · ${formatSize(file.data.size)}` });
+        else ignored.push(`${file.name}: load the results of GiD in the 3D Model panel of their slide`);
+    };
+    gid.projects.forEach(takeGid);
+    for (const file of gid.others) {
+        if (await isGidZip(file)) {
+            takeGid(file);
+            continue;
+        }
         if (isZipName(file.name)) {
             if (file.data.size > VIEWER_DATA_MAX_BYTES) {
                 ignored.push(`${file.name}: more than ${formatSize(VIEWER_DATA_MAX_BYTES)}`);

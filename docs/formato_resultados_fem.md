@@ -1,7 +1,7 @@
 # Formato de los resultados FEM: estados, historias, secuencias y combinaciones
 
 Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
-12. **Estado:** la entrega 1 (pipelines, servidor MCP y admin_api) está implementada; el visor todavía lee el JSON.
+12. **Estado:** las entregas 1 y 2 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
 
 ## 1. Objetivo
 
@@ -320,7 +320,13 @@ y `at`, el visor podría mover la carga por sí solo.
 
 ### Archivos de GiD
 
-Se suben juntos `<proyecto>.post.msh` y `<proyecto>.post.res`, y pipelines los convierte directamente a Parquet.
+Se eligen juntos `<proyecto>.post.msh` y `<proyecto>.post.res`. El navegador los sube en un `.zip`, para que lleguen a
+la vez y sean una sola versión, y pipelines los convierte directamente a Parquet. También vale un `.zip` ya hecho.
+
+- Van siempre a un **modelo FEM** de la diapositiva. Si no tiene archivo 3D, o el que tiene salió de GiD, pipelines pone
+  el de los resultados (`gid_<hash>.glb`). El que haya puesto el usuario no se cambia.
+- Si no se pueden convertir, `femResParquet/error.json` dice por qué y el visor lo enseña. Se conservan los anteriores en
+  el bucket, pero no se muestran.
 
 - **Cada análisis con un solo step es un estado de carga independiente.** GiD los escribe como combinaciones porque el
   programa pide definir una por caso de carga, pero aquí son los ingredientes que el pipeline combina después.
@@ -337,7 +343,7 @@ Se suben juntos `<proyecto>.post.msh` y `<proyecto>.post.res`, y pipelines los c
   (pasa en muchas exportaciones de RamSeries), no se puede: queda el del archivo, válido para un estado solo, y un aviso.
   Lo mismo vale para las tensiones principales, Tresca, Rankine y las energías.
 - **Nodos sin valor:** quedan vacíos, salvo las reacciones, que son 0 donde no hay apoyo.
-- **Modelo 3D:** junto a `manifest.json` se escribe `model.glb`, con los vértices en el orden que piden los resultados.
+- **Modelo 3D:** sale de las mismas mallas, con los vértices en el orden que piden los resultados.
 
 ## 8. Las combinaciones, desde el pipeline
 
@@ -444,8 +450,8 @@ resultados.zip
 | | Contenido | Servicios |
 |---|---|---|
 | **1** (hecha) | Formato 3 con estados, secuencias, historias y combinaciones lineales; derivados; datos de dibujo | pipelines, MCP y las comprobaciones de admin_api |
-| **1b** (hecha, sin conectar) | Lector de los archivos de texto de GiD | pipelines |
-| **2** | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
+| **1b** (hecha) | Lector de los archivos de texto de GiD | pipelines |
+| **2** (hecha) | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
 | **3** | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
 | **4** | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos |
 | **5** | Espectro y envolventes | pipelines, MCP, frontend |

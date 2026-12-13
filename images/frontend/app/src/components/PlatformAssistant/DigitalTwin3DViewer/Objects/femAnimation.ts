@@ -17,6 +17,14 @@ export interface FemAnimation {
     factor?: number;
     // of a path: the load factor of each frame
     loads?: number[];
+    // of the cases ("cases"): the name of each one
+    labels?: string[];
+    // of the axis ("s" when it does not say)
+    units?: string;
+    // the instant shown before playing (none: the last)
+    rest?: number;
+    // it starts as soon as it comes (a history that the pipeline sends)
+    autoplay?: boolean;
 }
 
 // The animation of some FEM results, if they have a valid one
@@ -83,12 +91,14 @@ const around = (times: number[], time: number): { lo: number; hi: number; w: num
 export const femAnimationFrame = (a: FemAnimation, time: number): number[] => {
     const { lo, hi, w } = around(a.times, time);
     const { frames } = a;
+    if (frames.length === 0) return []; // (its coefficients are given by the time: femPlay.ts)
     if (lo === hi) return frames[lo];
     return frames[lo].map((x, k) => x + w * (frames[hi][k] - x));
 };
 
 // The instant shown before playing: the last one (what the file shows; in a mode, its largest)
 export const femAnimationRest = (a: FemAnimation): number => {
+    if (a.rest !== undefined) return a.rest;
     const end = a.times[a.times.length - 1];
     return a.kind === "mode" ? a.times[0] + (end - a.times[0]) / 4 : end;
 };
@@ -113,6 +123,8 @@ export const femAnimationAdvance = (
 
 // The instant, as the bar shows it
 export const femAnimationLabel = (a: FemAnimation, time: number): string => {
+    if (a.kind === "cases") return a.labels?.[Math.round(time)] || `Case ${Math.round(time) + 1}`;
+    if (a.kind === "history") return `${time.toPrecision(4)} ${a.units ?? ""}`.trim();
     if (a.kind === "scale") return `Result × ${time.toFixed(2)}`;
     if (a.kind === "mode" && a.factor !== undefined) return `Buckling mode ${a.mode ?? ""} · factor ${a.factor.toPrecision(4)}`;
     if (a.kind === "mode") {

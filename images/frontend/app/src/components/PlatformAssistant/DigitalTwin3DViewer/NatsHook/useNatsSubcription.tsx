@@ -1,4 +1,5 @@
 import { femModelUpdateOf } from "../Objects/femUpdate";
+import { femMixOfMessage, withFemMix } from "../Objects/femPlay";
 import { sanitizeAnimationCommand, sendAnimationCommand } from "../Utils/viewerCommands";
 import { useEffect, useRef } from "react";
 import { objectFieldValue } from "../ViewerTools/objectFields";
@@ -61,6 +62,9 @@ const useNatsSubscription = (
     onNewSlideModel?: (model: NewSlideModel, update: any) => void,
     // the pipeline sends the FEM model as it is now (dtm2sim, femModelUpdate)
     onFemModelUpdate?: (update: any) => void,
+    // ...or a history of the coefficients of its states (dtm2sim, femResultsHistory); null: other coefficients came, which
+    // end the one played
+    onFemHistory?: (history: any) => void,
 ) => {
     let femResultNames: string[] = [];
     if (femSimulationObjects.length && Array.isArray(femResultData?.metadata?.resultFields)) {
@@ -76,6 +80,7 @@ const useNatsSubscription = (
         femSimulationObjectsState,
         digitalTwinSimulatorSendData,
         femResultNames,
+        femResultData,
     });
 
     useEffect(() => {
@@ -86,6 +91,7 @@ const useNatsSubscription = (
             femSimulationObjectsState,
             digitalTwinSimulatorSendData,
             femResultNames,
+            femResultData,
         };
     });
 
@@ -114,6 +120,7 @@ const useNatsSubscription = (
         handleSetChatMessages,
         onNewSlideModel,
         onFemModelUpdate,
+        onFemHistory,
     });
     live.current = {
         natsSubjectsData,
@@ -137,6 +144,7 @@ const useNatsSubscription = (
         handleSetChatMessages,
         onNewSlideModel,
         onFemModelUpdate,
+        onFemHistory,
     };
     // a message applied to the model and the rest of the page (as everything is now: live, stateRef)
     const apply = (receivedMessage: IMessage) => {
@@ -170,6 +178,8 @@ const useNatsSubscription = (
             l.handlePipelineStatusChange,
             l.handlePipelineLeaderReplicaIndexChange,
             l.handleSetChatMessages,
+            s.femResultData,
+            l.onFemHistory,
         );
     };
     const missed = useRef(createMissedMessages());
@@ -298,6 +308,8 @@ const updateObjectsState = (
     handlePipelineStatusChange: (pipelineStatus: string) => void,
     handlePipelineLeaderReplicaIndexChange: (index: number) => void,
     handleSetChatMessages: (messages: ChatMessage[] | undefined, owner?: string, chart?: ChatChart) => void,
+    femResultData?: any,
+    onFemHistory?: (history: any) => void,
 ) => {
     const natsSubjects = natsSubjectsData
         .map((subjectData) => subjectData.natsSubject)
@@ -325,7 +337,7 @@ const updateObjectsState = (
             let isGenericObjectsStateChanged = false;
             let isfemSimulationObjectsStateChanged = false;
 
-            const femSimulationObjectsNewState = femSimulationObjectsState.map((obj) => ({
+            let femSimulationObjectsNewState = femSimulationObjectsState.map((obj) => ({
                 ...obj,
                 resultFieldModalValues: Object.fromEntries(
                     Object.entries(obj.resultFieldModalValues).map(([key, value]) => [key, [...value]]),
@@ -734,6 +746,17 @@ const updateObjectsState = (
                             }
                         }
                     });
+
+                    // the coefficients of the states, by their names or in their order
+                    const mix = femMixOfMessage(femResultData, natsMessage.femResultsModalValues);
+                    if (mix && femSimulationObjects.length !== 0) {
+                        femSimulationObjectsNewState = withFemMix(femResultData, femSimulationObjectsNewState, mix);
+                        isfemSimulationObjectsStateChanged = true;
+                    }
+                    if (messageTopicRef === "dtm2sim") {
+                        if (natsMessage.femResultsHistory) onFemHistory?.(natsMessage.femResultsHistory);
+                        else if (natsMessage.femResultsModalValues !== undefined) onFemHistory?.(null);
+                    }
 
                     if (natsMessage.newFemResFile !== undefined) {
                         const femResFilesLastUpdate = new Date();

@@ -127,6 +127,8 @@ import { toast } from "react-toastify";
 import { Download, Pencil, SlidersHorizontal, Upload, Video } from "lucide-react";
 import FemAnimationBar from "../Objects/FemAnimationBar";
 import { FemAnimation, femAnimationFrame, femAnimationOf, femAnimationRest, femScaleAnimation, scaledModalValues } from "../Objects/femAnimation";
+import { FemMixAnimation, femHistoryOfMessage, historyAnimation, FemScales, scaledMix, setAnimation, widerScales, withFemMix, withScales } from "../Objects/femPlay";
+import type { FemMix } from "../Objects/femContent";
 import { ImageFrame } from "../PhotoFrame/PhotoFrame";
 import ViewerWorkspace, { PanelAction, StageControls } from "../Workspace/ViewerWorkspace";
 import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
@@ -172,6 +174,7 @@ import {
     fetchFemModel,
     loadFemModel,
     loadFemResults,
+    waitForFemResults,
     loadModel,
     moveSceneFemResults,
     removeFemModel,
@@ -182,6 +185,7 @@ import {
     setMaxFemResults,
 } from "../Workspace/viewerDataApi";
 import { writeZip } from "../Workspace/zipStream";
+import { joinGidFiles } from "../Workspace/gidResults";
 import NatsPermissionNotice from "../Workspace/NatsPermissionNotice";
 import { soundTopics, SOUND_TOPIC, useViewerSounds } from "../Workspace/viewerSounds";
 import {
@@ -730,6 +734,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         if (scales) setOpts((prev) => ({ ...prev, femDiagramScales: scales }));
     }, [opts.femBarSizes, opts.femDiagramScales, femScope, setOpts]);
 
+    // the colour scales of a set of Parquet files that does not give them (femPlay.ts)
+    const [femScales, setFemScales] = useState<FemScales>({});
+    useEffect(() => setFemScales({}), [femBase]);
+    const onFemRange = useCallback((result: string, low: number, high: number) => setFemScales((prev) => widerScales(femBaseRef.current, prev, result, low, high)), []);
+    const scaledFemInfo = useMemo(
+        () => (legendRenderer && femBase?.set && Object.keys(femScales).length > 0 ? createFemSimulationInfo(legendRenderer, withScales(femBase, femScales)) : null),
+        [legendRenderer, femBase, femScales],
+    );
+
     // Update state with FEM results when they change
     useEffect(() => {
         setState((prev) => ({
@@ -738,7 +751,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             femResultFileNames: femResults.femResultFileNames,
             femResultData: liveFem?.data ?? femResults.femResultData,
             femResultModel: femResults.femResultModel,
-            femSimulationGeneralInfo: liveFem?.info ?? femResults.femSimulationGeneralInfo,
+            femSimulationGeneralInfo: liveFem?.info ?? scaledFemInfo ?? femResults.femSimulationGeneralInfo,
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
@@ -748,6 +761,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femResults.femResultModel,
         femResults.femSimulationGeneralInfo,
         liveFem,
+        scaledFemInfo,
     ]);
 
     // The pipeline status and the stored conversation are asked for when another digital twin is opened (or its
@@ -926,16 +940,25 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the animation of the FEM results, played by the bar over the model: the same while a live update brings the
     // same frames (the bar does not stop with each message)
     // (results without steps: from 0 to their size)
+    // a history of the states that the pipeline sent for this model (femResultsHistory): until it sends other coefficients
+    const [femHistoryText, setFemHistoryText] = useState("");
+    const onFemHistory = useCallback((history: unknown) => setFemHistoryText(history ? JSON.stringify(history) : ""), []);
+    useEffect(() => setFemHistoryText(""), [femScope, dtUid]);
+    const femMixAnimation = useMemo<FemMixAnimation | null>(() => {
+        const history = femHistoryText ? femHistoryOfMessage(state.femResultData, JSON.parse(femHistoryText)) : null;
+        return (history && historyAnimation(history)) ?? (state.femResultData?.set ? setAnimation(state.femResultData.set) : null);
+    }, [femHistoryText, state.femResultData]);
     const femAnimationKey = useMemo(() => {
         const a = femAnimationOf(state.femResultData) ?? femScaleAnimation(state.femResultData);
         return a ? JSON.stringify(a) : "";
     }, [state.femResultData]);
-    const femAnimation = useMemo(
+    const femFileAnimation = useMemo(
         () => (femAnimationKey ? (JSON.parse(femAnimationKey) as FemAnimation) : null),
         // another model starts again, even with the same frames
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [femAnimationKey, state.femResultModel],
     );
+    const femAnimation: FemAnimation | null = femMixAnimation ?? femFileAnimation;
     // the Animation switch of the FEM settings: until it is used, only those with steps have their bar
     const femAnimationShown = !!femAnimation && (opts.showFemAnimation ?? femAnimation.kind !== "scale");
     // a command (of the AI agent, of the pipeline) for a bar that is not shown: it is shown, and takes it
@@ -1118,17 +1141,31 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const femStateRef = useRef(currentFemSimulationObjectsState);
     femStateRef.current = currentFemSimulationObjectsState;
     // what the results of a single state were shown with, at their size (scaled: the factor they are drawn with now)
-    const femScaled = useRef<{ model?: string; base: Record<string, number[]>[]; factor: number } | null>(null);
+    const femScaled = useRef<{ model?: string; base: Record<string, number[]>[]; mix?: FemMix; factor: number } | null>(null);
     const playFemFrame = useCallback(
-        (coefs: number[]) => {
+        (coefs: number[], time: number) => {
+            if (femMixAnimation) {
+                const mix = femMixAnimation.mixAt(time);
+                setCurrentFemSimulationObjectsState((prev) => withFemMix(state.femResultData, prev, mix));
+                return;
+            }
             if (femAnimation?.kind === "scale") {
                 const factor = coefs[0];
                 const model = state.femResultModel;
                 if (!femScaled.current || femScaled.current.factor === 1 || femScaled.current.model !== model) {
-                    femScaled.current = { model, base: femStateRef.current.map((obj) => obj.resultFieldModalValues), factor };
+                    femScaled.current = {
+                        model,
+                        base: femStateRef.current.map((obj) => obj.resultFieldModalValues),
+                        mix: femStateRef.current[0]?.femMix ?? state.femResultData?.set?.mix,
+                        factor,
+                    };
                 }
                 femScaled.current.factor = factor;
-                const { base } = femScaled.current;
+                const { base, mix } = femScaled.current;
+                if (mix) {
+                    setCurrentFemSimulationObjectsState((prev) => withFemMix(state.femResultData, prev, scaledMix(mix, factor)));
+                    return;
+                }
                 setCurrentFemSimulationObjectsState((prev) =>
                     prev.map((obj, i) => ({
                         ...obj,
@@ -1145,7 +1182,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 })),
             );
         },
-        [state.femResultData, state.femResultModel, femAnimation],
+        [state.femResultData, state.femResultModel, femAnimation, femMixAnimation],
     );
     // the bar hidden: the results as they were before playing (the last step; a mode at its largest)
     const femPlayed = useRef<{ shown: boolean; animation: FemAnimation | null }>({ shown: false, animation: null });
@@ -1153,7 +1190,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const before = femPlayed.current;
         femPlayed.current = { shown: femAnimationShown, animation: femAnimation };
         if (!before.shown || femAnimationShown || !femAnimation || before.animation !== femAnimation) return;
-        playFemFrame(femAnimationFrame(femAnimation, femAnimationRest(femAnimation)));
+        const rest = femAnimationRest(femAnimation);
+        playFemFrame(femAnimationFrame(femAnimation, rest), rest);
     }, [femAnimationShown, femAnimation, playFemFrame]);
 
     // Sync initial states with current states when they change
@@ -1522,6 +1560,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         replayModelRef,
         onNewSlideModel,
         onFemModelUpdate,
+        onFemHistory,
     );
 
     const [pipelineNodes, setPipelineNodes] = useState([] as IPipelineNode[]);
@@ -2233,14 +2272,21 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const ref = femRefOf(name);
         if (!ref) return;
         let loaded = 0;
-        for (const [i, file] of files.entries()) {
-            const step = files.length > 1 ? ` (${i + 1}/${files.length})` : "";
+        // the two files of GiD go together, in a .zip
+        setViewerDataBusy("Reading files…");
+        const gid = await joinGidFiles(files.map((file) => ({ name: file.name, data: file })));
+        gid.problems.forEach((problem) => toast.error(problem));
+        const toLoad = [...gid.others, ...gid.projects];
+        for (const [i, file] of toLoad.entries()) {
+            const step = toLoad.length > 1 ? ` (${i + 1}/${toLoad.length})` : "";
             setViewerDataBusy(`Loading FEM results of ${name}${step}…`);
-            if (await loadFemResults(ref, { name: file.name, data: file }, layoutAuth, (f) =>
-                setViewerDataBusy(`Loading FEM results of ${name}${step}… ${percent(f)}`),
-            )) {
-                loaded++;
+            const uploaded = await loadFemResults(ref, file, layoutAuth, (f) => setViewerDataBusy(`Loading FEM results of ${name}${step}… ${percent(f)}`));
+            if (!uploaded) continue;
+            if (/\.zip$/i.test(file.name)) {
+                setViewerDataBusy(`Converting FEM results of ${name}${step}…`);
+                if (!(await waitForFemResults(ref, layoutAuth))) continue;
             }
+            loaded++;
         }
         setViewerDataBusy(null);
         if (loaded) filesChanged(`${loaded} FEM results ${loaded === 1 ? "file" : "files"} of ${name} loaded`);
@@ -3187,6 +3233,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 }
                                 initialDigitalTwinSimulatorState={state.initialDigitalTwinSimulatorState}
                                 openDashboardTab={openDashboardTab}
+                                onFemRange={onFemRange}
                                 setFemResultLoaded={(loaded) => setState((prev) => withField(prev, "femResultLoaded", loaded))}
                                 femResultNames={state.femResultNames}
                                 enableWebWorkes={opts.enableWebWorkes}

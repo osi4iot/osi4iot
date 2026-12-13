@@ -91,8 +91,8 @@ const Instant = styled.span`
 
 interface Props {
     animation: FemAnimation;
-    // the coefficients of the modes of the frame shown
-    onFrame: (coefs: number[]) => void;
+    // the coefficients of the modes of the frame shown, and its instant
+    onFrame: (coefs: number[], time: number) => void;
 }
 
 const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
@@ -109,17 +109,17 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
 
     // another animation: from its start, stopped
     useEffect(() => {
-        const first = femAnimationRest(animation);
+        const first = animation.autoplay ? animation.times[0] : femAnimationRest(animation);
         timeRef.current = first;
         setTime(first);
-        setPlaying(false);
+        setPlaying(animation.autoplay === true);
         setLoop(animation.loop);
     }, [animation]);
 
     const show = (t: number) => {
         timeRef.current = t;
         setTime(t);
-        onFrameRef.current(femAnimationFrame(animation, t));
+        onFrameRef.current(femAnimationFrame(animation, t), t);
     };
 
     useEffect(() => {
@@ -181,7 +181,8 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
     }, [animation, playing, time, start, end, speed, loop]);
     useEffect(() => () => setAnimationStatus(null), []);
 
-    const step = (end - start) / Math.max(1, (animation.times.length - 1) * 10);
+    // (a case is not mixed with the next)
+    const step = animation.kind === "cases" ? 1 : (end - start) / Math.max(1, (animation.times.length - 1) * 10);
     return (
         <Bar role="group" aria-label="FEM animation">
             <button type="button" onClick={play} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"}>

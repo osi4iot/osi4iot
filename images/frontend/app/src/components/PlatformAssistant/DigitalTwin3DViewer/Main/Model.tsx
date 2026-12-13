@@ -148,6 +148,7 @@ interface ModelProps {
     setFemResFilesLastUpdate: (femResFilesLastUpdate: Date) => void;
     initialDigitalTwinSimulatorState: Record<string, number | string>;
     openDashboardTab: (url: string) => void;
+    onFemRange?: (result: string, low: number, high: number) => void;
     setFemResultLoaded: (femResultLoaded: boolean) => void;
     femResultNames: string[];
     enableWebWorkes: boolean;
@@ -217,6 +218,7 @@ const Model: FC<ModelProps> = ({
     setFemMinValues,
     setFemMaxValues,
     openDashboardTab,
+    onFemRange,
     setFemResultLoaded,
     femResultNames,
     enableWebWorkes,
@@ -442,6 +444,7 @@ const Model: FC<ModelProps> = ({
                     femNodeLabels={femNodeLabels}
                     setFemMaxValues={setFemMaxValues}
                     setFemMinValues={setFemMinValues}
+                    onFemRange={onFemRange}
                     setFemResultLoaded={setFemResultLoaded}
                     femResultNames={femResultNames}
                     enableWebWorkes={enableWebWorkes}

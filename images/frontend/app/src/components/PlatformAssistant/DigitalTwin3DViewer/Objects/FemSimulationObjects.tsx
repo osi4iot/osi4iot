@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clipWeight } from "../Utils/clipWeight";
-import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { FC, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame } from "@react-three/fiber";
 import { toast } from "react-toastify";
 import {
@@ -31,7 +31,11 @@ import {
     NONE_RESULT,
     ownerIndex,
     rangeOf,
+    symbolsAct,
 } from "./femDisplay";
+import type { FemMix } from "./femContent";
+import type { FemSet } from "./femSet";
+import { neededResults } from "./femPlay";
 import FemLocalAxes from "./FemLocalAxes";
 
 
@@ -67,6 +71,10 @@ interface FemSimulationObjectProps {
     showLocalAxes?: boolean;
     // the colour of the mesh without results; that of the model if none
     color?: string;
+    // of a set of Parquet files: the values to draw it have come
+    valuesLoaded?: boolean;
+    // the smallest and the largest value drawn of a result
+    onFemRange?: (result: string, low: number, high: number) => void;
 }
 
 const highlightColor = new THREE.Color(0x00ff00);
@@ -101,6 +109,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     onlyFemObjects,
     showLocalAxes = false,
     color,
+    valuesLoaded = true,
+    onFemRange,
 }) => {
     const [paramsSABMap, setParamsSABMap] = useState<Map<string, SharedArrayBuffer> | null>(null);
     const [originaGeometrySAB, setOriginaGeometrySAB] = useState<SharedArrayBuffer | null>(null);
@@ -146,7 +156,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         // only results of this mesh: those of another model (other meshes, or another number of vertices) are not drawn
         const mesh = femResultData.meshResults?.[meshIndex];
         const vertices = femSimulationObject.node.geometry.attributes.position.count;
-        if (mesh?.elemConnectivities?.array && (drawnInPage || mesh.elemConnectivities.array.length === vertices)) {
+        if (mesh?.elemConnectivities?.array && ((drawnInPage && !femResultData.set) || mesh.elemConnectivities.array.length === vertices)) {
             meshResult = mesh;
         }
     }
@@ -385,6 +395,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
 
     useEffect(() => {
         if (drawnInPage) {
+            // (a set of another model: its values are of other vertices)
+            if (femResultData.set && !meshResult) return;
             if (onlyFemObjects && meshResult) setFemResultLoaded(true);
             const geometry = femSimulationObject.node.geometry;
             const { positions, values } = drawFemMesh(
@@ -432,6 +444,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             };
             setFemMinValues(setAt(minValue));
             setFemMaxValues(setAt(maxValue));
+            if (values) onFemRange?.(femSimulationResult, minValue, maxValue);
             // another number of vertices: every attribute changes with it
             if (geometry.attributes.position.count !== count) {
                 geometry.dispose();
@@ -681,6 +694,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         drawnInPage,
         notDrawn,
         femSimulationGeneralInfo,
+        valuesLoaded,
     ]);
 
     return (
@@ -744,6 +758,8 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femSimulationObjectState.clipValue === nextProps.femSimulationObjectState.clipValue &&
         prevProps.femSimulationObjectState.resultFieldModalValues ===
             nextProps.femSimulationObjectState.resultFieldModalValues &&
+        prevProps.femSimulationObjectState.femMix === nextProps.femSimulationObjectState.femMix &&
+        prevProps.valuesLoaded === nextProps.valuesLoaded &&
         prevProps.blinking === nextProps.blinking &&
         prevProps.opacity === nextProps.opacity &&
         prevProps.hideObject === nextProps.hideObject &&
@@ -797,7 +813,11 @@ interface FemSimulationObjectsProps {
     numWebWorkers: number;
     logElapsedTime: boolean;
     onlyFemObjects: boolean;
+    onFemRange?: (result: string, low: number, high: number) => void;
 }
+
+const noSubscription = () => () => undefined;
+const noVersion = () => 0;
 
 const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     digitalTwinGltfData,
@@ -829,9 +849,10 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     numWebWorkers,
     logElapsedTime,
     onlyFemObjects = false,
+    onFemRange,
 }) => {
     // the options and the result of each mesh
-    const shown = femSimulationObjects.map((obj, index) => {
+    const chosen = femSimulationObjects.map((obj, index) => {
         // (a new model: its options come a moment after its objects)
         const own = femSimulationObjectsVisibilityState[obj.collectionName];
         // the strips of the diagrams, the loads and the supports follow the options of the structure
@@ -839,16 +860,50 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         const options = femSimulationObjectsVisibilityState[owner] ?? own;
         if (!options) return null;
         const all = availableResult(femResultData, femSimulationResult);
-        const chosen = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
+        const wanted = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
         // what is not a bar does not show the diagrams
-        const result = femRole(femResultData, index, chosen) === "plain" ? NONE_RESULT : chosen;
+        const result = femRole(femResultData, index, wanted) === "plain" ? NONE_RESULT : wanted;
         return { options, result };
     });
+    // The values of a set of Parquet files come as they are needed (femSet.ts). Until those of other coefficients are
+    // here, the mesh is drawn with the last ones
+    const set: FemSet | undefined = femResultData?.set;
+    useSyncExternalStore(set?.subscribe ?? noSubscription, set?.getVersion ?? noVersion);
+    const wantedMix = set ? (femSimulationObjectsState.find((s) => s?.femMix)?.femMix ?? set.mix) : undefined;
+    const deformed = showFemSimulationDeformation || chosen.some((s) => s?.options.showDeformation);
+    const needed = set ? neededResults(femResultData, chosen.map((s) => s?.result ?? NONE_RESULT), deformed) : [];
+    const neededKey = needed.join("|");
+    useEffect(() => {
+        if (set && wantedMix) set.need(neededKey ? neededKey.split("|") : [], wantedMix);
+    }, [set, wantedMix, neededKey]);
+    const lastDrawn = useRef<{ set: FemSet; mix: FemMix } | null>(null);
+    const last = lastDrawn.current;
+    const mix = !set || !wantedMix || set.has(needed, wantedMix) || last?.set !== set || !set.has(needed, last.mix) ? wantedMix : last.mix;
+    const valuesLoaded = !set || !mix || set.has(needed, mix);
+    useEffect(() => {
+        if (set && mix && valuesLoaded) lastDrawn.current = { set, mix };
+    }, [set, mix, valuesLoaded]);
+    const objectsState = useMemo(
+        () => (mix ? femSimulationObjectsState.map((s) => s && { ...s, femMix: mix }) : femSimulationObjectsState),
+        [femSimulationObjectsState, mix],
+    );
+    // a result that cannot be given for these coefficients is not shown, and it is said why
+    const problem = set && mix ? needed.map((r) => set.problem(r, mix)).find(Boolean) : undefined;
+    useEffect(() => {
+        if (problem) toast.warning(`FEM results: ${problem}`, { toastId: problem });
+    }, [problem]);
+    const shown = !set || !mix
+        ? chosen
+        : chosen.map((s, index) => {
+              const here = !s || s.result === NONE_RESULT || (femResultData.meshResults[index]?.resultFields[s.result] && set.has([s.result], mix) && !set.problem(s.result, mix));
+              return here ? s : { ...s, result: NONE_RESULT };
+          });
     // the bars drawn as lines: the loads and the supports go back to their axis (on the solid bars, on their surface)
     const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
+        if (!symbolsAct(femResultData, index, mix)) return false;
         if (kind === "reactions") return !!showFemForceReactions;
         if (kind === "reaction_moments") return !!showFemMomentReactions;
         return (kind === "loads" ? showFemLoads : showFemSupports) ?? true;
@@ -858,7 +913,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
             {femSimulationObjects.map((obj, index) => {
                 const s = shown[index];
                 // (and its state, a moment after its objects too)
-                if (!s || !femSimulationObjectsState[index]) return null;
+                if (!s || !objectsState[index]) return null;
                 const { options, result } = s;
                 return (
                     <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>
@@ -869,8 +924,10 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         femElemLabels={femElemLabels}
                         femNodeLabels={femNodeLabels}
                         femSimulationObject={obj}
-                        femSimulationObjectState={femSimulationObjectsState[index]}
-                        femSimulationStateString={JSON.stringify(femSimulationObjectsState[index])}
+                        valuesLoaded={valuesLoaded}
+                        onFemRange={onFemRange}
+                        femSimulationObjectState={objectsState[index]}
+                        femSimulationStateString={JSON.stringify(objectsState[index])}
                         blinking={
                             highlightAllFemSimulationObjects ||
                             options.highlight

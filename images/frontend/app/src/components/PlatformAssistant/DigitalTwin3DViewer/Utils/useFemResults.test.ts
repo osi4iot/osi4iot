@@ -6,6 +6,8 @@ const files = vi.hoisted(() => ({
     read: vi.fn(),
     write: vi.fn(),
 }));
+const server = vi.hoisted(() => ({ file: "fem_1.json", access: vi.fn() }));
+const openSet = vi.hoisted(() => vi.fn());
 const toastWarning = vi.hoisted(() => vi.fn());
 const dispatch = vi.hoisted(() => () => {});
 
@@ -22,12 +24,16 @@ vi.mock("../../../../tools/fileSystem", () => ({
 }));
 vi.mock("../../../../tools/axiosIntance", () => ({
     getAxiosInstance: () => ({
-        get: () => Promise.resolve({ data: [{ fileName: "fem_1.json", lastModified: "2026-12-02T10:00:00Z" }] }),
+        get: (url: string) =>
+            url.includes("fem_results_access")
+                ? server.access()
+                : Promise.resolve({ data: [{ fileName: server.file, lastModified: "2026-12-02T10:00:00Z" }] }),
     }),
 }));
 vi.mock("../ViewerTools/ViewerUtils", () => ({ readFemSimulationInfo: vi.fn() }));
+vi.mock("../Objects/femSetReader", () => ({ FEM_SET_FORMAT: 3, openFemSet: openSet }));
 vi.mock("../../../../state", () => ({ reloadTable: vi.fn() }));
-vi.mock("react-toastify", () => ({ toast: { warning: toastWarning, success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-toastify", () => ({ toast: { warning: toastWarning, success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
 import { useFemResults } from "./customHooks";
 
@@ -59,6 +65,8 @@ describe("useFemResults", () => {
         // jsdom has no workers: the hook downloads with the one it is given
         vi.stubGlobal("Worker", class {});
         files.exists.mockResolvedValue(false);
+        server.file = "fem_1.json";
+        server.access.mockResolvedValue({ data: { manifest: null, urls: {}, expiresAt: "", status: "converting" } });
     });
 
     it("shows and keeps the results downloaded", async () => {
@@ -93,5 +101,38 @@ describe("useFemResults", () => {
         const { result } = hook(w);
         await waitFor(() => expect(result.current.femResultData).toEqual(results));
         expect(w.postMessage).toHaveBeenCalledTimes(1);
+    });
+
+    const ready = (fileName: string) => ({ data: { manifest: { format: 3, fileName }, urls: {}, expiresAt: "", status: "ready" } });
+
+    it("reads the Parquet files when there are, and does not download the JSON", async () => {
+        server.access.mockResolvedValue(ready("fem_1.json"));
+        openSet.mockResolvedValue(results);
+        const w = worker({});
+        const { result } = hook(w);
+        await waitFor(() => expect(result.current.femResultData).toEqual(results));
+        expect(result.current.ready).toBe("m1");
+        expect(w.postMessage).not.toHaveBeenCalled();
+        expect(files.write).not.toHaveBeenCalled();
+    });
+
+    it("shows the JSON when the Parquet files cannot be read, or admin_api does not know them", async () => {
+        for (const access of [() => Promise.resolve(ready("fem_1.json")), () => Promise.reject(new Error("404"))]) {
+            server.access.mockImplementation(access);
+            openSet.mockRejectedValue(new Error("the storage answered 500"));
+            const { result, unmount } = hook(worker(results));
+            await waitFor(() => expect(result.current.femResultData).toEqual(results));
+            unmount();
+        }
+    });
+
+    it("says why the results of GiD are not shown, and does not read them as JSON", async () => {
+        server.file = "slab.zip";
+        server.access.mockResolvedValue({ data: { manifest: null, urls: {}, expiresAt: "", status: "failed", problem: "no nodes" } });
+        const w = worker(results);
+        const { result } = hook(w);
+        await waitFor(() => expect(toastWarning).toHaveBeenCalledWith(expect.stringContaining("no nodes")));
+        expect(result.current.ready).toBe("m1");
+        expect(w.postMessage).not.toHaveBeenCalled();
     });
 });

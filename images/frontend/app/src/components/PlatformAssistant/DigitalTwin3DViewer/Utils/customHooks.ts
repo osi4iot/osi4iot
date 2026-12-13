@@ -1,3 +1,5 @@
+import { FEM_SET_FORMAT, openFemSet, SetAccess } from "../Objects/femSetReader";
+import type { FemResultsAccess } from "../Workspace/viewerDataApi";
 import {
     clearPermissionViolations,
     isPermissionViolation,
@@ -768,9 +770,9 @@ export const useFemResults = (
                 setReady(wanted);
                 return true;
             };
-            const failed = () => {
+            const failed = (message = "FEM results file can not be downloaded") => {
                 if (!live) return;
-                toast.warning("FEM results file can not be downloaded");
+                toast.warning(message);
                 setFemResultData(null);
                 setFemSimulationGeneralInfo(null);
                 setFemResultModel(wanted);
@@ -810,13 +812,55 @@ export const useFemResults = (
                 }
             };
 
-            existFemResFileLocallyStored(digitalTwinUid, femResultFileName, femResultDates, femResultFileNames).then(
-                async (exists: boolean) => {
-                    // a copy that is not results (kept by an earlier version) is downloaded again
-                    if (exists && show(await readFemResFile(digitalTwinUid, femResultFileName))) return;
-                    download();
-                },
-            );
+            const readJson = async () => {
+                const exists = await existFemResFileLocallyStored(digitalTwinUid, femResultFileName, femResultDates, femResultFileNames);
+                // a copy that is not results (kept by an earlier version) is downloaded again
+                if (exists && show(await readFemResFile(digitalTwinUid, femResultFileName))) return;
+                if (live) download();
+            };
+            // The newest results are read from their Parquet files, as they are needed (femSetReader.ts). The JSON, when
+            // there are none (not converted yet, or browsers do not reach the storage) or they cannot be read; the
+            // results of GiD (.zip) have no JSON: they are waited for
+            const isZip = /\.zip$/i.test(femResultFileName);
+            const askAccess = async (): Promise<FemResultsAccess> => {
+                const urlAccess = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_fem_results_access/${groupId}/${digitalTwinId}?slide=${encodeURIComponent(slideId)}${femQuery}`;
+                return (await getAxiosInstance(refreshToken, authDispatch).get(urlAccess, config)).data;
+            };
+            const readSet = async (): Promise<string | null> => {
+                if (fileDateIndex !== 0) return "only the newest results of GiD can be shown";
+                for (let tries = 0; live; tries++) {
+                    const access = await askAccess();
+                    if (access?.manifest?.format === FEM_SET_FORMAT) {
+                        // (a newer file came meanwhile: the list is read again with its model)
+                        if (access.manifest.fileName !== femResultFileName) return "there are newer results: open the slide again";
+                        const data = await openFemSet(access as SetAccess, askAccess, (error) =>
+                            toast.error(`FEM results not read: ${error instanceof Error ? error.message : error}`, { toastId: "fem-set" }),
+                        );
+                        show(data);
+                        return null;
+                    }
+                    if (access?.status === "failed") return `they could not be converted: ${access.problem}`;
+                    if (access?.status === "unreachable") return "browsers do not reach the storage of the platform";
+                    if (!isZip || access?.status !== "converting") return "they are not converted";
+                    if (tries === 0) {
+                        // (the 3D model does not wait for them)
+                        toast.info("The FEM results are being converted: they will be shown in a moment", { toastId: "fem-converting" });
+                        setFemResultData(null);
+                        setFemSimulationGeneralInfo(null);
+                        setFemResultModel(wanted);
+                        setReady(wanted);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 3000));
+                }
+                return null;
+            };
+            readSet()
+                .catch((error) => (error instanceof Error ? error.message : String(error)))
+                .then((problem) => {
+                    if (!live || problem === null) return;
+                    if (isZip) failed(`The FEM results are not shown: ${problem}`);
+                    else readJson();
+                });
         }
         return () => {
             live = false;

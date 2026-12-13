@@ -134,6 +134,39 @@ export const loadFemResults = async (ref: SlideRef, file: DataFile, auth: ApiAut
     }
 };
 
+export interface FemResultsAccess {
+    // null: there is no set of Parquet files to read (status)
+    manifest: any;
+    urls: Record<string, string>;
+    expiresAt: string;
+    // (an admin_api of an older version does not say it)
+    status?: "ready" | "none" | "converting" | "failed" | "unreachable";
+    problem?: string;
+}
+export const fetchFemResultsAccess = async (ref: SlideRef, auth: ApiAuth): Promise<FemResultsAccess> => {
+    const response = await axiosOf(auth).get(`${url("fem_results_access", ref)}${slideQuery(ref)}`, axiosAuth(auth.accessToken) as any);
+    return response.data as FemResultsAccess;
+};
+
+// Waits for pipelines to convert the newest results: whether they can be shown
+const CONVERSION_WAIT_MS = 2000;
+export const waitForFemResults = async (ref: SlideRef, auth: ApiAuth, timeoutMs = 10 * 60 * 1000, waitMs = CONVERSION_WAIT_MS): Promise<boolean> => {
+    for (const end = Date.now() + timeoutMs; Date.now() < end; ) {
+        try {
+            const { status, problem } = await fetchFemResultsAccess(ref, auth);
+            if (status === "failed") toast.error(`The FEM results could not be converted: ${problem}`, { autoClose: false });
+            if (status === "unreachable") toast.error("The FEM results are converted, but browsers do not reach the storage of the platform");
+            if (status !== "converting") return status === "ready";
+        } catch (error) {
+            toast.error(`The FEM results were not read: ${messageOf(error)}`);
+            return false;
+        }
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    toast.warning("The FEM results are still being converted: open the slide again in a few minutes");
+    return false;
+};
+
 export const setMaxFemResults = async (ref: TwinRef, max: number, auth: ApiAuth): Promise<boolean> => {
     try {
         await axiosOf(auth).put(url("fem_settings", ref), { maxNumResFemFiles: max }, axiosAuth(auth.accessToken) as any);
@@ -267,7 +300,12 @@ export const applyViewerData = async (ref: TwinRef, items: ViewerDataItem[], ctx
         } else if (item.part === "model") ok = await loadModel({ ...ref, slideId: slideId as string }, item.file, ctx.auth, progress);
         else if (item.part === "femModel") {
             ok = await loadFemModel({ ...ref, slideId: slideId as string, fem: item.fem ?? DEFAULT_FEM_MODEL }, item.file, ctx.auth, progress);
-        } else if (item.part === "fem") ok = await loadFemResults({ ...ref, slideId: slideId as string, fem: item.fem }, item.file, ctx.auth, progress);
+        } else if (item.part === "fem") {
+            const femRef = { ...ref, slideId: slideId as string, fem: item.fem };
+            ok = await loadFemResults(femRef, item.file, ctx.auth, progress);
+            // (those of GiD are only seen once converted)
+            if (ok && isZipName(item.file.name)) ok = await waitForFemResults(femRef, ctx.auth);
+        }
         else if (item.part === "simulator") ok = await loadSimulatorFormat(ref, item.file, ctx.auth);
         else if (item.part === "config") ok = await loadConfig(ref, item.file, ctx.viewerSettings, ctx.auth);
         else if (item.part === "pipeline") ok = await loadPipeline(ref, item.file, ctx.auth);

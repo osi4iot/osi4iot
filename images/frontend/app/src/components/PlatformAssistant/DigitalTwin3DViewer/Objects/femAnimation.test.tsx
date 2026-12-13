@@ -100,7 +100,7 @@ describe("the bar of the FEM animation", () => {
         // before playing, the last instant
         expect(screen.getByText("t = 2.00 s")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Instant"), { target: { value: "0.5" } });
-        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0]);
+        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0], expect.any(Number));
         expect(screen.getByText("t = 0.50 s")).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -128,12 +128,12 @@ describe("the bar of the FEM animation", () => {
         fireEvent.change(screen.getByLabelText("Speed"), { target: { value: "4" } });
         // at the end: from the start
         fireEvent.click(screen.getByRole("button", { name: "Play" }));
-        expect(onFrame).toHaveBeenCalledWith([1, 0, 0]);
+        expect(onFrame).toHaveBeenCalledWith([1, 0, 0], expect.any(Number));
         act(() => {
             vi.advanceTimersByTime(2000);
         });
         expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
-        expect(onFrame).toHaveBeenLastCalledWith([0, 0, 1]);
+        expect(onFrame).toHaveBeenLastCalledWith([0, 0, 1], expect.any(Number));
     });
 
     it("is played by the AI agent, and tells it what it shows", () => {
@@ -153,7 +153,7 @@ describe("the bar of the FEM animation", () => {
         });
         expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
         expect(screen.getByText("t = 0.50 s")).toBeInTheDocument();
-        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0]);
+        expect(onFrame).toHaveBeenLastCalledWith([0.5, 0.5, 0], expect.any(Number));
         act(() => {
             sendAnimationCommand({ action: "stop", loop: false });
         });

@@ -219,7 +219,7 @@ const FemModelRow: FC<FemModelRowProps> = ({
                     type="button"
                     disabled={waiting}
                     onClick={() => resultsInput.current?.click()}
-                    title={`Load one or more .json files of FEM results of ${name}`}
+                    title={`Load the FEM results of ${name}: the two files of GiD together (.post.msh and .post.res), or .json files`}
                     aria-label={`Load FEM results of ${name}`}
                 >
                     <Layers aria-hidden="true" />
@@ -273,7 +273,7 @@ const FemModelRow: FC<FemModelRowProps> = ({
             <input
                 ref={resultsInput}
                 type="file"
-                accept=".json,application/json"
+                accept=".json,.zip,.msh,.res"
                 multiple
                 hidden
                 data-testid={`fem-results-files-${name}`}
@@ -510,7 +510,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                         type="button"
                         disabled={waiting}
                         onClick={() => femInput.current?.click()}
-                        title="Load one or more .json files of FEM results"
+                        title="Load FEM results: the two files of GiD together (.post.msh and .post.res: they make a FEM model), or .json files"
                     >
                         <Upload aria-hidden="true" />
                         Load
@@ -546,7 +546,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                 <input
                     ref={femInput}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".json,.zip,.msh,.res"
                     multiple
                     hidden
                     data-testid="fem-files"

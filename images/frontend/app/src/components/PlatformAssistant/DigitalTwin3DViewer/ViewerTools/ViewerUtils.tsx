@@ -1,3 +1,5 @@
+import type { FemMix } from "../Objects/femContent";
+import { femMixOfMessage, withFemMix } from "../Objects/femPlay";
 import * as THREE from 'three';
 import { objectFieldValue } from "./objectFields";
 import { Camera } from '@react-three/fiber';
@@ -71,6 +73,8 @@ export interface FemSimObjectVisibilityState {
 
 export interface FemSimulationObjectState {
 	resultFieldModalValues: Record<string, number[]>;
+	// the coefficients of the states and steps of a set of Parquet files (none: those it is shown with at first)
+	femMix?: FemMix;
 	highlight: boolean;
 	clipValue: (number | null);
 }
@@ -461,6 +465,8 @@ export const generateInitialFemSimObjectsState = (
 	const objectOnOffObjNamesDtm2pdb = getObjectOnOffObjNames(lastDtm2pdbMessage);
 	const payloadObject = lastMeasurement?.payload as any;
 	const resultFields: any[] = femResultData?.metadata?.resultFields ?? [];
+	// those of the last message by the names of the states, or in their order
+	const mix = femMixOfMessage(femResultData, payloadObject?.femResultsModalValues);
 	for (let imesh = 0; imesh < femSimulationObjects.length; imesh++) {
 		const obj = femSimulationObjects[imesh];
 		const resultFieldModalValues: Record<string, number[]> = {};
@@ -512,7 +518,7 @@ export const generateInitialFemSimObjectsState = (
 			}
 		}
 	}
-	return initialFemSimObjectsState;
+	return mix ? withFemMix(femResultData, initialFemSimObjectsState, mix) : initialFemSimObjectsState;
 }
 
 const setDefaultOnOffObjectProperty = (

@@ -2,6 +2,9 @@
 // the strips of the internal force diagrams ("diagram"), which are only seen when their force is the result shown, and
 // the bars ("rings": the section of each point), whose section is then shrunk to a line and has no colours.
 
+import type { FemMix } from "./femContent";
+import type { FemSet } from "./femSet";
+
 export const NONE_RESULT = "None result";
 
 export interface FemDiagram {
@@ -39,13 +42,25 @@ export interface FemMeshResult {
     lifts?: ArrayLike<number>;
     // the vertices, when a message brought them (femUpdate.ts)
     positions?: Float32Array;
-    // the results came in a message without its geometry (femUpdate.ts): that of the file, drawn in the page too
+    // the results came in a message without its geometry (femUpdate.ts), or come from a set of Parquet files (femSet.ts):
+    // the geometry is that of the file, drawn in the page too
     live?: true;
+    // of the symbols: the states they are drawn with (none: always)
+    of?: string[];
+}
+
+// the state of a mesh: the coefficients of the modes of each result or, for a set of Parquet files, those of its states
+// and steps
+export interface FemMeshState {
+    resultFieldModalValues?: Record<string, unknown>;
+    femMix?: FemMix;
 }
 
 export interface FemResultData {
     metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown };
     meshResults: FemMeshResult[];
+    // the Parquet files that the values come from (none: they are in meshResults)
+    set?: FemSet;
 }
 
 // whether some data are FEM results (not, e.g., the JSON of an error of the server)
@@ -153,7 +168,7 @@ export const ownerIndex = (data: any, meshIndex: number): number => {
 };
 
 // The coefficients of the modes: those of the messages, if they are of this model (its number of modes)
-export const modalValuesOf = (state: { resultFieldModalValues?: Record<string, unknown> } | undefined, mesh: FemMeshResult, field: string): number[] => {
+export const modalValuesOf = (state: FemMeshState | undefined, mesh: FemMeshResult, field: string): number[] => {
     const values = mesh?.resultFields?.[field];
     // a field this mesh does not have (results of another model): nothing
     if (!values) return [];
@@ -179,17 +194,33 @@ const combined = (mesh: FemMeshResult, field: string, coefs: number[]): Float32A
     return out;
 };
 
+// the value of a field at each vertex of a mesh; null: a set that does not have it, or not yet
+const valuesOf = (data: FemResultData, meshIndex: number, field: string, state: FemMeshState | undefined): Float32Array | null => {
+    const mesh = data.meshResults[meshIndex];
+    if (data.set) return data.set.vertexValues(meshIndex, mesh.elemConnectivities.array, field, state?.femMix ?? data.set.mix);
+    return combined(mesh, field, modalValuesOf(state, mesh, field));
+};
+
+// The symbols of some loads are only drawn when one of their states acts
+export const symbolsAct = (data: any, meshIndex: number, mix: FemMix | undefined): boolean => {
+    const of: string[] | undefined = data?.meshResults?.[meshIndex]?.of;
+    const set: FemSet | undefined = data?.set;
+    if (!of?.length || !set) return true;
+    const acting = (mix ?? set.mix).states;
+    return set.manifest.states.some((s) => of.includes(s.name) && acting.has(s.id));
+};
+
 // The value of the result at each vertex of a coloured mesh (its modes combined), which the pointer shows; null when
 // the mesh is not coloured by it
 export const femVertexValues = (
     data: FemResultData,
     meshIndex: number,
-    state: { resultFieldModalValues?: Record<string, unknown> } | undefined,
+    state: FemMeshState | undefined,
     result: string,
 ): Float32Array | null => {
     const mesh = data?.meshResults?.[meshIndex];
     if (!mesh?.elemConnectivities || !mesh.resultFields?.[result] || femRole(data, meshIndex, result) !== "coloured") return null;
-    return combined(mesh, result, modalValuesOf(state, mesh, result));
+    return valuesOf(data, meshIndex, result, state);
 };
 
 // the units of a result
@@ -341,7 +372,7 @@ export const drawFemMesh = (
     data: FemResultData,
     meshIndex: number,
     original: Float32Array,
-    state: { resultFieldModalValues?: Record<string, unknown> } | undefined,
+    state: FemMeshState | undefined,
     result: string,
     // 0: not deformed
     deformationScale: number,
@@ -381,19 +412,21 @@ export const drawFemMesh = (
         // the second field moves z, and the third y (pipelines fem/FORMAT.md, "Axes"), each by its sign
         const signs = deformationSignsOf(data);
         [0, 2, 1].forEach((axis, f) => {
-            const moved = combined(mesh, deformation[f], modalValuesOf(state, mesh, deformation[f]));
+            const moved = valuesOf(data, meshIndex, deformation[f], state);
+            if (!moved) return;
             const scale = signs[f] * deformationScale;
-            for (let i = 0; i < moved.length; i++) positions[3 * i + axis] += scale * moved[i];
+            // (NaN: a point without a value is not moved)
+            for (let i = 0; i < moved.length; i++) positions[3 * i + axis] += scale * moved[i] || 0;
         });
     }
     if (role === "line") shrinkRings(positions, mesh, barSize);
     if (role !== "coloured" && role !== "diagram") return { positions, values: null };
-    const values = combined(mesh, result, modalValuesOf(state, mesh, result));
-    if (role === "diagram") {
+    const values = valuesOf(data, meshIndex, result, state);
+    if (role === "diagram" && values) {
         const { offsets, scale = 1 } = mesh.diagram!;
         const size = scale * diagramFactor;
         for (let i = 0; i < index.length; i++) {
-            for (let a = 0; a < 3; a++) positions[3 * i + a] += size * values[i] * offsets[3 * (index[i] - 1) + a];
+            for (let a = 0; a < 3; a++) positions[3 * i + a] += size * values[i] * offsets[3 * (index[i] - 1) + a] || 0;
         }
     }
     return { positions, values };
@@ -403,6 +436,7 @@ export const rangeOf = (values: Float32Array): [number, number] => {
     let low = Infinity;
     let high = -Infinity;
     for (let i = 0; i < values.length; i++) {
+        if (Number.isNaN(values[i])) continue; // a point without a value
         low = Math.min(low, values[i]);
         high = Math.max(high, values[i]);
     }
