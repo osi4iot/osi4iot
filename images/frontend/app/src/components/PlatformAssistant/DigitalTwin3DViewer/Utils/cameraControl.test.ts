@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import {
     fitDistance,
+    orthographicRange,
     orthoZoomForPerspectiveDistance,
     perspectiveDistanceForOrthoZoom,
     sanitizeCameraCommand,
@@ -106,5 +107,19 @@ describe("the first view of a model", () => {
         expect(homeView({ width: 1, height: 0.01, deep: 1 })).toBe("reset");
         expect(homeView({ width: 0, height: 0, deep: 0 })).toBe("reset");
         expect(viewDirection("front").toArray()).toEqual([0, 0, 1]);
+    });
+});
+
+describe("the depths of the orthographic camera", () => {
+    it("draws the whole model from where the camera is placed, whatever its size", () => {
+        const distance = Math.hypot(1, 1, 2.5);
+        // a tensile specimen of 5 cm, a room, a bridge
+        for (const radius of [0.001, 0.027, 1, 30, 5000]) {
+            const { near, far } = orthographicRange(radius);
+            expect(near).toBeGreaterThan(0);
+            expect(near).toBeLessThan((distance - 1) * radius);
+            expect(far).toBeGreaterThan((distance + 1) * radius);
+        }
+        expect(orthographicRange(30)).toEqual({ near: 0.1, far: 5000 });
     });
 });

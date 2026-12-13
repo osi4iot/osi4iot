@@ -4,7 +4,7 @@ import { useThree, useFrame, ThreeElements } from "@react-three/fiber";
 import { useHelper, ContactShadows } from "@react-three/drei";
 import { SceneEffects, SceneEnvironment } from "./SceneLighting";
 import type { CameraView } from "../../../../state/viewerMemoryStore";
-import { homeView, type NamedView, viewDirection } from "./cameraControl";
+import { homeView, type NamedView, orthographicRange, viewDirection } from "./cameraControl";
 
 
 const dirX = new THREE.Vector3(1, 0, 0);
@@ -221,8 +221,7 @@ export function Stage({
             positionedRef.current = true;
             camera.position.set(...saved.position);
             if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-                camera.near = 0.1;
-                camera.far = Math.max(5000, radius * 4);
+                Object.assign(camera, orthographicRange(radius));
             }
             const ctrl = defaultControls || controls?.current;
             if (ctrl) {
@@ -240,8 +239,7 @@ export function Stage({
         camera.position.copy(sceneCenter).addScaledVector(viewDirection(home), radius * Math.hypot(1, 1, 2.5));
         camera.up.set(0, 1, 0);
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-            camera.near = 0.1;
-            camera.far = Math.max(5000, radius * 4);
+            Object.assign(camera, orthographicRange(radius));
         }
         // camera.lookAt(center_x, center_y, 0);
         camera.lookAt(sceneCenter);

@@ -353,7 +353,7 @@ describe("Assistant panel on a phone", () => {
 });
 
 describe("AssistantPanel, FEM: the size of the bars", () => {
-    const Fem = ({ scope, onSave, diagrams = true, animation }: { scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean; animation?: "steps" | "scale" }) => {
+    const Fem = ({ scope, onSave, diagrams = true, animation, results = ["Bending_Moment_Z"] }: { results?: string[]; scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean; animation?: "steps" | "scale" }) => {
         const [opts, setOpts] = useState<ViewerOptions>(() => ({ ...baseOpts(), femBarSizes: { "slide-2": 1 } }));
         latest = opts;
         return (
@@ -369,7 +369,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
                 femSimulationObjects={[{ collectionName: "fem_mesh" }]}
                 femSimObjectCollectionNames={["fem_mesh"]}
                 femResultDates={[]}
-                femResultNames={["Bending_Moment_Z"]}
+                femResultNames={results}
                 femBarScope={scope}
                 femHasDiagrams={diagrams}
                 femSavedSizes={{ femBarSize: 0.4 }}
@@ -450,5 +450,21 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         expect(latest.hideFemSimulationLegend).toBe(true);
         fireEvent.click(screen.getByRole("switch", { name: "Deformation" }));
         expect(screen.getByLabelText("Log deformation scale")).toBeInTheDocument();
+    });
+    it("warns that a scale above ×1 draws bodies in contact one inside the other, only with contact", () => {
+        const hint = /With contact, a scale above 0/;
+        const scaled = () => {
+            showFem();
+            fireEvent.click(screen.getByRole("switch", { name: "Deformation" }));
+            expect(screen.queryByText(hint)).toBeNull();
+            fireEvent.change(screen.getByLabelText("Log deformation scale"), { target: { value: "1.61" } });
+        };
+        const { unmount } = render(<Fem />);
+        scaled();
+        expect(screen.queryByText(hint)).toBeNull();
+        unmount();
+        render(<Fem results={["Contact_Pressure"]} />);
+        scaled();
+        expect(screen.getByText(hint)).toBeInTheDocument();
     });
 });

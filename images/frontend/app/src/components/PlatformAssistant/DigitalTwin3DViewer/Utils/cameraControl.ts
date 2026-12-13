@@ -166,3 +166,11 @@ export const targetAlongView = (position: THREE.Vector3, quaternion: THREE.Quate
 
 // Exponential smoothing factor for a time step (dt seconds), as a speed (1/s)
 export const smoothing = (dt: number, speed: number) => 1 - Math.exp(-Math.max(dt, 0) * speed);
+
+// The depths that the orthographic camera draws, from the radius of the model. The camera stands at 2.9 radii of its
+// centre: with a near plane fixed at 0.1 m, a model smaller than some 5 cm was before it and was not seen. The far one
+// goes with it, for the depth buffer to tell apart the surfaces of a small model.
+export const orthographicRange = (radius: number): { near: number; far: number } => ({
+    near: Math.min(0.1, radius * 0.01),
+    far: Math.max(Math.min(5000, radius * 1000), radius * 4),
+});

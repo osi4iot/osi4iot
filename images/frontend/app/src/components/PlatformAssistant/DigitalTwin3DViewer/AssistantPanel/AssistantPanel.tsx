@@ -372,6 +372,11 @@ const EmptyText = styled.p`
     color: ${c.textMuted};
 `;
 
+// the displacements are multiplied, but not the gap they close: bodies that only touch are drawn one inside the other
+const scalesContact = (resultNames: string[], logScale: number) => logScale > 0 && resultNames.includes("Contact_Pressure");
+const CONTACT_SCALE_HINT =
+    "With contact, a scale above 0 (×1) draws the bodies one inside the other, though they only touch: set it to 0 to see the contact.";
+
 interface AssistantPanelProps {
     opts: ViewerOptions;
     setOpts: (updater: (prevOpts: ViewerOptions) => ViewerOptions) => void;
@@ -1099,6 +1104,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                 onChange={(v) => set(["femSimulationDefScale"], v)}
                             />
                         )}
+                        {!!opts.showFemSimulationDeformation && scalesContact(femResultNames, opts.femSimulationDefScale) && (
+                            <FemHint>{CONTACT_SCALE_HINT}</FemHint>
+                        )}
                         {femAnimation && (
                             <SwitchRow label="Animation" checked={femAnimated} onChange={(v) => set(["showFemAnimation"], v)} />
                         )}
@@ -1217,6 +1225,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                             step={0.01}
                                             onChange={(v) => set(path("femSimulationDefScale"), v)}
                                         />
+                                    )}
+                                    {view.showFemSimulationDeformation && scalesContact(resultNames, view.femSimulationDefScale) && (
+                                        <FemHint>{CONTACT_SCALE_HINT}</FemHint>
                                     )}
                                     <SwitchRow label="Show mesh" checked={view.showMesh} onChange={(v) => set(path("showMesh"), v)} />
                                     <SwitchRow label="Hide" checked={view.hide} onChange={(v) => set(path("hide"), v)} />
