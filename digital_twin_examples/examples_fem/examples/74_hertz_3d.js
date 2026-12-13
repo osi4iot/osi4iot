@@ -82,7 +82,7 @@ function example(p, fem) {
     };
     return {
         model: model,
-        view: { fields: ["Contact_Pressure", "Von_Mises"], animation: false },
+        view: { animation: false },
         report: (r) => {
             const pair = r.contact.pairs[0], mm = (x) => Number((1000 * x).toFixed(3));
             // each node of the print: its distance to the centre, its pressure and its force (p by the area of its faces)

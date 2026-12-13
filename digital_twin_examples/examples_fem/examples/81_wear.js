@@ -62,7 +62,7 @@ function example(p, fem) {
     const s = p.s / 1000, model = pinModel(p, fem, s);
     return {
         model: model,
-        view: { animation: { frames: 25 }, fields: ["Contact_Pressure", "Contact_Wear", "Von_Mises"] },
+        view: { animation: { frames: 25 } },
         report: (r, fem) => {
             const fresh = fem.Solve(pinModel(p, fem, 1e-6)), at = (x, f) => model.sets.end.map((n) => x.nodes[f][n]);
             const p0 = at(fresh, "contactPressure"), p1 = at(r, "contactPressure"), worn = at(r, "wear"), pair = r.contact.pairs[0];

@@ -82,7 +82,7 @@ function example(p, fem) {
     const model = ringModel(p, fem, shown);
     return {
         model: model,
-        view: { fields: ["Von_Mises", "Contact_Pressure"] },
+        view: {},
         report: (r, fem) => {
             const other = fem.Solve(ringModel(p, fem, shown === "dual" ? "penalty" : "dual"));
             const dual = shown === "dual" ? r : other, pen = shown === "dual" ? other : r;

@@ -113,7 +113,7 @@ function example(p, fem) {
     return {
         model: model,
         // the instants of the frames are those kept (output.fields): the export takes the run just made
-        view: { animation: { frames: frames }, fields: ["Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure"] },
+        view: { animation: { frames: frames }, fields: ["Shell_Von_Mises", "Shell_Nx", "Shell_Ny", "Shell_Nxy", "Shell_Mx", "Shell_My", "Shell_Mxy", "Plastic_Strain", "Contact_Pressure"] },
         results: ["explicit", "energy", "contact", "plastic", "time", "solver"],
         report: (r) => {
             const x = r.explicit;

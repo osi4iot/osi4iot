@@ -76,7 +76,7 @@ function example(p, fem) {
     const model = rollerModel(p, fem, shown);
     return {
         model: model,
-        view: { fields: ["Von_Mises", "Contact_Pressure"] },
+        view: { animation: { frames: 21 } },
         report: (r, fem) => {
             const other = fem.Solve(rollerModel(p, fem, shown === "dual" ? "penalty" : "dual"));
             const dual = shown === "dual" ? r : other, pen = shown === "dual" ? other : r;
