@@ -22,7 +22,7 @@ import {
     isViewerConfigDocument,
 } from "../../GroupAdminOptions/digitalTwinFileTargets";
 import { isZipName, readViewerPackage, VIEWER_PACKAGE_MAX_BYTES } from "./viewerPackage";
-import { isGidZip, joinGidFiles } from "./gidResults";
+import { femZipOf, joinGidFiles } from "./gidResults";
 import { listZipEntries, readZipEntry, writeZip, ZipInput } from "./zipStream";
 
 export const VIEWER_DATA_FORMAT = "osi4iot-viewer-data";
@@ -294,15 +294,17 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
     };
     const gid = await joinGidFiles(files);
     ignored.push(...gid.problems);
-    // (those of GiD bring their own 3D model: they are of a FEM model, not of the FEM objects of the scene)
-    const takeGid = (file: DataFile) => {
-        if (looseModel) items.push({ part: "fem", fem: "fem", file, summary: `GiD, mesh and results · ${formatSize(file.data.size)}` });
-        else ignored.push(`${file.name}: load the results of GiD in the 3D Model panel of their slide`);
+    // (those that bring their own 3D model are of a FEM model, not of the FEM objects of the scene)
+    const takeFemZip = (file: DataFile, { kind, model }: { kind: "gid" | "set"; model: boolean }) => {
+        const summary = `${kind === "gid" ? "GiD, mesh and results" : "Parquet files"} · ${formatSize(file.data.size)}`;
+        if (looseModel) items.push({ part: "fem", ...(model ? { fem: "fem" } : {}), file, summary });
+        else ignored.push(`${file.name}: load the FEM results in the 3D Model panel of their slide`);
     };
-    gid.projects.forEach(takeGid);
+    gid.projects.forEach((file) => takeFemZip(file, { kind: "gid", model: true }));
     for (const file of gid.others) {
-        if (await isGidZip(file)) {
-            takeGid(file);
+        const femZip = await femZipOf(file);
+        if (femZip) {
+            takeFemZip(file, femZip);
             continue;
         }
         if (isZipName(file.name)) {

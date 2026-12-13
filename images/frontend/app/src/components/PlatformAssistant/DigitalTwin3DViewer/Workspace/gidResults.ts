@@ -35,9 +35,15 @@ export const joinGidFiles = async (files: DataFile[], onProgress?: (fraction: nu
     return out;
 };
 
-// a .zip with the two files of GiD
-export const isGidZip = async (file: DataFile): Promise<boolean> => {
-    if (!/\.zip$/i.test(file.name)) return false;
+// What FEM results a .zip has: the two files of GiD, or a set of Parquet files with its manifest.json
+// (docs/formato_resultados_fem.md), and whether it brings their 3D model. null: it is another thing
+export const femZipOf = async (file: DataFile): Promise<{ kind: "gid" | "set"; model: boolean } | null> => {
+    if (!/\.zip$/i.test(file.name)) return null;
     const entries = await listZipEntries(file.data);
-    return Array.isArray(entries) && ["msh", "res"].every((ext) => entries.some((e) => e.path.toLowerCase().endsWith(`.post.${ext}`)));
+    if (!Array.isArray(entries)) return null;
+    const names = entries.map((e) => e.path.toLowerCase()).filter((path) => !path.startsWith("__macosx/"));
+    const has = (end: string) => names.some((name) => name.endsWith(end));
+    if (has(".post.msh") && has(".post.res")) return { kind: "gid", model: true };
+    if (names.some((name) => name.split("/").pop() === "manifest.json") && has(".parquet")) return { kind: "set", model: has(".glb") };
+    return null;
 };

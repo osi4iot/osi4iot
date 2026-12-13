@@ -4,10 +4,27 @@ vi.hoisted(() => {
     const node = globalThis as unknown as { process: { getBuiltinModule: (id: string) => { Blob: unknown } } };
     (globalThis as { Blob: unknown }).Blob = node.process.getBuiltinModule("node:buffer").Blob;
 });
-import { isGidZip, joinGidFiles } from "./gidResults";
+import { femZipOf, joinGidFiles } from "./gidResults";
+import { writeZip } from "./zipStream";
 import { readViewerDataFiles, unzipViewerData } from "./viewerData";
 
 const file = (name: string, text = "x") => ({ name, data: new Blob([text]) });
+
+describe("a .zip of Parquet files", () => {
+    const zip = async (...paths: string[]) => ({ name: "results.zip", data: await writeZip(paths.map((path) => ({ path, data: new Blob(["x"]), deflate: false }))) });
+
+    it("is of the scene, or of a FEM model when it brings its own", async () => {
+        const read = async (...paths: string[]) => (await readViewerDataFiles([await zip(...paths)])).items;
+        expect(await read("manifest.json", "mesh.parquet")).toMatchObject([{ part: "fem", file: { name: "results.zip" } }]);
+        expect((await read("manifest.json", "mesh.parquet"))[0].fem).toBeUndefined();
+        expect((await read("run/manifest.json", "run/mesh.parquet", "run/model.glb"))[0].fem).toBe("fem");
+    });
+
+    it("is not that of the viewer data", async () => {
+        expect(await femZipOf(await zip("manifest.json", "slides/a/fem/results.zip"))).toBeNull();
+        expect(await femZipOf(await zip("mesh.parquet"))).toBeNull();
+    });
+});
 
 describe("the files of GiD", () => {
     it("go together in a .zip of their project", async () => {
@@ -17,7 +34,7 @@ describe("the files of GiD", () => {
         expect(problems).toEqual(["beam.post.msh: choose it together with beam.post.res"]);
         const inside = await unzipViewerData(projects[0].data);
         expect(Array.isArray(inside) && inside.map((f) => f.name)).toEqual(["slab.post.msh", "slab.post.res"]);
-        expect(await isGidZip(projects[0])).toBe(true);
+        expect(await femZipOf(projects[0])).toEqual({ kind: "gid", model: true });
     });
 
     it("are the results of a FEM model, loose or in a .zip", async () => {

@@ -1,7 +1,7 @@
 # Formato de los resultados FEM: estados, historias, secuencias y combinaciones
 
 Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
-12. **Estado:** las entregas 1 y 2 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
+12. **Estado:** las entregas 1, 2 y 3 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
 
 ## 1. Objetivo
 
@@ -422,20 +422,34 @@ resultados.zip
   elem_results_0000-0011.parquet
   steps.parquet                         si hay secuencias
   histories_0000-1999.parquet           si hay historias
+  model.glb                             opcional: el modelo 3D de las mallas
 ```
 
 - Son los archivos de la sección 5, sin la carpeta `set_<hash>`, que la pone pipelines.
-- En su `manifest.json` son obligatorios `type`, `format`, `resultFields`, `deformationFields`, `meshes`, `files` y los
-  estados o secuencias que haya. `path`, `fileName`, `date`, `ranges` y `warnings` los escribe pipelines.
+- En su `manifest.json` son obligatorios `type`, `format`, `resultFields`, `meshes`, `files` y los estados o secuencias
+  que haya; `deformationFields`, si el modelo se mueve. `path`, `fileName`, `date`, `ranges`, los tamaños de los archivos
+  y los `groups` de los steps los escribe pipelines. Los `warnings` del programa se conservan (20 como mucho).
+- El índice de los steps va en `files.stepIndex`. Le bastan `step`, y `value` o `label` según el eje: los extremos de cada
+  resultado los calcula pipelines.
+- **Tipos:** `INT32` los identificadores, `FLOAT` los campos, `DOUBLE` los valores de los ejes y los coeficientes, y texto
+  los nombres de los casos. Columnas simples, sin listas. Compresión zstd, snappy, gzip, brotli o ninguna.
+- **Filas:** en el orden de step, malla y nodo (o elemento y punto), todas y sin saltos. Solo tienen filas las mallas con
+  resultados de ese tipo. Los nombres de los archivos son libres: pipelines les pone los del conjunto.
+- **`model.glb`:** un `femObject` por malla, con su nombre y en su orden, y los tres vértices de cada triángulo sin
+  índices. Con él, los resultados van a un modelo FEM de la diapositiva, como los de GiD. Sin él, son de los objetos que
+  ya tenga el modelo en que se cargan.
 - pipelines comprueba, antes de sustituir los resultados anteriores: nombres de archivo, columnas y tipos, número y orden
   de las filas, y que todo lo que se nombra existe. Si algo falla, se conservan los anteriores y el panel dice qué es.
 - No hace falta respetar los tamaños de archivo y de bloque recomendados, pero de ellos depende que el visor cargue con
   fluidez. Si se alejan mucho, pipelines deja un aviso.
+- En las secuencias conviene que cada *row group* empiece en un step, y que los de nodos y los de elementos tengan los
+  mismos. Si no, el visor descarga algunos dos veces, y también se avisa.
 - El `.zip` original se guarda igual que hoy el JSON: se puede descargar, se copia al duplicar la diapositiva y cuenta
   entre los resultados que se conservan.
 - **No hay JSON de respaldo.** Estos resultados solo se ven cuando el visor lea Parquet, y en plataformas con la ruta
   pública al bucket. Por eso llega después del visor.
-- `go.fem` podrá escribir este mismo conjunto directamente, sin el límite de 50 MB.
+- `go.fem` escribe este mismo conjunto en `SaveToSlide` cuando el JSON no cabe en 50 MB. El límite pasa a ser el del
+  `.zip`, unas diez veces más pequeño que el JSON.
 
 ## 11. Lo que queda fuera
 
@@ -452,7 +466,7 @@ resultados.zip
 | **1** (hecha) | Formato 3 con estados, secuencias, historias y combinaciones lineales; derivados; datos de dibujo | pipelines, MCP y las comprobaciones de admin_api |
 | **1b** (hecha) | Lector de los archivos de texto de GiD | pipelines |
 | **2** (hecha) | El visor lee el formato 3 y las combinaciones por nombre e historias de los mensajes; subida de los archivos de GiD | frontend, admin_api, pipelines |
-| **3** | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
+| **3** (hecha) | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
 | **4** | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos |
 | **5** | Espectro y envolventes | pipelines, MCP, frontend |
 | **6** | ROM, con un ejemplo pequeño | pipelines |

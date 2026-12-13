@@ -820,14 +820,14 @@ export const useFemResults = (
             };
             // The newest results are read from their Parquet files, as they are needed (femSetReader.ts). The JSON, when
             // there are none (not converted yet, or browsers do not reach the storage) or they cannot be read; the
-            // results of GiD (.zip) have no JSON: they are waited for
+            // results of a .zip (GiD, Parquet files) have no JSON: they are waited for
             const isZip = /\.zip$/i.test(femResultFileName);
             const askAccess = async (): Promise<FemResultsAccess> => {
                 const urlAccess = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_fem_results_access/${groupId}/${digitalTwinId}?slide=${encodeURIComponent(slideId)}${femQuery}`;
                 return (await getAxiosInstance(refreshToken, authDispatch).get(urlAccess, config)).data;
             };
             const readSet = async (): Promise<string | null> => {
-                if (fileDateIndex !== 0) return "only the newest results of GiD can be shown";
+                if (fileDateIndex !== 0) return "only the newest results loaded as a .zip can be shown";
                 for (let tries = 0; live; tries++) {
                     const access = await askAccess();
                     if (access?.manifest?.format === FEM_SET_FORMAT) {

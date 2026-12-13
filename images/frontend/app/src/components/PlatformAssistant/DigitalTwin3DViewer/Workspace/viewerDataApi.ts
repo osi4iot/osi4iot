@@ -303,7 +303,7 @@ export const applyViewerData = async (ref: TwinRef, items: ViewerDataItem[], ctx
         } else if (item.part === "fem") {
             const femRef = { ...ref, slideId: slideId as string, fem: item.fem };
             ok = await loadFemResults(femRef, item.file, ctx.auth, progress);
-            // (those of GiD are only seen once converted)
+            // (those of a .zip are only seen once converted)
             if (ok && isZipName(item.file.name)) ok = await waitForFemResults(femRef, ctx.auth);
         }
         else if (item.part === "simulator") ok = await loadSimulatorFormat(ref, item.file, ctx.auth);
