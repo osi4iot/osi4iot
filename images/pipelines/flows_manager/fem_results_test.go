@@ -38,3 +38,21 @@ func TestFemSources(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestKeepFemResultsObject(t *testing.T) {
+	for name, want := range map[string]bool{
+		"metadata.json": true,
+		"set_new/nodal_results_0000-0003.parquet":   true,
+		"set_old/elem_results_0000-0003.parquet":    true,
+		"set_older/nodal_results_0000-0003.parquet": false,
+		"mesh_0.parquet": false, // of the older format
+	} {
+		if got := keepFemResultsObject(name, "set_new", "set_old"); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	// the one replaced was of the older format
+	if keepFemResultsObject("mesh_0.parquet", "set_new", "") {
+		t.Error("the files of the older format stay")
+	}
+}

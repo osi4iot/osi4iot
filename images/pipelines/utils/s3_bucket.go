@@ -158,6 +158,12 @@ func UploadFileToS3WithContext(ctx context.Context, c *s3.Client, bucket, filePa
 // a time: these prefixes hold a handful of objects, and DeleteObjects
 // needs a request checksum Garage handles differently from AWS.
 func DeleteS3Prefix(ctx context.Context, c *s3.Client, bucket, prefix string) error {
+	return DeleteS3PrefixExcept(ctx, c, bucket, prefix, func(string) bool { return false })
+}
+
+// DeleteS3PrefixExcept deletes the objects under prefix whose key keep
+// does not want.
+func DeleteS3PrefixExcept(ctx context.Context, c *s3.Client, bucket, prefix string, keep func(key string) bool) error {
 	paginator := s3.NewListObjectsV2Paginator(c, &s3.ListObjectsV2Input{
 		Bucket: aws.String(bucket),
 		Prefix: aws.String(prefix),
@@ -168,6 +174,9 @@ func DeleteS3Prefix(ctx context.Context, c *s3.Client, bucket, prefix string) er
 			return fmt.Errorf("error listing s3://%s/%s: %w", bucket, prefix, err)
 		}
 		for _, obj := range page.Contents {
+			if keep(aws.ToString(obj.Key)) {
+				continue
+			}
 			if _, err := c.DeleteObject(ctx, &s3.DeleteObjectInput{
 				Bucket: aws.String(bucket),
 				Key:    obj.Key,

@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -78,20 +77,89 @@ func (r *ResultsList) ExistsResult(name string, location string) bool {
 	return false
 }
 
+// resultsFormat is the version of the files that this server reads (pipelines utils/femResults.go)
+const resultsFormat = 2
+
+// Metadata is the part of metadata.json that is used here. The questions are about the first mesh: the others are the
+// symbols of the loads and supports, the diagrams…
 type Metadata struct {
-	Version           int           `json:"version"`
-	ResultFields      []ResultField `json:"resultFields"`
-	DeformationFields []string      `json:"deformationFields"`
+	Format       int           `json:"format"`
+	Path         string        `json:"path"`
+	ResultFields []ResultField `json:"resultFields"`
+	Meshes       []struct {
+		NumNodes    int      `json:"numNodes"`
+		NumElems    int      `json:"numElems"`
+		NodalFields []string `json:"nodalFields"`
+		ElemFields  []string `json:"elemFields"`
+	} `json:"meshes"`
+	NumberOfSteps int         `json:"numberOfSteps"`
+	Ranges        []StepRange `json:"ranges"`
+}
+
+// StepRange is the files of a range of steps (load cases, modes or instants), both ends included, from 0
+type StepRange struct {
+	First int         `json:"first"`
+	Last  int         `json:"last"`
+	Nodal *ResultFile `json:"nodal"`
+	Elem  *ResultFile `json:"elem"`
+}
+
+type ResultFile struct {
+	Name string `json:"name"`
 }
 
 type FemResults struct {
-	db                *sql.DB
-	meshFilePath      string
-	femResOnNodesPath string
-	femResOnGPPath    string
-	numNodes          int
-	numElements       int
-	resultsList       *ResultsList
+	db            *sql.DB
+	setPath       string
+	ranges        []StepRange
+	numberOfSteps int
+	numNodes      int
+	numElements   int
+	resultsList   *ResultsList
+}
+
+// newFemResults reads the metadata of the results in a folder or an s3:// prefix
+func newFemResults(db *sql.DB, resultsPath string) (*FemResults, error) {
+	jsonData, err := readMetadata(db, joinResultsPath(resultsPath, "metadata.json"))
+	if err != nil {
+		return nil, fmt.Errorf("error reading metadata JSON: %w", err)
+	}
+	var metadata Metadata
+	if err := json.Unmarshal(jsonData, &metadata); err != nil {
+		return nil, fmt.Errorf("error parsing metadata JSON: %w", err)
+	}
+	if metadata.Format != resultsFormat {
+		return nil, fmt.Errorf("the results have the format %d, not %d: pipelines converts them when it starts", metadata.Format, resultsFormat)
+	}
+	if len(metadata.Meshes) == 0 {
+		return nil, fmt.Errorf("the results have no mesh")
+	}
+	for _, f := range metadata.ResultFields {
+		if len(f.DefaultModalValues) > 0 {
+			defaultCoefs[f.ResultName] = f.DefaultModalValues
+		}
+	}
+	mesh := metadata.Meshes[0]
+	list := &ResultsList{}
+	for _, of := range []struct {
+		names []string
+		list  *[]ResultField
+	}{{mesh.NodalFields, &list.onNodesResults}, {mesh.ElemFields, &list.onGPResults}} {
+		for _, name := range of.names {
+			if field, exists := findResultField(metadata.ResultFields, name); exists {
+				*of.list = append(*of.list, *field)
+			}
+		}
+	}
+	return &FemResults{
+		db:            db,
+		setPath:       joinResultsPath(resultsPath, metadata.Path),
+		ranges:        metadata.Ranges,
+		numberOfSteps: metadata.NumberOfSteps,
+		numNodes:      mesh.NumNodes,
+		numElements:   mesh.NumElems,
+		resultsList:   list,
+	}, nil
 }
 
 var (
@@ -108,11 +176,6 @@ func GetFemResultsInstance() *FemResults {
 		flag.StringVar(&modelLabel, "model", "",
 			"What the results are of, said in the description of each tool (a slide can have several FEM models, each with its own server)")
 		flag.Parse()
-
-		meshFilePath := joinResultsPath(resultsPath, "mesh_0.parquet")
-		femResOnNodesPath := joinResultsPath(resultsPath, "femres_OnNodes_mesh_0.parquet")
-		femResOnGPPath := joinResultsPath(resultsPath, "femres_OnGaussPoints_mesh_0.parquet")
-		metadataPath := joinResultsPath(resultsPath, "metadata.json")
 
 		db, err := sql.Open("duckdb", "")
 		if err != nil {
@@ -133,44 +196,9 @@ func GetFemResultsInstance() *FemResults {
 			}
 		}
 
-		jsonData, err := readMetadata(db, metadataPath)
+		femResultsInstance, err = newFemResults(db, resultsPath)
 		if err != nil {
-			log.Fatal("Error reading metadata JSON:", err)
-		}
-
-		var metadata Metadata
-		if err := json.Unmarshal(jsonData, &metadata); err != nil {
-			log.Fatal("Error parsing metadata JSON:", err)
-		}
-
-		numElements, err := getNumElements(db, meshFilePath)
-		if err != nil {
-			log.Fatal("Error fetching number of elements:", err)
-		}
-
-		numNodes, err := getNumNodes(db, meshFilePath)
-		if err != nil {
-			log.Fatal("Error fetching number of nodes:", err)
-		}
-
-		for _, f := range metadata.ResultFields {
-			if len(f.DefaultModalValues) > 0 {
-				defaultCoefs[f.ResultName] = f.DefaultModalValues
-			}
-		}
-		resultsList, err := getResultsList(db, femResOnGPPath, femResOnNodesPath, metadata.ResultFields)
-		if err != nil {
-			log.Fatal("Error fetching results list:", err)
-		}
-
-		femResultsInstance = &FemResults{
-			db:                db,
-			numElements:       numElements,
-			numNodes:          numNodes,
-			resultsList:       resultsList,
-			meshFilePath:      meshFilePath,
-			femResOnNodesPath: femResOnNodesPath,
-			femResOnGPPath:    femResOnGPPath,
+			log.Fatal(err)
 		}
 	})
 	return femResultsInstance
@@ -446,18 +474,18 @@ func handleMaxValue(
 	var maxGP int32
 
 	if resultsList.ExistsResult(resultName, "nodes") {
-		expression, err := getExpression(db, femResults.femResOnNodesPath, params, resultName)
+		source, err := femResults.source("nodes", params, resultName)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
 		}
 		query := fmt.Sprintf(`
 			SELECT 
-				%s AS max_val,
-				Node AS max_node
-			FROM '%s'
-			ORDER BY %s DESC NULLS LAST
+				v0 AS max_val,
+				node AS max_node
+			FROM %s
+			ORDER BY v0 DESC NULLS LAST, node
 			LIMIT 1;
-        `, expression, femResults.femResOnNodesPath, expression)
+        `, source)
 
 		err = db.QueryRow(query).Scan(&maxValue, &maxNode)
 		if err != nil {
@@ -472,20 +500,20 @@ func handleMaxValue(
 	}
 
 	if resultsList.ExistsResult(resultName, "gauss_points") {
-		expression, err := getExpression(db, femResults.femResOnGPPath, params, resultName)
+		source, err := femResults.source("gauss_points", params, resultName)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
 		}
 
 		query := fmt.Sprintf(`
 			SELECT 
-				%s AS max_val,
-				Elem AS max_elem,
-				Gauss_Point AS max_gp
-			FROM '%s'
-			ORDER BY %s DESC NULLS LAST
+				v0 AS max_val,
+				elem AS max_elem,
+				point AS max_gp
+			FROM %s
+			ORDER BY v0 DESC NULLS LAST, elem, point
 			LIMIT 1;
-        `, expression, femResults.femResOnGPPath, expression)
+        `, source)
 
 		err = db.QueryRow(query).Scan(&maxValue, &maxElem, &maxGP)
 		if err != nil {
@@ -532,19 +560,19 @@ func handleMinValue(
 	var minGP int32
 
 	if resultsList.ExistsResult(resultName, "nodes") {
-		expression, err := getExpression(db, femResults.femResOnNodesPath, params, resultName)
+		source, err := femResults.source("nodes", params, resultName)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
 		}
 
 		query := fmt.Sprintf(`
 			SELECT 
-				%s AS min_val,
-				Node AS min_node
-			FROM '%s'
-			ORDER BY %s ASC NULLS FIRST
+				v0 AS min_val,
+				node AS min_node
+			FROM %s
+			ORDER BY v0 ASC NULLS LAST, node
 			LIMIT 1;
-        `, expression, femResults.femResOnNodesPath, expression)
+        `, source)
 
 		err = db.QueryRow(query).Scan(&minValue, &minNode)
 		if err != nil {
@@ -559,7 +587,7 @@ func handleMinValue(
 	}
 
 	if resultsList.ExistsResult(resultName, "gauss_points") {
-		expression, err := getExpression(db, femResults.femResOnGPPath, params, resultName)
+		source, err := femResults.source("gauss_points", params, resultName)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
 		}
@@ -567,13 +595,13 @@ func handleMinValue(
 		// Opción 1: Query simple que encuentra el mínimo y luego obtiene elem/GP
 		query := fmt.Sprintf(`
 			SELECT 
-				%s AS min_val,
-				Elem AS min_elem,
-				Gauss_Point AS min_gp
-			FROM '%s'
-			ORDER BY %s ASC NULLS FIRST
+				v0 AS min_val,
+				elem AS min_elem,
+				point AS min_gp
+			FROM %s
+			ORDER BY v0 ASC NULLS LAST, elem, point
 			LIMIT 1;
-        `, expression, femResults.femResOnGPPath, expression)
+        `, source)
 
 		err = db.QueryRow(query).Scan(&minValue, &minElem, &minGP)
 		if err != nil {
@@ -636,18 +664,18 @@ func handleCriticalValue(
 	var criticalGP int32
 
 	if location == "nodes" {
-		expression, err := getCriticalValueExpression(db, femResults.femResOnNodesPath, params, resultNames)
+		source, err := femResults.source("nodes", params, resultNames...)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
 		}
 		query := fmt.Sprintf(`
 			SELECT 
-				GREATEST(%s) AS max_val,
-				Node AS max_node
-			FROM '%s'
-			ORDER BY GREATEST(%s) DESC NULLS LAST
+				%s AS max_val,
+				node AS max_node
+			FROM %s
+			ORDER BY %s DESC NULLS LAST, node
 			LIMIT 1;
-        `, expression, femResults.femResOnNodesPath, expression)
+        `, criticalExpression(len(resultNames)), source, criticalExpression(len(resultNames)))
 
 		err = db.QueryRow(query).Scan(&criticalValue, &criticalNode)
 		if err != nil {
@@ -662,20 +690,20 @@ func handleCriticalValue(
 	}
 
 	if location == "gauss_points" {
-		expression, err := getCriticalValueExpression(db, femResults.femResOnGPPath, params, resultNames)
+		source, err := femResults.source("gauss_points", params, resultNames...)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching expression for gauss points: %v", err)
 		}
 
 		query := fmt.Sprintf(`
 			SELECT 
-				GREATEST(%s) AS max_val,
-				Elem AS max_elem,
-				Gauss_Point AS max_gp
-			FROM '%s'
-			ORDER BY GREATEST(%s) DESC NULLS LAST
+				%s AS max_val,
+				elem AS max_elem,
+				point AS max_gp
+			FROM %s
+			ORDER BY %s DESC NULLS LAST, elem, point
 			LIMIT 1;
-        `, expression, femResults.femResOnGPPath, expression)
+        `, criticalExpression(len(resultNames)), source, criticalExpression(len(resultNames)))
 
 		err = db.QueryRow(query).Scan(&criticalValue, &criticalElem, &criticalGP)
 		if err != nil {
@@ -723,7 +751,7 @@ func handleNodalValue(ctx context.Context,
 		return nil, fmt.Errorf("result '%s' not found in nodes", resultName)
 	}
 
-	expression, err := getExpression(db, femResults.femResOnNodesPath, params, resultName)
+	source, err := femResults.source("nodes", params, resultName)
 	if err != nil {
 		return nil, fmt.Errorf("error fetching expression for nodes: %v", err)
 	}
@@ -731,10 +759,10 @@ func handleNodalValue(ctx context.Context,
 	var nodalValue float64
 
 	query := fmt.Sprintf(`
-        SELECT %s as node_value
-        FROM '%s'
-        WHERE Node = ?;
-    `, expression, femResults.femResOnNodesPath)
+        SELECT v0 as node_value
+        FROM %s
+        WHERE node = ?;
+    `, source)
 
 	err = db.QueryRow(query, nodeID).Scan(&nodalValue)
 	if err != nil {
@@ -779,7 +807,7 @@ func handleElemValue(ctx context.Context,
 		return nil, fmt.Errorf("result '%s' not found in elements", resultName)
 	}
 
-	expression, err := getExpression(db, femResults.femResOnGPPath, params, resultName)
+	source, err := femResults.source("gauss_points", params, resultName)
 	if err != nil {
 		return nil, fmt.Errorf("error fetching expression for elements: %v", err)
 	}
@@ -790,13 +818,13 @@ func handleElemValue(ctx context.Context,
 
 	query := fmt.Sprintf(`
         SELECT 
-            AVG(%s) as avg_result,
-            MIN(%s) as min_result,
-            MAX(%s) as max_result,
-        FROM '%s'
-        WHERE Elem = ?
-        GROUP BY Elem;
-    `, expression, expression, expression, femResults.femResOnGPPath)
+            AVG(v0) as avg_result,
+            MIN(v0) as min_result,
+            MAX(v0) as max_result,
+        FROM %s
+        WHERE elem = ?
+        GROUP BY elem;
+    `, source)
 
 	err = db.QueryRow(query, elementID).Scan(&avgValue, &minValue, &maxValue)
 	if err != nil {
@@ -825,63 +853,70 @@ func handleElemValue(ctx context.Context,
 	)), nil
 }
 
-func getNumElements(db *sql.DB, meshFilePath string) (int, error) {
-	query := fmt.Sprintf("SELECT COUNT(*) FROM '%s'", meshFilePath)
-	var numElements int
-	err := db.QueryRow(query).Scan(&numElements)
-	if err != nil {
-		return 0, fmt.Errorf("error fetching number of elements: %v", err)
+// source gives the values of some results in the first mesh as a table for a query: node (or elem and point) and v0, v1…,
+// one for each result: the sum of its steps (load cases, modes or instants) by their factors. Only the steps whose factor
+// is not 0 are read.
+func (f *FemResults) source(location string, params []float64, resultNames ...string) (string, error) {
+	ids := "node"
+	if location == "gauss_points" {
+		ids = "elem, point"
 	}
-	return numElements, nil
-}
-
-func getNumNodes(db *sql.DB, meshFilePath string) (int, error) {
-	nodeColumns, err := getColumnsNodes(db, meshFilePath)
-	if err != nil {
-		return 0, fmt.Errorf("error fetching node columns: %v", err)
+	steps := map[int]bool{}
+	var sums []string
+	for i, name := range resultNames {
+		var cases strings.Builder
+		for step, factor := range coefsOf(name, params, f.numberOfSteps) {
+			if step >= f.numberOfSteps || factor == 0 {
+				continue
+			}
+			steps[step] = true
+			fmt.Fprintf(&cases, " WHEN %d THEN %s", step, strconv.FormatFloat(factor, 'g', -1, 64))
+		}
+		if cases.Len() == 0 {
+			sums = append(sums, fmt.Sprintf("0.0::DOUBLE AS v%d", i))
+			continue
+		}
+		sums = append(sums, fmt.Sprintf("SUM(%s::DOUBLE * CASE step%s ELSE 0 END) AS v%d", quoteIdentifier(name), cases.String(), i))
 	}
-
-	if len(nodeColumns) == 0 {
-		return 0, fmt.Errorf("no se encontraron columnas de nodos")
+	if len(steps) == 0 {
+		steps[0] = true // every value is 0, but the rows are needed
 	}
-
-	greatestExpr := fmt.Sprintf("GREATEST(%s)", joinStrings(nodeColumns, ", "))
-	query := fmt.Sprintf(`
-        SELECT MAX(%s) as max_nodo
-        FROM '%s'
-    `, greatestExpr, meshFilePath)
-
-	var numNodes int
-	err = db.QueryRow(query).Scan(&numNodes)
-	if err != nil {
-		return 0, fmt.Errorf("error fetching number of nodes: %v", err)
-	}
-	return numNodes, nil
-}
-
-func getExpression(db *sql.DB, filePath string, params []float64, resultName string) (string, error) {
-	columnsInfo, err := getColumnsInfo(db, filePath)
-	if err != nil {
-		return "", fmt.Errorf("error fetching columns info: %v", err)
-	}
-	modalResults, err := getModalResults(columnsInfo, resultName)
-	if err != nil {
-		return "", fmt.Errorf("error fetching modal results: %v", err)
-	}
-	params = coefsOf(resultName, params, len(modalResults))
-	expression := ""
-	length := math.Min(float64(len(modalResults)), float64(len(params)))
-	for i := 0; i < int(length); i++ {
-		expression += fmt.Sprintf("(%s * %f)", modalResults[i], params[i])
-		if i < int(length)-1 {
-			expression += " + "
+	var files, wanted []string
+	for _, r := range f.ranges {
+		file := r.Nodal
+		if location == "gauss_points" {
+			file = r.Elem
+		}
+		needed := false
+		for step := r.First; step <= r.Last; step++ {
+			if steps[step] {
+				needed = true
+				wanted = append(wanted, strconv.Itoa(step))
+			}
+		}
+		if needed && file != nil {
+			files = append(files, quoteString(joinResultsPath(f.setPath, file.Name)))
 		}
 	}
-	if expression == "" {
-		return "", fmt.Errorf("there are no values of '%s'", resultName)
+	if len(files) == 0 {
+		return "", fmt.Errorf("there are no values of '%s'", strings.Join(resultNames, "', '"))
 	}
-	return expression, nil
+	return fmt.Sprintf("(SELECT %s, %s FROM read_parquet([%s]) WHERE mesh = 0 AND step IN (%s) GROUP BY %s)",
+		ids, strings.Join(sums, ", "), strings.Join(files, ", "), strings.Join(wanted, ", "), ids), nil
 }
+
+// criticalExpression is the largest of the absolute values of the results of a source
+func criticalExpression(results int) string {
+	var values []string
+	for i := 0; i < results; i++ {
+		values = append(values, fmt.Sprintf("ABS(v%d)", i))
+	}
+	return "GREATEST(" + strings.Join(values, ", ") + ")"
+}
+
+func quoteString(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+func quoteIdentifier(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
 // coefsOf gives the factors of a result: those given, else those the model was computed with (one per mode)
 func coefsOf(resultName string, params []float64, modes int) []float64 {
@@ -902,161 +937,6 @@ func coefsOf(resultName string, params []float64, modes int) []float64 {
 		}
 	}
 	return ones
-}
-
-func getCriticalValueExpression(db *sql.DB, filePath string, params []float64, resultNames []string) (string, error) {
-	columnsInfo, err := getColumnsInfo(db, filePath)
-	if err != nil {
-		return "", fmt.Errorf("error fetching columns info: %v", err)
-	}
-	expression := ""
-	for ires, resultName := range resultNames {
-		modalResults, err := getModalResults(columnsInfo, resultName)
-		if err != nil {
-			return "", fmt.Errorf("error fetching modal results: %v", err)
-		}
-		factors := coefsOf(resultName, params, len(modalResults))
-		resultNameExpression := ""
-		length := math.Min(float64(len(modalResults)), float64(len(factors)))
-		for i := 0; i < int(length); i++ {
-			resultNameExpression += fmt.Sprintf("(%s * %f)", modalResults[i], factors[i])
-			if i < int(length)-1 {
-				resultNameExpression += " + "
-			}
-		}
-
-		if resultNameExpression == "" {
-			return "", fmt.Errorf("there are no values of '%s'", resultName)
-		}
-		expression += fmt.Sprintf("ABS(%s)", resultNameExpression)
-		if ires < len(resultNames)-1 {
-			expression += ", "
-		}
-	}
-	return expression, nil
-}
-
-func getColumnsInfo(db *sql.DB, filePath string) ([]string, error) {
-	query := fmt.Sprintf("DESCRIBE SELECT * FROM '%s'", filePath)
-
-	rows, err := db.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var columnas []string
-	for rows.Next() {
-		var columnName, columnType, isNull string
-		var key, defaultValue, extra any
-		err := rows.Scan(&columnName, &columnType, &isNull, &key, &defaultValue, &extra)
-		if err != nil {
-			return nil, err
-		}
-		columnas = append(columnas, columnName)
-	}
-
-	return columnas, nil
-}
-
-func getModalResults(columns []string, resultName string) ([]string, error) {
-	var modalResults []string
-	// the columns of the modes of this result (not those of another that begins as it: Shell_Mx and Shell_Mxy), by mode
-	byMode := map[int]string{}
-	for _, col := range columns {
-		mode, ok := strings.CutPrefix(col, resultName+"__")
-		if !ok {
-			continue
-		}
-		k, err := strconv.Atoi(mode)
-		if err != nil || k < 1 {
-			continue
-		}
-		byMode[k] = col
-	}
-	for k := 1; k <= len(byMode); k++ {
-		col, ok := byMode[k]
-		if !ok {
-			return nil, fmt.Errorf("the result '%s' has no mode %d", resultName, k)
-		}
-		modalResults = append(modalResults, col)
-	}
-	return modalResults, nil
-}
-
-func getColumnsNodes(db *sql.DB, meshFilePath string) ([]string, error) {
-	query := fmt.Sprintf("DESCRIBE SELECT * FROM '%s'", meshFilePath)
-
-	rows, err := db.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var columnsInfo []string
-	for rows.Next() {
-		var columnName, columnType, isNull string
-		var key, defaultValue, extra any
-		err := rows.Scan(&columnName, &columnType, &isNull, &key, &defaultValue, &extra)
-		if err != nil {
-			return nil, err
-		}
-		columnsInfo = append(columnsInfo, columnName)
-	}
-
-	var nodeColumns []string
-	for _, col := range columnsInfo {
-		if strings.HasPrefix(col, "Node_") {
-			nodeColumns = append(nodeColumns, col)
-		}
-	}
-
-	return nodeColumns, nil
-}
-
-func getResultsList(db *sql.DB, gpResFilePath string, nodesResFilePath string, resultFields []ResultField) (*ResultsList, error) {
-	resultsList := ResultsList{}
-	nodeResultsColumns, err := getColumnsInfo(db, nodesResFilePath)
-	if err != nil {
-		return nil, err
-	}
-	if len(nodeResultsColumns) > 0 {
-		seen := make(map[string]bool)
-		for _, col := range nodeResultsColumns {
-			if col != "Node" {
-				resultName := strings.Split(col, "__")[0]
-				if !seen[resultName] {
-					resultField, exists := findResultField(resultFields, resultName)
-					if exists {
-						resultsList.onNodesResults = append(resultsList.onNodesResults, *resultField)
-					}
-					seen[resultName] = true
-				}
-			}
-		}
-	}
-
-	gpResultsColumns, err := getColumnsInfo(db, gpResFilePath)
-	if err != nil {
-		return nil, err
-	}
-	if len(gpResultsColumns) > 0 {
-		seen := make(map[string]bool)
-		for _, col := range gpResultsColumns {
-			if col != "Elem" && col != "Gauss_Point" {
-				resultName := strings.Split(col, "__")[0]
-				if !seen[resultName] {
-					resultField, exists := findResultField(resultFields, resultName)
-					if exists {
-						resultsList.onGPResults = append(resultsList.onGPResults, *resultField)
-					}
-					seen[resultName] = true
-				}
-			}
-		}
-	}
-
-	return &resultsList, nil
 }
 
 func isS3Path(p string) bool {
@@ -1098,10 +978,9 @@ func setupS3(db *sql.DB) error {
 		}
 		return nil
 	}
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 	if home := os.Getenv("DUCKDB_HOME_DIR"); home != "" {
-		if err := exec("SET home_directory=" + quote(home)); err != nil {
+		if err := exec("SET home_directory=" + quoteString(home)); err != nil {
 			return err
 		}
 	} else if _, err := os.Stat("/tmp/duckdb"); err == nil {
@@ -1112,12 +991,12 @@ func setupS3(db *sql.DB) error {
 
 	installed := false
 	if extDir := os.Getenv("DUCKDB_EXT_DIR"); extDir != "" {
-		if err := exec("SET extension_directory=" + quote(extDir)); err != nil {
+		if err := exec("SET extension_directory=" + quoteString(extDir)); err != nil {
 			return err
 		}
 		file := filepath.Join(extDir, "httpfs.duckdb_extension")
 		if _, err := os.Stat(file); err == nil {
-			if err := exec("INSTALL " + quote(file)); err != nil {
+			if err := exec("INSTALL " + quoteString(file)); err != nil {
 				return err
 			}
 			installed = true
@@ -1136,18 +1015,18 @@ func setupS3(db *sql.DB) error {
 	if region == "" {
 		region = "us-east-1"
 	}
-	stmts := []string{"SET s3_region=" + quote(region)}
+	stmts := []string{"SET s3_region=" + quoteString(region)}
 	if v := os.Getenv("MCP_S3_ACCESS_KEY_ID"); v != "" {
-		stmts = append(stmts, "SET s3_access_key_id="+quote(v))
+		stmts = append(stmts, "SET s3_access_key_id="+quoteString(v))
 	}
 	if v := os.Getenv("MCP_S3_SECRET_ACCESS_KEY"); v != "" {
-		stmts = append(stmts, "SET s3_secret_access_key="+quote(v))
+		stmts = append(stmts, "SET s3_secret_access_key="+quoteString(v))
 	}
 	if raw := strings.TrimSpace(os.Getenv("MCP_S3_ENDPOINT")); raw != "" {
 		useSSL := !strings.HasPrefix(raw, "http://")
 		endpoint := strings.TrimRight(strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://"), "/")
 		stmts = append(stmts,
-			"SET s3_endpoint="+quote(endpoint),
+			"SET s3_endpoint="+quoteString(endpoint),
 			"SET s3_url_style='path'",
 			fmt.Sprintf("SET s3_use_ssl=%v", useSSL),
 		)
@@ -1158,21 +1037,6 @@ func setupS3(db *sql.DB) error {
 		}
 	}
 	return nil
-}
-
-func joinStrings(strs []string, sep string) string {
-	if len(strs) == 0 {
-		return ""
-	}
-	if len(strs) == 1 {
-		return strs[0]
-	}
-
-	result := strs[0]
-	for i := 1; i < len(strs); i++ {
-		result += sep + strs[i]
-	}
-	return result
 }
 
 func getParams(arguments map[string]any) ([]float64, error) {

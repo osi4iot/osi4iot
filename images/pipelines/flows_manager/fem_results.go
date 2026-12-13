@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +27,9 @@ import (
 //	    (or …/slides/<slideId>/frames/<frameId>/ for the model of a frame of
 //	    its canvas: the scope "<slideId>:<frameId>")
 //	    femResJson/<file>.json                 those of the FEM objects of the scene
-//	    femResParquet/mesh_<n>.parquet, femres_On*_mesh_<n>.parquet, metadata.json
+//	    femResParquet/metadata.json, <set>/mesh.parquet, <set>/nodal_results_<first>-<last>.parquet,
+//	        <set>/elem_results_<first>-<last>.parquet
+//	                                           by ranges of steps (utils/femResults.go)
 //	    femModels/<name>/femResJson/, femModels/<name>/femResParquet/
 //	                                           those of each FEM model (admin_api slideModels.ts)
 //
@@ -43,9 +44,11 @@ import (
 // where the MCP server reads them directly. Nothing is kept on the
 // pipelines' disk, so pipelines stays stateless.
 //
-// metadata.json is uploaded last and records the JSON's name and date:
-// its presence means the set is complete, and comparing it with the JSON
-// tells whether the set is current.
+// metadata.json is uploaded last and records the JSON's name and date, the
+// version of the format and the folder of the set: its presence means the
+// set is complete, and comparing it with the JSON tells whether the set is
+// current. A new set goes to a folder of its own, and the one it replaces
+// stays until the next: who was reading it (an agent, the viewer) goes on.
 //
 // Every replica receives the admin message; one does the work. The
 // others find the set current in the bucket, or the lock in the leader
@@ -316,12 +319,25 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	}
 	_ = os.Remove(jsonPath)
 
-	// The previous set goes first: a new mesh may have fewer files.
-	if err := fm.deleteFemResultsParquet(ctx, dt, slideId, fem); err != nil {
+	// the set that this one replaces
+	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/metadata.json")
+	if err != nil {
 		return err
 	}
-	if err := fm.uploadFemResultsParquet(ctx, parquetDir, prefix); err != nil {
+	metadata, err := os.ReadFile(filepath.Join(parquetDir, "metadata.json"))
+	if err != nil {
+		return fmt.Errorf("error reading the metadata: %w", err)
+	}
+	set := utils.FemResultsPath(metadata)
+	if err := fm.uploadFemResultsParquet(ctx, parquetDir, set, prefix); err != nil {
 		return err
+	}
+	keep := func(key string) bool {
+		return keepFemResultsObject(strings.TrimPrefix(key, prefix+"/"), set, utils.FemResultsPath(old))
+	}
+	if err := utils.DeleteS3PrefixExcept(ctx, fm.S3Client, fm.S3BucketName, prefix+"/", keep); err != nil {
+		// the new set is complete: what is left goes with the next
+		fm.log.Errorf("Error deleting the older Parquet FEM results: %v", err)
 	}
 
 	fm.log.Infof("FEM results of digital twin %d converted and uploaded to s3://%s/%s (took %v)",
@@ -329,20 +345,27 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	return nil
 }
 
-// uploadFemResultsParquet uploads the Parquet files, then metadata.json:
-// the marker that the set is complete.
-func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, prefix string) error {
-	entries, err := os.ReadDir(dir)
+// keepFemResultsObject says whether an object of femResParquet (its name
+// in it) stays when a set replaces another: the metadata and both sets.
+func keepFemResultsObject(name, set, old string) bool {
+	folder, _, inFolder := strings.Cut(name, "/")
+	if !inFolder {
+		return name == "metadata.json"
+	}
+	return folder == set || folder == old
+}
+
+// uploadFemResultsParquet uploads the Parquet files of a set, then
+// metadata.json: the marker that the set is complete.
+func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, prefix string) error {
+	entries, err := os.ReadDir(filepath.Join(dir, set))
 	if err != nil {
 		return fmt.Errorf("error reading %s: %w", dir, err)
 	}
 	var names []string
 	for _, e := range entries {
-		if !e.IsDir() && e.Name() != "metadata.json" {
-			names = append(names, e.Name())
-		}
+		names = append(names, set+"/"+e.Name())
 	}
-	sort.Strings(names)
 	names = append(names, "metadata.json")
 	for _, name := range names {
 		if err := utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName,
