@@ -101,7 +101,8 @@ def variants(meta):
     fmt = simulator_format(meta.get("simulator") or {})
     top = dict(base)
     for key, f in fmt.items():
-        if f.get("type") == "button":
+        if f.get("type") == "button":  # pressed
+            out.append({**base, key: 1})
             continue
         values = f["options"] if f.get("type") == "list" else [f["minValue"], f["maxValue"]]
         for v in values:
@@ -262,7 +263,8 @@ def slide_of(e):
     sid = e["id"]
     panels = [{"id": f"{sid}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12,
                "title": "Simulator: press Start simulation", "format": simulator_format(e.get("simulator") or {})},
-              {"id": f"{sid}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: mesh and results"}]
+              {"id": f"{sid}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: mesh and results",
+               **({"modelFromPipeline": True} if e.get("modelFromPipeline") else {})}]  # its node saves models (fem.SaveToSlide)
     results = (f"{{{{dtm2sim.{sid}.status}}}}\n\n{{{{dtm2sim.{sid}.table}}}}\n\n{{{{dtm2sim.{sid}.text}}}}")
     charts = e.get("charts") or []
     if charts:

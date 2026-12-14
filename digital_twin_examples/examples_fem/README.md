@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 86 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 87 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -29,7 +29,8 @@ The first slide has the index of the examples; the last, **Workshop**, an empty 
    pipeline, the FEM models of every slide and the Blender scene of the slide *A structure from a 3D scene*.
 4. If the node **FEM and Blender assistant** does not start, open it and choose a language model (the pipeline leaves
    `eu.anthropic.claude-haiku-5-5`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
-5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not.
+5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not. Slide 87, whose node saves
+   its model (`modelFromPipeline: true` in its header), has it already.
 
 ## The pipeline
 
@@ -127,6 +128,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 84 | Load cases and an earthquake, added up in the viewer | Dynamics | each combination against `fem.Solve` of all its loads together; the earthquake against the direct transient (Newmark) |
 | 85 | Response spectrum combined with the loads, and the envelope | Dynamics | the spectrum against the `spectrum` analysis of `fem.Solve`; the envelope against the combinations one by one |
 | 86 | Reduced model (ROM) of a nonlinear analysis | Stability and large displacements | a strip that bends and twists, 25 analyses as 11 fields (precomputed; the sliders only change their coefficients): against two analyses that are not among the cases, and the elastica |
+| 87 | Save a model in a slide (`fem.SaveToSlide`) | Tools | a building designed with the sliders that a button saves in the slide, for everyone and for later; the reactions balance the loads |
 
 ## Building it again
 
