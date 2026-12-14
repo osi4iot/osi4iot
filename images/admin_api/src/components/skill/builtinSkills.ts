@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.35"
+version: "1.36"
 tags: [viewer, output-format]
 ---
 
@@ -168,7 +168,7 @@ collections and the fields that change).
 | assets | assetsOpacity, highlightAllAssets, hideAllAssets | assetsVisibilityState → { hide, highlight, opacity } |
 | animated objects | animatedObjectsOpacity, highlightAllAnimatedObjects, hideAllAnimatedObjects | animatedObjectsVisibilityState → { hide, highlight, opacity } |
 | generic objects | genericObjectsOpacity, genericObjectsShowDeepObjects, highlightAllGenericObjects, hideAllGenericObjects | genericObjectsVisibilityState → { hide, highlight, opacity, showDeepObjects } |
-| FEM simulation objects | femSimulationObjectsOpacity, highlightAllFemSimulationObjects, hideAllFemSimulationObjects | femSimulationObjectsVisibilityState → { hide, highlight, opacity, showMesh, showDeformation, femSimulationResult, showLocalAxes (shells and frames: their local axes, x red, y green, z blue, in which Shell_Mx… and the internal forces of the bars are given), color ("#rrggbb" without results) } |
+| FEM simulation objects | femSimulationObjectsOpacity, highlightAllFemSimulationObjects, hideAllFemSimulationObjects | femSimulationObjectsVisibilityState → { hide, highlight, opacity, showMesh, showDeformation, femSimulationResult, showLocalAxes (shells and frames: their local axes, x red, y green, z blue, in which Shell_Mx'… and the internal forces of the bars are given), color ("#rrggbb" without results) } |
 
 Opacity goes from 0 (invisible) to 1 (opaque). To see the FEM mesh or
 labels through a solid object, lower that object's opacity (e.g. 0.4).
@@ -890,7 +890,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.67"
+version: "1.68"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1274,7 +1274,8 @@ It is called with expected_size [4, 4, 4] and expected_load [0, 0, -580704]
 (L4, t2, h1): if the drawing has its value (a dimension line, 0.25 m next to
 the wall for its thickness), take it without asking and say so ("t2 = 0.25 m,
 from the plan"); ask only for those the drawing does not give. The results of
-shells are Shell_Mx, Shell_My… (moments per unit length) and the ground's
+shells are Shell_Mx', Shell_My'… (moments per unit length in the local axes of
+each element; Shell_M1 and Shell_M2, the principal ones) and the ground's
 pressure is k·uz.
 
 A portal frame with a brace:
