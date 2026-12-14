@@ -1800,7 +1800,7 @@ interface Fem {
     ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
 
     /** Saves what ToViewer (or SectionStresses) returns as a FEM model of a slide of this digital twin, over its scene ("fem" unless options.fem names another): only in the slides whose 3D Model panel allows it, up to 10 times in a row and then once a minute. The viewers that show the slide load it by themselves */
-    SaveToSlide(viewerExport: FemViewerExport | FemSectionExport, options: FemSlideOptions): FemSlideSave;
+    SaveToSlide(viewerExport: FemViewerExport | FemSectionExport | FemReducedExport, options: FemSlideOptions): FemSlideSave;
 
     /** Removes a FEM model, with its results, from a slide of this digital twin, with the permission of SaveToSlide: {removed: false} when the slide has none of that name. The viewers that show the slide take it away by themselves */
     RemoveFromSlide(options: { slide: string; fem: string }): { removed: boolean };
@@ -1810,6 +1810,12 @@ interface Fem {
 
     /** Analyses a model and returns what shows it in the 3D viewer, live, in the place of the saved one: the femModelUpdate of a dtm2sim message. Its options must be those of the ToViewer that was saved */
     ViewerUpdate(model: FemModel, options?: FemViewerOptions): any;
+
+    /** Analyses a model, which may be nonlinear, for several values of its parameters, on the same mesh, and writes for the 3D viewer the few fields (POD) that give all those results and the ones between. Save it once with SaveToSlide; then each message only needs the coefficients of ReducedCoefficients */
+    ReducedModel(cases: FemReducedInput[], options?: FemReducedOptions): FemReducedExport;
+
+    /** The femResultsModalValues of a dtm2sim message for some parameters of a reduced model, within those of its cases: {pod_1: 0.8, pod_2: -0.1} */
+    ReducedCoefficients(rom: FemReducedModel, parameters: Record<string, number>): Record<string, number>;
 
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
@@ -2247,6 +2253,51 @@ interface FemViewerExport {
     result: FemResult;
     /** With options.superposition: the result of each of its dynamics, by name */
     dynamics?: Record<string, FemResult>;
+}
+
+interface FemReducedInput {
+    /** The value of each parameter in this case, with the same names in all: {P: 1000, E: 2e9} */
+    parameters: Record<string, number>;
+    /** With the same nodes and elements in all the cases: the parameters are its loads, materials, sections, supports… */
+    model: FemModel;
+    /** By default, its parameters */
+    label?: string;
+}
+
+/** Those of ToViewer, without superposition, animation, time, geometry or mirror */
+interface FemReducedOptions extends FemViewerOptions {
+    reduction?: {
+        /** The error allowed in each case, against the largest one (0.001) */
+        tolerance?: number;
+        /** The most fields kept (30) */
+        modes?: number;
+        /** The case shown at first, "case_3" (the largest by default) */
+        show?: string;
+    };
+}
+
+/** What turns the parameters into coefficients: small, to keep in kvStore. Its cases are also the table to train a network with */
+interface FemReducedModel {
+    parameters: string[];
+    /** The order of the coefficients: pod_1, pod_2… */
+    states: string[];
+    /** error: what the fields leave out of the case. leftOut: the error of interpolating it from the others */
+    cases: { name: string; label?: string; parameters: Record<string, number>; coefficients: number[]; error: number; leftOut?: number }[];
+    /** The largest error of the cases */
+    error: number;
+    /** The root mean square of leftOut: it tells whether there are enough cases */
+    leaveOneOut?: number;
+    /** The largest error of each result in the cases, against the largest value with its units */
+    fields: Record<string, number>;
+}
+
+interface FemReducedExport {
+    /** Binary glTF, in base64 */
+    glb: string;
+    /** Contents of the FEM results file */
+    results: any;
+    layout: FemViewerLayout;
+    rom: FemReducedModel;
 }
 
 interface FemSlideOptions {

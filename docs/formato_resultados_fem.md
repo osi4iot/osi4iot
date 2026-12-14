@@ -317,7 +317,7 @@ Además:
   y se deja un aviso.
 - Si lo que se declara no se puede usar (un nombre repetido, un *k* sin explicar), no se usa nada de ello: se deduce todo
   como aquí y se deja un aviso. Los resultados no se pierden.
-- Un resultado llamado `Von_Mises`, o que contenga `mises` (`VonMises_top`), se marca `"linear": false` cuando hay más de un estado.
+- Un resultado llamado `Von_Mises`, o que contenga `mises` (`VonMises_top`), se marca `"linear": false` cuando hay más de un estado, salvo que el JSON traiga `"linear": true` (los modelos reducidos).
 
 `Portico_biempotrado_Yolo_res.json` entra en el caso 3: diez estados, sin tocar el archivo. Añadiendo `kind: "position"`
 y `at`, el visor podría mover la carga por sí solo.
@@ -376,8 +376,10 @@ en los archivos del conjunto. Las combinaciones de `manifest.json` son opcionale
 traen, como `go.fem`, y el servidor MCP.
 
 **ROM.** Los estados `pod` son campos extraídos de varios cálculos completos. Si se extraen con todos los resultados a la
-vez, comparten coeficientes y cumplen la regla 1. Los coeficientes los calcula una red ONNX en pipelines y llegan con
-este mismo mensaje: el formato no necesita nada más.
+vez, comparten coeficientes y cumplen la regla 1. Los coeficientes llegan con este mismo mensaje: el formato no
+necesita nada más. En `go.fem`, `fem.ReducedModel` saca los campos de varios cálculos, también no lineales, y
+`fem.ReducedCoefficients` interpola los coeficientes entre ellos (por nombre, forma 1). También puede darlos una red ONNX
+del pipeline, entrenada con la tabla `rom.cases` (en orden, forma 2).
 
 ## 9. Lectores
 
@@ -477,13 +479,20 @@ resultados.zip
 | **3** (hecha) | Subida del `.zip` y escritura directa desde `go.fem` | admin_api, frontend, pipelines |
 | **4** (hecha) | `go.fem` exporta juntos los casos de carga, los modos y sus historias; ejemplo nuevo | pipelines, ejemplos, y ajustes en frontend y admin_api |
 | **5** (hecha) | Espectro y envolventes; ejemplo nuevo | pipelines, MCP, frontend, ejemplos |
-| **6** | ROM, con un ejemplo pequeño | pipelines |
+| **6** (hecha) | ROM desde `go.fem`; ejemplo nuevo | pipelines, ejemplos, y los tipos y la ayuda en frontend |
 
 **Entrega 5.** En `go.fem`, un análisis `spectrum` en `superposition.dynamics` da los modos y su espectro, y
 `superposition.envelope` añade la envolvente de las combinaciones: las dos últimas entradas del archivo, calculadas con
 todos los instantes guardados y los dos extremos de los espectros. El ejemplo es la diapositiva 85. Comprobado: el espectro
 que sale de los estados es el del análisis `spectrum` de `go.fem` (CQC y SRSS; direcciones por SRSS y 30 %), la
 envolvente es la de las combinaciones una a una, y pipelines y el visor dan los mismos números.
+
+**Entrega 6.** `fem.ReducedModel(casos, opciones)` calcula la misma malla con varios valores de sus parámetros y escribe
+los campos `pod_1`, `pod_2`… que dan todos esos resultados; cada caso es una combinación del archivo.
+`fem.ReducedCoefficients(rom, parámetros)` da los coeficientes de un mensaje (`images/pipelines/fem/FORMAT.md`, §11.0b).
+Los parámetros no pueden cambiar la malla ni salirse de los de los casos. El ejemplo es la diapositiva 86: una lámina que
+se dobla y se torsiona, con 25 cálculos no lineales. Comprobado con dos cálculos que no están entre los casos: el
+desplazamiento vertical difiere como mucho un 0,11 % y el von Mises, un 0,45 %.
 
 **Ejemplo de la entrega 4:** un pórtico con peso propio, sobrecarga, nieve, temperatura, viento y un sismo en el tiempo.
 Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y el nodo solo envía
