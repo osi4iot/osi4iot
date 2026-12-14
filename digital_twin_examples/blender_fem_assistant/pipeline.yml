@@ -81,7 +81,7 @@ nodes:
         against loads, equilibriumError). If they do not match, find the mistake and do not answer with that model.
       - Say how many bars, shells and supports the model calculated has.
       - "Show me Von Mises", "the bending moment", "the deformed shape" of the model calculated: do not solve again. Answer
-        with the JSON of the skill viewer-ui-options (femSimulationResult: Shell_Von_Mises, Bending_Moment_Z, Disp_Z...).
+        with the JSON of the skill viewer-ui-options (femSimulationResult: Shell_Top_Von_Mises, Bending_Moment_Z, Disp_Z...).
       - What the 3D Model panel of a slide shows (maxima, reactions, values at nodes): fem_solver__solve with model_id
         "shown", and changes for a variant (not drawn).
       - If a tool fails, do not repeat the same call: fix the arguments or tell the user what happened.

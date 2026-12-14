@@ -36,8 +36,8 @@ are drop-down lists, and *Save in 3D* is a button, which only works with the sim
 | 9 | Heat | Conductivity and hours | The flux matches U·ΔT |
 | 9b | Heat | Stop the simulation, choose `Temperature` and press ▶ on the bar of the 3D panel | The wall goes from 20 °C to its steady state, hour by hour (31 instants); the colours keep the scale of the whole animation |
 | 10 | Earthquake | Frequency of the ground towards 3.56 Hz | Resonance; frame and 1 DOF almost equal |
-| 10b | Slab | Move *Foundation* from 4 to 10 with the wind at 20 kN | The moment at the foot of the columns goes from almost 0 to that of the fixed case (the curve); in 3D, `Bending_Moment_Y` in the columns and `Shell_Von_Mises` in the slab |
-| 10c | Water tank | The initial values; then lower *Subgrade modulus K* from 50 to 5 | Weight of the water = reaction of the ground (580.8 kN); the settlement goes from 0.96 to 7.5 mm (almost 8 times and not 10: the bottom bends too). In 3D, `Shell_My` in the walls |
+| 10b | Slab | Move *Foundation* from 4 to 10 with the wind at 20 kN | The moment at the foot of the columns goes from almost 0 to that of the fixed case (the curve); in 3D, `Bending_Moment_Y` in the columns and `Shell_Top_Von_Mises` in the slab |
+| 10c | Water tank | The initial values; then lower *Subgrade modulus K* from 50 to 5 | Weight of the water = reaction of the ground (580.8 kN); the settlement goes from 0.96 to 7.5 mm (almost 8 times and not 10: the bottom bends too). In 3D, `Shell_My'` in the walls |
 | 10d | Chat | *Calculate this water tank* with the picture of the statement | It asks (or says) the values of L4, t2, h1 and E3, and uses `box`, `hydrostatic` and the ground in x, y, z |
 | 11 | Chat | The questions of the slide *How it works* | Results, charts and the model in *Chat in 3D* |
 | 12 | Any with a 3D scene | Add a slide with a scene (a glb, or made with Blender from the chat) and ask *calculate the structure of this scene* | It says how it took each object (bars, shells, blocks), asks materials, thicknesses, supports and loads, and draws the result over the scene of that slide |

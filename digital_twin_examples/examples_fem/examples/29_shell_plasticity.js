@@ -20,7 +20,7 @@ about: |
   **Load and animation.** The simulator sets the load by the moment it gives at the clamp, M/Mp. Below the limit the
   analysis goes up to it (the clamp yields from its faces in); past the limit it stops at the collapse
   (`collapse: true`). The bar over the 3D model plays the path (`"animation": true` in the options of the 3D view):
-  choose `Plastic_Strain` or `Shell_Von_Mises` to see the yielding spread from the clamp.
+  choose `Plastic_Strain` or `Shell_Top_Von_Mises` to see the yielding spread from the clamp.
 ---*/
 function example(p, fem) {
     const t = p.t / 1000, fy = p.fy * 1e6, L = p.L, b = 0.2;

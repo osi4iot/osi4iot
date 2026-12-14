@@ -37,7 +37,7 @@ about: |
 
   The von Mises stress of a shell does not add up, so it is reduced as one more result: it has an error of its own.
 
-  **Try:** T = 0 with k = 2, the elastica, whose deflection is 0.4935·L; and choose `Shell_Von_Mises` or `Disp_Z` in the
+  **Try:** T = 0 with k = 2, the elastica, whose deflection is 0.4935·L; and choose `Shell_Top_Von_Mises` or `Disp_Z` in the
   **FEM** tab of the 3D model. In the same way a twin can follow the sensors of a real structure. With many parameters, the
   coefficients may come from a neural network (an ONNX model of the pipeline) trained with the table `rom.cases`.
 ---*/
@@ -99,9 +99,9 @@ function example(p, fem) {
                     { q: "Deflection / L of the end at the default sliders", v: deflection(at), target: -r.nodes.uz[middle] / L, ref: "its nonlinear analysis", tol: 0.01 },
                     { q: "Deflection / L with k = 2, T = 0", v: deflection({ k: 2, T: 0 }), target: 0.49346, ref: "elastica, Mattiasson 1981", tol: 0.01 },
                     { q: "Largest error of Disp_Z, k = 3.2, T = 2.2", v: against(3.2, 2.2, "Disp_Z"), unit: "%", target: 0, abs: true, tol: 2, ref: "its analysis" },
-                    { q: "Largest error of Shell_Von_Mises, k = 3.2, T = 2.2", v: against(3.2, 2.2, "Shell_Von_Mises"), unit: "%", target: 0, abs: true, tol: 5, ref: "its analysis" },
+                    { q: "Largest error of Shell_Top_Von_Mises, k = 3.2, T = 2.2", v: against(3.2, 2.2, "Shell_Top_Von_Mises"), unit: "%", target: 0, abs: true, tol: 5, ref: "its analysis" },
                     { q: "Largest error of Disp_Z, k = 4.4, T = 5.2", v: against(4.4, 5.2, "Disp_Z"), unit: "%", target: 0, abs: true, tol: 2, ref: "its analysis" },
-                    { q: "Largest error of Shell_Von_Mises, k = 4.4, T = 5.2", v: against(4.4, 5.2, "Shell_Von_Mises"), unit: "%", target: 0, abs: true, tol: 5, ref: "its analysis" },
+                    { q: "Largest error of Shell_Top_Von_Mises, k = 4.4, T = 5.2", v: against(4.4, 5.2, "Shell_Top_Von_Mises"), unit: "%", target: 0, abs: true, tol: 5, ref: "its analysis" },
                     { q: "Fields kept of 25 analyses", v: rom.states.length },
                     { q: "Error of the fields kept, worst case", v: 100 * rom.error, unit: "%", target: 0, abs: true, tol: 0.1, ref: "tolerance asked" },
                     { q: "Error of the interpolation, leaving out each case", v: 100 * rom.leaveOneOut, unit: "%" },

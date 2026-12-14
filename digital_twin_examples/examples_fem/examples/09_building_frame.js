@@ -20,7 +20,7 @@ about: |
   The reactions must balance the loads: the vertical one is the weight plus the live load, and the horizontal one is
   the wind.
 
-  **Try:** `Shell_Mx` on the slabs, `Bending_Moment_Z` on the frames, `Disp_X` for the sway under the wind.
+  **Try:** `Shell_Mx'` on the slabs, `Bending_Moment_Z` on the frames, `Disp_X` for the sway under the wind.
 ---*/
 function example(p, fem) {
     const ns = p.storeys, t = p.slab / 100;

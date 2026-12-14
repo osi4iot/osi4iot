@@ -84,7 +84,7 @@ When the user builds something to calculate it later (or asks how to do it), bui
   against loads, equilibriumError). If they do not match, find the mistake and do not answer with that model.
 - Say how many bars, shells and supports the model calculated has.
 - "Show me Von Mises", "the bending moment", "the deformed shape" of the model calculated: do not solve again. Answer
-  with the JSON of the skill viewer-ui-options (femSimulationResult: Shell_Von_Mises, Bending_Moment_Z, Disp_Z...).
+  with the JSON of the skill viewer-ui-options (femSimulationResult: Shell_Top_Von_Mises, Bending_Moment_Z, Disp_Z...).
 - What the 3D Model panel of a slide shows (maxima, reactions, values at nodes): fem_solver__solve with model_id
   "shown", and changes for a variant (not drawn).
 - If a tool fails, do not repeat the same call: fix the arguments or tell the user what happened.
@@ -156,7 +156,7 @@ SCENE_NAME = "blender_" + hashlib.sha256(scene_glb).hexdigest()[:16] + ".glb"
 
 fz = summary["reactions"]["fz"]
 disp = max(abs(fields["Disp_Z"]["minValue"]), abs(fields["Disp_Z"]["maxValue"]))
-vm = fields["Shell_Von_Mises"]["maxValue"]
+vm = fields["Shell_Top_Von_Mises"]["maxValue"]
 mz = max(abs(fields["Bending_Moment_Z"]["minValue"]), abs(fields["Bending_Moment_Z"]["maxValue"]))
 assert abs(fz - 7238.7) < 5, fz  # 4.36 kN of weight + 2 kN/m2 x 1.6 x 0.9 m
 
@@ -271,7 +271,7 @@ Materials by their name in Blender: *Steel* → S275, *Granite* → granite.
 - Largest deflection: **{num(disp * 1000)} mm**.
 - Largest von Mises stress of the top: **{num(vm / 1e6)} MPa**; largest moment in the bars: **{num(mz, 0)} N·m**.
 
-**See it:** in the settings of the 3D panel, **FEM**, choose `Disp_Z`, `Shell_Von_Mises` or `Bending_Moment_Z`, and turn the deformation on.
+**See it:** in the settings of the 3D panel, **FEM**, choose `Disp_Z`, `Shell_Top_Von_Mises` or `Bending_Moment_Z`, and turn the deformation on.
 
 **Ask the chat:** *how far does the middle of the top go down?*, *what is the reaction of each leg?*, *and with 5 kN/m²?* (it calculates it without changing this slide)."""),
 ]

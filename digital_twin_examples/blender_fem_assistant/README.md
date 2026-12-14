@@ -40,7 +40,7 @@ results drawn over it.
 | 7 | Workshop | *Make the top 4 cm* | The panel changes by itself when the answer ends, without saving again |
 | 8 | Workshop | *Calculate its structure* | It says how it took each object (top a plate, legs bars) and asks the materials, supports and loads missing |
 | 9 | Workshop | *Legs fixed to the floor, its weight and 2 kN/m² on the top* | It calculates, gives the reactions and the deflection, and the FEM model is drawn over the table |
-| 10 | Workshop | *Show me the von Mises stress* | The 3D panel goes to `Shell_Von_Mises`, without calculating again |
+| 10 | Workshop | *Show me the von Mises stress* | The 3D panel goes to `Shell_Top_Von_Mises`, without calculating again |
 | 11 | Workshop | *And with legs of 3 × 3 cm?* | It calculates again and the model changes |
 | 12 | Workshop | *Calculate a portal frame of 6 × 4 m with HEB 200 columns, an IPE 300 beam and 20 kN of wind* | FEM only: the frame appears in the panel, without Blender |
 | 13 | Workshop | Attach a photo of an object: *model this in Blender* | It builds it with simple shapes, says what it assumed and shows the picture |

@@ -16,7 +16,7 @@ about: |
   whatever the normals. The floor rests on the ground, held vertically at every node.
 
   **Benchmark.** The vertical reactions are the weight of the water, γ·lx·ly·hw. The pushes on the walls balance
-  each other, so the horizontal reactions are 0. `Shell_My` shows the bending of the walls at their foot.
+  each other, so the horizontal reactions are 0. `Shell_My'` shows the bending of the walls at their foot.
 ---*/
 function example(p, fem) {
     const lx = p.lx, ly = p.ly, lz = p.lz, hw = Math.min(p.hw, p.lz), gamma = 9810;

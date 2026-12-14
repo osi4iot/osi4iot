@@ -658,7 +658,7 @@
             "w": 9,
             "h": 5,
             "title": "Against the exact solution",
-            "text": "| `fem.Solve` | Exact | Error | Elements | Degrees of freedom | Time |\n|---|---|---|---|---|---|\n| **{{dtm2sim.plate.deflection|4}} mm** | {{dtm2sim.plate.exact|4}} mm | {{dtm2sim.plate.error|2}} % | {{dtm2sim.plate.elements}} | {{dtm2sim.plate.dof}} | {{dtm2sim.plate.ms|1}} ms |\n\nLower **Elements per side** and see how the error grows. In 3D choose `Shell_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.plate.saved}}"
+            "text": "| `fem.Solve` | Exact | Error | Elements | Degrees of freedom | Time |\n|---|---|---|---|---|---|\n| **{{dtm2sim.plate.deflection|4}} mm** | {{dtm2sim.plate.exact|4}} mm | {{dtm2sim.plate.error|2}} % | {{dtm2sim.plate.elements}} | {{dtm2sim.plate.dof}} | {{dtm2sim.plate.ms|1}} ms |\n\nLower **Elements per side** and see how the error grows. In 3D choose `Shell_Top_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.plate.saved}}"
           }
         ]
       },
@@ -1247,7 +1247,7 @@
             "w": 9,
             "h": 5,
             "title": "Results",
-            "text": "| kθ | M at the foot | Fixed | Fixity | Deflection at the middle | Sway | Elements |\n|---|---|---|---|---|---|---|\n| {{dtm2sim.slab.kTheta|3}} MN·m/rad | **{{dtm2sim.slab.footMoment|2}} kN·m** | {{dtm2sim.slab.fixedMoment|2}} kN·m | {{dtm2sim.slab.fixity|1}} % | {{dtm2sim.slab.deflection|2}} mm | {{dtm2sim.slab.sway|2}} mm | {{dtm2sim.slab.elements}} |\n\nA **mixed mesh**: the slab is made of `SHELL3D` shells; the edge beams and the columns, of `FRAME3D` bars that share their nodes. The foot of each column does not move, and its rotation is held by a **spring** (`springs`) of stiffness kθ: move *Foundation* from 4 (almost pinned) to 10 (almost fixed) and look at the curve. In 3D choose `Bending_Moment_Y` or `Shell_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.slab.saved}}"
+            "text": "| kθ | M at the foot | Fixed | Fixity | Deflection at the middle | Sway | Elements |\n|---|---|---|---|---|---|---|\n| {{dtm2sim.slab.kTheta|3}} MN·m/rad | **{{dtm2sim.slab.footMoment|2}} kN·m** | {{dtm2sim.slab.fixedMoment|2}} kN·m | {{dtm2sim.slab.fixity|1}} % | {{dtm2sim.slab.deflection|2}} mm | {{dtm2sim.slab.sway|2}} mm | {{dtm2sim.slab.elements}} |\n\nA **mixed mesh**: the slab is made of `SHELL3D` shells; the edge beams and the columns, of `FRAME3D` bars that share their nodes. The foot of each column does not move, and its rotation is held by a **spring** (`springs`) of stiffness kθ: move *Foundation* from 4 (almost pinned) to 10 (almost fixed) and look at the curve. In 3D choose `Bending_Moment_Y` or `Shell_Top_Von_Mises`.\n\n**Save in 3D:** {{dtm2sim.slab.saved}}"
           }
         ]
       },
@@ -1358,7 +1358,7 @@
             "w": 9,
             "h": 4,
             "title": "What is calculated",
-            "text": "A **cubic water tank** resting on the ground, with `SHELL3D` shells of constant thickness t2:\n\n- `fem.Box` makes the box (bottom, four walls and a lid with a square **opening**), with the edges shared and the normals outwards.\n- The water reaches **h1** below the lid: `hydrostatic` applies p = γ·(level − z), pushing outwards from a point in the water.\n- The **ground** is an elastic support (subgrade modulus K) under the bottom, in **x, y and z**: the vertical one and the friction (`springs` on the elements).\n\nIn 3D choose `Shell_Mx` or `Shell_My` (moments per unit length) or `Disp_Z` (settlement). Changing the **mesh** or the **opening** changes the geometry: press *Save in 3D*.\n\nAsk the chat: *Calculate this water tank* and attach the picture of the statement."
+            "text": "A **cubic water tank** resting on the ground, with `SHELL3D` shells of constant thickness t2:\n\n- `fem.Box` makes the box (bottom, four walls and a lid with a square **opening**), with the edges shared and the normals outwards.\n- The water reaches **h1** below the lid: `hydrostatic` applies p = γ·(level − z), pushing outwards from a point in the water.\n- The **ground** is an elastic support (subgrade modulus K) under the bottom, in **x, y and z**: the vertical one and the friction (`springs` on the elements).\n\nIn 3D choose `Shell_Mx'` or `Shell_My'` (moments per unit length) or `Disp_Z` (settlement). Changing the **mesh** or the **opening** changes the geometry: press *Save in 3D*.\n\nAsk the chat: *Calculate this water tank* and attach the picture of the statement."
           }
         ]
       },
