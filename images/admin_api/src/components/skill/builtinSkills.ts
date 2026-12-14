@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.36"
+version: "1.37"
 tags: [viewer, output-format]
 ---
 
@@ -143,7 +143,8 @@ questions about values, counts, documents, explanations.
 | showFemSimulationDeformation | boolean | draw the deformed shape |
 | showFemAnimation | boolean | the bar that plays the results over the 3D model (the Animation switch of the FEM tab). Without it, the bar is shown when the results have steps (instants, load steps, a mode that vibrates); true shows it too for results of a single state, which go from 0 to their size; false hides it: "quita la animación". Choose also a femSimulationResult or the deformation: without them nothing changes |
 | showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline, on the surface of the bars. Shown unless hidden: "hide the loads" is false, "show them" true |
-| showFemSupports | boolean | the supports (blue: a pyramid where a node is held, a cube where it is fixed, springs), as showFemLoads |
+| showFemSupports | boolean | the supports (blue: a pyramid where a node is held, with two cylinders under it if it moves in one direction and four spheres if it moves in two, a cube where it is fixed, springs), as showFemLoads |
+| showFemRotation | boolean | a body of revolution with the load spin (a spinning disc) is drawn turning, slowly. Shown turning unless false: "stop the disc" is false |
 | showFemForceReactions | boolean | the forces of the reactions of a static result (green arrows, Rx, Ry, Rz at each support; the pointer tells the value). Hidden unless true: "show the reactions" sets it and showFemMomentReactions true |
 | showFemMomentReactions | boolean | the moments of the reactions of a static result (purple arcs around their axis, Mx, My, Mz; the pointer tells the value). Hidden unless true: "show the reaction moments" is true |
 | femSimulationDefScale | number | deformation scale as a POWER OF TEN: the factor is 10^value (0 → x1, 1 → x10, 2 → x100, 1.9 → x79). Range -2 to 10. With contact (the model has Contact_Pressure) keep it at 0: a larger one draws the bodies one inside the other, though they only touch |
@@ -890,7 +891,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.68"
+version: "1.69"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1030,7 +1031,9 @@ fem_results for them.
 
 ## The model
 
-Nodes and elements are numbered from 0. A beam:
+Nodes and elements are numbered from 0 in the model and in its results. The 3D
+viewer numbers them from 1 (node 0 of the model is "node 1" there): tell the user
+the numbers of the viewer, and take those that the user says as such. A beam:
 
 \`\`\`json
 {
