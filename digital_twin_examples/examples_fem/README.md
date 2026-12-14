@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 85 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 86 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -126,6 +126,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 83 | A double pendulum (explicit method with hinges) | Dynamics | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |
 | 84 | Load cases and an earthquake, added up in the viewer | Dynamics | each combination against `fem.Solve` of all its loads together; the earthquake against the direct transient (Newmark) |
 | 85 | Response spectrum combined with the loads, and the envelope | Dynamics | the spectrum against the `spectrum` analysis of `fem.Solve`; the envelope against the combinations one by one |
+| 86 | Reduced model (ROM) of a nonlinear analysis | Stability and large displacements | a strip that bends and twists, 25 analyses as 11 fields (precomputed; the sliders only change their coefficients): against two analyses that are not among the cases, and the elastica |
 
 ## Building it again
 
@@ -139,7 +140,8 @@ An example too long to solve live has `precomputed: true` in its header (`46_sel
 explicit dynamics, about 2 minutes): the runner solves it once with a long time limit, saves its animation in the
 slide, and the node is given its results (`PRECOMPUTED`, prelude.js), which *Start simulation* shows.
 If it declares `precomputedAt(PRECOMPUTED, p)`, its sliders choose an instant of that run: the results there, and the
-animation of the 3D model stopped at it.
+animation of the 3D model stopped at it. In `86_reduced_model` they change the coefficients of a reduced model, which the
+function returns in `message`; the files saved in the slide are then those of `export` in what `example` returns.
 
 Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
 function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).

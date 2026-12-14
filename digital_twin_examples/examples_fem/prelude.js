@@ -18,11 +18,14 @@ function process(msg) {
         Object.assign(panel, PRECOMPUTED.data);
         panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
         // what the sliders choose of that run: an instant of its animation and the results there
-        const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p) : null;
+        // or, of a reduced model, the coefficients of its fields (message)
+        const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p, fem) : null;
         if (now) {
             panel.table = resultsTable(now.rows);
             Object.assign(panel, now.data);
-            out.femAnimation = { action: "pause", time: now.time };
+            if (now.message) Object.assign(out, now.message);
+            else out.femAnimation = { action: "pause", time: now.time };
+            if (now.status) panel.status = "✅ " + now.status;
         }
         return { topic: msg.topic, payload: out };
     }
@@ -34,7 +37,7 @@ function process(msg) {
         panel.text = rep.text || "";
         Object.assign(panel, rep.data || {});
         if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
-            return { export: fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+            return { export: ex.export ? ex.export(fem) : fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
                      extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
         }
         // the model saved in the slide has the states that this one needs: only their factors are sent, by name
