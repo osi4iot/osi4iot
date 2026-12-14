@@ -1,7 +1,6 @@
 package function_library
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -9,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -26,9 +27,10 @@ import (
 // Model panel an Editor marked. The Viewer is told with a dtm2sim message, and
 // loads the new model if it shows that slide.
 
-// what a slide admits: of the glb and the JSON of its results or, when they take more, of the glb and the .zip of their
-// Parquet files, which only the viewers that read the bucket show (a variable for the tests)
-var slideModelMaxBytes = 50 << 20
+// What a slide admits, of the glb and its results. These are always saved as Parquet files, some ten times smaller than
+// their JSON, which the viewers read from the bucket. (The same in admin_api slideFemModelValidation.ts; a variable for
+// the tests)
+var slideModelMaxBytes int64 = 2 << 30
 
 const (
 	// a slide is saved once in this time in the long run, whatever the replica, and up to slideModelBurst times in a
@@ -132,10 +134,6 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 	if err != nil {
 		return "", "", errors.New("fem.SaveToSlide needs a glb in base64, as fem.ToViewer returns it")
 	}
-	packed := len(glb)+len(data) > slideModelMaxBytes
-	if n := len(glb); n > slideModelMaxBytes {
-		return "", "", fmt.Errorf("the model has %.1f MB: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
-	}
 	h := sha256.New()
 	h.Write(glb)
 	h.Write(data)
@@ -176,11 +174,7 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 		})
 	}
 
-	saved := false
-	body, err := slideBody(version, glb64, glb, data, packed)
-	if err == nil {
-		saved, err = f.putSlide(ctx, target, body)
-	}
+	saved, err := f.saveFiles(ctx, target, version, glb, data)
 	if err != nil {
 		_ = settle(func(s *slideModelState) {
 			// a failure takes less
@@ -201,23 +195,30 @@ func (f *Fem) saveModel(ctx context.Context, target slideTarget, glb64 string, d
 	return version, "", nil
 }
 
-// slideBody is what admin_api takes; packed: the results as a .zip of Parquet files, some ten times smaller than the JSON
-func slideBody(version, glb64 string, glb, data []byte, packed bool) (map[string]any, error) {
-	if !packed {
-		return map[string]any{"version": version, "glb": glb64, "results": json.RawMessage(data)}, nil
+// saveFiles writes the model and its results, converted to Parquet, and saves them in the slide.
+func (f *Fem) saveFiles(ctx context.Context, target slideTarget, version string, glb, data []byte) (bool, error) {
+	dir, err := os.MkdirTemp("", "femslide_")
+	if err != nil {
+		return false, err
 	}
-	var out bytes.Buffer
-	if err := utils.FemResultsZip(data, nil, &out); err != nil {
-		return nil, fmt.Errorf("the results could not be compressed: %w", err)
+	defer os.RemoveAll(dir)
+	set, err := utils.WriteFemResultsSet(data, "fem_"+version+".zip", dir)
+	if err != nil {
+		return false, fmt.Errorf("the results could not be converted: %w", err)
 	}
-	if n := len(glb) + out.Len(); n > slideModelMaxBytes {
-		return nil, fmt.Errorf("the model and its results have %.1f MB, compressed: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
+	if info, err := os.Stat(filepath.Join(dir, utils.FemResultsZipFile)); err != nil {
+		return false, err
+	} else if n := int64(len(glb)) + info.Size(); n > slideModelMaxBytes {
+		return false, fmt.Errorf("the model and its results have %.1f MB, compressed: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)
 	}
-	return map[string]any{"version": version, "glb": glb64, "resultsZip": out.Bytes()}, nil
+	if err := os.WriteFile(filepath.Join(dir, common.SlideFemModelFile), glb, 0o600); err != nil {
+		return false, err
+	}
+	return f.putSlide(ctx, target, common.SlideFemFiles{Version: version, Dir: dir, Set: set})
 }
 
-func (f *Fem) putSlideModel(ctx context.Context, t slideTarget, body map[string]any) (bool, error) {
-	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), t.Scope, t.Fem, body)
+func (f *Fem) putSlideModel(ctx context.Context, t slideTarget, files common.SlideFemFiles) (bool, error) {
+	return f.fm.SaveSlideFemModel(ctx, f.node.GetGroupId(), f.node.GetDigitalTwinId(), t.Scope, t.Fem, files)
 }
 
 func (f *Fem) removeSlideModel(ctx context.Context, t slideTarget) (bool, error) {

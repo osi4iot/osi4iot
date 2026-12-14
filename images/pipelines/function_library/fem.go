@@ -27,7 +27,7 @@ type Fem struct {
 
 	// what SaveToSlide (fem_slide.go) does out of here
 	slideState  func(ctx context.Context, t slideTarget, change func(*slideModelState) bool) error
-	putSlide    func(ctx context.Context, t slideTarget, body map[string]any) (bool, error)
+	putSlide    func(ctx context.Context, t slideTarget, files common.SlideFemFiles) (bool, error)
 	removeSlide func(ctx context.Context, t slideTarget) (bool, error)
 	// version "": the FEM model was removed (RemoveFromSlide)
 	notifySlide func(t slideTarget, version string, update map[string]any) error

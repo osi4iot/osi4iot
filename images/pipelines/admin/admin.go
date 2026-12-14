@@ -627,9 +627,10 @@ func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId int, digita
 	return utils.HttpGetWithJwt(ctx, url, a.accessToken)
 }
 
-// SaveSlideFemModel replaces a FEM model of a slide and its FEM results
-// (admin_api slideFemModel.ts); false: it already had that version.
-func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error) {
+// SaveSlideFemModel replaces a FEM model of a slide and its FEM results with the files that are in the folder incoming of
+// the digital twin in the bucket (admin_api slideFemModel.ts); false: it already had that version.
+func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem, version, incoming string) (bool, error) {
+	body := map[string]any{"version": version, "incoming": incoming}
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()

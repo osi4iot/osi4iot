@@ -152,7 +152,7 @@ type Manager interface {
 	AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId, fem string) error
 	// SaveSlideFemModel replaces a FEM model and its FEM results in a slide of the
 	// digital twin's Viewer (fem.SaveToSlide); false: it already had them.
-	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, body map[string]any) (bool, error)
+	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, files SlideFemFiles) (bool, error)
 	// SaveSlideScene replaces the scene (the 3D model) of a slide with a binary glTF (admin_api slideScene.ts;
 	// body {version, glb}); false: it already had it.
 	SaveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error)

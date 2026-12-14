@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/dop251/goja"
+
+	"pipelines/common"
 )
 
 var guideBlock = regexp.MustCompile("(?s)```js\n(.*?)```")
@@ -34,7 +36,7 @@ func TestFemGuide(t *testing.T) {
 			}
 			return err
 		}
-		f.putSlide = func(context.Context, slideTarget, map[string]any) (bool, error) { return true, nil }
+		f.putSlide = func(context.Context, slideTarget, common.SlideFemFiles) (bool, error) { return true, nil }
 		f.notifySlide = func(slideTarget, string, map[string]any) error { return nil }
 		f.listSlide = func(context.Context, string) ([]string, error) { return nil, nil }
 		_ = vm.Set("Go", func() map[string]any {

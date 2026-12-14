@@ -58,3 +58,16 @@ func ByEditor(ctx context.Context) context.Context {
 
 // IsByEditor tells whether ByEditor marked the context.
 func IsByEditor(ctx context.Context) bool { v, _ := ctx.Value(byEditorKey{}).(bool); return v }
+
+// SlideFemFiles are the files of a FEM model to save in a slide, in a folder of their own.
+type SlideFemFiles struct {
+	// 16 hexadecimal digits: the same for the same model
+	Version string
+	// with model.glb (SlideFemModelFile), results.zip, manifest.json and the folder Set with the Parquet files
+	// (utils.WriteFemResultsSet)
+	Dir string
+	Set string
+}
+
+// SlideFemModelFile is the 3D model in SlideFemFiles.
+const SlideFemModelFile = "model.glb"

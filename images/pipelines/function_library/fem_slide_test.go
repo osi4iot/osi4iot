@@ -18,14 +18,13 @@ import (
 	"github.com/dop251/goja"
 
 	"pipelines/common"
-	"pipelines/fem"
 	"pipelines/utils"
 )
 
 // slideFake is what SaveToSlide has around it.
 type slideFake struct {
 	states map[string][]byte
-	puts   []map[string]any
+	puts   []slidePut
 	scopes []string
 	told   []string
 	fems   []string
@@ -39,6 +38,13 @@ type slideFake struct {
 	saves map[string]bool
 	// another replica changes the key in the first attempt
 	conflict func()
+}
+
+// slidePut is a model saved: its version and what its folder had
+type slidePut struct {
+	version       string
+	glb, zip      []byte
+	manifest, set string
 }
 
 func slideVM(t *testing.T) (*goja.Runtime, *slideFake) {
@@ -68,11 +74,24 @@ func slideFem(t *testing.T) (*goja.Runtime, *Fem, *slideFake) {
 		}
 		return err
 	}
-	f.putSlide = func(_ context.Context, target slideTarget, body map[string]any) (bool, error) {
+	f.putSlide = func(_ context.Context, target slideTarget, files common.SlideFemFiles) (bool, error) {
 		if k.err != nil {
 			return false, k.err
 		}
-		k.puts, k.scopes = append(k.puts, body), append(k.scopes, target.Scope)
+		put := slidePut{version: files.Version}
+		for path, to := range map[string]func([]byte){
+			common.SlideFemModelFile:    func(b []byte) { put.glb = b },
+			utils.FemResultsZipFile:     func(b []byte) { put.zip = b },
+			utils.FemManifest:           func(b []byte) { put.manifest = string(b) },
+			files.Set + "/mesh.parquet": func(b []byte) { put.set = files.Set },
+		} {
+			b, err := os.ReadFile(filepath.Join(files.Dir, path))
+			if err != nil {
+				return false, err
+			}
+			to(b)
+		}
+		k.puts, k.scopes = append(k.puts, put), append(k.scopes, target.Scope)
 		k.fems = append(k.fems, target.Fem)
 		k.saves[target.Scope+"|"+target.Fem] = true
 		return k.saved, nil
@@ -140,7 +159,7 @@ func TestSaveToSlide(t *testing.T) {
 	if got := run(t, vm, "save(x)"); got != "saved" {
 		t.Fatal(got)
 	}
-	version := k.puts[0]["version"].(string)
+	version := k.puts[0].version
 	if len(version) != 16 || len(k.told) != 1 || k.told[0] != "slide-1 "+version || k.state("slide-1").Version != version {
 		t.Errorf("version %q, told %v, state %v", version, k.told, k.state("slide-1"))
 	}
@@ -156,10 +175,10 @@ func TestSaveToSlide(t *testing.T) {
 	if got := run(t, vm, "save(y)"); got != "saved" {
 		t.Error(got)
 	}
-	if strings.Join(k.scopes, " ") != "slide-1 slide-2 slide-2:f_1 slide-1" || k.puts[3]["version"] == version {
+	if strings.Join(k.scopes, " ") != "slide-1 slide-2 slide-2:f_1 slide-1" || k.puts[3].version == version {
 		t.Errorf("%v", k.scopes)
 	}
-	if k.puts[1]["version"] != k.puts[3]["version"] {
+	if k.puts[1].version != k.puts[3].version {
 		t.Error("the version must only depend on the contents")
 	}
 	// the server says that the slide has it: the viewers are not told
@@ -170,42 +189,40 @@ func TestSaveToSlide(t *testing.T) {
 	}
 }
 
-// results that do not fit as JSON go as the .zip of their Parquet files, which the conversion takes
-func TestSaveToSlidePacked(t *testing.T) {
+// the results go as Parquet files, whatever their size, and in a .zip that can be converted again
+func TestSaveToSlideParquet(t *testing.T) {
 	vm, k := slideVM(t)
-	if got := run(t, vm, "save(x)"); got != "saved" || k.puts[0]["resultsZip"] != nil {
+	if got := run(t, vm, "save(x)"); got != "saved" {
 		t.Fatal(got)
 	}
-	results := k.puts[0]["results"].(json.RawMessage)
-	glb, err := base64.StdEncoding.DecodeString(k.puts[0]["glb"].(string))
-	if err != nil {
-		t.Fatal(err)
+	put := k.puts[0]
+	if glb := run(t, vm, "x.glb"); base64.StdEncoding.EncodeToString(put.glb) != glb {
+		t.Error("another model")
 	}
-	defer func(n int) { slideModelMaxBytes = n }(slideModelMaxBytes)
-	slideModelMaxBytes = len(glb) + len(results) - 1
-	k.later("slide-1")
-	if got := run(t, vm, `save(x, {slide: "slide-2"})`); got != "saved" {
-		t.Fatal(got)
-	}
-	packed, ok := k.puts[1]["resultsZip"].([]byte)
-	if !ok || k.puts[1]["results"] != nil || k.puts[1]["version"] != k.puts[0]["version"] || len(packed) >= len(results) {
-		t.Fatalf("%d bytes of %d", len(packed), len(results))
+	name := "fem_" + put.version + ".zip"
+	if !utils.FemResultsManifestMatches([]byte(put.manifest), name, "") || utils.FemResultsPath([]byte(put.manifest)) != put.set {
+		t.Errorf("the manifest is not of %s, in %s", name, put.set)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "x.zip")
-	if err := os.WriteFile(path, packed, 0o600); err != nil {
+	if err := os.WriteFile(path, put.zip, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(dir, "out")
-	if err := utils.NewFemResultsProcessor(out, "x.zip", "today").Process(path, t.TempDir()); err != nil {
+	if err := utils.NewFemResultsProcessor(filepath.Join(dir, "out"), "x.zip", "today").Process(path, t.TempDir()); err != nil {
 		t.Error(err)
+	}
+	// too large
+	defer func(n int64) { slideModelMaxBytes = n }(slideModelMaxBytes)
+	slideModelMaxBytes = int64(len(put.glb)+len(put.zip)) - 1
+	if got := run(t, vm, `try { save(x, {slide: "slide-2"}) } catch (e) { e.message }`); !strings.Contains(got, "a slide admits") || len(k.puts) != 1 {
+		t.Error(got)
 	}
 }
 
 func TestSaveToSlideVersionHasTheResults(t *testing.T) {
 	vm, k := slideVM(t)
 	run(t, vm, `save(x); const z = JSON.parse(JSON.stringify(x)); z.results.metadata.resultFields[0].maxValue += 1; save(z, {slide: "b"})`)
-	if k.puts[0]["version"] == k.puts[1]["version"] {
+	if k.puts[0].version == k.puts[1].version {
 		t.Error("the same version with other results")
 	}
 }
@@ -251,8 +268,6 @@ func TestSaveToSlideReplicas(t *testing.T) {
 
 func TestSaveToSlideArguments(t *testing.T) {
 	vm, k := slideVM(t)
-	big := base64.StdEncoding.EncodeToString(make([]byte, slideModelMaxBytes+1))
-	_ = vm.Set("big", big)
 	for script, want := range map[string]string{
 		`save()`:                                   "fem.ToViewer",
 		`save({glb: x.glb})`:                       "fem.ToViewer",
@@ -263,7 +278,6 @@ func TestSaveToSlideArguments(t *testing.T) {
 		`save(x, {slide: "a:b:c"})`:                "needs the slide",
 		`save(x, {slide: "a?b=1"})`:                "needs the slide",
 		`save(x, {slide: "a", twin: 3})`:           `no option "twin"`,
-		`save({glb: big, results: {}})`:            "50 MB",
 		`new (class { m() { save(x, 3) } })().m()`: "needs the slide",
 	} {
 		got := run(t, vm, "try { "+script+`; "no error" } catch (e) { e.message }`)
@@ -305,7 +319,7 @@ func (m *slideManager) NatsPublish(subject string, msg []byte) error {
 	m.subject, m.msg = subject, string(msg)
 	return nil
 }
-func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, slide, fem string, _ map[string]any) (bool, error) {
+func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, slide, fem string, _ common.SlideFemFiles) (bool, error) {
 	m.ids, m.slide, m.fem = []int{group, twin}, slide, fem
 	return true, nil
 }
@@ -320,7 +334,7 @@ func TestSaveToSlideTwin(t *testing.T) {
 	if m.subject != "dtm2sim.Group_g.Topic_t" || m.msg != `{"newSlideModel":{"fem":"portico","slide":"a:b","version":"v"}}` {
 		t.Errorf("%s %s", m.subject, m.msg)
 	}
-	if ok, err := f.putSlide(context.Background(), slideTarget{"a:b", "portico"}, nil); !ok || err != nil || m.ids[0] != 2 || m.ids[1] != 7 || m.slide != "a:b" || m.fem != "portico" {
+	if ok, err := f.putSlide(context.Background(), slideTarget{"a:b", "portico"}, common.SlideFemFiles{}); !ok || err != nil || m.ids[0] != 2 || m.ids[1] != 7 || m.slide != "a:b" || m.fem != "portico" {
 		t.Errorf("%v %v %v", ok, err, m)
 	}
 }
@@ -358,7 +372,7 @@ func TestHttpPutWithJwt(t *testing.T) {
 func TestSaveToSlideVersionHasTheModel(t *testing.T) {
 	vm, k := slideVM(t)
 	run(t, vm, `save(x); save({...x, glb: "AAAA"}, {slide: "b"})`)
-	if k.puts[0]["version"] == k.puts[1]["version"] {
+	if k.puts[0].version == k.puts[1].version {
 		t.Error("the same version with another model")
 	}
 }
@@ -381,7 +395,7 @@ func TestSaveToSlideLate(t *testing.T) {
 	vm, k := slideVM(t)
 	other, _ := json.Marshal(slideModelState{Next: time.Now().Add(2 * time.Minute).UnixMilli(), Version: "other"})
 	f := vm.Get("fem").Export().(*Fem)
-	f.putSlide = func(context.Context, slideTarget, map[string]any) (bool, error) {
+	f.putSlide = func(context.Context, slideTarget, common.SlideFemFiles) (bool, error) {
 		k.states["slide-1"] = other
 		return true, nil
 	}
@@ -546,10 +560,12 @@ func TestSaveSectionsToSlide(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 	// each one is a model with its legend; another model, and one that only begins as them, stay
-	for i, body := range k.puts {
-		var results fem.ViewerResults
-		data, _ := json.Marshal(body["results"])
-		if err := json.Unmarshal(data, &results); err != nil || len(results.MeshResults) != 1 || results.Metadata.Legend == nil {
+	for i, put := range k.puts {
+		var manifest struct {
+			Meshes []any
+			Legend any
+		}
+		if err := json.Unmarshal([]byte(put.manifest), &manifest); err != nil || len(manifest.Meshes) != 1 || manifest.Legend == nil {
 			t.Errorf("model %s: %v", k.fems[i], err)
 		}
 	}

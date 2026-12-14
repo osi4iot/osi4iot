@@ -423,6 +423,8 @@ func keepFemResultsObject(name, set, old string) bool {
 	return folder == set || folder == old
 }
 
+const femSetCacheControl = "private, max-age=86400, immutable"
+
 // uploadFemResultsParquet uploads the Parquet files of a set, then
 // manifest.json: the marker that the set is complete.
 func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, prefix string) error {
@@ -438,7 +440,7 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 	for _, name := range names {
 		// The files of a set never change (a new one has another folder):
 		// the browsers that read them keep them.
-		cacheControl := "private, max-age=86400, immutable"
+		cacheControl := femSetCacheControl
 		if name == utils.FemManifest {
 			cacheControl = ""
 		}

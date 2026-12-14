@@ -46,6 +46,31 @@ var (
 	femCodecs = []compress.Compression{compress.Codecs.Uncompressed, compress.Codecs.Snappy, compress.Codecs.Gzip, compress.Codecs.Brotli, compress.Codecs.Zstd}
 )
 
+// The files that WriteFemResultsSet leaves next to the folder of the set
+const FemResultsZipFile = "results.zip"
+
+// WriteFemResultsSet converts the JSON of some results, to be saved in a file fileName (a .zip), and leaves in dir the folder
+// of the set, its manifest.json and the .zip with both. It returns the name of the folder.
+func WriteFemResultsSet(results []byte, fileName, dir string) (string, error) {
+	var data simulationData
+	if err := json.Unmarshal(results, &data); err != nil {
+		return "", err
+	}
+	fr := NewFemResultsProcessor(dir, fileName, "")
+	if err := fr.process(&data, nil); err != nil {
+		return "", err
+	}
+	out, err := os.Create(filepath.Join(dir, FemResultsZipFile))
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	if err := fr.zipSet(out); err != nil {
+		return "", err
+	}
+	return fr.path(), out.Close()
+}
+
 // FemResultsZip makes the .zip of a set from the JSON of some results, with the 3D model that they are of (nil: without it).
 func FemResultsZip(results, glb []byte, out io.Writer) error {
 	dir, err := os.MkdirTemp("", "femzip_")
@@ -66,6 +91,11 @@ func FemResultsZip(results, glb []byte, out io.Writer) error {
 			return err
 		}
 	}
+	return fr.zipSet(out)
+}
+
+// zipSet puts the set that was written, its manifest and its 3D model, if there is one, in a .zip
+func (fr *FemResultsProcessor) zipSet(out io.Writer) error {
 	w := zip.NewWriter(out)
 	add := func(path string, method uint16) error {
 		in, err := os.Open(path)
@@ -80,7 +110,7 @@ func FemResultsZip(results, glb []byte, out io.Writer) error {
 		_, err = io.Copy(entry, in)
 		return err
 	}
-	files, err := filepath.Glob(filepath.Join(dir, fr.path(), "*"))
+	files, err := filepath.Glob(filepath.Join(fr.parquetDir, fr.path(), "*"))
 	if err != nil {
 		return err
 	}
@@ -89,13 +119,11 @@ func FemResultsZip(results, glb []byte, out io.Writer) error {
 			return err
 		}
 	}
-	for _, name := range []string{GidModel, FemManifest} {
-		if name == GidModel && glb == nil {
-			continue
-		}
-		if err := add(filepath.Join(dir, name), zip.Deflate); err != nil {
-			return err
-		}
+	if err := add(filepath.Join(fr.parquetDir, GidModel), zip.Deflate); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := add(filepath.Join(fr.parquetDir, FemManifest), zip.Deflate); err != nil {
+		return err
 	}
 	return w.Close()
 }

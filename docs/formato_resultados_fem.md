@@ -12,9 +12,8 @@ necesita.
 
 ## 2. Lo que ya existe
 
-- El **JSON de resultados**: el que se sube a mano en el panel «3D Solids» y el que guarda `fem.SaveToSlide`. Al guardar
-  desde un pipeline, el modelo y sus resultados tienen un límite de 50 MB. La subida a mano no lo tiene, pero pipelines
-  carga el JSON entero en memoria para convertirlo.
+- El **JSON de resultados**: el que se sube a mano en el panel «3D Solids», y el que guardaba `fem.SaveToSlide` en versiones
+  anteriores. Pipelines lo carga entero en memoria para convertirlo.
 - Los **Parquet del formato 2**, que pipelines escribe a partir del JSON, con todo en filas con una columna `step`.
 - El **servidor MCP `fem_results`**, que los lee de S3, y las **URLs firmadas** de admin_api para el navegador.
 
@@ -487,8 +486,10 @@ resultados.zip
   entre los resultados que se conservan.
 - **No hay JSON de respaldo.** Estos resultados solo se ven cuando el visor lea Parquet, y en plataformas con la ruta
   pública al bucket. Por eso llega después del visor.
-- `go.fem` escribe este mismo conjunto en `SaveToSlide` cuando el JSON no cabe en 50 MB. El límite pasa a ser el del
-  `.zip`, unas diez veces más pequeño que el JSON.
+- `fem.SaveToSlide` guarda **siempre** este mismo conjunto, sin JSON. Pipelines lo escribe y lo deja en el bucket, en
+  `digitalTwin_<id>/femIncoming/<carpeta>/` (`model.glb`, `results.zip`, `manifest.json` y los Parquet), y admin_api lo
+  comprueba y lo copia a su sitio: el modelo y sus resultados cambian juntos y se leen en cuanto se guardan, sin
+  convertir nada después. El `.glb` y el `.zip` pueden ocupar hasta 2 GB entre los dos.
 
 ## 11. Lo que queda fuera
 
