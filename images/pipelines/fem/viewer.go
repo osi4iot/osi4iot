@@ -103,6 +103,8 @@ type ViewerField struct {
 	MinValue    float64 `json:"minValue"`
 	// options.superposition: it has no values of its own, the viewer calculates it from others once they are added up
 	Derived *ViewerDerived `json:"derived,omitempty"`
+	// a reduced model: its values add up, also those that would not between load cases (Shell_Von_Mises)
+	Linear bool `json:"linear,omitempty"`
 }
 
 type ViewerMesh struct {
@@ -489,12 +491,8 @@ func ExportViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 	return out, err
 }
 
-// buildViewer analyses a model and builds its meshes, for what done writes.
-func buildViewer(ctx context.Context, m *Model, opt Options, options any, done func(*viewerExporter, *Result) error) error {
-	p, err := readViewerOptions(options)
-	if err != nil {
-		return err
-	}
+// drawAs checks the options that depend on the kind of model.
+func (m *Model) drawAs(p *viewerOptions) error {
 	if p.mirror != ([3]bool{}) {
 		return &ValidationError{[]FieldError{{"options.mirror", "only applies to the membrane analysis"}}}
 	}
@@ -505,6 +503,18 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		}
 	} else if p.revolve > 0 && !m.axisymmetric() {
 		return &ValidationError{[]FieldError{{"options.revolve", `only applies to models of planeType "axisymmetric"`}}}
+	}
+	return nil
+}
+
+// buildViewer analyses a model and builds its meshes, for what done writes.
+func buildViewer(ctx context.Context, m *Model, opt Options, options any, done func(*viewerExporter, *Result) error) error {
+	p, err := readViewerOptions(options)
+	if err != nil {
+		return err
+	}
+	if err := m.drawAs(p); err != nil {
+		return err
 	}
 	if p.superpose != nil {
 		return buildSuperposed(ctx, m, opt, p, done)
@@ -620,6 +630,7 @@ type viewerExporter struct {
 	plain  bool // one state, which is the response itself
 	// options.superposition: what each state is (viewer_superposition.go)
 	content *superposed
+	reduced bool // a reduced model: the results that do not add are reduced too (viewer_reduced.go)
 	// the response spectrum of what is shown (viewer_envelope.go)
 	spectral *viewerSpectral
 	live     bool // for a message, which has no envelope
@@ -1076,7 +1087,7 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
 			}
-			if x.alone() {
+			if x.alone() || x.reduced {
 				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
 				for i := range 3 {
 					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
@@ -1836,6 +1847,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	}
 	for i, f := range used {
 		f.MinValue, f.MaxValue = lo[i], hi[i]
+		f.Linear = x.reduced && f.Derived == nil
 		if !x.plain && x.content == nil && len(x.combos) == 1 { // a mode moves both ways
 			top := math.Max(math.Abs(lo[i]), math.Abs(hi[i]))
 			f.MinValue, f.MaxValue = -top, top

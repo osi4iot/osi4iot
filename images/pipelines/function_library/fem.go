@@ -281,6 +281,41 @@ func (f *Fem) ViewerUpdate(call goja.FunctionCall, vm *goja.Runtime) goja.Value 
 	return plainValue(vm, u)
 }
 
+// ReducedModel analyses a model for several values of its parameters and writes, for the 3D viewer, the few fields that
+// give all those results and the ones between: fem.ReducedModel(cases, options), with cases [{parameters, model}],
+// returns {glb (base64), results, layout, rom}. SaveToSlide takes it as what ToViewer returns.
+func (f *Fem) ReducedModel(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	x, err := fem.ExportReduced(ctx, argument(call, vm, 0), fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 1))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, x)
+}
+
+// ReducedCoefficients gives the femResultsModalValues of a message for some parameters of a reduced model:
+// fem.ReducedCoefficients(rom, {P: 1200}), with the rom that ReducedModel returns (it is small: it can be kept in
+// kvStore).
+func (f *Fem) ReducedCoefficients(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	var rom *fem.ReducedModel
+	var parameters map[string]float64
+	for i, to := range []any{&rom, &parameters} {
+		data, err := json.Marshal(argument(call, vm, i))
+		if err == nil {
+			err = json.Unmarshal(data, to)
+		}
+		if err != nil {
+			throwFem(vm, errors.New("fem.ReducedCoefficients needs the rom of fem.ReducedModel and its parameters: {P: 1200}"))
+		}
+	}
+	q, err := fem.ReducedCoefficients(rom, parameters)
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, q)
+}
+
 // ViewerCoordinates turns the modal coordinates of an instant into the
 // femResultsModalValues of a message: fem.ViewerCoordinates(q, layout), with the
 // layout that ToViewer returns (it is small: it can be kept in kvStore).

@@ -1000,6 +1000,38 @@ checkTrue(x.results.metadata.sequences[0].labels.join(" ") === "min max");
 
 In a message, the sign of the factor of the spectrum is the side: `femResultsModalValues: { G: 1, Q: 0.3, EC8: -1 }` is G + 0.3·Q − E. `{ envelope: 1 }` is the greatest of the envelope and `{ envelope: -1 }` the least. Both are calculated from the results saved in the slide, not in `fem.ViewerUpdate`.
 
+**A reduced model.** A nonlinear analysis may be too slow to follow a sensor, and its results do not add up. `fem.ReducedModel` analyses it once for several values of its parameters and keeps the few fields that give all those results. From then on, each message only needs their coefficients:
+
+```js
+const { fem } = Go().All();
+// a thin cantilever that bends a lot
+const strip = (P) => ({
+    ...fem.Rect({ lx: 1, ly: 0.05, nx: 10, ny: 1 }),
+    problem: "structural",
+    materials: { m: { E: 2e9, nu: 0.3 } },
+    sections: { s: { t: 0.1 } },
+    supports: [{ nodes: "left", fix: "fixed" }],
+    loads: [{ nodes: "right", fy: -P / 2 }],
+    analysis: { type: "static", geometry: "nonlinear" },
+});
+const cases = [0, 400, 800, 1200, 1600, 2000].map((P) => ({ parameters: { P }, model: strip(P) }));
+const x = fem.ReducedModel(cases, { reduction: { tolerance: 0.001 } });
+checkTrue(x.rom.error <= 0.001 && x.rom.states.length < cases.length);
+checkTrue(x.rom.leaveOneOut < 0.05); // are there enough cases?
+
+// in each message, with x.rom kept in kvStore or in the script
+const q = fem.ReducedCoefficients(x.rom, { P: 1000 });
+const payload = { femResultsModalValues: q }; // to dtm2sim: {pod_1: …, pod_2: …}
+
+// the same, against its analysis: the lowest displacement
+const lowest = (values) => Math.min(...values);
+const uy = x.rom.states.map((name, k) => x.results.meshResults[0].resultFields.Disp_Y.modalValues["Disp_Y__" + (k + 1)].array);
+const reduced = uy[0].map((_, i) => x.rom.states.reduce((sum, name, k) => sum + q[name] * uy[k][i], 0));
+check(lowest(reduced), lowest(fem.Solve(strip(1000)).nodes.uy), 0.01);
+```
+
+The parameters must not change the mesh, and the values asked for must be among those of the cases. `rom.cases` is also the table to train a network with (an ONNX model of the pipeline), when there are many parameters: [FORMAT.md §11.0b](FORMAT.md#110b-reduced-models-femreducedmodel).
+
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 
 ```js

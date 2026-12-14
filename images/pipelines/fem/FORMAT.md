@@ -999,6 +999,8 @@ plus the result, the modes (n·m) and the working vectors, and compares them wit
 | `fem.SaveToSlide(export, {slide, fem?, update?})` | `{saved, reason, version}` (§11): only in the Function nodes |
 | `fem.RemoveFromSlide({slide, fem})` | `{removed}`: removes a FEM model of a slide, with the permission of `SaveToSlide` (§11) |
 | `fem.ViewerUpdate(model, options)` | the `femModelUpdate` of a message (§11), also of a `membrane` model (its fabric and cables, the frames of its animation), taking the result the script found in the last two minutes as `fem.ToViewer` does |
+| `fem.ReducedModel(cases, options)` | `{glb, results, layout, rom}`: the same mesh analysed for several values of its parameters, as a few fields that add up (§11.0b) |
+| `fem.ReducedCoefficients(rom, parameters)` | the `femResultsModalValues` of a reduced model at some parameters, `{pod_1: 0.8, …}` (§11.0b) |
 | `fem.ViewerCoordinates(q, layout)` | `femResultsModalValues` of a message (§11) |
 | `fem.SectionStresses(model, sections, options?)` | `{glb, results, layout, sections}`: the stresses in cross sections of the bars, for the viewer (§11.1) |
 | `fem.FromSopy(json)` | the compact model (§10) |
@@ -1194,6 +1196,30 @@ The model is a **linear static** one, with its loads in cases (§5.6). Each `<fi
 - **Only what is linear.** Geometry nonlinear, plasticity, one-way bars, supports or springs and nonlinear contact are refused, and the sum of the cases is compared with the analysis of all the loads together: a difference of more than 10⁻⁶ of the largest displacement is an error.
 
 The pipeline then changes the combination with a few numbers, by name, without solving or sending any model: `femResultsModalValues: {"G": 1.35, "Q": 1.5}`, or a whole history with `femResultsHistory`, whose `base` are the constant factors (`docs/formato_resultados_fem.md`, section 8). A spectrum goes by its name too, and its sign is the side: `{"G": 1, "EC8": 1}` is G + E, and `{"G": 1, "EC8": -1}`, G − E. `{"envelope": 1}`, alone, is the greatest of the envelope and `{"envelope": -1}` the least. The spectrum and the envelope need the Parquet files of the results saved in the slide: without them the viewer says so, and `fem.ViewerUpdate` refuses to show them.
+
+### 11.0b Reduced models (`fem.ReducedModel`)
+
+```js
+const x = fem.ReducedModel([
+    { parameters: { P: 1000, E: 2e9 }, model: modelOf(1000, 2e9) },
+    { parameters: { P: 5000, E: 2e9 }, model: modelOf(5000, 2e9) }, // …
+], { reduction: { tolerance: 0.001 } });
+fem.SaveToSlide(x, { slide: "slide-1" });             // once
+const q = fem.ReducedCoefficients(x.rom, { P: 3200, E: 2.4e9 }); // then, in each message: femResultsModalValues: q
+```
+
+It analyses the same mesh for several values of its parameters and finds the few fields (proper orthogonal decomposition, POD) that, added up, give all those results. Unlike `superposition`, **the analyses may be nonlinear**: what adds up are the fields, with coefficients that depend on the parameters in any way. Any other value of the parameters then costs some coefficients and no analysis.
+
+- **`cases`**: from 2 to 100, `{parameters, model, label}`. The parameters are numbers, with the same names in all. The models have the same nodes and elements: the parameters may be loads, materials, sections, supports or temperatures, not the shape. Each one is an equilibrium (`static`, also nonlinear, thermal or electric): no modal or time analyses, membranes or combinations. A case that does not converge is an error.
+- **`options`**: those of `fem.ToViewer`, without `superposition`, `animation`, `time`, `geometry` or `mirror`, and `reduction: {tolerance, modes, show}`. Fields are added until the error of every case is under `tolerance` (0.001), up to `modes` (30). `show` is the case shown at first (`case_3`), by default the largest.
+- All the results are reduced together, so they share the coefficients; each kind (its units) counts the same. In the file they are the states `pod_1`, `pod_2`… (`kind: "pod"`), whose coefficients in the cases go up to 1, and each case is a combination, `case_1`…
+- `Disp_Magnitude` and the `Von_Mises` of the continuum are calculated after adding up, as in §11.0. What does not add up and has no components (`Shell_Von_Mises`, `Plastic_Strain`, `Contact_Pressure`) is reduced as one more result, marked `linear: true` in the file because here it does add up. Where a contact or a plastic zone moves with the parameters, more fields and cases are needed. There are no loads or reactions drawn.
+- **`rom`**: `{parameters, states, cases: [{name, label, parameters, coefficients, error, leftOut}], error, leaveOneOut, fields}`. It is small: keep it in `kvStore` or in the script.
+  - `error`: what the fields kept leave out of the worst case, as a norm of all the results against the largest case. `fields` has the largest error of each result in any place of any case, against the largest value of those with its units.
+  - `leftOut`: the error of each case when its coefficients are interpolated from the others, and `leaveOneOut`, the root mean square of them. **This is the one that tells whether there are enough cases.** It is pessimistic at the ends of the parameters, where the others have to extrapolate.
+- **`fem.ReducedCoefficients`** interpolates the coefficients with cubic radial functions and a linear part, which go through every case (with one parameter, the natural cubic spline). Parameters outside the cases are an error. Check it with some analyses that are not among the cases.
+- **With a network.** `rom.cases` is a table to train one: its inputs are the parameters and its outputs the coefficients, in the order of `rom.states`. An ONNX model in the pipeline gives them in `femResultsModalValues` as a list, `[0.8, -0.1]`, in that order. It is worth it with many parameters, or with a signal as input.
+- All the cases are analysed in one call, within the time limit of the function.
 
 ### 11.1 Stresses in cross sections
 

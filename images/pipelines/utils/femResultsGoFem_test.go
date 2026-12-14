@@ -69,6 +69,54 @@ func TestFemResultsOfSuperposition(t *testing.T) {
 	}
 }
 
+// A reduced model of go.fem: its fields are states, and its cases, combinations.
+func TestFemResultsOfReducedModel(t *testing.T) {
+	var cases any
+	one := func(p string) string {
+		return `{"parameters":{"P":` + p + `},"model":{"problem":"structural","mesh":{"rect":{"lx":1,"ly":0.1,"nx":10,"ny":1,"elemType":"SHELL3D"}},"materials":{"m":{"E":2e9,"nu":0.3}},"sections":{"s":{"t":0.05}},
+			"supports":[{"nodes":"left","fix":"fixed"}],"loads":[{"nodes":"right","fz":-` + p + `}],"analysis":{"type":"static","geometry":"nonlinear"}}}`
+	}
+	if err := json.Unmarshal([]byte("["+one("100")+","+one("300")+","+one("600")+","+one("1000")+"]"), &cases); err != nil {
+		t.Fatal(err)
+	}
+	x, err := fem.ExportReduced(context.Background(), cases, fem.Options{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(x.Results)
+	var results map[string]any
+	_ = json.Unmarshal(b, &results)
+	_, manifest := convert(t, results, nil)
+	if len(manifest.Warnings) != 0 || manifest.DefaultCombination != "case_4" || len(manifest.Combinations) != 4 {
+		t.Errorf("default %q, %d combinations, warnings %v", manifest.DefaultCombination, len(manifest.Combinations), manifest.Warnings)
+	}
+	if len(manifest.States) != len(x.ROM.States) || manifest.States[0].Name != "pod_1" || manifest.States[0].Kind != "pod" {
+		t.Errorf("states %+v", manifest.States)
+	}
+	derived, mises := 0, false
+	for _, f := range x.Results.Metadata.ResultFields {
+		if f.Derived != nil {
+			derived++
+		}
+		mises = mises || f.ResultName == "Shell_Von_Mises" // it is added up as the others
+		// that of go.fem is the widest of its cases
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, c := range manifest.Combinations {
+			r, ok := manifest.Ranges[c.Name][f.ResultName]
+			if !ok {
+				t.Fatalf("%s has no range in %s", f.ResultName, c.Name)
+			}
+			lo, hi = math.Min(lo, r[0]), math.Max(hi, r[1])
+		}
+		if size := math.Max(math.Abs(f.MinValue), math.Abs(f.MaxValue)); size > 1e-6 && (math.Abs(lo-f.MinValue) > 1e-3*size || math.Abs(hi-f.MaxValue) > 1e-3*size) {
+			t.Errorf("%s: %g to %g, and go.fem gives %g to %g", f.ResultName, lo, hi, f.MinValue, f.MaxValue)
+		}
+	}
+	if derived != 1 || !mises {
+		t.Errorf("%d derived results, Shell_Von_Mises %v", derived, mises)
+	}
+}
+
 // The response spectrum and the envelope of go.fem, as the files have them.
 func TestFemResultsOfSpectrum(t *testing.T) {
 	for _, show := range []string{"seismic", "envelope"} {

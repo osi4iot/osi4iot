@@ -36,7 +36,7 @@ type ViewerState struct {
 	ID        int     `json:"id"`
 	Name      string  `json:"name"`
 	Label     string  `json:"label,omitempty"`
-	Kind      string  `json:"kind"`                // load, vibration or correction
+	Kind      string  `json:"kind"`                // load, vibration, correction or pod
 	Frequency float64 `json:"frequency,omitempty"` // Hz
 	Scale     float64 `json:"scale,omitempty"`     // of a vibration mode: what its field was divided by
 }
