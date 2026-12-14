@@ -56,7 +56,9 @@ const FemVectors: FC<Props> = ({ data, meshIndex, state, result, geometry, lut, 
         if (arrows.length === 0) return null;
         if (!geometry.boundingBox) geometry.computeBoundingBox();
         const size = LARGEST * geometry.boundingBox!.getSize(new THREE.Vector3()).length();
-        const largest = arrows.reduce((most, a) => Math.max(most, a.size), 0);
+        // (the largest of the model, so that the arrows of its meshes can be compared)
+        const top = data.metadata.resultFields.find((f) => f.resultName === result)?.maxValue;
+        const largest = arrows.reduce((most, a) => Math.max(most, a.size), top && Number.isFinite(top) ? top : 0);
         const mesh = new THREE.InstancedMesh(arrowGeometry(kind === "moment"), new THREE.MeshStandardMaterial({ roughness: 0.6 }), arrows.length);
         const up = new THREE.Vector3(0, 1, 0);
         const matrix = new THREE.Matrix4();

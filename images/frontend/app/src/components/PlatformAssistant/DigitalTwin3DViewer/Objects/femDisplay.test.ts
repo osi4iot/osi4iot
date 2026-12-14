@@ -123,6 +123,26 @@ describe("what is drawn of a FEM model", () => {
         expect(femSpinOf({ metadata: {} })).toBeNull();
     });
 
+    it("gives each mesh of the results of GiD only its own results, and each strip its bars", () => {
+        const mesh = (name: string, results: string[], more = {}) => ({ name, elemConnectivities: { array: [1, 2, 3] }, resultFields: Object.fromEntries(results.map((r) => [r, field(r, zeros(3))])), ...more });
+        const d = {
+            metadata: { resultFields: ["Axial_Force", "Disp_X", "Stress_Sx", "Beam_Max_Sx"].map((resultName) => ({ resultName, units: "", minValue: 0, maxValue: 1 })) },
+            meshResults: [
+                mesh("cables", ["Axial_Force", "Disp_X"], { rings: [0, 0, 1] }),
+                mesh("steel beams", ["Axial_Force", "Disp_X", "Beam_Max_Sx"], { rings: [0, 0, 1] }),
+                mesh("solid", ["Disp_X", "Stress_Sx"]),
+                mesh("_N-steel_beams", ["Axial_Force"], { diagram: { field: "Axial_Force", offsets: [], scale: 1 } }),
+            ],
+            set: {},
+        } as any;
+        const roles = (result: string) => [0, 1, 2, 3].map((i) => femRole(d, i, result));
+        expect(roles("Disp_X")).toEqual(["coloured", "coloured", "coloured", "hidden"]);
+        expect(roles("Stress_Sx")).toEqual(["line", "line", "coloured", "hidden"]);
+        expect(roles("Beam_Max_Sx")).toEqual(["line", "coloured", "plain", "hidden"]);
+        expect(roles("Axial_Force")).toEqual(["line", "line", "plain", "diagram"]);
+        expect(ownerIndex(d, 3)).toBe(1);
+    });
+
     it("draws the loads and the supports with their own colour, in the page, and does not list them", () => {
         const d = data();
         d.meshResults.push({ name: "m_loads", symbols: "loads", elemConnectivities: { array: [1, 2, 3] }, resultFields: { S: field("S", zeros(3)) } } as any);

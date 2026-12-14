@@ -37,6 +37,15 @@ describe("the results drawn with arrows", () => {
         ]);
     });
 
+    it("puts one arrow in the middle of each section of a bar", () => {
+        const d = data([0, 0, 0], [6, 6, 8]);
+        d.meshResults[0].rings = [0, 0, 1];
+        expect(nodalArrows(d, 0, "R", undefined, positions)).toEqual([
+            { at: [0, 0, 0.5], direction: [0, 1, 0], size: 6 },
+            { at: [1, 0, 0], direction: [0, 1, 0], size: 8 },
+        ]);
+    });
+
     it("draws a principal value along its direction, outwards if it pulls and inwards if it pushes", () => {
         // pure shear: 45° from x, whose y is normal × x = −z of the scene
         const d = data([0, 0, 2], [0, 0, 0]);

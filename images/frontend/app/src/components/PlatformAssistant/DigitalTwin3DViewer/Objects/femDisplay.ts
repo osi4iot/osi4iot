@@ -218,9 +218,11 @@ export const femRole = (data: any, meshIndex: number, result: string): FemRole =
     // The bars are solids of their sections only with the colours of a result of their own (Disp_Z, Temperature…);
     // otherwise thin lines, so that they hide neither the scene under the FEM model nor the shells they hold, nor
     // their diagrams
-    if (mesh.rings) return result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) || isNodalVector(data, result) ? "line" : "coloured";
+    // (in the results of GiD each mesh only has its own: the stresses of the solids are not of the shells next to them)
+    const without = !!data.set && !mesh.resultFields?.[result];
+    if (mesh.rings) return without || result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) || isNodalVector(data, result) ? "line" : "coloured";
     // (the reactions are only arrows: FemVectors.tsx)
-    if (result === NONE_RESULT || isDiagramField(data, result) || isNodalVector(data, result)) return "plain";
+    if (without || result === NONE_RESULT || isDiagramField(data, result) || isNodalVector(data, result)) return "plain";
     return "coloured";
 };
 
@@ -263,7 +265,11 @@ export const ownerIndex = (data: any, meshIndex: number): number => {
         return first === -1 ? meshIndex : first;
     }
     if (!data?.meshResults?.[meshIndex]?.diagram) return meshIndex;
-    const bars = (data.meshResults as FemMeshResult[]).findIndex((m) => m.rings);
+    const meshes = data.meshResults as FemMeshResult[];
+    // ("_Mz-steel_beams": in the results of GiD, each mesh of bars has its own strips; pipelines utils/gidDraw.go)
+    const [, of] = /^_[A-Za-z]+-(.*)$/.exec(meshes[meshIndex].name ?? "") ?? [];
+    const own = of === undefined ? -1 : meshes.findIndex((m) => m.rings && (m.name ?? "").replace(/[^A-Za-z0-9-]+/g, "_") === of);
+    const bars = own !== -1 ? own : meshes.findIndex((m) => m.rings);
     return bars === -1 ? meshIndex : bars;
 };
 

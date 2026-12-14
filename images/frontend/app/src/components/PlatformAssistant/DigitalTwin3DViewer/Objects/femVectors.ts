@@ -18,14 +18,28 @@ export const nodalArrows = (data: FemResultData, meshIndex: number, result: stri
     const of = vectorOf(data, result)?.of;
     const index = data.meshResults[meshIndex]?.elemConnectivities?.array;
     if (!of || !index) return [];
+    // a bar has a ring of points at each section: one arrow, at its centre
+    const rings = data.meshResults[meshIndex].rings;
+    const centres = new Map<number, [number, number, number, number]>();
+    if (rings) {
+        const counted = new Set<number>();
+        for (let i = 0; i < index.length && 3 * i + 2 < positions.length; i++) {
+            if (counted.has(index[i])) continue;
+            counted.add(index[i]);
+            const ring = rings[index[i] - 1];
+            const c = centres.get(ring) ?? [0, 0, 0, 0];
+            centres.set(ring, [c[0] + positions[3 * i], c[1] + positions[3 * i + 1], c[2] + positions[3 * i + 2], c[3] + 1]);
+        }
+    }
     const axes = modelAxesOf(data) ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const components = ["x", "y", "z"].map((c) => (of[c] ? valuesOf(data, meshIndex, of[c], state) : null));
     const seen = new Set<number>();
     const out: NodalArrow[] = [];
     let largest = 0;
     for (let i = 0; i < index.length && 3 * i + 2 < positions.length; i++) {
-        if (seen.has(index[i])) continue;
-        seen.add(index[i]);
+        const place = rings ? rings[index[i] - 1] : index[i];
+        if (seen.has(place)) continue;
+        seen.add(place);
         const v = [0, 0, 0];
         components.forEach((c, n) => {
             for (let a = 0; a < 3; a++) v[a] += (c?.[i] || 0) * axes[n][a];
@@ -33,7 +47,8 @@ export const nodalArrows = (data: FemResultData, meshIndex: number, result: stri
         const size = Math.hypot(v[0], v[1], v[2]);
         if (!(size > 0)) continue;
         largest = Math.max(largest, size);
-        out.push({ at: [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]], direction: [v[0] / size, v[1] / size, v[2] / size], size });
+        const c = centres.get(place);
+        out.push({ at: c ? [c[0] / c[3], c[1] / c[3], c[2] / c[3]] : [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]], direction: [v[0] / size, v[1] / size, v[2] / size], size });
     }
     return out.filter((a) => a.size > 1e-3 * largest);
 };
