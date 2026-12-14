@@ -19,10 +19,10 @@ import (
 const GidModel = "model.glb"
 
 // gidReader is the version of what is taken from the files of GiD: the sets of an earlier one are converted again.
-const gidReader = 2
+const gidReader = 3
 
 // ProcessGiDFiles writes the Parquet files of the results of GiD, with their manifest.json, and the 3D model of their
-// meshes (GidModel), as its results need it: each triangle with its 3 vertices, in the order of the file.
+// meshes (GidModel), as its results need it: each triangle that is drawn with its 3 vertices (gidDraw.go).
 //
 // An analysis with one step is a state: an independent load case, whatever GiD calls it. One with several is a sequence.
 // The combinations are not in the file: the pipeline writes them.
@@ -41,37 +41,21 @@ func (fr *FemResultsProcessor) ProcessGiDFiles(mshPath, resPath string) error {
 		return err
 	}
 	defer res.Close()
-	results, err := readGidResults(filepath.Base(resPath), res, meshes.places())
+	results, err := readGidResults(filepath.Base(resPath), res, meshes)
 	if err != nil {
 		return err
 	}
 	if len(results.series) == 0 {
 		return fmt.Errorf("%s has no results that can be read. %s", filepath.Base(resPath), strings.Join(results.warnings, ". "))
 	}
-	data, warnings, err := gidSimulationData(meshes, results)
+	data, drawn, warnings, err := gidSimulationData(meshes, results)
 	if err != nil {
 		return err
 	}
 	if err := fr.process(data, warnings); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(fr.parquetDir, GidModel), meshes.glb(), 0o644)
-}
-
-func (g *gidMeshes) places() gidPlaces {
-	p := gidPlaces{node: map[int]int{}, elem: map[int][]int{}}
-	for _, m := range g.meshes {
-		for _, e := range m.elements {
-			p.elem[e.id] = append(p.elem[e.id], p.elems)
-			p.elems++
-			for _, n := range e.nodes {
-				if _, ok := p.node[n]; !ok {
-					p.node[n] = len(p.node)
-				}
-			}
-		}
-	}
-	return p
+	return os.WriteFile(filepath.Join(fr.parquetDir, GidModel), gidGLB(drawn), 0o644)
 }
 
 // gidItem is a result to show: a component of a series, or one calculated from others.
@@ -85,6 +69,7 @@ type gidItem struct {
 	derived  *gidDerived // nil: of the file
 	linear   bool
 	unit     string
+	dim      int    // of nodal values: only of the bars (1), the surfaces (2) or the volumes (3); 0: of all
 	hidden   bool   // only a component of others
 	vector   string // how the viewer draws its arrows: force, moment, principalMax, principalMin
 }
@@ -298,12 +283,14 @@ func gidItems(series []*gidSeries, several bool) (items []*gidItem, displacement
 	return append(common, items...), displacements, warnings
 }
 
-func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData, []string, error) {
+func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData, []*gidDrawn, []string, error) {
+	meshes.leaveParts(results.places.found)
+	results.merge()
 	states, sequences, entry := gidContent(results.frames)
 	items, displacements, warnings := gidItems(results.series, len(states) > 1)
 	warnings = append(slices.Concat(meshes.warnings, results.warnings), warnings...)
 	if len(states) > FemMaxStates {
-		return nil, nil, fmt.Errorf("there are %d load cases, more than %d", len(states), FemMaxStates)
+		return nil, nil, nil, fmt.Errorf("there are %d load cases, more than %d", len(states), FemMaxStates)
 	}
 	entries := len(results.frames)
 
@@ -328,51 +315,37 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 	}
 
 	data := &simulationData{Metadata: map[string]json.RawMessage{}}
-	places := meshes.places()
-	first := 0
-	for _, m := range meshes.meshes {
-		// the nodes of the mesh, by order of appearance
-		of := map[int]int{}
-		var nodes []int
-		r := MeshResult{Name: m.name, ElemConnectivities: ElemConnectivities{ItemSize: 3}, ResultFields: map[string]ResultField{}}
-		for _, e := range m.elements {
-			for _, n := range e.nodes {
-				if _, ok := of[n]; !ok {
-					nodes = append(nodes, places.node[n])
-					of[n] = len(nodes)
-				}
-				r.ElemConnectivities.Array = append(r.ElemConnectivities.Array, of[n])
+	for _, i := range items { // the stresses of the solids are only theirs
+		for dim, prefix := range map[int]string{1: "beams//", 2: "shells//", 3: "solids//"} {
+			if i.series.onNodes && strings.HasPrefix(strings.ToLower(i.series.path), prefix) &&
+				slices.ContainsFunc(meshes.meshes, func(m *gidMesh) bool { return m.shape.dim == dim }) {
+				i.dim = dim
 			}
 		}
-		if len(results.axes) > 0 {
-			for _, e := range m.elements {
-				a := results.axes[e.id] // none: 0, 0, 0
-				r.LocalX = append(r.LocalX, float32(a[0]), float32(a[2]), float32(0-a[1]))
-			}
+	}
+	drawn := meshes.draw(results, items)
+	for _, d := range drawn {
+		r := MeshResult{Name: d.name, ElemConnectivities: ElemConnectivities{ItemSize: 3}, ResultFields: map[string]ResultField{},
+			LocalX: d.localX, Rings: d.rings, BarAxes: d.barAxes, Edges: d.elementEdges()}
+		for _, p := range d.vertices {
+			r.ElemConnectivities.Array = append(r.ElemConnectivities.Array, p+1)
 		}
-		last := first + 3*len(m.elements)
+		if d.strip != nil {
+			r.Diagram = &MeshDiagram{Field: d.strip.name, Offsets: d.offsets, Scale: d.scale}
+		}
 		for _, i := range items {
 			if i.derived != nil {
 				continue
 			}
 			field := ResultField{NumberOfModes: entries, ResultLocation: "OnGaussPoints", ModalValues: map[string]ModalValue{}}
-			if i.series.onNodes {
-				field.ResultLocation = "OnNodes"
-			}
 			some := false
-			for frame, columns := range i.series.values {
-				if i.column >= len(columns) {
+			for frame := range i.series.values {
+				values, onPoints := d.result(i, frame, slices.Contains(displacements, i), results.barDisplacement)
+				if values == nil {
 					continue
 				}
-				values := columns[i.column]
-				if i.series.onNodes {
-					all := values
-					values = make([]float32, len(nodes))
-					for k, n := range nodes {
-						values[k] = all[n]
-					}
-				} else {
-					values = values[first:last]
+				if onPoints {
+					field.ResultLocation = "OnNodes"
 				}
 				some = some || slices.ContainsFunc(values, func(v float32) bool { return v == v })
 				field.ModalValues[fmt.Sprintf("%s__%d", i.name, entry[frame])] = ModalValue{ItemSize: 1, Array: values}
@@ -381,7 +354,6 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 				r.ResultFields[i.name] = field
 			}
 		}
-		first = last
 		data.MeshResults = append(data.MeshResults, r)
 	}
 
@@ -430,11 +402,11 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 	for key, value := range metadata {
 		raw, err := json.Marshal(value)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		data.Metadata[key] = raw
 	}
-	return data, warnings, nil
+	return data, drawn, warnings, nil
 }
 
 // gidContent makes a state of each analysis with one step, and a sequence of each one with several. entry is the k of
@@ -519,8 +491,8 @@ func gidSortNumbered(names []string) {
 	sort.SliceStable(names, func(i, j int) bool { return number[names[i]] < number[names[j]] })
 }
 
-// glb writes the meshes in a binary glTF, whose axes have y up: (x, z, −y).
-func (g *gidMeshes) glb() []byte {
+// gidGLB writes the meshes in a binary glTF, whose axes have y up: (x, z, −y).
+func gidGLB(drawn []*gidDrawn) []byte {
 	type object = map[string]any
 	var bin []byte
 	var nodes, meshes, accessors, views []object
@@ -530,39 +502,40 @@ func (g *gidMeshes) glb() []byte {
 			bin = binary.LittleEndian.AppendUint32(bin, math.Float32bits(float32(x)))
 		}
 	}
-	for i, m := range g.meshes {
+	for i, d := range drawn {
 		start := len(bin)
 		low, high := [3]float64{}, [3]float64{}
-		for j, e := range m.elements {
-			for k, n := range e.nodes {
-				p := g.nodes[n]
-				p = [3]float64{p[0], p[2], 0 - p[1]}
-				for c := range p {
-					x := float64(float32(p[c]))
-					if j == 0 && k == 0 || x < low[c] {
-						low[c] = x
-					}
-					if j == 0 && k == 0 || x > high[c] {
-						high[c] = x
-					}
+		for j, v := range d.vertices {
+			p := gidUp(d.points[v].at)
+			for c := range p {
+				x := float64(float32(p[c]))
+				if j == 0 || x < low[c] {
+					low[c] = x
 				}
-				put(p)
+				if j == 0 || x > high[c] {
+					high[c] = x
+				}
 			}
+			put(p)
 		}
 		middle := len(bin)
-		for _, e := range m.elements {
-			normal := g.normal(e)
+		for t := 0; t < len(d.vertices); t += 3 {
+			a := d.points[d.vertices[t]].at
+			n := gidUnit(gidCross(gidSub(d.points[d.vertices[t+1]].at, a), gidSub(d.points[d.vertices[t+2]].at, a)))
+			if n == ([3]float64{}) { // (the strips are flat)
+				n[2] = 1
+			}
 			for range 3 {
-				put(normal)
+				put(gidUp(n))
 			}
 		}
-		count := 3 * len(m.elements)
+		count := len(d.vertices)
 		views = append(views, object{"buffer": 0, "byteOffset": start, "byteLength": middle - start, "target": 34962},
 			object{"buffer": 0, "byteOffset": middle, "byteLength": len(bin) - middle, "target": 34962})
 		accessors = append(accessors, object{"bufferView": 2 * i, "componentType": 5126, "count": count, "type": "VEC3", "min": low, "max": high},
 			object{"bufferView": 2*i + 1, "componentType": 5126, "count": count, "type": "VEC3"})
-		meshes = append(meshes, object{"name": m.name, "primitives": []object{{"attributes": object{"POSITION": 2 * i, "NORMAL": 2*i + 1}, "material": 0}}})
-		nodes = append(nodes, object{"name": m.name, "mesh": i, "extras": object{"type": "femObject"}})
+		meshes = append(meshes, object{"name": d.name, "primitives": []object{{"attributes": object{"POSITION": 2 * i, "NORMAL": 2*i + 1}, "material": 0}}})
+		nodes = append(nodes, object{"name": d.name, "mesh": i, "extras": object{"type": "femObject"}})
 		order = append(order, i)
 	}
 	doc, _ := json.Marshal(object{
@@ -579,19 +552,4 @@ func (g *gidMeshes) glb() []byte {
 	out = binary.LittleEndian.AppendUint32(out, uint32(len(bin)))
 	out = binary.LittleEndian.AppendUint32(out, 0x004E4942)
 	return append(out, bin...)
-}
-
-// normal is that of a triangle, in the axes of the glTF
-func (g *gidMeshes) normal(e gidTriangle) [3]float64 {
-	a, b, c := g.nodes[e.nodes[0]], g.nodes[e.nodes[1]], g.nodes[e.nodes[2]]
-	var u, v [3]float64
-	for i := range 3 {
-		u[i], v[i] = b[i]-a[i], c[i]-a[i]
-	}
-	n := [3]float64{u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]}
-	size := math.Sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2])
-	if size == 0 {
-		return [3]float64{0, 1, 0}
-	}
-	return [3]float64{n[0] / size, n[2] / size, 0 - n[1]/size}
 }

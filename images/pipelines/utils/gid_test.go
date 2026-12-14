@@ -164,10 +164,6 @@ Values
 10 1 2 0 3
 12 2 2 0 3
 End Values
-Result "N" "Mode_2" 1 Scalar OnGaussPoints "Beams"
-Values
-30 1
-End Values
 Result "Displacements" "Wind load" 0.5 Vector OnNodes
 Values
 1 0 0 0.5
@@ -217,7 +213,7 @@ func TestGiD(t *testing.T) {
 	if len(m.Sequences) != 1 || m.Sequences[0].Name != "Wind_load" || m.Sequences[0].Label != "Wind load" || m.NumberOfSteps != 2 {
 		t.Errorf("sequences %+v", m.Sequences)
 	}
-	// the meshes of the load and the support are copies
+	// the meshes of the load and the support are copies, and the bar is an edge of a triangle without results
 	if len(m.Meshes) != 1 || m.Meshes[0].Name != "Mesh_1" || m.Meshes[0].NumNodes != 4 || m.Meshes[0].NumElems != 2 {
 		t.Errorf("meshes %+v", m.Meshes)
 	}
@@ -241,7 +237,7 @@ func TestGiD(t *testing.T) {
 	if len(derived) != 7 || derived["Shell_Top_Von_Mises"] != "vonMises" || derived["Disp_Magnitude"] != "magnitude" || derived["Shell_N1"] != "planeMax" || derived["Shell_M2"] != "planeMin" || len(nonlinear) != 0 {
 		t.Errorf("derived %v, nonlinear %v", derived, nonlinear)
 	}
-	for _, part := range []string{"1 elements of type linear2", "the same as others: Displacements_2", "Shells//Stresses_Bottom", "the result N is left out"} {
+	for _, part := range []string{"the same as others: Displacements_2", "Shells//Stresses_Bottom"} {
 		if !slices.ContainsFunc(m.Warnings, func(w string) bool { return strings.Contains(w, part) }) {
 			t.Errorf("no warning says %q: %q", part, m.Warnings)
 		}
@@ -292,7 +288,7 @@ func TestGiD(t *testing.T) {
 	}
 
 	// the sets of an earlier reader are converted again
-	if !FemResultsManifestMatches(raw, "a.post.res", "today") || FemResultsManifestMatches([]byte(strings.Replace(string(raw), `"reader":2`, `"reader":1`, 1)), "a.zip", "today") {
+	if !FemResultsManifestMatches(raw, "a.post.res", "today") || FemResultsManifestMatches([]byte(strings.Replace(string(raw), `"reader":3`, `"reader":2`, 1)), "a.zip", "today") {
 		t.Error("the manifest of another reader is taken as current, or that of this one is not")
 	}
 	// one load case alone: the von Mises stress is that of the file, and needs no stresses
@@ -329,7 +325,7 @@ func TestGiDErrors(t *testing.T) {
 		{"cut in a number", testGidMesh, testGidResults + "Result \"T\" \"A\" 1 Scalar OnNodes\nValues\n1 -", "not complete"},
 		{"cut in the values", testGidMesh, testGidResults + "Result \"T\" \"A\" 1 Scalar OnNodes\nValues\n1 2\n", "not complete"},
 		{"other values", testGidMesh, testGidResults + "Result \"T\" \"A\" 1 Vector OnNodes\nValues\n1 2 3 4\n2 5\nEnd Values\n", "needs 3 values"},
-		{"no triangles", "MESH \"a\" dimension 3 ElemType Hexahedra Nnode 8\nElements\n1 1 2 3 4 5 6 7 8\nEnd Elements\n", testGidResults, "no triangles"},
+		{"only points", "MESH \"a\" dimension 3 ElemType Point Nnode 1\nElements\n1 1\nEnd Elements\n", testGidResults, "no elements that can be drawn"},
 		{"a node missing", strings.Replace(testGidMesh, "9 0 2 3\n", "", 1), testGidResults, "has no coordinates"},
 		{"no results", testGidMesh, "GiD Post Results File 1.0\n", "no results"},
 		{"meshes that change", testGidMesh, "GiD Post Results File 1.0\nOnGroup \"a\"\n", "Group"},

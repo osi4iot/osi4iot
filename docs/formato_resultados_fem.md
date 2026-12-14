@@ -294,6 +294,10 @@ El mismo resultado se llama igual venga de `go.fem` o de GiD. La comilla indica 
 | `Shell_Mx'`, `Shell_My'`, `Shell_Mxy'` | Momentos |
 | `Shell_N1` ≥ `Shell_N2`, `Shell_M1` ≥ `Shell_M2` | Valores principales, calculados, con su dirección |
 | `Shell_Top_Von_Mises`, `Shell_Bottom_Von_Mises` | von Mises en cada cara |
+| `Stress_Sx`, `Stress_Sy`, `Stress_Sz`, `Stress_Txy`, `Stress_Tyz`, `Stress_Tzx` | Tensiones de los sólidos |
+| `Stress_S1` ≥ `Stress_S2` ≥ `Stress_S3`, `Von_Mises` | Tensiones principales y von Mises de los sólidos, calculados |
+| `Axial_Force`, `Shear_Y`, `Shear_Z`, `Torsion`, `Bending_Moment_Y`, `Bending_Moment_Z` | Esfuerzos de las barras, con su diagrama |
+| `Beam_Max_Sx`, `Beam_Max_Txy`, `Beam_Max_Txz`, `Beam_Max_Von_Mises` | Solo de GiD: tensiones máximas en cada sección de las barras |
 | `Reactions`, `M_Reactions` | Solo de GiD: fuerzas y momentos de reacción, con flechas |
 
 El visor entiende los nombres anteriores (`Shell_Mx`, `Mx'`, `Displacements`, `Shell_Von_Mises`) en las diapositivas
@@ -368,13 +372,26 @@ la vez y sean una sola versión, y pipelines los convierte directamente a Parque
 - El nombre del análisis (`Mode_1`, `LoadA`) es el del estado.
 - Un análisis con varios steps es una secuencia.
 - El **tipo** del estado no se deduce del nombre.
-- **Elementos:** triángulos de 3 nodos, con resultados en los nodos o en 1 o 3 puntos de Gauss (o en otros cuyas
-  coordenadas estén en el archivo), que se llevan a los vértices. Lo demás se deja fuera con un aviso en `warnings`. Los
-  archivos binarios (`.post.bin`, `.post.h5`) se rechazan: hay que exportar en texto.
-- **Mallas:** GiD repite en mallas aparte los triángulos que tienen cargas o apoyos. Las que son copia se descartan.
+- **Elementos:** barras (2 o 3 nodos), triángulos (3, 6), cuadriláteros (4, 8, 9), tetraedros (4, 10), hexaedros (8, 20,
+  27), prismas (6, 15, 18) y pirámides (5, 13), también mezclados en un modelo: cada malla de GiD es una del visor, con
+  solo sus resultados. Los resultados están en los nodos o en los puntos de Gauss de GiD (o en otros cuyas coordenadas
+  estén en el archivo), que se llevan a los nodos del elemento. Si no se sabe dónde están, se toma la media del elemento, con
+  un aviso. Los elementos de un punto (cargas y apoyos) no se dibujan. Los archivos binarios (`.post.bin`, `.post.h5`) se
+  rechazan: hay que exportar en texto.
+- **Sólidos:** se dibujan sus caras exteriores.
+- **Barras:** se dibujan como en `go.fem`: un prisma fino (el archivo no dice la sección), una malla `_<esfuerzo>-<malla>` con
+  el diagrama de cada esfuerzo y los ejes de `Beams//Local_Axes`. Tienen tantas secciones como puntos de Gauss con los
+  extremos incluidos (hasta 21). Los signos son los del archivo, y los momentos se dibujan en el lado traccionado.
+- **Mallas:** GiD repite en mallas aparte los elementos que tienen cargas o apoyos. Las que son copia se descartan, y también
+  las que solo son caras o aristas de otros elementos y no tienen resultados propios.
+- **Resultados `…_2`:** RamSeries escribe así los del segundo tipo de elemento: los cables después de las vigas, las
+  membranas después de las láminas. Se unen en un solo resultado. Los que son cero en todo un tipo y no en el otro (los
+  momentos de un cable) no se le ponen. Uno que repite a otro en los mismos sitios se descarta.
+- **Energías:** el valor del modelo, que viene en un solo nodo, se pone en todos.
+- **Sólidos, resultados:** las tensiones principales y el von Mises se calculan siempre de las seis componentes.
 - **Qué se guarda de las láminas:** solo los resultados de la tabla de la sección 6. Se dejan fuera los giros, las
   tensiones sueltas, Tresca, Rankine, las energías y las demás reacciones. Un resultado que no es de las láminas de
-  RamSeries (una temperatura) se guarda con el nombre de su componente. Un resultado `…_2` que repite a otro se descarta.
+  RamSeries (una temperatura) se guarda con el nombre de su componente.
 - **N1, N2, M1 y M2** se calculan siempre de sus componentes: algunas versiones de RamSeries escriben 1 en `NI` y `MI`.
 - **Ejes locales:** los de `Shells//Local_Axes` (ángulos de Euler z-x-z) van a `mesh.parquet`, para las direcciones
   principales.

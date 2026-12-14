@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -55,26 +56,31 @@ type namedFile struct {
 	Name string `json:"name"`
 }
 
-// Manifest is the part of manifest.json that is used here. The questions are about the first mesh: the others are the
-// symbols of the loads and supports, the diagrams…
+// Manifest is the part of manifest.json that is used here. The questions are about the meshes of the model: the others are
+// the symbols of the loads and supports, and the diagrams. The nodes and the elements are numbered in each mesh.
 type Manifest struct {
 	FemContent
 	Format       int           `json:"format"`
 	Path         string        `json:"path"`
 	ResultFields []ResultField `json:"resultFields"`
-	Meshes       []struct {
-		NumNodes    int      `json:"numNodes"`
-		NumElems    int      `json:"numElems"`
-		NodalFields []string `json:"nodalFields"`
-		ElemFields  []string `json:"elemFields"`
-	} `json:"meshes"`
-	Files struct {
+	Meshes       []Mesh        `json:"meshes"`
+	Files        struct {
 		States    []fileRange `json:"states"`
 		Steps     []fileRange `json:"steps"`
 		StepIndex *namedFile  `json:"stepIndex"`
 		Histories []namedFile `json:"histories"`
 	} `json:"files"`
 	Warnings []string `json:"warnings"`
+}
+
+type Mesh struct {
+	Name        string          `json:"name"`
+	Symbols     string          `json:"symbols"`
+	Diagram     json.RawMessage `json:"diagram"`
+	NumNodes    int             `json:"numNodes"`
+	NumElems    int             `json:"numElems"`
+	NodalFields []string        `json:"nodalFields"`
+	ElemFields  []string        `json:"elemFields"`
 }
 
 // the places of the results
@@ -87,7 +93,8 @@ type FemResults struct {
 	db       *sql.DB
 	setPath  string
 	manifest Manifest
-	nodes    []ResultField
+	meshes   []int         // those of the model
+	nodes    []ResultField // of any of them
 	elements []ResultField
 
 	// what was read last, by its file, column and step
@@ -121,32 +128,76 @@ func newFemResults(db *sql.DB, resultsPath string) (*FemResults, error) {
 		return nil, err
 	}
 	f.setPath = joinResultsPath(resultsPath, m.Path)
+	for i, mesh := range m.Meshes {
+		if mesh.Symbols == "" && len(mesh.Diagram) == 0 {
+			f.meshes = append(f.meshes, i)
+		}
+	}
+	if len(f.meshes) == 0 {
+		f.meshes = []int{0}
+	}
+	add := func(list *[]ResultField, field ResultField) {
+		if !slices.ContainsFunc(*list, func(r ResultField) bool { return r.ResultName == field.ResultName }) {
+			*list = append(*list, field)
+		}
+	}
 	for _, of := range []struct {
-		names []string
+		place string
 		list  *[]ResultField
-	}{{m.Meshes[0].NodalFields, &f.nodes}, {m.Meshes[0].ElemFields, &f.elements}} {
-		has := map[string]bool{}
-		for _, name := range of.names {
-			has[name] = true
-			for _, field := range m.ResultFields {
-				if field.ResultName == name && field.Derived == nil && !field.Hidden {
-					*of.list = append(*of.list, field)
+	}{{onNodes, &f.nodes}, {onElements, &f.elements}} {
+		for _, mesh := range f.meshes {
+			for _, name := range f.fieldsOf(mesh, of.place) {
+				for _, field := range m.ResultFields {
+					if field.ResultName == name && field.Derived == nil && !field.Hidden {
+						add(of.list, field)
+					}
 				}
 			}
 		}
 		for _, field := range m.ResultFields {
-			all := field.Derived != nil && len(field.Derived.Of) > 0
-			if all {
-				for _, component := range field.Derived.Of {
-					all = all && has[component]
-				}
-			}
-			if all {
-				*of.list = append(*of.list, field)
+			if field.Derived != nil && len(f.meshesWith(of.place, field)) > 0 {
+				add(of.list, field)
 			}
 		}
 	}
 	return f, nil
+}
+
+func (f *FemResults) fieldsOf(mesh int, place string) []string {
+	if place == onNodes {
+		return f.manifest.Meshes[mesh].NodalFields
+	}
+	return f.manifest.Meshes[mesh].ElemFields
+}
+
+// meshesWith are the meshes of the model that have all of some results
+func (f *FemResults) meshesWith(place string, results ...ResultField) []int {
+	var out []int
+	for _, mesh := range f.meshes {
+		fields, all := f.fieldsOf(mesh, place), true
+		for _, r := range results {
+			if r.Derived == nil {
+				all = all && slices.Contains(fields, r.ResultName)
+				continue
+			}
+			all = all && len(r.Derived.Of) > 0
+			for _, component := range r.Derived.Of {
+				all = all && slices.Contains(fields, component)
+			}
+		}
+		if all {
+			out = append(out, mesh)
+		}
+	}
+	return out
+}
+
+// ofMesh says in which mesh something is, when the model has several
+func (f *FemResults) ofMesh(mesh int) string {
+	if len(f.meshes) < 2 {
+		return ""
+	}
+	return fmt.Sprintf(" of the mesh %q", f.manifest.Meshes[mesh].Name)
 }
 
 func (f *FemResults) Close() error { return f.db.Close() }
@@ -345,6 +396,9 @@ func main() {
 			mcp.Description("Name of the result"),
 			mcp.Required(),
 		),
+		mcp.WithString("mesh",
+			mcp.Description("Name of the mesh that the node is of, when the model has several (the first one with the result by default)"),
+		),
 		mcp.WithNumber("node_id",
 			mcp.Description("ID of the node"),
 			mcp.Required(),
@@ -362,6 +416,9 @@ func main() {
 		mcp.WithString("result_name",
 			mcp.Description("Name of the result"),
 			mcp.Required(),
+		),
+		mcp.WithString("mesh",
+			mcp.Description("Name of the mesh that the element is of, when the model has several (the first one with the result by default)"),
 		),
 		mcp.WithNumber("element_id",
 			mcp.Description("ID of the element"),

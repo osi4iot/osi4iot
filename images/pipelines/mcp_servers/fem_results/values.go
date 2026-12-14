@@ -9,14 +9,15 @@ import (
 	"strings"
 )
 
-// table gives the values of the results of a place of the first mesh, from the Parquet files (FemValues).
+// table gives the values of the results of a place of a mesh, from the Parquet files (FemValues).
 type table struct {
 	f     *FemResults
 	place string
+	mesh  int
 }
 
 func (t table) rows() int {
-	mesh := t.f.manifest.Meshes[0]
+	mesh := t.f.manifest.Meshes[t.mesh]
 	if t.place == onNodes {
 		return mesh.NumNodes
 	}
@@ -62,7 +63,7 @@ func (t table) State(result string, id int) ([]float32, error) {
 	if !t.f.hasState(result, id) {
 		return nil, nil
 	}
-	key := fmt.Sprintf("%s %s__%d", t.place, result, id)
+	key := fmt.Sprintf("%d %s %s__%d", t.mesh, t.place, result, id)
 	if v, ok := t.f.cache[key]; ok {
 		return v, nil
 	}
@@ -70,12 +71,12 @@ func (t table) State(result string, id int) ([]float32, error) {
 	if file == "" {
 		return nil, fmt.Errorf("there are no values of '%s'", result)
 	}
-	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = 0 ORDER BY %s",
-		quoteIdentifier(fmt.Sprintf("%s__%d", result, id)), quoteString(file), t.order()))
+	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = %d ORDER BY %s",
+		quoteIdentifier(fmt.Sprintf("%s__%d", result, id)), quoteString(file), t.mesh, t.order()))
 }
 
 func (t table) Step(result string, step int) ([]float32, error) {
-	key := fmt.Sprintf("%s %s step %d", t.place, result, step)
+	key := fmt.Sprintf("%d %s %s step %d", t.mesh, t.place, result, step)
 	if v, ok := t.f.cache[key]; ok {
 		return v, nil
 	}
@@ -83,8 +84,8 @@ func (t table) Step(result string, step int) ([]float32, error) {
 	if file == "" {
 		return nil, fmt.Errorf("there are no values of '%s'", result)
 	}
-	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = 0 AND step = %d ORDER BY %s",
-		quoteIdentifier(result), quoteString(file), step, t.order()))
+	return t.f.read(key, t.rows(), fmt.Sprintf("SELECT %s FROM read_parquet(%s) WHERE mesh = %d AND step = %d ORDER BY %s",
+		quoteIdentifier(result), quoteString(file), t.mesh, step, t.order()))
 }
 
 // read reads a column and keeps it. A null is NaN.
@@ -145,8 +146,8 @@ func (r rowsOf) Step(result string, step int) ([]float32, error) {
 		if len(files) == 0 {
 			return nil, fmt.Errorf("there are no values of '%s'", result)
 		}
-		rows, err := r.f.db.Query(fmt.Sprintf("SELECT step, %s FROM read_parquet([%s]) WHERE mesh = 0 AND %s ORDER BY step, %s",
-			quoteIdentifier(result), strings.Join(files, ", "), r.where, r.order()))
+		rows, err := r.f.db.Query(fmt.Sprintf("SELECT step, %s FROM read_parquet([%s]) WHERE mesh = %d AND %s ORDER BY step, %s",
+			quoteIdentifier(result), strings.Join(files, ", "), r.mesh, r.where, r.order()))
 		if err != nil {
 			return nil, fmt.Errorf("error reading the values: %w", err)
 		}

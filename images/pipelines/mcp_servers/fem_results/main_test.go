@@ -52,7 +52,7 @@ func testResults(t *testing.T) *FemResults {
 		"spectra": [{"name": "EC8", "states": [3], "rule": "SRSS", "directions": [{"name": "x", "factor": 1, "peaks": [0.5]}]}],
 		"combinations": [{"name": "ULS", "factors": {"G": 1, "Q": 2}}, {"name": "seismic", "factors": {"G": 1, "quake": 1}}, {"name": "all", "factors": {"G": 1, "quake": 1, "wind": 1}}, {"name": "spectral", "factors": {"G": 1, "EC8": 1}}],
 		"defaultCombination": "ULS",
-		"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"], "elemFields": ["Sx", "Sy", "VM"]}, {"numNodes": 3, "numElems": 0, "nodalFields": ["Disp_X"], "elemFields": []}],
+		"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"], "elemFields": ["Sx", "Sy", "VM"]}, {"name": "loads", "symbols": "loads", "numNodes": 3, "numElems": 0, "nodalFields": ["Disp_X"], "elemFields": []}],
 		"files": {"states": [{"first": 1, "last": 2, "nodal": {"name": "nodal_states_0001-0002.parquet"}, "elem": {"name": "elem_states_0001-0002.parquet"}},
 				{"first": 3, "last": 3, "nodal": {"name": "nodal_states_0003-0003.parquet"}, "elem": {"name": "elem_states_0003-0003.parquet"}}],
 			"steps": [{"first": 0, "last": 1, "nodal": {"name": "nodal_results_0000-0001.parquet"}, "elem": {"name": "elem_results_0000-0001.parquet"}},
@@ -147,6 +147,41 @@ func TestDescribe(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing in\n%s", want, got)
 		}
+	}
+}
+
+// A model with several meshes, each one with its own results
+func TestSeveralMeshes(t *testing.T) {
+	f := testResults(t)
+	f.manifest.Meshes[0].Name, f.manifest.Meshes[1].Name, f.manifest.Meshes[1].Symbols = "slab", "beams", ""
+	f.meshes = []int{0, 1}
+	for _, c := range []struct {
+		do   func() (*mcp.CallToolResult, error)
+		want string
+	}{
+		{func() (*mcp.CallToolResult, error) {
+			return f.extremeValue(map[string]any{"result_name": "Disp_X"}, "Max", largest)
+		}, `Max value 5063m in Node 3 of the mesh "beams"`},
+		{func() (*mcp.CallToolResult, error) {
+			return f.extremeValue(map[string]any{"result_name": "Mises"}, "Max", largest)
+		}, `Max value 10.817Pa at element 1, gauss point 3 of the mesh "slab"`},
+		{func() (*mcp.CallToolResult, error) {
+			return f.valueAt(map[string]any{"result_name": "Disp_X", "node_id": 2.0}, onNodes)
+		}, `Node value of the mesh "slab" for 'Disp_X': 42m`},
+		{func() (*mcp.CallToolResult, error) {
+			return f.valueAt(map[string]any{"result_name": "Disp_X", "node_id": 2.0, "mesh": "beams"}, onNodes)
+		}, `Node value of the mesh "beams" for 'Disp_X': 5042m`},
+		{func() (*mcp.CallToolResult, error) { return f.count(func(m Mesh) int { return m.NumElems }), nil }, "mesh \"slab\": 1\nmesh \"beams\": 0"},
+	} {
+		r, err := c.do()
+		if err != nil {
+			t.Error(err)
+		} else if got := r.Content[0].(mcp.TextContent).Text; got != c.want {
+			t.Errorf("%s, want %s", got, c.want)
+		}
+	}
+	if got := f.describe(); !strings.Contains(got, `- "beams": 3 nodes, 0 elements; Disp_X`+"\n") || !strings.Contains(got, "; Disp_X, Sx, Sy, VM, Mises\n") {
+		t.Error(got)
 	}
 }
 

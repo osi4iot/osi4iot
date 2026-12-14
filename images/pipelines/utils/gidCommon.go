@@ -19,6 +19,10 @@ var (
 	gidForces     = regexp.MustCompile(`(?i)^shells//(?:strengths//)?(axial_force|momentus|moments?)$`)
 	gidShear      = regexp.MustCompile(`(?i)^shells//(?:strengths//)?shear(?://q(x|y)'?)?$`)
 	gidFaceStress = regexp.MustCompile(`(?i)^shells//stresses(?:_|//)(top|bottom)$`)
+	gidBarForce   = regexp.MustCompile(`(?i)^beams//(?:strengths//)?(axial_force|torsor|torsion|(?:(y|z)'?_(shear|momentus|moments?)))$`)
+	gidBarMost    = regexp.MustCompile(`(?i)^beams//max_stresses//(sx|txy|txz|von_?mises)$`)
+	gidSolid      = regexp.MustCompile(`(?i)^solids//stresses$`)
+	gidSolidMore  = regexp.MustCompile(`(?i)^solids//(principal_stresses|equivalent_stresses)//`)
 	gidFaceSide   = regexp.MustCompile(`(?i)(?:^|[/_])(top|bottom)(?:[/_]|$)`)
 )
 
@@ -60,6 +64,7 @@ func gidCommon(series []*gidSeries, several bool) (items, displacements []*gidIt
 	}
 	face := func(side string) string { return strings.ToUpper(side[:1]) + strings.ToLower(side[1:]) }
 	var stresses, mises []*gidSeries
+	solids := slices.ContainsFunc(series, func(s *gidSeries) bool { return s.kind == "matrix" && s.columns() == 6 && gidSolid.MatchString(s.path) })
 	for _, s := range series {
 		path, again, copied := gidBase(s, byPath)
 		if copied {
@@ -118,6 +123,31 @@ func gidCommon(series []*gidSeries, several bool) (items, displacements []*gidIt
 				column("Shell_Qx'", 0, false)
 				column("Shell_Qy'", 1, false)
 			}
+		case s.kind == "scalar" && gidBarForce.MatchString(path):
+			m := gidBarForce.FindStringSubmatch(path)
+			name := map[byte]string{'a': "Axial_Force", 't': "Torsion"}[strings.ToLower(m[1])[0]]
+			if m[2] != "" {
+				name = map[byte]string{'s': "Shear_", 'm': "Bending_Moment_"}[strings.ToLower(m[3])[0]] + strings.ToUpper(m[2])
+			}
+			column(name, 0, false)
+		case s.kind == "scalar" && gidBarMost.MatchString(path):
+			// the largest of each section: they do not add up
+			name := gidBarMost.FindStringSubmatch(path)[1]
+			if gidMises.MatchString(name) {
+				name = "Von_Mises"
+			} else {
+				name = strings.ToUpper(name[:1]) + strings.ToLower(name[1:])
+			}
+			column("Beam_Max_"+name, 0, false).linear = false
+		case s.kind == "matrix" && n == 6 && gidSolid.MatchString(path):
+			of := map[string]*gidItem{}
+			for c, name := range []string{"Sx", "Sy", "Sz", "Txy", "Tyz", "Tzx"} {
+				of[gidTensor[c]] = column("Stress_"+name, c, false)
+			}
+			for _, d := range [][2]string{{"Stress_S1", "principalMax"}, {"Stress_S2", "principalMid"}, {"Stress_S3", "principalMin"}, {"Von_Mises", "vonMises"}} {
+				add(d[0], again, gidItem{series: s, derived: &gidDerived{d[1], of}, linear: true})
+			}
+		case solids && gidSolidMore.MatchString(path): // calculated from the stresses
 		case s.kind == "matrix" && gidFaceStress.MatchString(path):
 			stresses = append(stresses, s)
 		case s.kind == "scalar" && strings.HasPrefix(strings.ToLower(path), "shells//") && gidMises.MatchString(path) && gidFaceSide.MatchString(path):
@@ -161,7 +191,7 @@ func gidCommon(series []*gidSeries, several bool) (items, displacements []*gidIt
 
 // gidOrder puts the results in the order of the list of the viewer, whatever that of the file.
 func gidOrder(name string) int {
-	for i, prefix := range []string{"Disp_", "Shell_N", "Shell_Q", "Shell_M", "Shell_Top_", "Shell_Bottom_", "Reactions", "M_Reactions"} {
+	for i, prefix := range []string{"Disp_", "Stress_", "Von_Mises", "Axial_Force", "Shear_", "Torsion", "Bending_", "Beam_", "Shell_N", "Shell_Q", "Shell_M", "Shell_Top_", "Shell_Bottom_", "Reactions", "M_Reactions"} {
 		if strings.HasPrefix(name, prefix) {
 			return i
 		}

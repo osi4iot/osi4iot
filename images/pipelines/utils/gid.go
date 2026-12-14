@@ -20,30 +20,27 @@ import (
 // (https://gidsimulation.atlassian.net/wiki/spaces/GCM/pages/2385543532). This file reads them as they are;
 // gidResults.go makes of them a set of FEM results.
 //
-// Read: triangles of 3 nodes, with results on the nodes or on 1 or 3 Gauss points (or on others whose coordinates are
-// given). Any other element is left out with a warning. The binary files (.post.bin, .post.h5) are refused.
+// Read: bars, triangles, quadrilaterals, tetrahedra, hexahedra, prisms and pyramids (gidShapes.go), also all in one model,
+// with results on the nodes or on their Gauss points. The points alone (the loads and the supports) are left out. The
+// binary files (.post.bin, .post.h5) are refused.
 
 const gidNoResult = -3.40282346638528860e+38
 
-// the natural coordinates of the Gauss points that GiD knows by their number
-var gidTrianglePoints = map[int][][2]float64{
-	1: {{1.0 / 3, 1.0 / 3}},
-	3: {{0.5, 0}, {0.5, 0.5}, {0, 0.5}},
-}
-
+// gidMesh are elements of the same type: those of each one are per consecutive nodes.
 type gidMesh struct {
-	name     string
-	elements []gidTriangle
+	name  string
+	shape *gidShape
+	per   int
+	ids   []int
+	nodes []int
 }
 
-type gidTriangle struct {
-	id    int
-	nodes [3]int
-}
+func (m *gidMesh) of(element int) []int { return m.nodes[element*m.per : (element+1)*m.per] }
 
 type gidMeshes struct {
 	nodes    map[int][3]float64
-	meshes   []gidMesh
+	meshes   []*gidMesh
+	faces    map[*gidMesh][]gidFace // those drawn (facesOf)
 	warnings []string
 }
 
@@ -52,10 +49,12 @@ type gidSeries struct {
 	path    string // "Shells//Stresses_Top"
 	kind    string // in lower case: scalar, vector, matrix…
 	onNodes bool
+	family  string   // of the elements of its Gauss points
 	names   []string // of its components; "" those that the file does not name
 	given   int      // how many names the file gives, which may be more than the values
 	unit    string
-	// of each frame (gidResults.frames) and component: one value for each node, or three for each triangle
+	// of each frame (gidResults.frames) and component: one value for each node, or those of the slots of the elements
+	// (gidPlaces)
 	values map[int][][]float32
 }
 
@@ -68,8 +67,11 @@ type gidResults struct {
 	frames   []gidFrame
 	series   []*gidSeries
 	warnings []string
-	// of each triangle: the local x of its shell
-	axes map[int][3]float64
+	// of each element, of the shells and of the bars: its local axes x and y
+	shellAxes, barAxes map[int][2][3]float64
+	places             gidPlaces
+	// the displacements on the stations of the bars, if the file has them
+	barDisplacement *gidSeries
 }
 
 // gidLines reads a text file line by line, without its comments and empty lines.
@@ -230,15 +232,17 @@ func readGidMeshes(file string, r io.Reader) (*gidMeshes, error) {
 		switch gidKeyword(line) {
 		case "mesh":
 			words := gidWords(line)
-			elemType = strings.ToLower(after(words, "elemtype")) + after(words, "nnode")
+			family, per := gidFamily(after(words, "elemtype")), after(words, "nnode")
+			elemType = family + per
 			name = ""
 			if len(words) > 1 && !strings.EqualFold(words[1], "dimension") && !strings.EqualFold(words[1], "elemtype") {
 				name = words[1]
 			}
 			mesh = nil
-			if elemType == "triangle3" {
-				out.meshes = append(out.meshes, gidMesh{name: name})
-				mesh = &out.meshes[len(out.meshes)-1]
+			n, _ := strconv.Atoi(per)
+			if shape := gidShapes[family]; shape != nil && slices.Contains(shape.per, n) {
+				out.meshes = append(out.meshes, &gidMesh{name: name, shape: shape, per: n})
+				mesh = out.meshes[len(out.meshes)-1]
 			}
 		case "coordinates":
 			for {
@@ -273,23 +277,24 @@ func readGidMeshes(file string, r io.Reader) (*gidMeshes, error) {
 				if row, err = l.numbers(line, row[:0]); err != nil {
 					return nil, err
 				}
-				if len(row) < 4 {
+				if len(row) < 1+mesh.per {
 					// (RamSeries calls triangles the lines with a support)
-					leave(fmt.Sprintf("triangle%d", len(row)-1))
+					leave(fmt.Sprintf("%s%d", mesh.shape.family, len(row)-1))
 					continue
 				}
-				mesh.elements = append(mesh.elements, gidTriangle{int(row[0]), [3]int{int(row[1]), int(row[2]), int(row[3])}})
+				mesh.ids = append(mesh.ids, int(row[0]))
+				for _, n := range row[1 : 1+mesh.per] { // (the number of its material may follow)
+					mesh.nodes = append(mesh.nodes, int(n))
+				}
 			}
 		case "group":
 			return nil, l.fail("the meshes that change (Group) cannot be read")
 		}
 	}
 	for _, m := range out.meshes {
-		for _, e := range m.elements {
-			for _, n := range e.nodes {
-				if _, ok := out.nodes[n]; !ok {
-					return nil, fmt.Errorf("%s: the triangle %d of %q has the node %d, which has no coordinates", file, e.id, m.name, n)
-				}
+		for i, n := range m.nodes {
+			if _, ok := out.nodes[n]; !ok {
+				return nil, fmt.Errorf("%s: the element %d of %q has the node %d, which has no coordinates", file, m.ids[i/m.per], m.name, n)
 			}
 		}
 	}
@@ -299,10 +304,20 @@ func readGidMeshes(file string, r io.Reader) (*gidMeshes, error) {
 	}
 	sort.Strings(types)
 	for _, t := range types {
-		out.warnings = append(out.warnings, fmt.Sprintf("%d elements of type %s (its number of nodes last) are left out: only triangles of 3 nodes are read", other[t], t))
+		out.warnings = append(out.warnings, fmt.Sprintf("%d elements of type %s (its number of nodes last) are left out: they are not read", other[t], t))
 	}
-	if out.dropCopies(); len(out.meshes) == 0 {
-		return nil, fmt.Errorf("%s has no triangles of 3 nodes, the only elements that are read", file)
+	out.dropCopies()
+	names := map[string]int{} // each one its own: they are the objects of the viewer
+	for _, m := range out.meshes {
+		if m.name == "" {
+			m.name = "mesh"
+		}
+		if names[m.name]++; names[m.name] > 1 {
+			m.name = fmt.Sprintf("%s (%d)", m.name, names[m.name])
+		}
+	}
+	if len(out.meshes) == 0 {
+		return nil, fmt.Errorf("%s has no elements that can be drawn: only bars, surfaces and volumes are read", file)
 	}
 	return out, nil
 }
@@ -312,10 +327,36 @@ var (
 	gidLoadName      = regexp.MustCompile(`(?i)constraint|load|weight|pressure|support|carga|apoyo|peso|presi[oó]n`)
 )
 
-// dropCopies leaves out the meshes whose triangles are all in others: GiD repeats those that have a load or a support
+// gidKey is an element, or a face or an edge of one, by its corners, whatever their order
+type gidKey [8]int
+
+func newGidKey(nodes []int, corners []int) (key gidKey) {
+	for i, c := range corners {
+		key[i] = nodes[c]
+	}
+	slices.Sort(key[:len(corners)])
+	return key
+}
+
+func (m *gidMesh) keys(each func(element int, key gidKey)) {
+	corners := gidCount(len(m.shape.corners))
+	for i := range m.ids {
+		each(i, newGidKey(m.of(i), corners))
+	}
+}
+
+func gidCount(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// dropCopies leaves out the meshes whose elements are all in others: GiD repeats those that have a load or a support
 // in a mesh of it. Between two that are the same, the one of the structure stays.
 func (g *gidMeshes) dropCopies() {
-	rank := func(m gidMesh) int {
+	rank := func(m *gidMesh) int {
 		switch {
 		case gidStructureName.MatchString(m.name):
 			return 2
@@ -324,43 +365,37 @@ func (g *gidMeshes) dropCopies() {
 		}
 		return 1
 	}
-	key := func(e gidTriangle) [3]int {
-		n := e.nodes
-		slices.Sort(n[:])
-		return n
+	// (a quadrilateral and a tetrahedron may have the same corners)
+	type copied struct {
+		shape *gidShape
+		key   gidKey
 	}
-	times := map[[3]int]int{}
+	times := map[copied]int{}
 	var order []int
 	for i, m := range g.meshes {
 		order = append(order, i)
-		for _, e := range m.elements {
-			times[key(e)]++
-		}
+		m.keys(func(_ int, key gidKey) { times[copied{m.shape, key}]++ })
 	}
 	sort.SliceStable(order, func(i, j int) bool {
 		a, b := g.meshes[order[i]], g.meshes[order[j]]
 		if rank(a) != rank(b) {
 			return rank(a) < rank(b)
 		}
-		if len(a.elements) != len(b.elements) {
-			return len(a.elements) < len(b.elements)
+		if len(a.ids) != len(b.ids) {
+			return len(a.ids) < len(b.ids)
 		}
 		return order[i] > order[j]
 	})
 	dropped := map[int]bool{}
 	for _, i := range order {
-		all := true
-		for _, e := range g.meshes[i].elements {
-			all = all && times[key(e)] > 1
-		}
+		m, all := g.meshes[i], true
+		m.keys(func(_ int, key gidKey) { all = all && times[copied{m.shape, key}] > 1 })
 		if all {
 			dropped[i] = true
-			for _, e := range g.meshes[i].elements {
-				times[key(e)]--
-			}
+			m.keys(func(_ int, key gidKey) { times[copied{m.shape, key}]-- })
 		}
 	}
-	var kept []gidMesh
+	var kept []*gidMesh
 	for i, m := range g.meshes {
 		if !dropped[i] {
 			kept = append(kept, m)
@@ -369,76 +404,154 @@ func (g *gidMeshes) dropCopies() {
 	g.meshes = kept
 }
 
-// gidPlaces says where the values of each node and triangle go.
+// onOthers says which meshes are only a part of others: surfaces that are faces of volumes, or lines that are edges of
+// surfaces or volumes. They are those of loads and supports, unless they have results of their own (stiffeners).
+func (g *gidMeshes) onOthers() map[*gidMesh]bool {
+	var of [4]map[gidKey]bool // the faces (2) and the edges (1)
+	for dim := 1; dim <= 2; dim++ {
+		if !slices.ContainsFunc(g.meshes, func(m *gidMesh) bool { return m.shape.dim == dim }) {
+			continue
+		}
+		of[dim] = map[gidKey]bool{}
+		for _, m := range g.meshes {
+			if m.shape.dim <= dim {
+				continue
+			}
+			parts := m.shape.faces
+			if dim == 1 {
+				parts = nil
+				for _, e := range m.shape.edges {
+					parts = append(parts, e[:])
+				}
+			}
+			for i := range m.ids {
+				for _, p := range parts {
+					of[dim][newGidKey(m.of(i), p)] = true
+				}
+			}
+		}
+	}
+	out := map[*gidMesh]bool{}
+	for _, m := range g.meshes {
+		if m.shape.dim < 3 {
+			all := true
+			m.keys(func(_ int, key gidKey) { all = all && of[m.shape.dim][key] })
+			out[m] = all
+		}
+	}
+	return out
+}
+
+// gidPlaces says where the values of each node and element go. An element has a slot for each of its nodes, or a bar for
+// each of its stations; only those that are drawn have them.
 type gidPlaces struct {
-	node  map[int]int   // of each node, its place
-	elem  map[int][]int // of each triangle, its places: it may be in two meshes
-	elems int
+	node     map[int]int                  // of each node, its place
+	elem     map[string]map[int][]gidSlot // of each family and element: it may be in two meshes
+	slots    int
+	stations int // of the bars, from end to end
+	// the elements that have had some value
+	found map[*gidMesh]bool
 }
 
-// gidPoints are the Gauss points of a result: how their values go to the 3 vertices.
+type gidSlot struct {
+	first int
+	mesh  *gidMesh
+}
+
+// gidPoints are the Gauss points of a result
 type gidPoints struct {
-	triangle bool
-	count    int
-	given    bool
-	at       [][2]float64
-	// of each vertex, what it takes of each point; nil when it is not known
-	vertices [][]float64
+	family  string // of its elements; "" any
+	count   int
+	ends    bool // of a bar: with its ends
+	at      [][3]float64
+	unknown bool // where they are: the mean is taken
+	weights map[*gidShape]map[int][][]float64
 }
 
-// extrapolate finds the plane of the values on the Gauss points (by least squares, when they are more than 3).
-func (p *gidPoints) extrapolate() {
-	if !p.triangle {
-		return
+// to says what the value in each slot of an element takes of each point
+func (p *gidPoints) to(shape *gidShape, slots int) [][]float64 {
+	if w := p.weights[shape][slots]; w != nil {
+		return w
+	}
+	var to [][3]float64
+	if shape.dim == 1 {
+		to = gidLine(slots, true)
+	} else {
+		for n := range slots {
+			to = append(to, shape.natural(n))
+		}
 	}
 	at := p.at
-	if !p.given {
-		at = gidTrianglePoints[p.count]
-	}
-	if len(at) != p.count || p.count < 1 {
-		return
-	}
-	if p.count < 3 { // no plane: the mean
-		for range 3 {
-			w := make([]float64, p.count)
-			for i := range w {
-				w[i] = 1 / float64(p.count)
-			}
-			p.vertices = append(p.vertices, w)
-		}
-		return
-	}
-	shape := func(q [2]float64) [3]float64 { return [3]float64{1 - q[0] - q[1], q[0], q[1]} }
-	var a [3][3]float64 // NᵀN
-	for _, q := range at {
-		n := shape(q)
-		for i := range 3 {
-			for j := range 3 {
-				a[i][j] += n[i] * n[j]
-			}
+	if len(at) != p.count {
+		if shape.dim == 1 {
+			at = gidLine(p.count, p.ends)
+		} else {
+			at = gidInternal(shape.family, p.count)
 		}
 	}
-	cofactor := func(i, j int) float64 {
-		i1, i2, j1, j2 := (i+1)%3, (i+2)%3, (j+1)%3, (j+2)%3
-		return a[i1][j1]*a[i2][j2] - a[i1][j2]*a[i2][j1]
-	}
-	det := a[0][0]*cofactor(0, 0) + a[0][1]*cofactor(0, 1) + a[0][2]*cofactor(0, 2)
-	if math.Abs(det) < 1e-9 { // on a line
-		return
-	}
-	for i := range 3 {
-		w := make([]float64, len(at))
-		for k, q := range at {
-			n := shape(q)
-			for j := range 3 {
-				w[k] += cofactor(j, i) / det * n[j]
-			}
+	var w [][]float64
+	switch {
+	case shape.dim == 1 && p.ends && p.count == slots: // each station has its own point
+		w = make([][]float64, slots)
+		for i := range w {
+			w[i] = make([]float64, slots)
+			w[i][i] = 1
 		}
-		p.vertices = append(p.vertices, w)
+	case shape.dim == 1 && p.count > 1: // between the two nearest
+		for _, t := range to {
+			v := make([]float64, p.count)
+			i := 0
+			for i+2 < p.count && at[i+1][0] < t[0] {
+				i++
+			}
+			f := (t[0] - at[i][0]) / (at[i+1][0] - at[i][0])
+			v[i], v[i+1] = 1-f, f
+			w = append(w, v)
+		}
+	case len(at) == p.count && !p.unknown:
+		w = gidExtrapolate(shape.family, at, to)
 	}
+	if w == nil {
+		p.unknown = true
+		for range to {
+			v := make([]float64, p.count)
+			for i := range v {
+				v[i] = 1 / float64(p.count)
+			}
+			w = append(w, v)
+		}
+	}
+	if p.weights == nil {
+		p.weights = map[*gidShape]map[int][][]float64{}
+	}
+	if p.weights[shape] == nil {
+		p.weights[shape] = map[int][][]float64{}
+	}
+	p.weights[shape][slots] = w
+	return w
 }
 
-var gidPredefined = regexp.MustCompile(`(?i)triangle_(\d+)$`) // GP_TRIANGLE_3, __internal_Triangle_1
+// GP_TRIANGLE_3, GP_HEXAHEDRA_8_VERTICES, __internal_Triangle_1, GP_ELEMENT_1
+var gidPredefined = regexp.MustCompile(`(?i)(line|linear|triangle|quadrilateral|tetrahedra|hexahedra|prism|pyramid|piramid|element)_(\d+)(_inner|_vertices)?$`)
+
+func gidPredefinedPoints(name string) *gidPoints {
+	m := gidPredefined.FindStringSubmatch(name)
+	if m == nil {
+		return nil
+	}
+	n, _ := strconv.Atoi(m[2])
+	p := &gidPoints{family: gidFamily(m[1]), count: max(1, n)}
+	if p.family == "element" {
+		p.family = ""
+	}
+	switch shape := gidShapes[p.family]; {
+	case strings.EqualFold(m[3], "_vertices") && shape != nil && n == len(shape.corners):
+		p.at = shape.corners
+	case strings.EqualFold(m[3], "_inner") && n == 3:
+		p.at = [][3]float64{{1.0 / 6, 1.0 / 6}, {4.0 / 6, 1.0 / 6}, {1.0 / 6, 4.0 / 6}}
+	}
+	return p
+}
 
 // gidHeader is a result of the header of some values: those of a ResultGroup have several.
 type gidHeader struct {
@@ -447,7 +560,7 @@ type gidHeader struct {
 	count            int // of its values; 0: those of the first line
 }
 
-func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, error) {
+func readGidResults(file string, r io.Reader, meshes *gidMeshes) (*gidResults, error) {
 	out := &gidResults{}
 	l := newGidLines(file, r)
 	first, err := l.next()
@@ -459,9 +572,11 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 	}
 	points := map[string]*gidPoints{}
 	frames, series, left := map[gidFrame]int{}, map[string]*gidSeries{}, map[string]bool{}
+	unknown := map[string]bool{}
+	axesRead := map[string]bool{}
 	var frame gidFrame
 	var headers []gidHeader
-	var onNodes bool
+	var onNodes, placed bool
 	var gp string
 	place := func(words []string) {
 		for i, w := range words {
@@ -490,7 +605,7 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 			if len(words) < 2 {
 				return nil, l.fail("the Gauss points have no name")
 			}
-			p, err := l.gaussPoints(strings.EqualFold(after(words, "elemtype"), "triangle"))
+			p, err := l.gaussPoints(gidFamily(after(words, "elemtype")))
 			if err != nil {
 				return nil, err
 			}
@@ -543,25 +658,42 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 			if len(headers) == 0 {
 				return nil, l.fail("there are values without a result")
 			}
+			if !placed { // the Gauss points come first
+				stations := 2
+				for _, p := range points {
+					if p.family == "linear" && p.ends {
+						stations = max(stations, min(p.count, gidMostStations))
+					}
+				}
+				out.places, placed = meshes.places(stations), true
+			}
 			why := ""
 			p := points[gp]
 			if !onNodes {
-				if m := gidPredefined.FindStringSubmatch(gp); p == nil && m != nil {
-					n, _ := strconv.Atoi(m[1])
-					p = &gidPoints{triangle: true, count: n}
-					p.extrapolate()
+				if p == nil {
+					p = gidPredefinedPoints(gp)
 					points[gp] = p
 				}
-				if p == nil || p.vertices == nil {
-					why = fmt.Sprintf("only the Gauss points of triangles of 3 nodes are read, with 1 or 3 points or with their coordinates, and not %q", gp)
+				if p == nil || p.family != "" && gidShapes[p.family] == nil || p.count < 1 {
+					why = fmt.Sprintf("its Gauss points, %q, are not known", gp)
 				}
 			}
-			if len(headers) == 1 && headers[0].kind == "localaxes" && !onNodes && gidShellAxes.MatchString(headers[0].path) && out.axes == nil {
-				if out.axes, err = l.localAxes(p); err != nil {
-					return nil, err
+			if len(headers) == 1 && headers[0].kind == "localaxes" && !onNodes && p != nil {
+				if m := gidLocalAxes.FindStringSubmatch(headers[0].path); m != nil && !axesRead[headers[0].path] {
+					axesRead[headers[0].path] = true
+					into := &out.shellAxes
+					if strings.EqualFold(m[1], "beams") {
+						into = &out.barAxes
+					}
+					if *into == nil {
+						*into = map[int][2][3]float64{}
+					}
+					if err := l.localAxes(p.count, *into); err != nil {
+						return nil, err
+					}
+					headers = nil
+					continue
 				}
-				headers = nil
-				continue
 			}
 			var into []*gidSeries // nil: not kept
 			for _, h := range headers {
@@ -582,6 +714,9 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 				}
 				if series[key] == nil {
 					series[key] = &gidSeries{path: h.path, kind: h.kind, onNodes: onNodes, names: h.names, given: len(h.names), unit: h.unit, values: map[int][][]float32{}}
+					if !onNodes {
+						series[key].family = p.family
+					}
 					out.series = append(out.series, series[key])
 				}
 				into = append(into, series[key])
@@ -595,49 +730,47 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 					out.frames = append(out.frames, frame)
 				}
 			}
-			if err := l.values(headers, into, at, onNodes, p, places); err != nil {
+			if err := l.values(headers, into, at, onNodes, p, &out.places); err != nil {
 				return nil, err
+			}
+			if !onNodes && p != nil && p.unknown && !unknown[gp] {
+				unknown[gp] = true
+				out.warnings = append(out.warnings, fmt.Sprintf("it is not known where the Gauss points %q are: their results have the mean of each element", gp))
 			}
 			headers = nil
 		}
 	}
 }
 
-// the local axes of the shells, in which their forces and moments are (not those of the loads)
-var gidShellAxes = regexp.MustCompile(`(?i)^shells//local_axes$`)
+// a bar is drawn with at most these sections
+const gidMostStations = 21
 
-// localAxes reads the local x of each triangle, at its first Gauss point. The file has the three Euler angles of the axes
-// (z, x, z), by rows: checked with the results of RamSeries, whose z is the normal of the triangle.
-func (l *gidLines) localAxes(points *gidPoints) (map[int][3]float64, error) {
-	out := map[int][3]float64{}
-	more := 0
-	if points != nil {
-		more = max(1, points.count) - 1
-	}
+// the local axes of the shells and the bars, in which their forces and moments are (not those of the loads). "_2": those
+// of the membranes or of the cables
+var gidLocalAxes = regexp.MustCompile(`(?i)^(shells|beams)//local_axes(_\d+)?$`)
+
+// localAxes reads the local x and y of each element, at its first Gauss point. The file has the three Euler angles of the
+// axes (z, x, z), by rows: checked with the results of RamSeries, whose z is the normal of the triangle and whose x is the
+// direction of the bar.
+func (l *gidLines) localAxes(points int, out map[int][2][3]float64) error {
 	var row []float64
 	for {
 		line, err := l.inside("Values")
-		if err != nil {
-			return nil, err
-		}
-		if line == nil {
-			return out, nil
+		if err != nil || line == nil {
+			return err
 		}
 		if row, err = l.numbers(line, row[:0]); err != nil {
-			return nil, err
+			return err
 		}
 		if len(row) == 4 {
 			sa, ca := math.Sincos(row[1])
 			sb, cb := math.Sincos(row[2])
 			sc, cc := math.Sincos(row[3])
-			out[int(row[0])] = [3]float64{cc*ca - sc*cb*sa, -sc*ca - cc*cb*sa, sb * sa}
+			out[int(row[0])] = [2][3]float64{{cc*ca - sc*cb*sa, -sc*ca - cc*cb*sa, sb * sa}, {cc*sa + sc*cb*ca, -sc*sa + cc*cb*ca, 0 - sb*ca}}
 		}
-		for range more {
-			if line, err = l.inside("Values"); err != nil {
-				return nil, err
-			}
-			if line == nil {
-				return out, nil
+		for range max(1, points) - 1 {
+			if line, err = l.inside("Values"); err != nil || line == nil {
+				return err
 			}
 		}
 	}
@@ -653,15 +786,21 @@ func gidKind(word string) (string, int) {
 	return kind, n
 }
 
-func (l *gidLines) gaussPoints(triangle bool) (*gidPoints, error) {
-	p := &gidPoints{triangle: triangle}
+func (l *gidLines) gaussPoints(family string) (*gidPoints, error) {
+	p := &gidPoints{family: family}
+	given := false
 	for {
 		line, err := l.inside("GaussPoints")
 		if err != nil {
 			return nil, err
 		}
 		if line == nil {
-			p.extrapolate()
+			if given && len(p.at) != p.count {
+				p.unknown = true
+			}
+			if !given {
+				p.at = nil
+			}
 			return p, nil
 		}
 		text := strings.ToLower(string(line))
@@ -670,25 +809,28 @@ func (l *gidLines) gaussPoints(triangle bool) (*gidPoints, error) {
 		case strings.HasPrefix(text, "number"):
 			p.count, _ = strconv.Atoi(strings.TrimSpace(value))
 		case strings.HasPrefix(text, "natural"):
-			p.given = strings.TrimSpace(value) == "given"
+			given = strings.TrimSpace(value) == "given"
 		case strings.HasPrefix(text, "nodes"):
+			p.ends = !strings.Contains(text, "not")
 		default:
 			row, err := l.numbers(line, nil)
 			if err != nil {
 				return nil, err
 			}
 			if len(row) >= 2 {
-				p.at = append(p.at, [2]float64{row[0], row[1]})
+				at := [3]float64{}
+				copy(at[:], row)
+				p.at = append(p.at, at)
 			}
 		}
 	}
 }
 
 // values reads the block of values of one or several results in a frame.
-func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onNodes bool, points *gidPoints, places gidPlaces) error {
+func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onNodes bool, points *gidPoints, places *gidPlaces) error {
 	perPlace, size := 1, len(places.node)
 	if !onNodes {
-		size = 3 * places.elems
+		size = places.slots
 		if points != nil {
 			perPlace = max(1, points.count)
 		}
@@ -727,6 +869,15 @@ func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onN
 		}
 	}
 	keep := frame >= 0
+	families := []map[int][]gidSlot{}
+	if !onNodes && points != nil {
+		for family, of := range places.elem {
+			if points.family == "" || points.family == family {
+				families = append(families, of)
+			}
+		}
+	}
+	lines := 0
 	var row []float64
 	for {
 		line, err := l.inside("Values")
@@ -734,11 +885,18 @@ func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onN
 			return err
 		}
 		if line == nil {
+			// (the energies of the whole model come in one node)
+			if lines == 1 && onNodes && len(fields) == 1 && fields[0] != nil && gidGlobal.MatchString(headers[0].path) {
+				for i := range fields[0] {
+					fields[0][i] = float32(row[1])
+				}
+			}
 			return nil
 		}
 		if !keep {
 			continue
 		}
+		lines++
 		if row, err = l.numbers(line, row[:0]); err != nil {
 			return err
 		}
@@ -762,7 +920,7 @@ func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onN
 				}
 			}
 			if len(row) == before || len(row) > 1+perPlace*columns {
-				return l.fail("%d %v needs %d values", int(row[0]), map[bool]string{true: "(a node)", false: "(a triangle)"}[onNodes], perPlace*columns)
+				return l.fail("%d %v needs %d values", int(row[0]), map[bool]string{true: "(a node)", false: "(an element)"}[onNodes], perPlace*columns)
 			}
 		}
 		if len(row) != 1+perPlace*columns {
@@ -785,19 +943,31 @@ func (l *gidLines) values(headers []gidHeader, into []*gidSeries, frame int, onN
 			}
 			continue
 		}
-		for _, at := range places.elem[int(row[0])] {
-			for c, f := range fields {
-				if f == nil {
-					continue
+		for _, of := range families {
+			for _, slot := range of[int(row[0])] {
+				places.found[slot.mesh] = true
+				slots := slot.mesh.per
+				if slot.mesh.shape.dim == 1 {
+					slots = places.stations
 				}
-				for v, weights := range points.vertices {
-					sum := 0.0
-					for g, w := range weights {
-						sum += w * row[1+c+g*columns]
+				weights := points.to(slot.mesh.shape, slots)
+				for c, f := range fields {
+					if f == nil {
+						continue
 					}
-					f[3*at+v] = float32(sum)
+					for v, of := range weights {
+						sum := 0.0
+						for g, w := range of {
+							if w != 0 {
+								sum += w * row[1+c+g*columns]
+							}
+						}
+						f[slot.first+v] = float32(sum)
+					}
 				}
 			}
 		}
 	}
 }
+
+var gidGlobal = regexp.MustCompile(`(?i)energy|energ[ií]a`)

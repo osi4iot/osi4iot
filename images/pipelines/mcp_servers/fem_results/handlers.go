@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -278,7 +279,20 @@ func (f *FemResults) describe() string {
 		return name + " (" + label + ")"
 	}
 	m := f.manifest
-	line("Mesh: %d nodes, %d elements.", m.Meshes[0].NumNodes, m.Meshes[0].NumElems)
+	if len(f.meshes) == 1 {
+		line("Mesh: %d nodes, %d elements.", m.Meshes[f.meshes[0]].NumNodes, m.Meshes[f.meshes[0]].NumElems)
+	} else {
+		line("The model has %d meshes. Each one numbers its own nodes and elements from 1 (a bar is drawn with several points and triangles), and has its own results:", len(f.meshes))
+		for _, i := range f.meshes {
+			var names []string
+			for _, r := range slices.Concat(f.nodes, f.elements) {
+				if slices.Contains(f.meshesWith(onNodes, r), i) || slices.Contains(f.meshesWith(onElements, r), i) {
+					names = append(names, r.ResultName)
+				}
+			}
+			line("- %q: %d nodes, %d elements; %s", m.Meshes[i].Name, m.Meshes[i].NumNodes, m.Meshes[i].NumElems, strings.Join(names, ", "))
+		}
+	}
 	for _, of := range []struct {
 		place  string
 		fields []ResultField
@@ -389,11 +403,23 @@ func (f *FemResults) describe() string {
 }
 
 func handleNumElements(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcp.NewToolResultText(fmt.Sprintf("%d", GetFemResultsInstance().manifest.Meshes[0].NumElems)), nil
+	return GetFemResultsInstance().count(func(m Mesh) int { return m.NumElems }), nil
 }
 
 func handleNumNodes(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcp.NewToolResultText(fmt.Sprintf("%d", GetFemResultsInstance().manifest.Meshes[0].NumNodes)), nil
+	return GetFemResultsInstance().count(func(m Mesh) int { return m.NumNodes }), nil
+}
+
+// count answers with a number of the mesh or, when there are several, of each one
+func (f *FemResults) count(of func(Mesh) int) *mcp.CallToolResult {
+	if len(f.meshes) == 1 {
+		return mcp.NewToolResultText(fmt.Sprintf("%d", of(f.manifest.Meshes[f.meshes[0]])))
+	}
+	var parts []string
+	for _, i := range f.meshes {
+		parts = append(parts, fmt.Sprintf("mesh %q: %d", f.manifest.Meshes[i].Name, of(f.manifest.Meshes[i])))
+	}
+	return mcp.NewToolResultText(strings.Join(parts, "\n"))
 }
 
 func handleMaxValue(_ context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -442,9 +468,19 @@ func (f *FemResults) extremeValue(arguments map[string]any, what string, g goal)
 	if err != nil {
 		return nil, err
 	}
-	e, err := f.answer(s, results, table{f, place}, g)
-	if err != nil {
-		return nil, err
+	meshes := f.meshesWith(place, results...)
+	if len(meshes) == 0 {
+		return nil, errors.New("no mesh has all of those results: ask for each one")
+	}
+	e, mesh := extreme{}, meshes[0]
+	for _, i := range meshes {
+		of, err := f.answer(s, results, table{f, place, i}, g)
+		if err != nil {
+			return nil, err
+		}
+		if of.found && (!e.found || g(of.value) > g(e.value)) {
+			e, mesh = of, i
+		}
 	}
 	if !e.found {
 		return nil, fmt.Errorf("there are no values of '%s'", strings.Join(names, "', '"))
@@ -454,9 +490,9 @@ func (f *FemResults) extremeValue(arguments map[string]any, what string, g goal)
 	}
 	value := results[0].FormatValue(e.value)
 	if place == onNodes {
-		return e.text("%s value %s in Node %d", what, value, e.row+1), nil
+		return e.text("%s value %s in Node %d%s", what, value, e.row+1, f.ofMesh(mesh)), nil
 	}
-	return e.text("%s value %s at element %d, gauss point %d", what, value, e.row/3+1, e.row%3+1), nil
+	return e.text("%s value %s at element %d, gauss point %d%s", what, value, e.row/3+1, e.row%3+1, f.ofMesh(mesh)), nil
 }
 
 func handleNodalValue(_ context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -473,28 +509,37 @@ func (f *FemResults) valueAt(arguments map[string]any, place string) (*mcp.CallT
 	if !ok {
 		return nil, errors.New("invalid or missing 'result_name' parameter")
 	}
-	argument, most, per, column := "node_id", f.manifest.Meshes[0].NumNodes, 1, "node"
+	r, at, err := f.find(name)
+	if err != nil || at != place {
+		return nil, fmt.Errorf("result '%s' not found in %s", name, place)
+	}
+	meshes := f.meshesWith(place, r)
+	if asked, _ := arguments["mesh"].(string); asked != "" {
+		meshes = slices.DeleteFunc(meshes, func(i int) bool { return f.manifest.Meshes[i].Name != asked })
+		if len(meshes) == 0 {
+			return nil, fmt.Errorf("there is no mesh '%s' with the result '%s'", asked, name)
+		}
+	}
+	mesh := meshes[0]
+	argument, most, per, column := "node_id", f.manifest.Meshes[mesh].NumNodes, 1, "node"
 	if place == onElements {
-		argument, most, per, column = "element_id", f.manifest.Meshes[0].NumElems, 3, "elem"
+		argument, most, per, column = "element_id", f.manifest.Meshes[mesh].NumElems, 3, "elem"
 	}
 	number, ok := arguments[argument].(float64)
 	if !ok || number < 1 || number > float64(most) || number != math.Trunc(number) {
 		return nil, fmt.Errorf("invalid or missing '%s' parameter: they go from 1 to %d", argument, most)
 	}
 	id := int(number)
-	r, at, err := f.find(name)
-	if err != nil || at != place {
-		return nil, fmt.Errorf("result '%s' not found in %s", name, place)
-	}
 	s, err := f.selection(arguments)
 	if err != nil {
 		return nil, err
 	}
-	rows := rowsOf{table: table{f, place}, first: (id - 1) * per, n: per, where: fmt.Sprintf("%s = %d", column, id), steps: map[string]map[int][]float32{}}
+	rows := rowsOf{table: table{f, place, mesh}, first: (id - 1) * per, n: per, where: fmt.Sprintf("%s = %d", column, id), steps: map[string]map[int][]float32{}}
 	title := "Node value"
 	if place == onElements {
 		title = "Element values"
 	}
+	title += f.ofMesh(mesh)
 	if s.over != "" {
 		high, err := f.answer(s, []ResultField{r}, rows, largest)
 		if err != nil {

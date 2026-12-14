@@ -98,14 +98,17 @@ type MeshResult struct {
 	Lifts     []float32 `json:"lifts"`
 	AxisShift []float32 `json:"axisShift"`
 	// the edges of each triangle that are lines of the mesh, a digit each (0 to 7), which repeat; none: all
-	Edges   string    `json:"edges"`
-	BarAxes []float32 `json:"barAxes"`
-	Diagram *struct {
-		Field   string    `json:"field"`
-		Offsets []float32 `json:"offsets"`
-		Scale   float64   `json:"scale"`
-		Fixed   bool      `json:"fixed"`
-	} `json:"diagram"`
+	Edges   string       `json:"edges"`
+	BarAxes []float32    `json:"barAxes"`
+	Diagram *MeshDiagram `json:"diagram"`
+}
+
+// MeshDiagram is a strip that draws a force of the bars: each point moves its offset times the scale and the value.
+type MeshDiagram struct {
+	Field   string    `json:"field"`
+	Offsets []float32 `json:"offsets"`
+	Scale   float64   `json:"scale"`
+	Fixed   bool      `json:"fixed"`
 }
 
 // simulationData is the JSON of the results. Its metadata go whole to manifest.json, also what is not known here.
