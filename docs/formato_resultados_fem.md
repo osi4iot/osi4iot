@@ -1,7 +1,7 @@
 # Formato de los resultados FEM: estados, historias, secuencias y combinaciones
 
 Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
-12. **Estado:** las entregas 1 a 5 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
+12. **Estado:** las entregas 1 a 6 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
 
 ## 1. Objetivo
 
@@ -264,9 +264,33 @@ E_d(x) = √( Σᵢ Σⱼ ρᵢⱼ · pᵢ · pⱼ · φᵢ(x) · φⱼ(x) )
 
 ### Resultados derivados
 
-`derived.rule` es una de una lista cerrada, sin fórmulas libres: `vonMises`, `principalMax`, `principalMin` y
-`magnitude`. Las componentes que falten en `of` valen cero. El valor sale de las componentes guardadas. Si estas están
+`derived.rule` es una de una lista cerrada, sin fórmulas libres: `vonMises`, `principalMax`, `principalMin`,
+`magnitude`, y `planeMax` y `planeMin`, los valores principales en un plano (`xx`, `yy`, `xy`): N1 y N2 de una lámina. Las componentes que falten en `of` valen cero. El valor sale de las componentes guardadas. Si estas están
 suavizadas en los nodos, puede diferir algo del von Mises calculado en los puntos de Gauss.
+
+Dos propiedades opcionales más de un resultado:
+
+- `hidden: true`: solo sirve de componente de otros. Ni el visor ni el servidor MCP lo ofrecen.
+- `vector: { "kind", "of" }`: el visor lo dibuja además con flechas. `force` y `moment` (`x`, `y`, `z` en los ejes del
+  modelo) ponen una flecha en cada nodo con valor; el momento lleva dos puntas. `principalMax` y `principalMin` (`xx`,
+  `yy`, `xy` en los ejes locales de cada elemento, que la malla debe tener) ponen una flecha doble en cada elemento, en su
+  dirección principal: hacia fuera en tracción y hacia dentro en compresión.
+
+### Nombres de los resultados
+
+El mismo resultado se llama igual venga de `go.fem` o de GiD. La comilla indica los ejes locales de cada elemento.
+
+| Resultado | Qué es |
+|---|---|
+| `Disp_X`, `Disp_Y`, `Disp_Z`, `Disp_Magnitude` | Desplazamientos y su módulo |
+| `Shell_Nx'`, `Shell_Ny'`, `Shell_Nxy'`, `Shell_Qx'`, `Shell_Qy'` | Esfuerzos de membrana y cortantes |
+| `Shell_Mx'`, `Shell_My'`, `Shell_Mxy'` | Momentos |
+| `Shell_N1` ≥ `Shell_N2`, `Shell_M1` ≥ `Shell_M2` | Valores principales, calculados, con su dirección |
+| `Shell_Top_Von_Mises`, `Shell_Bottom_Von_Mises` | von Mises en cada cara |
+| `Reactions`, `M_Reactions` | Solo de GiD: fuerzas y momentos de reacción, con flechas |
+
+El visor entiende los nombres anteriores (`Shell_Mx`, `Mx'`, `Displacements`, `Shell_Von_Mises`) en las diapositivas
+guardadas y en lo que pide un agente.
 
 ## 7. Cambios en el JSON de entrada
 
@@ -341,11 +365,16 @@ la vez y sean una sola versión, y pipelines los convierte directamente a Parque
   coordenadas estén en el archivo), que se llevan a los vértices. Lo demás se deja fuera con un aviso en `warnings`. Los
   archivos binarios (`.post.bin`, `.post.h5`) se rechazan: hay que exportar en texto.
 - **Mallas:** GiD repite en mallas aparte los triángulos que tienen cargas o apoyos. Las que son copia se descartan.
-- **Nombres:** el de la componente (`Disp_X`, `Sx_top`). Si dos coinciden, llevan delante su carpeta
-  (`Stresses_Top_Sx`). Un resultado `…_2` que repite a otro se descarta.
-- **von Mises:** si el tensor trae sus 6 componentes, se calcula después de combinar (`derived`). Si solo trae `Sx Sy Sz`
-  (pasa en muchas exportaciones de RamSeries), no se puede: queda el del archivo, válido para un estado solo, y un aviso.
-  Lo mismo vale para las tensiones principales, Tresca, Rankine y las energías.
+- **Qué se guarda de las láminas:** solo los resultados de la tabla de la sección 6. Se dejan fuera los giros, las
+  tensiones sueltas, Tresca, Rankine, las energías y las demás reacciones. Un resultado que no es de las láminas de
+  RamSeries (una temperatura) se guarda con el nombre de su componente. Un resultado `…_2` que repite a otro se descarta.
+- **N1, N2, M1 y M2** se calculan siempre de sus componentes: algunas versiones de RamSeries escriben 1 en `NI` y `MI`.
+- **Ejes locales:** los de `Shells//Local_Axes` (ángulos de Euler z-x-z) van a `mesh.parquet`, para las direcciones
+  principales.
+- **von Mises:** con un solo estado, el del archivo. Con varios, si las tensiones traen sus 6 componentes, se calcula
+  después de combinar (`derived`), con ellas ocultas. Si solo traen `Sx Sy Sz` (pasa en muchas exportaciones de
+  RamSeries), no se puede: queda el del archivo, válido para un estado solo, y un aviso.
+- Los conjuntos convertidos antes de estos nombres se convierten de nuevo al arrancar pipelines (`source.reader`).
 - **Nodos sin valor:** quedan vacíos, salvo las reacciones, que son 0 donde no hay apoyo.
 - **Modelo 3D:** sale de las mismas mallas, con los vértices en el orden que piden los resultados.
 

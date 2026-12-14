@@ -69,7 +69,7 @@ export interface FemSpectrum {
 
 export interface FemDerived {
     rule: string;
-    // xx, yy, zz, xy, yz, xz of a tensor, or x, y, z of a vector: those that are missing are 0
+    // xx, yy, zz, xy, yz, xz of a tensor (xx, yy, xy in a plane), or x, y, z of a vector: those that are missing are 0
     of: Record<string, string>;
 }
 
@@ -272,7 +272,8 @@ export const sameMix = (a: FemMix | null | undefined, b: FemMix | null | undefin
 // The values
 
 const TENSOR = ["xx", "yy", "zz", "xy", "yz", "xz"];
-const RULES: Record<string, string[]> = { vonMises: TENSOR, principalMax: TENSOR, principalMin: TENSOR, magnitude: ["x", "y", "z"] };
+const PLANE = ["xx", "yy", "xy"];
+const RULES: Record<string, string[]> = { vonMises: TENSOR, principalMax: TENSOR, principalMin: TENSOR, magnitude: ["x", "y", "z"], planeMax: PLANE, planeMin: PLANE };
 
 // how a result is combined
 export interface FemResult {
@@ -348,6 +349,8 @@ const linear = (name: string, nonlinear: boolean, mix: FemMix, n: number, values
 // a derived value from its components, in the order of RULES
 const ruleValue = (rule: string, v: number[]): number => {
     if (rule === "magnitude") return Math.hypot(v[0], v[1], v[2]);
+    // the principal values in the plane (N1, N2 of a shell)
+    if (rule === "planeMax" || rule === "planeMin") return (v[0] + v[1]) / 2 + (rule === "planeMax" ? 1 : -1) * Math.hypot((v[0] - v[1]) / 2, v[2]);
     const [xx, yy, zz, xy, yz, xz] = v;
     const shear = xy * xy + yz * yz + xz * xz;
     if (rule === "vonMises") return Math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3 * shear);
@@ -361,22 +364,28 @@ const ruleValue = (rule: string, v: number[]): number => {
     return mean + 2 * p * Math.cos(angle);
 };
 
+// The values of a derived result from those of its components (none: 0); null: there is no such rule
+export const derivedValues = ({ rule, of }: FemDerived, n: number, component: (name: string) => ArrayLike<number> | null): Float32Array | null => {
+    const names = RULES[rule];
+    if (!names) return null;
+    const components = names.map((c) => (of[c] ? component(of[c]) : null));
+    const out = new Float32Array(n);
+    const v = [0, 0, 0, 0, 0, 0];
+    for (let row = 0; row < n; row++) {
+        for (let i = 0; i < components.length; i++) v[i] = components[i]?.[row] ?? 0;
+        out[row] = ruleValue(rule, v);
+    }
+    return out;
+};
+
 // The n values of a result for a mix, in the order of the rows; a row without a value is NaN. It throws when they
 // cannot be given
 export const evaluate = (r: FemResult, mix: FemMix, n: number, values: FemValues): Float32Array => {
     const why = refusedResult(r, mix);
     if (why) throw new Error(why);
     if (!r.derived) return linear(r.name, r.nonlinear === true, mix, n, values);
-    const { rule, of } = r.derived;
-    const names = RULES[rule];
-    if (!names) throw new Error(`${r.name}: there is no rule "${rule}"`);
-    const components = names.map((c) => (of[c] ? linear(of[c], false, mix, n, values) : null));
-    const out = new Float32Array(n);
-    const v = [0, 0, 0, 0, 0, 0];
-    for (let row = 0; row < n; row++) {
-        components.forEach((c, i) => (v[i] = c ? c[row] : 0));
-        out[row] = ruleValue(rule, v);
-    }
+    const out = derivedValues(r.derived, n, (name) => linear(name, false, mix, n, values));
+    if (!out) throw new Error(`${r.name}: there is no rule "${r.derived.rule}"`);
     return out;
 };
 

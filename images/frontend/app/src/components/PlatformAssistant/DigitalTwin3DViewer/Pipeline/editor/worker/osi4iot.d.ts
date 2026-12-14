@@ -2168,7 +2168,7 @@ interface FemViewerOptions {
     plane?: string;
     /** 2D continuum: draws it with its thickness */
     thickness?: boolean;
-    /** Face of the shells for von Mises: "top", "mid" or "bottom" */
+    /** Von Mises of the shells, on both faces: "mid" adds the middle. "top" (default) or "bottom", the one kept where only one is */
     surface?: string;
     /** Radius of the bars, instead of their section */
     radius?: number;

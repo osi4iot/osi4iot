@@ -5,7 +5,7 @@
 //   for the editors and administrators.
 // - placement "side" (chatOnly): the chat with the assistant, docked on the right of the Viewer.
 // (It replaced the react-dat-gui panel.)
-import { barSizeOf, diagramScaleOf, type FemSizes, listedResults, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE } from "../Objects/femDisplay";
+import { barSizeOf, diagramScaleOf, type FemSizes, listedResults, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE, resultIn } from "../Objects/femDisplay";
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import FemPlacementFields, { type FemPlacementProps } from "./FemPlacementFields";
 import styled from "styled-components";
@@ -947,7 +947,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
 
     // (a result that another model has: kept for when it comes back)
     const listed = listedResults(femResultNames);
-    const offered = (result: string | undefined) => (result && listed.includes(result) ? result : "None result");
+    const offered = (result: string | undefined) => resultIn(listed, result) ?? "None result";
     const femAnimated = opts.showFemAnimation ?? femAnimation === "steps";
     // whether a frame of the animation changes something: a result or the deformation, of the model or of a collection
     const femSeen =

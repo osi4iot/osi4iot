@@ -41,7 +41,7 @@ import { PipelineLog } from "../Pipeline/PipelineLogs";
 import { appendCapped, capLogs } from "../Pipeline/pipelineLogsModel";
 import { axiosAuth, openWindowTab } from "../../../../tools/tools";
 import { existFemResFileLocallyStored, readFemResFile, slideModelCacheKey, writeFemResFile } from "../../../../tools/fileSystem";
-import { isFemResultData, withoutDerived } from "../Objects/femDisplay";
+import { isFemResultData, withDerived } from "../Objects/femDisplay";
 import { readFemSimulationInfo } from "../ViewerTools/ViewerUtils";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
 import { AxiosError, AxiosResponse } from "axios";
@@ -763,7 +763,7 @@ export const useFemResults = (
             // that expired) is not, and it is not kept in the browser either
             const show = (given: any): boolean => {
                 if (!isFemResultData(given)) return false;
-                const femResData = withoutDerived(given);
+                const femResData = withDerived(given);
                 if (!live) return true;
                 setFemResultData(femResData);
                 setFemResultModel(wanted);

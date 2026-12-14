@@ -11,7 +11,7 @@ import { femSourceLabel } from "./femModels";
 import { NO_FEM_INFO } from "./stableState";
 import type { FemPlacement } from "../Workspace/workspaceLayout";
 import FemSimulationObjects from "../Objects/FemSimulationObjects";
-import { availableResult, NONE_RESULT } from "../Objects/femDisplay";
+import { availableResult, NONE_RESULT, resultNamesOf } from "../Objects/femDisplay";
 export { DEFAULT_FEM_MODEL_VIEW, femModelViewOf } from "./femModels";
 import { useFemResults } from "../Utils/customHooks";
 import type { FemModelView, Viewer3DProps } from "../Types/types";
@@ -27,9 +27,6 @@ export interface FemModelResults {
     // the model (modelKey) they are of
     model?: string;
 }
-
-export const resultNamesOf = (data: any): string[] =>
-    Array.isArray(data?.metadata?.resultFields) ? data.metadata.resultFields.map((f: { resultName: string }) => f.resultName) : [];
 
 interface LoaderProps {
     name: string;

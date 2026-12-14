@@ -1,6 +1,6 @@
 // A whole FEM model in a message (femModelUpdate of dtm2sim; pipelines fem.ViewerUpdate): its geometry, its results and
 // its colour scales, which take the place of those of the model shown while the slide is open. The file is not changed.
-import type { FemMeshResult, FemResultData } from "./femDisplay";
+import { withDerived, type FemMeshResult, type FemResultData } from "./femDisplay";
 
 const bytesOf = (text: string): ArrayBuffer => {
     const binary = atob(text);
@@ -118,7 +118,9 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
                 if (points && positions) for (let a = 0; a < 3; a++) positions[3 * i + a] = points[3 * (index[i] - 1) + a];
             }
             const resultFields: FemMeshResult["resultFields"] = {};
-            update.fields.forEach(({ resultName }: { resultName: string }, f: number) => {
+            update.fields.forEach(({ resultName, derived }: { resultName: string; derived?: unknown }, f: number) => {
+                // (calculated from the others: withDerived)
+                if (derived) return;
                 const lists: (Float32Array | null)[] = mesh.values[f].map((text: string) => (text ? atPoints(runs(text)) : null));
                 if (lists.length !== modes) throw new Error("wrong modes");
                 const size = lists.find((list) => list)?.length ?? count;
@@ -158,7 +160,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             return out;
         });
         // (its model, if it brought one: not that of the file, which is not the one shown any more)
-        return { metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation, states: update.states }, meshResults };
+        return withDerived({ metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation, states: update.states }, meshResults });
     } catch {
         return null;
     }

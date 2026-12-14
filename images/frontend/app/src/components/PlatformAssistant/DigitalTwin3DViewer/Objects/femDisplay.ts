@@ -2,7 +2,7 @@
 // the strips of the internal force diagrams ("diagram"), which are only seen when their force is the result shown, and
 // the bars ("rings": the section of each point), whose section is then shrunk to a line and has no colours.
 
-import type { FemMix } from "./femContent";
+import { componentsOf, derivedValues, type FemDerived, type FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
 
 export const NONE_RESULT = "None result";
@@ -56,8 +56,26 @@ export interface FemMeshState {
     femMix?: FemMix;
 }
 
+// How a result is drawn with arrows, and the results that give their components: a force or a moment at each node (x, y,
+// z in the axes of the model), or a principal force or moment of the shells at each element (xx, yy, xy in its local axes)
+export interface FemVector {
+    kind: "force" | "moment" | "principalMax" | "principalMin";
+    of: Record<string, string>;
+}
+
+export interface FemResultField {
+    resultName: string;
+    units: string;
+    minValue: number;
+    maxValue: number;
+    derived?: FemDerived;
+    vector?: FemVector;
+    // only a component of others: not offered
+    hidden?: boolean;
+}
+
 export interface FemResultData {
-    metadata: { resultFields: { resultName: string; units: string; minValue: number; maxValue: number }[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown; states?: { id: number; name: string }[] };
+    metadata: { resultFields: FemResultField[]; deformationFields?: string[]; deformationSigns?: number[]; axes?: number[][]; model?: unknown; animation?: unknown; states?: { id: number; name: string }[] };
     meshResults: FemMeshResult[];
     // the Parquet files that the values come from (none: they are in meshResults)
     set?: FemSet;
@@ -66,12 +84,44 @@ export interface FemResultData {
 // whether some data are FEM results (not, e.g., the JSON of an error of the server)
 export const isFemResultData = (data: any): data is FemResultData => Array.isArray(data?.metadata?.resultFields) && Array.isArray(data?.meshResults);
 
-// The results of a JSON without those that are calculated from others (derived), which only the sets of Parquet files
-// do: they have no values in the JSON
-export const withoutDerived = (data: any): any => {
-    if (!isFemResultData(data) || data.set || !data.metadata.resultFields.some((f: any) => f.derived)) return data;
-    return { ...data, metadata: { ...data.metadata, resultFields: data.metadata.resultFields.filter((f: any) => !f.derived) } };
+// The results of a JSON, or of a message, with the values of those that are calculated from others (derived), which it
+// does not have. Each of its modes is shown by itself (a static result, the frames of an animation), so each gives its
+// own values, when they are first needed. With states that are added up (metadata.states) that is not so: only the sets of
+// Parquet files give them, and they are left out
+export const withDerived = (data: any): any => {
+    if (!isFemResultData(data) || data.set || !data.metadata.resultFields.some((f) => f.derived)) return data;
+    const { resultFields, states } = data.metadata;
+    if (Array.isArray(states) && states.length > 0) return { ...data, metadata: { ...data.metadata, resultFields: resultFields.filter((f) => !f.derived) } };
+    const given = new Set<string>();
+    const meshResults = data.meshResults.map((mesh): FemMeshResult => {
+        const own = { ...mesh.resultFields };
+        for (const { resultName, derived } of resultFields) {
+            if (!derived) continue;
+            const parts = componentsOf({ name: resultName, derived }).map((name) => mesh.resultFields[name]);
+            const [first] = parts;
+            if (!first || parts.some((p) => !p || p.resultLocation !== first.resultLocation || p.numberOfModes !== first.numberOfModes)) continue;
+            given.add(resultName);
+            const modalValues: Record<string, { array: ArrayLike<number> }> = {};
+            for (let k = 1; k <= first.numberOfModes; k++) {
+                let made: Float32Array | null = null;
+                const values = (name: string) => mesh.resultFields[name]?.modalValues[`${name}__${k}`]?.array ?? null;
+                modalValues[`${resultName}__${k}`] = {
+                    get array() {
+                        const n = Math.max(0, ...componentsOf({ name: resultName, derived }).map((name) => values(name)?.length ?? 0));
+                        return (made ??= derivedValues(derived, n, values) ?? new Float32Array(n));
+                    },
+                };
+            }
+            own[resultName] = { ...first, modalValues };
+        }
+        return { ...mesh, resultFields: own };
+    });
+    return { ...data, metadata: { ...data.metadata, resultFields: resultFields.filter((f) => !f.derived || given.has(f.resultName)) }, meshResults };
 };
+
+// the names of the results that may be chosen: not the components that only serve to calculate others
+export const resultNamesOf = (data: any): string[] =>
+    ((data?.metadata?.resultFields ?? []) as FemResultField[]).filter((f) => !f.hidden).map((f) => f.resultName);
 
 // The results offered to the user: not those that only move the mesh (Deform_Y = −Disp_Y, of the models of go.fem
 // saved before deformationSigns, which the Deformation switch already shows)
@@ -106,9 +156,36 @@ export const modelAxesOf = (data: any): number[][] | null => {
     return [0, 1, 2].every((i) => out[i]) ? out : null;
 };
 
+// The present name of a result. Those of the shells had no ', those of GiD had the names of its files, and the von Mises
+// stress of the shells was that of one face: what is saved in a slide, or what an agent or a script asks for, may have them
+const presentName = (name: string): string => {
+    if (name === "Displacements") return "Disp_Magnitude";
+    if (name === "Shell_Von_Mises" || name === "Von_mises") return "Shell_Top_Von_Mises";
+    const force = /^(?:Shell_)?([NMQ])(x|y|xy)('?)$/.exec(name);
+    // (Mx, My without the ' are those of the bars)
+    return force && (name.startsWith("Shell_") || force[3]) ? `Shell_${force[1]}${force[2]}'` : name;
+};
+// The result of a list that a name is of, whatever the names of its time; undefined: none
+export const resultIn = (names: string[], result: string | undefined): string | undefined => {
+    if (!result) return undefined;
+    if (names.includes(result)) return result;
+    const present = presentName(result);
+    return names.find((name) => presentName(name) === present);
+};
+
 // The result chosen, if the model shown has it: the choice outlives the model (another slide, another model)
 export const availableResult = (data: any, result: string | undefined): string =>
-    result && isFemResultData(data) && data.metadata.resultFields.some((f) => f.resultName === result) ? result : NONE_RESULT;
+    (isFemResultData(data) && resultIn(data.metadata.resultFields.map((f) => f.resultName), result)) || NONE_RESULT;
+
+// how a result is drawn with arrows (undefined: it is not)
+export const vectorOf = (data: any, result: string): FemVector | undefined => {
+    const vector = data?.metadata?.resultFields?.find((f: FemResultField) => f.resultName === result)?.vector;
+    return vector?.of && typeof vector.kind === "string" ? vector : undefined;
+};
+const isNodalVector = (data: any, result: string) => ["force", "moment"].includes(vectorOf(data, result)?.kind ?? "");
+// the results that are the reactions, given as vectors (GiD): their forces or their moments
+export const reactionFields = (data: any, kind: "reactions" | "reaction_moments"): string[] =>
+    resultNamesOf(data).filter((name) => vectorOf(data, name)?.kind === (kind === "reactions" ? "force" : "moment"));
 
 const isDiagramField = (data: any, field: string) => isFemResultData(data) && data.meshResults.some((m) => m.diagram?.field === field);
 
@@ -116,8 +193,8 @@ const isDiagramField = (data: any, field: string) => isFemResultData(data) && da
 // strip of another result
 export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
-// the results that the bars have as zeros (pipelines fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx,
-// Shell_Von_Mises…) and of the 2D solids
+// the results that the bars have as zeros (pipelines fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx',
+// Shell_Top_Von_Mises…) and of the 2D solids
 const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XYZ]$)/.test(field);
 
 export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
@@ -127,8 +204,9 @@ export const femRole = (data: any, meshIndex: number, result: string): FemRole =
     // The bars are solids of their sections only with the colours of a result of their own (Disp_Z, Temperature…);
     // otherwise thin lines, so that they hide neither the scene under the FEM model nor the shells they hold, nor
     // their diagrams
-    if (mesh.rings) return result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) ? "line" : "coloured";
-    if (result === NONE_RESULT || isDiagramField(data, result)) return "plain";
+    if (mesh.rings) return result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) || isNodalVector(data, result) ? "line" : "coloured";
+    // (the reactions are only arrows: FemVectors.tsx)
+    if (result === NONE_RESULT || isDiagramField(data, result) || isNodalVector(data, result)) return "plain";
     return "coloured";
 };
 
@@ -142,8 +220,9 @@ export const hasSymbols = (data: any): boolean =>
     isFemResultData(data) && data.meshResults.some((m) => m.symbols === "loads" || m.symbols === "supports");
 // the reactions of a static result (pipelines fem), their forces (green arrows) or their moments (purple arcs): a mesh
 // with some symbol
+// (those of GiD are results, drawn as arrows too)
 export const hasReactions = (data: any, kind: "reactions" | "reaction_moments" = "reactions"): boolean =>
-    isFemResultData(data) && data.meshResults.some((m) => m.symbols === kind && (m.labels?.length ?? 0) > 0);
+    isFemResultData(data) && (data.meshResults.some((m) => m.symbols === kind && (m.labels?.length ?? 0) > 0) || reactionFields(data, kind).length > 0);
 // a mesh of shells, whose local axes can be drawn
 export const hasLocalAxes = (data: any, meshIndex: number): boolean =>
     (data?.meshResults?.[meshIndex]?.localX?.length ?? 0) > 0 ||
@@ -202,7 +281,7 @@ const combined = (mesh: FemMeshResult, field: string, coefs: number[]): Float32A
 };
 
 // the value of a field at each vertex of a mesh; null: a set that does not have it, or not yet
-const valuesOf = (data: FemResultData, meshIndex: number, field: string, state: FemMeshState | undefined): Float32Array | null => {
+export const valuesOf = (data: FemResultData, meshIndex: number, field: string, state: FemMeshState | undefined): Float32Array | null => {
     const mesh = data.meshResults[meshIndex];
     if (data.set) return data.set.vertexValues(meshIndex, mesh.elemConnectivities.array, field, state?.femMix ?? data.set.mix);
     return combined(mesh, field, modalValuesOf(state, mesh, field));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, symbolsAct, withoutDerived, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, symbolsAct, withDerived, resultIn, resultNamesOf, reactionFields, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -345,12 +345,36 @@ describe("several states in the results (go.fem options.superposition)", () => {
         expect(symbolsAct(two, 0, undefined)).toBe(true);
     });
 
-    it("leaves out of a JSON the results that are calculated from others, which it has no values of", () => {
+    it("calculates the results of a JSON that come from others, unless its states are added up", () => {
         const some: any = data();
-        expect(withoutDerived(some)).toBe(some);
+        expect(withDerived(some)).toBe(some);
+        some.metadata.resultFields.push({ resultName: "N1", units: "", minValue: 0, maxValue: 1, derived: { rule: "planeMax", of: { xx: "Dz", yy: "Dx", xy: "Dy" } } });
+        const d = withDerived(some);
+        expect(list(d.meshResults[0].resultFields.N1.modalValues.N1__1.array)).toEqual([1, 1, 3]);
+        expect(list(femVertexValues(d, 0, undefined, "N1")!)).toEqual([1, 1, 3]);
+        expect(some.meshResults[0].resultFields.N1).toBeUndefined();
+        some.metadata.resultFields.pop();
+        some.metadata.states = [{ id: 1, name: "G" }];
         some.metadata.resultFields.push({ resultName: "Size", units: "m", minValue: 0, maxValue: 1, derived: { rule: "magnitude", of: { x: "Dx" } } });
-        expect(withoutDerived(some).metadata.resultFields.map((f: any) => f.resultName)).toEqual(["Dx", "Dz", "Dy", "M", "S"]);
-        expect(withoutDerived({ error: "no" })).toEqual({ error: "no" });
+        expect(withDerived(some).metadata.resultFields.map((f: any) => f.resultName)).toEqual(["Dx", "Dz", "Dy", "M", "S"]);
+        expect(withDerived({ error: "no" })).toEqual({ error: "no" });
+    });
+
+    it("finds a result by the names of its time, and does not offer the hidden ones", () => {
+        const names = ["Disp_Magnitude", "Shell_Mx'", "Shell_Top_Von_Mises", "Mx"];
+        expect(["Displacements", "Shell_Mx", "Mx'", "Shell_Von_Mises", "Mx", "My", undefined].map((n) => resultIn(names, n))).toEqual([
+            "Disp_Magnitude", "Shell_Mx'", "Shell_Mx'", "Shell_Top_Von_Mises", "Mx", undefined, undefined,
+        ]);
+        // a model saved before
+        expect(resultIn(["Shell_Mx"], "Shell_Mx'")).toBe("Shell_Mx");
+        const d: any = data();
+        d.metadata.resultFields[0].hidden = true;
+        d.metadata.resultFields[4].vector = { kind: "force", of: { x: "Dx" } };
+        expect(resultNamesOf(d)).toEqual(["Dz", "Dy", "M", "S"]);
+        expect(reactionFields(d, "reactions")).toEqual(["S"]);
+        expect([hasReactions(d, "reactions"), hasReactions(d, "reaction_moments")]).toEqual([true, false]);
+        // arrows over a mesh without colours
+        expect(femRole(d, 0, "S")).toBe("line");
     });
 });
 

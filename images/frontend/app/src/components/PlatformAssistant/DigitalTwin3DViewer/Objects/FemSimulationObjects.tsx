@@ -31,12 +31,16 @@ import {
     NONE_RESULT,
     ownerIndex,
     rangeOf,
+    reactionFields,
     symbolsAct,
+    valuesOf,
+    vectorOf,
 } from "./femDisplay";
 import type { FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
 import { neededResults, withoutSpectrum } from "./femPlay";
 import FemLocalAxes from "./FemLocalAxes";
+import FemVectors from "./FemVectors";
 
 
 interface FemSimulationObjectProps {
@@ -69,6 +73,9 @@ interface FemSimulationObjectProps {
     onlyFemObjects: boolean;
     // shells: their local axes
     showLocalAxes?: boolean;
+    // the results drawn with arrows, separated by "|" (FemVectors), and the one of them that is the result chosen
+    vectors?: string;
+    chosenVector?: string;
     // the colour of the mesh without results; that of the model if none
     color?: string;
     // of a set of Parquet files: the values to draw it have come
@@ -108,6 +115,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     logElapsedTime,
     onlyFemObjects,
     showLocalAxes = false,
+    vectors = "",
+    chosenVector,
     color,
     valuesLoaded = true,
     onFemRange,
@@ -435,7 +444,9 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             if (values && lut) {
                 for (let i = 0; i < count; i++) normalized[i] = femNormalized(values[i], lut.minV, lut.maxV);
             }
-            const [minValue, maxValue] = values ? rangeOf(values) : [NaN, NaN];
+            // (the reactions are arrows over a mesh without colours)
+            const range = values ?? (chosenVector && meshResult && role === "plain" ? valuesOf(femResultData, meshIndex, chosenVector, femSimulationObjectState) : null);
+            const [minValue, maxValue] = range ? rangeOf(range) : [NaN, NaN];
             const setAt = (value: number) => (prev: number[]) => {
                 if (Object.is(prev[meshIndex], value)) return prev;
                 const next = [...prev];
@@ -444,7 +455,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
             };
             setFemMinValues(setAt(minValue));
             setFemMaxValues(setAt(maxValue));
-            if (values) onFemRange?.(femSimulationResult, minValue, maxValue);
+            if (range) onFemRange?.(values ? femSimulationResult : chosenVector!, minValue, maxValue);
             // another number of vertices: every attribute changes with it
             if (geometry.attributes.position.count !== count) {
                 geometry.dispose();
@@ -695,6 +706,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         notDrawn,
         femSimulationGeneralInfo,
         valuesLoaded,
+        chosenVector,
     ]);
 
     return (
@@ -720,6 +732,19 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                             drawn={workersCompleted}
                         />
                     )}
+                    {!notDrawn && meshResult && vectors && vectors.split("|").map((result) => (
+                        <FemVectors
+                            key={result}
+                            data={femResultData}
+                            meshIndex={meshIndex}
+                            state={femSimulationObjectState}
+                            result={result}
+                            geometry={femSimulationObject.node.geometry}
+                            lut={result === chosenVector ? femSimulationGeneralInfo[result]?.resultLut : undefined}
+                            drawn={workersCompleted}
+                            valuesLoaded={valuesLoaded}
+                        />
+                    ))}
                 </primitive>
             </mesh>
             <primitive ref={meshRef} object={femSimulationObject.wireFrameMesh} />
@@ -775,6 +800,8 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femElemLabels === nextProps.femElemLabels &&
         prevProps.femNodeLabels === nextProps.femNodeLabels &&
         prevProps.showLocalAxes === nextProps.showLocalAxes &&
+        prevProps.vectors === nextProps.vectors &&
+        prevProps.chosenVector === nextProps.chosenVector &&
         prevProps.color === nextProps.color
     );
 };
@@ -863,7 +890,12 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         const wanted = all === NONE_RESULT ? availableResult(femResultData, options.femSimulationResult) : all;
         // what is not a bar does not show the diagrams
         const result = femRole(femResultData, index, wanted) === "plain" ? NONE_RESULT : wanted;
-        return { options, result };
+        // the results drawn with arrows: the one chosen, and the reactions over any other
+        const symbols = !!femResultData?.meshResults?.[index]?.symbols || !!femResultData?.meshResults?.[index]?.diagram;
+        const chosenVector = !symbols && vectorOf(femResultData, wanted) ? wanted : undefined;
+        const reactions = symbols ? [] : [...(showFemForceReactions ? reactionFields(femResultData, "reactions") : []), ...(showFemMomentReactions ? reactionFields(femResultData, "reaction_moments") : [])];
+        const vectors = [...new Set([...(chosenVector ? [chosenVector] : []), ...reactions])];
+        return { options, result, chosenVector, vectors };
     });
     // The values of a set of Parquet files come as they are needed (femSet.ts). Until those of other coefficients are
     // here, the mesh is drawn with the last ones
@@ -871,7 +903,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     useSyncExternalStore(set?.subscribe ?? noSubscription, set?.getVersion ?? noVersion);
     const wantedMix = set ? (femSimulationObjectsState.find((s) => s?.femMix)?.femMix ?? set.mix) : undefined;
     const deformed = showFemSimulationDeformation || chosen.some((s) => s?.options.showDeformation);
-    const needed = set ? neededResults(femResultData, chosen.map((s) => s?.result ?? NONE_RESULT), deformed) : [];
+    const needed = set ? neededResults(femResultData, chosen.flatMap((s) => (s ? [s.result, ...s.vectors] : [])), deformed) : [];
     const neededKey = needed.join("|");
     useEffect(() => {
         if (set && wantedMix) set.need(neededKey ? neededKey.split("|") : [], wantedMix);
@@ -892,11 +924,14 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     useEffect(() => {
         if (problem) toast.warning(`FEM results: ${problem}`, { toastId: problem });
     }, [problem]);
+    const given = (result: string) => !!set && !!mix && set.has([result], mix) && !set.problem(result, mix);
     const shown = !set || !mix
         ? chosen
         : chosen.map((s, index) => {
-              const here = !s || s.result === NONE_RESULT || (femResultData.meshResults[index]?.resultFields[s.result] && set.has([s.result], mix) && !set.problem(s.result, mix));
-              return here ? s : { ...s, result: NONE_RESULT };
+              if (!s) return s;
+              const here = s.result === NONE_RESULT || (femResultData.meshResults[index]?.resultFields[s.result] && given(s.result));
+              const vectors = s.vectors.filter((v) => femResultData.meshResults[index]?.resultFields[v] && given(v));
+              return { ...s, result: here ? s.result : NONE_RESULT, vectors, chosenVector: s.chosenVector && vectors.includes(s.chosenVector) ? s.chosenVector : undefined };
           });
     // the bars drawn as lines: the loads and the supports go back to their axis (on the solid bars, on their surface)
     const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
@@ -914,7 +949,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                 const s = shown[index];
                 // (and its state, a moment after its objects too)
                 if (!s || !objectsState[index]) return null;
-                const { options, result } = s;
+                const { options, result, chosenVector, vectors } = s;
                 return (
                     <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>
                     <FemSimulationObject
@@ -946,6 +981,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             !femResultData?.meshResults?.[index]?.diagram
                         }
                         showLocalAxes={!!options.showLocalAxes}
+                        vectors={vectors.join("|")}
+                        chosenVector={chosenVector}
                         // (the loads and the supports keep theirs)
                         color={femResultData?.meshResults?.[index]?.symbols ? undefined : options.color}
                         femSimulationResult={result}

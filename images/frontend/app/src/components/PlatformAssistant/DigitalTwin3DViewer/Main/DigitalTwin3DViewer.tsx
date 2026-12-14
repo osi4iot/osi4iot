@@ -30,7 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, modelAxesOf, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resultNamesOf, modelAxesOf, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -65,7 +65,7 @@ import {
 } from "../Workspace/pipelineModel";
 import { femOverlayObjects, hasSceneFemObjects, placeFemModels, syncFemWireframes, turnedAxes } from "./femScene";
 import { DEFAULT_FEM_MODEL, femModelViewOf, femSourceLabel, femSourceOfObject, femSourcesOf, mainFemSource } from "./femModels";
-import { FemInlineLegend, femInlineLegendOf, FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes, resultNamesOf } from "./FemModelsExtra";
+import { FemInlineLegend, femInlineLegendOf, FemModelLegends, FemModelObjects, FemModelResultsLoader, type FemModelLegend, type FemModelResults, rangeOfMeshes } from "./FemModelsExtra";
 import FemPlacementGizmo, { type FemGizmoMode } from "./FemPlacementGizmo";
 import type { FemPlacementProps } from "../AssistantPanel/FemPlacementFields";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
@@ -910,9 +910,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             state.femSimulationObjects.length !== 0 &&
             Array.isArray(state.femResultData?.metadata?.resultFields)
         ) {
-            const femResultNames = state.femResultData.metadata.resultFields.map(
-                (resultField: { resultName: string }) => resultField.resultName,
-            );
+            const femResultNames = resultNamesOf(state.femResultData);
             setState((prev) => ({ ...prev, femResultNames }));
         }
     }, [state.femSimulationGeneralInfo, state.femSimulationObjects, state.femResultData, setState]);
