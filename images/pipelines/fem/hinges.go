@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -757,6 +758,50 @@ func (s *system) hingeResults() []HingeResult {
 func (x *viewerExporter) hingeSymbols(s symbolMesh, size float64) {
 	m := x.m
 	h := 0.02 * size
+	// what the bars do at each node: the ends on it, those released, and how (the same of all, or "")
+	type joint struct {
+		ends, released int
+		what           string
+		mixed, drawn   bool
+		shortest       float64
+		elems          []string
+	}
+	joints := map[int]*joint{}
+	whatOf := func(rel endRelease) string {
+		var parts []string
+		for comp := range 3 {
+			if !rel.released[comp] {
+				continue
+			}
+			if rel.k[comp] > 0 {
+				parts = append(parts, fmt.Sprintf("%s semi-rigid, k = %s", releaseNames[comp], siValue(rel.k[comp], "N·m/rad")))
+			} else {
+				parts = append(parts, releaseNames[comp]+" released")
+			}
+		}
+		return strings.Join(parts, ", ")
+	}
+	for k, el := range m.elems {
+		if el.hidden() {
+			continue
+		}
+		for i, n := range el.nodes {
+			j := joints[n]
+			if j == nil {
+				j = &joint{shortest: math.Inf(1)}
+				joints[n] = j
+			}
+			j.ends++
+			if el.bar == nil || i > 1 || !el.releases[i].set {
+				continue
+			}
+			what := whatOf(el.releases[i])
+			j.mixed = j.mixed || j.released > 0 && what != j.what
+			j.released++
+			j.what, j.shortest = what, math.Min(j.shortest, el.bar.L)
+			j.elems = append(j.elems, strconv.Itoa(k+1))
+		}
+	}
 	for k, el := range m.elems {
 		if el.bar == nil || el.hidden() {
 			continue
@@ -766,25 +811,32 @@ func (x *viewerExporter) hingeSymbols(s symbolMesh, size float64) {
 			if !rel.set {
 				continue
 			}
+			n := el.nodes[i]
 			end, dir := g.a, g.axes[0]
 			if i == 1 {
 				end, dir = g.b, g.axes[0].scale(-1)
 			}
 			rad := math.Min(0.8*h, 0.1*g.L)
 			c := end.add(dir.scale(1.6 * rad))
-			var parts []string
-			for comp := range 3 {
-				if !rel.released[comp] {
+			s.v.lift = vec3{}
+			// All that meets at the node turns by itself (all the ends but one are released, or all): the hinge is the node.
+			// Otherwise each is on its bar, beside the node, as the others are joined there
+			j := joints[n]
+			held := false
+			for d := 3; d < 6; d++ {
+				_, fixed := m.fixed[n][d]
+				held = held || fixed
+			}
+			if j.ends > 1 && !j.mixed && (j.released == j.ends || j.released == j.ends-1 && !held) {
+				if j.drawn {
 					continue
 				}
-				if rel.k[comp] > 0 {
-					parts = append(parts, fmt.Sprintf("%s semi-rigid, k = %s", releaseNames[comp], siValue(rel.k[comp], "N·m/rad")))
-				} else {
-					parts = append(parts, releaseNames[comp]+" released")
-				}
+				j.drawn = true
+				c, rad = m.Nodes[n], math.Min(0.8*h, 0.1*j.shortest)
+				s.label(fmt.Sprintf("Hinge (node %d, element %s): %s", n+1, strings.Join(j.elems, ", "), j.what))
+			} else {
+				s.label(fmt.Sprintf("Hinge (element %d, %s at node %d): %s", k+1, [2]string{"start", "end"}[i], n+1, whatOf(rel)))
 			}
-			s.v.lift = vec3{}
-			s.label(fmt.Sprintf("Hinge (element %d, %s at node %d): %s", k, [2]string{"start", "end"}[i], el.nodes[i], strings.Join(parts, ", ")))
 			for comp := range 3 {
 				if !rel.released[comp] {
 					continue
@@ -801,7 +853,7 @@ func (x *viewerExporter) hingeSymbols(s symbolMesh, size float64) {
 					return c.add(e1.scale(rad * math.Cos(th))).add(e2.scale(rad * math.Sin(th)))
 				}
 				for j := range pieces {
-					s.prism(at(j), at(j+1), 0.12*h, []int{el.nodes[i]})
+					s.prism(at(j), at(j+1), 0.12*h, []int{n})
 				}
 			}
 		}

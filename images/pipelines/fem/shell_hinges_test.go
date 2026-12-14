@@ -217,7 +217,7 @@ func TestLineHingeViewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, mesh := range x.Results.MeshResults {
-		if mesh.Symbols == "supports" && !strings.Contains(strings.Join(mesh.Labels, "|"), "Line hinge 0: semi-rigid, k = 50.0 N·m/rad/m") {
+		if mesh.Symbols == "supports" && !strings.Contains(strings.Join(mesh.Labels, "|"), "Line hinge 1: semi-rigid, k = 50.0 N·m/rad/m") {
 			t.Errorf("labels %q", mesh.Labels)
 		}
 	}

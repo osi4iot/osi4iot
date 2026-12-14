@@ -217,14 +217,16 @@ func (x *viewerExporter) blocks(v *viewerMesh, blocks []jointBlock, section int,
 		mid := x.place(centre)
 		// the six faces, by their corners (bit i of a corner: + along axis i)
 		for _, f := range [6][4]int{{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}} {
-			for _, t := range [2][3]int{{f[0], f[1], f[2]}, {f[0], f[2], f[3]}} {
+			for i, t := range [2][3]int{{f[0], f[1], f[2]}, {f[0], f[2], f[3]}} {
+				edges := [2]byte{1 | 2, 2 | 4}[i] // not the diagonal
 				p := [3]int{base + t[0], base + t[1], base + t[2]}
 				// outwards
 				n := v.points[p[1]].sub(v.points[p[0]]).cross(v.points[p[2]].sub(v.points[p[0]]))
 				if n.dot(v.points[p[0]].sub(mid)) < 0 {
 					p[1], p[2] = p[2], p[1]
+					edges = edges&2 | edges&1<<2 | edges&4>>2
 				}
-				v.triangle(p[0], p[1], p[2])
+				v.part(p[0], p[1], p[2], edges)
 				value(b.ref.k, station, station, station)
 			}
 		}

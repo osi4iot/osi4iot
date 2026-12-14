@@ -419,7 +419,7 @@ func (in *femSetInput) checkMeshes() error {
 	if err := p.hasRows(rows, "a row for each triangle of the meshes"); err != nil {
 		return err
 	}
-	if err := p.known([]string{"mesh", "elem", "node_1", "node_2", "node_3"}, []string{"local_x", "local_y", "local_z"}); err != nil {
+	if err := p.known([]string{"mesh", "elem", "node_1", "node_2", "node_3"}, []string{"local_x", "local_y", "local_z", "edges"}); err != nil {
 		return err
 	}
 	elems := make([]int, len(info))
@@ -439,6 +439,16 @@ func (in *femSetInput) checkMeshes() error {
 			left--
 			if node < 1 || int(node) > info[mesh].NumNodes {
 				return fmt.Errorf("%s, row %d: the mesh %s has no node %d (they go from 1 to %d)", p.name, row+1, info[mesh].Name, node, info[mesh].NumNodes)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if _, ok := p.columns["edges"]; ok {
+		if err := p.int32s("edges", false, func(row int, v int32, _ bool) error {
+			if v < 0 || v > 7 {
+				return fmt.Errorf("%s, row %d: edges is %d, and it goes from 0 to 7", p.name, row+1, v)
 			}
 			return nil
 		}); err != nil {

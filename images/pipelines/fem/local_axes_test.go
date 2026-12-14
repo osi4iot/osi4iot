@@ -532,7 +532,7 @@ func TestLocalAxesViewer(t *testing.T) {
 		}
 	}
 	s := strings.Join(labels, " | ")
-	if !strings.Contains(s, "Support (node 3): uy in local axes") || !strings.Contains(s, "Spring ky = 300 N/m in local axes (node 2)") {
+	if !strings.Contains(s, "Support (node 4): uy in local axes") || !strings.Contains(s, "Spring ky = 300 N/m in local axes (node 3)") {
 		t.Errorf("labels %q", s)
 	}
 }

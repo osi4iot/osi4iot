@@ -598,3 +598,21 @@ func faceTriangles(nodes int) [][3]int {
 	}
 	return [][3]int{{0, 1, 2}}
 }
+
+// edgesOfPart tells which edges of a triangle of faceTriangles are (pieces of) edges of the face, as viewerMesh.part.
+func edgesOfPart(nodes int, t [3]int) (edges byte) {
+	for i := range 3 {
+		a, b := min(t[i], t[(i+1)%3]), max(t[i], t[(i+1)%3])
+		side := true
+		switch nodes {
+		case 6: // the node 3+i is in the middle of the side i, i+1
+			side = a < 3 && b >= 3 && (a == b-3 || a == (b-2)%3)
+		case 4:
+			side = b-a != 2
+		}
+		if side {
+			edges |= 1 << i
+		}
+	}
+	return edges
+}

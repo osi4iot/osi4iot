@@ -120,6 +120,7 @@ var (
 	femRules = map[string][]string{
 		"vonMises":     {"xx", "yy", "zz", "xy", "yz", "xz"},
 		"principalMax": {"xx", "yy", "zz", "xy", "yz", "xz"},
+		"principalMid": {"xx", "yy", "zz", "xy", "yz", "xz"},
 		"principalMin": {"xx", "yy", "zz", "xy", "yz", "xz"},
 		// in its plane: the larger and the smaller principal value of xx, yy, xy (the forces and the moments of a shell)
 		"planeMax":  {"xx", "yy", "xy"},
@@ -788,7 +789,10 @@ func femRule(rule string, v [6]float64) float64 {
 	}
 	det := a*(b*c-yz*yz) - xy*(xy*c-yz*xz) + xz*(xy*yz-b*xz)
 	angle := math.Acos(math.Min(1, math.Max(-1, det/(2*p*p*p)))) / 3
-	if rule == "principalMin" {
+	switch rule {
+	case "principalMid":
+		angle -= 2 * math.Pi / 3
+	case "principalMin":
 		angle += 2 * math.Pi / 3
 	}
 	return mean + 2*p*math.Cos(angle)

@@ -473,8 +473,8 @@ func (s *system) harmonic(ctx context.Context) (*Result, error) {
 				load[i] += complex(v, 0) * f[e]
 			}
 		}
-		solve = func(w float64) ([]complex128, error) {
-			x := make([]complex128, n)
+		s.forced = func(w float64) ([]complex128, error) {
+			q := make([]complex128, len(pairs))
 			for i, p := range pairs {
 				wi := p.omega()
 				den := complex(wi*wi-w*w, w*damp[i])
@@ -484,9 +484,19 @@ func (s *system) harmonic(ctx context.Context) (*Result, error) {
 					}
 					return nil, resonance(w)
 				}
-				q := load[i] / den
+				q[i] = load[i] / den
+			}
+			return q, nil
+		}
+		solve = func(w float64) ([]complex128, error) {
+			q, err := s.forced(w)
+			if err != nil {
+				return nil, err
+			}
+			x := make([]complex128, n)
+			for i, p := range pairs {
 				for e, v := range p.phi {
-					x[e] += q * complex(v, 0)
+					x[e] += q[i] * complex(v, 0)
 				}
 			}
 			return x, nil

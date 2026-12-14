@@ -36,6 +36,7 @@ type ViewerUpdate struct {
 	Coefs             []float64     `json:"coefs"`
 	// the frames that the viewer plays (options.animation)
 	Animation *ViewerAnimation   `json:"animation,omitempty"`
+	Spin      *ViewerSpin        `json:"spin,omitempty"`
 	Meshes    []ViewerUpdateMesh `json:"meshes"`
 	// options.superposition: what each state is
 	States []ViewerState `json:"states,omitempty"`
@@ -69,6 +70,7 @@ type ViewerUpdateMesh struct {
 	// float32: of the bars, as ViewerMesh.AxisShift and ViewerMesh.BarAxes
 	AxisShift string               `json:"axisShift,omitempty"`
 	BarAxes   string               `json:"barAxes,omitempty"`
+	Edges     string               `json:"edges,omitempty"` // as ViewerMesh.Edges
 	Diagram   *ViewerUpdateDiagram `json:"diagram,omitempty"`
 }
 
@@ -235,7 +237,7 @@ func (x *viewerExporter) updateOnce() (*ViewerUpdate, error) {
 		}
 		out = &ViewerUpdate{Version: 1, States: res.Metadata.States, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
 			DeformationSigns: res.Metadata.DeformationSigns, Axes: res.Metadata.Axes,
-			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}
+			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation, Spin: res.Metadata.Spin}
 		size := 0
 		for i, mesh := range res.MeshResults {
 			var points []float64
@@ -248,6 +250,9 @@ func (x *viewerExporter) updateOnce() (*ViewerUpdate, error) {
 			same := x.p.sameShape && mesh.Symbols == "" && mesh.Diagram == nil
 			if same {
 				u.Points, u.Index, u.Same = "", "", &[2]int{len(x.meshes[i].points), len(mesh.ElemConnectivities.Array)}
+			} else {
+				u.Edges = mesh.Edges
+				size += len(u.Edges)
 			}
 			if mesh.Rings != nil {
 				u.Rings = packInts(mesh.Rings, small)

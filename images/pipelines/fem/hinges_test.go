@@ -393,8 +393,8 @@ func TestHingeViewer(t *testing.T) {
 		}
 	}
 	s := strings.Join(labels, " | ")
-	for _, want := range []string{"Hinge (element 1, end at node 2): ry released, rz released",
-		"Hinge (element 5, start at node 5): rz semi-rigid, k = 800 N·m/rad"} {
+	for _, want := range []string{"Hinge (element 2, end at node 3): ry released, rz released",
+		"Hinge (node 6, element 6): rz semi-rigid, k = 800 N·m/rad"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("labels %q, want %q", s, want)
 		}

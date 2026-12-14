@@ -48,10 +48,12 @@ type system struct {
 	brickNow *geoSolid // the HEXA8 whose results were asked last (enhanced.go)
 	nodal    []float64
 	u        []float64
-	eq       []int // equation of each degree of freedom; -1 prescribed, -2 it does not exist
-	dofOf    []int // degree of freedom of each equation
-	k        *skyline[float64]
-	profile  int
+	// a harmonic analysis by modal superposition: the coordinates of its modes at a frequency (rad/s), for the viewer
+	forced  func(w float64) ([]complex128, error)
+	eq      []int // equation of each degree of freedom; -1 prescribed, -2 it does not exist
+	dofOf   []int // degree of freedom of each equation
+	k       *skyline[float64]
+	profile int
 	// base: the profile of the tangent without the contact (nil without contact), which a nonlinear analysis couples
 	// only where the contact meets now
 	base []int
@@ -1011,6 +1013,7 @@ func (s *system) nodalResults(r *Result) {
 	}
 	if s.per == 6 && m.structural() && (m.Analysis == "static" || m.contactNL) {
 		m.contactResults(r)
+		m.warnPenetration(r)
 	}
 	if s.per == 6 && m.structural() {
 		r.Warnings = append(r.Warnings, s.idleSupports(react, scale)...)

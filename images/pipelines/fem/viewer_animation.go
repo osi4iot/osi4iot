@@ -2,11 +2,13 @@ package fem
 
 import (
 	"math"
+	"math/cmplx"
 )
 
 // An animation of the results in the viewer (options.animation): the frames are coefficients of the states of the
 // file (its "modes"), which the viewer plays by itself, between two frames mixing them linearly.
 //   - modal analysis: a mode that vibrates, sin(2π t / T) over one period;
+//   - harmonic analysis, with options.frequency: the response at that frequency, a period of it;
 //   - transient by modal superposition: the modal coordinates along the response;
 //   - direct or thermal transient: the full fields at instants evenly spread, a state each (each frame is one of
 //     them alone).
@@ -233,6 +235,9 @@ func (x *viewerExporter) setPathStates() {
 // animate writes the frames, after setCoefficients.
 func (x *viewerExporter) animate(r *Result, largest []float64) error {
 	a := x.p.animation
+	if x.p.frequency > 0 {
+		return x.vibrate()
+	}
 	if a == nil || x.p.auto && x.plain { // (one state: the viewer animates it)
 		return nil
 	}
@@ -328,10 +333,75 @@ func (x *viewerExporter) animate(r *Result, largest []float64) error {
 		x.combos = [][]float64{x.coefs}
 		x.animation = anim
 	default:
-		return &ValidationError{[]FieldError{{"options.animation", "only applies to a modal, buckling, transient or thermalTransient analysis, or to a static one with geometry nonlinear or plasticity (its path)"}}}
+		return &ValidationError{[]FieldError{{"options.animation", "only applies to a modal, buckling, transient or thermalTransient analysis, to a harmonic one with options.frequency, or to a static one with geometry nonlinear or plasticity (its path)"}}}
 	}
 	if x.animation.Duration == 0 {
 		x.animation.Duration = 8
 	}
+	return nil
+}
+
+// vibrate shows the response of a harmonic analysis at options.frequency: Re(qₖ·e^(iωt)) of each mode, a whole period.
+// The instant that moves most is at a quarter of it, as in a mode that vibrates: what is shown before playing.
+func (x *viewerExporter) vibrate() error {
+	hz := x.p.frequency
+	q, err := x.s.forced(2 * math.Pi * hz)
+	if err != nil {
+		return err
+	}
+	n := len(x.states)
+	at := func(phase float64) []float64 {
+		turn := cmplx.Rect(1, phase)
+		out := make([]float64, n)
+		for k := range out {
+			out[k] = real(q[k]*turn) * x.scales[k]
+		}
+		return out
+	}
+	moved := func(c []float64) float64 {
+		sum := 0.0
+		for d := range x.states[0].u {
+			if x.s.per != 6 || d%6 >= 3 {
+				continue
+			}
+			v := 0.0
+			for k, st := range x.states {
+				v += c[k] / x.scales[k] * st.u[d]
+			}
+			sum += v * v
+		}
+		return sum
+	}
+	// the sum of the squares of the movements goes as A + B·cos(2φ) + C·sin(2φ)
+	zero, quarter, eighth := moved(at(0)), moved(at(math.Pi/2)), moved(at(math.Pi/4))
+	mean := (zero + quarter) / 2
+	largest := math.Atan2(eighth-mean, zero-mean) / 2
+	x.coefs = at(largest)
+	x.combos = [][]float64{x.coefs, at(largest + math.Pi/2)}
+	a := x.p.animation
+	if x.p.still {
+		return nil
+	}
+	if a == nil {
+		a = &viewerAnimationOptions{}
+	}
+	frames := a.frames
+	if frames == 0 {
+		frames = defaultModeFrames
+	}
+	anim := &ViewerAnimation{Kind: "mode", Loop: true, Duration: a.duration, Frequency: hz}
+	for i := 0; i <= frames; i++ {
+		part := float64(i) / float64(frames)
+		c := at(largest + 2*math.Pi*(part-0.25))
+		for k := range c {
+			c[k] = round6(c[k])
+		}
+		anim.Frames = append(anim.Frames, c)
+		anim.Times = append(anim.Times, part/hz)
+	}
+	if anim.Duration == 0 {
+		anim.Duration = 2
+	}
+	x.animation = anim
 	return nil
 }

@@ -234,8 +234,8 @@ func buildMembraneViewer(ctx context.Context, m *Model, opt Options, options any
 		}
 		for c := range 4 {
 			c2 := (c + 1) % 4
-			cables.triangle(at[0][c], at[0][c2], at[1][c2])
-			cables.triangle(at[0][c], at[1][c2], at[1][c])
+			cables.part(at[0][c], at[0][c2], at[1][c2], 1|2)
+			cables.part(at[0][c], at[1][c2], at[1][c], 2|4)
 			for range 6 {
 				for s := range states {
 					cables.push(cables.onVertex, "Cable_Tension", s, T[s])

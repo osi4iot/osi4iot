@@ -140,7 +140,7 @@ func TestReducedNonlinear(t *testing.T) {
 	at := map[string]float64{"E": 2.8, "P": 330}
 	off := f.against(t, rom, at, bigDeflection(at), `{"animation":false}`)
 	t.Logf("%d states, error %g, left out %g, %v", len(rom.States), rom.Error, *rom.LeaveOneOut, off)
-	for name, most := range map[string]float64{"Disp_Z": 0.01, "Disp_X": 0.03, "Stress_XX": 0.03} {
+	for name, most := range map[string]float64{"Disp_Z": 0.01, "Disp_X": 0.03, "Stress_Sx": 0.03} {
 		if v, ok := off[name]; !ok || v > most {
 			t.Errorf("%s differs %g", name, v)
 		}

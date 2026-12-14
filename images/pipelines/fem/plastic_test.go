@@ -213,8 +213,8 @@ func TestPlasticViewer(t *testing.T) {
 		}
 	}
 	s := strings.Join(labels, " | ")
-	for _, want := range []string{"Plastic hinge (element 0, start at node 0): Mpz = 100 N·m; yielded 1st at 0.5556 times the loads",
-		"Plastic hinge (element 0, at 0.5 of its length): Mpz = 100 N·m; yielded 3rd at 0.7407 times the loads"} {
+	for _, want := range []string{"Plastic hinge (element 1, start at node 1): Mpz = 100 N·m; yielded 1st at 0.5556 times the loads",
+		"Plastic hinge (element 1, at 0.5 of its length): Mpz = 100 N·m; yielded 3rd at 0.7407 times the loads"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("labels %q, want %q", s, want)
 		}

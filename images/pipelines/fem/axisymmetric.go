@@ -69,6 +69,10 @@ func (m *Model) settleAxis(e *errorList) {
 		}
 		if _, ok := m.fixed[n][0]; !ok && !m.supportAxes[n] {
 			m.fixed[n][0] = 0
+			if m.axisHeld == nil {
+				m.axisHeld = map[int]bool{}
+			}
+			m.axisHeld[n] = true
 		}
 	}
 }

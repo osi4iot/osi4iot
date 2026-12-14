@@ -1149,7 +1149,7 @@ func (x *viewerExporter) plasticSymbols(s symbolMesh, size float64) {
 		for _, c := range pl.comps {
 			mp = append(mp, fmt.Sprintf("Mp%s = %s", [3]string{"x", "y", "z"}[c], siValue(pl.mp[c], "N·m")))
 		}
-		where := fmt.Sprintf("%s at node %d", j.endName(), j.node)
+		where := fmt.Sprintf("%s at node %d", j.endName(), j.node+1)
 		if j.end == 2 {
 			where = fmt.Sprintf("at %.3g of its length", j.at)
 		}
@@ -1171,7 +1171,7 @@ func (x *viewerExporter) plasticSymbols(s symbolMesh, size float64) {
 				state = fmt.Sprintf("; elastic, at %.0f%% of its plastic moment", 100*st.Ratio)
 			}
 		}
-		s.label(fmt.Sprintf("Plastic hinge (element %d, %s): %s%s", j.elem, where, strings.Join(mp, ", "), state))
+		s.label(fmt.Sprintf("Plastic hinge (element %d, %s): %s%s", j.elem+1, where, strings.Join(mp, ", "), state))
 		s.v.lift = vec3{}
 		s.v.onBar = j.elem + 1
 		s.box(at, 0.5*rad, []int{el.nodes[0], el.nodes[1]})

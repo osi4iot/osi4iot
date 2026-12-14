@@ -340,7 +340,7 @@ func (x *viewerExporter) lineHingeSymbols(s symbolMesh, size float64) {
 		if lh.k > 0 {
 			what = "semi-rigid, k = " + siValue(lh.k, "N·m/rad/m")
 		}
-		s.label(fmt.Sprintf("Line hinge %d: %s", i, what))
+		s.label(fmt.Sprintf("Line hinge %d: %s", i+1, what))
 		for _, e := range lh.edges {
 			s.prism(x.m.Nodes[e[0]], x.m.Nodes[e[1]], 0.15*h, []int{e[0], e[1]})
 		}

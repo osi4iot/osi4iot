@@ -198,7 +198,7 @@ func TestTetraMixed(t *testing.T) {
 	if solids == nil {
 		t.Fatalf("no mesh of the solids: %v", x.Results.MeshResults)
 	}
-	for _, f := range []string{"Stress_YZ", "Von_Mises", "Disp_Z"} {
+	for _, f := range []string{"Stress_Tyz", "Von_Mises", "Disp_Z"} {
 		if _, ok := solids.ResultFields[f]; !ok {
 			t.Errorf("no %s in the solids", f)
 		}

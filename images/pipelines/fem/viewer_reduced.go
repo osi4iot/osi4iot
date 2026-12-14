@@ -198,7 +198,7 @@ func readReduction(options any) (*viewerOptions, *reductionOptions, error) {
 				o.done()
 			}
 		}
-		for _, k := range []string{"superposition", "animation", "time", "geometry", "mirror"} {
+		for _, k := range []string{"superposition", "animation", "time", "frequency", "geometry", "mirror"} {
 			if _, ok := given[k]; ok {
 				e.add("options."+k, "is not used in a reduced model")
 			}

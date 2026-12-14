@@ -296,3 +296,30 @@ func TestViewerAnimationPath(t *testing.T) {
 		t.Errorf("a linear static analysis animated: %v", err)
 	}
 }
+
+// The response of a harmonic analysis at a frequency: its largest movement is the amplitude of the history there.
+func TestViewerHarmonicFrequency(t *testing.T) {
+	model := dynBeam(clamped, `[{"nodes":1,"fy":-30}]`, `{"type":"harmonic","method":"modal","modes":3,"frequencies":[2,5],"damping":{"ratio":0.05}}`,
+		`,"output":{"history":[{"nodes":1,"fields":["uy"]}]}`)
+	for i, hz := range []float64{2, 5} {
+		f := view(t, model, fmt.Sprintf(`{"frequency":%g}`, hz))
+		a := f.Results.Metadata.Animation
+		if a == nil || a.Kind != "mode" || a.Frequency != hz || a.Mode != 0 || len(a.Frames) != defaultModeFrames+1 {
+			t.Fatalf("animation %+v", a)
+		}
+		largest := 0.0
+		for _, frame := range a.Frames {
+			for v := range f.pos[0] {
+				largest = math.Max(largest, math.Abs(f.field(0, v, "Disp_Y", frame)))
+			}
+		}
+		near(t, "amplitude", largest, f.Result.History[0].Amplitude[i][0], 3e-3)
+	}
+	m, err := ParseJSON([]byte(dynBeam(clamped, `[]`, `{"type":"modal","modes":2}`, "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExportViewer(context.Background(), m, Options{}, map[string]any{"frequency": 3.0}); err == nil || !strings.Contains(err.Error(), "options.frequency") {
+		t.Errorf("error %v", err)
+	}
+}

@@ -742,6 +742,8 @@ check(peak.frequency, 10.45, 0.01);
 checkTrue(r.history[0].amplitude.length === 291);
 ```
 
+To see it in the 3D viewer at one of the frequencies: `fem.ViewerUpdate(model, { frequency: 8 })` sends the vibration at 8 Hz, with its real size.
+
 ## Response in time
 
 `functions` are multiplied by the loads that name them. Ask in `output.history` for what you want to keep: the maxima (`max`, `tMax`…) are those of every step, whatever `every` is.

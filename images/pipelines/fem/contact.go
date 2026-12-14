@@ -1,6 +1,7 @@
 package fem
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -1255,6 +1256,78 @@ func (m *Model) contactResults(r *Result) {
 		}
 	}
 	r.Contact = out
+}
+
+// warnPenetration warns when, with geometry linear, the two surfaces of a pair go into each other once they are moved:
+// the gap is only that of the geometry given, along its normals, so where the bodies turn, slide or flatten they can pass
+// through each other though no node does in the equations. More than a tenth of the size of their sides is told.
+func (m *Model) warnPenetration(r *Result) {
+	ux, uy, uz := r.Nodes["ux"], r.Nodes["uy"], r.Nodes["uz"]
+	if m.geo.on || ux == nil || uy == nil {
+		return
+	}
+	m.cur = make([]vec3, len(m.Nodes))
+	defer func() { m.cur = nil }()
+	for k, x := range m.Nodes {
+		m.cur[k] = x.add(vec3{ux[k], uy[k], 0})
+		if uz != nil {
+			m.cur[k][2] += uz[k]
+		}
+	}
+	shell := func(fs []facet) bool { return slices.ContainsFunc(fs, func(f facet) bool { return f.shell }) }
+	for _, pair := range m.contacts {
+		size := math.Inf(1)
+		for _, fs := range [][]facet{pair.slave, pair.master} {
+			mean := 0.0
+			for i := range fs {
+				mean += m.facetSize(&fs[i]) / float64(len(fs))
+			}
+			size = math.Min(size, mean)
+		}
+		if pair.self || !(size > 0) || shell(pair.slave) || shell(pair.master) {
+			continue
+		}
+		normals := map[int]vec3{}
+		for i := range pair.slave {
+			f := &pair.slave[i]
+			a, b := 0.0, 0.0
+			if f.ft != nil && f.ft.corners == 3 {
+				a, b = 1.0/3, 1.0/3
+			}
+			_, _, n := m.facetAt(f, a, b)
+			for _, k := range f.nodes {
+				normals[k] = normals[k].add(n)
+			}
+		}
+		// as deep as the sides of the two surfaces: farther behind, it is the other side of a thin body
+		reach := size
+		grid := m.newFacetGrid(pair.master, 2*size, reach)
+		deepest, at := 0.0, 0
+		for k, n := range normals {
+			if n.norm() == 0 {
+				continue
+			}
+			n = n.scale(1 / n.norm())
+			x := m.pos(k)
+			for _, i := range grid.cells[grid.at(x)] {
+				f := &pair.master[i]
+				if m.misses(f, x, n, reach) {
+					continue
+				}
+				a, b, alpha, ok := m.project(f, x, n)
+				if !ok || -alpha > reach || -alpha <= deepest {
+					continue
+				}
+				if _, _, out := m.facetAt(f, a, b); out.dot(n) < 0 { // it faces the slave
+					deepest, at = -alpha, k
+				}
+			}
+		}
+		if deepest > 0.1*size {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: the two surfaces go %.3g m into each other at node %d once they are moved: with geometry linear the contact is "+
+				"that of the geometry given. For these displacements use analysis.geometry \"nonlinear\" with \"method\": \"dual\" in the pair: no penetration", pair.path, deepest, at))
+		}
+	}
 }
 
 // describeContacts tells, for an error, the contacts that are open.

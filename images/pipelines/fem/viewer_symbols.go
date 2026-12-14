@@ -172,6 +172,64 @@ func (s symbolMesh) box(c vec3, h float64, nodes []int) {
 	}
 }
 
+// cylinder adds a cylinder of radius r from p to q, with the given sides.
+func (s symbolMesh) cylinder(p, q vec3, r float64, sides int, nodes []int) {
+	d := q.sub(p)
+	a, b := across(d.scale(1 / d.norm()))
+	lo, hi := make([]int, sides), make([]int, sides)
+	for k := range sides {
+		th := 2 * math.Pi * (float64(k) + 0.5) / float64(sides)
+		off := a.scale(r * math.Cos(th)).add(b.scale(r * math.Sin(th)))
+		lo[k], hi[k] = s.at(p.add(off), nodes), s.at(q.add(off), nodes)
+	}
+	for k := range sides {
+		n := (k + 1) % sides
+		s.v.triangle(lo[k], lo[n], hi[n])
+		s.v.triangle(lo[k], hi[n], hi[k])
+		if k > 0 && k+1 < sides {
+			s.v.triangle(lo[0], lo[k+1], lo[k])
+			s.v.triangle(hi[0], hi[k], hi[k+1])
+		}
+	}
+}
+
+// sphere adds a sphere of radius r centred at c, with the given sides around and rows of points between its poles.
+func (s symbolMesh) sphere(c vec3, r float64, sides, rows int, nodes []int) {
+	top, bottom := s.at(c.add(vec3{0, 0, r}), nodes), s.at(c.add(vec3{0, 0, -r}), nodes)
+	ring := make([][]int, rows)
+	for i := range ring {
+		sin, cos := math.Sincos(math.Pi * float64(i+1) / float64(rows+1))
+		for k := range sides {
+			sk, ck := math.Sincos(2 * math.Pi * float64(k) / float64(sides))
+			ring[i] = append(ring[i], s.at(c.add(vec3{r * sin * ck, r * sin * sk, r * cos}), nodes))
+		}
+	}
+	for k := range sides {
+		n := (k + 1) % sides
+		s.v.triangle(top, ring[0][k], ring[0][n])
+		for i := 0; i+1 < rows; i++ {
+			s.v.triangle(ring[i][k], ring[i+1][k], ring[i+1][n])
+			s.v.triangle(ring[i][k], ring[i+1][n], ring[i][n])
+		}
+		s.v.triangle(bottom, ring[rows-1][n], ring[rows-1][k])
+	}
+}
+
+// rollerSides are the sides of the cylinders and of the spheres under the movable supports, and the rows of points of
+// these: fewer when there are many supports (the symmetry plane of a solid), so that a live message stays small. 0: a
+// plate in their place.
+func rollerSides(supports int) (cylinder, sphere, rows int) {
+	switch {
+	case supports <= 30:
+		return 14, 10, 5
+	case supports <= 100:
+		return 8, 6, 3
+	case supports <= 300:
+		return 4, 4, 1
+	}
+	return 0, 0, 0
+}
+
 // pyramid adds a pyramid of square base, half side h, at base, and its apex at apex.
 func (s symbolMesh) pyramid(apex, base vec3, h float64, nodes []int) {
 	d := apex.sub(base)
@@ -195,7 +253,7 @@ func (s symbolMesh) filled(at vec3) {
 		return
 	}
 	p := s.at(at, nil)
-	s.v.triangle(p, p, p)
+	s.v.part(p, p, p, 0)
 }
 
 // surface tells how far the solids of the bars given reach from p in the direction u (a unit vector): from the
@@ -440,6 +498,9 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 				if err != nil || n < 0 || n >= len(m.Nodes) {
 					continue
 				}
+				if d == 0 && m.axisHeld[n] { // the axis of a body of revolution: no support (supportSymbols)
+					continue
+				}
 				if at[n] == nil {
 					at[n] = &[6]float64{}
 				}
@@ -508,7 +569,7 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 			}
 			c := lo.add(hi).scale(0.5)
 			if kind == 0 {
-				s.label(fmt.Sprintf("R%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N"), a.node))
+				s.label(fmt.Sprintf("R%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N"), a.node+1))
 				var dir vec3
 				dir[axis] = math.Copysign(1, a.v)
 				l := length(a.v)
@@ -558,7 +619,7 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 				s.arrow(tip, dir, l, []int{a.node})
 				continue
 			}
-			s.label(fmt.Sprintf("M%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N·m"), a.node))
+			s.label(fmt.Sprintf("M%s = %s (node %d)", names[a.d][1:], siValue(a.v, "N·m"), a.node+1))
 			var axisDir vec3
 			axisDir[axis] = 1
 			e1, e2 := across(axisDir)
@@ -848,7 +909,36 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		x.supportBox[n] = box
 		x.supportLift[n] = s.v.lift
 	}
+	// (not the nodes of the axis of a body of revolution, which cannot leave it: nobody gave them a support)
+	supports := map[int]map[int]float64{}
 	for n, dofs := range m.fixed {
+		if m.axisHeld[n] {
+			given := map[int]float64{}
+			for d, v := range dofs {
+				if d != 0 {
+					given[d] = v
+				}
+			}
+			dofs = given
+		}
+		if len(dofs) > 0 {
+			supports[n] = dofs
+		}
+	}
+	rolling := 0
+	for _, dofs := range supports {
+		count := 0
+		for _, d := range translations {
+			if _, ok := dofs[d]; ok {
+				count++
+			}
+		}
+		if count > 0 && count < len(translations) {
+			rolling++
+		}
+	}
+	sides, round, rows := rollerSides(rolling)
+	for n, dofs := range supports {
 		held := func(list []int) (count int) {
 			for _, d := range list {
 				if _, ok := dofs[d]; ok {
@@ -881,6 +971,29 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 				}
 			}
 		}
+		// where it is free to move
+		var free []vec3
+		for c := range translations {
+			if _, ok := dofs[c]; !ok {
+				var d vec3
+				if d[c] = 1; local {
+					d = vec3(rot[c])
+				}
+				free = append(free, d)
+			}
+		}
+		if t == 2 && len(free) == 1 && !continuum && math.Abs(free[0].dot(away)) > 0.9 {
+			// it goes up and down (3D): against a wall
+			for c := range 3 {
+				if _, ok := dofs[c]; ok {
+					away = vec3{}
+					if away[c] = -1; local {
+						away = vec3(rot[c]).scale(-1)
+					}
+					break
+				}
+			}
+		}
 		p := x.onSurface(m.Nodes[n], away, x.barsAt[n])
 		under := p != m.Nodes[n] || continuum
 		s.v.lift = p.sub(m.Nodes[n])
@@ -891,11 +1004,11 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			}
 		}
 		if t == len(translations) && r == len(rotations) {
-			s.label(fmt.Sprintf("Fixed (node %d)", n))
+			s.label(fmt.Sprintf("Fixed (node %d)", n+1))
 		} else if local {
-			s.label(fmt.Sprintf("Support (node %d): %s in local axes", n, strings.Join(names, ", ")))
+			s.label(fmt.Sprintf("Support (node %d): %s in local axes", n+1, strings.Join(names, ", ")))
 		} else {
-			s.label(fmt.Sprintf("Support (node %d): %s", n, strings.Join(names, ", ")))
+			s.label(fmt.Sprintf("Support (node %d): %s", n+1, strings.Join(names, ", ")))
 		}
 		switch {
 		case t == len(translations) && r == len(rotations):
@@ -916,11 +1029,35 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 				corner := base.add(a.scale(1.2 * h * c[0])).add(b.scale(1.2 * h * c[1]))
 				grow(n, corner, corner, 0)
 			}
-			if t < len(translations) {
-				// a roller: a plate under it
-				s.box(base.add(away.scale(0.4*h)), 0.25*h, []int{n})
-				grow(n, base.add(away.scale(0.4*h)), base.add(away.scale(0.4*h)), 0.25*h)
+			if t == len(translations) {
+				continue
 			}
+			// it moves in one direction: two cylinders that roll along it; in two: four spheres
+			r := 0.4 * h
+			c := base.add(away.scale(r))
+			var axis vec3
+			if len(free) == 1 {
+				axis = away.cross(free[0])
+			}
+			switch {
+			case sides == 0:
+				r = 0.25 * h
+				c = base.add(away.scale(0.4 * h))
+				s.box(c, r, []int{n})
+			case axis.norm() > 1e-6:
+				axis = axis.scale(1 / axis.norm())
+				along := axis.cross(away).scale(0.65 * h)
+				half := axis.scale(1.2 * h)
+				for _, sign := range []float64{-1, 1} {
+					at := c.add(along.scale(sign))
+					s.cylinder(at.sub(half), at.add(half), r, sides, []int{n})
+				}
+			default:
+				for _, k := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+					s.sphere(c.add(a.scale(0.7*h*k[0])).add(b.scale(0.7*h*k[1])), r, round, rows, []int{n})
+				}
+			}
+			grow(n, c, c, r)
 		}
 	}
 	for _, sp := range m.springs {
@@ -935,7 +1072,7 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 		}
 		p := x.onSurface(m.Nodes[sp.node], d.scale(-1), x.barsAt[sp.node])
 		s.v.lift = p.sub(m.Nodes[sp.node])
-		s.label(fmt.Sprintf("Spring k%s = %s%s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), axes, sp.node))
+		s.label(fmt.Sprintf("Spring k%s = %s%s (node %d)", []string{"x", "y", "z"}[sp.dof], siValue(sp.k, "N/m"), axes, sp.node+1))
 		side, _ := across(d)
 		s.spring(p, d.scale(-1), side, 3*h, 1.2*h, []int{sp.node})
 		grow(sp.node, p, p.sub(d.scale(3*h)), 0.8*h)

@@ -454,7 +454,7 @@ func TestViewerSolids(t *testing.T) {
 			for v := range f.pos[0] {
 				was, is := f.deformed(0, v, nil)
 				near(t, typ+" ux", is[0]-was[0], (0.1+0.003)*was[0], 2e-5)
-				near(t, "stress", f.field(0, v, "Stress_XX", nil), 100, 1e-6)
+				near(t, "stress", f.field(0, v, "Stress_Sx", nil), 100, 1e-6)
 				if v%3 == 0 {
 					b, _ := f.deformed(0, v+1, nil)
 					c, _ := f.deformed(0, v+2, nil)

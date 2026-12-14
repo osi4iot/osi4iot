@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/apache/arrow/go/v14/arrow"
 	"github.com/apache/arrow/go/v14/arrow/array"
@@ -74,15 +75,23 @@ func writeParquet(dir, name string, fields []arrow.Field, options []parquet.Writ
 // writeMeshes writes the triangles of all the meshes, with the local x of the shells.
 func writeMeshes(dir string, meshes []MeshResult) (*FemFile, error) {
 	fields := []arrow.Field{int32Column("mesh"), int32Column("elem"), int32Column("node_1"), int32Column("node_2"), int32Column("node_3")}
-	axes := false
+	axes, edges := false, false
 	for m, mesh := range meshes {
 		if size := mesh.ElemConnectivities.ItemSize; size != 3 {
 			return nil, fmt.Errorf("mesh %d: only triangular elements (itemSize=3) are supported, got %d", m, size)
 		}
 		axes = axes || len(mesh.LocalX) > 0
+		edges = edges || mesh.Edges != ""
+		if i := strings.IndexFunc(mesh.Edges, func(c rune) bool { return c < '0' || c > '7' }); i >= 0 {
+			return nil, fmt.Errorf("mesh %d: edges must be digits from 0 to 7", m)
+		}
 	}
 	if axes {
 		fields = append(fields, float32Column("local_x"), float32Column("local_y"), float32Column("local_z"))
+	}
+	edgesAt := len(fields)
+	if edges {
+		fields = append(fields, int32Column("edges"))
 	}
 	return writeParquet(dir, "mesh.parquet", fields, nil, func(column func(int) array.Builder) {
 		for m, mesh := range meshes {
@@ -93,6 +102,13 @@ func writeMeshes(dir string, meshes []MeshResult) (*FemFile, error) {
 				}
 				if axes {
 					appendVector(column, 5, mesh.LocalX, e)
+				}
+				if edges {
+					v := int32(7)
+					if n := len(mesh.Edges); n > 0 {
+						v = int32(mesh.Edges[e/3%n] - '0')
+					}
+					column(edgesAt).(*array.Int32Builder).Append(v)
 				}
 			}
 		}

@@ -264,12 +264,12 @@ func TestSuperposedContinuum(t *testing.T) {
 			vm = &f.Results.Metadata.ResultFields[i]
 		}
 	}
-	if vm == nil || vm.Derived == nil || vm.Derived.Of["xy"] != "Stress_XY" {
+	if vm == nil || vm.Derived == nil || vm.Derived.Of["xy"] != "Stress_Txy" {
 		t.Fatalf("von Mises %+v", vm)
 	}
 	top := 0.0
 	for v := range f.pos[0] {
-		x, y, xy := f.field(0, v, "Stress_XX", nil), f.field(0, v, "Stress_YY", nil), f.field(0, v, "Stress_XY", nil)
+		x, y, xy := f.field(0, v, "Stress_Sx", nil), f.field(0, v, "Stress_Sy", nil), f.field(0, v, "Stress_Txy", nil)
 		top = math.Max(top, vonMises(x, y, 0, xy))
 	}
 	near(t, "largest von Mises", vm.MaxValue, top, 1e-6*top)

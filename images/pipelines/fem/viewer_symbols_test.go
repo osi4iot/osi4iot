@@ -34,7 +34,7 @@ func TestViewerSymbols(t *testing.T) {
 	loads, supports, reactions, moments := x.Results.MeshResults[1], x.Results.MeshResults[2], x.Results.MeshResults[3], x.Results.MeshResults[4]
 	// the reactions: Rz at both ends and the spring's at the middle (the beam carries 65 kN); the moments by themselves
 	rs := strings.Join(reactions.Labels, " | ")
-	if len(reactions.Labels) != 3 || !strings.Contains(rs, "Rz = ") || strings.Contains(rs, "My") || !strings.Contains(rs, "(node 4)") || !strings.Contains(rs, "(node 2)") {
+	if len(reactions.Labels) != 3 || !strings.Contains(rs, "Rz = ") || strings.Contains(rs, "My") || !strings.Contains(rs, "(node 5)") || !strings.Contains(rs, "(node 3)") {
 		t.Errorf("reactions %q", rs)
 	}
 	// three arrows: 14 points each
@@ -42,7 +42,7 @@ func TestViewerSymbols(t *testing.T) {
 		t.Errorf("%d points of reactions", len(reactions.LabelOf))
 	}
 	// the moment of the fixed end: a tube of 40 pieces that share their rings of 6 points, and an arrowhead
-	if ms := strings.Join(moments.Labels, " | "); len(moments.Labels) != 1 || !strings.HasPrefix(ms, "My = ") || !strings.HasSuffix(ms, "(node 4)") || len(moments.LabelOf) != 41*6+8 {
+	if ms := strings.Join(moments.Labels, " | "); len(moments.Labels) != 1 || !strings.HasPrefix(ms, "My = ") || !strings.HasSuffix(ms, "(node 5)") || len(moments.LabelOf) != 41*6+8 {
 		t.Errorf("moments %q, %d points", ms, len(moments.LabelOf))
 	}
 	if n := len(moments.ElemConnectivities.Array) / 3; n != 4+40*12+12 {
@@ -66,7 +66,7 @@ func TestViewerSymbols(t *testing.T) {
 	if !strings.Contains(labels, "Fz = −15.0 kN") || !strings.Contains(labels, "qz = −5.00 kN/m") || len(loads.LabelOf) != len(loads.ResultFields["Disp_Z"].ModalValues["Disp_Z__1"].Array) {
 		t.Errorf("labels %q, %d points", labels, len(loads.LabelOf))
 	}
-	if s := strings.Join(supports.Labels, " | "); !strings.Contains(s, "Fixed (node 4)") || !strings.Contains(s, "Support (node 0): ux, uy, uz, rx") || !strings.Contains(s, "Spring kz = 10.0 MN/m") {
+	if s := strings.Join(supports.Labels, " | "); !strings.Contains(s, "Fixed (node 5)") || !strings.Contains(s, "Support (node 1): ux, uy, uz, rx") || !strings.Contains(s, "Spring kz = 10.0 MN/m") {
 		t.Errorf("supports %q", s)
 	}
 	if len(supports.ElemConnectivities.Array) == 0 {
@@ -494,7 +494,7 @@ func TestViewerGroundSpringsAndRollers(t *testing.T) {
 		if strings.HasPrefix(l, "Elastic ground: ky = 50.0 MN/m²") {
 			ground++
 		}
-		if l == "Support (node 1): ux" {
+		if l == "Support (node 2): ux" {
 			roller = i + 1
 		}
 	}

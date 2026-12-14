@@ -23,7 +23,7 @@ import (
 // touch the files that somebody is reading:
 //
 //	manifest.json                            the index of the set: outside the folder, written last
-//	<path>/mesh.parquet                      mesh, elem, node_1, node_2, node_3 (and local_x, local_y, local_z)
+//	<path>/mesh.parquet                      mesh, elem, node_1, node_2, node_3 (and local_x, local_y, local_z, edges)
 //	<path>/points.parquet                    what only the drawing needs of some points
 //	<path>/nodal_states_0001-0017.parquet    mesh, node, and a column for each result and state: Disp_X__1, Disp_X__2…
 //	<path>/elem_states_0001-0017.parquet     mesh, elem, point, and the same
@@ -97,8 +97,10 @@ type MeshResult struct {
 	LocalX    []float32 `json:"localX"`
 	Lifts     []float32 `json:"lifts"`
 	AxisShift []float32 `json:"axisShift"`
-	BarAxes   []float32 `json:"barAxes"`
-	Diagram   *struct {
+	// the edges of each triangle that are lines of the mesh, a digit each (0 to 7), which repeat; none: all
+	Edges   string    `json:"edges"`
+	BarAxes []float32 `json:"barAxes"`
+	Diagram *struct {
 		Field   string    `json:"field"`
 		Offsets []float32 `json:"offsets"`
 		Scale   float64   `json:"scale"`

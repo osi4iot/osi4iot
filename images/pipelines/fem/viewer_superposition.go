@@ -344,6 +344,9 @@ func buildSuperposed(ctx context.Context, m *Model, opt Options, p *viewerOption
 	if p.hasTime {
 		return &ValidationError{[]FieldError{{"options.time", "is not used with options.superposition: the viewer chooses the instant"}}}
 	}
+	if p.frequency > 0 {
+		return &ValidationError{[]FieldError{{"options.frequency", "is not used with options.superposition"}}}
+	}
 	if p.animation != nil && p.animation.mode > 0 {
 		return &ValidationError{[]FieldError{{"options.animation.mode", "is not used with options.superposition"}}}
 	}
@@ -886,9 +889,10 @@ func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 		has[f.ResultName] = true
 	}
 	var out []ViewerField
+	units := map[string]string{"magnitude": "m", "vonMises": "Pa", "planeMax": "Pa", "planeMin": "Pa", "principalMax": "Pa", "principalMid": "Pa", "principalMin": "Pa"}
 	add := func(name, rule string, of map[string]string) {
 		if x.p.only == nil || x.p.only[name] {
-			f := ViewerField{ResultName: name, Units: map[string]string{"vonMises": "Pa", "magnitude": "m"}[rule], Derived: &ViewerDerived{rule, of}}
+			f := ViewerField{ResultName: name, Units: units[rule], Derived: &ViewerDerived{rule, of}}
 			if v := shellPrincipal[name]; v != nil {
 				f.Units, f.Description = v.units, v.description
 				f.Vector = &ViewerVector{map[string]string{"planeMax": "principalMax", "planeMin": "principalMin"}[rule], of}
@@ -902,6 +906,25 @@ func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 			add(name, v.rule, v.of)
 		}
 	}
+	of := map[string]string{}
+	for k, name := range solidStress {
+		if has[name] {
+			of[k] = name
+		}
+	}
+	solid := of["xx"] != "" && of["yy"] != "" && of["xy"] != ""
+	if solid {
+		// in 2D those of its plane; in a body of revolution also the hoop one counts
+		if x.m.Dim == 3 || x.m.axisymmetric() && of["zz"] != "" {
+			for i, rule := range []string{"principalMax", "principalMid", "principalMin"} {
+				add(solidPrincipalNames[i], rule, of)
+			}
+		} else {
+			plane := map[string]string{"xx": of["xx"], "yy": of["yy"], "xy": of["xy"]}
+			add("Stress_S1", "planeMax", plane)
+			add("Stress_S2", "planeMin", plane)
+		}
+	}
 	if x.content == nil {
 		return out
 	}
@@ -913,16 +936,23 @@ func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 	if has[dispFields[0]] {
 		add("Disp_Magnitude", "magnitude", map[string]string{"x": dispFields[0], "y": dispFields[1], "z": dispFields[2]})
 	}
-	of := map[string]string{}
-	for k, name := range map[string]string{"xx": "Stress_XX", "yy": "Stress_YY", "zz": "Stress_ZZ", "xy": "Stress_XY", "yz": "Stress_YZ", "xz": "Stress_XZ"} {
-		if has[name] {
-			of[k] = name
-		}
-	}
-	if of["xx"] != "" && of["yy"] != "" && of["xy"] != "" {
+	if solid {
 		add("Von_Mises", "vonMises", of)
 	}
 	return out
+}
+
+// principalValues are the eigenvalues of a symmetric tensor, the largest first.
+func principalValues(xx, yy, zz, xy, yz, xz float64) [3]float64 {
+	mean := (xx + yy + zz) / 3
+	a, b, c := xx-mean, yy-mean, zz-mean
+	p := math.Sqrt((a*a + b*b + c*c + 2*(xy*xy+yz*yz+xz*xz)) / 6)
+	if p == 0 || math.IsNaN(p) {
+		return [3]float64{mean + p, mean + p, mean + p}
+	}
+	det := a*(b*c-yz*yz) - xy*(xy*c-yz*xz) + xz*(xy*yz-b*xz)
+	angle := math.Acos(math.Min(1, math.Max(-1, det/(2*p*p*p)))) / 3
+	return [3]float64{mean + 2*p*math.Cos(angle), mean + 2*p*math.Cos(angle-2*math.Pi/3), mean + 2*p*math.Cos(angle+2*math.Pi/3)}
 }
 
 // value calculates a derived result from its components.
@@ -934,6 +964,9 @@ func (d *ViewerDerived) value(c map[string]float64) float64 {
 		return (c["xx"]+c["yy"])/2 + math.Hypot((c["xx"]-c["yy"])/2, c["xy"])
 	case "planeMin":
 		return (c["xx"]+c["yy"])/2 - math.Hypot((c["xx"]-c["yy"])/2, c["xy"])
+	case "principalMax", "principalMid", "principalMin":
+		s := principalValues(c["xx"], c["yy"], c["zz"], c["xy"], c["yz"], c["xz"])
+		return s[map[string]int{"principalMax": 0, "principalMid": 1, "principalMin": 2}[d.Rule]]
 	}
 	a, b, e := c["xx"]-c["yy"], c["yy"]-c["zz"], c["zz"]-c["xx"]
 	return math.Sqrt(0.5*(a*a+b*b+e*e) + 3*(c["xy"]*c["xy"]+c["yz"]*c["yz"]+c["xz"]*c["xz"]))

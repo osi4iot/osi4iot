@@ -58,6 +58,8 @@ type ViewerMetadata struct {
 	ModeScales    []float64   `json:"modeScales"`
 	// the frames that the viewer plays (options.animation, viewer_animation.go)
 	Animation *ViewerAnimation `json:"animation,omitempty"`
+	// a body of revolution that turns
+	Spin *ViewerSpin `json:"spin,omitempty"`
 	// the model the results are of (ShownModel): the viewer sends it with the questions to the AI agent, which
 	// solves it again to answer about what the user sees
 	Model json.RawMessage `json:"model,omitempty"`
@@ -148,6 +150,17 @@ type ViewerMesh struct {
 	// frames: the local axes of each bar, at the section (as Rings) nearest to its middle: section, then its local x
 	// and y (x, y, z in the axes of the glTF), as long as the viewer draws them; z = x × y
 	BarAxes []float64 `json:"barAxes,omitempty"`
+	// which edges of the triangles are edges of elements, and not only cuts of a quadrilateral or of a side: the lines that
+	// the viewer draws with "Show mesh". A digit for each triangle (1 from its first vertex to the second, + 2 from the
+	// second to the third, + 4 from the third to the first), in order; fewer digits than triangles: they repeat. None: all
+	Edges string `json:"edges,omitempty"`
+}
+
+// ViewerSpin is the spin of a body that turns at a constant speed (the load spin): the viewer turns it, slowly.
+type ViewerSpin struct {
+	At    [3]float64 `json:"at"`    // a point of its axis, in the axes of the glTF
+	Axis  [3]float64 `json:"axis"`  // its direction
+	Speed float64    `json:"speed"` // rad/s
 }
 
 // ViewerDiagram makes a strip: each point moves Offsets (x, y, z in the axes of
@@ -212,6 +225,7 @@ type viewerOptions struct {
 	radius      float64
 	time        float64
 	hasTime     bool
+	frequency   float64 // of a harmonic analysis: its response there (Hz); 0: its modes
 	normalize   string
 	ranges      map[string][]float64
 	only        map[string]bool // fields: the results written (nil all), the displacements always
@@ -268,6 +282,9 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		p.radius = positive(o, "radius")
 	}
 	p.time, p.hasTime = o.num("time")
+	if o.has("frequency") {
+		p.frequency = positive(o, "frequency")
+	}
 	p.normalize = o.oneOf("normalize", "mass", "mass", "max")
 	p.compression = o.oneOf("momentSide", "tension", "tension", "compression") == "compression"
 	p.symbols = symbolsByDefault
@@ -328,7 +345,7 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		for i, f := range o.array("fields") {
 			name, ok := f.(string)
 			name = p.fieldName(name)
-			known := shellPrincipal[name] != nil
+			known := shellPrincipal[name] != nil || slices.Contains(solidPrincipalNames, name)
 			for _, x := range fieldOrder {
 				known = known || x.ResultName == name && !x.Hidden
 			}
@@ -401,6 +418,7 @@ type viewerMesh struct {
 	localX   []vec3    // shells: the local x of each element (a triangle each, in order), placed as the points
 	shifts   []float64 // bars: as ViewerMesh.AxisShift
 	barAxes  []float64 // frames: as ViewerMesh.BarAxes
+	edges    []byte    // of each triangle: as the digits of ViewerMesh.Edges
 	axes     drawnAxes
 }
 
@@ -413,7 +431,12 @@ func (v *viewerMesh) point(p vec3) int {
 	return len(v.points) - 1
 }
 
-func (v *viewerMesh) triangle(a, b, c int) {
+// triangle adds an element that is a triangle: its three edges are lines of the mesh.
+func (v *viewerMesh) triangle(a, b, c int) { v.part(a, b, c, 7) }
+
+// part adds a triangle that is a part of a face: edges tells which of its edges are edges of the element (1 a–b, 2 b–c,
+// 4 c–a).
+func (v *viewerMesh) part(a, b, c int, edges byte) {
 	n := v.points[b].sub(v.points[a]).cross(v.points[c].sub(v.points[a]))
 	if l := n.norm(); l > 0 {
 		n = n.scale(1 / l)
@@ -422,6 +445,27 @@ func (v *viewerMesh) triangle(a, b, c int) {
 	}
 	v.vertices = append(v.vertices, a, b, c)
 	v.normals = append(v.normals, n, n, n)
+	v.edges = append(v.edges, '0'+edges)
+}
+
+// elementEdges gives ViewerMesh.Edges: the shortest run of digits that repeats along the mesh.
+func (v *viewerMesh) elementEdges() string {
+	if v.symbols != "" {
+		return "0" // a symbol is not of the mesh
+	}
+	for n := 1; n <= 64 && n <= len(v.edges); n++ {
+		repeats := true
+		for i := n; i < len(v.edges) && repeats; i++ {
+			repeats = v.edges[i] == v.edges[i-n]
+		}
+		if repeats {
+			if n == 1 && v.edges[0] == '7' {
+				return ""
+			}
+			return string(v.edges[:n])
+		}
+	}
+	return string(v.edges)
 }
 
 // push adds the value of the next vertex, or point, of a field in a mode.
@@ -573,6 +617,9 @@ func buildViewer(ctx context.Context, m *Model, opt Options, options any, done f
 		saved := m.animatePath
 		m.animatePath = true
 		defer func() { m.animatePath = saved }()
+	}
+	if p.frequency > 0 && m.Analysis != "harmonic" {
+		return &ValidationError{[]FieldError{{"options.frequency", "only applies to a harmonic analysis"}}}
 	}
 	if m.Analysis == "harmonic" && m.dyn.method == "direct" {
 		return &ValidationError{[]FieldError{{"analysis.method", "the viewer needs modal superposition in a harmonic analysis"}}}
@@ -908,8 +955,8 @@ func (x *viewerExporter) nodeDisp(st *viewerState, n int) vec3 {
 	return d
 }
 
-var solidFields = [][2]string{{"Stress_XX", "sxx"}, {"Stress_YY", "syy"}, {"Stress_XY", "sxy"}, {"Stress_ZZ", "szz"},
-	{"Stress_YZ", "syz"}, {"Stress_XZ", "sxz"}, {"Von_Mises", "vonMises"}, {"Plastic_Strain", "plasticStrain"},
+var solidFields = [][2]string{{"Stress_Sx", "sxx"}, {"Stress_Sy", "syy"}, {"Stress_Txy", "sxy"}, {"Stress_Sz", "szz"},
+	{"Stress_Tyz", "syz"}, {"Stress_Tzx", "sxz"}, {"Von_Mises", "vonMises"}, {"Plastic_Strain", "plasticStrain"},
 	{"Contact_Pressure", "contactPressure"}, {"Contact_Wear", "wear"}, {"Ground_Pressure", "groundPressure"}, {"Heat_Flux_X", "qx"}, {"Heat_Flux_Y", "qy"}, {"Heat_Flux_Z", "qz"}}
 
 // solids draws the 2D continuum, on its plane or with its thickness, and the outside of the 3D one.
@@ -973,7 +1020,7 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		for _, f := range m.freeFaces() {
 			at := func(i int) int { return point([]int{f.nodes[i]}, []float64{1}, 0, f.nodes[i], 0) }
 			for _, t := range faceTriangles(len(f.nodes)) {
-				v.triangle(at(t[0]), at(t[1]), at(t[2]))
+				v.part(at(t[0]), at(t[1]), at(t[2]), edgesOfPart(len(f.nodes), t))
 			}
 		}
 		return
@@ -993,23 +1040,18 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 		t := el.sec.T
 		for _, side := range sides {
 			at := func(i int) int { return point([]int{el.nodes[i]}, []float64{1}, side, el.nodes[i], t) }
-			tri := func(a, b, c int) {
+			tri := func(a, b, c int, edges byte) {
 				if both && side == 0 {
 					a, b = b, a
+					edges = edges&1 | edges&2<<1 | edges&4>>1
 				}
-				v.triangle(a, b, c)
+				v.part(a, b, c, edges)
 			}
 			switch el.typ.name {
-			case "TR03":
-				tri(at(0), at(1), at(2))
-			case "QU04":
-				tri(at(0), at(1), at(2))
-				tri(at(0), at(2), at(3))
-			case "TR06":
-				tri(at(0), at(3), at(5))
-				tri(at(3), at(1), at(4))
-				tri(at(5), at(4), at(2))
-				tri(at(3), at(4), at(5))
+			case "TR03", "QU04", "TR06":
+				for _, t := range faceTriangles(len(el.nodes)) {
+					tri(at(t[0]), at(t[1]), at(t[2]), edgesOfPart(len(el.nodes), t))
+				}
 			default:
 				var c int
 				if el.typ.name == "QU09" {
@@ -1019,8 +1061,8 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 					c = point(el.nodes, n, side, -1-e, t)
 				}
 				for i := range 4 {
-					tri(c, at(i), at(4+i))
-					tri(c, at(4+i), at((i+1)%4))
+					tri(c, at(i), at(4+i), 2)
+					tri(c, at(4+i), at((i+1)%4), 2)
 				}
 			}
 		}
@@ -1038,11 +1080,29 @@ func (x *viewerExporter) solids(v *viewerMesh) {
 			at := func(n, side int) int { return point([]int{n}, []float64{1}, side, n, el.sec.T) }
 			for s := range last {
 				a, b, c, d := at(chain[i], s), at(chain[i+1], s), at(chain[i+1], s+1), at(chain[i], s+1)
-				v.triangle(a, b, c)
-				v.triangle(a, c, d)
+				// not the line across at the node in the middle of a side of three
+				first, second := byte(1|2), byte(2|4)
+				if i+2 < len(chain) {
+					first = 1
+				}
+				if i > 0 {
+					second = 2
+				}
+				v.part(a, b, c, first)
+				v.part(a, c, d, second)
 			}
 		}
 	}
+}
+
+// spin is the spin of the body of revolution drawn turned; nil if it does not turn.
+func (x *viewerExporter) spin() *ViewerSpin {
+	if x.m.spin == 0 || x.p.revolve == 0 {
+		return nil
+	}
+	gltf := func(p vec3) [3]float64 { return [3]float64{p[0], p[2], 0 - p[1]} }
+	at, end := x.place(vec3{}), x.place(vec3{0, 1, 0})
+	return &ViewerSpin{At: gltf(at), Axis: gltf(end.sub(at)), Speed: x.m.spin}
 }
 
 func (x *viewerExporter) shells(v *viewerMesh) {
@@ -1340,17 +1400,25 @@ func (x *viewerExporter) bars(v *viewerMesh, kind elemKind) {
 				d := (c + 1) % n
 				a1, a2 := base+j*n+c, base+j*n+d
 				b1, b2 := a1+n, a2+n
-				v.triangle(a1, a2, b2)
+				// the sections only at the ends of the element: those of the stations are not of the mesh
+				first, second := byte(2), byte(4)
+				if j == 0 {
+					first |= 1
+				}
+				if j+2 == len(idx) {
+					second |= 2
+				}
+				v.part(a1, a2, b2, first)
 				value(k, i, i, next)
-				v.triangle(a1, b2, b1)
+				v.part(a1, b2, b1, second)
 				value(k, i, next, next)
 			}
 		}
 		last, end := len(idx)-1, idx[len(idx)-1]
 		for c := 1; c+1 < n; c++ {
-			v.triangle(base, base+c+1, base+c)
+			v.part(base, base+c+1, base+c, 0)
 			value(k, 0, 0, 0)
-			v.triangle(base+last*n, base+last*n+c, base+last*n+c+1)
+			v.part(base+last*n, base+last*n+c, base+last*n+c+1, 0)
 			value(k, end, end, end)
 		}
 	}
@@ -1551,8 +1619,8 @@ func (x *viewerExporter) diagram(name string) {
 				continue // two stations at the same place
 			}
 			a, b := base+2*n, base+2*n+2
-			v.triangle(a, b, b+1)
-			v.triangle(a, b+1, a+1)
+			v.part(a, b, b+1, 1|2)
+			v.part(a, b+1, a+1, 2|4)
 		}
 		normal := x.place(el.bar.axes[0].cross(side))
 		for j := range v.normals {
@@ -1635,8 +1703,8 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Normal_Stress", Units: "Pa"}, {ResultName: "Shear_Stress", Units: "Pa", Description: "|τ|"},
 	{ResultName: "Shear_Stress_Y", Units: "Pa", Description: "τxy, along the local y of the bar"},
 	{ResultName: "Shear_Stress_Z", Units: "Pa", Description: "τxz, along the local z of the bar"},
-	{ResultName: "Stress_XX", Units: "Pa"}, {ResultName: "Stress_YY", Units: "Pa"}, {ResultName: "Stress_XY", Units: "Pa"},
-	{ResultName: "Stress_ZZ", Units: "Pa"}, {ResultName: "Stress_YZ", Units: "Pa"}, {ResultName: "Stress_XZ", Units: "Pa"},
+	{ResultName: "Stress_Sx", Units: "Pa"}, {ResultName: "Stress_Sy", Units: "Pa"}, {ResultName: "Stress_Sz", Units: "Pa"},
+	{ResultName: "Stress_Txy", Units: "Pa"}, {ResultName: "Stress_Tyz", Units: "Pa"}, {ResultName: "Stress_Tzx", Units: "Pa"},
 	{ResultName: "Von_Mises", Units: "Pa"},
 	{ResultName: "Plastic_Strain", Units: "", Description: "the equivalent plastic strain of the continuum and shells with plasticity (in shells, the largest through the thickness)"},
 	{ResultName: "Contact_Pressure", Units: "Pa", Description: "the pressure of contact on the slave surfaces (positive pushing)"},
@@ -1688,9 +1756,21 @@ func shellFaceComponents(face string) map[string]string {
 	return map[string]string{"xx": f[0], "yy": f[1], "xy": f[2]}
 }
 
+// solidStress are the stresses of the solids by their component, and oldStress their names until December 2026.
+var (
+	solidStress = map[string]string{"xx": "Stress_Sx", "yy": "Stress_Sy", "zz": "Stress_Sz", "xy": "Stress_Txy", "yz": "Stress_Tyz", "xz": "Stress_Tzx"}
+	oldStress   = map[string]string{"Stress_XX": "Stress_Sx", "Stress_YY": "Stress_Sy", "Stress_ZZ": "Stress_Sz",
+		"Stress_XY": "Stress_Txy", "Stress_YZ": "Stress_Tyz", "Stress_XZ": "Stress_Tzx"}
+	// the principal stresses of the solids, which the viewer calculates from the others
+	solidPrincipalNames = []string{"Stress_S1", "Stress_S2", "Stress_S3"}
+)
+
 // fieldName gives the present name of a field, which a script may have from before: those of the shells had no ', and
 // their von Mises stress was that of options.surface.
 func (p *viewerOptions) fieldName(name string) string {
+	if now := oldStress[name]; now != "" {
+		return now
+	}
 	if name == "Shell_Von_Mises" {
 		return map[string]string{"top": "Shell_Top_Von_Mises", "mid": "Shell_Mid_Von_Mises", "bottom": "Shell_Bottom_Von_Mises"}[p.surface]
 	}
@@ -1716,7 +1796,10 @@ func (x *viewerExporter) componentOfAsked(field string) bool {
 			return true
 		}
 	}
-	return x.content != nil && x.p.only["Von_Mises"] && strings.HasPrefix(field, "Stress_")
+	if !strings.HasPrefix(field, "Stress_") {
+		return false
+	}
+	return x.content != nil && x.p.only["Von_Mises"] || slices.ContainsFunc(solidPrincipalNames, func(name string) bool { return x.p.only[name] })
 }
 
 func shellFaceComponentNames(face string) []string {
@@ -1811,7 +1894,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 	}
 	modes := len(x.states)
 	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs, Axes: x.gltfAxes(),
-		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
+		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation, Spin: x.spin()}}
 	if c := x.content; c != nil {
 		res.Metadata.States, res.Metadata.Histories, res.Metadata.Combinations, res.Metadata.DefaultCombination = c.states, c.histories, c.combinations, c.shown.Name
 		res.Metadata.Spectra = c.spectra
@@ -1847,7 +1930,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		// The viewer needs a minimum of vertices: triangles without area.
 		for len(v.vertices) < minVertices {
 			last := len(v.vertices) - 1
-			v.triangle(v.vertices[last], v.vertices[last], v.vertices[last])
+			v.part(v.vertices[last], v.vertices[last], v.vertices[last], 0)
 			for name, list := range v.onVertex {
 				for s := range list {
 					f := list[s][last]
@@ -1860,6 +1943,7 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 			out.ElemConnectivities.Array = append(out.ElemConnectivities.Array, p+1)
 		}
 		out.Rings = v.rings
+		out.Edges = v.elementEdges()
 		out.AxisShift, out.BarAxes = v.shifts, v.barAxes
 		out.Symbols, out.Of = v.symbols, v.of
 		for _, a := range v.localX {

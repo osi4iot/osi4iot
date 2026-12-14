@@ -44,7 +44,7 @@ lectores no saben de cuál viene.
 Reglas:
 
 1. **Hay una única lista de estados por modelo**, común a todas las mallas y a todos los resultados. El estado 3 es el
-   mismo en `Disp_X` y en `Stress_XX`, y tiene un solo coeficiente.
+   mismo en `Disp_X` y en `Stress_Sx`, y tiene un solo coeficiente.
 2. **Si un resultado no tiene la columna de un estado, ese estado le aporta cero** (la nieve a la temperatura).
 3. Un conjunto puede tener estados, secuencias o ambos.
 4. Estados, historias, secuencias, espectros y combinaciones comparten un único espacio de nombres, sin repetir. Un
@@ -147,8 +147,15 @@ Son los que hoy solo están en el JSON. Con ellos el visor deja de necesitarlo:
 | Dato del JSON | Dónde va |
 |---|---|
 | `localX` | `mesh.parquet`: `local_x, local_y, local_z` de cada triángulo |
+| `edges` | `mesh.parquet`: columna entera `edges` de cada triángulo, solo si hace falta: qué lados suyos son aristas de un elemento (1, del primer vértice al segundo, + 2, del segundo al tercero, + 4, del tercero al primero). Sin ella, los tres |
 | `rings`, `labelOf`, `lifts`, `axisShift`, `diagram.offsets` | `points.parquet`: `mesh, node` y una columna por dato o componente |
 | `labels`, `barAxes`, `symbols`, `diagram.field`, `.scale` y `.fixed` | `manifest.json`, en su malla |
+
+**Numeración.** Los nodos y los elementos se numeran desde 1 en el Parquet (`node`, `elem`) y en el visor. En el modelo
+JSON de `go.fem` son índices, desde 0: el nodo 0 del modelo es el nodo 1 del visor.
+
+**Giro.** `metadata.spin` (`{at, axis, speed}`, en los ejes del glTF y en rad/s) es el de un cuerpo de revolución con la
+carga `spin`: el visor lo dibuja girando, despacio.
 
 ## 6. `manifest.json`
 
@@ -163,9 +170,9 @@ Ejemplo abreviado, con la estática, un sismo en el tiempo y otro por espectro:
   "date": "2026-12-13T16:21:00.000Z",
   "resultFields": [
     { "resultName": "Disp_X", "units": "m", "location": "nodes" },
-    { "resultName": "Stress_XX", "units": "Pa", "location": "elements" },
+    { "resultName": "Stress_Sx", "units": "Pa", "location": "elements" },
     { "resultName": "Von_Mises", "units": "Pa", "location": "elements",
-      "derived": { "rule": "vonMises", "of": { "xx": "Stress_XX", "yy": "Stress_YY", "xy": "Stress_XY" } } }
+      "derived": { "rule": "vonMises", "of": { "xx": "Stress_Sx", "yy": "Stress_Sy", "xy": "Stress_Txy" } } }
   ],
   "deformationFields": ["Disp_X", "Disp_Y", "Disp_Z"],
   "states": [
@@ -263,8 +270,9 @@ E_d(x) = √( Σᵢ Σⱼ ρᵢⱼ · pᵢ · pⱼ · φᵢ(x) · φⱼ(x) )
 
 ### Resultados derivados
 
-`derived.rule` es una de una lista cerrada, sin fórmulas libres: `vonMises`, `principalMax`, `principalMin`,
-`magnitude`, y `planeMax` y `planeMin`, los valores principales en un plano (`xx`, `yy`, `xy`): N1 y N2 de una lámina. Las componentes que falten en `of` valen cero. El valor sale de las componentes guardadas. Si estas están
+`derived.rule` es una de una lista cerrada, sin fórmulas libres: `vonMises`, `principalMax`, `principalMid`, `principalMin`,
+`magnitude`, y `planeMax` y `planeMin`, los valores principales en un plano (`xx`, `yy`, `xy`): N1 y N2 de una lámina, S1 y S2 de un sólido 2D.
+`principalMax`, `principalMid` y `principalMin` son S1 ≥ S2 ≥ S3 de un sólido 3D o de revolución. Las componentes que falten en `of` valen cero. El valor sale de las componentes guardadas. Si estas están
 suavizadas en los nodos, puede diferir algo del von Mises calculado en los puntos de Gauss.
 
 Dos propiedades opcionales más de un resultado:
