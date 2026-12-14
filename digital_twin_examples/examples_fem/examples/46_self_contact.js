@@ -37,7 +37,9 @@ about: |
   the first lobe there, as the trigger of a crash box does.
 
   **Precomputed.** The 8 000 substeps take about 2 minutes, so the analysis was run when this twin was built, and
-  its animation saved in the slide: Shell_Top_Von_Mises, Plastic_Strain and Contact_Pressure, frame by frame. Press
+  its animation saved in the slide with all the results of the shells, frame by frame: their forces and moments in the
+  axes of each element (`Shell_Nx'`, `Shell_Mx'`, `Shell_Qx'`…) and the principal ones (`Shell_N1`, `Shell_M1`…), the
+  von Mises stress of both faces, `Plastic_Strain` and `Contact_Pressure`. Press
   *Start simulation* and move the slider to lower the head: the tube is shown as it was at that descent, with its
   force and the energy absorbed until then. The bar of the 3D model plays the whole crushing.
 
@@ -113,7 +115,7 @@ function example(p, fem) {
     return {
         model: model,
         // the instants of the frames are those kept (output.fields): the export takes the run just made
-        view: { animation: { frames: frames }, fields: ["Shell_Top_Von_Mises", "Shell_Nx'", "Shell_Ny'", "Shell_Nxy'", "Shell_Mx'", "Shell_My'", "Shell_Mxy'", "Plastic_Strain", "Contact_Pressure"] },
+        view: { animation: { frames: frames } },
         results: ["explicit", "energy", "contact", "plastic", "time", "solver"],
         report: (r) => {
             const x = r.explicit;

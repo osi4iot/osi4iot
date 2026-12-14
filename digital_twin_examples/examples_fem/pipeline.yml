@@ -1,6 +1,6 @@
 nodes:
 - name: Examples FEM
-  nodeUid: oh2JQsNwNa5uJCt3TLUG
+  nodeUid: g3Oj2NMgT1K3BZrtr6eR
   type: Comment
   x: 40
   y: 40
@@ -13,7 +13,7 @@ nodes:
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulators)
-  nodeUid: pJoByAnOVa5pSkzorZvf
+  nodeUid: XqtDXHBGQqpkwxfEM2Z1
   type: Listen
   x: 40
   y: 300
@@ -59,16 +59,16 @@ nodes:
     - nodeEndUid: UKbrrsozYQu7A03oOlhT
     - nodeEndUid: cq1zXuMEaB6Jli9n2WpI
     - nodeEndUid: YTC8R4vvCCkWb2LikdeL
-    - nodeEndUid: r5DrkKSYoGC5IhaAnWia
+    - nodeEndUid: HP0iQDpjxyAmuNIMNIvQ
     - nodeEndUid: BwFgGEXfAc8Rl3wRsc5m
     - nodeEndUid: saER8LpbpEJzUCrWNDTk
     - nodeEndUid: jWjaNJxuk1pJpxy1GXnq
     - nodeEndUid: uDS5xa28XiyveBxVrLpt
     - nodeEndUid: XT1gcPEJxOB4EqdvRFsy
     - nodeEndUid: lw8fCybAGnZQv2cK0mrf
-    - nodeEndUid: nkv96BLT1vTLFmN6IMw9
+    - nodeEndUid: WhMOfkijvPDAEhp5rwXs
     - nodeEndUid: JnHqKvvr7oiNSWZSQksZ
-    - nodeEndUid: oaH75FM3ndTCHnvNu8Go
+    - nodeEndUid: kkqkPnqRgJm6dkCCEgCE
     - nodeEndUid: QTBR1Egc0TZvRtheLXX2
     - nodeEndUid: oLTsfuhkp4qD0NvY0H66
     - nodeEndUid: GWLAuP1XtZv7OZYXOp1d
@@ -80,7 +80,7 @@ nodes:
     - nodeEndUid: TfUvyQ3GLjT85ILyigTg
     - nodeEndUid: q7BX9IX4RaPhjTmQpXI5
     - nodeEndUid: JwlMDKB8Ni06zsjYpVaq
-    - nodeEndUid: 9R1DodoapkbHKhQ3fg1G
+    - nodeEndUid: XVFkfZS7vUCh6ShXmDlu
     - nodeEndUid: dAQNSLII4sgnOHes1k1W
     - nodeEndUid: KwXWYvp1CiMStHEIeL5o
     - nodeEndUid: 3RCbkWqyd8HMXuQaD9tt
@@ -92,7 +92,7 @@ nodes:
     - nodeEndUid: m0zdzfNGsZ1mJhU6EjCF
     - nodeEndUid: R3jM7xkAc7oOWXgUOiM0
     - nodeEndUid: Lrv7gGeonnvUTSjEkM8x
-    - nodeEndUid: rZI7RF7g4efT0BkdFrh1
+    - nodeEndUid: O5YHafusjd7EuEo7QWKm
     - nodeEndUid: yjdIJ4wWX0oxKFHcER8Y
     - nodeEndUid: GqhjnS2JIsGzwwf4Lk27
     - nodeEndUid: RO0eGbkDx8J6GiN99Rno
@@ -102,14 +102,15 @@ nodes:
     - nodeEndUid: 9auWaQ2ASe1aPaJiUB5h
     - nodeEndUid: eJNklIKNv6Em7py99kZo
     - nodeEndUid: ulbXlnTZXxg94McTfecF
-    - nodeEndUid: zWcV78NKWc2DzMEgn6rH
+    - nodeEndUid: h21Q5zSm59RiWRgqssmT
     - nodeEndUid: 2WiqGXAqez7DJzxTeB3Z
     - nodeEndUid: nvhP8gOVRwrdqIEeB7Fg
     - nodeEndUid: XSvAKssecQQaH2O59z9T
     - nodeEndUid: N1fa8ydnGr7OVZr5zPZC
-    - nodeEndUid: AxbJSaLGFc3bXKv3s1Vd
+    - nodeEndUid: o71AfXH0c8T1XFQAk3yV
     - nodeEndUid: nSkU9vWqUuGNQUQupIGM
     - nodeEndUid: AwqQPogtvVUNriIL5zKw
+    - nodeEndUid: pJoByAnOVa5pSkzorZvf
 - name: Beams and frames
   nodeUid: VTvU8jFwj7PQ3Wetq4Yw
   type: Comment
@@ -166,7 +167,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Shells and plates
-  nodeUid: HP0iQDpjxyAmuNIMNIvQ
+  nodeUid: r5DrkKSYoGC5IhaAnWia
   type: Comment
   x: 580
   y: 1080
@@ -177,7 +178,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Solids
-  nodeUid: WhMOfkijvPDAEhp5rwXs
+  nodeUid: nkv96BLT1vTLFmN6IMw9
   type: Comment
   x: 840
   y: 1080
@@ -188,7 +189,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Contact and ground
-  nodeUid: kkqkPnqRgJm6dkCCEgCE
+  nodeUid: oaH75FM3ndTCHnvNu8Go
   type: Comment
   x: 1100
   y: 1080
@@ -199,7 +200,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Dynamics
-  nodeUid: XVFkfZS7vUCh6ShXmDlu
+  nodeUid: 9R1DodoapkbHKhQ3fg1G
   type: Comment
   x: 320
   y: 2030
@@ -210,7 +211,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Heat and electricity
-  nodeUid: O5YHafusjd7EuEo7QWKm
+  nodeUid: rZI7RF7g4efT0BkdFrh1
   type: Comment
   x: 580
   y: 2030
@@ -221,7 +222,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Membranes and cables
-  nodeUid: h21Q5zSm59RiWRgqssmT
+  nodeUid: zWcV78NKWc2DzMEgn6rH
   type: Comment
   x: 840
   y: 2030
@@ -232,7 +233,7 @@ nodes:
     commentWidth: 220
   wires: []
 - name: Tools
-  nodeUid: o71AfXH0c8T1XFQAk3yV
+  nodeUid: AxbJSaLGFc3bXKv3s1Vd
   type: Comment
   x: 1100
   y: 2030
@@ -3190,7 +3191,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"rom":{"cases":[{"coefficients":[0,0,0,0,0,0,0,0,0,0,0],"error":1.15752e-13,"label":"T = 0, k = 0","leftOut":0.0581841,"name":"case_1","parameters":{"T":0,"k":0}},{"coefficients":[0.0608894,0.129534,0.186071,-0.0306052,0.831169,0.282266,0.480672,0.154786,-0.27579,-0.303151,-0.0253998],"error":0.000388385,"label":"T = 1.5, k = 0","leftOut":0.0137043,"name":"case_2","parameters":{"T":1.5,"k":0}},{"coefficients":[0.13101,0.345418,0.418714,0.0482303,1,0.366531,0.481296,0.146656,-0.279809,-0.364933,0.00257147],"error":0.0000558058,"label":"T = 3, k = 0","leftOut":0.00359575,"name":"case_3","parameters":{"T":3,"k":0}},{"coefficients":[0.208882,0.639286,0.692286,0.22873,0.547316,0.260127,0.0277708,-0.0101669,-0.0299471,-0.129988,0.0461432],"error":0.00036752,"label":"T = 4.5, k = 0","leftOut":0.0144181,"name":"case_4","parameters":{"T":4.5,"k":0}},{"coefficients":[0.292846,1,1,0.498924,-0.459923,-0.0220093,-0.836461,-0.297909,0.437864,0.456922,0.0456412],"error":0.000181752,"label":"T = 6, k = 0","leftOut":0.0452152,"name":"case_5","parameters":{"T":6,"k":0}},{"coefficients":[0.404674,-0.108507,0.249319,-0.990264,-0.0939051,0.933186,-0.884844,1,-0.38716,-0.463119,0.740642],"error":0.000365339,"label":"T = 0, k = 1.25","leftOut":0.0303622,"name":"case_6","parameters":{"T":0,"k":1.25}},{"coefficients":[0.426432,-0.0235167,-0.0215209,-0.924804,0.273198,-0.369927,-0.495056,0.625662,1,-0.525216,-0.433896],"error":0.000483459,"label":"T = 1.5, k = 1.25","leftOut":0.010786,"name":"case_7","parameters":{"T":1.5,"k":1.25}},{"coefficients":[0.46915,0.142355,-0.198093,-0.833479,0.325539,-0.865556,0.0720692,0.504982,0.413356,1,-0.1244],"error":0.000397717,"label":"T = 3, k = 1.25","leftOut":0.00866826,"name":"case_8","parameters":{"T":3,"k":1.25}},{"coefficients":[0.526182,0.372508,-0.317339,-0.672224,-0.0120626,-0.829802,0.400844,0.385912,-0.462571,0.809051,-0.255146],"error":0.000567911,"label":"T = 4.5, k = 1.25","leftOut":0.00593665,"name":"case_9","parameters":{"T":4.5,"k":1.25}},{"coefficients":[0.593094,0.653967,-0.410276,-0.435033,-0.721569,-0.382499,0.515102,0.335465,-0.818178,-0.978249,-0.375613],"error":0.000518228,"label":"T = 6, k = 1.25","leftOut":0.0278635,"name":"case_10","parameters":{"T":6,"k":1.25}},{"coefficients":[0.665031,-0.189888,0.512895,-0.80386,-0.183955,1,-0.106513,-0.122966,-0.554181,0.658905,-0.121633],"error":0.000367868,"label":"T = 0, k = 2.5","leftOut":0.00633629,"name":"case_11","parameters":{"T":0,"k":2.5}},{"coefficients":[0.680003,-0.130618,0.155657,-0.672303,0.121351,0.00341663,-0.397299,-0.579937,0.183461,-0.659542,-0.659845],"error":0.000388082,"label":"T = 1.5, k = 2.5","leftOut":0.00430013,"name":"case_12","parameters":{"T":1.5,"k":2.5}},{"coefficients":[0.707573,-0.0190181,-0.17008,-0.531855,0.231413,-0.344462,-0.217986,-0.637892,0.142796,0.219324,0.411229],"error":0.00049951,"label":"T = 3, k = 2.5","leftOut":0.00571854,"name":"case_13","parameters":{"T":3,"k":2.5}},{"coefficients":[0.744993,0.135372,-0.474933,-0.358231,0.11099,-0.0789553,0.116386,-0.527568,0.0762704,0.394578,1],"error":0.000339583,"label":"T = 4.5, k = 2.5","leftOut":0.00622937,"name":"case_14","parameters":{"T":4.5,"k":2.5}},{"coefficients":[0.789955,0.324177,-0.773701,-0.14173,-0.23029,0.764302,0.549314,-0.232283,0.622481,-0.724956,0.603398],"error":0.000448739,"label":"T = 6, k = 2.5","leftOut":0.0174404,"name":"case_15","parameters":{"T":6,"k":2.5}},{"coefficients":[0.824613,-0.246808,0.739532,-0.282786,-0.260184,0.556806,0.585367,-0.233565,-0.141654,0.773462,-0.355992],"error":0.00029506,"label":"T = 0, k = 3.75","leftOut":0.00194047,"name":"case_16","parameters":{"T":0,"k":3.75}},{"coefficients":[0.836193,-0.202715,0.359172,-0.124401,0.0105077,-0.163163,-0.0720403,-0.663992,-0.121647,-0.567277,-0.701846],"error":0.000417937,"label":"T = 1.5, k = 3.75","leftOut":0.00200415,"name":"case_17","parameters":{"T":1.5,"k":3.75}},{"coefficients":[0.855901,-0.123533,-0.0139234,0.0371384,0.158178,-0.343935,-0.251799,-0.702575,-0.262076,-0.0520757,-0.0355593],"error":0.000350824,"label":"T = 3, k = 3.75","leftOut":0.00138462,"name":"case_18","parameters":{"T":3,"k":3.75}},{"coefficients":[0.882309,-0.014888,-0.382996,0.215793,0.160863,0.0275277,-0.158931,-0.507598,-0.196858,0.358115,0.230002],"error":0.000387028,"label":"T = 4.5, k = 3.75","leftOut":0.00390473,"name":"case_19","parameters":{"T":4.5,"k":3.75}},{"coefficients":[0.914149,0.118162,-0.754777,0.418875,0.0216378,0.94282,0.144322,-0.0906482,0.489858,0.058522,-0.490325],"error":0.000445817,"label":"T = 6, k = 3.75","leftOut":0.00242645,"name":"case_20","parameters":{"T":6,"k":3.75}},{"coefficients":[0.931126,-0.289513,0.928563,0.284696,-0.33002,-0.115553,1,0.597361,0.646549,0.175281,0.397472],"error":0.000392692,"label":"T = 0, k = 5","leftOut":0.00718043,"name":"case_21","parameters":{"T":0,"k":5}},{"coefficients":[0.94072,-0.254711,0.544965,0.455272,-0.0862518,-0.643487,0.129875,0.213218,0.104904,-0.865628,0.129871],"error":0.000563297,"label":"T = 1.5, k = 5","leftOut":0.00143577,"name":"case_22","parameters":{"T":1.5,"k":5}},{"coefficients":[0.955945,-0.19493,0.158607,0.626144,0.0753383,-0.717381,-0.310669,0.180223,-0.324721,-0.411672,0.403898],"error":0.000274425,"label":"T = 3, k = 5","leftOut":0.00079329,"name":"case_23","parameters":{"T":3,"k":5}},{"coefficients":[0.975958,-0.113708,-0.231141,0.806002,0.139457,-0.315887,-0.458772,0.390329,-0.447662,0.218687,0.290344],"error":0.000251593,"label":"T = 4.5, k = 5","leftOut":0.00284921,"name":"case_24","parameters":{"T":4.5,"k":5}},{"coefficients":[1,-0.0142354,-0.627345,1,0.106103,0.560509,-0.36685,0.824193,0.00598631,0.533027,-0.709705],"error":0.00037986,"label":"T = 6, k = 5","leftOut":0.00757749,"name":"case_25","parameters":{"T":6,"k":5}}],"error":0.000567911,"fields":{"Disp_X":0.000237902,"Disp_Y":0.000379209,"Disp_Z":0.000567431,"Shell_Bottom_Von_Mises":0.00180276,"Shell_Mx'":0.000418091,"Shell_Mxy'":0.000204895,"Shell_My'":0.000344103,"Shell_Nx'":0.00107789,"Shell_Nxy'":0.000321509,"Shell_Ny'":0.00143902,"Shell_Qx'":0.0000678801,"Shell_Qy'":0.000113796,"Shell_Top_Von_Mises":0.00144814},"leaveOneOut":0.0182738,"parameters":["T","k"],"states":["pod_1","pod_2","pod_3","pod_4","pod_5","pod_6","pod_7","pod_8","pod_9","pod_10","pod_11"]},"tip":[-0.743662,0.1808758,0.0247054,0.046883,0.0204778,0.0024338,0.001308718,0.001218236,-0.000441558,-0.0001441144,-0.00027667]},"ms":20099,"rows":[{"q":"Deflection / L of the end at the default sliders","ref":"its nonlinear analysis","target":0.6193007442056956,"tol":0.01,"v":0.6186435588143058},{"q":"Deflection / L with k = 2, T = 0","ref":"elastica, Mattiasson 1981","target":0.49346,"tol":0.01,"v":0.4944451978108648},{"abs":true,"q":"Largest error of Disp_Z, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.11253585414494877},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.4517536445991171},{"abs":true,"q":"Largest error of Disp_Z, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.03345457606602547},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.39787425177074154},{"q":"Fields kept of 25 analyses","v":11},{"abs":true,"q":"Error of the fields kept, worst case","ref":"tolerance asked","target":0,"tol":0.1,"unit":"%","v":0.056791100000000004},{"q":"Error of the interpolation, leaving out each case","unit":"%","v":1.82738}],"text":""};
+      const PRECOMPUTED = {"data":{"rom":{"cases":[{"coefficients":[0,0,0,0,0,0,0,0,0,0,0],"error":1.15752e-13,"label":"T = 0, k = 0","leftOut":0.0581841,"name":"case_1","parameters":{"T":0,"k":0}},{"coefficients":[0.0608894,0.129534,0.186071,-0.0306052,0.831169,0.282266,0.480672,0.154786,-0.27579,-0.303151,-0.0253998],"error":0.000388385,"label":"T = 1.5, k = 0","leftOut":0.0137043,"name":"case_2","parameters":{"T":1.5,"k":0}},{"coefficients":[0.13101,0.345418,0.418714,0.0482303,1,0.366531,0.481296,0.146656,-0.279809,-0.364933,0.00257147],"error":0.0000558058,"label":"T = 3, k = 0","leftOut":0.00359575,"name":"case_3","parameters":{"T":3,"k":0}},{"coefficients":[0.208882,0.639286,0.692286,0.22873,0.547316,0.260127,0.0277708,-0.0101669,-0.0299471,-0.129988,0.0461432],"error":0.00036752,"label":"T = 4.5, k = 0","leftOut":0.0144181,"name":"case_4","parameters":{"T":4.5,"k":0}},{"coefficients":[0.292846,1,1,0.498924,-0.459923,-0.0220093,-0.836461,-0.297909,0.437864,0.456922,0.0456412],"error":0.000181752,"label":"T = 6, k = 0","leftOut":0.0452152,"name":"case_5","parameters":{"T":6,"k":0}},{"coefficients":[0.404674,-0.108507,0.249319,-0.990264,-0.0939051,0.933186,-0.884844,1,-0.38716,-0.463119,0.740642],"error":0.000365339,"label":"T = 0, k = 1.25","leftOut":0.0303622,"name":"case_6","parameters":{"T":0,"k":1.25}},{"coefficients":[0.426432,-0.0235167,-0.0215209,-0.924804,0.273198,-0.369927,-0.495056,0.625662,1,-0.525216,-0.433896],"error":0.000483459,"label":"T = 1.5, k = 1.25","leftOut":0.010786,"name":"case_7","parameters":{"T":1.5,"k":1.25}},{"coefficients":[0.46915,0.142355,-0.198093,-0.833479,0.325539,-0.865556,0.0720692,0.504982,0.413356,1,-0.1244],"error":0.000397717,"label":"T = 3, k = 1.25","leftOut":0.00866826,"name":"case_8","parameters":{"T":3,"k":1.25}},{"coefficients":[0.526182,0.372508,-0.317339,-0.672224,-0.0120626,-0.829802,0.400844,0.385912,-0.462571,0.809051,-0.255146],"error":0.000567911,"label":"T = 4.5, k = 1.25","leftOut":0.00593665,"name":"case_9","parameters":{"T":4.5,"k":1.25}},{"coefficients":[0.593094,0.653967,-0.410276,-0.435033,-0.721569,-0.382499,0.515102,0.335465,-0.818178,-0.978249,-0.375613],"error":0.000518228,"label":"T = 6, k = 1.25","leftOut":0.0278635,"name":"case_10","parameters":{"T":6,"k":1.25}},{"coefficients":[0.665031,-0.189888,0.512895,-0.80386,-0.183955,1,-0.106513,-0.122966,-0.554181,0.658905,-0.121633],"error":0.000367868,"label":"T = 0, k = 2.5","leftOut":0.00633629,"name":"case_11","parameters":{"T":0,"k":2.5}},{"coefficients":[0.680003,-0.130618,0.155657,-0.672303,0.121351,0.00341663,-0.397299,-0.579937,0.183461,-0.659542,-0.659845],"error":0.000388082,"label":"T = 1.5, k = 2.5","leftOut":0.00430013,"name":"case_12","parameters":{"T":1.5,"k":2.5}},{"coefficients":[0.707573,-0.0190181,-0.17008,-0.531855,0.231413,-0.344462,-0.217986,-0.637892,0.142796,0.219324,0.411229],"error":0.00049951,"label":"T = 3, k = 2.5","leftOut":0.00571854,"name":"case_13","parameters":{"T":3,"k":2.5}},{"coefficients":[0.744993,0.135372,-0.474933,-0.358231,0.11099,-0.0789553,0.116386,-0.527568,0.0762704,0.394578,1],"error":0.000339583,"label":"T = 4.5, k = 2.5","leftOut":0.00622937,"name":"case_14","parameters":{"T":4.5,"k":2.5}},{"coefficients":[0.789955,0.324177,-0.773701,-0.14173,-0.23029,0.764302,0.549314,-0.232283,0.622481,-0.724956,0.603398],"error":0.000448739,"label":"T = 6, k = 2.5","leftOut":0.0174404,"name":"case_15","parameters":{"T":6,"k":2.5}},{"coefficients":[0.824613,-0.246808,0.739532,-0.282786,-0.260184,0.556806,0.585367,-0.233565,-0.141654,0.773462,-0.355992],"error":0.00029506,"label":"T = 0, k = 3.75","leftOut":0.00194047,"name":"case_16","parameters":{"T":0,"k":3.75}},{"coefficients":[0.836193,-0.202715,0.359172,-0.124401,0.0105077,-0.163163,-0.0720403,-0.663992,-0.121647,-0.567277,-0.701846],"error":0.000417937,"label":"T = 1.5, k = 3.75","leftOut":0.00200415,"name":"case_17","parameters":{"T":1.5,"k":3.75}},{"coefficients":[0.855901,-0.123533,-0.0139234,0.0371384,0.158178,-0.343935,-0.251799,-0.702575,-0.262076,-0.0520757,-0.0355593],"error":0.000350824,"label":"T = 3, k = 3.75","leftOut":0.00138462,"name":"case_18","parameters":{"T":3,"k":3.75}},{"coefficients":[0.882309,-0.014888,-0.382996,0.215793,0.160863,0.0275277,-0.158931,-0.507598,-0.196858,0.358115,0.230002],"error":0.000387028,"label":"T = 4.5, k = 3.75","leftOut":0.00390473,"name":"case_19","parameters":{"T":4.5,"k":3.75}},{"coefficients":[0.914149,0.118162,-0.754777,0.418875,0.0216378,0.94282,0.144322,-0.0906482,0.489858,0.058522,-0.490325],"error":0.000445817,"label":"T = 6, k = 3.75","leftOut":0.00242645,"name":"case_20","parameters":{"T":6,"k":3.75}},{"coefficients":[0.931126,-0.289513,0.928563,0.284696,-0.33002,-0.115553,1,0.597361,0.646549,0.175281,0.397472],"error":0.000392692,"label":"T = 0, k = 5","leftOut":0.00718043,"name":"case_21","parameters":{"T":0,"k":5}},{"coefficients":[0.94072,-0.254711,0.544965,0.455272,-0.0862518,-0.643487,0.129875,0.213218,0.104904,-0.865628,0.129871],"error":0.000563297,"label":"T = 1.5, k = 5","leftOut":0.00143577,"name":"case_22","parameters":{"T":1.5,"k":5}},{"coefficients":[0.955945,-0.19493,0.158607,0.626144,0.0753383,-0.717381,-0.310669,0.180223,-0.324721,-0.411672,0.403898],"error":0.000274425,"label":"T = 3, k = 5","leftOut":0.00079329,"name":"case_23","parameters":{"T":3,"k":5}},{"coefficients":[0.975958,-0.113708,-0.231141,0.806002,0.139457,-0.315887,-0.458772,0.390329,-0.447662,0.218687,0.290344],"error":0.000251593,"label":"T = 4.5, k = 5","leftOut":0.00284921,"name":"case_24","parameters":{"T":4.5,"k":5}},{"coefficients":[1,-0.0142354,-0.627345,1,0.106103,0.560509,-0.36685,0.824193,0.00598631,0.533027,-0.709705],"error":0.00037986,"label":"T = 6, k = 5","leftOut":0.00757749,"name":"case_25","parameters":{"T":6,"k":5}}],"error":0.000567911,"fields":{"Disp_X":0.000237902,"Disp_Y":0.000379209,"Disp_Z":0.000567431,"Shell_Bottom_Von_Mises":0.00180276,"Shell_Mx'":0.000418091,"Shell_Mxy'":0.000204895,"Shell_My'":0.000344103,"Shell_Nx'":0.00107789,"Shell_Nxy'":0.000321509,"Shell_Ny'":0.00143902,"Shell_Qx'":0.0000678801,"Shell_Qy'":0.000113796,"Shell_Top_Von_Mises":0.00144814},"leaveOneOut":0.0182738,"parameters":["T","k"],"states":["pod_1","pod_2","pod_3","pod_4","pod_5","pod_6","pod_7","pod_8","pod_9","pod_10","pod_11"]},"tip":[-0.743662,0.1808758,0.0247054,0.046883,0.0204778,0.0024338,0.001308718,0.001218236,-0.000441558,-0.0001441144,-0.00027667]},"ms":19541,"rows":[{"q":"Deflection / L of the end at the default sliders","ref":"its nonlinear analysis","target":0.6193007442056956,"tol":0.01,"v":0.6186435588143058},{"q":"Deflection / L with k = 2, T = 0","ref":"elastica, Mattiasson 1981","target":0.49346,"tol":0.01,"v":0.4944451978108648},{"abs":true,"q":"Largest error of Disp_Z, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.11253585414494877},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.4517536445991171},{"abs":true,"q":"Largest error of Disp_Z, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.03345457606602547},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.39787425177074154},{"q":"Fields kept of 25 analyses","v":11},{"abs":true,"q":"Error of the fields kept, worst case","ref":"tolerance asked","target":0,"tol":0.1,"unit":"%","v":0.056791100000000004},{"q":"Error of the interpolation, leaving out each case","unit":"%","v":1.82738}],"text":""};
       const SLIDE = "reduced_model";
 
       function strip(k, T, fem) {
@@ -3868,7 +3869,7 @@ nodes:
           const curve = (r, L) => ({ e: [0, ...r.path.map((x) => (100 * x.value) / L)], s: [0, ...r.path.map((x) => (x.load * H) / 1e6)] });
           return {
               model: model,
-              view: { animation: { frames: 12 }, revolve: 180, fields: ["Plastic_Strain", "Von_Mises"] },
+              view: { animation: { frames: p.draw === "Cut in half" ? 12 : 8 }, revolve: p.draw === "Cut in half" ? 180 : 360, fields: ["Plastic_Strain", "Von_Mises"] },
               report: (r, fem) => {
                   // half a percent less at its middle, so that the straight bar knows where to neck
                   const a = curve(r, 2 * half), b = curve(fem.Solve(barModel(p, fem, 0.5, false)), half);
@@ -4561,8 +4562,141 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: A pressure vessel (solid of revolution)
+  nodeUid: HP0iQDpjxyAmuNIMNIvQ
+  type: Function
+  x: 320
+  y: 1490
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "pressure_vessel";
+
+      function example(p, fem) {
+          const a = 0.5, half = 1, t = p.t / 1000, q = p.p * 1e6, E = 2.1e11, nu = 0.3, deep = p.depth * a;
+          const nt = 3, nc = 8, nh = 10; // elements through the wall, along half of the cylinder and along a head
+          const mesh = fem.Rect({ lx: 1, ly: 2 * (nc + nh), nx: nt, ny: 2 * (nc + nh), origin: [0, -(nc + nh)], elemType: "QU08" });
+          // x: through the wall, from inside; y: along it, from the bottom to the top
+          const nodes = mesh.nodes.map(([u, v]) => {
+              const w = Math.abs(v), side = v < 0 ? -1 : 1;
+              if (w <= nc) return [a + u * t, (v / nc) * half];
+              if (w > nc + nh - 1e-9) return [0, side * (half + deep + u * t)]; // on the axis
+              const f = ((w - nc) / nh) * (Math.PI / 2), n = [Math.cos(f) / a, Math.sin(f) / deep], size = Math.hypot(n[0], n[1]);
+              return [a * Math.cos(f) + (u * t * n[0]) / size, side * (half + deep * Math.sin(f) + (u * t * n[1]) / size)];
+          });
+          const at = (u, v) => mesh.nodes.findIndex((n) => Math.abs(n[0] - u) < 1e-9 && Math.abs(n[1] - v) < 1e-9);
+          const inside = mesh.nodes.map((n, i) => (n[0] < 1e-9 ? i : -1)).filter((i) => i >= 0);
+          const model = {
+              problem: "structural", planeType: "axisymmetric", elemType: "QU08", nodes: nodes, elements: mesh.elements,
+              materials: { steel: { E: E, nu: nu, rho: 7850 } },
+              supports: [{ nodes: [at(1, 0)], fix: ["uy"] }],
+              loads: [{ boundary: inside, p: q }],
+          };
+          return {
+              model: model,
+              view: { revolve: parseInt(p.turn, 10) },
+              report: (r) => {
+                  const b = a + t, up = inside.filter((i) => mesh.nodes[i][1] >= 0).sort((i, j) => mesh.nodes[i][1] - mesh.nodes[j][1]);
+                  const N = r.nodes, mid = up[0], top = up[up.length - 1], s = [0];
+                  for (let k = 1; k < up.length; k++) s.push(s[k - 1] + Math.hypot(nodes[up[k]][0] - nodes[up[k - 1]][0], nodes[up[k]][1] - nodes[up[k - 1]][1]));
+                  // the stress along the wall: with the hoop one and −p across, they add up to sxx + syy + szz
+                  const along = up.map((i) => (N.sxx[i] + N.syy[i] + q) / 1e6), hoop = up.map((i) => N.szz[i] / 1e6);
+                  const c = (q * a * a) / (b * b - a * a), sphere = (q * (b ** 3 + 2 * a ** 3)) / (2 * (b ** 3 - a ** 3));
+                  const round = p.depth > 0.999;
+                  return {
+                      rows: [
+                          { q: "Cylinder: hoop stress inside", v: hoop[0], unit: "MPa", target: (c * (1 + (b * b) / (a * a))) / 1e6, ref: "Lamé, tube", tol: 0.02 },
+                          { q: "Cylinder: axial stress", v: N.syy[mid] / 1e6, unit: "MPa", target: c / 1e6, ref: "p·a²/(b² − a²)", tol: 0.02 },
+                          round ? { q: "Top of the head: stress inside", v: hoop[hoop.length - 1], unit: "MPa", target: sphere / 1e6, ref: "Lamé, sphere", tol: 0.02 }
+                              : { q: "Top of the head: stress inside", v: hoop[hoop.length - 1], unit: "MPa", ref: "a half sphere: " + (sphere / 1e6).toFixed(1) + " MPa" },
+                          { q: "Smallest hoop stress inside", v: Math.min(...hoop), unit: "MPa", ref: "negative: compression" },
+                          { q: "Largest von Mises", v: r.summary.max.vonMises.value / 1e6, unit: "MPa" },
+                          { q: "The cylinder widens (radius)", v: N.ux[mid] * 1000, unit: "mm" },
+                      ],
+                      data: { s: s, hoop: hoop, along: along },
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              // or, of a reduced model, the coefficients of its fields (message)
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p, fem) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  if (now.message) Object.assign(out, now.message);
+                  else out.femAnimation = { action: "pause", time: now.time };
+                  if (now.status) panel.status = "✅ " + now.status;
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: ex.export ? ex.export(fem) : fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Rectangular plate (Navier)
-  nodeUid: r5DrkKSYoGC5IhaAnWia
+  nodeUid: BwFgGEXfAc8Rl3wRsc5m
   type: Function
   x: 580
   y: 1140
@@ -4674,7 +4808,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Scordelis–Lo roof
-  nodeUid: BwFgGEXfAc8Rl3wRsc5m
+  nodeUid: saER8LpbpEJzUCrWNDTk
   type: Function
   x: 580
   y: 1210
@@ -4794,7 +4928,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Rectangular water tank
-  nodeUid: saER8LpbpEJzUCrWNDTk
+  nodeUid: jWjaNJxuk1pJpxy1GXnq
   type: Function
   x: 580
   y: 1280
@@ -4904,7 +5038,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Line hinges in slabs
-  nodeUid: jWjaNJxuk1pJpxy1GXnq
+  nodeUid: uDS5xa28XiyveBxVrLpt
   type: Function
   x: 580
   y: 1350
@@ -5016,7 +5150,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Composite laminate (CFRP)
-  nodeUid: uDS5xa28XiyveBxVrLpt
+  nodeUid: XT1gcPEJxOB4EqdvRFsy
   type: Function
   x: 580
   y: 1420
@@ -5158,7 +5292,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thick plates (DKMT)
-  nodeUid: XT1gcPEJxOB4EqdvRFsy
+  nodeUid: lw8fCybAGnZQv2cK0mrf
   type: Function
   x: 580
   y: 1490
@@ -5268,7 +5402,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Buckling of a plate in compression
-  nodeUid: lw8fCybAGnZQv2cK0mrf
+  nodeUid: WhMOfkijvPDAEhp5rwXs
   type: Function
   x: 580
   y: 1560
@@ -5384,7 +5518,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Solids: tetrahedra, bricks, wedges and pyramids'
-  nodeUid: nkv96BLT1vTLFmN6IMw9
+  nodeUid: JnHqKvvr7oiNSWZSQksZ
   type: Function
   x: 840
   y: 1140
@@ -5495,7 +5629,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A mesh of bricks, wedges, pyramids and tetrahedra
-  nodeUid: JnHqKvvr7oiNSWZSQksZ
+  nodeUid: kkqkPnqRgJm6dkCCEgCE
   type: Function
   x: 840
   y: 1210
@@ -5555,10 +5689,28 @@ nodes:
               loads: [bend ? { boundary: { x: L }, qz: -F / A } : { boundary: { x: L }, qx: F / A }],
           };
           const G = E / (2 * (1 + nu)), I = b ** 4 / 12, beam = (F * L ** 3) / (3 * E * I) + (F * L) / ((5 / 6) * G * A);
+          // only to draw it: each element with nodes of its own, nearer its centre, held where the solution takes them
+          const apart = (r) => {
+              const near = 0.75, points = [], own = [], supports = [];
+              for (const el of elements) {
+                  const mean = (f) => el.reduce((s, k) => s + f(k), 0) / el.length;
+                  const shrunk = (f) => { const c = mean(f); return (k) => c + near * (f(k) - c); };
+                  const at = [0, 1, 2].map((a) => shrunk((k) => mesh.nodes[k][a])), u = ["ux", "uy", "uz"].map((name) => shrunk((k) => r.nodes[name][k]));
+                  own.push(el.map((k) => {
+                      supports.push({ nodes: [points.length], fix: { ux: u[0](k), uy: u[1](k), uz: u[2](k) } });
+                      return points.push(at.map((f) => f(k))) - 1;
+                  }));
+              }
+              return { ...model, nodes: points, elements: own, supports: supports, loads: [] };
+          };
+          let drawn = model, view = {};
           return {
               model: model,
-              view: {},
+              view: view,
+              export: (fem) => fem.ToViewer(drawn, view),
+              states: () => ({ femModelUpdate: fem.ViewerUpdate(drawn, view) }),
               report: (r) => {
+                  if (p.draw !== "Together") { drawn = apart(r); view = { symbols: false }; }
                   const s = r.nodes.sxx, ends = bend ? r.nodes.uz : r.nodes.ux, u = Math.max(...ends.map(Math.abs));
                   return {
                       rows: bend ? [
@@ -5650,7 +5802,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Footing on the ground (one-way)
-  nodeUid: oaH75FM3ndTCHnvNu8Go
+  nodeUid: QTBR1Egc0TZvRtheLXX2
   type: Function
   x: 1100
   y: 1140
@@ -5763,7 +5915,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Hertz contact of a cylinder
-  nodeUid: QTBR1Egc0TZvRtheLXX2
+  nodeUid: oLTsfuhkp4qD0NvY0H66
   type: Function
   x: 1100
   y: 1210
@@ -5788,7 +5940,7 @@ nodes:
           const at = (i, j) => j * (n + 1) + i;
           for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) elements.push([at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)]);
           const nDisc = elements.length, start = nodes.length;
-          const block = fem.Rect({ lx: 0.6, ly: 0.3, nx: 48, ny: 12, origin: [0, -R - 0.3] });
+          const block = fem.Rect({ lx: 0.9, ly: 0.3, nx: 60, ny: 8, origin: [0, -R - 0.3] });
           block.nodes.forEach((c) => nodes.push(c));
           block.elements.forEach((e) => elements.push(e.map((k) => k + start)));
           const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
@@ -5800,7 +5952,8 @@ nodes:
               properties: [{ elements: "disc", material: "disc" }, { elements: "block", material: "block" }],
               supports: [{ nodes: { x: 0 }, fix: ["ux"] }, { nodes: { y: -R - 0.3 }, fix: ["uy"] }],
               loads: [{ boundary: { y: 0 }, p: P / 2 / R }],
-              contacts: [{ slave: { elements: "disc", boundary: { box: [[0, -R], [0.3, -0.9]] } }, master: { elements: "block", boundary: { y: -R } } }],
+              contacts: [{ slave: { elements: "disc", boundary: { box: [[0, -R], [0.8, -0.6]] } }, master: { elements: "block", boundary: { y: -R } }, method: "dual" }],
+              analysis: { type: "static", geometry: "nonlinear" },
           };
           const a = Math.sqrt((4 * P * R) / (Math.PI * estar)), p0 = (2 * P) / (Math.PI * a);
           return {
@@ -5811,14 +5964,23 @@ nodes:
                   let pc = 0;
                   for (const c of pair.points) if (nodes[c.node][0] === 0) pc = c.pressure;
                   // the half width from the half ellipse p = p0·√(1 − x²/a²) through the nodes pressed between 20 % and 95 % of p0
-                  const est = pair.points.filter((c) => c.pressure > 0.2 * pc && c.pressure < 0.95 * pc).map((c) => nodes[c.node][0] / Math.sqrt(1 - (c.pressure / pc) ** 2));
+                  const est = pair.points.filter((c) => c.pressure > 0.2 * pc && c.pressure < 0.95 * pc).map((c) => (nodes[c.node][0] + r.nodes.ux[c.node]) / Math.sqrt(1 - (c.pressure / pc) ** 2));
+                  // how far under the top of the block the lowest point of the cylinder is
+                  const y = (k) => nodes[k][1] + r.nodes.uy[k], top = range(start, nodes.length).filter((k) => Math.abs(nodes[k][1] + R) < 1e-12);
+                  const x = (k) => nodes[k][0] + r.nodes.ux[k];
+                  let through = 0;
+                  for (let k = 0; k < start; k++) for (let j = 0; j + 1 < top.length; j++) {
+                      const a = top[j], b = top[j + 1];
+                      if (x(k) >= x(a) && x(k) <= x(b)) through = Math.max(through, y(a) + ((y(b) - y(a)) * (x(k) - x(a))) / (x(b) - x(a)) - y(k));
+                  }
+                  const small = a < 0.25 * R, off = (row) => (small ? row : { q: row.q, v: row.v, unit: row.unit, ref: "Hertz: " + row.target.toPrecision(4) + " (only for a ≪ R)" });
                   const aFit = est.reduce((s, v) => s + v, 0) / est.length;
                   return {
                       rows: [
-                          { q: "Peak pressure p0", v: pc / 1e6, unit: "MPa", target: p0 / 1e6, ref: "Hertz: 2P/(πa)", tol: 0.03 },
-                          { q: "Half width a (the ellipse through the pressures)", v: aFit, unit: "m", target: a, ref: "Hertz: √(4PR/(πE*))", tol: 0.03 },
+                          off({ q: "Peak pressure p0", v: pc / 1e6, unit: "MPa", target: p0 / 1e6, ref: "Hertz: 2P/(πa)", tol: 0.05 }),
+                          off({ q: "Half width a (the ellipse through the pressures)", v: aFit, unit: "m", target: a, ref: "Hertz: √(4PR/(πE*))", tol: 0.05 }),
                           { q: "Contact force", v: pair.force[1] / 1e6, unit: "MN/m", target: P / 2 / 1e6, ref: "P/2 (a half)", tol: 1e-6 },
-                          { q: "Solutions of the active set", v: r.unilateral.iterations },
+                          { q: "Penetration", v: through * 1000, unit: "mm", target: 0, ref: "none", tol: 0.01, abs: true },
                       ],
                   };
               },
@@ -5901,7 +6063,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Contact between meshes that do not match
-  nodeUid: oLTsfuhkp4qD0NvY0H66
+  nodeUid: GWLAuP1XtZv7OZYXOp1d
   type: Function
   x: 1100
   y: 1280
@@ -6019,7 +6181,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Sliding with friction
-  nodeUid: GWLAuP1XtZv7OZYXOp1d
+  nodeUid: U7a8ouURmfPlnKuys9Vg
   type: Function
   x: 1100
   y: 1350
@@ -6142,7 +6304,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Self contact
-  nodeUid: U7a8ouURmfPlnKuys9Vg
+  nodeUid: svzLlnUj9cwNdgNz2eqe
   type: Function
   x: 1100
   y: 1420
@@ -6150,7 +6312,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":60766,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":84466,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
@@ -6220,7 +6382,7 @@ nodes:
           return {
               model: model,
               // the instants of the frames are those kept (output.fields): the export takes the run just made
-              view: { animation: { frames: frames }, fields: ["Shell_Top_Von_Mises", "Shell_Nx'", "Shell_Ny'", "Shell_Nxy'", "Shell_Mx'", "Shell_My'", "Shell_Mxy'", "Plastic_Strain", "Contact_Pressure"] },
+              view: { animation: { frames: frames } },
               results: ["explicit", "energy", "contact", "plastic", "time", "solver"],
               report: (r) => {
                   const x = r.explicit;
@@ -6359,7 +6521,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A block that slides to a stop
-  nodeUid: svzLlnUj9cwNdgNz2eqe
+  nodeUid: Oy9DAI8IaZBj0JLohhhf
   type: Function
   x: 1100
   y: 1490
@@ -6484,7 +6646,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Two contact methods: penalty and dual multipliers'
-  nodeUid: Oy9DAI8IaZBj0JLohhhf
+  nodeUid: l4Rb09Th66DpxXwNFV2I
   type: Function
   x: 1100
   y: 1560
@@ -6636,7 +6798,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Contact in 3D: a half ring dragged askew, two methods'
-  nodeUid: l4Rb09Th66DpxXwNFV2I
+  nodeUid: awCnuHpn2Uw78qjqkpeU
   type: Function
   x: 1100
   y: 1630
@@ -6797,7 +6959,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Hertz contact in 3D: a ball on a plane'
-  nodeUid: awCnuHpn2Uw78qjqkpeU
+  nodeUid: TfUvyQ3GLjT85ILyigTg
   type: Function
   x: 1100
   y: 1700
@@ -6959,7 +7121,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A gap that closes with the heat (thermal contact)
-  nodeUid: TfUvyQ3GLjT85ILyigTg
+  nodeUid: q7BX9IX4RaPhjTmQpXI5
   type: Function
   x: 1100
   y: 1770
@@ -7082,7 +7244,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'A brake pad: the heat of the friction'
-  nodeUid: q7BX9IX4RaPhjTmQpXI5
+  nodeUid: JwlMDKB8Ni06zsjYpVaq
   type: Function
   x: 1100
   y: 1840
@@ -7212,7 +7374,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A round pin that wears flat (Archard)
-  nodeUid: JwlMDKB8Ni06zsjYpVaq
+  nodeUid: XVFkfZS7vUCh6ShXmDlu
   type: Function
   x: 1100
   y: 1910
@@ -7340,7 +7502,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Natural frequencies of a cantilever
-  nodeUid: 9R1DodoapkbHKhQ3fg1G
+  nodeUid: dAQNSLII4sgnOHes1k1W
   type: Function
   x: 320
   y: 2090
@@ -7448,7 +7610,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Shear building
-  nodeUid: dAQNSLII4sgnOHes1k1W
+  nodeUid: KwXWYvp1CiMStHEIeL5o
   type: Function
   x: 320
   y: 2160
@@ -7566,7 +7728,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Vibration of a plate
-  nodeUid: KwXWYvp1CiMStHEIeL5o
+  nodeUid: 3RCbkWqyd8HMXuQaD9tt
   type: Function
   x: 320
   y: 2230
@@ -7674,7 +7836,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Response spectrum (EN 1998-1)
-  nodeUid: 3RCbkWqyd8HMXuQaD9tt
+  nodeUid: OJAyVCwVkllfPH7erPW6
   type: Function
   x: 320
   y: 2300
@@ -7797,7 +7959,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Frequency response (harmonic)
-  nodeUid: OJAyVCwVkllfPH7erPW6
+  nodeUid: 7nkUiIMhCqHmpo4twgcD
   type: Function
   x: 320
   y: 2370
@@ -7822,16 +7984,19 @@ nodes:
           const I = (b * h ** 3) / 12, f1 = (1.875104 ** 2 / (2 * Math.PI * L * L)) * Math.sqrt((E * I) / (rho * b * h)), st = (F * L ** 3) / (3 * E * I);
           return {
               model: model,
-              view: {},
+              view: { frequency: p.f },
               report: (r) => {
                   const amp = r.history[0].amplitude.map((a) => a[0] * 1000), peak = Math.max(...amp);
+                  const phase = r.history[0].phase.map((a) => a[0]), now = r.frequencies.reduce((best, f, i) => (Math.abs(f - p.f) < Math.abs(r.frequencies[best] - p.f) ? i : best), 0);
                   return {
                       rows: [
+                          { q: "At " + p.f.toFixed(1) + " Hz: amplitude of the tip", v: amp[now], unit: "mm", ref: "static × " + (amp[now] / (st * 1000)).toFixed(2) },
+                          { q: "At " + p.f.toFixed(1) + " Hz: phase", v: phase[now], unit: "°" },
                           { q: "Frequency of the peak", v: r.summary.peaks[0].frequency, unit: "Hz", target: f1, ref: "f1 (grid of 0.1 Hz)", tol: 0.01 },
                           { q: "Peak amplitude", v: peak, unit: "mm", target: (0.97 * st * 1000) / (2 * xi), ref: "≈ 0.97·static/(2ξ)", tol: 0.05 },
                           { q: "Static deflection", v: st * 1000, unit: "mm" },
                       ],
-                      data: { f: r.frequencies, A: amp },
+                      data: { f: r.frequencies, A: amp, phase: phase, fNow: [p.f], ANow: [amp[now]], phaseNow: [phase[now]] },
                   };
               },
           };
@@ -7913,7 +8078,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Harmonic base motion and fem.Amplification
-  nodeUid: 7nkUiIMhCqHmpo4twgcD
+  nodeUid: M41ocL1BDVxroatrxIKa
   type: Function
   x: 320
   y: 2440
@@ -8033,7 +8198,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A load applied suddenly (Newmark)
-  nodeUid: M41ocL1BDVxroatrxIKa
+  nodeUid: CtXL7tLiAQNoipbtKKNf
   type: Function
   x: 320
   y: 2510
@@ -8157,7 +8322,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Earthquake time history
-  nodeUid: CtXL7tLiAQNoipbtKKNf
+  nodeUid: b40NZxB8Cj7l03epUw7j
   type: Function
   x: 320
   y: 2580
@@ -8280,7 +8445,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A pendulum (large rotations in time)
-  nodeUid: b40NZxB8Cj7l03epUw7j
+  nodeUid: m0zdzfNGsZ1mJhU6EjCF
   type: Function
   x: 320
   y: 2650
@@ -8404,7 +8569,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A double pendulum (explicit method with hinges)
-  nodeUid: m0zdzfNGsZ1mJhU6EjCF
+  nodeUid: R3jM7xkAc7oOWXgUOiM0
   type: Function
   x: 320
   y: 2720
@@ -8546,7 +8711,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Load cases and an earthquake, added up in the viewer
-  nodeUid: R3jM7xkAc7oOWXgUOiM0
+  nodeUid: Lrv7gGeonnvUTSjEkM8x
   type: Function
   x: 320
   y: 2790
@@ -8743,7 +8908,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Response spectrum combined with the loads, and the envelope
-  nodeUid: Lrv7gGeonnvUTSjEkM8x
+  nodeUid: O5YHafusjd7EuEo7QWKm
   type: Function
   x: 320
   y: 2860
@@ -8915,7 +9080,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat through a wall
-  nodeUid: rZI7RF7g4efT0BkdFrh1
+  nodeUid: yjdIJ4wWX0oxKFHcER8Y
   type: Function
   x: 580
   y: 2090
@@ -9023,7 +9188,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cooling fin
-  nodeUid: yjdIJ4wWX0oxKFHcER8Y
+  nodeUid: GqhjnS2JIsGzwwf4Lk27
   type: Function
   x: 580
   y: 2160
@@ -9138,7 +9303,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heat generated inside
-  nodeUid: GqhjnS2JIsGzwwf4Lk27
+  nodeUid: RO0eGbkDx8J6GiN99Rno
   type: Function
   x: 580
   y: 2230
@@ -9245,7 +9410,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Radiation and convection
-  nodeUid: RO0eGbkDx8J6GiN99Rno
+  nodeUid: p0eJl5iKtcuNsjgsOQkW
   type: Function
   x: 580
   y: 2300
@@ -9363,7 +9528,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Heating in time
-  nodeUid: p0eJl5iKtcuNsjgsOQkW
+  nodeUid: jslwgFmHZOeokNk5iiCO
   type: Function
   x: 580
   y: 2370
@@ -9483,7 +9648,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Thermal stresses in time (thermomechanical)
-  nodeUid: jslwgFmHZOeokNk5iiCO
+  nodeUid: c8z75QJ2N7F5R97NrwFH
   type: Function
   x: 580
   y: 2440
@@ -9600,7 +9765,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A restrained plate heated
-  nodeUid: c8z75QJ2N7F5R97NrwFH
+  nodeUid: 9auWaQ2ASe1aPaJiUB5h
   type: Function
   x: 580
   y: 2510
@@ -9708,7 +9873,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A Wheatstone bridge (electrical)
-  nodeUid: 9auWaQ2ASe1aPaJiUB5h
+  nodeUid: eJNklIKNv6Em7py99kZo
   type: Function
   x: 580
   y: 2580
@@ -9822,7 +9987,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A strip that heats as it is pulled (two-way coupling)
-  nodeUid: eJNklIKNv6Em7py99kZo
+  nodeUid: ulbXlnTZXxg94McTfecF
   type: Function
   x: 580
   y: 2650
@@ -9947,7 +10112,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Residual stresses of a weld (hot plasticity)
-  nodeUid: ulbXlnTZXxg94McTfecF
+  nodeUid: h21Q5zSm59RiWRgqssmT
   type: Function
   x: 580
   y: 2720
@@ -10079,7 +10244,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A hanging cable (elastic catenary)
-  nodeUid: zWcV78NKWc2DzMEgn6rH
+  nodeUid: 2WiqGXAqez7DJzxTeB3Z
   type: Function
   x: 840
   y: 2090
@@ -10207,7 +10372,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: An air-supported hall
-  nodeUid: 2WiqGXAqez7DJzxTeB3Z
+  nodeUid: nvhP8gOVRwrdqIEeB7Fg
   type: Function
   x: 840
   y: 2160
@@ -10358,7 +10523,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cable struck by a load (membrane dynamics)
-  nodeUid: nvhP8gOVRwrdqIEeB7Fg
+  nodeUid: XSvAKssecQQaH2O59z9T
   type: Function
   x: 840
   y: 2230
@@ -10485,7 +10650,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: 'Airbag: two flat discs become a sphere'
-  nodeUid: XSvAKssecQQaH2O59z9T
+  nodeUid: N1fa8ydnGr7OVZr5zPZC
   type: Function
   x: 840
   y: 2300
@@ -10624,7 +10789,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A cube inflated into a sphere
-  nodeUid: N1fa8ydnGr7OVZr5zPZC
+  nodeUid: o71AfXH0c8T1XFQAk3yV
   type: Function
   x: 840
   y: 2370
@@ -10765,7 +10930,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A model of sopy_fem
-  nodeUid: AxbJSaLGFc3bXKv3s1Vd
+  nodeUid: nSkU9vWqUuGNQUQupIGM
   type: Function
   x: 1100
   y: 2090
@@ -10877,7 +11042,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: A structure from a 3D scene
-  nodeUid: nSkU9vWqUuGNQUQupIGM
+  nodeUid: AwqQPogtvVUNriIL5zKw
   type: Function
   x: 1100
   y: 2160
@@ -10985,7 +11150,7 @@ nodes:
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
 - name: Save a model in a slide (fem.SaveToSlide)
-  nodeUid: AwqQPogtvVUNriIL5zKw
+  nodeUid: pJoByAnOVa5pSkzorZvf
   type: Function
   x: 1100
   y: 2230
@@ -11124,7 +11289,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: tWel0GyjR7nhMbhbzM4d
+  nodeUid: oh2JQsNwNa5uJCt3TLUG
   type: Listen
   x: 40
   y: 3060
@@ -11134,9 +11299,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: QB5zK6Q4SkJNqJOcHw4b
+  - - nodeEndUid: tWel0GyjR7nhMbhbzM4d
 - name: FEM and Blender assistant
-  nodeUid: QB5zK6Q4SkJNqJOcHw4b
+  nodeUid: tWel0GyjR7nhMbhbzM4d
   type: AiAgent
   x: 380
   y: 3060
@@ -11223,7 +11388,7 @@ nodes:
       - plate_buckling: Buckling of a plate in compression (Shells and plates). buckling of SHELL3D (the geometric stiffness of the co-rotational shell), hard simple supports Benchmark: Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))².
       - solid_cantilever: Solids: tetrahedra, bricks, wedges and pyramids (Solids). fem.Brick, the 3D continuum (TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5), face loads on a boundary, locking in bending and the incompatible modes of the brick Benchmark: Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A).
       - footing_ground: Footing on the ground (one-way) (Contact and ground). ground supports on surfaces (springs on a boundary with k.n), unilateral ground, lift-off, Ground_Pressure Benchmark: p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing).
-      - hertz_contact: Hertz contact of a cylinder (Contact and ground). contact between surfaces (dual mortar, frictionless), the primal–dual active set, a graded mesh Benchmark: Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa).
+      - hertz_contact: Hertz contact of a cylinder (Contact and ground). contact between surfaces (dual mortar, frictionless) with large displacements: no penetration for any load, a graded mesh Benchmark: Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa).
       - mortar_patch_test: Contact between meshes that do not match (Contact and ground). contacts with slave and master on boundaries of element sets, non-matching meshes, the patch test of the dual mortar Benchmark: the contact patch test: a uniform pressure goes through uniform.
       - friction_sliding: Sliding with friction (Contact and ground). contact with Coulomb friction by the penalty, large sliding (geometry nonlinear), stick and slip Benchmark: the friction force μ·N once it slides.
       - self_contact: Self contact (Contact and ground). a thin square tube crushed along its axis: it folds into plastic lobes that close onto each other (explicit dynamics, plastic shells and their self contact; precomputed) Benchmark: mean crushing force of Abramowicz and Jones: Pm = 52.22·M0·(b/t)^(1/3), M0 = fy·t²/4.
@@ -11268,6 +11433,7 @@ nodes:
       - spectrum_and_envelope: Response spectrum combined with the loads, and the envelope (Dynamics). fem.ToViewer with superposition: an EC8 spectrum over the modes and the envelope of the combinations; a spectrum and an envelope by name in femResultsModalValues Benchmark: the spectrum of the file against the analysis spectrum of fem.Solve; the envelope against the combinations one by one.
       - reduced_model: Reduced model (ROM) of a nonlinear analysis (Stability and large displacements). fem.ReducedModel: 25 nonlinear analyses of a strip that bends and twists, as a few fields whose coefficients follow the sliders in milliseconds (precomputed) Benchmark: two analyses that are not among the cases; the elastica of a cantilever with a load at its end (Mattiasson 1981).
       - save_to_slide: Save a model in a slide (fem.SaveToSlide) (Tools). fem.SaveToSlide: the design chosen with the sliders is saved in the slide with a button, for everyone and for later; beside fem.ViewerUpdate, which only shows it now Benchmark: equilibrium: the reactions balance the weight, the live load and the wind.
+      - pressure_vessel: A pressure vessel (solid of revolution) (2D continuum). planeType axisymmetric: a whole vessel from its section, pressure on a curved wall, principal stresses, the solid drawn whole or cut (revolve) Benchmark: Lamé: thick cylinder, σθ(a) = p·(a² + b²)/(b² − a²); thick sphere, σ(a) = p·(b³ + 2a³)/(2(b³ − a³)).
     llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
@@ -11287,9 +11453,9 @@ nodes:
     - platform:blender-scenes
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: XqtDXHBGQqpkwxfEM2Z1
+  - - nodeEndUid: QB5zK6Q4SkJNqJOcHw4b
 - name: Publish llm2sim
-  nodeUid: XqtDXHBGQqpkwxfEM2Z1
+  nodeUid: QB5zK6Q4SkJNqJOcHw4b
   type: Publish
   x: 700
   y: 3060

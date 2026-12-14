@@ -21,9 +21,10 @@ about: |
   **What it does.** A steel disc 20 mm thick with a hole, as a flywheel or a grinding wheel, turns at a constant speed
   (the red arrow over it). The centrifugal force pulls every part outwards: the disc grows a few hundredths of a
   millimetre and is stretched, most of all at the edge of the hole, where it would burst. The example finds that stress.
-  The 3D model does not turn: it is seen as from a camera that turns with the disc, where it stands still.
+  The 3D model turns too, but slowly, once every few seconds: at its real speed nothing would be seen. **Rotation**, in
+  the settings of the 3D model (**FEM**), stops it.
 
-  **To see it**, in the settings of the 3D model (**FEM**): the result `Stress_ZZ` (the hoop stress), and **Deformation**
+  **To see it**, in the settings of the 3D model (**FEM**): the result `Stress_Sz` (the hoop stress), and **Deformation**
   with a log scale of 3 (×1000), since at its true size the growth is too small to be seen. **Animation** plays it from
   rest. Then raise the speed.
 
@@ -31,7 +32,7 @@ about: |
   elements takes the place of a solid, and the forces are those of the whole turn. `{"spin": ω}` in `loads` is the
   centrifugal force ρ·ω²·r.
 
-  The circles stretch as they move out, which gives the **hoop** stress σθ (`szz` in the results, `Stress_ZZ` in the 3D
+  The circles stretch as they move out, which gives the **hoop** stress σθ (`szz` in the results, `Stress_Sz` in the 3D
   model). It is largest at the edge of the hole: twice, with a small hole, that of a disc without it.
 
   **Benchmark** (Timoshenko & Goodier, plane stress): σθ(a) and the radial displacement of the rim. The speed acts

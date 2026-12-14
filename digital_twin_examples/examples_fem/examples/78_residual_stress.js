@@ -29,7 +29,7 @@ about: |
   **Benchmark.** The equivalent stress of the cold seam is fy at 20 °C, and the tension of the seam and the compression
   beside it balance across the plate. With little heat the seam does not yield and nothing is left.
 
-  **Try:** the bar over the 3D model plays the welding; look at `Stress_XX` and `Temperature`.
+  **Try:** the bar over the 3D model plays the welding; look at `Stress_Sx` and `Temperature`.
 ---*/
 function example(p, fem) {
     const L = 0.12, W = 0.06, nx = 10, ny = 15, w = p.w / 1000, fy = p.fy * 1e6, T0 = 20;

@@ -8,6 +8,7 @@ simulator:
   elong: {label: Elongation ΔL/L, units: "%", min: 4, max: 15, default: 10, step: 1}
   fy: {label: Yield strength fy, units: MPa, min: 200, max: 500, default: 300, step: 10}
   ratio: {label: Hardening H / fy, units: "-", min: 1.05, max: 1.5, default: 1.1, step: 0.05}
+  draw: {label: Draw the bar, options: [Whole, Cut in half]}
 charts:
   - title: Tensile test
     x: e
@@ -21,8 +22,8 @@ about: |
   smaller there, so it yields first and takes nearly all the stretching, while the rest of the bar stays almost as it
   was. The plastic strain gathers in the waist, which thins into a neck.
 
-  Only half of its section is meshed: `"planeType": "axisymmetric"` turns it around the axis y. The 3D model draws half
-  a turn of it, so that the inside is seen. With `"geometry": "nonlinear"` the plastic strains may be of any size. The path is
+  Only half of its section is meshed: `"planeType": "axisymmetric"` turns it around the axis y, and the 3D model
+  draws the whole bar; **Draw the bar: Cut in half** shows its inside. With `"geometry": "nonlinear"` the plastic strains may be of any size. The path is
   followed past the maximum load by `"pushover": {node, dof, target}`.
 
   The elements are `QU08`. Plastic strains keep the volume, and the `QU04` can hardly do that when they are large: they
@@ -61,7 +62,7 @@ function example(p, fem) {
     const curve = (r, L) => ({ e: [0, ...r.path.map((x) => (100 * x.value) / L)], s: [0, ...r.path.map((x) => (x.load * H) / 1e6)] });
     return {
         model: model,
-        view: { animation: { frames: 12 }, revolve: 180, fields: ["Plastic_Strain", "Von_Mises"] },
+        view: { animation: { frames: p.draw === "Cut in half" ? 12 : 8 }, revolve: p.draw === "Cut in half" ? 180 : 360, fields: ["Plastic_Strain", "Von_Mises"] },
         report: (r, fem) => {
             // half a percent less at its middle, so that the straight bar knows where to neck
             const a = curve(r, 2 * half), b = curve(fem.Solve(barModel(p, fem, 0.5, false)), half);

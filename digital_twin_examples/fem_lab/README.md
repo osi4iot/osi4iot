@@ -32,7 +32,7 @@ are drop-down lists, and *Save in 3D* is a button, which only works with the sim
 | 7 | Modes | *Show* = 0 and move the instant | The 3D follows the impact. f₁ = 2.11 Hz |
 | 7b | Modes | Stop the simulation; with *Deformation* on, press ▶ on the bar over the 3D panel | The impact plays by itself, in 6 s and in a loop; the bar changes the instant and the speed |
 | 8 | Plate | Elements per side from 24 to 4 | The error grows |
-| 8b | Solid | The initial values; then *Elements in the depth* from 1 to 6 | With 4, the deflection is 21 % smaller than the beam's; with 6, 11 %: the 4-node tetrahedron is stiff in bending (the convergence curve). In 3D, `Stress_XX`: tension at the top, compression at the bottom |
+| 8b | Solid | The initial values; then *Elements in the depth* from 1 to 6 | With 4, the deflection is 21 % smaller than the beam's; with 6, 11 %: the 4-node tetrahedron is stiff in bending (the convergence curve). In 3D, `Stress_Sx`: tension at the top, compression at the bottom |
 | 9 | Heat | Conductivity and hours | The flux matches U·ΔT |
 | 9b | Heat | Stop the simulation, choose `Temperature` and press ▶ on the bar of the 3D panel | The wall goes from 20 °C to its steady state, hour by hour (31 instants); the colours keep the scale of the whole animation |
 | 10 | Earthquake | Frequency of the ground towards 3.56 Hz | Resonance; frame and 1 DOF almost equal |

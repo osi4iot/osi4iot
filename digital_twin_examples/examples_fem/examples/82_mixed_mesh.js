@@ -6,7 +6,8 @@ benchmark: "in tension the stress is uniform, exactly F/A in every element: the 
 simulator:
   load: {label: Load, options: [Tension, Bending]}
   F: {label: Force F, units: kN, min: 10, max: 500, default: 100, step: 10}
-  n: {label: Cells across, units: "-", min: 2, max: 4, default: 2, step: 1}
+  n: {label: Cells across, units: "-", min: 1, max: 3, default: 1, step: 1}
+  draw: {label: Draw the elements, options: [Apart, Together]}
 about: |
   The programs that mesh solids fill what they can with bricks and the rest with tetrahedra. A brick shows a quadrilateral
   and a tetrahedron a triangle, so they cannot meet face to face: the **pyramid** goes between them, with its base on the
@@ -14,6 +15,10 @@ about: |
 
   This steel bar of 1 × 0.2 × 0.2 m has the four, from the clamp: bricks (`HEXA8`), wedges (`WEDGE6`), a layer of
   pyramids (`PYRA5`) and tetrahedra (`TETRA4`). Each group has its `elemType` in `properties`.
+
+  The 3D model draws the elements **apart**, each smaller around its centre, so that the shape of every one is seen, also
+  those inside: from the clamp, whole bricks, the wedges in pairs, the cell of pyramids around its centre and the
+  tetrahedra. They are only drawn so: each has the displacements and the stresses of the solution. **Together** shows the bar as it is.
 
   - `WEDGE6`: the triangle 0 1 2, and 3 4 5 over it.
   - `PYRA5`: the base 0 1 2 3, and the apex 4 on the side from which the base is counter-clockwise.
@@ -71,10 +76,28 @@ function example(p, fem) {
         loads: [bend ? { boundary: { x: L }, qz: -F / A } : { boundary: { x: L }, qx: F / A }],
     };
     const G = E / (2 * (1 + nu)), I = b ** 4 / 12, beam = (F * L ** 3) / (3 * E * I) + (F * L) / ((5 / 6) * G * A);
+    // only to draw it: each element with nodes of its own, nearer its centre, held where the solution takes them
+    const apart = (r) => {
+        const near = 0.75, points = [], own = [], supports = [];
+        for (const el of elements) {
+            const mean = (f) => el.reduce((s, k) => s + f(k), 0) / el.length;
+            const shrunk = (f) => { const c = mean(f); return (k) => c + near * (f(k) - c); };
+            const at = [0, 1, 2].map((a) => shrunk((k) => mesh.nodes[k][a])), u = ["ux", "uy", "uz"].map((name) => shrunk((k) => r.nodes[name][k]));
+            own.push(el.map((k) => {
+                supports.push({ nodes: [points.length], fix: { ux: u[0](k), uy: u[1](k), uz: u[2](k) } });
+                return points.push(at.map((f) => f(k))) - 1;
+            }));
+        }
+        return { ...model, nodes: points, elements: own, supports: supports, loads: [] };
+    };
+    let drawn = model, view = {};
     return {
         model: model,
-        view: {},
+        view: view,
+        export: (fem) => fem.ToViewer(drawn, view),
+        states: () => ({ femModelUpdate: fem.ViewerUpdate(drawn, view) }),
         report: (r) => {
+            if (p.draw !== "Together") { drawn = apart(r); view = { symbols: false }; }
             const s = r.nodes.sxx, ends = bend ? r.nodes.uz : r.nodes.ux, u = Math.max(...ends.map(Math.abs));
             return {
                 rows: bend ? [

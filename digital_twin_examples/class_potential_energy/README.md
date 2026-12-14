@@ -106,7 +106,7 @@ and kr = 2 kN/mm.
       square, from 12 to 100) is split into 4 triangles with a node at its centre. It is symmetric and each node of the
       boundary touches the same triangles, so the stresses averaged at the nodes come out smooth (with alternating
       diagonals, σx waved near the clamp).
-    - A live 3D model (`fem.ViewerUpdate`): the deformed shape and the results (choose *Von_Mises* or *Stress_XX* in
+    - A live 3D model (`fem.ViewerUpdate`): the deformed shape and the results (choose *Von_Mises* or *Stress_Sx* in
       the panel).
     - At the top: the deflection at the tip against beam theory (bending + Timoshenko shear; with this mesh the TR03
       gives −1 % to −5 %), Π*, |u*| and the largest von Mises stress.

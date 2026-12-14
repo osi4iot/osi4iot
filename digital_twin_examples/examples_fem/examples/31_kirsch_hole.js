@@ -14,7 +14,7 @@ about: |
 
   **Benchmark.** In an infinite plate the stress at the side of the hole is 3σ (Kirsch, 1898). In a plate of width W,
   Heywood's formula (*Peterson's Stress Concentration Factors*) gives the gross Kt = (2 + (1 − d/W)³)/(1 − d/W).
-  `Stress_XX` in the 3D model shows the peak at the top of the hole.
+  `Stress_Sx` in the 3D model shows the peak at the top of the hole.
 ---*/
 function example(p, fem) {
     const W = 1, a = p.a * W, t = 0.01, s = p.s * 1e6, nr = Math.round(p.nr), nt = 8;

@@ -92,10 +92,10 @@ function caseModel(p, fem) {
 // Colour scale of b and c: the stress the solid would have with its expansion prevented, E·α·ΔT. In case a the
 // stresses are zero (what the mesh gives is numerical noise, of the order of 1e-5 Pa): ±1 Pa, all the colour of zero
 function scale(p) {
-    if (caseOf(p) === "a") return { Stress_XX: [-1, 1], Stress_YY: [-1, 1], Stress_XY: [-1, 1], Von_Mises: [0, 1] };
+    if (caseOf(p) === "a") return { Stress_Sx: [-1, 1], Stress_Sy: [-1, 1], Stress_Txy: [-1, 1], Von_Mises: [0, 1] };
     const dT = p.dTn !== undefined ? p.dTn : p.dT;
     const S = Math.max(1e5, Math.abs(p.E * 1e9 * p.alpha * 1e-6 * dT));
-    return { Stress_XX: [-S, S], Stress_YY: [-S, S], Von_Mises: [0, S] };
+    return { Stress_Sx: [-S, S], Stress_Sy: [-S, S], Von_Mises: [0, S] };
 }
 
 function viewerOptions(p) {

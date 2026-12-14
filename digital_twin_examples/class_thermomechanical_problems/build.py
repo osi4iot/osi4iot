@@ -581,7 +581,7 @@ results_header(f, X, Y, "Wall of a furnace that heats up · transient thermomech
                "t = {{dtm2sim.wall.tshow}} h · T: furnace face {{dtm2sim.wall.TinV|0}} °C, outer {{dtm2sim.wall.ToutV|0}} °C · "
                "σy: furnace face {{dtm2sim.wall.sInV|1}} MPa (theory {{dtm2sim.wall.theoryInV|1}}), max {{dtm2sim.wall.sMaxV|1}} MPa",
                "{{dtm2sim.wall.elements}} triangles · {{dtm2sim.wall.dof}} DOF (T, u, v) · {{dtm2sim.wall.steps}} steps · {{dtm2sim.wall.ms|0}} ms · "
-               "in the 3D: Temperature, Stress_YY, Stress_ZZ")
+               "in the 3D: Temperature, Stress_Sy, Stress_Sz")
 panel_el("d-3d", X + 60, Y + 160, 900, 390, f)
 panel_el("d-simulator", X + 990, Y + 160, 550, 390, f)
 panel_el("d-profiles", X + 60, Y + 570, 440, 300, f)

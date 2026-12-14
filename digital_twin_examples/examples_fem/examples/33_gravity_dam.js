@@ -17,7 +17,7 @@ about: |
 
   **Benchmark.** The base takes the push of the water, γ·hw²/2, and the weight of the dam, ρ·g·(B + bt)·H/2.
 
-  **Try:** `Stress_YY` at the heel: with the reservoir full the upstream toe loses its compression.
+  **Try:** `Stress_Sy` at the heel: with the reservoir full the upstream toe loses its compression.
 ---*/
 function example(p, fem) {
     const H = p.H, hw = Math.min(p.hw, p.H), B = p.B, bt = Math.min(p.bt, p.B), rho = 2400, g = 9.81, gamma = 9810;

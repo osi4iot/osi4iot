@@ -46,14 +46,14 @@ CLASSES = {
         "dir": "class_thermomechanical_problems",
         "pdf": "Thermomechanical_problems.pdf",
         "title": "Thermomechanical problems",
-        "fields": {"a-3d": "Disp_Magnitude", "b-3d": "Stress_XX", "c-3d": "Stress_XX", "d-3d": "Temperature"},
+        "fields": {"a-3d": "Disp_Magnitude", "b-3d": "Stress_Sx", "c-3d": "Stress_Sx", "d-3d": "Temperature"},
     },
 }
 
 FIELD_NAMES = {
     "Von_Mises": ("σ von Mises", "MPa", 1e-6),
-    "Stress_XX": ("σx", "MPa", 1e-6),
-    "Stress_YY": ("σy", "MPa", 1e-6),
+    "Stress_Sx": ("σx", "MPa", 1e-6),
+    "Stress_Sy": ("σy", "MPa", 1e-6),
     "Disp_Magnitude": ("|u|", "mm", 1e3),
     "Temperature": ("T", "°C", 1),
 }

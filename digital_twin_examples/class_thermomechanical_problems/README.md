@@ -56,7 +56,7 @@ The formulas are drawn by `../render_formulas.ts`, as the platform's *Insert for
   takes about 120 ms. Determinate supports: the wall lengthens and bends freely, so the stresses σy are only those of
   the non-linear part of T(x). They match the free-plate formula inside the wall. At the hot face, at the start, the
   mesh gives a bit less than the theory, because the gradient is very steep. At 48 h, with a thin wall, T is almost
-  linear and σy → 0. The 3D also has `Stress_ZZ`, the stress along the wall, which is large because that expansion is
+  linear and σy → 0. The 3D also has `Stress_Sz`, the stress along the wall, which is large because that expansion is
   prevented (case b). That is why furnaces have expansion joints.
 - The node keeps the history of the row at mid-height (the temperature of its nodes and σy of the triangles that touch
   them, at the 97 instants), without asking for the whole fields of the wall. That history depends only on T_h, e and
