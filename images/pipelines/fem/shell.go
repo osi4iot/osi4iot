@@ -558,6 +558,8 @@ type ShellStress struct {
 	VonMises [][]float64 `json:"vonMises"`
 	// Smoothed is the von Mises stress of the averaged stresses, at the corners.
 	Smoothed [][]float64 `json:"vonMisesSmoothed"`
+	// and those stresses, in the axes of each element: x, y, xy
+	smooth [3][][]float64
 }
 
 // ShellResults are in the local axes of each element, per unit length.
@@ -645,7 +647,8 @@ func (s *system) shellResults(r *Result) {
 			}
 			out.Qx, out.Qy = make([]*float64, n), make([]*float64, n)
 			for _, p := range []**ShellStress{&out.Top, &out.Mid, &out.Bottom} {
-				*p = &ShellStress{make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n)}
+				*p = &ShellStress{make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n), make([][]float64, n),
+					[3][][]float64{make([][]float64, n), make([][]float64, n), make([][]float64, n)}}
 			}
 		}
 		var st [4][6]float64
@@ -794,6 +797,16 @@ func (s *system) shellResults(r *Result) {
 					v += sq(t[i][i]-t[j][j])/2 + 3*sq(t[i][j])
 				}
 				to.Smoothed[k] = append(to.Smoothed[k], math.Sqrt(v))
+				a, b := el.shell.axes[0], el.shell.axes[1]
+				for c, d := range [3][2]vec3{{a, a}, {b, b}, {a, b}} {
+					sum := 0.0
+					for p := range t {
+						for q := range t {
+							sum += d[0][p] * t[p][q] * d[1][q]
+						}
+					}
+					to.smooth[c][k] = append(to.smooth[c][k], sum)
+				}
 			}
 		}
 	}

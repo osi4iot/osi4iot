@@ -869,7 +869,7 @@ func (x *viewerExporter) caseArrows(size float64, centre vec3) {
 	for _, given := range x.content.cases {
 		restore := x.m.combine(combination{factors: map[string]float64{given: 1}})
 		name := x.content.byGiven[given]
-		s := symbolMesh{x, x.mesh("_loads_" + name)}
+		s := symbolMesh{x: x, v: x.mesh("_loads_" + name)}
 		s.v.symbols, s.v.of = "loads", []string{name}
 		x.loadArrows(s, size)
 		s.filled(centre)
@@ -877,8 +877,9 @@ func (x *viewerExporter) caseArrows(size float64, centre vec3) {
 	}
 }
 
-// derivedFields are the results that are calculated after adding up: the size of the displacement, and the von Mises
-// stress of the continuum. (That of the shells needs the stresses of their faces, which are not written.)
+// derivedFields are the results that the viewer calculates: the principal forces and moments of the shells and, with
+// options.superposition, what does not add up, the size of the displacement and the von Mises stresses (those of the
+// shells from the stresses of their faces, which are only written for that).
 func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 	has := map[string]bool{}
 	for _, f := range used {
@@ -887,7 +888,26 @@ func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 	var out []ViewerField
 	add := func(name, rule string, of map[string]string) {
 		if x.p.only == nil || x.p.only[name] {
-			out = append(out, ViewerField{ResultName: name, Units: map[string]string{"vonMises": "Pa", "magnitude": "m"}[rule], Derived: &ViewerDerived{rule, of}})
+			f := ViewerField{ResultName: name, Units: map[string]string{"vonMises": "Pa", "magnitude": "m"}[rule], Derived: &ViewerDerived{rule, of}}
+			if v := shellPrincipal[name]; v != nil {
+				f.Units, f.Description = v.units, v.description
+				f.Vector = &ViewerVector{map[string]string{"planeMax": "principalMax", "planeMin": "principalMin"}[rule], of}
+			}
+			out = append(out, f)
+		}
+	}
+	for _, name := range shellPrincipalNames {
+		v := shellPrincipal[name]
+		if has[v.of["xx"]] && has[v.of["yy"]] && has[v.of["xy"]] {
+			add(name, v.rule, v.of)
+		}
+	}
+	if x.content == nil {
+		return out
+	}
+	for _, face := range []string{"Top", "Bottom"} {
+		if of := shellFaceComponents(face); has[of["xx"]] {
+			add("Shell_"+face+"_Von_Mises", "vonMises", of)
 		}
 	}
 	if has[dispFields[0]] {
@@ -907,8 +927,13 @@ func (x *viewerExporter) derivedFields(used []ViewerField) []ViewerField {
 
 // value calculates a derived result from its components.
 func (d *ViewerDerived) value(c map[string]float64) float64 {
-	if d.Rule == "magnitude" {
+	switch d.Rule {
+	case "magnitude":
 		return math.Sqrt(c["x"]*c["x"] + c["y"]*c["y"] + c["z"]*c["z"])
+	case "planeMax":
+		return (c["xx"]+c["yy"])/2 + math.Hypot((c["xx"]-c["yy"])/2, c["xy"])
+	case "planeMin":
+		return (c["xx"]+c["yy"])/2 - math.Hypot((c["xx"]-c["yy"])/2, c["xy"])
 	}
 	a, b, e := c["xx"]-c["yy"], c["yy"]-c["zz"], c["zz"]-c["xx"]
 	return math.Sqrt(0.5*(a*a+b*b+e*e) + 3*(c["xy"]*c["xy"]+c["yz"]*c["yz"]+c["xz"]*c["xz"]))
@@ -918,6 +943,9 @@ func (d *ViewerDerived) value(c map[string]float64) float64 {
 // results (a spectrum, the envelope), those of the combinations that have them.
 func (x *viewerExporter) derivedCombos() [][]float64 {
 	c := x.content
+	if c == nil {
+		return x.combos
+	}
 	if x.spectral == nil && (c.envelope == nil || c.shown.Name != c.envelope.Name) {
 		return x.combos
 	}
@@ -951,13 +979,19 @@ func (x *viewerExporter) derivedRange(f ViewerField) (lo, hi float64) {
 		for k, name := range f.Derived.Of {
 			if list := v.onPoints[name]; list != nil {
 				lists[k] = list
+			} else if list := v.onVertex[name]; list != nil {
+				lists[k] = list
 			}
 		}
 		if v.symbols != "" || len(lists) < len(f.Derived.Of) {
 			continue
 		}
+		count := 0
+		for _, list := range lists {
+			count = len(list[0])
+		}
 		for _, q := range x.derivedCombos() {
-			for j := range v.points {
+			for j := range count {
 				c := map[string]float64{}
 				for k, list := range lists {
 					for s := range list {

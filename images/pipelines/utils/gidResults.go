@@ -18,6 +18,9 @@ import (
 // GidModel is the 3D model that ProcessGiDFiles leaves next to manifest.json.
 const GidModel = "model.glb"
 
+// gidReader is the version of what is taken from the files of GiD: the sets of an earlier one are converted again.
+const gidReader = 2
+
 // ProcessGiDFiles writes the Parquet files of the results of GiD, with their manifest.json, and the 3D model of their
 // meshes (GidModel), as its results need it: each triangle with its 3 vertices, in the order of the file.
 //
@@ -82,6 +85,8 @@ type gidItem struct {
 	derived  *gidDerived // nil: of the file
 	linear   bool
 	unit     string
+	hidden   bool   // only a component of others
+	vector   string // how the viewer draws its arrows: force, moment, principalMax, principalMin
 }
 
 type gidDerived struct {
@@ -137,25 +142,18 @@ func (s *gidSeries) sameAs(o *gidSeries) bool {
 }
 
 // gidItems are the results to show, with their names; displacements are those that move the mesh.
-func gidItems(series []*gidSeries) (items []*gidItem, displacements []*gidItem, warnings []string) {
-	flat := func(path string) string { return strings.ReplaceAll(path, "//", "_") }
+func gidItems(series []*gidSeries, several bool) (items []*gidItem, displacements []*gidItem, warnings []string) {
+	common, displacements, series, copies, short := gidCommon(series, several)
 	byPath := map[string]*gidSeries{}
 	for _, s := range series {
-		byPath[flat(s.path)] = s
+		byPath[gidFlat(s.path)] = s
 	}
-	var copies []string
-	var short []string
 	bySegments := map[string]*gidItem{}
 	for _, s := range series {
-		path, again := s.path, ""
-		if suffix := gidAgain.FindString(path); suffix != "" {
-			if base := byPath[strings.TrimSuffix(flat(path), suffix)]; base != nil && base != s {
-				if s.sameAs(base) {
-					copies = append(copies, path)
-					continue
-				}
-				path, again = strings.TrimSuffix(path, suffix), suffix
-			}
+		path, again, copied := gidBase(s, byPath)
+		if copied {
+			copies = append(copies, s.path)
+			continue
 		}
 		segments := strings.Split(path, "//")
 		last := segments[len(segments)-1]
@@ -279,6 +277,9 @@ func gidItems(series []*gidSeries) (items []*gidItem, displacements []*gidItem, 
 		}
 	}
 	used := map[string]bool{}
+	for _, i := range common {
+		used[i.name] = true
+	}
 	for _, i := range items {
 		i.name = i.title()
 		for n := 2; used[i.name] || i.name == ""; n++ {
@@ -294,13 +295,13 @@ func gidItems(series []*gidSeries) (items []*gidItem, displacements []*gidItem, 
 		warnings = append(warnings, "these have fewer values than components named in the file (a shear may be missing), so the von Mises of a combination cannot be calculated from them: "+strings.Join(short, ", "))
 	}
 	sort.Strings(warnings)
-	return items, displacements, warnings
+	return append(common, items...), displacements, warnings
 }
 
 func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData, []string, error) {
-	items, displacements, warnings := gidItems(results.series)
-	warnings = append(slices.Concat(meshes.warnings, results.warnings), warnings...)
 	states, sequences, entry := gidContent(results.frames)
+	items, displacements, warnings := gidItems(results.series, len(states) > 1)
+	warnings = append(slices.Concat(meshes.warnings, results.warnings), warnings...)
 	if len(states) > FemMaxStates {
 		return nil, nil, fmt.Errorf("there are %d load cases, more than %d", len(states), FemMaxStates)
 	}
@@ -308,7 +309,7 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 
 	metadata := map[string]any{
 		"version":   1,
-		"source":    map[string]string{"program": "GiD"},
+		"source":    map[string]any{"program": "GiD", "reader": gidReader},
 		"states":    states,
 		"sequences": sequences,
 		// the model is drawn with y up (glb)
@@ -341,6 +342,12 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 					of[n] = len(nodes)
 				}
 				r.ElemConnectivities.Array = append(r.ElemConnectivities.Array, of[n])
+			}
+		}
+		if len(results.axes) > 0 {
+			for _, e := range m.elements {
+				a := results.axes[e.id] // none: 0, 0, 0
+				r.LocalX = append(r.LocalX, float32(a[0]), float32(a[2]), float32(0-a[1]))
 			}
 		}
 		last := first + 3*len(m.elements)
@@ -381,13 +388,19 @@ func gidSimulationData(meshes *gidMeshes, results *gidResults) (*simulationData,
 	var fields []map[string]any
 	var nonlinear []string
 	for _, i := range items {
-		field := map[string]any{"resultName": i.name, "units": i.unit}
+		field := map[string]any{"resultName": i.name, "units": strings.ReplaceAll(i.unit, "*", "·")}
+		if i.hidden {
+			field["hidden"] = true
+		}
 		if i.derived != nil {
 			of := map[string]string{}
 			for component, c := range i.derived.of {
 				of[component] = c.name
 			}
 			field["derived"] = FemDerived{Rule: i.derived.rule, Of: of}
+			if i.vector != "" {
+				field["vector"] = map[string]any{"kind": i.vector, "of": of}
+			}
 		} else {
 			low, high := math.Inf(1), math.Inf(-1)
 			for _, m := range data.MeshResults {

@@ -159,10 +159,10 @@ func TestReducedShell(t *testing.T) {
 	}
 	f, rom := reducedView(t, caseList(params, model), `{}`)
 	off := f.against(t, rom, map[string]float64{"t": 0.013}, model(map[string]float64{"t": 0.013}), `{}`)
-	if v, ok := off["Shell_Von_Mises"]; !ok || v > 0.01 {
-		t.Errorf("Shell_Von_Mises differs %g (%v)", v, off)
+	if v, ok := off["Shell_Top_Von_Mises"]; !ok || v > 0.01 {
+		t.Errorf("Shell_Top_Von_Mises differs %g (%v)", v, off)
 	}
-	if _, ok := rom.Fields["Shell_Von_Mises"]; !ok {
+	if _, ok := rom.Fields["Shell_Top_Von_Mises"]; !ok {
 		t.Errorf("errors of the results %v", rom.Fields)
 	}
 }

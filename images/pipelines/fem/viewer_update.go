@@ -200,6 +200,22 @@ func UpdateViewer(ctx context.Context, m *Model, opt Options, options any) (_ *V
 
 // update writes the message of the meshes built.
 func (x *viewerExporter) update() (*ViewerUpdate, error) {
+	out, err := x.updateOnce()
+	var large *tooLargeError
+	if errors.As(err, &large) && x.p.only == nil && x.dropped == nil {
+		// without the second face of the shells, which nobody asked for, it may fit
+		second := map[string]string{"top": "Shell_Bottom_Von_Mises", "mid": "Shell_Bottom_Von_Mises", "bottom": "Shell_Top_Von_Mises"}[x.p.surface]
+		for _, v := range x.meshes {
+			if v.onVertex[second] != nil {
+				x.dropped = map[string]bool{second: true}
+				return x.updateOnce()
+			}
+		}
+	}
+	return out, err
+}
+
+func (x *viewerExporter) updateOnce() (*ViewerUpdate, error) {
 	var out *ViewerUpdate
 	err := func() error {
 		if x.content != nil {
@@ -212,8 +228,11 @@ func (x *viewerExporter) update() (*ViewerUpdate, error) {
 		if err != nil {
 			return err
 		}
-		// the derived results (options.superposition) have no values: the viewer calculates them from a file alone
-		res.Metadata.ResultFields = slices.DeleteFunc(res.Metadata.ResultFields, func(f ViewerField) bool { return f.Derived != nil })
+		// The derived results have no values. With options.superposition the viewer calculates them from a file alone;
+		// otherwise (the principal forces of the shells), also from the message
+		if x.content != nil {
+			res.Metadata.ResultFields = slices.DeleteFunc(res.Metadata.ResultFields, func(f ViewerField) bool { return f.Derived != nil || f.Hidden })
+		}
 		out = &ViewerUpdate{Version: 1, States: res.Metadata.States, Fields: res.Metadata.ResultFields, DeformationFields: res.Metadata.DeformationFields,
 			DeformationSigns: res.Metadata.DeformationSigns, Axes: res.Metadata.Axes,
 			ModeScales: x.scales, Coefs: x.coefs, Animation: x.animation}

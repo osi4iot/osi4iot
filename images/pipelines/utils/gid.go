@@ -68,6 +68,8 @@ type gidResults struct {
 	frames   []gidFrame
 	series   []*gidSeries
 	warnings []string
+	// of each triangle: the local x of its shell
+	axes map[int][3]float64
 }
 
 // gidLines reads a text file line by line, without its comments and empty lines.
@@ -554,6 +556,13 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 					why = fmt.Sprintf("only the Gauss points of triangles of 3 nodes are read, with 1 or 3 points or with their coordinates, and not %q", gp)
 				}
 			}
+			if len(headers) == 1 && headers[0].kind == "localaxes" && !onNodes && gidShellAxes.MatchString(headers[0].path) && out.axes == nil {
+				if out.axes, err = l.localAxes(p); err != nil {
+					return nil, err
+				}
+				headers = nil
+				continue
+			}
 			var into []*gidSeries // nil: not kept
 			for _, h := range headers {
 				key := fmt.Sprintf("%t|%s", onNodes, h.path)
@@ -590,6 +599,46 @@ func readGidResults(file string, r io.Reader, places gidPlaces) (*gidResults, er
 				return nil, err
 			}
 			headers = nil
+		}
+	}
+}
+
+// the local axes of the shells, in which their forces and moments are (not those of the loads)
+var gidShellAxes = regexp.MustCompile(`(?i)^shells//local_axes$`)
+
+// localAxes reads the local x of each triangle, at its first Gauss point. The file has the three Euler angles of the axes
+// (z, x, z), by rows: checked with the results of RamSeries, whose z is the normal of the triangle.
+func (l *gidLines) localAxes(points *gidPoints) (map[int][3]float64, error) {
+	out := map[int][3]float64{}
+	more := 0
+	if points != nil {
+		more = max(1, points.count) - 1
+	}
+	var row []float64
+	for {
+		line, err := l.inside("Values")
+		if err != nil {
+			return nil, err
+		}
+		if line == nil {
+			return out, nil
+		}
+		if row, err = l.numbers(line, row[:0]); err != nil {
+			return nil, err
+		}
+		if len(row) == 4 {
+			sa, ca := math.Sincos(row[1])
+			sb, cb := math.Sincos(row[2])
+			sc, cc := math.Sincos(row[3])
+			out[int(row[0])] = [3]float64{cc*ca - sc*cb*sa, -sc*ca - cc*cb*sa, sb * sa}
+		}
+		for range more {
+			if line, err = l.inside("Values"); err != nil {
+				return nil, err
+			}
+			if line == nil {
+				return out, nil
+			}
 		}
 	}
 }

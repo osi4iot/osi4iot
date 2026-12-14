@@ -57,6 +57,10 @@ Natural Coordinates: Given
 0.6 0.2
 0.2 0.6
 End GaussPoints
+GaussPoints "One" ElemType Triangle
+Number Of Gauss Points: 1
+Natural Coordinates: Internal
+End GaussPoints
 GaussPoints "Beams" ElemType Linear
 Number Of Gauss Points: 1
 Natural Coordinates: Internal
@@ -124,6 +128,41 @@ Values
 10 1 0 0
  2 0 0
  3 0 0
+End Values
+Result "Shells//Local_Axes" "Mode_2" 1 LocalAxes OnGaussPoints "One"
+Values
+10 1.5707963267948966 0 0
+12 0 1.5707963267948966 0
+End Values
+Result "Rotations" "Mode_2" 1 Vector OnNodes
+Values
+1 1 1 1
+End Values
+Result "Shells//Axial_Force" "Mode_2" 1 Matrix OnGaussPoints "One"
+ComponentNames "Nx'" "Ny'" "Nxy'"
+Unit "N/m"
+Values
+10 1 7 4
+12 2 2 0
+End Values
+Result "Shells//Axial_Force//NI" "Mode_2" 1 Scalar OnGaussPoints "One"
+Values
+10 1
+12 1
+End Values
+Result "Shells//Strengths//Momentus" "Mode_2" 1 Matrix OnGaussPoints "One"
+ComponentNames "Mx'" "My'" "Mxy'"
+Unit "N*m/m"
+Values
+10 1 2 0
+12 2 2 0
+End Values
+Result "Shells//Shear" "Mode_2" 1 Vector OnGaussPoints "One"
+ComponentNames "Qx'" "Qy'" "0" "|Shells//Shear|"
+Unit "N/m"
+Values
+10 1 2 0 3
+12 2 2 0 3
 End Values
 Result "N" "Mode_2" 1 Scalar OnGaussPoints "Beams"
 Values
@@ -193,11 +232,13 @@ func TestGiD(t *testing.T) {
 			nonlinear = append(nonlinear, f.ResultName)
 		}
 	}
-	want := "Disp_X Disp_Y Disp_Z Displacements Px Py Pz Reactions Stresses_Top_Sx Stresses_Top_Sy Stresses_Top_Sz Txy Tyz Txz Von_mises Stresses_Bottom_Sx Stresses_Bottom_Sy Stresses_Bottom_Sz Temperature"
+	// the names of go.fem, whatever those of the file; the rotations are not kept, nor a face without all its stresses
+	want := "Disp_X Disp_Y Disp_Z Disp_Magnitude Shell_Nx' Shell_Ny' Shell_Nxy' Shell_N1 Shell_N2 Shell_Qx' Shell_Qy' Shell_Mx' Shell_My' Shell_Mxy' Shell_M1 Shell_M2 " +
+		"Shell_Top_Sx Shell_Top_Sy Shell_Top_Sz Shell_Top_Txy Shell_Top_Tyz Shell_Top_Txz Shell_Top_Von_Mises Reactions_X Reactions_Y Reactions_Z Reactions Temperature"
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("results\n%s, want\n%s", got, want)
 	}
-	if len(derived) != 3 || derived["Von_mises"] != "vonMises" || derived["Displacements"] != "magnitude" || len(nonlinear) != 0 {
+	if len(derived) != 7 || derived["Shell_Top_Von_Mises"] != "vonMises" || derived["Disp_Magnitude"] != "magnitude" || derived["Shell_N1"] != "planeMax" || derived["Shell_M2"] != "planeMin" || len(nonlinear) != 0 {
 		t.Errorf("derived %v, nonlinear %v", derived, nonlinear)
 	}
 	for _, part := range []string{"1 elements of type linear2", "the same as others: Displacements_2", "Shells//Stresses_Bottom", "the result N is left out"} {
@@ -235,10 +276,12 @@ func TestGiD(t *testing.T) {
 		{"nodal_states_0001-0002.parquet", `SELECT "Disp_Z__2" v FROM FILE ORDER BY node`, "500.0 0.0 100.0 200.0"},
 		// without a value, none; but the reactions, only given at the supports, are 0
 		{"nodal_states_0001-0002.parquet", `SELECT "Disp_X__1" v FROM FILE ORDER BY node`, "-5.0 - -1.0 -"},
-		{"nodal_states_0001-0002.parquet", `SELECT "Px__1" v FROM FILE ORDER BY node`, "0.0 0.0 7.0 0.0"},
+		{"nodal_states_0001-0002.parquet", `SELECT "Reactions_X__1" v FROM FILE ORDER BY node`, "0.0 0.0 7.0 0.0"},
 		// from the middles of the sides to the vertices (3 − 5 + 4, 3 + 5 − 4, −3 + 5 + 4)
-		{"elem_states_0001-0002.parquet", `SELECT "Stresses_Top_Sx__1" v FROM FILE ORDER BY elem, point`, "1.0 1.0 1.0 2.0 4.0 6.0"},
-		{"elem_states_0001-0002.parquet", `SELECT "Stresses_Bottom_Sx__1" v FROM FILE ORDER BY elem, point`, "- - - -0.5 2.0 4.5"}, // 1 at (0.2, 0.2), and it grows 2.5 and 5
+		{"elem_states_0001-0002.parquet", `SELECT "Shell_Top_Sx__1" v FROM FILE ORDER BY elem, point`, "1.0 1.0 1.0 2.0 4.0 6.0"},
+		{"elem_states_0001-0002.parquet", `SELECT "Shell_Nxy'__1" v FROM FILE ORDER BY elem, point`, "0.0 0.0 0.0 4.0 4.0 4.0"},
+		// the local x of the elements 12 and 10 (the first angle 90°: −y), with y up
+		{"mesh.parquet", "SELECT unnest([local_x, local_y, local_z]) v FROM FILE", "1.0 0.0 0.0 0.0 0.0 1.0"},
 		{"nodal_results_0000-0001.parquet", `SELECT "Temperature" v FROM FILE WHERE step = 0 ORDER BY node`, "22.0 23.0 20.0 -"},
 		{"nodal_results_0000-0001.parquet", `SELECT "Disp_Z" v FROM FILE WHERE step = 1 ORDER BY node`, "- - 0.5 -"},
 		{"steps.parquet", `SELECT value v FROM FILE ORDER BY step`, "0.0 0.5"},
@@ -246,6 +289,20 @@ func TestGiD(t *testing.T) {
 		if got := read(c.file, c.query); got != c.want {
 			t.Errorf("%s: %s, want %s", c.query, got, c.want)
 		}
+	}
+
+	// the sets of an earlier reader are converted again
+	if !FemResultsManifestMatches(raw, "a.post.res", "today") || FemResultsManifestMatches([]byte(strings.Replace(string(raw), `"reader":2`, `"reader":1`, 1)), "a.zip", "today") {
+		t.Error("the manifest of another reader is taken as current, or that of this one is not")
+	}
+	// one load case alone: the von Mises stress is that of the file, and needs no stresses
+	one, _, _ := gidItems([]*gidSeries{
+		{path: "Shells//Stresses//Top", kind: "matrix", values: map[int][][]float32{0: make([][]float32, 6)}},
+		{path: "Shells//Equivalent_stresses//Von_Mises//Top", kind: "scalar", values: map[int][][]float32{0: {{1}}}},
+		{path: "Temperature", kind: "scalar", onNodes: true, values: map[int][][]float32{0: {{1}}}},
+	}, false)
+	if len(one) != 2 || one[0].name != "Shell_Top_Von_Mises" || one[0].derived != nil || one[1].name != "Temperature" {
+		t.Errorf("one load case: %v", one)
 	}
 
 	// the 3D model: a vertex for each corner of the triangles, in their order, with y up

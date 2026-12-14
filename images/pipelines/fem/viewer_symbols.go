@@ -24,9 +24,23 @@ const (
 	maxShellSymbols = 120
 )
 
+// The pieces and the sides of the arcs of the moments, by how many are drawn: many are small, and smooth arcs would take
+// too much of the file and of the messages.
+func arcPieces(arcs int) (pieces, sides int) {
+	switch {
+	case arcs <= 12:
+		return 40, 6
+	case arcs <= 40:
+		return 24, 3
+	}
+	return 16, 3
+}
+
 type symbolMesh struct {
 	x *viewerExporter
 	v *viewerMesh
+	// how many arcs it has (arcPieces)
+	arcs int
 }
 
 // label names the symbol whose points come next: the pointer shows it.
@@ -250,7 +264,7 @@ func (x *viewerExporter) symbols() {
 	if x.content != nil {
 		// the loads of each case; the reactions are those of a state alone
 		x.caseArrows(size, centre)
-		supports := symbolMesh{x, x.mesh("_supports")}
+		supports := symbolMesh{x: x, v: x.mesh("_supports")}
 		supports.v.symbols = "supports"
 		x.spinArrow(supports, size)
 		x.supportSymbols(supports, size)
@@ -259,13 +273,13 @@ func (x *viewerExporter) symbols() {
 		supports.filled(centre)
 		return
 	}
-	loads := symbolMesh{x, x.mesh("_loads")}
+	loads := symbolMesh{x: x, v: x.mesh("_loads")}
 	loads.v.symbols = "loads"
-	supports := symbolMesh{x, x.mesh("_supports")}
+	supports := symbolMesh{x: x, v: x.mesh("_supports")}
 	supports.v.symbols = "supports"
-	reactions := symbolMesh{x, x.mesh("_reactions")}
+	reactions := symbolMesh{x: x, v: x.mesh("_reactions")}
 	reactions.v.symbols = "reactions"
-	moments := symbolMesh{x, x.mesh("_reaction_moments")}
+	moments := symbolMesh{x: x, v: x.mesh("_reaction_moments")}
 	moments.v.symbols = "reaction_moments"
 	x.loadArrows(loads, size)
 	x.spinArrow(loads, size)
@@ -483,6 +497,7 @@ func (x *viewerExporter) reactionArrows(forcesMesh, momentsMesh symbolMesh, size
 			list = out
 		}
 		s := []symbolMesh{forcesMesh, momentsMesh}[kind]
+		s.arcs = len(list)
 		for _, a := range list {
 			p := m.Nodes[a.node]
 			axis := a.d % 3
@@ -568,25 +583,27 @@ func (s symbolMesh) arc(c, e1, e2 vec3, rad, turn, r float64, nodes []int) {
 	at := func(th float64) vec3 {
 		return c.add(e1.scale(rad * math.Cos(th))).add(e2.scale(rad * math.Sin(th)))
 	}
-	// a tube of three sides whose pieces share their rings, in the axes of the arc (towards its centre and along
+	// a tube whose pieces share their rings, in the axes of the arc (towards its centre and along
 	// its axis), so that it does not twist
-	const pieces = 16
+	pieces, sides := arcPieces(s.arcs)
 	head := math.Copysign(math.Min(0.35*math.Abs(turn), 0.25*math.Pi), turn) // the angle of the arrowhead
 	axis := e1.cross(e2)
-	var last [3]int
+	last := make([]int, sides)
 	for k := range pieces + 1 {
-		th := (turn - head) * float64(k) / pieces
+		th := (turn - head) * float64(k) / float64(pieces)
 		p, out := at(th), e1.scale(math.Cos(th)).add(e2.scale(math.Sin(th)))
-		var ring [3]int
-		for j := range 3 {
-			a := 2 * math.Pi * float64(j) / 3
+		ring := make([]int, sides)
+		for j := range ring {
+			a := 2 * math.Pi * float64(j) / float64(sides)
 			ring[j] = s.at(p.add(out.scale(r*math.Cos(a))).add(axis.scale(r*math.Sin(a))), nodes)
 		}
 		if k == 0 {
-			s.v.triangle(ring[0], ring[2], ring[1]) // its start (its end is in the arrowhead)
+			for j := 2; j < sides; j++ { // its start (its end is in the arrowhead)
+				s.v.triangle(ring[0], ring[j], ring[j-1])
+			}
 		} else {
-			for j := range 3 {
-				n := (j + 1) % 3
+			for j := range ring {
+				n := (j + 1) % sides
 				s.v.triangle(last[j], last[n], ring[n])
 				s.v.triangle(last[j], ring[n], ring[j])
 			}
@@ -657,6 +674,7 @@ func (x *viewerExporter) spinArrow(s symbolMesh, size float64) {
 	s.label(fmt.Sprintf("Spin: %.4g rpm (%.4g rad/s)", w*30/math.Pi, w))
 	// over the hole, or over a solid body, about its middle
 	rad := math.Max(inner, 0.3*outer)
+	s.arcs = 1
 	s.arc(vec3{0, top + 0.08*size, 0}, vec3{0, 0, 1}, vec3{1, 0, 0}, rad, math.Copysign(1.5*math.Pi, w), 0.012*size, nil)
 }
 
@@ -758,14 +776,23 @@ func (x *viewerExporter) loadArrows(s symbolMesh, size float64) {
 	}
 	// the line along the tails of the arrows of each distributed load, whole even when some arrows are left out:
 	// those of the pieces of a beam meet
-	for _, ab := range thinLines(lines, maxSymbols) {
+	lines = thinLines(lines, maxSymbols)
+	// in pieces, which follow the deformed bar
+	pieces := 1
+	if len(lines) > 0 {
+		pieces = max(1, min(24, maxSymbols/len(lines)))
+	}
+	for _, ab := range lines {
 		a, b := ab[0], ab[1]
 		tipA, tailA, _ := ends(a)
 		_, tailB, _ := ends(b)
 		s.label(a.label)
 		s.v.lift = tipA.sub(a.tip)
 		s.v.onBar = a.bar
-		s.prism(tailA, tailB, 0.002*size, a.nodes)
+		along := tailB.sub(tailA)
+		for i := range pieces {
+			s.prism(tailA.add(along.scale(float64(i)/float64(pieces))), tailA.add(along.scale(float64(i+1)/float64(pieces))), 0.002*size, a.nodes)
+		}
 	}
 	s.v.lift = vec3{}
 	s.v.onBar = 0
@@ -883,7 +910,12 @@ func (x *viewerExporter) supportSymbols(s symbolMesh, size float64) {
 			base := p.add(away.scale(2 * h))
 			s.pyramid(p, base, 1.2*h, []int{n})
 			grow(n, p, base, 0)
-			grow(n, base, base, 1.2*h)
+			// (its base is flat: the arrow of the reaction ends on it)
+			a, b := across(away.scale(-1))
+			for _, c := range [][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+				corner := base.add(a.scale(1.2 * h * c[0])).add(b.scale(1.2 * h * c[1]))
+				grow(n, corner, corner, 0)
+			}
 			if t < len(translations) {
 				// a roller: a plate under it
 				s.box(base.add(away.scale(0.4*h)), 0.25*h, []int{n})

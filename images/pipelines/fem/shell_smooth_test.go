@@ -25,7 +25,7 @@ func TestShellsSmoothed(t *testing.T) {
 		}
 		return m, r, x
 	}
-	fields := []string{"Shell_Nx", "Shell_Ny", "Shell_Nxy", "Shell_Mx", "Shell_My", "Shell_Mxy", "Shell_Qx", "Shell_Qy", "Shell_Von_Mises"}
+	fields := []string{"Shell_Nx'", "Shell_Ny'", "Shell_Nxy'", "Shell_Mx'", "Shell_My'", "Shell_Mxy'", "Shell_Qx'", "Shell_Qy'", "Shell_Top_Von_Mises"}
 	// the values of a field at each point of the mesh, one for each element
 	at := func(x *ViewerExport, field string) map[int][]float64 {
 		t.Helper()

@@ -205,8 +205,15 @@ func FemResultsManifestMatches(manifest []byte, fileName string, lastModified st
 		Format       int    `json:"format"`
 		FileName     string `json:"fileName"`
 		LastModified string `json:"date"`
+		Source       struct {
+			Program string `json:"program"`
+			Reader  int    `json:"reader"`
+		} `json:"source"`
 	}
 	if err := json.Unmarshal(manifest, &m); err != nil {
+		return false
+	}
+	if m.Source.Program == "GiD" && strings.HasSuffix(strings.ToLower(fileName), ".zip") && m.Source.Reader != gidReader {
 		return false
 	}
 	return m.Format == FemResultsFormat && m.FileName == fileName && m.LastModified == lastModified
@@ -225,7 +232,11 @@ func FemResultsPath(manifest []byte) string {
 
 // path is the folder of the set: the same for the same JSON
 func (fr *FemResultsProcessor) path() string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%s", FemResultsFormat, fr.jsonFileName, fr.jsonFileLastModified)))
+	key := fmt.Sprintf("%d|%s|%s", FemResultsFormat, fr.jsonFileName, fr.jsonFileLastModified)
+	if strings.HasSuffix(strings.ToLower(fr.jsonFileName), ".zip") { // (the browsers keep the files of a set)
+		key += fmt.Sprintf("|%d", gidReader)
+	}
+	sum := sha256.Sum256([]byte(key))
 	return "set_" + hex.EncodeToString(sum[:6])
 }
 

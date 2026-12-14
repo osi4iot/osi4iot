@@ -215,7 +215,7 @@ func TestExplicitTubeCrush(t *testing.T) {
 	}
 	begin = time.Now()
 	u, err := UpdateViewer(t.Context(), m, Options{}, map[string]any{"animation": map[string]any{"frames": 11},
-		"fields": []any{"Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure", "Shell_Nx", "Shell_My"}})
+		"fields": []any{"Shell_Top_Von_Mises", "Plastic_Strain", "Contact_Pressure", "Shell_Nx'", "Shell_My'"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,12 +229,12 @@ func TestExplicitTubeCrush(t *testing.T) {
 	for _, f := range u.Fields {
 		fields[f.ResultName] = true
 	}
-	for _, name := range []string{"Shell_Von_Mises", "Plastic_Strain", "Contact_Pressure", "Shell_Nx", "Shell_My"} {
+	for _, name := range []string{"Shell_Top_Von_Mises", "Plastic_Strain", "Contact_Pressure", "Shell_Nx'", "Shell_My'"} {
 		if !fields[name] {
 			t.Errorf("the frames have no %s", name)
 		}
 	}
-	if fields["Shell_Mx"] || fields["Von_Mises"] {
+	if fields["Shell_Mx'"] || fields["Von_Mises"] {
 		t.Errorf("fields not asked for: %v", fields)
 	}
 	// without fields, a smaller message: no forces
@@ -242,7 +242,7 @@ func TestExplicitTubeCrush(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range u.Fields {
-		if f.ResultName == "Shell_Nx" {
+		if f.ResultName == "Shell_Nx'" {
 			t.Error("the frames have Shell_Nx without asking for it")
 		}
 	}

@@ -103,8 +103,20 @@ type ViewerField struct {
 	MinValue    float64 `json:"minValue"`
 	// options.superposition: it has no values of its own, the viewer calculates it from others once they are added up
 	Derived *ViewerDerived `json:"derived,omitempty"`
-	// a reduced model: its values add up, also those that would not between load cases (Shell_Von_Mises)
+	// a reduced model: its values add up, also those that would not between load cases (Shell_Top_Von_Mises)
 	Linear bool `json:"linear,omitempty"`
+	// only a component of a derived result: the viewer does not offer it
+	Hidden bool `json:"hidden,omitempty"`
+	// the viewer draws it with arrows too
+	Vector *ViewerVector `json:"vector,omitempty"`
+}
+
+// ViewerVector is how the viewer draws a result with arrows, and the results that give their components: the principal
+// forces and moments of the shells (principalMax, principalMin: xx, yy, xy in the local axes of each element) or, in the
+// results of GiD, the reactions (force, moment: x, y, z in the axes of the model).
+type ViewerVector struct {
+	Kind string            `json:"kind"`
+	Of   map[string]string `json:"of"`
 }
 
 type ViewerMesh struct {
@@ -315,12 +327,13 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 		p.only = map[string]bool{}
 		for i, f := range o.array("fields") {
 			name, ok := f.(string)
-			known := false
+			name = p.fieldName(name)
+			known := shellPrincipal[name] != nil
 			for _, x := range fieldOrder {
-				known = known || x.ResultName == name
+				known = known || x.ResultName == name && !x.Hidden
 			}
 			if !ok || !known {
-				e.add(fmt.Sprintf("%s[%d]", o.at("fields"), i), "%v is not the name of a field of the viewer (Von_Mises, Shell_Von_Mises, Plastic_Strain…)", f)
+				e.add(fmt.Sprintf("%s[%d]", o.at("fields"), i), "%v is not the name of a field of the viewer (Von_Mises, Shell_Top_Von_Mises, Shell_Mx', Plastic_Strain…)", f)
 				continue
 			}
 			p.only[name] = true
@@ -333,7 +346,7 @@ func readViewerOptions(v any) (*viewerOptions, error) {
 				if r[1] <= r[0] {
 					c.fail(name, "must be [minimum, maximum]")
 				}
-				p.ranges[name] = r
+				p.ranges[p.fieldName(name)] = r
 			}
 		}
 	}
@@ -634,6 +647,8 @@ type viewerExporter struct {
 	// the response spectrum of what is shown (viewer_envelope.go)
 	spectral *viewerSpectral
 	live     bool // for a message, which has no envelope
+	// the fields left out of a message so that it fits (update)
+	dropped map[string]bool
 	// a state of each snapshot of a direct or thermal transient, and the frames (viewer_animation.go)
 	shots     bool
 	animation *ViewerAnimation
@@ -1076,10 +1091,10 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					continue
 				}
 				for i := range 3 {
-					v.push(v.onVertex, "Shell_"+shellNames[c], s, vals[k][i])
+					v.push(v.onVertex, "Shell_"+shellNames[c]+"'", s, vals[k][i])
 				}
 			}
-			for c, name := range []string{"Shell_Qx", "Shell_Qy"} {
+			for c, name := range []string{"Shell_Qx'", "Shell_Qy'"} {
 				if sh.smoothQ[c] == nil || sh.instant && x.p.only == nil {
 					continue
 				}
@@ -1087,10 +1102,26 @@ func (x *viewerExporter) shells(v *viewerMesh) {
 					v.push(v.onVertex, name, s, sh.smoothQ[c][k][i])
 				}
 			}
-			if x.alone() || x.reduced {
-				f := map[string]*ShellStress{"top": sh.Top, "mid": sh.Mid, "bottom": sh.Bottom}[x.p.surface]
-				for i := range 3 {
-					v.push(v.onVertex, "Shell_Von_Mises", s, f.Smoothed[k][i])
+			for _, f := range []struct {
+				face, name string
+				stress     *ShellStress
+			}{{"top", "Top", sh.Top}, {"mid", "Mid", sh.Mid}, {"bottom", "Bottom", sh.Bottom}} {
+				field := "Shell_" + f.name + "_Von_Mises"
+				if x.alone() || x.reduced {
+					// the middle only when it is asked for and, in the many instants of the explicit method, one face
+					if !x.p.only[field] && x.p.surface != f.face && (f.face == "mid" || sh.instant) {
+						continue
+					}
+					for i := range 3 {
+						v.push(v.onVertex, field, s, f.stress.Smoothed[k][i])
+					}
+				} else if x.content != nil && f.face != "mid" && f.stress.smooth[0] != nil {
+					// its components, which add up
+					for c, name := range shellFaceFields(f.name) {
+						for i := range 3 {
+							v.push(v.onVertex, name, s, f.stress.smooth[c][k][i])
+						}
+					}
 				}
 			}
 		}
@@ -1612,11 +1643,16 @@ var fieldOrder = []ViewerField{
 	{ResultName: "Contact_Wear", Units: "m", Description: "the depth worn, on the slave surfaces"},
 	{ResultName: "Ground_Pressure", Units: "Pa", Description: "the pressure of the ground supports on surfaces (positive pushing)"},
 	{ResultName: "Heat_Flux_X", Units: "W/m²"}, {ResultName: "Heat_Flux_Y", Units: "W/m²"}, {ResultName: "Heat_Flux_Z", Units: "W/m²"},
-	{ResultName: "Shell_Nx", Units: "N/m"}, {ResultName: "Shell_Ny", Units: "N/m"}, {ResultName: "Shell_Nxy", Units: "N/m"},
+	// those of the shells with ' are in the local axes of each element
+	{ResultName: "Shell_Nx'", Units: "N/m"}, {ResultName: "Shell_Ny'", Units: "N/m"}, {ResultName: "Shell_Nxy'", Units: "N/m"},
 	// the moments of the shells are per unit length: N·m/m (as N, but it tells what they are)
-	{ResultName: "Shell_Mx", Units: "N·m/m"}, {ResultName: "Shell_My", Units: "N·m/m"}, {ResultName: "Shell_Mxy", Units: "N·m/m"},
-	{ResultName: "Shell_Qx", Units: "N/m"}, {ResultName: "Shell_Qy", Units: "N/m"},
-	{ResultName: "Shell_Von_Mises", Units: "Pa"}, {ResultName: "Shell_Flux_X", Units: "W/m²"}, {ResultName: "Shell_Flux_Y", Units: "W/m²"},
+	{ResultName: "Shell_Mx'", Units: "N·m/m"}, {ResultName: "Shell_My'", Units: "N·m/m"}, {ResultName: "Shell_Mxy'", Units: "N·m/m"},
+	{ResultName: "Shell_Qx'", Units: "N/m"}, {ResultName: "Shell_Qy'", Units: "N/m"},
+	{ResultName: "Shell_Top_Von_Mises", Units: "Pa", Description: "von Mises on the top face, that of the local +z"},
+	{ResultName: "Shell_Mid_Von_Mises", Units: "Pa"}, {ResultName: "Shell_Bottom_Von_Mises", Units: "Pa"},
+	{ResultName: "Shell_Top_Sx'", Units: "Pa", Hidden: true}, {ResultName: "Shell_Top_Sy'", Units: "Pa", Hidden: true}, {ResultName: "Shell_Top_Sxy'", Units: "Pa", Hidden: true},
+	{ResultName: "Shell_Bottom_Sx'", Units: "Pa", Hidden: true}, {ResultName: "Shell_Bottom_Sy'", Units: "Pa", Hidden: true}, {ResultName: "Shell_Bottom_Sxy'", Units: "Pa", Hidden: true},
+	{ResultName: "Shell_Flux_X", Units: "W/m²"}, {ResultName: "Shell_Flux_Y", Units: "W/m²"},
 	{ResultName: "Axial_Force", Units: "N"}, {ResultName: "Shear_Y", Units: "N"}, {ResultName: "Shear_Z", Units: "N"},
 	{ResultName: "Torsion", Units: "N·m"}, {ResultName: "Bending_Moment_Y", Units: "N·m"}, {ResultName: "Bending_Moment_Z", Units: "N·m"},
 	{ResultName: "Heat_Flux", Units: "W/m²"}, {ResultName: "Current", Units: "A"},
@@ -1625,13 +1661,76 @@ var fieldOrder = []ViewerField{
 	membraneViewerFields[4],
 }
 
+// shellPrincipal are the principal forces and moments of the shells, which the viewer calculates from the others.
+var shellPrincipal = map[string]*struct {
+	rule, units, description string
+	of                       map[string]string
+}{
+	"Shell_N1": {"planeMax", "N/m", "the larger principal membrane force", shellComponents("N")},
+	"Shell_N2": {"planeMin", "N/m", "the smaller principal membrane force", shellComponents("N")},
+	"Shell_M1": {"planeMax", "N·m/m", "the larger principal moment", shellComponents("M")},
+	"Shell_M2": {"planeMin", "N·m/m", "the smaller principal moment", shellComponents("M")},
+}
+
+var shellPrincipalNames = []string{"Shell_N1", "Shell_N2", "Shell_M1", "Shell_M2"}
+
+func shellComponents(kind string) map[string]string {
+	return map[string]string{"xx": "Shell_" + kind + "x'", "yy": "Shell_" + kind + "y'", "xy": "Shell_" + kind + "xy'"}
+}
+
+// shellFaceFields are the stresses of a face of the shells (Top, Bottom).
+func shellFaceFields(face string) [3]string {
+	return [3]string{"Shell_" + face + "_Sx'", "Shell_" + face + "_Sy'", "Shell_" + face + "_Sxy'"}
+}
+
+func shellFaceComponents(face string) map[string]string {
+	f := shellFaceFields(face)
+	return map[string]string{"xx": f[0], "yy": f[1], "xy": f[2]}
+}
+
+// fieldName gives the present name of a field, which a script may have from before: those of the shells had no ', and
+// their von Mises stress was that of options.surface.
+func (p *viewerOptions) fieldName(name string) string {
+	if name == "Shell_Von_Mises" {
+		return map[string]string{"top": "Shell_Top_Von_Mises", "mid": "Shell_Mid_Von_Mises", "bottom": "Shell_Bottom_Von_Mises"}[p.surface]
+	}
+	for _, f := range fieldOrder {
+		if strings.HasSuffix(f.ResultName, "'") && f.ResultName == name+"'" {
+			return f.ResultName
+		}
+	}
+	return name
+}
+
+// componentOfAsked tells whether a field is a component of a derived one that options.fields asks for.
+func (x *viewerExporter) componentOfAsked(field string) bool {
+	for _, name := range shellPrincipalNames {
+		for _, of := range shellPrincipal[name].of {
+			if of == field && x.p.only[name] {
+				return true
+			}
+		}
+	}
+	for _, face := range []string{"Top", "Bottom"} {
+		if x.p.only["Shell_"+face+"_Von_Mises"] && slices.Contains(shellFaceComponentNames(face), field) {
+			return true
+		}
+	}
+	return x.content != nil && x.p.only["Von_Mises"] && strings.HasPrefix(field, "Stress_")
+}
+
+func shellFaceComponentNames(face string) []string {
+	f := shellFaceFields(face)
+	return f[:]
+}
+
 func isDisplacement(field string) bool {
 	return field == dispFields[0] || field == dispFields[1] || field == dispFields[2]
 }
 
 // drawn tells whether a field is written: the internal forces only with a strip.
 func (x *viewerExporter) drawn(field string) bool {
-	if x.p.only != nil && !x.p.only[field] && !isDisplacement(field) {
+	if x.p.only != nil && !x.p.only[field] && !isDisplacement(field) && !x.componentOfAsked(field) {
 		return false
 	}
 	for force, name := range forceFields {
@@ -1688,27 +1787,29 @@ func (x *viewerExporter) write() (*ViewerResults, error) {
 		for _, v := range x.meshes {
 			found = found || v.onPoints[f.ResultName] != nil || v.onVertex[f.ResultName] != nil
 		}
-		if found && x.drawn(f.ResultName) {
+		if found && x.drawn(f.ResultName) && !x.dropped[f.ResultName] {
+			f.Hidden = f.Hidden || x.p.only != nil && !x.p.only[f.ResultName] && !isDisplacement(f.ResultName)
 			used = append(used, f)
 		}
 	}
+	var derived []ViewerField
+	if x.content != nil || x.alone() {
+		derived = x.derivedFields(used)
+	}
 	for name := range x.p.ranges {
 		known := false
-		for _, f := range used {
+		for _, f := range append(slices.Clone(used), derived...) {
 			known = known || f.ResultName == name
 		}
-		if x.content != nil { // the derived ones
+		if x.content != nil {
 			known = known || name == "Disp_Magnitude" || name == "Von_Mises"
 		}
+		known = known || x.dropped[name]
 		if !known {
 			return nil, &ValidationError{[]FieldError{{"options.range." + name, "there is no such field"}}}
 		}
 	}
 	modes := len(x.states)
-	var derived []ViewerField
-	if x.content != nil {
-		derived = x.derivedFields(used)
-	}
 	res := &ViewerResults{Metadata: ViewerMetadata{Version: 1, DeformationFields: deformation, DeformationSigns: signs, Axes: x.gltfAxes(),
 		Normalization: x.p.normalize, ModeScales: x.scales, Animation: x.animation}}
 	if c := x.content; c != nil {

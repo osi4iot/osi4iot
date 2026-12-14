@@ -28,6 +28,8 @@ type ResultField struct {
 	// the states that have a column of it (nil: all of them); it is 0 in the others
 	States  []int       `json:"states"`
 	Derived *FemDerived `json:"derived"`
+	// only a component of a derived one: the viewer does not offer it, nor is it listed here
+	Hidden bool `json:"hidden"`
 }
 
 func (r ResultField) femResult() FemResult {
@@ -127,7 +129,7 @@ func newFemResults(db *sql.DB, resultsPath string) (*FemResults, error) {
 		for _, name := range of.names {
 			has[name] = true
 			for _, field := range m.ResultFields {
-				if field.ResultName == name && field.Derived == nil {
+				if field.ResultName == name && field.Derived == nil && !field.Hidden {
 					*of.list = append(*of.list, field)
 				}
 			}

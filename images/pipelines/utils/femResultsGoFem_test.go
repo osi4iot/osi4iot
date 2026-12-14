@@ -98,7 +98,7 @@ func TestFemResultsOfReducedModel(t *testing.T) {
 		if f.Derived != nil {
 			derived++
 		}
-		mises = mises || f.ResultName == "Shell_Von_Mises" // it is added up as the others
+		mises = mises || f.ResultName == "Shell_Top_Von_Mises" // it is added up as the others
 		// that of go.fem is the widest of its cases
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for _, c := range manifest.Combinations {
@@ -112,8 +112,9 @@ func TestFemResultsOfReducedModel(t *testing.T) {
 			t.Errorf("%s: %g to %g, and go.fem gives %g to %g", f.ResultName, lo, hi, f.MinValue, f.MaxValue)
 		}
 	}
-	if derived != 1 || !mises {
-		t.Errorf("%d derived results, Shell_Von_Mises %v", derived, mises)
+	// the size of the displacement and the principal forces and moments
+	if derived != 5 || !mises {
+		t.Errorf("%d derived results, Shell_Top_Von_Mises %v", derived, mises)
 	}
 }
 

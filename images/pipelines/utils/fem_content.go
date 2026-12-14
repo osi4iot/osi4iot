@@ -121,7 +121,10 @@ var (
 		"vonMises":     {"xx", "yy", "zz", "xy", "yz", "xz"},
 		"principalMax": {"xx", "yy", "zz", "xy", "yz", "xz"},
 		"principalMin": {"xx", "yy", "zz", "xy", "yz", "xz"},
-		"magnitude":    {"x", "y", "z"},
+		// in its plane: the larger and the smaller principal value of xx, yy, xy (the forces and the moments of a shell)
+		"planeMax":  {"xx", "yy", "xy"},
+		"planeMin":  {"xx", "yy", "xy"},
+		"magnitude": {"x", "y", "z"},
 	}
 )
 
@@ -763,6 +766,13 @@ func femKeys(m map[int]float64) []int {
 func femRule(rule string, v [6]float64) float64 {
 	if rule == "magnitude" {
 		return math.Sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])
+	}
+	if rule == "planeMax" || rule == "planeMin" {
+		r := math.Hypot((v[0]-v[1])/2, v[2])
+		if rule == "planeMin" {
+			r = -r
+		}
+		return (v[0]+v[1])/2 + r
 	}
 	xx, yy, zz, xy, yz, xz := v[0], v[1], v[2], v[3], v[4], v[5]
 	shear := xy*xy + yz*yz + xz*xz
