@@ -1,9 +1,9 @@
 // A 3D Model panel whose slide has no model yet (each slide has its own: Main/slideModel.ts), or whose model is
-// being read. The group's editors and administrators load the model here (.glb or .gltf); its FEM results then in
-// the Files tab of the model's settings. The file can also be dropped on the panel.
+// being read. The group's editors and administrators load the model here: a scene (.glb or .gltf), or a FEM model with
+// its mesh and its results (those of go.fem or the two files of GiD). The files can also be dropped on the panel.
 import { DragEvent, FC, useState } from "react";
 import styled, { keyframes } from "styled-components";
-import { Box, Loader2, Upload } from "lucide-react";
+import { Box, Grid3x3, Loader2, Upload } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import PipelineModelOption, { PipelineModelProps } from "./PipelineModelOption";
 
@@ -73,6 +73,13 @@ const Button = styled.button`
     }
 `;
 
+const Buttons = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+`;
+
 export interface EmptyModelPanelProps {
     // the model is being read: the fraction of its download
     loading?: number | null;
@@ -81,19 +88,27 @@ export interface EmptyModelPanelProps {
     busy?: string | null;
     // the group's editors and administrators: load the slide's model
     onLoad?: () => void;
+    // the same, a FEM model with its results
+    onLoadFem?: () => void;
     // the layout is being edited: the model is loaded once the slide is saved
     editing?: boolean;
     // whether the pipeline can save its model here
     pipelineModel?: PipelineModelProps;
-    // a .glb or .gltf dropped on the panel (with onLoad: who can load it)
-    onDropFiles?: (files: File[]) => void;
+    // a .glb or .gltf, or the files of a FEM model, dropped on the panel (with onLoad: who can load it)
+    onDropFiles?: (files: File[], kind: "model" | "fem") => void;
 }
 
 // a 3D model: .glb, or .gltf (with the files it names)
 export const modelFiles = (files: File[]): File[] | null =>
     files.some((f) => /\.(glb|gltf)$/i.test(f.name)) ? files : null;
 
-const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, editing = false, pipelineModel, onDropFiles }) => {
+// the files of a FEM model: its results (.json, .zip, or the .post.msh and .post.res of GiD), with its .glb if they do
+// not bring the mesh
+export const FEM_FILES = ".glb,.json,.zip,.msh,.res";
+export const femFiles = (files: File[]): File[] | null =>
+    files.some((f) => /\.(json|zip|msh|res)$/i.test(f.name)) && files.every((f) => /\.(glb|json|zip|msh|res)$/i.test(f.name)) ? files : null;
+
+const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, onLoadFem, editing = false, pipelineModel, onDropFiles }) => {
     const [over, setOver] = useState(false);
     const [wrong, setWrong] = useState("");
     const takes = !!onLoad && !!onDropFiles && !editing && !busy && loading === null;
@@ -113,13 +128,15 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                   if (!hasFiles(e)) return;
                   e.preventDefault();
                   setOver(false);
-                  const files = modelFiles(Array.from(e.dataTransfer.files));
+                  const dropped = Array.from(e.dataTransfer.files);
+                  const fem = femFiles(dropped);
+                  const files = fem ?? modelFiles(dropped);
                   if (!files) {
-                      setWrong("Drop a .glb or .gltf file.");
+                      setWrong("Drop a .glb or .gltf file, or the files of a FEM model.");
                       return;
                   }
                   setWrong("");
-                  onDropFiles?.(files);
+                  onDropFiles?.(files, fem ? "fem" : "model");
               },
           }
         : {};
@@ -139,14 +156,32 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                 <p>Save the slide, then load its 3D model here.</p>
             ) : onLoad ? (
                 <>
-                    <Button type="button" onClick={onLoad} disabled={!!busy}>
-                        {busy ? <Spinner aria-hidden="true" /> : <Upload aria-hidden="true" />}
-                        {busy ?? "Load 3D model"}
-                    </Button>
-                    <p>
-                        {over ? "Drop it to load it." : "A .glb or .gltf file, also dropped here."} Its FEM results are loaded afterwards in the Files
-                        tab of the model's settings.
-                    </p>
+                    <Buttons>
+                        <Button type="button" onClick={onLoad} disabled={!!busy}>
+                            {busy ? <Spinner aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                            {busy ?? "Load 3D model"}
+                        </Button>
+                        {onLoadFem && !busy && (
+                            <Button type="button" onClick={onLoadFem}>
+                                <Grid3x3 aria-hidden="true" />
+                                Load FEM model
+                            </Button>
+                        )}
+                    </Buttons>
+                    {over ? (
+                        <p>Drop it to load it.</p>
+                    ) : (
+                        <>
+                            <p>3D model: a .glb or .gltf file.</p>
+                            {onLoadFem && (
+                                <p>
+                                    FEM model, with its mesh and its results: the .post.msh and .post.res of GiD together, a .zip, or the .glb
+                                    and the .json of fem.ToViewer.
+                                </p>
+                            )}
+                            <p>They can also be dropped here.</p>
+                        </>
+                    )}
                     {pipelineModel && <PipelineModelOption {...pipelineModel} />}
                 </>
             ) : null}

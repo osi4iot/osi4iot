@@ -50,6 +50,13 @@ describe("slide bar", () => {
         expect(onStep).toHaveBeenLastCalledWith(-1);
     });
 
+    it("goes to the first and the last slide", () => {
+        const { onGo } = setup();
+        fireEvent.click(screen.getByRole("button", { name: "Last slide" }));
+        fireEvent.click(screen.getByRole("button", { name: "First slide" }));
+        expect(onGo.mock.calls).toEqual([["c"], ["a"]]);
+    });
+
     it("changes the slide with the arrows a presenter's clicker sends, unless the focus uses them", () => {
         const { onStep } = setup();
         for (const [key, step] of [["ArrowRight", 1], ["ArrowDown", 1], ["ArrowLeft", -1], ["ArrowUp", -1]] as const) {

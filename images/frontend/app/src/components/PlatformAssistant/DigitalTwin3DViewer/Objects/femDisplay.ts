@@ -2,6 +2,7 @@
 // the strips of the internal force diagrams ("diagram"), which are only seen when their force is the result shown, and
 // the bars ("rings": the section of each point), whose section is then shrunk to a line and has no colours.
 
+import * as THREE from "three";
 import { componentsOf, derivedValues, type FemDerived, type FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
 
@@ -37,6 +38,10 @@ export interface FemMeshResult {
     // bars: the points of their ends cut at a joint, moved back to their station (to the node) when the bars are
     // lines: point (from 0), x, y, z
     axisShift?: ArrayLike<number>;
+    // which edges of the triangles are lines of the mesh, and not only cuts of a quadrilateral (pipelines fem/viewer.go):
+    // of each triangle 1 (first to second vertex) + 2 (second to third) + 4 (third to first), in digits that repeat along
+    // the mesh; none: all
+    edges?: string;
     // of the symbols: how far each point was moved to the surface of the solids of the bars (x, y, z of each point);
     // moved back, to the axis, when the bars are lines
     lifts?: ArrayLike<number>;
@@ -156,9 +161,18 @@ export const modelAxesOf = (data: any): number[][] | null => {
     return [0, 1, 2].every((i) => out[i]) ? out : null;
 };
 
-// The present name of a result. Those of the shells had no ', those of GiD had the names of its files, and the von Mises
+// The present name of a result. The stresses of the solids had the two axes (Stress_XX), those of the shells had no ', those of GiD had the names of its files, and the von Mises
 // stress of the shells was that of one face: what is saved in a slide, or what an agent or a script asks for, may have them
+const SOLID_STRESS: Record<string, string> = {
+    Stress_XX: "Stress_Sx",
+    Stress_YY: "Stress_Sy",
+    Stress_ZZ: "Stress_Sz",
+    Stress_XY: "Stress_Txy",
+    Stress_YZ: "Stress_Tyz",
+    Stress_XZ: "Stress_Tzx",
+};
 const presentName = (name: string): string => {
+    if (SOLID_STRESS[name]) return SOLID_STRESS[name];
     if (name === "Displacements") return "Disp_Magnitude";
     if (name === "Shell_Von_Mises" || name === "Von_mises") return "Shell_Top_Von_Mises";
     const force = /^(?:Shell_)?([NMQ])(x|y|xy)('?)$/.exec(name);
@@ -362,8 +376,13 @@ export const diagramShown = (data: any, results: (string | undefined)[]): boolea
         return data.meshResults.some((_, i) => femRole(data, i, chosen) === "diagram");
     });
 
-// shrinks each section towards its centre, where the deformation has left it
-const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number) => {
+// The bars of a model that does not move (heat, electricity) coloured by its result: their section is only an area, often
+// too thin to be seen, so they are never thinner than as lines
+export const widensBars = (data: any, meshIndex: number, result: string): boolean =>
+    !!data?.meshResults?.[meshIndex]?.rings && !(data.metadata?.deformationFields?.length > 0) && femRole(data, meshIndex, result) === "coloured";
+
+// Shrinks each section towards its centre, where the deformation has left it, or (widen) makes wider the thinner ones
+const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number, widen = false) => {
     const index = mesh.elemConnectivities.array;
     const rings = mesh.rings as ArrayLike<number>;
     const seen = new Uint8Array(rings.length);
@@ -389,14 +408,14 @@ const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number)
     });
     const diagonal = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]);
     const target = (size / 100) * diagonal;
-    const ends = endsAtBlocks(positions, index, rings, centres, diagonal);
+    const ends = widen ? new Map<number, number[]>() : endsAtBlocks(positions, index, rings, centres, diagonal);
     for (let i = 0; i < index.length; i++) {
         const ring = rings[index[i] - 1];
         const c = centres.get(ring)!;
         const to = ends.get(ring) ?? c;
         const d = [0, 1, 2].map((a) => positions[3 * i + a] - c[a]);
         const r = Math.hypot(d[0], d[1], d[2]);
-        const factor = r > target ? target / r : 1;
+        const factor = (widen ? r > 0 && r < target : r > target) ? target / r : 1;
         for (let a = 0; a < 3; a++) positions[3 * i + a] = to[a] + factor * d[a];
     }
 };
@@ -515,6 +534,7 @@ export const drawFemMesh = (
         });
     }
     if (role === "line") shrinkRings(positions, mesh, barSize);
+    else if (widensBars(data, meshIndex, result)) shrinkRings(positions, mesh, barSize, true);
     if (role !== "coloured" && role !== "diagram") return { positions, values: null };
     const values = valuesOf(data, meshIndex, result, state);
     if (role === "diagram" && values) {
@@ -525,6 +545,74 @@ export const drawFemMesh = (
         }
     }
     return { positions, values };
+};
+
+// The vertices at the two ends of each line of a mesh, each line once
+const linesOf = new WeakMap<FemMeshResult, Uint32Array>();
+const meshLines = (mesh: FemMeshResult): Uint32Array => {
+    const kept = linesOf.get(mesh);
+    if (kept) return kept;
+    const index = mesh.elemConnectivities.array;
+    const { edges } = mesh;
+    let points = 0;
+    for (let i = 0; i < index.length; i++) points = Math.max(points, index[i]);
+    const seen = new Set<number>();
+    const out: number[] = [];
+    for (let t = 0; 3 * t + 2 < index.length; t++) {
+        const drawn = edges ? Number(edges[t % edges.length]) : 7;
+        for (let k = 0; k < 3; k++) {
+            if (!((drawn >> k) & 1)) continue;
+            const i = 3 * t + k;
+            const j = 3 * t + ((k + 1) % 3);
+            const key = Math.min(index[i], index[j]) * (points + 1) + Math.max(index[i], index[j]);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push(i, j);
+        }
+    }
+    const lines = Uint32Array.from(out);
+    linesOf.set(mesh, lines);
+    return lines;
+};
+
+// The lines of "Show mesh": the edges of the elements, where the vertices of the mesh are now. A mesh without results
+// shows those of its triangles
+export const femWireframe = (geometry: THREE.BufferGeometry, mesh: FemMeshResult | null | undefined): THREE.BufferGeometry => {
+    const position = geometry.getAttribute("position");
+    if (!mesh?.elemConnectivities || mesh.elemConnectivities.array.length !== position.count || geometry.index) return new THREE.WireframeGeometry(geometry);
+    const lines = meshLines(mesh);
+    const from = position.array;
+    const to = new Float32Array(3 * lines.length);
+    for (let i = 0; i < lines.length; i++) for (let a = 0; a < 3; a++) to[3 * i + a] = from[3 * lines[i] + a];
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(to, 3));
+    return out;
+};
+
+// The spin of a body that turns (the load spin of go.fem): a point of its axis, its direction and rad/s, in the axes of
+// the glTF
+export interface FemSpin {
+    at: number[];
+    axis: number[];
+    speed: number;
+}
+export const femSpinOf = (data: any): FemSpin | null => {
+    const spin = data?.metadata?.spin;
+    const vector = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
+    return spin && vector(spin.at) && vector(spin.axis) && Number.isFinite(spin.speed) && spin.speed !== 0 ? spin : null;
+};
+// A turn in the viewer takes a few seconds, whatever its real one takes: at thousands of rpm nothing would be seen
+export const SPIN_SECONDS_PER_TURN = 8;
+// The turn at a time (s) about the axis, in the frame that the mesh is placed in by its own matrix
+export const femSpinMatrix = (spin: FemSpin, seconds: number, placement: THREE.Matrix4): THREE.Matrix4 => {
+    const axis = new THREE.Vector3(...(spin.axis as [number, number, number])).normalize();
+    const at = new THREE.Vector3(...(spin.at as [number, number, number]));
+    const angle = (Math.sign(spin.speed) * ((seconds % SPIN_SECONDS_PER_TURN) * 2 * Math.PI)) / SPIN_SECONDS_PER_TURN;
+    const turn = new THREE.Matrix4()
+        .makeTranslation(at.x, at.y, at.z)
+        .multiply(new THREE.Matrix4().makeRotationAxis(axis, angle))
+        .multiply(new THREE.Matrix4().makeTranslation(-at.x, -at.y, -at.z));
+    return placement.clone().multiply(turn).multiply(placement.clone().invert());
 };
 
 export const rangeOf = (values: Float32Array): [number, number] => {

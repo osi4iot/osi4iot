@@ -181,6 +181,8 @@ export interface ViewerOptions {
     // the reactions of a static result, their forces (green arrows) and their moments (purple arcs): shown only when true
     showFemForceReactions?: boolean;
     showFemMomentReactions?: boolean;
+    // a body that turns (the load spin of go.fem) is drawn turning: undefined, it is; false, as the user chose
+    showFemRotation?: boolean;
     femSimulationDefScale: number;
     // the size of the bars next to a diagram, of the model of each scope (a slide, a frame): % of the size of the mesh
     femBarSizes: Record<string, number>;

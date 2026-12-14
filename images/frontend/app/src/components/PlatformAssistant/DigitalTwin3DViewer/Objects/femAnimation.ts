@@ -131,7 +131,8 @@ export const femAnimationLabel = (a: FemAnimation, time: number): string => {
         const period = a.times[a.times.length - 1] - a.times[0];
         const phase = period > 0 ? Math.round((360 * (time - a.times[0])) / period) : 0;
         const freq = a.frequency ? ` · ${a.frequency.toPrecision(3)} Hz` : "";
-        return `Mode ${a.mode ?? ""}${freq} · ${phase}°`;
+        // without a mode: the response of a harmonic analysis at a frequency
+        return `${a.mode ? `Mode ${a.mode}` : "Vibration"}${freq} · ${phase}°`;
     }
     if (a.kind === "path" && a.loads) {
         // the load factor, between two steps mixed as their fields are

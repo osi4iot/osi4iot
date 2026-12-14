@@ -267,6 +267,9 @@ export interface ReadOptions {
     // loose 3D models and FEM results are taken (a 3D Model panel, for its slide; the create form, for the first
     // slide); the Viewer data menu leaves them to the 3D Model panels
     looseModel?: boolean;
+    // the loose .glb files and their FEM results are of a FEM model (Load FEM model of an empty 3D Model panel), not
+    // of the scene of the slide
+    looseFem?: boolean;
 }
 
 // What some files bring: each part once (the first file of it), the FEM results all; in the order they load
@@ -284,7 +287,9 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
         if (slideId && "item" in result) result.item.slideId = slideId;
         if (fem && "item" in result) result.item.fem = fem;
         if ("ignored" in result) ignored.push(result.ignored);
-        else if (loose && !looseModel && (result.item.part === "model" || result.item.part === "femModel" || result.item.part === "fem")) {
+        else if (loose && options.looseFem && (result.item.part === "model" || result.item.part === "fem") && !result.item.fem) {
+            items.push({ ...result.item, part: result.item.part === "model" ? "femModel" : "fem", fem: "fem" });
+        } else if (loose && !looseModel && (result.item.part === "model" || result.item.part === "femModel" || result.item.part === "fem")) {
             ignored.push(`${file.name}: load a 3D model and its FEM results in the 3D Model panel of their slide (or with the .zip of all the viewer data)`);
         } else if (loose && !loosePipeline && result.item.part === "pipeline") {
             ignored.push(`${file.name}: load a pipeline in the Pipeline view (or with the .zip of all the viewer data)`);
@@ -297,7 +302,7 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
     // (those that bring their own 3D model are of a FEM model, not of the FEM objects of the scene)
     const takeFemZip = (file: DataFile, { kind, model }: { kind: "gid" | "set"; model: boolean }) => {
         const summary = `${kind === "gid" ? "GiD, mesh and results" : "Parquet files"} · ${formatSize(file.data.size)}`;
-        if (looseModel) items.push({ part: "fem", ...(model ? { fem: "fem" } : {}), file, summary });
+        if (looseModel) items.push({ part: "fem", ...(model || options.looseFem ? { fem: "fem" } : {}), file, summary });
         else ignored.push(`${file.name}: load the FEM results in the 3D Model panel of their slide`);
     };
     gid.projects.forEach((file) => takeFemZip(file, { kind: "gid", model: true }));

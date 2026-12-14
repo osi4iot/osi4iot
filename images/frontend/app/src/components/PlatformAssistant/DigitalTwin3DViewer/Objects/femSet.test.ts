@@ -39,7 +39,7 @@ const manifest = (): FemManifest => ({
     },
 });
 const tables: Record<string, Record<string, (number | null)[]>> = {
-    mesh: { mesh: [0, 1], elem: [1, 1], node_1: [1, 1], node_2: [2, 2], node_3: [3, 3], local_x: [1, null], local_y: [0, null], local_z: [0, null] },
+    mesh: { mesh: [0, 1], elem: [1, 1], node_1: [1, 1], node_2: [2, 2], node_3: [3, 3], edges: [3, 7], local_x: [1, null], local_y: [0, null], local_z: [0, null] },
     points: { mesh: [1, 1, 1], node: [1, 2, 3], label: [1, 1, 1], lift_x: [0, 0, 0], lift_y: [0.5, 0.5, 0.5], lift_z: [0, 0, 0] },
     nodal_1: { Disp_X__1: [1, 2, 3, 7, 7, 7] },
     nodal_2: { Disp_X__2: [10, 20, 30, 8, 8, 8] },
@@ -71,6 +71,7 @@ describe("a set of Parquet files", () => {
         expect(data.meshResults.map((m) => [...Array.from(m.elemConnectivities.array)])).toEqual([[1, 2, 3], [1, 2, 3]]);
         expect(data.meshResults[0].localX).toEqual(new Float32Array([1, 0, 0]));
         expect(data.meshResults[1].localX).toBeUndefined();
+        expect(data.meshResults.map((m) => m.edges)).toEqual(["3", undefined]);
         expect(data.meshResults[1]).toMatchObject({ symbols: "loads", labels: ["1 kN"] });
         expect(data.meshResults[1].lifts).toEqual(new Float32Array([0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0]));
         expect(data.meshResults.every(isDrawnInPage)).toBe(true);

@@ -273,7 +273,7 @@ export const sameMix = (a: FemMix | null | undefined, b: FemMix | null | undefin
 
 const TENSOR = ["xx", "yy", "zz", "xy", "yz", "xz"];
 const PLANE = ["xx", "yy", "xy"];
-const RULES: Record<string, string[]> = { vonMises: TENSOR, principalMax: TENSOR, principalMin: TENSOR, magnitude: ["x", "y", "z"], planeMax: PLANE, planeMin: PLANE };
+const RULES: Record<string, string[]> = { vonMises: TENSOR, principalMax: TENSOR, principalMid: TENSOR, principalMin: TENSOR, magnitude: ["x", "y", "z"], planeMax: PLANE, planeMin: PLANE };
 
 // how a result is combined
 export interface FemResult {
@@ -360,7 +360,7 @@ const ruleValue = (rule: string, v: number[]): number => {
     const p = Math.sqrt((a * a + b * b + c * c + 2 * shear) / 6);
     if (p === 0 || Number.isNaN(p)) return mean + p;
     const det = a * (b * c - yz * yz) - xy * (xy * c - yz * xz) + xz * (xy * yz - b * xz);
-    const angle = Math.acos(Math.min(1, Math.max(-1, det / (2 * p * p * p)))) / 3 + (rule === "principalMin" ? (2 * Math.PI) / 3 : 0);
+    const angle = Math.acos(Math.min(1, Math.max(-1, det / (2 * p * p * p)))) / 3 + (rule === "principalMin" ? (2 * Math.PI) / 3 : rule === "principalMid" ? (-2 * Math.PI) / 3 : 0);
     return mean + 2 * p * Math.cos(angle);
 };
 

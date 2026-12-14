@@ -26,7 +26,10 @@ import {
     drawFemMesh,
     femResultUnits,
     femRole,
+    femSpinMatrix,
+    femSpinOf,
     femVertexValues,
+    femWireframe,
     isDrawnInPage,
     NONE_RESULT,
     ownerIndex,
@@ -35,6 +38,8 @@ import {
     symbolsAct,
     valuesOf,
     vectorOf,
+    widensBars,
+    type FemSpin,
 } from "./femDisplay";
 import type { FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
@@ -82,6 +87,8 @@ interface FemSimulationObjectProps {
     valuesLoaded?: boolean;
     // the smallest and the largest value drawn of a result
     onFemRange?: (result: string, low: number, high: number) => void;
+    // a body that turns: the mesh is drawn turning
+    spin?: FemSpin | null;
 }
 
 const highlightColor = new THREE.Color(0x00ff00);
@@ -120,6 +127,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     color,
     valuesLoaded = true,
     onFemRange,
+    spin = null,
 }) => {
     const [paramsSABMap, setParamsSABMap] = useState<Map<string, SharedArrayBuffer> | null>(null);
     const [originaGeometrySAB, setOriginaGeometrySAB] = useState<SharedArrayBuffer | null>(null);
@@ -362,7 +370,25 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mixer, femSimulationObjectState]);
 
+    useEffect(() => {
+        const group = objectRef.current;
+        if (!group || !spin) return;
+        group.matrixAutoUpdate = false;
+        return () => {
+            group.matrix.identity();
+            group.matrixAutoUpdate = true;
+            group.matrixWorldNeedsUpdate = true;
+        };
+    }, [spin]);
+
     useFrame(({ clock }) => {
+        // (the mesh, its lines and its labels turn together: the supports and the loads stay)
+        if (spin && objectRef.current) {
+            const { node } = femSimulationObject;
+            node.updateMatrix();
+            objectRef.current.matrix.copy(femSpinMatrix(spin, clock.elapsedTime, node.matrix));
+            objectRef.current.matrixWorldNeedsUpdate = true;
+        }
         if (notDrawn) {
             if (objectRef.current) objectRef.current.visible = false;
         } else {
@@ -471,7 +497,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 meshRef.current.visible = showFemMesh && !notDrawn;
                 if (meshRef.current.visible) {
                     meshRef.current.geometry.dispose();
-                    meshRef.current.geometry = new THREE.WireframeGeometry(geometry);
+                    meshRef.current.geometry = femWireframe(geometry, meshResult);
                 }
             }
             onWorkersCompleted();
@@ -499,7 +525,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
 
                 if (meshRef.current) {
                     if (showFemMesh) {
-                        const wireframeGeometry = new THREE.WireframeGeometry(femSimulationObject.node.geometry);
+                        const wireframeGeometry = femWireframe(femSimulationObject.node.geometry, meshResult);
                         meshRef.current.geometry = wireframeGeometry;
                         meshRef.current.visible = true;
                     } else meshRef.current.visible = false;
@@ -666,7 +692,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
 
             if (meshRef.current) {
                 if (showFemMesh) {
-                    const wireframeGeometry = new THREE.WireframeGeometry(femSimulationObject.node.geometry);
+                    const wireframeGeometry = femWireframe(femSimulationObject.node.geometry, meshResult);
                     meshRef.current.geometry = wireframeGeometry;
                     meshRef.current.visible = true;
                 } else meshRef.current.visible = false;
@@ -687,7 +713,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         showFemSimulationDeformation,
         femSimulationDefScale,
         // (the meshes that are not bars are not drawn again)
-        role === "line" ? femBarSize : 0,
+        role === "line" || widensBars(femResultData, meshIndex, femSimulationResult) ? femBarSize : 0,
         role === "diagram" ? femDiagramScale : 0,
         femBarsAreLines,
         showFemMesh,
@@ -802,7 +828,8 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.showLocalAxes === nextProps.showLocalAxes &&
         prevProps.vectors === nextProps.vectors &&
         prevProps.chosenVector === nextProps.chosenVector &&
-        prevProps.color === nextProps.color
+        prevProps.color === nextProps.color &&
+        prevProps.spin === nextProps.spin
     );
 };
 
@@ -822,6 +849,8 @@ interface FemSimulationObjectsProps {
     // the forces and the moments of the reactions: hidden unless true
     showFemForceReactions?: boolean;
     showFemMomentReactions?: boolean;
+    // a body that turns (the load spin) is drawn turning unless false
+    showFemRotation?: boolean;
     femSimulationObjectsState: FemSimulationObjectState[];
     femSimulationResult: string;
     showFemAllMeshes: boolean;
@@ -858,6 +887,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
     showFemSupports,
     showFemForceReactions,
     showFemMomentReactions,
+    showFemRotation,
     femSimulationObjectsState,
     femSimulationResult,
     showFemAllMeshes,
@@ -934,6 +964,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
               return { ...s, result: here ? s.result : NONE_RESULT, vectors, chosenVector: s.chosenVector && vectors.includes(s.chosenVector) ? s.chosenVector : undefined };
           });
     // the bars drawn as lines: the loads and the supports go back to their axis (on the solid bars, on their surface)
+    const spin = useMemo(() => (showFemRotation === false ? null : femSpinOf(femResultData)), [femResultData, showFemRotation]);
     const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
@@ -1002,6 +1033,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         numWebWorkers={numWebWorkers}
                         logElapsedTime={logElapsedTime}
                         onlyFemObjects={onlyFemObjects}
+                        spin={femResultData?.meshResults?.[index]?.symbols ? null : spin}
                     />
                     </FemErrorBoundary>
                 );

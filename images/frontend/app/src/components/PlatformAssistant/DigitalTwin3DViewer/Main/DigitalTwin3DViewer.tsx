@@ -30,7 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
-import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resultNamesOf, modelAxesOf, resolveShown } from "../Objects/femDisplay";
+import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, femSpinOf, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resultNamesOf, modelAxesOf, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
@@ -43,7 +43,7 @@ import PipelineLogs, { PIPELINE_LOGS_WIDTH, PipelineLog, clampLogsWidth } from "
 import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
 import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
-import EmptyModelPanel from "../Workspace/EmptyModelPanel";
+import EmptyModelPanel, { FEM_FILES } from "../Workspace/EmptyModelPanel";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
 import { hasSlideModel, loadSlideModel, sameView, slideModelKey, useSlideModel } from "./slideModel";
@@ -2033,23 +2033,25 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     };
     // the slide where a model is loaded from its panel (the empty 3D Model panel, or the Files tab of its settings)
     const slideModelInput = useRef<HTMLInputElement>(null);
+    const slideFemInput = useRef<HTMLInputElement>(null);
     const [modelLoadSlide, setModelLoadSlide] = useState<string | null>(null);
     const openViewerDataPicker = () => viewerDataInputRef.current?.click();
     // the Viewer data menu takes the .zip of all the viewer data (every slide's model with it) and a configuration;
     // the panels take their own files: a 3D Model panel its slide's model and FEM results ("model"), the Simulator
-    // its format ("panel")
-    const onViewerDataFiles = async (files: File[], from: "menu" | "panel" | "model" = "menu") => {
+    // its format ("panel"). "fem": the files of a FEM model, of an empty 3D Model panel
+    const onViewerDataFiles = async (files: File[], from: "menu" | "panel" | "model" | "fem" = "menu") => {
         if (files.length === 0) return;
         setViewerDataBusy("Reading files…");
         // (the scope of the 3D Model panel in use: the slide, or the frame of its canvas shown)
-        setModelLoadSlide(from === "model" ? modelScopeInUse ?? currentSlide.id : null);
+        setModelLoadSlide(from === "model" || from === "fem" ? modelScopeInUse ?? currentSlide.id : null);
         try {
             // a File is a Blob: nothing is read into memory here (the .zip is read entry by entry)
             const dataFiles: DataFile[] = files.map((file) => ({ name: file.name, data: file, lastModified: file.lastModified }));
             const set = await readViewerDataFiles(dataFiles, {
                 loosePipeline: false,
                 looseSimulator: from === "panel",
-                looseModel: from === "model",
+                looseModel: from === "model" || from === "fem",
+                looseFem: from === "fem",
             });
             setViewerDataStates(null);
             setViewerDataLoad({ set, source: files.length === 1 ? files[0].name : `${files.length} files` });
@@ -2431,6 +2433,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femAnimation: femAnimation ? (femAnimation.kind === "scale" ? ("scale" as const) : ("steps" as const)) : undefined,
         femHasForceReactions: hasReactions(state.femResultData, "reactions"),
         femHasMomentReactions: hasReactions(state.femResultData, "reaction_moments"),
+        femTurns: femSpinOf(state.femResultData) !== null,
         // the collections with shells, which can show their local axes
         femAxesCollections: state.femSimulationObjects
             .filter((obj, i) => hasLocalAxes(state.femResultData, i))
@@ -3203,6 +3206,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 showFemSupports={opts.showFemSupports}
                                 showFemForceReactions={opts.showFemForceReactions}
                                 showFemMomentReactions={opts.showFemMomentReactions}
+                                showFemRotation={opts.showFemRotation}
                                 showFemSimulationDeformation={opts.showFemSimulationDeformation}
                                 highlightAllFemSimulationObjects={opts.highlightAllFemSimulationObjects}
                                 showAllFemSimulationMeshes={opts.showAllFemSimulationMeshes}
@@ -3719,7 +3723,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 error={slideModelError}
                                 busy={viewerDataBusy}
                                 onLoad={canSaveLayout && !editingLayout ? () => slideModelInput.current?.click() : undefined}
-                                onDropFiles={(files) => void onViewerDataFiles(files, "model")}
+                                onLoadFem={canSaveLayout && !editingLayout ? () => slideFemInput.current?.click() : undefined}
+                                onDropFiles={(files, kind) => void onViewerDataFiles(files, kind)}
                                 editing={editingLayout}
                                 pipelineModel={pipelineModel(null)}
                             />
@@ -3980,6 +3985,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         const files = Array.from(e.target.files ?? []);
                         e.target.value = "";
                         if (files.length > 0) void onViewerDataFiles(files, "model");
+                    }}
+                />
+                <input
+                    ref={slideFemInput}
+                    type="file"
+                    hidden
+                    multiple
+                    accept={FEM_FILES}
+                    data-testid="slide-fem-file"
+                    onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        e.target.value = "";
+                        if (files.length > 0) void onViewerDataFiles(files, "fem");
                     }}
                 />
                 <input

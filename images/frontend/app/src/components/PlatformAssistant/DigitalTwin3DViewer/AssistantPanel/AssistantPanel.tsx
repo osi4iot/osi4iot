@@ -405,6 +405,8 @@ interface AssistantPanelProps {
     // the FEM model has the arrows of the forces of its reactions, and the arcs of their moments (a static result of pipelines fem)
     femHasForceReactions?: boolean;
     femHasMomentReactions?: boolean;
+    // the body turns (the load spin)
+    femTurns?: boolean;
     // the FEM collections with shells: their local axes can be shown
     femAxesCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
@@ -509,6 +511,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femHasSymbols = false,
     femHasForceReactions = false,
     femHasMomentReactions = false,
+    femTurns = false,
     femAxesCollections = [],
     femSavedSizes,
     femPlacement,
@@ -1112,6 +1115,9 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         )}
                         {femAnimation && femAnimated && !femSeen && (
                             <FemHint>Choose a result or turn on Deformation to see the animation.</FemHint>
+                        )}
+                        {femTurns && (
+                            <SwitchRow label="Rotation" checked={opts.showFemRotation ?? true} onChange={(v) => set(["showFemRotation"], v)} />
                         )}
                         {femHasSymbols && (
                             <>

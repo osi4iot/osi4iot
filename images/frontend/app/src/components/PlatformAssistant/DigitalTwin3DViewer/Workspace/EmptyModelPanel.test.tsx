@@ -34,10 +34,25 @@ describe("an empty 3D Model panel", () => {
         fireEvent.dragOver(panel, { dataTransfer: { types: ["Files"], files: [glb] } });
         expect(screen.getByText(/Drop it to load it/)).toBeInTheDocument();
         fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: [glb] } });
-        expect(onDropFiles).toHaveBeenCalledWith([glb]);
+        expect(onDropFiles).toHaveBeenCalledWith([glb], "model");
         fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: [new File(["x"], "notes.txt")] } });
-        expect(screen.getByRole("alert")).toHaveTextContent("Drop a .glb or .gltf file.");
+        expect(screen.getByRole("alert")).toHaveTextContent("Drop a .glb or .gltf file, or the files of a FEM model.");
         expect(onDropFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers a FEM model with its mesh, and takes its files dropped together", () => {
+        const onLoadFem = vi.fn();
+        const onDropFiles = vi.fn();
+        render(<EmptyModelPanel onLoad={vi.fn()} onLoadFem={onLoadFem} onDropFiles={onDropFiles} />);
+        fireEvent.click(screen.getByRole("button", { name: "Load FEM model" }));
+        expect(onLoadFem).toHaveBeenCalled();
+        const panel = screen.getByTestId("empty-model-panel");
+        const gid = [new File(["m"], "dam.post.msh"), new File(["r"], "dam.post.res")];
+        fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: gid } });
+        expect(onDropFiles).toHaveBeenCalledWith(gid, "fem");
+        const own = [new File(["x"], "fem.glb"), new File(["{}"], "fem.json")];
+        fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: own } });
+        expect(onDropFiles).toHaveBeenLastCalledWith(own, "fem");
     });
 
     it("takes no file from those who cannot load the model", () => {

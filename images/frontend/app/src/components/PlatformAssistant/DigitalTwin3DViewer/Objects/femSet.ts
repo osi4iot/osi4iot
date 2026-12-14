@@ -136,9 +136,11 @@ export class FemSet {
             const index = new Uint32Array(3 * info.numElems);
             const localX = triangles.local_x ? new Float32Array(3 * info.numElems) : null;
             let axes = false;
+            const edges: number[] | null = triangles.edges ? [] : null;
             for (let e = 0; e < info.numElems; e++, triangle++) {
                 if (triangles.mesh[triangle] !== m) throw new Error(`the mesh ${info.name} is not complete`);
                 for (let a = 0; a < 3; a++) index[3 * e + a] = Number(triangles[`node_${a + 1}`][triangle]);
+                edges?.push(Number(triangles.edges[triangle]));
                 if (!localX || triangles.local_x[triangle] === null) continue;
                 axes = true;
                 ["x", "y", "z"].forEach((a, i) => (localX[3 * e + i] = Number(triangles[`local_${a}`][triangle])));
@@ -154,6 +156,7 @@ export class FemSet {
             const out: FemMeshResult = { name: info.name, elemConnectivities: { array: index }, resultFields: {}, live: true };
             if (info.of) out.of = info.of;
             if (localX && axes) out.localX = localX;
+            if (edges?.some((e) => e !== 7)) out.edges = edges.join("");
             if (info.symbols) out.symbols = info.symbols;
             if (info.labels) out.labels = info.labels;
             if (info.barAxes) out.barAxes = info.barAxes;

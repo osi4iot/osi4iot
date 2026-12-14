@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { toast } from "react-toastify";
 import { IFemSimulationObject } from "../components/PlatformAssistant/DigitalTwin3DViewer/Main/Model";
-import { modalValuesOf } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femDisplay";
+import { femWireframe, modalValuesOf } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femDisplay";
 import { setFemValues } from "../components/PlatformAssistant/DigitalTwin3DViewer/Objects/femCurved";
 import { FemSimulationObjectState } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
@@ -163,7 +163,7 @@ const femResultCalcWorkersManager = (
                 );
                 if (meshRefCurrent) {
                     if (showFemMesh) {
-                        const wireframeGeometry = new THREE.WireframeGeometry(femSimulationObject.node.geometry);
+                        const wireframeGeometry = femWireframe(femSimulationObject.node.geometry, meshResult);
                         meshRefCurrent.geometry = wireframeGeometry;
                         meshRefCurrent.visible = true;
                     } else meshRefCurrent.visible = false;

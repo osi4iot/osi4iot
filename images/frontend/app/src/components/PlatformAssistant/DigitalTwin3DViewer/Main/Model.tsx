@@ -126,6 +126,7 @@ interface ModelProps {
     showFemSupports?: boolean;
     showFemForceReactions?: boolean;
     showFemMomentReactions?: boolean;
+    showFemRotation?: boolean;
     highlightAllFemSimulationObjects: boolean;
     showAllFemSimulationMeshes: boolean;
     genericObjectsOpacity: number;
@@ -200,6 +201,7 @@ const Model: FC<ModelProps> = ({
     showFemSupports,
     showFemForceReactions,
     showFemMomentReactions,
+    showFemRotation,
     highlightAllFemSimulationObjects,
     showAllFemSimulationMeshes,
     genericObjectsOpacity,
@@ -432,6 +434,7 @@ const Model: FC<ModelProps> = ({
                     showFemSupports={showFemSupports}
                     showFemForceReactions={showFemForceReactions}
                     showFemMomentReactions={showFemMomentReactions}
+                    showFemRotation={showFemRotation}
                     femSimulationObjectsState={femSimulationObjectsState}
                     femSimulationResult={femSimulationResult}
                     showFemAllMeshes={showAllFemSimulationMeshes}

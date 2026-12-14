@@ -160,6 +160,11 @@ describe("Viewer data", () => {
         expect(set.ignored.join(" ")).toMatch(/3D Model panel of their slide/);
     });
 
+    it("takes the loose files as those of a FEM model when they are loaded as one", async () => {
+        const set = await readViewerDataFiles([text("fem.glb", "x"), json("r.json", fem)], { looseModel: true, looseFem: true });
+        expect(set.items.map((i) => `${i.part}:${i.fem}`)).toEqual(["femModel:fem", "fem:fem"]);
+    });
+
     it("keeps one of each part (the FEM results all) and says what it left out", async () => {
         const set = await readViewerDataFiles([
             text("a.glb", "x"),

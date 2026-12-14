@@ -2174,6 +2174,8 @@ interface FemViewerOptions {
     radius?: number;
     /** Instant of a direct transient (the last by default) */
     time?: number;
+    /** Harmonic analysis by modal superposition: shows its response at this frequency (Hz), not its first mode */
+    frequency?: number;
     /** "mass" (default) or "max" */
     normalize?: string;
     /** Colour range of some fields, with the axes of the model (2D: Disp_Y is uy): {Disp_Y: [-0.1, 0.1]} */

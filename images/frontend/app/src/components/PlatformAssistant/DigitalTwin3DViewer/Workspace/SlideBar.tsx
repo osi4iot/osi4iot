@@ -10,7 +10,7 @@
 // on the current tab opens its title and tag.
 import { FC, KeyboardEvent, ReactNode, useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
-import { Check, ChevronLeft, ChevronRight, Copy, LayoutGrid, Pencil, Plus, RotateCcw, SquarePlus, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, LayoutGrid, Pencil, Plus, RotateCcw, SquarePlus, Trash2, X } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { MAX_SLIDES, SLIDE_TAG, SLIDE_TITLE_MAX, WorkspaceSlide } from "./workspaceLayout";
 
@@ -30,6 +30,7 @@ const Row = styled.div`
     align-items: center;
     gap: 10px;
     min-width: 0;
+    min-height: 44px;
 `;
 
 const Arrow = styled.button`
@@ -122,12 +123,15 @@ const Popover = styled.div`
 const Current = styled.div`
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    gap: 6px;
     min-width: 0;
     flex: none;
     max-width: 220px;
 
     strong {
         font-size: 14px;
+        line-height: 18px;
         font-weight: 600;
         color: #f2f3f5;
         white-space: nowrap;
@@ -136,6 +140,7 @@ const Current = styled.div`
     }
     span {
         font-size: 12px;
+        line-height: 14px;
         color: #9aa1aa;
     }
 `;
@@ -428,6 +433,11 @@ const SlideBar: FC<SlideBarProps> = ({
     return (
         <Wrap aria-label="Slides" role="group" ref={wrapRef}>
             <Row>
+                {!phone && (
+                    <Arrow type="button" aria-label="First slide" title="First slide" disabled={at <= 0} onClick={() => onGo(slides[0].id)}>
+                        <ChevronsLeft aria-hidden="true" />
+                    </Arrow>
+                )}
                 <Arrow
                     type="button"
                     aria-label="Previous slide"
@@ -447,6 +457,17 @@ const SlideBar: FC<SlideBarProps> = ({
                 <Arrow type="button" aria-label="Next slide" title="Next slide (PageDown)" disabled={!several} onClick={() => onStep(1)}>
                     <ChevronRight aria-hidden="true" />
                 </Arrow>
+                {!phone && (
+                    <Arrow
+                        type="button"
+                        aria-label="Last slide"
+                        title="Last slide"
+                        disabled={at === slides.length - 1}
+                        onClick={() => onGo(slides[slides.length - 1].id)}
+                    >
+                        <ChevronsRight aria-hidden="true" />
+                    </Arrow>
+                )}
                 {!phone && (
                     <Scroll
                         ref={scrollRef}

@@ -118,6 +118,7 @@ describe("the values of a combination", () => {
         const of = { xx: "xx", yy: "yy", zz: "zz", xy: "xy" };
         const mix = { states: new Map([[1, 1]]), steps: new Map<number, number>() };
         expect(evaluate({ name: "S1", derived: { rule: "principalMax", of } }, mix, 1, one)[0]).toBeCloseTo(5, 5);
+        expect(evaluate({ name: "S2", derived: { rule: "principalMid", of } }, mix, 1, one)[0]).toBeCloseTo(3, 5);
         expect(evaluate({ name: "S3", derived: { rule: "principalMin", of } }, mix, 1, one)[0]).toBeCloseTo(1, 5);
     });
 });

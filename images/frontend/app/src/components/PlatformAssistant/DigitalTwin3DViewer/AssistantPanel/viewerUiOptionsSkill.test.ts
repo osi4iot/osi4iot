@@ -61,6 +61,7 @@ const VIEWER_OPTIONS: Record<keyof ViewerOptions, true> = {
     showFemSupports: true,
     showFemForceReactions: true,
     showFemMomentReactions: true,
+    showFemRotation: true,
     highlightAllFemSimulationObjects: true,
     hideAllFemSimulationObjects: true,
     femSimulationObjectsVisibilityState: true,

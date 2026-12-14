@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, symbolsAct, withDerived, resultIn, resultNamesOf, reactionFields, type FemResultData } from "./femDisplay";
+import { availableResult, barSizeOf, DEFAULT_BAR_SIZE, diagramShown, deformationSignsOf, modelAxesOf, barsAreLines, diagramNames, diagramScaleOf, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, drawFemMesh, femResultUnits, femRole, femVertexValues, isDrawnInPage, modalValuesOf, NONE_RESULT, ownerIndex, rangeOf, resolveShown, symbolsAct, withDerived, resultIn, resultNamesOf, reactionFields, femSpinMatrix, femSpinOf, femWireframe, SPIN_SECONDS_PER_TURN, widensBars, type FemResultData } from "./femDisplay";
 import { applyFemModelUpdate, fitsModel, femModelUpdateOf, sameMeshes, shownFemModel } from "./femUpdate";
 import { createLiveValueStore } from "../Workspace/liveValues";
 import * as THREE from "three";
@@ -71,9 +71,56 @@ describe("what is drawn of a FEM model", () => {
         d.meshResults[0].resultFields.Shell_Mx = field("Shell_Mx", zeros(3));
         expect(femRole(d, 0, "Shell_Mx")).toBe("line");
         // nor with those of the 2D solids; with their own (a displacement, the temperature), solids with its colours
-        expect(["Von_Mises", "Stress_XX", "Heat_Flux_Y", "Heat_Flux", "Temperature", "Disp_Z"].map((r) => femRole(d, 0, r))).toEqual(["line", "line", "line", "coloured", "coloured", "coloured"]);
+        expect(["Von_Mises", "Stress_Sx", "Heat_Flux_Y", "Heat_Flux", "Temperature", "Disp_Z"].map((r) => femRole(d, 0, r))).toEqual(["line", "line", "line", "coloured", "coloured", "coloured"]);
         delete d.meshResults[0].rings;
         expect(femRole(d, 0, "Shell_Mx")).toBe("coloured");
+    });
+
+    it("knows the stresses by the names they had", () => {
+        expect(resultIn(["Stress_Sx", "Stress_Tzx"], "Stress_XX")).toBe("Stress_Sx");
+        expect(resultIn(["Stress_Sx", "Stress_Tzx"], "Stress_XZ")).toBe("Stress_Tzx");
+        expect(resultIn(["Stress_XX"], "Stress_Sx")).toBe("Stress_XX");
+    });
+
+    it("draws the edges of the elements, each once, and not the diagonals", () => {
+        // a quadrilateral in two triangles
+        const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]];
+        const index = [1, 2, 3, 1, 3, 4];
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(index.flatMap((k) => corners[k - 1])), 3));
+        const mesh = { name: "m", elemConnectivities: { array: index }, resultFields: {} };
+        expect(femWireframe(geometry, { ...mesh, edges: "36" }).getAttribute("position").count).toBe(8);
+        expect(femWireframe(geometry, mesh).getAttribute("position").count).toBe(10);
+        // the digits repeat along the mesh
+        expect(femWireframe(geometry, { ...mesh, edges: "0" }).getAttribute("position").count).toBe(0);
+        // without its results: the lines of the triangles
+        expect(femWireframe(geometry, null).getAttribute("position").count).toBe(10);
+    });
+
+    it("widens the thin bars of a model that does not move to the size of the lines", () => {
+        const d = data();
+        const thin = (size: number) => {
+            d.metadata.deformationFields = [];
+            return drawFemMesh(d, 0, new Float32Array([0, 0.001, 0, 0, -0.001, 0, 10, 0.001, 0]), undefined, "S", 0, size).positions;
+        };
+        d.meshResults[0].rings = [0, 0, 1];
+        expect(femRole(d, 0, "S")).toBe("coloured");
+        d.metadata.deformationFields = [];
+        expect(widensBars(d, 0, "S")).toBe(true);
+        expect(thin(1)[1]).toBeCloseTo(0.1, 3);
+        expect(thin(2)[1]).toBeCloseTo(0.2, 3);
+        // one that moves shows its sections as they are
+        d.metadata.deformationFields = ["Disp_X", "Disp_Z", "Disp_Y"];
+        expect(widensBars(d, 0, "S")).toBe(false);
+    });
+
+    it("turns a body that spins about its axis, where it is placed", () => {
+        const spin = femSpinOf({ metadata: { spin: { at: [0, 0, 0], axis: [0, 1, 0], speed: 300 } } })!;
+        const placed = new THREE.Matrix4().makeTranslation(5, 0, 0);
+        const quarter = femSpinMatrix(spin, SPIN_SECONDS_PER_TURN / 4, placed);
+        const p = new THREE.Vector3(6, 2, 0).applyMatrix4(quarter);
+        expect([p.x, p.y, p.z].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([5, 2, -1]);
+        expect(femSpinOf({ metadata: {} })).toBeNull();
     });
 
     it("draws the loads and the supports with their own colour, in the page, and does not list them", () => {
@@ -451,6 +498,9 @@ describe("a FEM model in a message", () => {
         (base.metadata as any).animation = { kind: "mode", times: [0, 1], frames: [[0], [1]] };
         expect((applyFemModelUpdate(base, { ...update(), animation })!.metadata as any).animation).toEqual(animation);
         expect((applyFemModelUpdate(base, update())!.metadata as any).animation).toBeUndefined();
+        const spin = { at: [0, 0, 0], axis: [0, 1, 0], speed: 300 };
+        expect(femSpinOf(applyFemModelUpdate(base, { ...update(), spin } as any))).toEqual(spin);
+        expect(femSpinOf(applyFemModelUpdate(base, update()))).toBeNull();
     });
 
     it("changes the geometry, the values, the diagrams and the ranges", () => {

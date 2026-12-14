@@ -138,6 +138,9 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             if (Array.isArray(mesh.of)) out.of = mesh.of;
             if (typeof mesh.localX === "string" && mesh.localX) out.localX = floats(mesh.localX);
             if (typeof mesh.barAxes === "string" && mesh.barAxes) out.barAxes = floats(mesh.barAxes);
+            // (without its geometry: the lines of the model shown)
+            const edges = same ? base.meshResults[m].edges : mesh.edges;
+            if (typeof edges === "string" && /^[0-7]+$/.test(edges)) out.edges = edges;
             if (typeof mesh.axisShift === "string" && mesh.axisShift) out.axisShift = floats(mesh.axisShift);
             if (typeof mesh.lifts === "string" && mesh.lifts) {
                 out.lifts = floats(mesh.lifts);
@@ -160,7 +163,7 @@ export const applyFemModelUpdate = (base: FemResultData | null | undefined, upda
             return out;
         });
         // (its model, if it brought one: not that of the file, which is not the one shown any more)
-        return withDerived({ metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation, states: update.states }, meshResults });
+        return withDerived({ metadata: { ...base.metadata, resultFields: update.fields, deformationFields: update.deformationFields, deformationSigns: update.deformationSigns, axes: update.axes, model: update.model, animation: update.animation, spin: update.spin, states: update.states }, meshResults });
     } catch {
         return null;
     }
