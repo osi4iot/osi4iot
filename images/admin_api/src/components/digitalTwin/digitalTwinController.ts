@@ -103,7 +103,7 @@ import {
 import { getFemResultsAccess } from "./femResultsAccess";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
-import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel } from "./slideFemModel";
+import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel, SlideFemModelError } from "./slideFemModel";
 
 // a list of at most 500 strings, or null
 const stringListOf = (value: unknown): string[] | null =>
@@ -447,7 +447,13 @@ class DigitalTwinController implements IController {
 			if (refused) throw new HttpException(req, res, 403, refused);
 			const model = readSlideFemModel(req.body);
 			if (typeof model === "string") throw new HttpException(req, res, 400, `The model is not valid: ${model}`);
-			const saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL, model);
+			let saved: boolean;
+			try {
+				saved = await saveSlideFemModel(req.group, req.digitalTwin, scope, fem || DEFAULT_FEM_MODEL, model);
+			} catch (error) {
+				if (error instanceof SlideFemModelError) throw new HttpException(req, res, 400, `The model is not saved: ${error.message}`);
+				throw error;
+			}
 			res.status(200).json({ saved });
 		} catch (error) {
 			next(error);

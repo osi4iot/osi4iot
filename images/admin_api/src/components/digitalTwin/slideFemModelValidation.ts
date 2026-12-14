@@ -1,8 +1,8 @@
 // What the Viewer takes for granted in a model of finite elements and its results (pipelines fem/FORMAT.md, "Viewer
 // export"): checked before they replace those of a slide (slideFemModel.ts), because the Viewer would fail with them.
 
-export const SLIDE_FEM_MODEL_MAX_BYTES = 50 * 1024 * 1024;
-const MIN_VERTICES = 256;
+// of the glb and the .zip of its results (the same in pipelines function_library/fem_slide.go)
+export const SLIDE_FEM_MODEL_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_MESHES = 100;
 
 const GLB_MAGIC = 0x46546c67;
@@ -17,9 +17,9 @@ interface Mesh {
 }
 
 // the femObjects of a binary glTF, in order; or what is wrong in it
-const meshesOfGlb = (glb: Buffer): Mesh[] | string => {
+const meshesOfGlb = (glb: Buffer, total: number): Mesh[] | string => {
 	if (glb.length < 20 || glb.readUInt32LE(0) !== GLB_MAGIC || glb.readUInt32LE(4) !== 2) return "the glb is not a binary glTF 2.0";
-	if (glb.readUInt32LE(8) !== glb.length) return "the glb is not complete";
+	if (glb.readUInt32LE(8) !== total) return "the glb is not complete";
 	const size = glb.readUInt32LE(12);
 	if (glb.readUInt32LE(16) !== JSON_CHUNK || 20 + size > glb.length) return "the glb is not complete";
 	let doc: unknown;
@@ -49,90 +49,21 @@ const meshesOfGlb = (glb: Buffer): Mesh[] | string => {
 	return meshes;
 };
 
-const numbers = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x));
+// The JSON of a glb, from its beginning (at least GLB_HEADER bytes): where it ends
+export const GLB_HEADER = 20;
+export const glbJsonEnd = (head: Buffer): number => (head.length < GLB_HEADER ? 0 : GLB_HEADER + head.readUInt32LE(12));
 
-// what is wrong in the results of one mesh
-const meshProblem = (raw: unknown, mesh: Mesh, fields: string[], modes: { n: number }): string | null => {
-	const where = `the mesh ${mesh.name}`;
-	if (!isObj(raw) || raw.name !== mesh.name) return `the results must have the meshes of the glb, in the same order (${mesh.name})`;
-	const points: unknown = raw.elemConnectivities?.array;
-	if (!Array.isArray(points) || points.length !== mesh.vertices) return `${where}: its results are not of its ${mesh.vertices} vertices`;
-	let last = 0;
-	for (const p of points) {
-		if (!Number.isInteger(p) || p < 1) return `${where}: the points of its vertices are whole numbers from 1`;
-		last = Math.max(last, p);
-	}
-	for (const field of fields) {
-		const values: unknown = raw.resultFields?.[field];
-		if (!isObj(values)) return `${where}: it has no values of ${field}`;
-		if (values.resultLocation !== "OnNodes" && values.resultLocation !== "OnGaussPoints") return `${where}: ${field} has no location`;
-		if (modes.n === 0) modes.n = Number(values.numberOfModes);
-		if (!Number.isInteger(modes.n) || modes.n < 1 || values.numberOfModes !== modes.n) return `${where}: ${field} does not have the same modes as the others`;
-		if (!numbers(values.defaultModalValues) || values.defaultModalValues.length !== modes.n) return `${where}: ${field} needs a default value per mode`;
-		const size = values.resultLocation === "OnNodes" ? last : mesh.vertices;
-		const arrays = isObj(values.modalValues) ? values.modalValues : {};
-		for (let k = 1; k <= modes.n; k++) {
-			const list: unknown = arrays[`${field}__${k}`]?.array;
-			if (!numbers(list) || list.length < size) return `${where}: the values of ${field}, mode ${k}, are missing or not numbers`;
-		}
-	}
-	return null;
-};
-
-const sizeProblem = (size: number): string | null =>
-	size > SLIDE_FEM_MODEL_MAX_BYTES
-		? `the model and its results have ${(size / 1024 / 1024).toFixed(1)} MB: the most is ${SLIDE_FEM_MODEL_MAX_BYTES / 1024 / 1024} MB`
-		: null;
-
-// the same, with the results in a .zip: what is inside is for pipelines
-export const slideFemZipProblem = (glb: Buffer, zip: Buffer): string | null => {
-	const large = sizeProblem(glb.length + zip.length);
-	if (large) return large;
-	const meshes = meshesOfGlb(glb);
-	if (typeof meshes === "string") return meshes;
-	// "PK\x03\x04"
-	return zip.length > 22 && zip.readUInt32LE(0) === 0x04034b50 ? null : "resultsZip is not a .zip";
-};
-
-// what is wrong in a model and its results (null: nothing)
-export const slideFemModelProblem = (glb: Buffer, results: unknown): string | null => {
-	const large = sizeProblem(glb.length + Buffer.byteLength(JSON.stringify(results ?? null)));
-	if (large) return large;
-	const meshes = meshesOfGlb(glb);
-	if (typeof meshes === "string") return meshes;
-	if (!isObj(results) || !isObj(results.metadata) || !Array.isArray(results.metadata.resultFields)) return "the results have no metadata";
-	const { resultFields, deformationFields, deformationSigns } = results.metadata;
-	const fields: string[] = [];
-	for (const f of resultFields as unknown[]) {
-		if (!isObj(f) || typeof f.resultName !== "string") return "a field of the results has no name";
-		if (!numbers([f.minValue, f.maxValue]) || !(Math.fround(f.maxValue) > Math.fround(f.minValue))) return `the range of ${f.resultName} is empty`;
-		// calculated from others once the states are added up: it has no values of its own
-		if (!isObj(f.derived)) fields.push(f.resultName);
-	}
-	if (fields.length === 0) return "the results have no fields";
-	// none: a model that does not move (the stresses in cross sections)
-	if (
-		!Array.isArray(deformationFields) ||
-		(deformationFields.length !== 3 && deformationFields.length !== 0) ||
-		!deformationFields.every((f) => fields.includes(f))
-	) {
-		return "deformationFields must have three fields of the results, or none";
-	}
-	// optional: the sign of each deformation field (go.fem: [1, -1, 1])
-	if (
-		deformationSigns !== undefined &&
-		(!Array.isArray(deformationSigns) ||
-			deformationSigns.length !== deformationFields.length ||
-			!deformationSigns.every((s) => s === 1 || s === -1))
-	) {
-		return "deformationSigns must be 1 or -1 for each deformation field";
-	}
-	if (!Array.isArray(results.meshResults) || results.meshResults.length !== meshes.length) return "the results do not have the meshes of the glb";
-	const modes = { n: 0 };
-	for (const [i, mesh] of meshes.entries()) {
-		if (mesh.vertices < MIN_VERTICES || mesh.vertices % 3 !== 0) return `the mesh ${mesh.name} must have triangles, and at least ${MIN_VERTICES} vertices`;
-		const problem = meshProblem(results.meshResults[i], mesh, fields, modes);
-		if (problem) return problem;
+// What is wrong in a model and its results (null: nothing). head: the beginning of the glb, up to the end of its JSON;
+// size: that of the whole file; meshes: those of the manifest.json of its results, which are of the vertices of the glb, in
+// order (the Parquet files are written by pipelines, which converts them again if something is missing)
+export const slideFemModelProblem = (head: Buffer, size: number, meshes: unknown): string | null => {
+	const given = meshesOfGlb(head, size);
+	if (typeof given === "string") return given;
+	if (!Array.isArray(meshes) || meshes.length !== given.length) return "the results must have the meshes of the glb, in the same order";
+	for (const [i, mesh] of given.entries()) {
+		const info: unknown = meshes[i];
+		if (!isObj(info) || info.name !== mesh.name) return `the results must have the meshes of the glb, in the same order (${mesh.name})`;
+		if (3 * Number(info.numElems) !== mesh.vertices) return `the mesh ${mesh.name}: its results are not of its ${mesh.vertices} vertices`;
 	}
 	return null;
 };

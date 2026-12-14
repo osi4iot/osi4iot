@@ -176,6 +176,9 @@ export const listObjects = async (prefix: string): Promise<IS3Object[]> => {
 
 const copySource = (key: string) => `${bucket()}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
+export const copyObject = (from: string, to: string) =>
+	s3Client.send(new CopyObjectCommand({ Bucket: bucket(), CopySource: copySource(from), Key: to }));
+
 // copies every object under one prefix to another (the same relative keys)
 export const copyPrefix = async (from: string, to: string, folders?: string[]): Promise<number> => {
 	const objects = await listObjects(from);
@@ -183,7 +186,7 @@ export const copyPrefix = async (from: string, to: string, folders?: string[]): 
 	for (const o of objects) {
 		const rest = o.key.slice(from.length + 1);
 		if (folders && !folders.includes(rest.split("/")[0])) continue;
-		await s3Client.send(new CopyObjectCommand({ Bucket: bucket(), CopySource: copySource(o.key), Key: `${to}/${rest}` }));
+		await copyObject(o.key, `${to}/${rest}`);
 		copied++;
 	}
 	return copied;

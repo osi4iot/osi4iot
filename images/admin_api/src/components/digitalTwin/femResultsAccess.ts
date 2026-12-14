@@ -31,7 +31,7 @@ interface ISetFiles {
 	elem?: ISetFile;
 }
 
-interface IFemResultsManifest {
+export interface IFemResultsManifest {
 	format?: number;
 	path?: string;
 	fileName?: string;
@@ -101,6 +101,8 @@ const readJson = async <T>(key: string): Promise<T | null> => {
 		throw error;
 	}
 };
+
+export const readManifest = (key: string): Promise<IFemResultsManifest | null> => readJson<IFemResultsManifest>(key);
 
 export const getFemResultsAccess = async (digitalTwin: IDigitalTwin, scope: string, fem: string): Promise<IFemResultsAccess> => {
 	const folder = slideFolderKey(digitalTwin, scope, "femResParquet", fem);
