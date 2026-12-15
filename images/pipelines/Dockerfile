@@ -101,7 +101,7 @@ RUN if [ "$BUILDARCH" != "$TARGETARCH" ]; then \
 # The MCP servers that are modules of their own: a change in pipelines does not build them again.
 FROM go-toolchain AS mcp-builder
 COPY mcp_servers/current_date/main.go ./mcp_servers/current_date/
-COPY mcp_servers/fem_results/main.go mcp_servers/fem_results/handlers.go mcp_servers/fem_results/values.go mcp_servers/fem_results/fem_content.go ./mcp_servers/fem_results/
+COPY mcp_servers/fem_results/main.go mcp_servers/fem_results/handlers.go mcp_servers/fem_results/values.go mcp_servers/fem_results/fem_content.go mcp_servers/fem_results/fem_parameters.go ./mcp_servers/fem_results/
 COPY mcp_servers/chat_data/main.go mcp_servers/chat_data/xlsx.go ./mcp_servers/chat_data/
 # fem_results and chat_data (the CSV/Excel tables attached to the chat): DuckDB, CGO linked statically (no .so to copy)
 RUN --mount=type=cache,id=pipelines-go-build,target=/root/.cache/go-build \

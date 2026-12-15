@@ -5,10 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +31,8 @@ import (
 //	<path>/elem_states_0001-0017.parquet     mesh, elem, point, and the same
 //	<path>/nodal_results_0000-0011.parquet   step, mesh, node, and a column for each result
 //	<path>/elem_results_0000-0011.parquet    step, mesh, elem, point, and a column for each result
-//	<path>/steps.parquet                     step, value, label, and the extremes of each result: Disp_X__min, Disp_X__max
+//	<path>/steps.parquet                     step, value, label, the variables (param__p_int) and the extremes of each
+//	                                         result: Disp_X__min, Disp_X__max
 //	<path>/histories_0000-1999.parquet       history, frame, value, and the coefficient of each state: c__1, c__2…
 //
 // The states (load cases, vibration modes…) are added up with coefficients, and the steps (of the sequences: instants,
@@ -319,9 +322,12 @@ func (fr *FemResultsProcessor) writeManifest(metadata map[string]json.RawMessage
 		content.Histories[i].Values, content.Histories[i].Coefficients = nil, nil
 	}
 	for i := range content.Sequences {
-		content.Sequences[i].Values, content.Sequences[i].Labels, content.Sequences[i].Entries = nil, nil, nil
+		content.Sequences[i].Values, content.Sequences[i].Labels, content.Sequences[i].Entries, content.Sequences[i].Points = nil, nil, nil, nil
 	}
 	delete(metadata, "animation")
+	if len(content.Parameters) > 0 {
+		metadata["parameters"], _ = json.Marshal(content.Parameters)
+	}
 	for key, value := range map[string]any{
 		"type":               FemResultsType,
 		"format":             FemResultsFormat,
@@ -852,9 +858,18 @@ func (s *femSet) mixesOf(b FemCombination) []*FemMix {
 	if err != nil {
 		return nil
 	}
-	data := femGivenAxes{}
+	data := femGivenAxes{&s.content}
 	var ats []*FemAt
 	switch {
+	case len(timed) == 0 && len(s.movedValues(b)) > 0:
+		// what moves with the variables, crossed
+		var out []*FemMix
+		for _, given := range s.movedValues(b) {
+			if mix, err := s.content.Mix(b, nil, given, data); err == nil {
+				out = append(out, mix.Sides()...)
+			}
+		}
+		return out
 	case len(timed) == 0:
 		ats = []*FemAt{nil}
 	case len(timed) == 1:
@@ -875,15 +890,65 @@ func (s *femSet) mixesOf(b FemCombination) []*FemMix {
 	}
 	var out []*FemMix
 	for _, at := range ats {
-		if mix, err := s.content.Mix(b, at, data); err == nil {
+		if mix, err := s.content.Mix(b, at, nil, data); err == nil {
 			out = append(out, mix.Sides()...)
 		}
 	}
 	return out
 }
 
+// movedValues are values of the variables that the histories of a combination move with: those of the histories,
+// crossed, or some of them when they would be more than femRangeFrames.
+func (s *femSet) movedValues(b FemCombination) []map[string]float64 {
+	parametric, err := s.content.Parametric(b.Factors)
+	if err != nil {
+		return nil
+	}
+	values := map[string][]float64{}
+	for _, t := range parametric {
+		if t.History != nil {
+			values[t.History.Parameter] = append(values[t.History.Parameter], t.History.Values...)
+		}
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	most := max(2, int(math.Pow(femRangeFrames, 1/float64(len(values)))+1e-9))
+	out := []map[string]float64{{}}
+	for _, p := range s.content.Parameters {
+		of := values[p.Name]
+		if of == nil {
+			continue
+		}
+		sort.Float64s(of)
+		of = slices.Compact(of)
+		var next []map[string]float64
+		n := min(len(of), most)
+		for _, given := range out {
+			for i := range n {
+				with := maps.Clone(given)
+				with[p.Name] = of[i*(len(of)-1)/max(1, n-1)]
+				next = append(next, with)
+			}
+		}
+		if len(next) > 2*femRangeFrames { // (many variables: the others by default)
+			break
+		}
+		out = next
+	}
+	return out
+}
+
 // femGivenAxes are the axes and the histories as the JSON gives them (FemAxisData)
-type femGivenAxes struct{}
+type femGivenAxes struct{ content *FemContent }
+
+func (a femGivenAxes) Points(s *FemSequence) ([][]float64, error) {
+	out := make([][]float64, len(s.Points))
+	for i, p := range s.Points {
+		out[i] = a.content.point(nil, p)
+	}
+	return out, nil
+}
 
 func (femGivenAxes) AxisValues(t FemTimed) ([]float64, error) {
 	if t.History != nil {
@@ -937,8 +1002,11 @@ func readFemContent(metadata map[string]json.RawMessage, entries int, defaults [
 	if given {
 		c, steps, err := declaredContent(metadata, entries)
 		if err == nil {
-			c.setDefault(defaults, steps)
-			return *c, steps, ""
+			var missing []string
+			if missing, err = c.checkPoints(); err == nil {
+				c.setDefault(defaults, steps)
+				return *c, steps, strings.Join(missing, "; ")
+			}
 		}
 		warning = "the states, sequences and combinations of the file are not used: " + err.Error()
 	}
@@ -954,7 +1022,7 @@ func readFemContent(metadata map[string]json.RawMessage, entries int, defaults [
 
 func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemContent, []int, error) {
 	c := &FemContent{}
-	for key, into := range map[string]any{"states": &c.States, "histories": &c.Histories, "sequences": &c.Sequences,
+	for key, into := range map[string]any{"parameters": &c.Parameters, "states": &c.States, "histories": &c.Histories, "sequences": &c.Sequences,
 		"spectra": &c.Spectra, "combinations": &c.Combinations, "defaultCombination": &c.DefaultCombination} {
 		if raw := metadata[key]; raw != nil {
 			if err := json.Unmarshal(raw, into); err != nil {
@@ -997,7 +1065,11 @@ func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemCont
 		if s.Axis == "envelope" && n == 2 && len(s.Labels) == 0 {
 			s.Labels = []string{"min", "max"}
 		}
-		if isCase := s.Axis == "case" || s.Axis == "envelope"; isCase && len(s.Labels) != n || !isCase && len(s.Values) != n {
+		if s.Axis == "parameters" {
+			if len(s.Points) != n {
+				return nil, nil, fmt.Errorf("sequence %s: it has %d steps and %d points: one for each step", s.Name, n, len(s.Points))
+			}
+		} else if isCase := s.Axis == "case" || s.Axis == "envelope"; isCase && len(s.Labels) != n || !isCase && len(s.Values) != n {
 			return nil, nil, fmt.Errorf("sequence %s: it has %d steps, and not as many values (or labels, for an axis \"case\")", s.Name, n)
 		}
 	}
@@ -1011,6 +1083,21 @@ func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemCont
 		h := &c.Histories[i]
 		h.Frames, h.FirstRow = len(h.Values), row
 		row += h.Frames
+		if h.Parameter != "" {
+			if h.Axis == "" {
+				h.Axis = "parameter"
+			}
+			if err := h.checkAxis(); err != nil {
+				return nil, nil, err
+			}
+			if len(h.Coefficients) == 0 && len(h.States) == h.Frames { // a state for each value, alone in it
+				for i := range h.States {
+					q := make([]float64, len(h.States))
+					q[i] = 1
+					h.Coefficients = append(h.Coefficients, q)
+				}
+			}
+		}
 		if len(h.Coefficients) != h.Frames {
 			return nil, nil, fmt.Errorf("history %s: it has %d values and %d rows of coefficients", h.Name, h.Frames, len(h.Coefficients))
 		}
@@ -1020,7 +1107,51 @@ func declaredContent(metadata map[string]json.RawMessage, entries int) (*FemCont
 			}
 		}
 	}
-	return c, stepEntry, c.Check()
+	if err := c.Check(); err != nil {
+		return nil, nil, err
+	}
+	for i := range c.Sequences {
+		if s := &c.Sequences[i]; s.Axis == "parameters" {
+			for _, p := range s.Points {
+				if err := c.checkGiven(p); err != nil {
+					return nil, nil, fmt.Errorf("sequence %s: %w", s.Name, err)
+				}
+			}
+		}
+	}
+	return c, stepEntry, nil
+}
+
+// checkAxis: the values of a variable go forwards
+func (h *FemHistory) checkAxis() error {
+	for i, v := range h.Values {
+		if math.IsNaN(v) || i > 0 && !(v > h.Values[i-1]) {
+			return fmt.Errorf("history %s: the values of %s must go from the least to the greatest", h.Name, h.Parameter)
+		}
+	}
+	return nil
+}
+
+// checkPoints compares the points of the steps with the families: some may be missing, those that did not converge
+func (c *FemContent) checkPoints() (warnings []string, err error) {
+	for i := range c.Sequences {
+		s := &c.Sequences[i]
+		if s.Axis != "parameters" {
+			continue
+		}
+		points, _ := femGivenAxes{c}.Points(s)
+		missing, err := c.CheckPoints(s, points)
+		if err != nil {
+			return nil, err
+		}
+		if n := len(missing); n > 0 {
+			if n > 5 {
+				missing = append(missing[:5], fmt.Sprintf("and %d more", n-5))
+			}
+			warnings = append(warnings, fmt.Sprintf("the sequence %s has no results of some points of its families: %s", s.Name, strings.Join(missing, "; ")))
+		}
+	}
+	return warnings, nil
 }
 
 // inferredContent is the content of a file that does not say it: a sequence, when each frame of its animation is one of
@@ -1146,6 +1277,9 @@ func (c *FemContent) names() []string {
 	}
 	for _, s := range c.Sequences {
 		out = append(out, s.Name)
+	}
+	for _, p := range c.Parameters {
+		out = append(out, p.Name)
 	}
 	for _, s := range c.Spectra {
 		out = append(out, s.Name)

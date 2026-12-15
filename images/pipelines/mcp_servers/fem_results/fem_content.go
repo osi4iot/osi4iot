@@ -37,6 +37,7 @@ type FemHistory struct {
 	Name        string  `json:"name"`
 	Label       string  `json:"label,omitempty"`
 	Axis        string  `json:"axis"`
+	Parameter   string  `json:"parameter,omitempty"` // it does not go along the time, but with this variable
 	Units       string  `json:"units,omitempty"`
 	States      []int   `json:"states"` // the states that it moves
 	FirstRow    int     `json:"firstRow"`
@@ -60,10 +61,15 @@ type FemSequence struct {
 	Superposable bool    `json:"superposable"`
 	Duration     float64 `json:"duration,omitempty"`
 	Loop         bool    `json:"loop"`
-	// in the JSON of the results: the first and last k of "<result>__<k>", the axis and the names of the cases
-	Entries []int     `json:"entries,omitempty"`
-	Values  []float64 `json:"values,omitempty"`
-	Labels  []string  `json:"labels,omitempty"`
+	// with the axis "parameters": the variables that change together, and the one that the animation goes along
+	Families []FemFamily `json:"families,omitempty"`
+	Play     string      `json:"play,omitempty"`
+	// in the JSON of the results: the first and last k of "<result>__<k>", the axis, the names of the cases, and the
+	// values of the variables
+	Entries []int                `json:"entries,omitempty"`
+	Values  []float64            `json:"values,omitempty"`
+	Labels  []string             `json:"labels,omitempty"`
+	Points  []map[string]float64 `json:"points,omitempty"`
 }
 
 // FemSpectrum is a quadratic rule over states: the largest response when only that of each state is known, and not
@@ -103,6 +109,7 @@ type FemDerived struct {
 }
 
 type FemContent struct {
+	Parameters         []FemParameter   `json:"parameters,omitempty"`
 	States             []FemState       `json:"states"`
 	Histories          []FemHistory     `json:"histories"`
 	Sequences          []FemSequence    `json:"sequences"`
@@ -115,7 +122,8 @@ var (
 	femName       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`)
 	femStateKinds = map[string]bool{"": true, "load": true, "position": true, "vibration": true, "correction": true, "buckling": true, "pod": true, "other": true}
 	// the axes, and whether what is between two of their values is interpolated
-	femAxes = map[string]bool{"time": true, "loadFactor": true, "parameter": true, "frequency": false, "case": false, "envelope": false}
+	femAxes = map[string]bool{"time": true, "loadFactor": true, "parameter": true, "frequency": false, "case": false, "envelope": false,
+		"parameters": true}
 	// the components of each rule
 	femRules = map[string][]string{
 		"vonMises":     {"xx", "yy", "zz", "xy", "yz", "xz"},
@@ -130,7 +138,7 @@ var (
 )
 
 func femInterpolates(axis string, given *bool) bool {
-	if given != nil && axis != "case" && axis != "envelope" {
+	if given != nil && axis != "case" && axis != "envelope" && axis != "parameters" {
 		return *given
 	}
 	return femAxes[axis]
@@ -178,7 +186,7 @@ func (c *FemContent) Check() error {
 	for _, h := range c.Histories {
 		name("history", h.Name)
 		known("history "+h.Name, h.States)
-		if _, ok := femAxes[h.Axis]; !ok || h.Axis == "case" || h.Axis == "envelope" {
+		if _, ok := femAxes[h.Axis]; !ok || h.Axis == "case" || h.Axis == "envelope" || h.Axis == "parameters" {
 			fail("history %q: its axis cannot be %q", h.Name, h.Axis)
 		}
 		if h.Frames < 1 {
@@ -196,6 +204,7 @@ func (c *FemContent) Check() error {
 			fail("sequence %q: an envelope has two steps, the smallest values and the largest", s.Name)
 		}
 	}
+	c.checkParameters(name, fail)
 	for _, s := range c.Spectra {
 		name("spectrum", s.Name)
 		known("spectrum "+s.Name, s.States)
@@ -436,10 +445,12 @@ func (t FemTimed) interpolates() bool {
 }
 
 type femActions struct {
-	states   map[int]float64 // by id
-	timed    []FemTimed
-	spectrum *FemSpectrum
-	peak     float64 // its factor
+	states map[int]float64 // by id
+	timed  []FemTimed      // along the time, or another axis
+	// what moves with the variables: each one has its own, and no clock
+	parametric []FemTimed
+	spectrum   *FemSpectrum
+	peak       float64 // its factor
 }
 
 // actions sorts out the factors of a combination, and refuses what cannot be added up.
@@ -467,12 +478,22 @@ func (c *FemContent) actions(factors map[string]float64) (*femActions, error) {
 	}
 	for i := range c.Histories {
 		if f, ok := take(c.Histories[i].Name); ok {
-			a.timed = append(a.timed, FemTimed{Name: c.Histories[i].Name, Factor: f, History: &c.Histories[i]})
+			t := FemTimed{Name: c.Histories[i].Name, Factor: f, History: &c.Histories[i]}
+			if t.History.Parameter != "" {
+				a.parametric = append(a.parametric, t)
+			} else {
+				a.timed = append(a.timed, t)
+			}
 		}
 	}
 	for i := range c.Sequences {
 		if f, ok := take(c.Sequences[i].Name); ok {
-			a.timed = append(a.timed, FemTimed{Name: c.Sequences[i].Name, Factor: f, Sequence: &c.Sequences[i]})
+			t := FemTimed{Name: c.Sequences[i].Name, Factor: f, Sequence: &c.Sequences[i]}
+			if t.Sequence.Axis == "parameters" {
+				a.parametric = append(a.parametric, t)
+			} else {
+				a.timed = append(a.timed, t)
+			}
 		}
 	}
 	for i := range c.Spectra {
@@ -491,10 +512,12 @@ func (c *FemContent) actions(factors map[string]float64) (*femActions, error) {
 		sort.Strings(unknown)
 		return nil, fmt.Errorf("there is no state, history, sequence or spectrum %s", strings.Join(unknown, ", "))
 	}
-	for _, t := range a.timed {
-		if t.Sequence != nil && !t.Sequence.Superposable && (t.Factor != 1 || len(a.timed)+len(a.states) > 1 || a.spectrum != nil) {
+	for _, t := range append(a.timed[:len(a.timed):len(a.timed)], a.parametric...) {
+		if t.Sequence != nil && !t.Sequence.Superposable && (t.Factor != 1 || len(a.timed)+len(a.parametric)+len(a.states) > 1 || a.spectrum != nil) {
 			return nil, fmt.Errorf("the sequence %q is of a nonlinear analysis: it goes alone and with factor 1", t.Name)
 		}
+	}
+	for _, t := range a.timed {
 		// two of them share the clock; the load factors may go back, and are no clock
 		if len(a.timed) > 1 && (t.Axis() != a.timed[0].Axis() || t.Axis() != "time") {
 			return nil, fmt.Errorf("%q and %q do not go together: both must be along the time", a.timed[0].Name, t.Name)
@@ -503,7 +526,8 @@ func (c *FemContent) actions(factors map[string]float64) (*femActions, error) {
 	return a, nil
 }
 
-// Timed are the histories and sequences of a combination: none, and its values do not change.
+// Timed are the histories and sequences of a combination that go along an axis, without those that move with the
+// variables (Parametric): none of both, and its values do not change.
 func (c *FemContent) Timed(factors map[string]float64) ([]FemTimed, error) {
 	a, err := c.actions(factors)
 	if err != nil {
@@ -528,6 +552,8 @@ type FemMix struct {
 	Spectrum *FemQuadratic
 	// the values are the extremes of each component, of an envelope, which do not happen at once
 	Extremes bool
+	// where they come from, when something moves with the variables
+	Place *FemPlace
 }
 
 // Sides are the two ends of a mix with a spectrum, the largest values and the smallest; without one, itself.
@@ -559,6 +585,8 @@ func (c *FemContent) StepMix(step int) *FemMix {
 type FemAxisData interface {
 	AxisValues(t FemTimed) ([]float64, error)
 	HistoryFrame(h *FemHistory, frame int) (map[int]float64, error)
+	// Points gives the values of the variables in each step of a sequence, in the order of the parameters
+	Points(s *FemSequence) ([][]float64, error)
 }
 
 // femAround finds the two values around t, and how far it is from the first to the second. The values that go back (the
@@ -581,10 +609,13 @@ func femAround(values []float64, t float64) (lo, hi int, w float64) {
 }
 
 // Mix gives the coefficients of a combination in an instant. at nil: the first shown, which is the last unless the
-// combination says another.
-func (c *FemContent) Mix(b FemCombination, at *FemAt, data FemAxisData) (*FemMix, error) {
+// combination says another. given are the values of the variables: those left out have the one by default.
+func (c *FemContent) Mix(b FemCombination, at *FemAt, given map[string]float64, data FemAxisData) (*FemMix, error) {
 	a, err := c.actions(b.Factors)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkGiven(given); err != nil {
 		return nil, err
 	}
 	mix := &FemMix{States: map[int]float64{}, Steps: map[int]float64{}}
@@ -597,10 +628,28 @@ func (c *FemContent) Mix(b FemCombination, at *FemAt, data FemAxisData) (*FemMix
 	if len(a.timed) > 1 && at != nil && !at.ByValue {
 		return nil, fmt.Errorf("the combination %q has several histories: give the time", b.Name)
 	}
-	for _, t := range a.timed {
+	if len(a.parametric) > 0 {
+		mix.Place = &FemPlace{Values: map[string]float64{}}
+	}
+	for _, t := range append(a.timed[:len(a.timed):len(a.timed)], a.parametric...) {
 		last := t.Frames() - 1
 		lo, hi, w := last, last, 0.0
+		if t.Sequence != nil && t.Axis() == "parameters" {
+			if err := c.mixPoint(mix, t, b, given, data); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		switch {
+		case t.History != nil && t.History.Parameter != "":
+			values, err := data.AxisValues(t)
+			if err != nil {
+				return nil, err
+			}
+			name := t.History.Parameter
+			v := c.within(name, c.point(nil, given)[c.parameter(name)], values, mix.Place)
+			mix.Place.Values[name] = v
+			lo, hi, w = femAround(values, v)
 		case at == nil && b.Frame != nil && len(a.timed) == 1:
 			lo = min(max(*b.Frame, 0), last)
 			hi = lo
@@ -654,6 +703,45 @@ func (c *FemContent) Mix(b FemCombination, at *FemAt, data FemAxisData) (*FemMix
 		}
 	}
 	return mix, nil
+}
+
+// mixPoint adds the steps of a sequence for some values of the variables. Without them: the step that the combination
+// says or that of the values by default, and if it has none, the first one.
+func (c *FemContent) mixPoint(mix *FemMix, t FemTimed, b FemCombination, given map[string]float64, data FemAxisData) error {
+	points, err := data.Points(t.Sequence)
+	if err != nil {
+		return err
+	}
+	if len(points) == 0 {
+		return errFemNoPoints
+	}
+	var steps map[int]float64
+	var place *FemPlace
+	if len(given) == 0 {
+		at := -1
+		if b.Frame != nil {
+			at = min(max(*b.Frame, 0), len(points)-1)
+		} else if steps, place, err = c.locate(t.Sequence, points, nil); err != nil {
+			at = 0
+		}
+		if at >= 0 {
+			steps, place = map[int]float64{t.Sequence.First + at: 1}, &FemPlace{Kind: "calculated", Values: map[string]float64{}}
+			for i, v := range points[at] {
+				place.Values[c.Parameters[i].Name] = v
+			}
+		}
+	} else if steps, place, err = c.locate(t.Sequence, points, given); err != nil {
+		return err
+	}
+	for step, w := range steps {
+		mix.Steps[step] += w * t.Factor
+	}
+	mix.Place.Family, mix.Place.Kind = place.Family, place.Kind
+	mix.Place.Notices = append(mix.Place.Notices, place.Notices...)
+	for name, v := range place.Values {
+		mix.Place.Values[name] = v
+	}
+	return nil
 }
 
 // FemValues gives the values of a result in a state or a step, in the order of the rows; nil when it has none there,

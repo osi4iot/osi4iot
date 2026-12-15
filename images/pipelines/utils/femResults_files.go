@@ -319,6 +319,10 @@ func (s *femSet) writeStepIndex(dir string) (*FemFile, error) {
 		return nil, nil
 	}
 	fields := []arrow.Field{int32Column("step"), {Name: "value", Type: arrow.PrimitiveTypes.Float64, Nullable: true}, {Name: "label", Type: arrow.BinaryTypes.String, Nullable: true}}
+	for _, p := range s.content.Parameters {
+		fields = append(fields, arrow.Field{Name: FemParameterColumn + p.Name, Type: arrow.PrimitiveTypes.Float64, Nullable: true})
+	}
+	results := len(fields)
 	for _, r := range s.results {
 		for _, end := range []string{"__min", "__max"} {
 			fields = append(fields, arrow.Field{Name: r.Name + end, Type: arrow.PrimitiveTypes.Float64, Nullable: true})
@@ -338,8 +342,15 @@ func (s *femSet) writeStepIndex(dir string) (*FemFile, error) {
 				} else {
 					column(2).AppendNull()
 				}
+				for i, p := range s.content.Parameters {
+					if k := step - q.First; k < len(q.Points) {
+						column(3 + i).(*array.Float64Builder).Append(s.content.point(nil, q.Points[k])[s.content.parameter(p.Name)])
+					} else {
+						column(3 + i).AppendNull()
+					}
+				}
 				for i, r := range s.results {
-					low, high := column(3+2*i).(*array.Float64Builder), column(4+2*i).(*array.Float64Builder)
+					low, high := column(results+2*i).(*array.Float64Builder), column(results+1+2*i).(*array.Float64Builder)
 					if e := s.extremes[r.Name][step]; e != nil {
 						low.Append(e[0])
 						high.Append(e[1])

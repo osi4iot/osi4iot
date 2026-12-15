@@ -763,6 +763,12 @@ func (in *femSetInput) checkSteps() error {
 	values, labels := []float64(nil), []string(nil)
 	for i := range in.set.content.Sequences {
 		q := &in.set.content.Sequences[i]
+		if q.Axis == "parameters" {
+			if err := in.readPoints(p, q); err != nil {
+				return err
+			}
+			continue
+		}
 		named := q.Axis == "case" || q.Axis == "envelope"
 		if named && labels == nil {
 			if labels, err = p.strings("label"); err != nil {
@@ -785,6 +791,29 @@ func (in *femSetInput) checkSteps() error {
 			default:
 				q.Values = append(q.Values, values[step])
 			}
+		}
+	}
+	missing, err := in.set.content.checkPoints()
+	if err != nil {
+		return fmt.Errorf("%s: %w", p.name, err)
+	}
+	in.set.warnings = append(in.set.warnings, missing...)
+	return nil
+}
+
+// readPoints reads the values of the variables in the steps of a sequence
+func (in *femSetInput) readPoints(p *femParquet, q *FemSequence) error {
+	q.Points = make([]map[string]float64, q.Last-q.First+1)
+	for i := range q.Points {
+		q.Points[i] = map[string]float64{}
+	}
+	for _, parameter := range in.set.content.Parameters {
+		values, err := p.doubles(FemParameterColumn + parameter.Name)
+		if err != nil {
+			return err
+		}
+		for i := range q.Points {
+			q.Points[i][parameter.Name] = values[q.First+i]
 		}
 	}
 	return nil
@@ -858,6 +887,13 @@ func (in *femSetInput) checkHistories() error {
 	}
 	if next != rows {
 		return fmt.Errorf("%s: no file has the row %d of the histories", FemManifest, next)
+	}
+	for i := range histories {
+		if h := &histories[i]; h.Parameter != "" {
+			if err := h.checkAxis(); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

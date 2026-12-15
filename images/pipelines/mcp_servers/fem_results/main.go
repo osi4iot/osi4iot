@@ -102,6 +102,7 @@ type FemResults struct {
 	cacheBytes int
 	histories  map[string][]map[int]float64
 	axes       map[string][]float64
+	points     map[string][][]float64 // of the sequences that depend on parameters
 }
 
 // the values kept in memory: each FEM model of a conversation has a server of its own
@@ -113,7 +114,7 @@ func newFemResults(db *sql.DB, resultsPath string) (*FemResults, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error reading the manifest: %w", err)
 	}
-	f := &FemResults{db: db, cache: map[string][]float32{}, histories: map[string][]map[int]float64{}, axes: map[string][]float64{}}
+	f := &FemResults{db: db, cache: map[string][]float32{}, histories: map[string][]map[int]float64{}, axes: map[string][]float64{}, points: map[string][][]float64{}}
 	if err := json.Unmarshal(data, &f.manifest); err != nil {
 		return nil, fmt.Errorf("error parsing the manifest: %w", err)
 	}
@@ -285,8 +286,11 @@ func withSelection(t *mcp.Tool) {
 			mcp.Description("Optional, instead of at: the number of the step, from 1.")),
 		mcp.WithString("case",
 			mcp.Description("Optional, instead of at: the name of the case, when the steps are cases of a nonlinear analysis.")),
-		mcp.WithString("over", mcp.Enum("time", "combinations"),
-			mcp.Description("Optional: look in all the instants or steps of the combination (\"time\"), or in all the combinations and their instants (\"combinations\"), and say when, or in which one, the value is found.")),
+		mcp.WithObject("parameters",
+			mcp.Description("Optional, for results that depend on parameters (describe-results lists them: pressures, the position of a load…): the value of each one, as {\"p_int\": 310}. Those left out have their default. Between the values calculated the results are interpolated, and the answer says it."),
+			mcp.AdditionalProperties(map[string]any{"type": "number"})),
+		mcp.WithString("over", mcp.Enum("time", "combinations", "parameters"),
+			mcp.Description("Optional: look in all the instants or steps of the combination (\"time\"), in all the values of the parameters that were calculated (\"parameters\"; those given in parameters stay fixed), or in all the combinations, with their instants and parameters (\"combinations\"), and say when, or in which one, the value is found.")),
 		mcp.WithArray("params", mcp.WithNumberItems(),
 			mcp.Description("Optional, instead of combination: the factor of each state (or of each step, when there are no states), in order.")),
 	} {
@@ -319,7 +323,7 @@ func main() {
 	describeTool := mcp.NewTool(
 		"describe-results",
 		mcp.WithDescription(
-			"Say what the results are: their names and units, the states (load cases, vibration modes, positions of a load) that are added up with coefficients, the histories and sequences along the time or another axis, the response spectra, and the combinations that there are. Call it before asking for a combination or an instant.",
+			"Say what the results are: their names and units, the states (load cases, vibration modes, positions of a load) that are added up with coefficients, the histories and sequences along the time or another axis, the parameters that the results depend on, the response spectra, and the combinations that there are. Call it before asking for a combination or an instant.",
 		),
 	)
 	mcpServer.AddTool(forModel(describeTool), handleDescribe)

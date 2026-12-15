@@ -227,7 +227,7 @@ func TestFemSpectrumValues(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mix, err := content.Mix(b, nil, nil)
+		mix, err := content.Mix(b, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

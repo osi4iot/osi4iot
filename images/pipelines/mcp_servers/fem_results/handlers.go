@@ -16,9 +16,10 @@ import (
 type selection struct {
 	combination FemCombination
 	at          *FemAt
-	mix         *FemMix // of params: nothing else counts
-	over        string  // "", "time" or "combinations"
-	named       bool    // the question said which combination
+	mix         *FemMix            // of params: nothing else counts
+	given       map[string]float64 // of the parameters
+	over        string             // "", "time", "combinations" or "parameters"
+	named       bool               // the question said which combination
 }
 
 func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
@@ -33,8 +34,25 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 		return nil, errors.New("give only one of 'combination', 'coefficients' and 'params'")
 	}
 	s.over, _ = arguments["over"].(string)
-	if s.over != "" && s.over != "time" && s.over != "combinations" {
-		return nil, errors.New("invalid 'over' argument: \"time\" or \"combinations\"")
+	if s.over != "" && s.over != "time" && s.over != "combinations" && s.over != "parameters" {
+		return nil, errors.New("invalid 'over' argument: \"time\", \"combinations\" or \"parameters\"")
+	}
+	switch parameters := arguments["parameters"].(type) {
+	case nil:
+	case map[string]any:
+		s.given = map[string]float64{}
+		for name, v := range parameters {
+			value, ok := v.(float64)
+			if !ok {
+				return nil, fmt.Errorf("invalid 'parameters' argument: the value of %q must be a number", name)
+			}
+			s.given[name] = value
+		}
+		if err := f.manifest.checkGiven(s.given); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, errors.New("invalid 'parameters' argument: an object with the value of each parameter")
 	}
 	instants := 0
 	for _, name := range []string{"at", "step", "case"} {
@@ -55,7 +73,7 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 			return nil, err
 		}
 		if len(params) > 0 {
-			if instants > 0 || s.over != "" {
+			if instants > 0 || s.over != "" || len(s.given) > 0 {
 				return nil, errors.New("'params' are the factors of the values themselves: give them alone")
 			}
 			s.mix = f.mixOfParams(params)
@@ -88,6 +106,21 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 	timed, err := f.manifest.Timed(s.combination.Factors)
 	if err != nil {
 		return nil, err
+	}
+	moved, err := f.manifest.Moved(s.combination.Factors)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range sortedNames(s.given) { // (over all the combinations, some may not depend on it)
+		if !slices.Contains(moved, name) && s.over != "combinations" {
+			return nil, fmt.Errorf("these values do not depend on %q, but on: %s", name, strings.Join(moved, ", "))
+		}
+	}
+	if s.over == "time" && len(timed) == 0 && len(moved) > 0 {
+		return nil, errors.New("this combination does not change along the time, but with parameters: use over \"parameters\"")
+	}
+	if s.over == "parameters" && len(moved) == 0 {
+		return nil, errors.New("this combination does not depend on parameters")
 	}
 	if instants == 0 {
 		return s, nil
@@ -177,14 +210,18 @@ func (f *FemResults) answer(s *selection, results []ResultField, of values, g go
 	}
 	switch s.over {
 	case "time":
-		best, err := f.search(s.combination, results, of, g)
+		best, err := f.search(s.combination, s.given, results, of, g)
+		best.when = join(label, best.when)
+		return best, err
+	case "parameters":
+		best, err := f.searchParameters(s.combination, s.given, results, of, g)
 		best.when = join(label, best.when)
 		return best, err
 	case "combinations":
 		var best extreme
 		var skipped []string
 		for _, b := range f.manifest.Combinations {
-			e, err := f.search(b, results, of, g)
+			e, err := f.search(b, s.given, results, of, g)
 			if err != nil {
 				skipped = append(skipped, fmt.Sprintf("%q (%v)", b.Name, err))
 				continue
@@ -202,7 +239,7 @@ func (f *FemResults) answer(s *selection, results []ResultField, of values, g go
 		}
 		return best, nil
 	}
-	mix, err := f.manifest.Mix(s.combination, s.at, f)
+	mix, err := f.manifest.Mix(s.combination, s.at, s.given, f)
 	if err != nil {
 		return extreme{}, err
 	}
@@ -210,28 +247,40 @@ func (f *FemResults) answer(s *selection, results []ResultField, of values, g go
 	if err != nil {
 		return best, err
 	}
-	when, err := f.whenOf(s)
+	when, err := f.whenOf(s, mix)
 	best.when = join(label, when)
 	return best, err
 }
 
 // whenOf says the instant of a selection: the one asked for, or that shown by default
-func (f *FemResults) whenOf(s *selection) (string, error) {
+func (f *FemResults) whenOf(s *selection, mix *FemMix) (string, error) {
 	timed, err := f.manifest.Timed(s.combination.Factors)
-	if err != nil || len(timed) == 0 {
+	if err != nil {
 		return "", err
+	}
+	where := ""
+	if mix.Place != nil { // the values of the parameters
+		moved, err := f.manifest.Moved(s.combination.Factors)
+		if err != nil {
+			return "", err
+		}
+		where = mix.Place.Text(&f.manifest.FemContent, moved)
+	}
+	if len(timed) == 0 {
+		return where, nil
 	}
 	at := s.at
 	if at == nil {
 		if len(timed) > 1 {
-			return "at the end", nil
+			return join("at the end", where), nil
 		}
 		at = &FemAt{Frame: float64(timed[0].Frames() - 1)}
 		if s.combination.Frame != nil {
 			at.Frame = float64(*s.combination.Frame)
 		}
 	}
-	return f.when(timed, at)
+	when, err := f.when(timed, at)
+	return join(when, where), err
 }
 
 func join(parts ...string) string {
@@ -342,7 +391,31 @@ func (f *FemResults) describe() string {
 	for i := range m.Sequences {
 		timed = append(timed, FemTimed{Name: m.Sequences[i].Name, Sequence: &m.Sequences[i]})
 	}
+	if len(m.Parameters) > 0 {
+		line("Parameters that the results depend on (argument parameters):")
+		for _, p := range m.Parameters {
+			line("- %s, by default %s", named(p.Name, p.Label), m.ParameterText(p.Name, p.Default))
+		}
+	}
 	for _, t := range timed {
+		if t.Axis() == "parameters" {
+			line("Nonlinear analyses %s: %d, each one the whole result for some values of the parameters; it goes alone, with factor 1.", named(t.Name, t.Sequence.Label), t.Frames())
+			for i := range t.Sequence.Families {
+				family := &t.Sequence.Families[i]
+				var parts []string
+				grid := m.grid(family, m.variables(family))
+				for k, j := range m.variables(family) {
+					p := m.Parameters[j]
+					if grid == nil {
+						parts = append(parts, p.Name)
+						continue
+					}
+					parts = append(parts, strings.TrimSpace(fmt.Sprintf("%s from %.6g to %.6g %s (%d values)", p.Name, grid[k][0], grid[k][len(grid[k])-1], p.Units, len(grid[k]))))
+				}
+				line("- %s: change together %s", named(family.Name, family.Label), strings.Join(parts, ", "))
+			}
+			continue
+		}
 		what, label := "Sequence of steps", ""
 		if t.History != nil {
 			what, label = "History of the states", t.History.Label
@@ -360,6 +433,9 @@ func (f *FemResults) describe() string {
 		} else if axis, err := f.AxisValues(t); err == nil {
 			if low, high, ok := FemRange(axis); ok {
 				text += fmt.Sprintf(", from %s to %s", axisText(t, low), axisText(t, high))
+				if t.History != nil && t.History.Parameter != "" {
+					text += "; it moves with the parameter " + t.History.Parameter
+				}
 			}
 		}
 		if t.Sequence != nil && !t.Sequence.Superposable {
@@ -558,10 +634,10 @@ func (f *FemResults) valueAt(arguments map[string]any, place string) (*mcp.CallT
 	mix := s.mix
 	e := extreme{}
 	if mix == nil {
-		if mix, err = f.manifest.Mix(s.combination, s.at, f); err != nil {
+		if mix, err = f.manifest.Mix(s.combination, s.at, s.given, f); err != nil {
 			return nil, err
 		}
-		if e.when, err = f.whenOf(s); err != nil {
+		if e.when, err = f.whenOf(s, mix); err != nil {
 			return nil, err
 		}
 		if s.named {

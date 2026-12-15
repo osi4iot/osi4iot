@@ -2,6 +2,7 @@
 
 Especificación, revisada el 2026-12-13. Las decisiones tomadas están en la sección 13 y el orden de trabajo en la
 12. **Estado:** las entregas 1 a 6 están implementadas: el visor lee los Parquet con hyparquet y usa el JSON si no los hay.
+De la sección 14, variables y estados concomitantes, está hecha la entrega 7 (el formato y los lectores).
 
 ## 1. Objetivo
 
@@ -579,3 +580,265 @@ En `go.fem` se pide con `options.superposition` de `fem.ToViewer` (`images/pipel
 3. **Sin límite de steps ni de instantes.** Se limita el tamaño de cada Parquet, no su número.
 4. **«Estado»** es lo que antes se llamaba «modo». «Modo» queda solo para los de vibración y pandeo.
 5. Los resultados se entregan como **JSON o como `.zip`** con `manifest.json` y los Parquet.
+
+## 14. Variables y estados concomitantes (2026-12-14)
+
+Hecha la entrega 7: el formato, pipelines, el servidor MCP y el visor. Faltan los archivos de RamSeries (14.8) y `go.fem` (14.7). Todo lo que añade es opcional: sigue siendo el formato 3, y los conjuntos actuales valen sin tocarlos.
+
+### 14.1 El problema
+
+En un problema **lineal** cada acción se calcula por separado y pipelines las suma. En uno **no lineal** eso no vale: cada
+resultado es el de unos valores de *todas* las acciones a la vez, y hay que decidir antes de calcular cuáles pueden
+actuar juntas.
+
+Ejemplo, que se usa en toda la sección: una membrana con presión de inflado y con viento frontal o lateral, cada uno con una
+serie de valores. Los dos vientos no actúan a la vez.
+
+Una secuencia tiene hoy un solo eje (`value`) y un texto (`label`). Con dos o más variables, las demás solo caben en el
+texto, y nadie puede buscar por ellas.
+
+### 14.2 Conceptos nuevos
+
+| Concepto | Qué es | Ejemplo |
+|---|---|---|
+| **Variable** | Una magnitud de la que dependen los resultados | `p_int`, `w_front`, `x_truck` |
+| **Punto** | Un valor de cada variable. Cada punto calculado es un *step* | `p_int` = 300, `w_front` = 100, `w_lat` = 0 |
+| **Familia** | Las variables que pueden cambiar juntas. Las demás conservan un valor fijo | `frontal`: `p_int` y `w_front` |
+
+**Dos variables son concomitantes si están en la misma familia.** Lo que no está en ninguna familia no se calcula ni se
+muestra.
+
+| | Lineal | No lineal |
+|---|---|---|
+| Qué se calcula | Cada acción sola | Cada punto de las familias, entero |
+| Dónde se guarda | Estados | Steps de una secuencia |
+| Quién decide qué actúa junto | El pipeline, con los coeficientes | Las familias, antes de calcular |
+| Entre dos valores | Es exacto en la intensidad, y aproximado en la posición | Aproximado |
+
+### 14.3 En `manifest.json`
+
+```json
+"parameters": [
+  { "name": "p_int",   "label": "Presión de inflado", "units": "Pa", "default": 300 },
+  { "name": "w_front", "label": "Viento frontal",     "units": "Pa", "default": 0, "tolerance": 1 },
+  { "name": "w_lat",   "label": "Viento lateral",     "units": "Pa", "default": 0, "tolerance": 1 }
+],
+"sequences": [
+  { "name": "hangar", "label": "Inflado y viento", "axis": "parameters", "first": 0, "last": 20,
+    "superposable": false, "play": "w_front",
+    "families": [
+      { "name": "frontal", "grid": { "p_int": [200, 300, 400], "w_front": [0, 100, 200, 300] },
+        "order": ["p_int", "w_front"] },
+      { "name": "lateral", "grid": { "p_int": [200, 300, 400], "w_lat": [0, 100, 200, 300] },
+        "order": ["p_int", "w_lat"] }
+    ] }
+]
+```
+
+- **`parameters`**: los nombres siguen la regla 4 de la sección 3 y comparten su espacio de nombres. `default` (0 si falta) es
+  el valor de la variable cuando no se indica. `tolerance` es la diferencia que se desprecia al comparar con un valor fijo,
+  para el ruido de un sensor.
+- **`axis: "parameters"`**: cada step es un punto. `value` queda vacío.
+- **`families[].grid`**: los valores de cada variable, en orden creciente. Se calculan todos sus cruces. En lugar de `grid`
+  vale `points`, una lista de puntos sueltos: `[{ "p_int": 300, "w_front": 250 }]`.
+- **`families[].fixed`**: los valores de las variables que no están en la familia. Si falta, su `default`.
+- **`families[].interpolate`**: `true` si no se indica (14.5).
+- **`families[].order`**: el orden en que se aplicaron las acciones. Es información para el usuario y el agente, y lo que
+  `go.fem` debe respetar al calcular (14.7).
+- **`play`**: la variable que recorre la barra de animación. Si falta, la última de `order` o, sin él, la última de la
+  familia en el orden de `parameters`.
+- El tiempo puede ser una variable más (`"units": "s"`): un transitorio para varias velocidades del viento es una familia
+  con las dos.
+
+Un punto común a varias familias se calcula y se guarda **una vez**. En el ejemplo son 12 + 12 − 3 = **21 steps**, porque los
+tres sin viento son de las dos familias. Cruzar las tres variables serían 48.
+
+### 14.4 En los Parquet
+
+Los archivos de campos no cambian. `steps.parquet` lleva una columna `DOUBLE` por variable, `param__<nombre>`:
+
+| step | value | label | param__p_int | param__w_front | param__w_lat | Disp_X__min | … |
+|---|---|---|---|---|---|---|---|
+| 0 | | | 200 | 0 | 0 | … | |
+| 1 | | | 200 | 100 | 0 | … | |
+| … | | | | | | | |
+| 12 | | | 200 | 0 | 100 | … | |
+
+Si el cálculo de un punto no converge, no tiene step, y `warnings` lo dice.
+
+### 14.5 Qué se muestra para unos valores
+
+Dados los valores de las variables, los mismos en el visor, en pipelines y en el servidor MCP:
+
+1. Las que no se indican toman su `default`.
+2. Se buscan las familias en las que las demás variables están en su valor fijo, salvo la tolerancia. Si valen varias, la
+   primera.
+3. **Si no hay ninguna, los valores no son concomitantes** (viento frontal y lateral a la vez): se conserva lo que se
+   mostraba y se dice por qué. Nunca se suman dos familias.
+4. Un valor fuera del rango calculado se lleva al extremo, con un aviso.
+5. Si el punto está calculado, se muestra ese step.
+6. Si no, **se interpola** entre los puntos que lo rodean, y se indica que el resultado es interpolado.
+
+La interpolación es lineal en cada variable. Con `p_int` = 310 y `w_front` = 140:
+
+| | `w_front` = 100 (60 %) | `w_front` = 200 (40 %) |
+|---|---|---|
+| `p_int` = 300 (90 %) | 0,54 | 0,36 |
+| `p_int` = 400 (10 %) | 0,06 | 0,04 |
+
+No es una superposición de cargas: cada uno de los cuatro es un resultado completo, con el inflado y el viento actuando a la
+vez, y los pesos suman 1. Se interpolan las componentes y después se calculan los derivados (sección 4).
+Los resultados sin componentes guardadas (`Shell_Top_Von_Mises`) se interpolan directamente, como ya se hace entre dos
+steps de una animación. Los lectores ya mezclan steps con pesos: lo nuevo es calcular esos pesos con varias variables.
+
+Se muestra el punto calculado **más cercano** (con las distancias medidas en el rango de cada variable), con un aviso que
+dice cuál es:
+
+- con `"interpolate": false`, que conviene cuando la respuesta cambia bruscamente entre dos puntos: pandeo, contacto que
+  se abre o se cierra, plasticidad;
+- si falta alguno de los puntos que lo rodean, porque no convergió;
+- en una familia de puntos sueltos con más de una variable. Para interpolar ahí está el modelo reducido (14.9).
+
+Una familia tiene como mucho 6 variables: con 6, interpolar lee 64 steps.
+
+### 14.6 Cargas móviles y otras variables en problemas lineales
+
+No hace falta calcular ninguna familia. Cada posición de la carga es un **estado**, y una **historia** con `parameter` da los
+coeficientes de los estados según la variable:
+
+```json
+"histories": [
+  { "name": "truck", "axis": "parameter", "parameter": "x_truck", "units": "m",
+    "states": [2, 3, 4], "values": [0, 5, 10],
+    "coefficients": [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
+],
+"combinations": [ { "name": "ELU", "factors": { "G": 1.35, "truck": 1.5 } } ]
+```
+
+- `states` son los `id` de los estados, aquí los de `pos_1`, `pos_2` y `pos_3`. Los valores van de menor a mayor.
+- Con `x_truck` = 7 actúan `pos_2` (60 %) y `pos_3` (40 %), por 1,5, más 1,35·G.
+- En el JSON, `coefficients` puede faltar si es, como aquí, un estado por valor.
+- **Dos vehículos** son dos historias sobre los mismos estados, con dos variables: `x_truck_1` y `x_truck_2`.
+- Antes del primer valor y después del último se usa el del extremo. Para que el vehículo salga del puente se añaden valores
+  con todos los coeficientes a cero.
+- Estas historias no comparten reloj con las de tiempo: cada una tiene su variable.
+- La intensidad de una carga también puede ser una variable, con dos valores: `"values": [0, 100]`,
+  `"coefficients": [[0], [1]]`. Así el pipeline envía 140 Pa y no un factor. Un valor fuera de los dos se queda en el extremo.
+
+Si el problema es no lineal, la posición es una variable más de una familia: `{ "p_int": [...], "x_truck": [...] }`.
+
+### 14.7 Datos de entrada en `go.fem`
+
+Las familias se escriben una vez. `fem.Cases` hace la lista de puntos sin repetir, y cada uno da su modelo:
+
+```js
+const study = {
+    parameters: [ { name: "p_int", units: "Pa", default: 300 }, { name: "w_front", units: "Pa" }, { name: "w_lat", units: "Pa" } ],
+    families: [
+        { name: "frontal", grid: { p_int: [200, 300, 400], w_front: [0, 100, 200, 300] }, order: ["p_int", "w_front"] },
+        { name: "lateral", grid: { p_int: [200, 300, 400], w_lat: [0, 100, 200, 300] }, order: ["p_int", "w_lat"] },
+    ],
+};
+const cases = fem.Cases(study).map((parameters) => ({ parameters, model: hangar(parameters) }));
+fem.SaveToSlide(fem.ParametricModel(study, cases), { slide: "slide-1" });
+```
+
+- Los modelos tienen la misma malla: las variables son cargas, presiones, materiales, secciones, apoyos o temperaturas. Se
+  comprueba, como en `fem.ReducedModel`, cuya lista de casos es la misma.
+- Admite análisis estáticos, lineales o no, y membranas. Los transitorios, en una entrega posterior.
+- **El orden.** Cada punto se calcula desde el principio, con las fases que `go.fem` ya tiene: en las membranas, primero el
+  inflado y después las demás cargas; en los demás, primero las fijas. Un `order` que el análisis no pueda seguir es un error,
+  no se ignora.
+- Un punto que no converge no detiene los demás: falta en los resultados, con un aviso.
+- **`loadCases` y `combinations` siguen igual.** Sirven para las combinaciones de norma, con factores, y `group` ya dice qué
+  cargas variables no actúan juntas. Las familias son para series de valores que después se recorren.
+- Límite: los puntos se calculan en una llamada, dentro del tiempo de la función. Para estudios largos hará falta calcular por
+  partes (14.11).
+
+### 14.8 Archivos de RamSeries (GiD)
+
+Los archivos solo traen el nombre del análisis y un número de paso. Lo que significan va en un tercer archivo,
+**`<proyecto>.states.json`**, que se elige junto a `.post.msh` y `.post.res`:
+
+```json
+{
+  "parameters": [ { "name": "p_int", "units": "Pa" }, { "name": "w_front", "units": "Pa" }, { "name": "w_lat", "units": "Pa" } ],
+  "families": [
+    { "name": "frontal", "grid": { "p_int": [200, 300, 400], "w_front": [0, 100, 200, 300] } },
+    { "name": "lateral", "grid": { "p_int": [200, 300, 400], "w_lat": [0, 100, 200, 300] } }
+  ],
+  "cases": [
+    { "analysis": "Mode_1", "parameters": { "p_int": 200 } },
+    { "analysis": "Mode_2", "parameters": { "p_int": 200, "w_front": 100 } },
+    { "analysis": "Frontal_300", "parameters": { "p_int": 300 }, "stepAs": "w_front" }
+  ]
+}
+```
+
+- Cada entrada de `cases` es un análisis del archivo. `step` elige uno de sus pasos; si falta, el último.
+- **`stepAs`**: los pasos del análisis son los valores de esa variable, tal como están en el archivo. Con
+  `"stepValues": [0, 100, 200, 300]` se dan los valores, uno por paso.
+- `families` puede faltar: todos los casos son entonces una familia de puntos sueltos.
+- Los análisis que no se nombran siguen las reglas actuales (sección 7).
+- Para un problema **lineal** el mismo archivo da nombre y tipo a los estados, y las historias de 14.6:
+  `"states": [{ "analysis": "Mode_1", "name": "pos_1", "label": "x = 0 m", "kind": "position" }]`.
+- Un análisis que no existe, un punto repetido o uno que no está en ninguna familia son errores, y se conservan los
+  resultados anteriores. Un punto de una familia que falta es un aviso.
+
+Sin ese archivo, todo sigue como hoy.
+
+**JSON y `.zip`.** En el JSON de resultados, `metadata.parameters` y `sequences[]` se escriben como en 14.3, con
+`"points"` (un objeto por step) en la secuencia en lugar de `values`. En el `.zip`, las columnas `param__` van en `steps.parquet`.
+
+### 14.9 El mensaje del pipeline
+
+```json
+{ "femResultsParameters": { "p_int": 310, "w_front": 140 } }
+```
+
+- Cada mensaje es completo: lo que no se nombra toma su `default`, no el valor del mensaje anterior.
+- Vale igual para un problema lineal: mueve las historias con `parameter` de la combinación que se muestra. Se puede enviar junto a
+  `femResultsModalValues`, que da los factores.
+- En una secuencia con variables no hace falta nada más. Si el conjunto tiene varias cosas que mostrar, `"femResultsModalValues": { "hangar": 1 }`
+  elige la secuencia.
+
+**ROM.** Con muchas variables el número de cruces crece muy deprisa. `fem.ReducedModel` acepta los casos de `fem.Cases`,
+interpola mejor que 14.5 y ocupa menos, pero hoy no admite membranas.
+
+### 14.10 Lectores
+
+- **Visor:** muestra los valores de las variables, la familia, y si el resultado es calculado, interpolado o el más cercano.
+  La barra de animación recorre la variable de `play`, con las demás en su valor actual, y permite elegir otra de la familia.
+  Los valores los manda el pipeline (con los controles del simulador o los sensores), como ahora las combinaciones: no hay un editor
+  nuevo.
+- **Servidor MCP:** `describe-results` dice qué variables y familias hay, con sus valores. Las herramientas de valores admiten
+  `parameters`, y `over: "parameters"` busca en todos los puntos calculados. Con `parameters` a la vez, solo en los que tienen esos valores:
+  «con 300 Pa de inflado, ¿qué viento da más tensión?». La respuesta dice el punto, y si es interpolada.
+- **Colores:** el rango es el de toda la secuencia, para poder comparar sus puntos.
+
+### 14.11 Decisiones
+
+Tomadas: se calcula con `go.fem` y con RamSeries; lo lineal se superpone en pipelines y lo no lineal se calcula junto; se
+interpola por defecto.
+
+Confirmadas el 2026-12-14:
+
+1. **Valores no concomitantes** (los dos vientos a la vez): conservar lo último que se mostraba, con un aviso.
+2. **Fuera del rango:** mostrar el extremo, con un aviso.
+3. **Controles:** los del simulador, sin otros nuevos en el visor.
+4. **Estudios largos en `go.fem`:** en la primera entrega, una sola llamada.
+
+Pendiente de diseño: los estudios largos irían a un servicio propio, con una cola (`fem_runner`).
+
+### 14.12 Entregas
+
+| | Contenido | Servicios |
+|---|---|---|
+| **7** (hecha) | Variables y familias en el formato, la búsqueda del punto y la interpolación, `femResultsParameters`, historias con `parameter` | pipelines, MCP, frontend |
+| **8** | `<proyecto>.states.json` para RamSeries | pipelines, frontend, admin_api |
+| **9** | `fem.Cases` y `fem.ParametricModel`; ejemplos: membrana con inflado y dos vientos, y puente con carga móvil | pipelines, admin_api (skills), ejemplos |
+| **10** | Estudios por partes y transitorios con variables | pipelines |
+
+**Comprobaciones:** en un punto calculado, los valores son los del cálculo. En un problema lineal, las familias y la superposición dan
+lo mismo. Dos puntos intermedios de la membrana, calculados aparte, miden el error de interpolar. Los conjuntos actuales no
+cambian.

@@ -150,6 +150,109 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
+// parametricResults is a membrane with an inflation and a wind from the front or from the side (nonlinear, 3 + 2 points),
+// or a bridge with a moving load (the states are its positions)
+func parametricResults(t *testing.T, moving bool) *FemResults {
+	t.Helper()
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "set_1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"nodal_steps": "SELECT step, 0 AS mesh, node, (10*step + node)::FLOAT AS Disp_X FROM range(6) s(step), range(1, 4) n(node)",
+		"steps": "SELECT *, 10*step + 1 AS Disp_X__min, 10*step + 3 AS Disp_X__max FROM (VALUES (0, 200.0::DOUBLE, 0.0::DOUBLE, 0.0::DOUBLE), (1, 200, 100, 0), (2, 400, 0, 0), (3, 400, 100, 0), (4, 200, 0, 100), (5, 400, 0, 100))" +
+			" v(step, param__p_int, param__w_front, param__w_lat) ORDER BY step",
+	}
+	manifest := `{"format": 3, "path": "set_1", "parameters": [{"name": "p_int", "units": "Pa", "default": 200}, {"name": "w_front", "units": "Pa"}, {"name": "w_lat", "label": "Side wind", "units": "Pa"}],
+		"resultFields": [{"resultName": "Disp_X", "units": "m"}],
+		"sequences": [{"name": "hangar", "axis": "parameters", "first": 0, "last": 5, "families": [{"name": "frontal", "grid": {"p_int": [200, 400], "w_front": [0, 100]}}, {"name": "lateral", "grid": {"p_int": [200, 400], "w_lat": [0, 100]}}]}],
+		"combinations": [{"name": "shown", "factors": {"hangar": 1}}], "defaultCombination": "shown",
+		"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"]}],
+		"files": {"steps": [{"first": 0, "last": 5, "nodal": {"name": "nodal_steps.parquet"}}], "stepIndex": {"name": "steps.parquet"}}}`
+	if moving {
+		files = map[string]string{
+			"nodal_states": "SELECT 0 AS mesh, node, 1::FLOAT AS Disp_X__1, (CASE node WHEN 1 THEN 10 ELSE 0 END)::FLOAT AS Disp_X__2, (CASE node WHEN 2 THEN 20 ELSE 0 END)::FLOAT AS Disp_X__3 FROM range(1, 4) n(node)",
+			"histories":    "SELECT * FROM (VALUES (0, 0, 0.0::DOUBLE, 1.0::DOUBLE, 0.0::DOUBLE), (0, 1, 5, 0, 1)) v(history, frame, value, c__2, c__3)",
+		}
+		manifest = `{"format": 3, "path": "set_1", "parameters": [{"name": "x", "units": "m"}], "resultFields": [{"resultName": "Disp_X", "units": "m"}],
+			"states": [{"id": 1, "name": "G"}, {"id": 2, "name": "pos_1"}, {"id": 3, "name": "pos_2"}],
+			"histories": [{"name": "truck", "axis": "parameter", "parameter": "x", "units": "m", "states": [2, 3], "frames": 2}],
+			"combinations": [{"name": "ULS", "factors": {"G": 1, "truck": 1.5}}], "defaultCombination": "ULS",
+			"meshes": [{"numNodes": 3, "numElems": 1, "nodalFields": ["Disp_X"]}],
+			"files": {"states": [{"first": 1, "last": 3, "nodal": {"name": "nodal_states.parquet"}}], "histories": [{"first": 0, "last": 1, "name": "histories.parquet"}]}}`
+	}
+	for name, query := range files {
+		if _, err := db.Exec("COPY (" + query + ") TO " + quoteString(filepath.Join(dir, "set_1", name+".parquet")) + " (FORMAT parquet)"); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := newFemResults(db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestParameters(t *testing.T) {
+	type args = map[string]any
+	for _, c := range []struct {
+		moving bool
+		args   args
+		want   string
+	}{
+		{false, args{}, "Max value 3m in Node 3 (p_int = 200 Pa; w_front = 0 Pa; w_lat = 0 Pa)"},
+		{false, args{"parameters": args{"p_int": 250.0, "w_front": 100.0}}, "Max value 18m in Node 3 (p_int = 250 Pa; w_front = 100 Pa; w_lat = 0 Pa; interpolated)"},
+		{false, args{"parameters": args{"p_int": 900.0}}, "Max value 23m in Node 3 (p_int = 400 Pa; w_front = 0 Pa; w_lat = 0 Pa; p_int = 900 Pa is out of what was calculated, from 200 to 400: the values are those of 400)"},
+		{false, args{"over": "parameters"}, "Max value 53m in Node 3 (p_int = 400 Pa; w_front = 0 Pa; w_lat = 100 Pa)"},
+		{false, args{"over": "parameters", "parameters": args{"p_int": 200.0}}, "Max value 43m in Node 3 (p_int = 200 Pa; w_front = 0 Pa; w_lat = 100 Pa)"},
+		{false, args{"over": "combinations"}, `Max value 53m in Node 3 (combination "shown", p_int = 400 Pa; w_front = 0 Pa; w_lat = 100 Pa)`},
+		{false, args{"parameters": args{"w_front": 50.0, "w_lat": 50.0}}, "error: w_front = 50 Pa, w_lat = 50 Pa: not calculated together"},
+		{false, args{"parameters": args{"wind": 50.0}}, `error: there is no parameter "wind"`},
+		{false, args{"over": "time"}, "error: this combination does not change along the time, but with parameters"},
+		{false, args{"over": "parameters", "parameters": args{"p_int": 250.0}}, "error: nothing was calculated with those values"},
+		{true, args{}, "Max value 16m in Node 1 (x = 0 m)"},
+		{true, args{"parameters": args{"x": 4.0}}, "Max value 25m in Node 2 (x = 4 m)"},
+		{true, args{"over": "parameters"}, "Max value 31m in Node 2 (x = 5 m)"},
+		{true, args{"combination": "G", "parameters": args{"x": 4.0}}, `error: these values do not depend on "x"`},
+	} {
+		f := parametricResults(t, c.moving)
+		c.args["result_name"] = "Disp_X"
+		r, err := f.extremeValue(c.args, "Max", largest)
+		got := ""
+		if err != nil {
+			got = "error: " + err.Error()
+		} else {
+			got = r.Content[0].(mcp.TextContent).Text
+		}
+		if got != c.want && !(strings.HasPrefix(c.want, "error") && strings.HasPrefix(got, c.want)) {
+			t.Errorf("%v:\n%s, want\n%s", c.args, got, c.want)
+		}
+	}
+	f := parametricResults(t, false)
+	if r, err := f.valueAt(map[string]any{"result_name": "Disp_X", "node_id": 2.0, "over": "parameters"}, onNodes); err != nil || !strings.Contains(r.Content[0].(mcp.TextContent).Text, "max= 52m (p_int = 400 Pa") {
+		t.Error(r, err)
+	}
+	for moving, wants := range map[bool][]string{
+		false: {"- p_int, by default p_int = 200 Pa", "- w_lat (Side wind)", "Nonlinear analyses hangar: 6", "- lateral: change together p_int from 200 to 400 Pa (2 values), w_lat from 0 to 100 Pa (2 values)"},
+		true:  {"History of the states truck: 2 steps", "it moves with the parameter x"},
+	} {
+		got := parametricResults(t, moving).describe()
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("%q is missing in\n%s", want, got)
+			}
+		}
+	}
+}
+
 // A model with several meshes, each one with its own results
 func TestSeveralMeshes(t *testing.T) {
 	f := testResults(t)
@@ -212,16 +315,18 @@ func TestOlderFormat(t *testing.T) {
 
 // the values are combined as in pipelines: the file is the same
 func TestSameContent(t *testing.T) {
-	ours, err := os.ReadFile("fem_content.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	theirs, err := os.ReadFile("../../utils/fem_content.go")
-	if err != nil {
-		t.Skip(err)
-	}
-	after := func(b []byte) []byte { _, rest, _ := bytes.Cut(b, []byte("\n")); return rest }
-	if !bytes.Equal(after(ours), after(theirs)) {
-		t.Error("fem_content.go is not that of pipelines/utils: copy it, with package main")
+	for _, name := range []string{"fem_content.go", "fem_parameters.go"} {
+		ours, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := os.ReadFile("../../utils/" + name)
+		if err != nil {
+			t.Skip(err)
+		}
+		after := func(b []byte) []byte { _, rest, _ := bytes.Cut(b, []byte("\n")); return rest }
+		if !bytes.Equal(after(ours), after(theirs)) {
+			t.Errorf("%s is not that of pipelines/utils: copy it, with package main", name)
+		}
 	}
 }

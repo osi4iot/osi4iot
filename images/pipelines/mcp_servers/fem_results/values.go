@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -206,6 +208,42 @@ func (f *FemResults) AxisValues(t FemTimed) ([]float64, error) {
 	return out, rows.Err()
 }
 
+// Points gives the values of the variables in each step of a sequence (FemAxisData).
+func (f *FemResults) Points(s *FemSequence) ([][]float64, error) {
+	if v, ok := f.points[s.Name]; ok {
+		return v, nil
+	}
+	var columns []string
+	for _, p := range f.manifest.Parameters {
+		columns = append(columns, quoteIdentifier(FemParameterColumn+p.Name))
+	}
+	if len(columns) == 0 {
+		return nil, errFemNoPoints
+	}
+	rows, err := f.stepIndex(strings.Join(columns, ", "), s)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][]float64
+	for rows.Next() {
+		point := make([]float64, len(columns))
+		into := make([]any, len(columns))
+		for i := range point {
+			into[i] = &point[i]
+		}
+		if err := rows.Scan(into...); err != nil {
+			return nil, err
+		}
+		out = append(out, point)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	f.points[s.Name] = out
+	return out, nil
+}
+
 func (f *FemResults) stepIndex(columns string, s *FemSequence) (*sql.Rows, error) {
 	if f.manifest.Files.StepIndex == nil {
 		return nil, errors.New("the results have no index of their steps")
@@ -338,14 +376,155 @@ func (f *FemResults) pick(mix *FemMix, results []ResultField, of values, g goal)
 // and then those around the best
 const searchSums = 3e9
 
-// search looks for the best value in all the instants of a combination.
-func (f *FemResults) search(b FemCombination, results []ResultField, of values, g goal) (extreme, error) {
+// the points that a search in the variables looks at, when they are of histories
+const searchPoints = 2000
+
+// pointsOf are the values of the variables where a combination was calculated, all the steps of its sequence or the
+// crossings of the values of its histories, that have those given; and whether they are all of them.
+func (f *FemResults) pointsOf(b FemCombination, given map[string]float64) (out []map[string]float64, all bool, err error) {
+	parametric, err := f.manifest.Parametric(b.Factors)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := f.manifest.checkGiven(given); err != nil {
+		return nil, false, err
+	}
+	values := map[string][]float64{}
+	for _, t := range parametric {
+		if t.History != nil {
+			axis, err := f.AxisValues(t)
+			if err != nil {
+				return nil, false, err
+			}
+			values[t.History.Parameter] = append(values[t.History.Parameter], axis...)
+			continue
+		}
+		points, err := f.Points(t.Sequence)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, point := range points {
+			at, is := map[string]float64{}, true
+			for i, p := range f.manifest.Parameters {
+				at[p.Name] = point[i]
+				if v, ok := given[p.Name]; ok {
+					is = is && (femSame(v, point[i]) || math.Abs(v-point[i]) <= p.Tolerance)
+				}
+			}
+			if is {
+				out = append(out, at)
+			}
+		}
+	}
+	if len(values) == 0 {
+		return out, true, nil
+	}
+	out, all = []map[string]float64{maps.Clone(given)}, true
+	if given == nil {
+		out[0] = map[string]float64{}
+	}
+	for _, p := range f.manifest.Parameters {
+		of := values[p.Name]
+		if _, ok := given[p.Name]; ok || of == nil {
+			continue
+		}
+		sort.Float64s(of)
+		of = slices.Compact(of)
+		if len(out)*len(of) > searchPoints {
+			all = false
+			continue
+		}
+		var next []map[string]float64
+		for _, at := range out {
+			for _, v := range of {
+				with := maps.Clone(at)
+				with[p.Name] = v
+				next = append(next, with)
+			}
+		}
+		out = next
+	}
+	return out, all, nil
+}
+
+// searchParameters looks for the best value in the points where a combination was calculated.
+func (f *FemResults) searchParameters(b FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
+	moved, err := f.manifest.Moved(b.Factors)
+	if err != nil {
+		return extreme{}, err
+	}
+	if len(moved) == 0 {
+		return extreme{}, errors.New("this combination does not depend on parameters")
+	}
+	points, all, err := f.pointsOf(b, given)
+	if err != nil {
+		return extreme{}, err
+	}
+	if len(points) == 0 {
+		return extreme{}, errors.New("nothing was calculated with those values of the parameters: give others, or leave them out")
+	}
+	// the extremes of each step are in the index: those that cannot have the best value are not read
+	order, bounds := make([]int, len(points)), []float64(nil)
+	for i := range order {
+		order[i] = i
+	}
+	parametric, err := f.manifest.Parametric(b.Factors)
+	if err != nil {
+		return extreme{}, err
+	}
+	if _, isTable := of.(table); isTable && len(parametric) == 1 && len(b.Factors) == 1 && parametric[0].Sequence != nil {
+		s := parametric[0].Sequence
+		steps, err := f.stepBounds(s, parametric[0].Factor, results, g)
+		if err != nil {
+			return extreme{}, err
+		}
+		whole, err := f.Points(s)
+		if err != nil {
+			return extreme{}, err
+		}
+		for _, at := range points {
+			k := slices.IndexFunc(whole, func(p []float64) bool { return femSamePoint(p, f.manifest.point(nil, at)) })
+			bounds = append(bounds, steps[k])
+		}
+		sort.SliceStable(order, func(i, j int) bool { return bounds[order[i]] > bounds[order[j]] })
+	}
+	var best extreme
+	for _, i := range order {
+		if best.found && bounds != nil && bounds[i] <= g(best.value) {
+			break
+		}
+		at := points[i]
+		mix, err := f.manifest.Mix(b, nil, at, f)
+		if err != nil {
+			return extreme{}, err
+		}
+		e, err := f.pick(mix, results, of, g)
+		if err != nil {
+			return extreme{}, err
+		}
+		if e.found && (!best.found || g(e.value) > g(best.value)) {
+			best = e
+			best.when = mix.Place.Text(&f.manifest.FemContent, moved)
+		}
+	}
+	if !all {
+		best.when += "; not all the parameters were looked through: there are too many crossings"
+	}
+	return best, nil
+}
+
+// search looks for the best value in all the instants of a combination, or where it was calculated if it only moves
+// with the parameters and none is given.
+func (f *FemResults) search(b FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
 	timed, err := f.manifest.Timed(b.Factors)
 	if err != nil {
 		return extreme{}, err
 	}
 	if len(timed) == 0 {
-		mix, err := f.manifest.Mix(b, nil, f)
+		if moved, _ := f.manifest.Moved(b.Factors); len(moved) > 0 {
+			return f.searchParameters(b, given, results, of, g)
+		}
+		mix, err := f.manifest.Mix(b, nil, given, f)
 		if err != nil {
 			return extreme{}, err
 		}
@@ -381,7 +560,7 @@ func (f *FemResults) search(b FemCombination, results []ResultField, of values, 
 			return nil
 		}
 		looked[i] = true
-		mix, err := f.manifest.Mix(b, &ats[i], f)
+		mix, err := f.manifest.Mix(b, &ats[i], given, f)
 		if err != nil {
 			return err
 		}
@@ -414,7 +593,7 @@ func (f *FemResults) search(b FemCombination, results []ResultField, of values, 
 			}
 		}
 	} else {
-		mix, err := f.manifest.Mix(b, &ats[len(ats)/2], f)
+		mix, err := f.manifest.Mix(b, &ats[len(ats)/2], given, f)
 		if err != nil {
 			return extreme{}, err
 		}
