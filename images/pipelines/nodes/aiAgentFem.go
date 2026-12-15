@@ -19,8 +19,8 @@ import (
 
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
 
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
-	"pipelines/fem"
 	"pipelines/function_library"
 )
 
@@ -32,7 +32,7 @@ import (
 // They cost context in every request, so only the nodes that choose them
 // ("fem_solver" in the "mcpServers" setting) have them: a node without the setting,
 // which has all the servers, does not. The format of the models is in the built-in
-// skill fem-modelling (admin_api's skill/builtinSkills.ts) and in fem/FORMAT.md.
+// skill fem-modelling (admin_api's skill/builtinSkills.ts) and in fem/FORMAT.md of fem_go_lib.
 
 const (
 	femSolverServer   = "fem_solver"

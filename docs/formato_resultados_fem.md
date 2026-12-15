@@ -545,7 +545,7 @@ envolvente es la de las combinaciones una a una, y pipelines y el visor dan los 
 
 **Entrega 6.** `fem.ReducedModel(casos, opciones)` calcula la misma malla con varios valores de sus parámetros y escribe
 los campos `pod_1`, `pod_2`… que dan todos esos resultados; cada caso es una combinación del archivo.
-`fem.ReducedCoefficients(rom, parámetros)` da los coeficientes de un mensaje (`images/pipelines/fem/FORMAT.md`, §11.0b).
+`fem.ReducedCoefficients(rom, parámetros)` da los coeficientes de un mensaje (`fem/FORMAT.md` de fem_go_lib, §11.0b).
 Los parámetros no pueden cambiar la malla ni salirse de los de los casos. El ejemplo es la diapositiva 86: una lámina que
 se dobla y se torsiona, con 25 cálculos no lineales. Comprobado con dos cálculos que no están entre los casos: el
 desplazamiento vertical difiere como mucho un 0,11 % y el von Mises, un 0,45 %.
@@ -554,7 +554,7 @@ desplazamiento vertical difiere como mucho un 0,11 % y el von Mises, un 0,45 %.
 Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y el nodo solo envía
 `femResultsModalValues` o `femResultsHistory`, por nombre.
 
-En `go.fem` se pide con `options.superposition` de `fem.ToViewer` (`images/pipelines/fem/FORMAT.md`, §11.0):
+En `go.fem` se pide con `options.superposition` de `fem.ToViewer` (`fem/FORMAT.md` de fem_go_lib, §11.0):
 
 - Los desplazamientos impuestos no son de ningún caso: van en un estado propio, `imposed`, con factor 1.
 - Antes de escribir los estados se compara su suma con el cálculo de todas las cargas juntas. Lo que no es lineal se rechaza.

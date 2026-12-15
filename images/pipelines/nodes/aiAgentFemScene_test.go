@@ -5,16 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"os"
 	"strings"
 	"testing"
 )
 
 func TestFemFromScene(t *testing.T) {
-	glb, err := os.ReadFile("../fem/testdata/scene_table.glb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	glb := femTestdata(t, "scene_table.glb")
 	f, _, call := femTest(t)
 	for _, x := range f.tools() {
 		if x.Name() == "fem_solver__from_scene" {
@@ -87,10 +83,7 @@ func TestFemFromScene(t *testing.T) {
 
 // a surface without thickness: asked for, then given in thicknesses
 func TestFemFromSceneThickness(t *testing.T) {
-	glb, err := os.ReadFile("../fem/testdata/scene_tank.glb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	glb := femTestdata(t, "scene_tank.glb")
 	f, _, call := femTest(t)
 	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
 	out, err := call("from_scene", nil)
@@ -114,10 +107,7 @@ func TestFemFromSceneThickness(t *testing.T) {
 
 // The sizes the user asks for reach the mesh (mesh: {sizes, refine}); a wrong one is refused.
 func TestFemFromSceneMesh(t *testing.T) {
-	glb, err := os.ReadFile("../fem/testdata/scene_tank_surfaces.glb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	glb := femTestdata(t, "scene_tank_surfaces.glb")
 	f, _, call := femTest(t)
 	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
 	th := map[string]any{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}
@@ -148,10 +138,7 @@ func TestFemFromSceneMesh(t *testing.T) {
 // "Refina la malla de la cubierta a 5 cm" after the tank was solved: like "last" keeps its thicknesses, supports and
 // loads, and the model is solved again as it was, only finer.
 func TestFemFromSceneLike(t *testing.T) {
-	glb, err := os.ReadFile("../fem/testdata/scene_tank_surfaces.glb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	glb := femTestdata(t, "scene_tank_surfaces.glb")
 	f, _, call := femTest(t)
 	f.scene = func(context.Context) (string, []byte, error) { return "tank.glb", glb, nil }
 	built, err := call("from_scene", map[string]any{"thicknesses": map[string]any{"Paredes": 0.1, "Base": 0.1, "Cubierta": 0.2}})

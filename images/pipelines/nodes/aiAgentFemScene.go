@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
-	"pipelines/fem"
+	"github.com/osi4iot/fem_go_lib/fem"
 )
 
 // fem_solver__from_scene: the structure of the 3D scene the user sees (fem.FromScene): its slender solids as bars,

@@ -14,9 +14,9 @@ import (
 
 var guideBlock = regexp.MustCompile("(?s)```js\n(.*?)```")
 
-// Every script of fem/GUIDE.md runs, and its checks are true.
+// Every script of fem_guide.md runs, and its checks are true.
 func TestFemGuide(t *testing.T) {
-	data, err := os.ReadFile("../fem/GUIDE.md")
+	data, err := os.ReadFile("fem_guide.md")
 	if err != nil {
 		t.Fatal(err)
 	}

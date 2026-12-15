@@ -13,12 +13,12 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
-	"pipelines/fem"
 )
 
-// Fem is go.fem of the Function nodes' scripts: the finite element package
-// pipelines/fem (its models and results are described in fem/FORMAT.md). Its
+// Fem is go.fem of the Function nodes' scripts: the package fem of fem_go_lib
+// (its models and results are described in its fem/FORMAT.md). Its
 // errors are exceptions, with the list of mistakes of the model in "errors".
 type Fem struct {
 	node    common.Node
@@ -354,7 +354,7 @@ func (f *Fem) FromSopy(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return plainValue(vm, m)
 }
 
-// FromScene idealises the solids of a 3D scene as a structure (fem/FORMAT.md §13): fem.FromScene(scene, options),
+// FromScene idealises the solids of a 3D scene as a structure (fem_go_lib fem/FORMAT.md §13): fem.FromScene(scene, options),
 // with the scene of a slide of the digital twin ({slide}) or a glb (base64 text, ArrayBuffer or Uint8Array), and
 // options {slenderness, shellSize, tolerance, solids, solidSize, roles, thicknesses, materials}. Returns {model, report}.
 func (f *Fem) FromScene(call goja.FunctionCall, vm *goja.Runtime) goja.Value {

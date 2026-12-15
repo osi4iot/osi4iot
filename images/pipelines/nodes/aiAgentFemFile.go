@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"pipelines/fem"
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/utils"
 )
 

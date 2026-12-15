@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The results of RamSeries with the names that go.fem gives to its own (fem/FORMAT.md, §11, Fields): the same result has
+// The results of RamSeries with the names that go.fem gives to its own (fem_go_lib fem/FORMAT.md, §11, Fields): the same result has
 // the same name wherever it comes from. Those of the shells in the local axes of each element end in '.
 //
 // Of what RamSeries writes of the shells only some are kept: the displacements, the forces and the moments with their

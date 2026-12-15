@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
-	"pipelines/fem"
 )
 
 // What an AI agent with fem_solver does with each model it solves (nodes/aiAgentFem.go): it puts it in the 3D Model

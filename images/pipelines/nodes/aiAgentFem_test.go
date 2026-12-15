@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
-	"pipelines/fem"
 	"pipelines/function_library"
 	"pipelines/llmagent"
 )

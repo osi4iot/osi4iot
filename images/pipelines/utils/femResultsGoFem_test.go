@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"pipelines/fem"
+	"github.com/osi4iot/fem_go_lib/fem"
 )
 
 // What go.fem writes with options.superposition is what the results file says (docs/formato_resultados_fem.md,

@@ -3,17 +3,13 @@ package function_library
 import (
 	"context"
 	"encoding/base64"
-	"os"
 	"strings"
 	"testing"
 )
 
 // fem.FromScene with the table that Blender exported (fem/testdata/scene_table.glb), given in each way.
 func TestFemFromScene(t *testing.T) {
-	glb, err := os.ReadFile("../fem/testdata/scene_table.glb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	glb := femTestdata(t, "scene_table.glb")
 	vm, f := femVM(t)
 	f.sceneOf = func(_ context.Context, slide string) (string, []byte, error) {
 		switch slide {

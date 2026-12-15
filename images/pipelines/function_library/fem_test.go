@@ -9,8 +9,8 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
-	"pipelines/fem"
 )
 
 type femNode struct {
