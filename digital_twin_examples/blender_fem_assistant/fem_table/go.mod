@@ -2,7 +2,7 @@ module femtable
 
 go 1.26.0
 
-require github.com/osi4iot/fem_go_lib v0.1.0
+require github.com/osi4iot/fem_go_lib v0.2.0
 
 require gonum.org/v1/gonum v0.17.0 // indirect
 
