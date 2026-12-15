@@ -325,7 +325,7 @@ The finite element package of the platform, `go.fem`, solves structural, thermal
 
 **The chat** builds geometry in Blender and FEM models from what you describe, and answers about the model of the slide you are viewing (see the last slide, *Workshop*).
 
-**Read more:** `images/pipelines/fem/FORMAT.md` (the format) and `GUIDE.md` (a guide with examples)."""
+**Read more:** `fem/FORMAT.md` of [fem_go_lib](https://github.com/osi4iot/fem_go_lib) (the format) and `images/pipelines/function_library/fem_guide.md` of OSI4IOT (a guide with examples)."""
     how = """## How the pipeline is made
 
 `Listen sim2dtm` → one **Function** node per example → `Publish dtm2sim`.

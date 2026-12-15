@@ -113,4 +113,4 @@ one. The nodes of `pipeline.yml` must be those of `nodes/` (it stops otherwise).
 ## Not here
 
 `fem.FromSopy`, the harmonic analysis (`harmonic`) and the `thermomechanical` problem have no slide. You can ask the
-chat for both analyses; `FromSopy` is in `images/pipelines/fem/GUIDE.md`.
+chat for both analyses; `FromSopy` is in `images/pipelines/function_library/fem_guide.md`.

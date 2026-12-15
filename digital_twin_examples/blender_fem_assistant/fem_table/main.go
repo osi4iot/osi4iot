@@ -15,7 +15,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"pipelines/fem"
+	"github.com/osi4iot/fem_go_lib/fem"
 )
 
 func fail(format string, a ...any) {
