@@ -886,7 +886,7 @@ section 3 says of drawings; otherwise offer two or three things that can
 be done with it and ask.
 `;
 
-// The models of fem_solver (pipelines' nodes/aiAgentFem.go and fem/FORMAT.md): keep it in step with them.
+// The models of fem_solver (pipelines' nodes/aiAgentFem.go and fem_go_lib's fem/FORMAT.md): keep it in step with them.
 // pipelines' test TestFemSkillExamples solves its examples.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling

@@ -1,4 +1,4 @@
-// What the Viewer takes for granted in a model of finite elements and its results (pipelines fem/FORMAT.md, "Viewer
+// What the Viewer takes for granted in a model of finite elements and its results (fem_go_lib fem/FORMAT.md, "Viewer
 // export"): checked before they replace those of a slide (slideFemModel.ts), because the Viewer would fail with them.
 
 // of the glb and the .zip of its results (the same in pipelines function_library/fem_slide.go)

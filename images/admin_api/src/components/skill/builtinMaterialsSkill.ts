@@ -1,5 +1,5 @@
-// Written from images/pipelines/fem/materials.csv and materials_additional.csv: do not edit it.
-// UPDATE_MATERIALS_SKILL=1 go test ./fem -run TestMaterialsSkill
+// Written from fem/materials.csv and materials_additional.csv of fem_go_lib: do not edit it.
+// UPDATE_MATERIALS_SKILL=1 go test ./function_library -run TestMaterialsSkill
 
 export const MATERIALS_SKILL_MD = `---
 name: materials
