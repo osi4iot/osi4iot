@@ -1,5 +1,5 @@
 // The FEM results of a model of a slide, for the Viewer to read them straight from the bucket: the manifest.json of their
-// Parquet set (written by pipelines: utils/femResults.go) and a presigned URL for each of its files. The Viewer loads
+// Parquet set (written by pipelines: results/processor.go of fem_go_lib) and a presigned URL for each of its files. The Viewer loads
 // the steps of an animation as it goes on, without the files going through admin_api.
 //
 // Only the files that the manifest names are signed, and their names are checked: a URL gives nothing else of the bucket.
