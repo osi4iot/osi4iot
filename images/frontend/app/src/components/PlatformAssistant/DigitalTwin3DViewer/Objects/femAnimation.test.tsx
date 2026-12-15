@@ -170,6 +170,25 @@ describe("the bar of the FEM animation", () => {
         expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     });
 
+    it("goes along one of the variables of the results, with the values of the others", () => {
+        const onFrame = vi.fn();
+        const onVariable = vi.fn();
+        const a = {
+            ...{ kind: "parameter", times: [0, 100, 300], frames: [], duration: 8, loop: false, units: "Pa", rest: 140, variable: "w" },
+            variables: [{ name: "p", label: "Inflation" }, { name: "w", label: "Wind" }],
+            detailAt: (t: number) => `p = 300 Pa${t === 140 ? " · interpolated" : ""}`,
+        };
+        render(<FemAnimationBar animation={a} notice="not calculated together" onFrame={onFrame} onVariable={onVariable} />);
+        expect(screen.getByText("140.0 Pa")).toBeInTheDocument();
+        expect(screen.getByText("p = 300 Pa · interpolated")).toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent("not calculated together");
+        expect(animationStatus()?.instant).toBe("140.0 Pa, with p = 300 Pa · interpolated");
+        fireEvent.change(screen.getByRole("slider", { name: "w" }), { target: { value: "300" } });
+        expect(onFrame).toHaveBeenLastCalledWith([], 300);
+        fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "p" } });
+        expect(onVariable).toHaveBeenCalledWith("p");
+    });
+
     it("plays at the speed of the bar nearest to the one asked", () => {
         expect([0.1, 0.4, 1.2, 3, 10].map(nearestSpeed)).toEqual([0.25, 0.5, 1, 4, 4]);
     });

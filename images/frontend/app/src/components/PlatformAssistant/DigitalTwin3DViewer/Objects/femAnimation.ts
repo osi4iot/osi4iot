@@ -23,6 +23,10 @@ export interface FemAnimation {
     units?: string;
     // the instant shown before playing (none: the last)
     rest?: number;
+    // of a variable ("parameter"): where the values come from at one of them, and the variables that it may go along
+    detailAt?: (time: number) => string;
+    variable?: string;
+    variables?: { name: string; label: string }[];
     // it starts as soon as it comes (a history that the pipeline sends)
     autoplay?: boolean;
 }
@@ -124,7 +128,7 @@ export const femAnimationAdvance = (
 // The instant, as the bar shows it
 export const femAnimationLabel = (a: FemAnimation, time: number): string => {
     if (a.kind === "cases") return a.labels?.[Math.round(time)] || `Case ${Math.round(time) + 1}`;
-    if (a.kind === "history") return `${time.toPrecision(4)} ${a.units ?? ""}`.trim();
+    if (a.kind === "history" || a.kind === "parameter") return `${time.toPrecision(4)} ${a.units ?? ""}`.trim();
     if (a.kind === "scale") return `Result × ${time.toFixed(2)}`;
     if (a.kind === "mode" && a.factor !== undefined) return `Buckling mode ${a.mode ?? ""} · factor ${a.factor.toPrecision(4)}`;
     if (a.kind === "mode") {

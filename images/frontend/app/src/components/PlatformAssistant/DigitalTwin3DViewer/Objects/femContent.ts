@@ -4,6 +4,7 @@
 // A state is a whole field with a coefficient: a load case, a vibration mode, a position of a load. A history is the
 // coefficients of some states along an axis. A sequence is whole fields, one for each step. A spectrum is the largest
 // response of some modes, which has no sign. A combination is factors of all of them, by their names.
+import { around, checkGiven, FemFamily, FemGiven, FemParameter, FemPlace, locate, pointOf, within } from "./femParameters";
 
 export interface FemState {
     // from 1: its columns are "<result>__<id>"
@@ -20,6 +21,8 @@ export interface FemHistory {
     name: string;
     label?: string;
     axis: string;
+    // it does not go along the time, but with this variable
+    parameter?: string;
     units?: string;
     states: number[];
     firstRow: number;
@@ -41,6 +44,9 @@ export interface FemSequence {
     superposable?: boolean;
     duration?: number;
     loop?: boolean;
+    // with the axis "parameters": the variables that change together, and the one that the animation goes along
+    families?: FemFamily[];
+    play?: string;
 }
 
 export interface FemCombination {
@@ -74,6 +80,7 @@ export interface FemDerived {
 }
 
 export interface FemContent {
+    parameters?: FemParameter[];
     states: FemState[];
     histories: FemHistory[];
     sequences: FemSequence[];
@@ -93,6 +100,8 @@ export interface FemMix {
     spectrum?: FemQuadratic;
     // the values are the extremes of each component, of an envelope, which do not happen at once
     extremes?: true;
+    // where they come from, when something moves with the variables
+    place?: FemPlace;
 }
 
 // E = factor · √(φᵀ·W·φ) with the fields φ of the states: one W for each direction that is not added up in the first one
@@ -114,9 +123,11 @@ export type FemAt = { frame: number } | { value: number };
 export interface FemAxisData {
     axisValues: (t: FemTimed) => ArrayLike<number>;
     historyFrame: (h: FemHistory, frame: number) => Iterable<readonly [number, number]>;
+    // the values of the variables in each step of a sequence, in the order of the parameters
+    points?: (s: FemSequence) => number[][];
 }
 
-const AXES: Record<string, boolean> = { time: true, loadFactor: true, parameter: true, frequency: false, case: false, envelope: false };
+const AXES: Record<string, boolean> = { time: true, loadFactor: true, parameter: true, frequency: false, case: false, envelope: false, parameters: true };
 const interpolates = (axis: string, given: boolean | undefined): boolean => (given !== undefined && axis !== "case" && axis !== "envelope" ? given : AXES[axis] === true);
 
 const spec = (t: FemTimed): FemHistory | FemSequence => t.history ?? t.sequence!;
@@ -124,7 +135,10 @@ export const framesOf = (t: FemTimed): number => (t.history ? t.history.frames :
 
 interface Actions {
     states: Map<number, number>;
+    // along the time, or another axis
     timed: FemTimed[];
+    // what moves with the variables: each one has its own, and no clock
+    parametric: FemTimed[];
     spectrum?: { of: FemSpectrum; factor: number };
 }
 
@@ -162,6 +176,7 @@ const actionsOf = (content: FemContent, factors: Record<string, number>): Action
     };
     const states = new Map<number, number>();
     const timed: FemTimed[] = [];
+    const parametric: FemTimed[] = [];
     for (const s of content.states) {
         const given = left.has(s.name);
         const f = take(s.name);
@@ -171,11 +186,11 @@ const actionsOf = (content: FemContent, factors: Record<string, number>): Action
     }
     for (const history of content.histories) {
         const factor = take(history.name);
-        if (factor) timed.push({ name: history.name, factor, history });
+        if (factor) (history.parameter ? parametric : timed).push({ name: history.name, factor, history });
     }
     for (const sequence of content.sequences) {
         const factor = take(sequence.name);
-        if (factor) timed.push({ name: sequence.name, factor, sequence });
+        if (factor) (sequence.axis === "parameters" ? parametric : timed).push({ name: sequence.name, factor, sequence });
     }
     let spectrum: Actions["spectrum"];
     for (const of of content.spectra ?? []) {
@@ -185,16 +200,18 @@ const actionsOf = (content: FemContent, factors: Record<string, number>): Action
         spectrum = { of, factor };
     }
     if (left.size > 0) throw new Error(`there is no state, history, sequence or spectrum ${[...left.keys()].sort().map((n) => `"${n}"`).join(", ")}`);
-    for (const t of timed) {
-        if (t.sequence && !t.sequence.superposable && (t.factor !== 1 || timed.length + states.size > 1 || spectrum)) {
+    for (const t of [...timed, ...parametric]) {
+        if (t.sequence && !t.sequence.superposable && (t.factor !== 1 || timed.length + parametric.length + states.size > 1 || spectrum)) {
             throw new Error(`the sequence "${t.name}" is of a nonlinear analysis: it goes alone and with factor 1`);
         }
+    }
+    for (const t of timed) {
         // two of them share the clock; the load factors may go back, and are no clock
         if (timed.length > 1 && (spec(t).axis !== "time" || spec(timed[0]).axis !== "time")) {
             throw new Error(`"${timed[0].name}" and "${t.name}" do not go together: both must be along the time`);
         }
     }
-    return { states, timed, spectrum };
+    return { states, timed, parametric, spectrum };
 };
 
 // A combination by its name: that of a state, a history or a sequence is it alone, with factor 1
@@ -206,34 +223,41 @@ export const combinationOf = (content: FemContent, name: string): FemCombination
     return { name, factors: { [name]: 1 } };
 };
 
-// the histories and the sequences of a combination: none, and its values do not change
+// the histories and the sequences of a combination, without those that move with the variables (parametricOf): none of
+// both, and its values do not change
 export const timedOf = (content: FemContent, factors: Record<string, number>): FemTimed[] => actionsOf(content, factors).timed;
 
-// The two values around t, and how far it is from the first to the second. Those that go back (the load factor of a
-// snap-through) give the first place where t is passed
-const around = (values: ArrayLike<number>, t: number): [number, number, number] => {
-    const last = values.length - 1;
-    if (last < 1 || !(t > values[0])) return [0, 0, 0];
-    let hi = 1;
-    while (hi <= last && values[hi] < t) hi++;
-    if (hi > last) return [last, last, 0];
-    const span = values[hi] - values[hi - 1];
-    return [hi - 1, hi, span > 0 ? (t - values[hi - 1]) / span : 0];
-};
+export const parametricOf = (content: FemContent, factors: Record<string, number>): FemTimed[] => actionsOf(content, factors).parametric;
 
-// The coefficients of a combination in an instant. Without one: the first shown, which is the last unless it says another
-export const mixOf = (content: FemContent, combination: FemCombination, at: FemAt | undefined, data: FemAxisData): FemMix => {
-    const { states, timed, spectrum } = actionsOf(content, combination.factors);
+// The coefficients of a combination in an instant. Without one: the first shown, which is the last unless it says another.
+// given are the values of the variables: those left out have the one by default
+export const mixOf = (content: FemContent, combination: FemCombination, at: FemAt | undefined, data: FemAxisData, given: FemGiven = {}): FemMix => {
+    const { states, timed, parametric, spectrum } = actionsOf(content, combination.factors);
+    checkGiven(content, given);
     const mix: FemMix = { states: new Map(states), steps: new Map() };
     if (spectrum) mix.spectrum = quadraticOf(content, spectrum.of, spectrum.factor);
     if (timed.some((t) => spec(t).axis === "envelope")) mix.extremes = true;
     const add = (map: Map<number, number>, key: number, f: number) => map.set(key, (map.get(key) ?? 0) + f);
     if (timed.length > 1 && at && "frame" in at) throw new Error(`the combination "${combination.name}" has several histories: give the time`);
-    for (const t of timed) {
+    const place: FemPlace = { values: {}, notices: [] };
+    if (parametric.length > 0) mix.place = place;
+    for (const t of [...timed, ...parametric]) {
         const last = framesOf(t) - 1;
         const { axis, interpolate } = spec(t);
         let [lo, hi, w] = [last, last, 0];
-        if (!at) {
+        if (t.sequence && axis === "parameters") {
+            const found = pointMix(content, t.sequence, combination.frame, data.points?.(t.sequence) ?? [], given);
+            for (const [step, weight] of found.steps) add(mix.steps, step, weight * t.factor);
+            Object.assign(place, { family: found.place.family, kind: found.place.kind, values: { ...place.values, ...found.place.values }, notices: [...place.notices, ...found.place.notices] });
+            continue;
+        }
+        if (t.history?.parameter) {
+            const name = t.history.parameter;
+            const values = data.axisValues(t);
+            const v = within(content, name, pointOf(content, given)[(content.parameters ?? []).findIndex((p) => p.name === name)], values, place);
+            place.values[name] = v;
+            [lo, hi, w] = around(values, v);
+        } else if (!at) {
             if (combination.frame !== undefined && timed.length === 1) lo = hi = Math.min(Math.max(combination.frame, 0), last);
         } else if ("value" in at) {
             if (axis === "case" || axis === "envelope") throw new Error(`"${t.name}" has no axis: give one of its cases`);
@@ -256,6 +280,23 @@ export const mixOf = (content: FemContent, combination: FemCombination, at: FemA
     }
     for (const map of [mix.states, mix.steps]) for (const [k, f] of map) if (f === 0) map.delete(k);
     return mix;
+};
+
+// The steps of a sequence for some values of the variables. Without them: the step that the combination says or that of
+// the values by default, and if it has none, the first one
+const pointMix = (content: FemContent, s: FemSequence, frame: number | undefined, points: number[][], given: FemGiven): ReturnType<typeof locate> => {
+    if (points.length === 0) throw new Error("the results do not give the values of the parameters of their steps");
+    const step = (k: number): ReturnType<typeof locate> => ({
+        steps: new Map([[s.first + k, 1]]),
+        place: { kind: "calculated", notices: [], values: Object.fromEntries((content.parameters ?? []).map((p, i) => [p.name, points[k][i]])) },
+    });
+    if (Object.keys(given).length > 0) return locate(content, s, points, given);
+    if (frame !== undefined) return step(Math.min(Math.max(frame, 0), points.length - 1));
+    try {
+        return locate(content, s, points, given);
+    } catch {
+        return step(0);
+    }
 };
 
 // the same coefficients

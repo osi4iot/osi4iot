@@ -7,10 +7,16 @@ import type { FemAnimation } from "./femAnimation";
 import type { FemResultData } from "./femDisplay";
 import type { FemSet } from "./femSet";
 import { FemContent, FemMessageHistory, FemMix, historyOfMessage, mixOfHistory, mixOfMessage, onSide } from "./femContent";
+import { FemGiven, parameterText, variablesAt } from "./femParameters";
 
 // An animation whose frames are coefficients of the states, not a list for each field: mixAt gives them
 export interface FemMixAnimation extends FemAnimation {
     mixAt: (time: number) => FemMix;
+    // of a variable: where the values come from at a value of it (the other variables, interpolated…), and the variables
+    // that the bar may go along
+    detailAt?: (time: number) => string;
+    variable?: string;
+    variables?: { name: string; label: string }[];
 }
 
 // Why the JSON of some results does not show all that the file says: its first combination has a response spectrum, which
@@ -49,9 +55,13 @@ export const withFemMix = (data: any, states: FemSimulationObjectState[], mix: F
 
 // The coefficients of a message, in any of its three forms; null: they are not of this model. Those of each field
 // ([mesh][result][state]) are taken as they are with the JSON; a set has one for each state: that of the first field
-export const femMixOfMessage = (data: any, values: unknown): FemMix | null => {
+export const femMixOfMessage = (data: any, values: unknown, parameters?: unknown): FemMix | null => {
     const content = femContentOf(data);
     if (!content) return null;
+    if (data.set && (parameters !== undefined || (values && typeof values === "object" && !Array.isArray(values)))) {
+        const mix = (data.set as FemSet).mixOfMessage(values, parameters);
+        if (mix) return mix;
+    }
     const mix = mixOfMessage(content, values);
     if (mix || !data.set || !Array.isArray(values)) return mix;
     for (const list of values.flat()) {
@@ -84,13 +94,57 @@ export const historyAnimation = (h: FemMessageHistory): FemMixAnimation | null =
               mixAt: (time) => mixOfHistory(h, time),
           };
 
-// What moves in a set: what its first combination has along an axis, or else its first history
-export const setAnimation = (set: FemSet): FemMixAnimation | null => {
-    const { combinations, histories } = set.manifest;
+// The values of one of the variables that what is shown depends on, with the others as they are. given is not changed
+// until it is played. null: nothing moves with variables
+const parameterAnimation = (set: FemSet, asked?: string): FemMixAnimation | null => {
+    const moves = set.parametric();
+    if (moves.length === 0) return null;
+    const { manifest } = set;
+    const content = manifest as FemContent;
+    const base: FemGiven = { ...set.given, ...set.mixShown(set.given).place?.values };
+    const variables = variablesAt(content, moves, base, set.axes.axisValues);
+    if (variables.length === 0) return null;
+    const sequence = moves.find((t) => t.sequence)?.sequence;
+    const family = sequence?.families?.find((f) => f.grid && Object.keys(f.grid).length === variables.length && variables.every((v) => v.name in f.grid!));
+    const wanted = [asked, sequence?.play, ...[...(family?.order ?? [])].reverse()];
+    const chosen = wanted.map((name) => variables.find((v) => v.name === name)).find(Boolean) ?? variables[variables.length - 1];
+    const at = (time: number): FemGiven => ({ ...base, [chosen.name]: time });
+    const parameter = manifest.parameters?.find((p) => p.name === chosen.name);
+    const { duration, loop } = moves[0].history ?? moves[0].sequence!;
+    const others = Object.keys(base).filter((name) => name !== chosen.name);
+    return {
+        kind: "parameter",
+        times: chosen.values,
+        frames: [],
+        duration: duration && duration > 0 ? duration : SECONDS,
+        loop: loop === true,
+        units: parameter?.units ?? "",
+        rest: Math.min(Math.max(base[chosen.name], chosen.values[0]), chosen.values[chosen.values.length - 1]),
+        variable: chosen.name,
+        variables: variables.map(({ name }) => ({ name, label: manifest.parameters?.find((p) => p.name === name)?.label || name })),
+        mixAt: (time) => {
+            set.given = at(time);
+            return set.mixShown(set.given);
+        },
+        detailAt: (time) => {
+            const { place } = set.mixShown(at(time));
+            const how = place?.kind === "interpolated" ? ["interpolated"] : place?.kind === "nearest" ? ["the nearest point calculated"] : [];
+            return [...others.map((name) => parameterText(content, name, base[name])), ...how].join(" · ");
+        },
+    };
+};
+
+// What moves in a set: what its first combination has along an axis or with the variables (the one asked, if it is of
+// them), or else its first history
+export const setAnimation = (set: FemSet, variable?: string): FemMixAnimation | null => {
+    const { combinations } = set.manifest;
+    const histories = set.manifest.histories.filter((h) => !h.parameter);
     const shown = set.defaultCombination();
     let name = shown;
     let timed = set.timed(shown);
     const own = timed.length > 0;
+    const parameters = own ? null : parameterAnimation(set, variable);
+    if (parameters) return parameters;
     // a response spectrum has two ends, the smallest values and the largest: as those of an envelope
     if (!own && set.mix.spectrum) {
         const { mix } = set;

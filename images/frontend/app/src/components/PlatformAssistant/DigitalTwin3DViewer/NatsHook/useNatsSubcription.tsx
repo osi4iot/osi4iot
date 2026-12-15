@@ -1,4 +1,5 @@
 import { femModelUpdateOf } from "../Objects/femUpdate";
+import type { FemMix } from "../Objects/femContent";
 import { femMixOfMessage, withFemMix } from "../Objects/femPlay";
 import { sanitizeAnimationCommand, sendAnimationCommand } from "../Utils/viewerCommands";
 import { useEffect, useRef } from "react";
@@ -65,6 +66,9 @@ const useNatsSubscription = (
     // ...or a history of the coefficients of its states (dtm2sim, femResultsHistory); null: other coefficients came, which
     // end the one played
     onFemHistory?: (history: any) => void,
+    // ...or other values of the variables that its results depend on (dtm2sim, femResultsParameters); with the reason why
+    // they are not shown, when they were not calculated together
+    onFemParameters?: (problem: string) => void,
 ) => {
     let femResultNames: string[] = [];
     if (femSimulationObjects.length && Array.isArray(femResultData?.metadata?.resultFields)) {
@@ -121,6 +125,7 @@ const useNatsSubscription = (
         onNewSlideModel,
         onFemModelUpdate,
         onFemHistory,
+        onFemParameters,
     });
     live.current = {
         natsSubjectsData,
@@ -145,6 +150,7 @@ const useNatsSubscription = (
         onNewSlideModel,
         onFemModelUpdate,
         onFemHistory,
+        onFemParameters,
     };
     // a message applied to the model and the rest of the page (as everything is now: live, stateRef)
     const apply = (receivedMessage: IMessage) => {
@@ -180,6 +186,7 @@ const useNatsSubscription = (
             l.handleSetChatMessages,
             s.femResultData,
             l.onFemHistory,
+            l.onFemParameters,
         );
     };
     const missed = useRef(createMissedMessages());
@@ -310,6 +317,7 @@ const updateObjectsState = (
     handleSetChatMessages: (messages: ChatMessage[] | undefined, owner?: string, chart?: ChatChart) => void,
     femResultData?: any,
     onFemHistory?: (history: any) => void,
+    onFemParameters?: (problem: string) => void,
 ) => {
     const natsSubjects = natsSubjectsData
         .map((subjectData) => subjectData.natsSubject)
@@ -748,14 +756,21 @@ const updateObjectsState = (
                     });
 
                     // the coefficients of the states, by their names or in their order
-                    const mix = femMixOfMessage(femResultData, natsMessage.femResultsModalValues);
+                    let mix: FemMix | null = null;
+                    let problem = "";
+                    try {
+                        mix = femMixOfMessage(femResultData, natsMessage.femResultsModalValues, natsMessage.femResultsParameters);
+                    } catch (error) {
+                        problem = error instanceof Error ? error.message : String(error);
+                    }
                     if (mix && femSimulationObjects.length !== 0) {
                         femSimulationObjectsNewState = withFemMix(femResultData, femSimulationObjectsNewState, mix);
                         isfemSimulationObjectsStateChanged = true;
                     }
                     if (messageTopicRef === "dtm2sim") {
                         if (natsMessage.femResultsHistory) onFemHistory?.(natsMessage.femResultsHistory);
-                        else if (natsMessage.femResultsModalValues !== undefined) onFemHistory?.(null);
+                        else if (natsMessage.femResultsModalValues !== undefined || natsMessage.femResultsParameters !== undefined) onFemHistory?.(null);
+                        if (mix?.place || problem) onFemParameters?.(problem || mix?.place?.notices.join("; ") || "");
                     }
 
                     if (natsMessage.newFemResFile !== undefined) {

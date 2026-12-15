@@ -1,7 +1,7 @@
 // The bar that plays an animation of FEM results over the 3D model (femAnimation.ts): play and pause, the instant,
 // the speed and the loop. Each frame gives the coefficients of the modes, which onFrame applies to every mesh. The AI
 // agent plays it too (uiOpts.femAnimation, Utils/viewerCommands.ts), and is told what it shows.
-import { FC, useEffect, useRef, useState } from "react";
+import { FC, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { Pause, Play, Repeat } from "lucide-react";
 import { FemAnimation, femAnimationAdvance, femAnimationFrame, femAnimationLabel, femAnimationRest } from "./femAnimation";
@@ -20,6 +20,7 @@ const Bar = styled.div`
     transform: translateX(-50%);
     width: min(560px, calc(100% - 24px));
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
@@ -89,13 +90,28 @@ const Instant = styled.span`
     white-space: nowrap;
 `;
 
+const Detail = styled.span`
+    flex: 1 0 100%;
+    color: #aab0b8;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+`;
+const Notice = styled(Detail)`
+    color: #f0b429;
+`;
+
 interface Props {
     animation: FemAnimation;
+    // why the last values of the variables that the pipeline sent are not shown
+    notice?: string;
+    // another variable, for the animations along one of several
+    onVariable?: (name: string) => void;
     // the coefficients of the modes of the frame shown, and its instant
     onFrame: (coefs: number[], time: number) => void;
 }
 
-const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
+const FemAnimationBar: FC<Props> = ({ animation, notice, onFrame, onVariable }) => {
     const start = animation.times[0];
     const end = animation.times[animation.times.length - 1];
     // before playing, the last instant (what the file shows; in a mode, its largest)
@@ -175,10 +191,11 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
         const c = takePendingAnimationCommand();
         if (c) commandRef.current(c);
     }, [animation]);
+    const detail = useMemo(() => animation.detailAt?.(Math.min(end, Math.max(start, time))) ?? "", [animation, time, start, end]);
     // what it shows, for the agent
     useEffect(() => {
-        setAnimationStatus({ kind: animation.kind, playing, instant: femAnimationLabel(animation, time), time, start, end, speed, loop });
-    }, [animation, playing, time, start, end, speed, loop]);
+        setAnimationStatus({ kind: animation.kind, playing, instant: [femAnimationLabel(animation, time), detail && `with ${detail}`].filter(Boolean).join(", "), time, start, end, speed, loop });
+    }, [animation, playing, time, start, end, speed, loop, detail]);
     useEffect(() => () => setAnimationStatus(null), []);
 
     // (a case is not mixed with the next)
@@ -188,9 +205,18 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
             <button type="button" onClick={play} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"}>
                 {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
             </button>
+            {animation.variables && animation.variables.length > 1 && (
+                <select aria-label="Variable" title="Variable" value={animation.variable} onChange={(e) => onVariable?.(e.target.value)}>
+                    {animation.variables.map((v) => (
+                        <option key={v.name} value={v.name}>
+                            {v.label}
+                        </option>
+                    ))}
+                </select>
+            )}
             <input
                 type="range"
-                aria-label="Instant"
+                aria-label={animation.variable ?? "Instant"}
                 min={start}
                 max={end}
                 step={step}
@@ -208,6 +234,8 @@ const FemAnimationBar: FC<Props> = ({ animation, onFrame }) => {
             <button type="button" aria-label="Loop" title="Loop" aria-pressed={loop} onClick={() => setLoop(!loop)}>
                 <Repeat aria-hidden="true" />
             </button>
+            {detail && <Detail>{animation.variables?.length === 1 && `${animation.variables[0].label} · `}{detail}</Detail>}
+            {notice && <Notice role="status">{notice}</Notice>}
         </Bar>
     );
 };

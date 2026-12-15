@@ -466,7 +466,13 @@ export const generateInitialFemSimObjectsState = (
 	const payloadObject = lastMeasurement?.payload as any;
 	const resultFields: any[] = femResultData?.metadata?.resultFields ?? [];
 	// those of the last message by the names of the states, or in their order
-	const mix = femMixOfMessage(femResultData, payloadObject?.femResultsModalValues);
+	let mix: FemMix | null = null;
+	try {
+		mix = femMixOfMessage(femResultData, payloadObject?.femResultsModalValues, payloadObject?.femResultsParameters);
+	} catch (error) {
+		// (values of variables that were not calculated together: what the file shows)
+		console.warn("FEM results:", error);
+	}
 	for (let imesh = 0; imesh < femSimulationObjects.length; imesh++) {
 		const obj = femSimulationObjects[imesh];
 		const resultFieldModalValues: Record<string, number[]> = {};

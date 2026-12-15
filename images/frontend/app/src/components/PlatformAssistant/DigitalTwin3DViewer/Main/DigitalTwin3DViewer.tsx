@@ -942,10 +942,20 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [femHistoryText, setFemHistoryText] = useState("");
     const onFemHistory = useCallback((history: unknown) => setFemHistoryText(history ? JSON.stringify(history) : ""), []);
     useEffect(() => setFemHistoryText(""), [femScope, dtUid]);
+    // the variables of the results (femResultsParameters): each message makes the bar again, at its values; and the one
+    // that the bar goes along, if the user chose it
+    const [femParameters, setFemParameters] = useState({ version: 0, notice: "" });
+    const onFemParameters = useCallback((notice: string) => setFemParameters((prev) => ({ version: prev.version + 1, notice })), []);
+    const [femVariable, setFemVariable] = useState<string | undefined>(undefined);
+    useEffect(() => {
+        setFemParameters((prev) => (prev.notice ? { ...prev, notice: "" } : prev));
+        setFemVariable(undefined);
+    }, [femScope, dtUid]);
     const femMixAnimation = useMemo<FemMixAnimation | null>(() => {
         const history = femHistoryText ? femHistoryOfMessage(state.femResultData, JSON.parse(femHistoryText)) : null;
-        return (history && historyAnimation(history)) ?? (state.femResultData?.set ? setAnimation(state.femResultData.set) : null);
-    }, [femHistoryText, state.femResultData]);
+        return (history && historyAnimation(history)) ?? (state.femResultData?.set ? setAnimation(state.femResultData.set, femVariable) : null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [femHistoryText, state.femResultData, femVariable, femParameters.version]);
     const femAnimationKey = useMemo(() => {
         const a = femAnimationOf(state.femResultData) ?? femScaleAnimation(state.femResultData);
         return a ? JSON.stringify(a) : "";
@@ -1144,6 +1154,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         (coefs: number[], time: number) => {
             if (femMixAnimation) {
                 const mix = femMixAnimation.mixAt(time);
+                setFemParameters((prev) => (prev.notice ? { ...prev, notice: "" } : prev));
                 setCurrentFemSimulationObjectsState((prev) => withFemMix(state.femResultData, prev, mix));
                 return;
             }
@@ -1559,6 +1570,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         onNewSlideModel,
         onFemModelUpdate,
         onFemHistory,
+        onFemParameters,
     );
 
     const [pipelineNodes, setPipelineNodes] = useState([] as IPipelineNode[]);
@@ -3329,7 +3341,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         </FollowCameraBar>
                     )}
                     {state.activeViewer === "3D" && femAnimation && femAnimationShown && state.femSimulationObjects.length !== 0 && (
-                        <FemAnimationBar animation={femAnimation} onFrame={playFemFrame} />
+                        <FemAnimationBar animation={femAnimation} notice={femAnimation.kind === "parameter" ? femParameters.notice : undefined} onFrame={playFemFrame} onVariable={setFemVariable} />
                     )}
                     {/* the object under the mouse */}
                     <SelectedObjectInfoContainer $right={12} $bottom={12}>

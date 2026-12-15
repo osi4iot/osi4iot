@@ -5,7 +5,8 @@
 //
 // It gives the same object as the JSON of results (FemResultData), without values: those come from its `set`.
 import type { FemMeshResult, FemResultData } from "./femDisplay";
-import { combinationOf, componentsOf, evaluate, FemAxisData, FemContent, FemMix, FemResult, FemTimed, mixOf, refusedResult, timedOf } from "./femContent";
+import { combinationOf, componentsOf, evaluate, FemAxisData, FemCombination, FemContent, FemMix, FemResult, FemTimed, mixOf, mixOfMessage, parametricOf, refusedResult, timedOf } from "./femContent";
+import type { FemGiven } from "./femParameters";
 
 type Column = ArrayLike<number | null>;
 // Some columns of a file of the set, whole or some of its rows (the last one not included)
@@ -68,6 +69,8 @@ export class FemSet {
     private histories = new Map<string, { values: number[]; coefs: [number, number][][] }>();
     private stepValues: number[] = [];
     readonly stepLabels: string[] = [];
+    // of each step, the values of the variables that it depends on, in the order of the parameters
+    private stepPoints: number[][] = [];
     private results = new Map<string, FemResult>();
     // of each mesh, where its rows begin in a state or a step, and how many they are
     private rows: Record<Kind, { at: number[]; n: number[]; total: number }>;
@@ -103,6 +106,7 @@ export class FemSet {
             const step = Number(stepIndex.step[i]);
             this.stepValues[step] = Number(stepIndex.value[i] ?? NaN);
             this.stepLabels[step] = String(stepIndex.label[i] ?? "");
+            this.stepPoints[step] = (manifest.parameters ?? []).map((p) => Number(stepIndex[`param__${p.name}`]?.[i] ?? NaN));
         }
         for (const h of manifest.histories) this.histories.set(h.name, { values: [], coefs: [] });
         for (const part of histories) {
@@ -122,7 +126,7 @@ export class FemSet {
         const [triangles, drawn, steps, ...coefs] = await Promise.all([
             read(mesh.name, []),
             points ? read(points.name, []) : ({} as Record<string, Column>),
-            stepIndex ? read(stepIndex.name, ["step", "value", "label"]) : ({} as Record<string, Column>),
+            stepIndex ? read(stepIndex.name, ["step", "value", "label", ...(manifest.parameters ?? []).map((p) => `param__${p.name}`)]) : ({} as Record<string, Column>),
             ...histories.map((h) => read(h.name, [])),
         ]);
         const set = new FemSet(manifest, read, steps, coefs, onError, maxBytes);
@@ -203,14 +207,65 @@ export class FemSet {
     readonly axes: FemAxisData = {
         axisValues: (t) => this.axisOf(t),
         historyFrame: (h, frame) => this.histories.get(h.name)!.coefs[frame],
+        points: (s) => this.stepPoints.slice(s.first, s.last + 1),
     };
+
+    // what is shown: the combination and the values of the variables, which a message of the pipeline or the animation
+    // change apart
+    private combination: FemCombination | null = null;
+    given: FemGiven = {};
+
+    shownCombination(): FemCombination {
+        return this.combination ?? combinationOf(this.manifest, this.defaultCombination());
+    }
+
+    // The coefficients of a message: those of its combination, by the names of what it has (none: the one shown), with the
+    // values of its variables (none: those shown). null: they are of another model. It throws, and what was shown goes
+    // on, when they cannot be given: actions that were not calculated together
+    mixOfMessage(values: unknown, parameters?: unknown): FemMix | null {
+        const { manifest } = this;
+        const given = parameters === undefined ? this.given : parameters;
+        if (!given || typeof given !== "object" || Array.isArray(given)) return null;
+        let combination: FemCombination | null = null;
+        if (values === undefined) {
+            if (Object.keys(given).some((name) => !manifest.parameters?.some((p) => p.name === name))) return null;
+            combination = this.shownCombination();
+        } else {
+            const plain = mixOfMessage(manifest, values);
+            if (plain) {
+                const factors = [...plain.states].map(([id, f]): [string, number] => [manifest.states.find((s) => s.id === id)!.name, f]);
+                this.combination = { name: "", factors: Array.isArray(values) ? Object.fromEntries(factors) : (values as Record<string, number>) };
+                return plain;
+            }
+            const moving = [...manifest.histories.filter((h) => h.parameter), ...manifest.sequences.filter((s) => s.axis === "parameters")].map((x) => x.name);
+            if (!values || typeof values !== "object" || Array.isArray(values)) return null;
+            const known = [...moving, ...manifest.states.map((s) => s.name), ...(manifest.spectra ?? []).map((s) => s.name)];
+            const names = Object.keys(values);
+            if (!names.some((n) => moving.includes(n)) || !names.every((n) => known.includes(n))) return null;
+            combination = { name: "", factors: values as Record<string, number> };
+        }
+        const mix = mixOf(manifest, combination, undefined, this.axes, given as FemGiven);
+        this.combination = combination;
+        this.given = given as FemGiven;
+        return mix;
+    }
+
+    // what is shown with some values of the variables
+    mixShown(given: FemGiven): FemMix {
+        return this.defaultCombination() ? mixOf(this.manifest, this.shownCombination(), undefined, this.axes, given) : { states: new Map(), steps: new Map() };
+    }
+
+    // what moves with the variables in what is shown
+    parametric(): FemTimed[] {
+        return this.defaultCombination() ? parametricOf(this.manifest, this.shownCombination().factors) : [];
+    }
 
     axisOf(t: FemTimed): number[] {
         return t.history ? this.histories.get(t.history.name)!.values : this.stepValues.slice(t.sequence!.first, t.sequence!.last + 1);
     }
 
     mixAt(combination: string, at?: { frame: number } | { value: number }): FemMix {
-        return combination ? mixOf(this.manifest, combinationOf(this.manifest, combination), at, this.axes) : { states: new Map(), steps: new Map() };
+        return combination ? mixOf(this.manifest, combinationOf(this.manifest, combination), at, this.axes, this.given) : { states: new Map(), steps: new Map() };
     }
 
     timed(combination: string): FemTimed[] {
