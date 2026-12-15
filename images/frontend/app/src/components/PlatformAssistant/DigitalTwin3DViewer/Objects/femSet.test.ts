@@ -1,4 +1,4 @@
-// A set as pipelines writes it (images/pipelines/utils/femResults_test.go), read from a fake bucket
+// A set as pipelines writes it (fem_go_lib results/processor_test.go), read from a fake bucket
 import { describe, expect, it, vi } from "vitest";
 import { drawFemMesh, isDrawnInPage, NONE_RESULT, rangeOf, symbolsAct } from "./femDisplay";
 import { FemManifest, FemSet, SetReader } from "./femSet";

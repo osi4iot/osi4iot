@@ -1,5 +1,5 @@
 // Columns of a Parquet file read by ranges: only the footer and what is asked for are downloaded, in as few requests as
-// possible (the columns of a result are one after another in the file: pipelines utils/femResults_files.go)
+// possible (the columns of a result are one after another in the file: fem_go_lib results/files.go)
 import { AsyncBuffer, FileMetaData, parquetMetadataAsync, parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 

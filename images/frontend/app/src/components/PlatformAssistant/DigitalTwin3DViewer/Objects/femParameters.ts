@@ -1,5 +1,5 @@
 // The variables that some FEM results depend on (docs/formato_resultados_fem.md, section 14): the same rules as
-// pipelines and the fem_results MCP server (fem_parameters.go), with their test cases.
+// pipelines and the fem_results MCP server (fem_go_lib results/parameters.go), with their test cases.
 //
 // In a nonlinear problem nothing adds up: each step of a sequence with the axis "parameters" is the whole result of a
 // point, a value of every variable. A family is the variables that change together, the actions that may be concomitant;

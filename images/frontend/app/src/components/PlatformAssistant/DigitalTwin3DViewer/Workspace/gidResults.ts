@@ -1,5 +1,5 @@
 // The results of GiD: two text files, <project>.post.msh and <project>.post.res. They are uploaded as one .zip, so that
-// they arrive together and are one version of the results (pipelines utils/femResultsZip.go converts them).
+// they arrive together and are one version of the results (pipelines converts them with results/zip.go of fem_go_lib).
 import type { DataFile } from "./viewerData";
 import { listZipEntries, writeZip } from "./zipStream";
 

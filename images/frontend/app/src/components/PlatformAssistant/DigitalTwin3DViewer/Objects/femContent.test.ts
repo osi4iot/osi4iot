@@ -88,7 +88,7 @@ describe("the values of a combination", () => {
         expect(() => valuesOf(result, combination, at)).toThrow(why);
     });
 
-    // the same numbers as pipelines (utils/femResultsGoFem_test.go, TestFemSpectrumValues)
+    // the same numbers as pipelines (fem_go_lib results/gofem_test.go, TestFemSpectrumValues)
     it.each([
         ["CQC", undefined, 9.91369],
         ["CQC", "30%", 9.9233],

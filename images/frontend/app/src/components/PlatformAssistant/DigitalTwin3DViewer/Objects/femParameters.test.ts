@@ -1,4 +1,4 @@
-// The same cases as pipelines (utils/femParameters_test.go): a membrane with an inflation and the wind from the front or
+// The same cases as pipelines (fem_go_lib results/parameters_test.go): a membrane with an inflation and the wind from the front or
 // from the side, and a bridge with a moving load
 import { describe, expect, it } from "vitest";
 import { combinationOf, FemContent, FemSequence, mixOf, parametricOf } from "./femContent";

@@ -266,7 +266,7 @@ export const ownerIndex = (data: any, meshIndex: number): number => {
     }
     if (!data?.meshResults?.[meshIndex]?.diagram) return meshIndex;
     const meshes = data.meshResults as FemMeshResult[];
-    // ("_Mz-steel_beams": in the results of GiD, each mesh of bars has its own strips; pipelines utils/gidDraw.go)
+    // ("_Mz-steel_beams": in the results of GiD, each mesh of bars has its own strips; fem_go_lib results/gidDraw.go)
     const [, of] = /^_[A-Za-z]+-(.*)$/.exec(meshes[meshIndex].name ?? "") ?? [];
     const own = of === undefined ? -1 : meshes.findIndex((m) => m.rings && (m.name ?? "").replace(/[^A-Za-z0-9-]+/g, "_") === of);
     const bars = own !== -1 ? own : meshes.findIndex((m) => m.rings);

@@ -1,5 +1,5 @@
 // The content of a set of FEM results and how its values are calculated (docs/formato_resultados_fem.md): the same rules
-// as pipelines and the fem_results MCP server (fem_content.go), with their test cases.
+// as pipelines and the fem_results MCP server (fem_go_lib results/content.go), with their test cases.
 //
 // A state is a whole field with a coefficient: a load case, a vibration mode, a position of a load. A history is the
 // coefficients of some states along an axis. A sequence is whole fields, one for each step. A spectrum is the largest

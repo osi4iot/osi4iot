@@ -38,7 +38,7 @@ describe("the Parquet files of the results", () => {
         expect(read).toHaveBeenCalledTimes(1);
     });
 
-    // (nodal_results of the steps of utils/gid_test.go)
+    // (nodal_results of the steps of fem_go_lib results/gid_test.go)
     it("reads what pipelines writes, whose schema has a repeated root", async () => {
         const file = readFileSync("src/components/PlatformAssistant/DigitalTwin3DViewer/Objects/femParquet.pipelines.fixture.parquet");
         const values = await parquetFile(file.length)(async (start, end) => new Uint8Array(file.subarray(start, end)).buffer, ["step", "Disp_Z"], [4, 8]);
