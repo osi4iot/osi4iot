@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"database/sql"
 	"fmt"
 	"os"
@@ -310,23 +309,5 @@ func TestOlderFormat(t *testing.T) {
 	}
 	if _, err := newFemResults(nil, dir); err == nil || !strings.Contains(fmt.Sprint(err), "format 2") {
 		t.Error(err)
-	}
-}
-
-// the values are combined as in pipelines: the file is the same
-func TestSameContent(t *testing.T) {
-	for _, name := range []string{"fem_content.go", "fem_parameters.go"} {
-		ours, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		theirs, err := os.ReadFile("../../utils/" + name)
-		if err != nil {
-			t.Skip(err)
-		}
-		after := func(b []byte) []byte { _, rest, _ := bytes.Cut(b, []byte("\n")); return rest }
-		if !bytes.Equal(after(ours), after(theirs)) {
-			t.Errorf("%s is not that of pipelines/utils: copy it, with package main", name)
-		}
 	}
 }

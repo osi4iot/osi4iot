@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/osi4iot/fem_go_lib/results"
+
 	"pipelines/common"
 	"pipelines/config"
 	"pipelines/utils"
@@ -32,7 +34,7 @@ import (
 //	    its canvas: the scope "<slideId>:<frameId>")
 //	    femResJson/<file>.json | .zip          those of the FEM objects of the scene (a .zip: the two text files of GiD)
 //	    femResParquet/manifest.json, <set>/*.parquet
-//	                                           their index and their files (utils/femResults.go)
+//	                                           their index and their files (fem_go_lib results/processor.go)
 //	    femResParquet/error.json               why the newest file could not be converted (until another is)
 //	    femModels/<name>/femResJson/, femModels/<name>/femResParquet/
 //	                                           those of each FEM model (admin_api slideModels.ts)
@@ -169,7 +171,7 @@ func (fm *FlowsManager) FemResultsSets(ctx context.Context, orgId, groupId, digi
 		var sets []common.FemResultsSet
 		for _, fem := range femSources(m) {
 			prefix := femResultsParquetPrefix(orgId, groupId, digitalTwinId, m.SlideId, fem)
-			version, err := utils.S3ObjectVersion(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
+			version, err := utils.S3ObjectVersion(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+results.FemManifest)
 			if err != nil {
 				return nil, err
 			}
@@ -322,7 +324,7 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 			return err
 		}
 	}
-	processor := utils.NewFemResultsProcessor(parquetDir, fileName, lastModified)
+	processor := results.NewFemResultsProcessor(parquetDir, fileName, lastModified)
 	if err := processor.Process(source, workDir); err != nil {
 		fm.saveFemResultsError(ctx, tmpDir, prefix, fileName, lastModified, err)
 		return fmt.Errorf("error converting %s: %w", fileName, err)
@@ -331,25 +333,25 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	_ = os.RemoveAll(workDir)
 
 	// the 3D model that the results bring, before them: who sees the results finds it
-	if err := fm.uploadGidModel(ctx, filepath.Join(parquetDir, utils.GidModel), base+"gltfFile/", fem); err != nil {
+	if err := fm.uploadGidModel(ctx, filepath.Join(parquetDir, results.GidModel), base+"gltfFile/", fem); err != nil {
 		return err
 	}
 
 	// the set that this one replaces
-	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
+	old, _, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+results.FemManifest)
 	if err != nil {
 		return err
 	}
-	manifest, err := os.ReadFile(filepath.Join(parquetDir, utils.FemManifest))
+	manifest, err := os.ReadFile(filepath.Join(parquetDir, results.FemManifest))
 	if err != nil {
 		return fmt.Errorf("error reading the manifest: %w", err)
 	}
-	set := utils.FemResultsPath(manifest)
+	set := results.FemResultsPath(manifest)
 	if err := fm.uploadFemResultsParquet(ctx, parquetDir, set, prefix); err != nil {
 		return err
 	}
 	keep := func(key string) bool {
-		return keepFemResultsObject(strings.TrimPrefix(key, prefix+"/"), set, utils.FemResultsPath(old))
+		return keepFemResultsObject(strings.TrimPrefix(key, prefix+"/"), set, results.FemResultsPath(old))
 	}
 	if err := utils.DeleteS3PrefixExcept(ctx, fm.S3Client, fm.S3BucketName, prefix+"/", keep); err != nil {
 		// the new set is complete: what is left goes with the next
@@ -418,7 +420,7 @@ func replacesModel(current, name string) bool {
 func keepFemResultsObject(name, set, old string) bool {
 	folder, _, inFolder := strings.Cut(name, "/")
 	if !inFolder {
-		return name == utils.FemManifest
+		return name == results.FemManifest
 	}
 	return folder == set || folder == old
 }
@@ -436,12 +438,12 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 	for _, e := range entries {
 		names = append(names, set+"/"+e.Name())
 	}
-	names = append(names, utils.FemManifest)
+	names = append(names, results.FemManifest)
 	for _, name := range names {
 		// The files of a set never change (a new one has another folder):
 		// the browsers that read them keep them.
 		cacheControl := femSetCacheControl
-		if name == utils.FemManifest {
+		if name == results.FemManifest {
 			cacheControl = ""
 		}
 		if err := utils.UploadFileToS3WithContext(ctx, fm.S3Client, fm.S3BucketName,
@@ -453,12 +455,12 @@ func (fm *FlowsManager) uploadFemResultsParquet(ctx context.Context, dir, set, p
 }
 
 func (fm *FlowsManager) femResultsCurrent(ctx context.Context, prefix, fileName, lastModified string) bool {
-	manifest, found, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+utils.FemManifest)
+	manifest, found, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, prefix+"/"+results.FemManifest)
 	if err != nil {
 		fm.log.Errorf("%v", err)
 		return false
 	}
-	return found && utils.FemResultsManifestMatches(manifest, fileName, lastModified)
+	return found && results.FemResultsManifestMatches(manifest, fileName, lastModified)
 }
 
 // lockFemResults takes the digital twin's conversion lock in the leader

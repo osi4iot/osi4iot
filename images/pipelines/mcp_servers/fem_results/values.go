@@ -9,9 +9,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	femresults "github.com/osi4iot/fem_go_lib/results"
 )
 
-// table gives the values of the results of a place of a mesh, from the Parquet files (FemValues).
+// table gives the values of the results of a place of a mesh, from the Parquet files (femresults.FemValues).
 type table struct {
 	f     *FemResults
 	place string
@@ -176,12 +178,12 @@ func (r rowsOf) Step(result string, step int) ([]float32, error) {
 
 // values is some rows of the results
 type values interface {
-	FemValues
+	femresults.FemValues
 	rows() int
 }
 
-// AxisValues gives the values of the axis of a history or a sequence (FemAxisData).
-func (f *FemResults) AxisValues(t FemTimed) ([]float64, error) {
+// AxisValues gives the values of the axis of a history or a sequence (femresults.FemAxisData).
+func (f *FemResults) AxisValues(t femresults.FemTimed) ([]float64, error) {
 	if t.History != nil {
 		if _, err := f.history(t.History); err != nil {
 			return nil, err
@@ -208,17 +210,17 @@ func (f *FemResults) AxisValues(t FemTimed) ([]float64, error) {
 	return out, rows.Err()
 }
 
-// Points gives the values of the variables in each step of a sequence (FemAxisData).
-func (f *FemResults) Points(s *FemSequence) ([][]float64, error) {
+// Points gives the values of the variables in each step of a sequence (femresults.FemAxisData).
+func (f *FemResults) Points(s *femresults.FemSequence) ([][]float64, error) {
 	if v, ok := f.points[s.Name]; ok {
 		return v, nil
 	}
 	var columns []string
 	for _, p := range f.manifest.Parameters {
-		columns = append(columns, quoteIdentifier(FemParameterColumn+p.Name))
+		columns = append(columns, quoteIdentifier(femresults.FemParameterColumn+p.Name))
 	}
 	if len(columns) == 0 {
-		return nil, errFemNoPoints
+		return nil, femresults.ErrNoPoints
 	}
 	rows, err := f.stepIndex(strings.Join(columns, ", "), s)
 	if err != nil {
@@ -244,7 +246,7 @@ func (f *FemResults) Points(s *FemSequence) ([][]float64, error) {
 	return out, nil
 }
 
-func (f *FemResults) stepIndex(columns string, s *FemSequence) (*sql.Rows, error) {
+func (f *FemResults) stepIndex(columns string, s *femresults.FemSequence) (*sql.Rows, error) {
 	if f.manifest.Files.StepIndex == nil {
 		return nil, errors.New("the results have no index of their steps")
 	}
@@ -252,7 +254,7 @@ func (f *FemResults) stepIndex(columns string, s *FemSequence) (*sql.Rows, error
 		columns, quoteString(joinResultsPath(f.setPath, f.manifest.Files.StepIndex.Name)), s.First, s.Last))
 }
 
-func (f *FemResults) labels(s *FemSequence) ([]string, error) {
+func (f *FemResults) labels(s *femresults.FemSequence) ([]string, error) {
 	rows, err := f.stepIndex("label", s)
 	if err != nil {
 		return nil, err
@@ -269,7 +271,7 @@ func (f *FemResults) labels(s *FemSequence) ([]string, error) {
 	return out, rows.Err()
 }
 
-func (f *FemResults) HistoryFrame(h *FemHistory, frame int) (map[int]float64, error) {
+func (f *FemResults) HistoryFrame(h *femresults.FemHistory, frame int) (map[int]float64, error) {
 	frames, err := f.history(h)
 	if err != nil {
 		return nil, err
@@ -281,7 +283,7 @@ func (f *FemResults) HistoryFrame(h *FemHistory, frame int) (map[int]float64, er
 }
 
 // history reads a history whole: they are only some numbers for each instant
-func (f *FemResults) history(h *FemHistory) ([]map[int]float64, error) {
+func (f *FemResults) history(h *femresults.FemHistory) ([]map[int]float64, error) {
 	if frames, ok := f.histories[h.Name]; ok {
 		return frames, nil
 	}
@@ -351,7 +353,7 @@ var (
 
 // pick looks for the best value of some results for a mix. With several, the first place where one of them has it. With
 // a spectrum, in its two ends.
-func (f *FemResults) pick(mix *FemMix, results []ResultField, of values, g goal) (extreme, error) {
+func (f *FemResults) pick(mix *femresults.FemMix, results []ResultField, of values, g goal) (extreme, error) {
 	best := extreme{}
 	for _, side := range mix.Sides() {
 		for _, r := range results {
@@ -381,12 +383,12 @@ const searchPoints = 2000
 
 // pointsOf are the values of the variables where a combination was calculated, all the steps of its sequence or the
 // crossings of the values of its histories, that have those given; and whether they are all of them.
-func (f *FemResults) pointsOf(b FemCombination, given map[string]float64) (out []map[string]float64, all bool, err error) {
+func (f *FemResults) pointsOf(b femresults.FemCombination, given map[string]float64) (out []map[string]float64, all bool, err error) {
 	parametric, err := f.manifest.Parametric(b.Factors)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := f.manifest.checkGiven(given); err != nil {
+	if err := f.manifest.CheckGiven(given); err != nil {
 		return nil, false, err
 	}
 	values := map[string][]float64{}
@@ -408,7 +410,7 @@ func (f *FemResults) pointsOf(b FemCombination, given map[string]float64) (out [
 			for i, p := range f.manifest.Parameters {
 				at[p.Name] = point[i]
 				if v, ok := given[p.Name]; ok {
-					is = is && (femSame(v, point[i]) || math.Abs(v-point[i]) <= p.Tolerance)
+					is = is && (femresults.SameValue(v, point[i]) || math.Abs(v-point[i]) <= p.Tolerance)
 				}
 			}
 			if is {
@@ -448,7 +450,7 @@ func (f *FemResults) pointsOf(b FemCombination, given map[string]float64) (out [
 }
 
 // searchParameters looks for the best value in the points where a combination was calculated.
-func (f *FemResults) searchParameters(b FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
+func (f *FemResults) searchParameters(b femresults.FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
 	moved, err := f.manifest.Moved(b.Factors)
 	if err != nil {
 		return extreme{}, err
@@ -483,7 +485,7 @@ func (f *FemResults) searchParameters(b FemCombination, given map[string]float64
 			return extreme{}, err
 		}
 		for _, at := range points {
-			k := slices.IndexFunc(whole, func(p []float64) bool { return femSamePoint(p, f.manifest.point(nil, at)) })
+			k := slices.IndexFunc(whole, func(p []float64) bool { return femresults.SamePoint(p, f.manifest.Point(nil, at)) })
 			bounds = append(bounds, steps[k])
 		}
 		sort.SliceStable(order, func(i, j int) bool { return bounds[order[i]] > bounds[order[j]] })
@@ -515,7 +517,7 @@ func (f *FemResults) searchParameters(b FemCombination, given map[string]float64
 
 // search looks for the best value in all the instants of a combination, or where it was calculated if it only moves
 // with the parameters and none is given.
-func (f *FemResults) search(b FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
+func (f *FemResults) search(b femresults.FemCombination, given map[string]float64, results []ResultField, of values, g goal) (extreme, error) {
 	timed, err := f.manifest.Timed(b.Factors)
 	if err != nil {
 		return extreme{}, err
@@ -531,10 +533,10 @@ func (f *FemResults) search(b FemCombination, given map[string]float64, results 
 		best, err := f.pick(mix, results, of, g)
 		return best, err
 	}
-	var ats []FemAt
+	var ats []femresults.FemAt
 	if len(timed) == 1 {
 		for frame := range timed[0].Frames() {
-			ats = append(ats, FemAt{Frame: float64(frame)})
+			ats = append(ats, femresults.FemAt{Frame: float64(frame)})
 		}
 	} else {
 		var all []float64
@@ -548,7 +550,7 @@ func (f *FemResults) search(b FemCombination, given map[string]float64, results 
 		sort.Float64s(all)
 		for i, v := range all {
 			if i == 0 || v != all[i-1] {
-				ats = append(ats, FemAt{Value: v, ByValue: true})
+				ats = append(ats, femresults.FemAt{Value: v, ByValue: true})
 			}
 		}
 	}
@@ -629,7 +631,7 @@ func (f *FemResults) search(b FemCombination, given map[string]float64, results 
 }
 
 // stepBounds are the best scores that some results may have in each step of a sequence
-func (f *FemResults) stepBounds(s *FemSequence, factor float64, results []ResultField, g goal) ([]float64, error) {
+func (f *FemResults) stepBounds(s *femresults.FemSequence, factor float64, results []ResultField, g goal) ([]float64, error) {
 	var columns []string
 	for _, r := range results {
 		columns = append(columns, quoteIdentifier(r.ResultName+"__min"), quoteIdentifier(r.ResultName+"__max"))
@@ -667,7 +669,7 @@ func (f *FemResults) stepBounds(s *FemSequence, factor float64, results []Result
 }
 
 // when says an instant of what moves in a combination
-func (f *FemResults) when(timed []FemTimed, at *FemAt) (string, error) {
+func (f *FemResults) when(timed []femresults.FemTimed, at *femresults.FemAt) (string, error) {
 	if len(timed) == 0 {
 		return "", nil
 	}
@@ -694,7 +696,7 @@ func (f *FemResults) when(timed []FemTimed, at *FemAt) (string, error) {
 	return axisText(t, axis[frame]) + ", " + step, nil
 }
 
-func axisText(t FemTimed, v float64) string {
+func axisText(t femresults.FemTimed, v float64) string {
 	name := map[string]string{"time": "t", "loadFactor": "load factor", "parameter": "parameter", "frequency": "frequency"}[t.Axis()]
 	return strings.TrimSpace(fmt.Sprintf("%s = %.6g %s", name, v, t.Units()))
 }

@@ -4,7 +4,6 @@ go 1.26.0
 
 require (
 	github.com/Ingenimax/agent-sdk-go v0.2.77
-	github.com/apache/arrow/go/v14 v14.0.2
 	github.com/aws/aws-sdk-go-v2 v1.47.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.5
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.5
@@ -34,6 +33,8 @@ require (
 	google.golang.org/genai v1.71.0
 	gopkg.in/gomail.v2 v2.0.0-20160411212932-81ebce5c23df
 )
+
+require github.com/apache/arrow/go/v14 v14.0.2 // indirect
 
 require (
 	cloud.google.com/go v0.123.0 // indirect
@@ -110,7 +111,7 @@ require (
 	github.com/minio/c2goasm v0.0.0-20190812172519-36a3d3bbc4f3 // indirect
 	github.com/modelcontextprotocol/go-sdk v1.8.0 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
-	github.com/osi4iot/fem_go_lib v0.1.0
+	github.com/osi4iot/fem_go_lib v0.2.0
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/pierrec/lz4/v4 v4.1.25 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect

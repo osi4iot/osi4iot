@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/osi4iot/fem_go_lib/results"
 
 	"pipelines/common"
 	"pipelines/utils"
@@ -81,8 +82,8 @@ func slideFem(t *testing.T) (*goja.Runtime, *Fem, *slideFake) {
 		put := slidePut{version: files.Version}
 		for path, to := range map[string]func([]byte){
 			common.SlideFemModelFile:    func(b []byte) { put.glb = b },
-			utils.FemResultsZipFile:     func(b []byte) { put.zip = b },
-			utils.FemManifest:           func(b []byte) { put.manifest = string(b) },
+			results.FemResultsZipFile:   func(b []byte) { put.zip = b },
+			results.FemManifest:         func(b []byte) { put.manifest = string(b) },
 			files.Set + "/mesh.parquet": func(b []byte) { put.set = files.Set },
 		} {
 			b, err := os.ReadFile(filepath.Join(files.Dir, path))
@@ -200,7 +201,7 @@ func TestSaveToSlideParquet(t *testing.T) {
 		t.Error("another model")
 	}
 	name := "fem_" + put.version + ".zip"
-	if !utils.FemResultsManifestMatches([]byte(put.manifest), name, "") || utils.FemResultsPath([]byte(put.manifest)) != put.set {
+	if !results.FemResultsManifestMatches([]byte(put.manifest), name, "") || results.FemResultsPath([]byte(put.manifest)) != put.set {
 		t.Errorf("the manifest is not of %s, in %s", name, put.set)
 	}
 	dir := t.TempDir()
@@ -208,7 +209,7 @@ func TestSaveToSlideParquet(t *testing.T) {
 	if err := os.WriteFile(path, put.zip, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := utils.NewFemResultsProcessor(filepath.Join(dir, "out"), "x.zip", "today").Process(path, t.TempDir()); err != nil {
+	if err := results.NewFemResultsProcessor(filepath.Join(dir, "out"), "x.zip", "today").Process(path, t.TempDir()); err != nil {
 		t.Error(err)
 	}
 	// too large

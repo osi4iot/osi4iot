@@ -463,8 +463,8 @@ dos extremos, y el valor en un nodo o un elemento son dos: máximo y mínimo.
   `defaultCombination`. El visor no tiene un editor de combinaciones.
 - Si no hay Parquet y los resultados llegaron como JSON, usa el JSON como hasta ahora.
 
-Las cuentas de la sección 4 se hacen en tres sitios. pipelines y el servidor MCP usan **el mismo archivo**,
-`fem_content.go`, y una prueba comprueba que no difieren. El visor, que está en TypeScript, pasará los mismos casos de
+Las cuentas de la sección 4 se hacen en tres sitios. pipelines y el servidor MCP usan **el mismo paquete**,
+`results` de fem_go_lib (`content.go`). El visor, que está en TypeScript, pasará los mismos casos de
 prueba.
 
 ### Símbolos de cargas y apoyos

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/osi4iot/fem_go_lib/results"
+
 	"pipelines/common"
 	"pipelines/utils"
 )
@@ -80,7 +82,7 @@ func incomingFiles(files common.SlideFemFiles) ([]string, error) {
 	if err != nil || files.Set == "" {
 		return nil, fmt.Errorf("the results of the model are not ready: %w", err)
 	}
-	out := []string{common.SlideFemModelFile, utils.FemResultsZipFile, utils.FemManifest}
+	out := []string{common.SlideFemModelFile, results.FemResultsZipFile, results.FemManifest}
 	for _, e := range entries {
 		out = append(out, files.Set+"/"+e.Name())
 	}

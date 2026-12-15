@@ -10,13 +10,14 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	femresults "github.com/osi4iot/fem_go_lib/results"
 )
 
 // selection is which values a question asks for
 type selection struct {
-	combination FemCombination
-	at          *FemAt
-	mix         *FemMix            // of params: nothing else counts
+	combination femresults.FemCombination
+	at          *femresults.FemAt
+	mix         *femresults.FemMix // of params: nothing else counts
 	given       map[string]float64 // of the parameters
 	over        string             // "", "time", "combinations" or "parameters"
 	named       bool               // the question said which combination
@@ -48,7 +49,7 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 			}
 			s.given[name] = value
 		}
-		if err := f.manifest.checkGiven(s.given); err != nil {
+		if err := f.manifest.CheckGiven(s.given); err != nil {
 			return nil, err
 		}
 	default:
@@ -92,7 +93,7 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 			return nil, fmt.Errorf("%w (describe-results lists what there is)", err)
 		}
 	case map[string]any:
-		s.combination = FemCombination{Factors: map[string]float64{}}
+		s.combination = femresults.FemCombination{Factors: map[string]float64{}}
 		for name, v := range coefficients {
 			factor, ok := v.(float64)
 			if !ok {
@@ -133,7 +134,7 @@ func (f *FemResults) selection(arguments map[string]any) (*selection, error) {
 }
 
 // instant reads the arguments at, step and case
-func (f *FemResults) instant(arguments map[string]any, timed []FemTimed) (*FemAt, error) {
+func (f *FemResults) instant(arguments map[string]any, timed []femresults.FemTimed) (*femresults.FemAt, error) {
 	if v, ok := arguments["at"].(float64); ok {
 		low, high := math.Inf(1), math.Inf(-1)
 		for _, t := range timed {
@@ -144,19 +145,19 @@ func (f *FemResults) instant(arguments map[string]any, timed []FemTimed) (*FemAt
 			if err != nil {
 				return nil, err
 			}
-			a, b, _ := FemRange(axis)
+			a, b, _ := femresults.FemRange(axis)
 			low, high = math.Min(low, a), math.Max(high, b)
 		}
 		if tolerance := 1e-6 * (high - low); v < low-tolerance || v > high+tolerance {
 			return nil, fmt.Errorf("'at' is out of the results, which go from %s to %s", axisText(timed[0], low), axisText(timed[0], high))
 		}
-		return &FemAt{Value: v, ByValue: true}, nil
+		return &femresults.FemAt{Value: v, ByValue: true}, nil
 	}
 	if v, ok := arguments["step"].(float64); ok {
 		if n := timed[0].Frames(); len(timed) == 1 && (v < 1 || v > float64(n) || v != math.Trunc(v)) {
 			return nil, fmt.Errorf("invalid 'step' argument: they go from 1 to %d", n)
 		}
-		return &FemAt{Frame: v - 1}, nil
+		return &femresults.FemAt{Frame: v - 1}, nil
 	}
 	name, ok := arguments["case"].(string)
 	if !ok {
@@ -169,7 +170,7 @@ func (f *FemResults) instant(arguments map[string]any, timed []FemTimed) (*FemAt
 		}
 		for i, label := range labels {
 			if label == name {
-				return &FemAt{Frame: float64(i)}, nil
+				return &femresults.FemAt{Frame: float64(i)}, nil
 			}
 		}
 	}
@@ -177,8 +178,8 @@ func (f *FemResults) instant(arguments map[string]any, timed []FemTimed) (*FemAt
 }
 
 // mixOfParams takes the factors by their place: those of the states or, when there are none, of the steps
-func (f *FemResults) mixOfParams(params []float64) *FemMix {
-	mix := &FemMix{States: map[int]float64{}, Steps: map[int]float64{}}
+func (f *FemResults) mixOfParams(params []float64) *femresults.FemMix {
+	mix := &femresults.FemMix{States: map[int]float64{}, Steps: map[int]float64{}}
 	if states := f.manifest.States; len(states) > 0 {
 		for i, v := range params {
 			if i < len(states) && v != 0 {
@@ -253,7 +254,7 @@ func (f *FemResults) answer(s *selection, results []ResultField, of values, g go
 }
 
 // whenOf says the instant of a selection: the one asked for, or that shown by default
-func (f *FemResults) whenOf(s *selection, mix *FemMix) (string, error) {
+func (f *FemResults) whenOf(s *selection, mix *femresults.FemMix) (string, error) {
 	timed, err := f.manifest.Timed(s.combination.Factors)
 	if err != nil {
 		return "", err
@@ -274,7 +275,7 @@ func (f *FemResults) whenOf(s *selection, mix *FemMix) (string, error) {
 		if len(timed) > 1 {
 			return join("at the end", where), nil
 		}
-		at = &FemAt{Frame: float64(timed[0].Frames() - 1)}
+		at = &femresults.FemAt{Frame: float64(timed[0].Frames() - 1)}
 		if s.combination.Frame != nil {
 			at.Frame = float64(*s.combination.Frame)
 		}
@@ -384,12 +385,12 @@ func (f *FemResults) describe() string {
 			line("- %s", join(append([]string{named(s.Name, s.Label)}, extra...)...))
 		}
 	}
-	var timed []FemTimed
+	var timed []femresults.FemTimed
 	for i := range m.Histories {
-		timed = append(timed, FemTimed{Name: m.Histories[i].Name, History: &m.Histories[i]})
+		timed = append(timed, femresults.FemTimed{Name: m.Histories[i].Name, History: &m.Histories[i]})
 	}
 	for i := range m.Sequences {
-		timed = append(timed, FemTimed{Name: m.Sequences[i].Name, Sequence: &m.Sequences[i]})
+		timed = append(timed, femresults.FemTimed{Name: m.Sequences[i].Name, Sequence: &m.Sequences[i]})
 	}
 	if len(m.Parameters) > 0 {
 		line("Parameters that the results depend on (argument parameters):")
@@ -403,8 +404,8 @@ func (f *FemResults) describe() string {
 			for i := range t.Sequence.Families {
 				family := &t.Sequence.Families[i]
 				var parts []string
-				grid := m.grid(family, m.variables(family))
-				for k, j := range m.variables(family) {
+				grid := m.Grid(family, m.Variables(family))
+				for k, j := range m.Variables(family) {
 					p := m.Parameters[j]
 					if grid == nil {
 						parts = append(parts, p.Name)
@@ -431,7 +432,7 @@ func (f *FemResults) describe() string {
 				text += ", the cases: " + strings.Join(labels, ", ")
 			}
 		} else if axis, err := f.AxisValues(t); err == nil {
-			if low, high, ok := FemRange(axis); ok {
+			if low, high, ok := femresults.FemRange(axis); ok {
 				text += fmt.Sprintf(", from %s to %s", axisText(t, low), axisText(t, high))
 				if t.History != nil && t.History.Parameter != "" {
 					text += "; it moves with the parameter " + t.History.Parameter
@@ -666,7 +667,7 @@ func (f *FemResults) valueAt(arguments map[string]any, place string) (*mcp.CallT
 	if err != nil {
 		return nil, err
 	}
-	low, high, found := FemRange(v)
+	low, high, found := femresults.FemRange(v)
 	if !found {
 		return nil, fmt.Errorf("there are no values of '%s'", name)
 	}

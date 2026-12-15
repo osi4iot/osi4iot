@@ -64,7 +64,7 @@ type SlideFemFiles struct {
 	// 16 hexadecimal digits: the same for the same model
 	Version string
 	// with model.glb (SlideFemModelFile), results.zip, manifest.json and the folder Set with the Parquet files
-	// (utils.WriteFemResultsSet)
+	// (results.WriteFemResultsSet of fem_go_lib)
 	Dir string
 	Set string
 }

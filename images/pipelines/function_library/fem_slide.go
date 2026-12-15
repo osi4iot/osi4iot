@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/osi4iot/fem_go_lib/results"
 
 	"pipelines/common"
 	"pipelines/utils"
@@ -202,11 +203,11 @@ func (f *Fem) saveFiles(ctx context.Context, target slideTarget, version string,
 		return false, err
 	}
 	defer os.RemoveAll(dir)
-	set, err := utils.WriteFemResultsSet(data, "fem_"+version+".zip", dir)
+	set, err := results.WriteFemResultsSet(data, "fem_"+version+".zip", dir)
 	if err != nil {
 		return false, fmt.Errorf("the results could not be converted: %w", err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, utils.FemResultsZipFile)); err != nil {
+	if info, err := os.Stat(filepath.Join(dir, results.FemResultsZipFile)); err != nil {
 		return false, err
 	} else if n := int64(len(glb)) + info.Size(); n > slideModelMaxBytes {
 		return false, fmt.Errorf("the model and its results have %.1f MB, compressed: a slide admits %d MB", float64(n)/(1<<20), slideModelMaxBytes>>20)

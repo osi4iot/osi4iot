@@ -15,10 +15,11 @@ import (
 	_ "github.com/duckdb/duckdb-go/v2"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	femresults "github.com/osi4iot/fem_go_lib/results"
 )
 
-// resultsFormat is the version of the files that this server reads (pipelines utils/femResults.go, where each file is
-// described). How the values are combined is in fem_content.go.
+// resultsFormat is the version of the files that this server reads (processor.go of the package results of fem_go_lib,
+// where each file is described). How the values are combined is in its content.go.
 const resultsFormat = 3
 
 type ResultField struct {
@@ -27,14 +28,14 @@ type ResultField struct {
 	// false: its values do not add up (a von Mises given in the states)
 	Linear *bool `json:"linear"`
 	// the states that have a column of it (nil: all of them); it is 0 in the others
-	States  []int       `json:"states"`
-	Derived *FemDerived `json:"derived"`
+	States  []int                  `json:"states"`
+	Derived *femresults.FemDerived `json:"derived"`
 	// only a component of a derived one: the viewer does not offer it, nor is it listed here
 	Hidden bool `json:"hidden"`
 }
 
-func (r ResultField) femResult() FemResult {
-	return FemResult{Name: r.ResultName, Derived: r.Derived, Nonlinear: r.Linear != nil && !*r.Linear}
+func (r ResultField) femResult() femresults.FemResult {
+	return femresults.FemResult{Name: r.ResultName, Derived: r.Derived, Nonlinear: r.Linear != nil && !*r.Linear}
 }
 
 func (r ResultField) FormatValue(value float64) string {
@@ -59,7 +60,7 @@ type namedFile struct {
 // Manifest is the part of manifest.json that is used here. The questions are about the meshes of the model: the others are
 // the symbols of the loads and supports, and the diagrams. The nodes and the elements are numbered in each mesh.
 type Manifest struct {
-	FemContent
+	femresults.FemContent
 	Format       int           `json:"format"`
 	Path         string        `json:"path"`
 	ResultFields []ResultField `json:"resultFields"`
