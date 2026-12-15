@@ -1791,7 +1791,7 @@ declare class ColorPalette {
     Index(c: Color): number;
 }
 
-/** Finite elements. The models and results are described in images/pipelines/fem/FORMAT.md */
+/** Finite elements. The models and results are described in fem/FORMAT.md of fem_go_lib (github.com/osi4iot/fem_go_lib) */
 interface Fem {
     /** Analyses a model (static, modal, harmonic, transient, thermal transient or thermomechanical). Throws an error with its mistakes in "errors" */
     Solve(model: FemModel): FemResult;

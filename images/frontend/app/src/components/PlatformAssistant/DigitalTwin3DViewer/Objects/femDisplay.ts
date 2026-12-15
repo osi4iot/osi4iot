@@ -132,14 +132,14 @@ export const resultNamesOf = (data: any): string[] =>
 // saved before deformationSigns, which the Deformation switch already shows)
 export const listedResults = (names: string[]): string[] => names.filter((name) => !name.startsWith("Deform_"));
 
-// The sign by which each deformation field moves the mesh (pipelines fem/FORMAT.md, "Axes": go.fem gives Disp_Y,
+// The sign by which each deformation field moves the mesh (fem_go_lib fem/FORMAT.md, "Axes": go.fem gives Disp_Y,
 // which moves the +Z of the glTF the other way); +1 when the results do not tell (those of GiD, and older ones)
 export const deformationSignsOf = (data: any): number[] => {
     const signs = data?.metadata?.deformationSigns;
     return Array.isArray(signs) && signs.length === 3 && signs.every((s) => s === 1 || s === -1) ? signs : [1, 1, 1];
 };
 
-// Where the x, y and z of the FEM model point to in the scene (pipelines fem/FORMAT.md, "Axes"): its results, supports
+// Where the x, y and z of the FEM model point to in the scene (fem_go_lib fem/FORMAT.md, "Axes"): its results, supports
 // and loads are named by them, and the viewer draws its axes there. The results saved before metadata.axes, and those of
 // GiD: where each displacement moves the mesh. null: not known (the axes are those of the glTF)
 export const modelAxesOf = (data: any): number[][] | null => {
@@ -207,7 +207,7 @@ const isDiagramField = (data: any, field: string) => isFemResultData(data) && da
 // strip of another result
 export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
-// the results that the bars have as zeros (pipelines fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx',
+// the results that the bars have as zeros (fem_go_lib fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx',
 // Shell_Top_Von_Mises…) and of the 2D solids
 const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XYZ]$)/.test(field);
 
@@ -529,7 +529,7 @@ export const drawFemMesh = (
     }
     const deformation = data.metadata.deformationFields ?? [];
     if (deformationScale !== 0 && deformation.length === 3) {
-        // the second field moves z, and the third y (pipelines fem/FORMAT.md, "Axes"), each by its sign
+        // the second field moves z, and the third y (fem_go_lib fem/FORMAT.md, "Axes"), each by its sign
         const signs = deformationSignsOf(data);
         [0, 2, 1].forEach((axis, f) => {
             const moved = valuesOf(data, meshIndex, deformation[f], state);
