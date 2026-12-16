@@ -37,6 +37,23 @@ describe("the files of GiD", () => {
         expect(await femZipOf(projects[0])).toEqual({ kind: "gid", model: true });
     });
 
+    it("take the states.json of their project", async () => {
+        const { projects, others, problems } = await joinGidFiles([
+            file("slab.post.msh"),
+            file("slab.states.json", "{}"),
+            file("slab.post.res"),
+            file("beam.states.json"),
+            file("results.json"),
+        ]);
+        expect(others.map((p) => p.name)).toEqual(["results.json"]);
+        expect(problems).toEqual(["beam.states.json: choose it together with beam.post.msh and beam.post.res"]);
+        const inside = await unzipViewerData(projects[0].data);
+        expect(Array.isArray(inside) && inside.map((f) => f.name)).toEqual(["slab.post.msh", "slab.post.res", "slab.states.json"]);
+        expect(await femZipOf(projects[0])).toEqual({ kind: "gid", model: true, states: true });
+        const read = await readViewerDataFiles([file("slab.post.msh"), file("slab.post.res"), file("slab.states.json")]);
+        expect(read.items).toMatchObject([{ part: "fem", fem: "fem", summary: expect.stringMatching(/^GiD, mesh, results and states/) }]);
+    });
+
     it("are the results of a FEM model, loose or in a .zip", async () => {
         const pair = [file("slab.post.msh"), file("slab.post.res")];
         const loose = await readViewerDataFiles(pair);

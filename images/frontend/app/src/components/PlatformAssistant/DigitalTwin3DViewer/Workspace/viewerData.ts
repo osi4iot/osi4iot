@@ -300,12 +300,13 @@ export const readViewerDataFiles = async (files: DataFile[], options: ReadOption
     const gid = await joinGidFiles(files);
     ignored.push(...gid.problems);
     // (those that bring their own 3D model are of a FEM model, not of the FEM objects of the scene)
-    const takeFemZip = (file: DataFile, { kind, model }: { kind: "gid" | "set"; model: boolean }) => {
-        const summary = `${kind === "gid" ? "GiD, mesh and results" : "Parquet files"} · ${formatSize(file.data.size)}`;
+    const takeFemZip = (file: DataFile, { kind, model, states }: { kind: "gid" | "set"; model: boolean; states?: boolean }) => {
+        const what = kind === "set" ? "Parquet files" : states ? "GiD, mesh, results and states" : "GiD, mesh and results";
+        const summary = `${what} · ${formatSize(file.data.size)}`;
         if (looseModel) items.push({ part: "fem", ...(model || options.looseFem ? { fem: "fem" } : {}), file, summary });
         else ignored.push(`${file.name}: load the FEM results in the 3D Model panel of their slide`);
     };
-    gid.projects.forEach((file) => takeFemZip(file, { kind: "gid", model: true }));
+    for (const file of gid.projects) takeFemZip(file, (await femZipOf(file)) ?? { kind: "gid", model: true });
     for (const file of gid.others) {
         const femZip = await femZipOf(file);
         if (femZip) {

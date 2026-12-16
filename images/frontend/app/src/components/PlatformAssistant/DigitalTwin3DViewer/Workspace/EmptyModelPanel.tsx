@@ -102,8 +102,8 @@ export interface EmptyModelPanelProps {
 export const modelFiles = (files: File[]): File[] | null =>
     files.some((f) => /\.(glb|gltf)$/i.test(f.name)) ? files : null;
 
-// the files of a FEM model: its results (.json, .zip, or the .post.msh and .post.res of GiD), with its .glb if they do
-// not bring the mesh
+// the files of a FEM model: its results (.json, .zip, or the .post.msh and .post.res of GiD, with the <project>.states.json
+// that says what their analyses are), with its .glb if they do not bring the mesh
 export const FEM_FILES = ".glb,.json,.zip,.msh,.res";
 export const femFiles = (files: File[]): File[] | null =>
     files.some((f) => /\.(json|zip|msh|res)$/i.test(f.name)) && files.every((f) => /\.(glb|json|zip|msh|res)$/i.test(f.name)) ? files : null;
@@ -175,8 +175,8 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                             <p>3D model: a .glb or .gltf file.</p>
                             {onLoadFem && (
                                 <p>
-                                    FEM model, with its mesh and its results: the .post.msh and .post.res of GiD together, a .zip, or the .glb
-                                    and the .json of fem.ToViewer.
+                                    FEM model, with its mesh and its results: the .post.msh and .post.res of GiD together (and their .states.json,
+                                    if there is one), a .zip, or the .glb and the .json of fem.ToViewer.
                                 </p>
                             )}
                             <p>They can also be dropped here.</p>

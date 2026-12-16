@@ -219,7 +219,7 @@ const FemModelRow: FC<FemModelRowProps> = ({
                     type="button"
                     disabled={waiting}
                     onClick={() => resultsInput.current?.click()}
-                    title={`Load the FEM results of ${name}: the two files of GiD together (.post.msh and .post.res), a .zip of Parquet files, or .json files`}
+                    title={`Load the FEM results of ${name}: the two files of GiD together (.post.msh and .post.res, with their .states.json if there is one), a .zip of Parquet files, or .json files`}
                     aria-label={`Load FEM results of ${name}`}
                 >
                     <Layers aria-hidden="true" />
@@ -510,7 +510,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                         type="button"
                         disabled={waiting}
                         onClick={() => femInput.current?.click()}
-                        title="Load FEM results: the two files of GiD together (.post.msh and .post.res: they make a FEM model), a .zip of Parquet files, or .json files"
+                        title="Load FEM results: the two files of GiD together (.post.msh and .post.res: they make a FEM model; with their .states.json if there is one), a .zip of Parquet files, or .json files"
                     >
                         <Upload aria-hidden="true" />
                         Load
