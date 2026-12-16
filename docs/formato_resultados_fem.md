@@ -775,15 +775,25 @@ Los archivos solo traen el nombre del análisis y un número de paso. Lo que sig
 }
 ```
 
-- Cada entrada de `cases` es un análisis del archivo. `step` elige uno de sus pasos; si falta, el último.
+- Cada entrada de `cases` es un análisis del archivo. `step` elige uno de sus pasos; si falta, el último. Los demás pasos
+  de ese análisis no se guardan (los incrementos de carga hasta el punto).
 - **`stepAs`**: los pasos del análisis son los valores de esa variable, tal como están en el archivo. Con
-  `"stepValues": [0, 100, 200, 300]` se dan los valores, uno por paso.
-- `families` puede faltar: todos los casos son entonces una familia de puntos sueltos.
+  `"stepValues": [0, 100, 200, 300]` se dan los valores, uno por paso. No se combina con `step`.
+- Los casos son los steps de **una secuencia** con el eje `parameters`. Su nombre es el del proyecto, o `"name"`; también
+  admite `"label"` y `"play"` (14.3).
+- `families` puede faltar: todos los casos son entonces una familia de puntos sueltos, `cases`. Una variable que da un
+  caso y otro no toma en este su `default`.
 - Los análisis que no se nombran siguen las reglas actuales (sección 7).
-- Para un problema **lineal** el mismo archivo da nombre y tipo a los estados, y las historias de 14.6:
-  `"states": [{ "analysis": "Mode_1", "name": "pos_1", "label": "x = 0 m", "kind": "position" }]`.
-- Un análisis que no existe, un punto repetido o uno que no está en ninguna familia son errores, y se conservan los
-  resultados anteriores. Un punto de una familia que falta es un aviso.
+- Para un problema **lineal** el mismo archivo da nombre y tipo a los estados (también `label`, `at` y `step`), y las
+  historias de 14.6, que nombran sus estados por el nombre:
+  `"states": [{ "analysis": "Mode_1", "name": "pos_1", "label": "x = 0 m", "kind": "position" }]`,
+  `"histories": [{ "name": "truck", "parameter": "x_truck", "states": ["pos_1", "pos_2", "pos_3"], "values": [0, 5, 10] }]`.
+  Admite también `combinations` y `defaultCombination`, como el manifest.
+- Un análisis o un paso que no existe, un paso usado dos veces, un punto repetido, uno que no está en ninguna familia o una
+  palabra que no se conoce son errores, que nombran el análisis, y se conservan los resultados anteriores. Un punto de una
+  familia que falta es un aviso.
+- Los tres archivos van juntos en el `.zip` (el navegador lo hace al elegirlos); un `.states.json` sin los otros dos se
+  rechaza.
 
 Sin ese archivo, todo sigue como hoy.
 
@@ -835,7 +845,7 @@ Pendiente de diseño: los estudios largos irían a un servicio propio, con una c
 | | Contenido | Servicios |
 |---|---|---|
 | **7** (hecha) | Variables y familias en el formato, la búsqueda del punto y la interpolación, `femResultsParameters`, historias con `parameter` | pipelines, MCP, frontend |
-| **8** | `<proyecto>.states.json` para RamSeries | pipelines, frontend, admin_api |
+| **8** (hecha) | `<proyecto>.states.json` para RamSeries (lector en `results/gidStates.go` de fem_go_lib) | pipelines, frontend |
 | **9** | `fem.Cases` y `fem.ParametricModel`; ejemplos: membrana con inflado y dos vientos, y puente con carga móvil | pipelines, admin_api (skills), ejemplos |
 | **10** | Estudios por partes y transitorios con variables | pipelines |
 
