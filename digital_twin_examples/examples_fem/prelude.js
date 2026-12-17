@@ -45,6 +45,11 @@ function process(msg) {
         else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
         panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
         if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+        // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+        if (ex.submit) {
+            const job = ex.submit(fem);
+            return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+        }
     } catch (e) {
         const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
         panel.status = "❌ " + (list || (e && e.message) || String(e));

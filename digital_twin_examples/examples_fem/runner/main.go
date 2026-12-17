@@ -70,7 +70,10 @@ func vmWith(script, scene string, limit time.Duration) (*goja.Runtime, error) {
 			? (s, o) => REAL_FEM.FromScene(s && s.slide ? SCENE_GLB : s, o)
 			: k === "SaveToSlide" ? (x) => { SAVED_BYTES = x.glb.length; return { saved: true, version: "runner" }; }
 			: REAL_FEM[k] });
-		function Go() { return { All: () => ({ fem: FEM }) }; }`); err != nil {
+		var KV = {};
+		var JOB = null; // what an example with a FEM Runner node sends to it (the second output)
+		function Go() { return { All: () => ({ fem: FEM }), KvStore: () => ({
+			GetStringValue: (k) => KV[k] || "", SetValue: (k, v) => { KV[k] = v; } }) }; }`); err != nil {
 		return nil, err
 	}
 	if _, err := r.RunString(script); err != nil {
@@ -81,7 +84,8 @@ func vmWith(script, scene string, limit time.Duration) (*goja.Runtime, error) {
 
 func call(r *goja.Runtime, payload map[string]any) (map[string]any, error) {
 	data, _ := json.Marshal(payload)
-	v, err := r.RunString(`(() => { const a = process({ topic: "sim2dtm", payload: ` + string(data) + ` });
+	v, err := r.RunString(`(() => { let a = process({ topic: "sim2dtm", payload: ` + string(data) + ` });
+		if (Array.isArray(a)) { JOB = a[1] ? a[1].payload : null; a = a[0]; } else { JOB = null; }
 		return a === null ? "null" : JSON.stringify(a); })()`)
 	if err != nil {
 		return nil, err
@@ -262,6 +266,15 @@ func main() {
 				u, _ := json.Marshal(pl["femModelUpdate"])
 				panel, _ := pl[j.ID].(map[string]any)
 				out["status"], out["updateBytes"] = fmt.Sprint(panel["status"]), len(u)
+				// the job for the FEM Runner node: its size and points (what build.py checks)
+				if job, _ := r3.RunString(`JOB === null ? "" : JSON.stringify(JOB)`); job != nil && job.String() != "" {
+					var x struct {
+						Kind   string `json:"kind"`
+						Points []any  `json:"points"`
+					}
+					_ = json.Unmarshal([]byte(job.String()), &x)
+					out["job"] = map[string]any{"kind": x.Kind, "points": len(x.Points), "bytes": len(job.String())}
+				}
 			}
 			variants = append(variants, out)
 		}

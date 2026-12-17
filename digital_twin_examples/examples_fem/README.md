@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 90 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 91 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -132,6 +132,7 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 88 | A pressure vessel (solid of revolution) | 2D continuum | Lamé: thick tube with closed ends, σθ(a) = p·(a² + b²)/(b² − a²), and thick sphere, p·(b³ + 2a³)/(2(b³ − a³)) |
 | 89 | An inflated hall under two winds (parametric model) | Membranes and cables | the hoop force p·R at the crown; a point between the analyses (400 Pa, side wind 75 Pa) against its own analysis |
 | 90 | A truck crossing a bridge (moving load) | Beams and frames | the moment over the first pier, interpolated between two positions, against fem.Solve with the truck exactly there |
+| 91 | Calculate on the server (FEM Runner node) | Tools | the hoop force p·R at the crown, live; a button sends a study of 143 membrane analyses (finer mesh, about a minute of CPU) to fem_runner through a FEM Runner node, and its results come back to the slide |
 
 ## Building it again
 

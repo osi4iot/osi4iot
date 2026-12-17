@@ -1,6 +1,6 @@
 nodes:
 - name: Examples FEM
-  nodeUid: RFJd6zwEvshcZbXm3wsa
+  nodeUid: T9QpPZaBBPI4DR5N7QV2
   type: Comment
   x: 40
   y: 40
@@ -13,7 +13,7 @@ nodes:
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulators)
-  nodeUid: tWel0GyjR7nhMbhbzM4d
+  nodeUid: MfgFcjh8A6f2YrSrFQvE
   type: Listen
   x: 40
   y: 300
@@ -113,6 +113,7 @@ nodes:
     - nodeEndUid: pJoByAnOVa5pSkzorZvf
     - nodeEndUid: XqtDXHBGQqpkwxfEM2Z1
     - nodeEndUid: QB5zK6Q4SkJNqJOcHw4b
+    - nodeEndUid: g3Oj2NMgT1K3BZrtr6eR
 - name: Beams and frames
   nodeUid: VTvU8jFwj7PQ3Wetq4Yw
   type: Comment
@@ -336,6 +337,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -462,6 +468,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -597,6 +608,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -708,6 +724,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -825,6 +846,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -938,6 +964,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1048,6 +1079,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1166,6 +1202,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1287,6 +1328,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1403,6 +1449,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1516,6 +1567,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1641,6 +1697,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1751,6 +1812,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -1926,6 +1992,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2057,6 +2128,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2169,6 +2245,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2284,6 +2365,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2399,6 +2485,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2514,6 +2605,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2631,6 +2727,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2742,6 +2843,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2852,6 +2958,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -2982,6 +3093,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3100,6 +3216,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3214,6 +3335,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3331,6 +3457,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3368,7 +3499,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"rom":{"cases":[{"coefficients":[0,0,0,0,0,0,0,0,0,0,0],"error":1.15752e-13,"label":"T = 0, k = 0","leftOut":0.0581841,"name":"case_1","parameters":{"T":0,"k":0}},{"coefficients":[0.0608894,0.129534,0.186071,-0.0306052,0.831169,0.282266,0.480672,0.154786,-0.27579,-0.303151,-0.0253998],"error":0.000388385,"label":"T = 1.5, k = 0","leftOut":0.0137043,"name":"case_2","parameters":{"T":1.5,"k":0}},{"coefficients":[0.13101,0.345418,0.418714,0.0482303,1,0.366531,0.481296,0.146656,-0.279809,-0.364933,0.00257147],"error":0.0000558058,"label":"T = 3, k = 0","leftOut":0.00359575,"name":"case_3","parameters":{"T":3,"k":0}},{"coefficients":[0.208882,0.639286,0.692286,0.22873,0.547316,0.260127,0.0277708,-0.0101669,-0.0299471,-0.129988,0.0461432],"error":0.00036752,"label":"T = 4.5, k = 0","leftOut":0.0144181,"name":"case_4","parameters":{"T":4.5,"k":0}},{"coefficients":[0.292846,1,1,0.498924,-0.459923,-0.0220093,-0.836461,-0.297909,0.437864,0.456922,0.0456412],"error":0.000181752,"label":"T = 6, k = 0","leftOut":0.0452152,"name":"case_5","parameters":{"T":6,"k":0}},{"coefficients":[0.404674,-0.108507,0.249319,-0.990264,-0.0939051,0.933186,-0.884844,1,-0.38716,-0.463119,0.740642],"error":0.000365339,"label":"T = 0, k = 1.25","leftOut":0.0303622,"name":"case_6","parameters":{"T":0,"k":1.25}},{"coefficients":[0.426432,-0.0235167,-0.0215209,-0.924804,0.273198,-0.369927,-0.495056,0.625662,1,-0.525216,-0.433896],"error":0.000483459,"label":"T = 1.5, k = 1.25","leftOut":0.010786,"name":"case_7","parameters":{"T":1.5,"k":1.25}},{"coefficients":[0.46915,0.142355,-0.198093,-0.833479,0.325539,-0.865556,0.0720692,0.504982,0.413356,1,-0.1244],"error":0.000397717,"label":"T = 3, k = 1.25","leftOut":0.00866826,"name":"case_8","parameters":{"T":3,"k":1.25}},{"coefficients":[0.526182,0.372508,-0.317339,-0.672224,-0.0120626,-0.829802,0.400844,0.385912,-0.462571,0.809051,-0.255146],"error":0.000567911,"label":"T = 4.5, k = 1.25","leftOut":0.00593665,"name":"case_9","parameters":{"T":4.5,"k":1.25}},{"coefficients":[0.593094,0.653967,-0.410276,-0.435033,-0.721569,-0.382499,0.515102,0.335465,-0.818178,-0.978249,-0.375613],"error":0.000518228,"label":"T = 6, k = 1.25","leftOut":0.0278635,"name":"case_10","parameters":{"T":6,"k":1.25}},{"coefficients":[0.665031,-0.189888,0.512895,-0.80386,-0.183955,1,-0.106513,-0.122966,-0.554181,0.658905,-0.121633],"error":0.000367868,"label":"T = 0, k = 2.5","leftOut":0.00633629,"name":"case_11","parameters":{"T":0,"k":2.5}},{"coefficients":[0.680003,-0.130618,0.155657,-0.672303,0.121351,0.00341663,-0.397299,-0.579937,0.183461,-0.659542,-0.659845],"error":0.000388082,"label":"T = 1.5, k = 2.5","leftOut":0.00430013,"name":"case_12","parameters":{"T":1.5,"k":2.5}},{"coefficients":[0.707573,-0.0190181,-0.17008,-0.531855,0.231413,-0.344462,-0.217986,-0.637892,0.142796,0.219324,0.411229],"error":0.00049951,"label":"T = 3, k = 2.5","leftOut":0.00571854,"name":"case_13","parameters":{"T":3,"k":2.5}},{"coefficients":[0.744993,0.135372,-0.474933,-0.358231,0.11099,-0.0789553,0.116386,-0.527568,0.0762704,0.394578,1],"error":0.000339583,"label":"T = 4.5, k = 2.5","leftOut":0.00622937,"name":"case_14","parameters":{"T":4.5,"k":2.5}},{"coefficients":[0.789955,0.324177,-0.773701,-0.14173,-0.23029,0.764302,0.549314,-0.232283,0.622481,-0.724956,0.603398],"error":0.000448739,"label":"T = 6, k = 2.5","leftOut":0.0174404,"name":"case_15","parameters":{"T":6,"k":2.5}},{"coefficients":[0.824613,-0.246808,0.739532,-0.282786,-0.260184,0.556806,0.585367,-0.233565,-0.141654,0.773462,-0.355992],"error":0.00029506,"label":"T = 0, k = 3.75","leftOut":0.00194047,"name":"case_16","parameters":{"T":0,"k":3.75}},{"coefficients":[0.836193,-0.202715,0.359172,-0.124401,0.0105077,-0.163163,-0.0720403,-0.663992,-0.121647,-0.567277,-0.701846],"error":0.000417937,"label":"T = 1.5, k = 3.75","leftOut":0.00200415,"name":"case_17","parameters":{"T":1.5,"k":3.75}},{"coefficients":[0.855901,-0.123533,-0.0139234,0.0371384,0.158178,-0.343935,-0.251799,-0.702575,-0.262076,-0.0520757,-0.0355593],"error":0.000350824,"label":"T = 3, k = 3.75","leftOut":0.00138462,"name":"case_18","parameters":{"T":3,"k":3.75}},{"coefficients":[0.882309,-0.014888,-0.382996,0.215793,0.160863,0.0275277,-0.158931,-0.507598,-0.196858,0.358115,0.230002],"error":0.000387028,"label":"T = 4.5, k = 3.75","leftOut":0.00390473,"name":"case_19","parameters":{"T":4.5,"k":3.75}},{"coefficients":[0.914149,0.118162,-0.754777,0.418875,0.0216378,0.94282,0.144322,-0.0906482,0.489858,0.058522,-0.490325],"error":0.000445817,"label":"T = 6, k = 3.75","leftOut":0.00242645,"name":"case_20","parameters":{"T":6,"k":3.75}},{"coefficients":[0.931126,-0.289513,0.928563,0.284696,-0.33002,-0.115553,1,0.597361,0.646549,0.175281,0.397472],"error":0.000392692,"label":"T = 0, k = 5","leftOut":0.00718043,"name":"case_21","parameters":{"T":0,"k":5}},{"coefficients":[0.94072,-0.254711,0.544965,0.455272,-0.0862518,-0.643487,0.129875,0.213218,0.104904,-0.865628,0.129871],"error":0.000563297,"label":"T = 1.5, k = 5","leftOut":0.00143577,"name":"case_22","parameters":{"T":1.5,"k":5}},{"coefficients":[0.955945,-0.19493,0.158607,0.626144,0.0753383,-0.717381,-0.310669,0.180223,-0.324721,-0.411672,0.403898],"error":0.000274425,"label":"T = 3, k = 5","leftOut":0.00079329,"name":"case_23","parameters":{"T":3,"k":5}},{"coefficients":[0.975958,-0.113708,-0.231141,0.806002,0.139457,-0.315887,-0.458772,0.390329,-0.447662,0.218687,0.290344],"error":0.000251593,"label":"T = 4.5, k = 5","leftOut":0.00284921,"name":"case_24","parameters":{"T":4.5,"k":5}},{"coefficients":[1,-0.0142354,-0.627345,1,0.106103,0.560509,-0.36685,0.824193,0.00598631,0.533027,-0.709705],"error":0.00037986,"label":"T = 6, k = 5","leftOut":0.00757749,"name":"case_25","parameters":{"T":6,"k":5}}],"error":0.000567911,"fields":{"Disp_X":0.000237902,"Disp_Y":0.000379209,"Disp_Z":0.000567431,"Shell_Bottom_Von_Mises":0.00180276,"Shell_Mx'":0.000418091,"Shell_Mxy'":0.000204895,"Shell_My'":0.000344103,"Shell_Nx'":0.00107789,"Shell_Nxy'":0.000321509,"Shell_Ny'":0.00143902,"Shell_Qx'":0.0000678801,"Shell_Qy'":0.000113796,"Shell_Top_Von_Mises":0.00144814},"leaveOneOut":0.0182738,"parameters":["T","k"],"states":["pod_1","pod_2","pod_3","pod_4","pod_5","pod_6","pod_7","pod_8","pod_9","pod_10","pod_11"]},"tip":[-0.743662,0.1808758,0.0247054,0.046883,0.0204778,0.0024338,0.001308718,0.001218236,-0.000441558,-0.0001441144,-0.00027667]},"ms":19958,"rows":[{"q":"Deflection / L of the end at the default sliders","ref":"its nonlinear analysis","target":0.6193007442056956,"tol":0.01,"v":0.6186435588143058},{"q":"Deflection / L with k = 2, T = 0","ref":"elastica, Mattiasson 1981","target":0.49346,"tol":0.01,"v":0.4944451978108648},{"abs":true,"q":"Largest error of Disp_Z, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.11253585414494877},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.4517536445991171},{"abs":true,"q":"Largest error of Disp_Z, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.03345457606602547},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.39787425177074154},{"q":"Fields kept of 25 analyses","v":11},{"abs":true,"q":"Error of the fields kept, worst case","ref":"tolerance asked","target":0,"tol":0.1,"unit":"%","v":0.056791100000000004},{"q":"Error of the interpolation, leaving out each case","unit":"%","v":1.82738}],"text":""};
+      const PRECOMPUTED = {"data":{"rom":{"cases":[{"coefficients":[0,0,0,0,0,0,0,0,0,0,0],"error":1.15752e-13,"label":"T = 0, k = 0","leftOut":0.0581841,"name":"case_1","parameters":{"T":0,"k":0}},{"coefficients":[0.0608894,0.129534,0.186071,-0.0306052,0.831169,0.282266,0.480672,0.154786,-0.27579,-0.303151,-0.0253998],"error":0.000388385,"label":"T = 1.5, k = 0","leftOut":0.0137043,"name":"case_2","parameters":{"T":1.5,"k":0}},{"coefficients":[0.13101,0.345418,0.418714,0.0482303,1,0.366531,0.481296,0.146656,-0.279809,-0.364933,0.00257147],"error":0.0000558058,"label":"T = 3, k = 0","leftOut":0.00359575,"name":"case_3","parameters":{"T":3,"k":0}},{"coefficients":[0.208882,0.639286,0.692286,0.22873,0.547316,0.260127,0.0277708,-0.0101669,-0.0299471,-0.129988,0.0461432],"error":0.00036752,"label":"T = 4.5, k = 0","leftOut":0.0144181,"name":"case_4","parameters":{"T":4.5,"k":0}},{"coefficients":[0.292846,1,1,0.498924,-0.459923,-0.0220093,-0.836461,-0.297909,0.437864,0.456922,0.0456412],"error":0.000181752,"label":"T = 6, k = 0","leftOut":0.0452152,"name":"case_5","parameters":{"T":6,"k":0}},{"coefficients":[0.404674,-0.108507,0.249319,-0.990264,-0.0939051,0.933186,-0.884844,1,-0.38716,-0.463119,0.740642],"error":0.000365339,"label":"T = 0, k = 1.25","leftOut":0.0303622,"name":"case_6","parameters":{"T":0,"k":1.25}},{"coefficients":[0.426432,-0.0235167,-0.0215209,-0.924804,0.273198,-0.369927,-0.495056,0.625662,1,-0.525216,-0.433896],"error":0.000483459,"label":"T = 1.5, k = 1.25","leftOut":0.010786,"name":"case_7","parameters":{"T":1.5,"k":1.25}},{"coefficients":[0.46915,0.142355,-0.198093,-0.833479,0.325539,-0.865556,0.0720692,0.504982,0.413356,1,-0.1244],"error":0.000397717,"label":"T = 3, k = 1.25","leftOut":0.00866826,"name":"case_8","parameters":{"T":3,"k":1.25}},{"coefficients":[0.526182,0.372508,-0.317339,-0.672224,-0.0120626,-0.829802,0.400844,0.385912,-0.462571,0.809051,-0.255146],"error":0.000567911,"label":"T = 4.5, k = 1.25","leftOut":0.00593665,"name":"case_9","parameters":{"T":4.5,"k":1.25}},{"coefficients":[0.593094,0.653967,-0.410276,-0.435033,-0.721569,-0.382499,0.515102,0.335465,-0.818178,-0.978249,-0.375613],"error":0.000518228,"label":"T = 6, k = 1.25","leftOut":0.0278635,"name":"case_10","parameters":{"T":6,"k":1.25}},{"coefficients":[0.665031,-0.189888,0.512895,-0.80386,-0.183955,1,-0.106513,-0.122966,-0.554181,0.658905,-0.121633],"error":0.000367868,"label":"T = 0, k = 2.5","leftOut":0.00633629,"name":"case_11","parameters":{"T":0,"k":2.5}},{"coefficients":[0.680003,-0.130618,0.155657,-0.672303,0.121351,0.00341663,-0.397299,-0.579937,0.183461,-0.659542,-0.659845],"error":0.000388082,"label":"T = 1.5, k = 2.5","leftOut":0.00430013,"name":"case_12","parameters":{"T":1.5,"k":2.5}},{"coefficients":[0.707573,-0.0190181,-0.17008,-0.531855,0.231413,-0.344462,-0.217986,-0.637892,0.142796,0.219324,0.411229],"error":0.00049951,"label":"T = 3, k = 2.5","leftOut":0.00571854,"name":"case_13","parameters":{"T":3,"k":2.5}},{"coefficients":[0.744993,0.135372,-0.474933,-0.358231,0.11099,-0.0789553,0.116386,-0.527568,0.0762704,0.394578,1],"error":0.000339583,"label":"T = 4.5, k = 2.5","leftOut":0.00622937,"name":"case_14","parameters":{"T":4.5,"k":2.5}},{"coefficients":[0.789955,0.324177,-0.773701,-0.14173,-0.23029,0.764302,0.549314,-0.232283,0.622481,-0.724956,0.603398],"error":0.000448739,"label":"T = 6, k = 2.5","leftOut":0.0174404,"name":"case_15","parameters":{"T":6,"k":2.5}},{"coefficients":[0.824613,-0.246808,0.739532,-0.282786,-0.260184,0.556806,0.585367,-0.233565,-0.141654,0.773462,-0.355992],"error":0.00029506,"label":"T = 0, k = 3.75","leftOut":0.00194047,"name":"case_16","parameters":{"T":0,"k":3.75}},{"coefficients":[0.836193,-0.202715,0.359172,-0.124401,0.0105077,-0.163163,-0.0720403,-0.663992,-0.121647,-0.567277,-0.701846],"error":0.000417937,"label":"T = 1.5, k = 3.75","leftOut":0.00200415,"name":"case_17","parameters":{"T":1.5,"k":3.75}},{"coefficients":[0.855901,-0.123533,-0.0139234,0.0371384,0.158178,-0.343935,-0.251799,-0.702575,-0.262076,-0.0520757,-0.0355593],"error":0.000350824,"label":"T = 3, k = 3.75","leftOut":0.00138462,"name":"case_18","parameters":{"T":3,"k":3.75}},{"coefficients":[0.882309,-0.014888,-0.382996,0.215793,0.160863,0.0275277,-0.158931,-0.507598,-0.196858,0.358115,0.230002],"error":0.000387028,"label":"T = 4.5, k = 3.75","leftOut":0.00390473,"name":"case_19","parameters":{"T":4.5,"k":3.75}},{"coefficients":[0.914149,0.118162,-0.754777,0.418875,0.0216378,0.94282,0.144322,-0.0906482,0.489858,0.058522,-0.490325],"error":0.000445817,"label":"T = 6, k = 3.75","leftOut":0.00242645,"name":"case_20","parameters":{"T":6,"k":3.75}},{"coefficients":[0.931126,-0.289513,0.928563,0.284696,-0.33002,-0.115553,1,0.597361,0.646549,0.175281,0.397472],"error":0.000392692,"label":"T = 0, k = 5","leftOut":0.00718043,"name":"case_21","parameters":{"T":0,"k":5}},{"coefficients":[0.94072,-0.254711,0.544965,0.455272,-0.0862518,-0.643487,0.129875,0.213218,0.104904,-0.865628,0.129871],"error":0.000563297,"label":"T = 1.5, k = 5","leftOut":0.00143577,"name":"case_22","parameters":{"T":1.5,"k":5}},{"coefficients":[0.955945,-0.19493,0.158607,0.626144,0.0753383,-0.717381,-0.310669,0.180223,-0.324721,-0.411672,0.403898],"error":0.000274425,"label":"T = 3, k = 5","leftOut":0.00079329,"name":"case_23","parameters":{"T":3,"k":5}},{"coefficients":[0.975958,-0.113708,-0.231141,0.806002,0.139457,-0.315887,-0.458772,0.390329,-0.447662,0.218687,0.290344],"error":0.000251593,"label":"T = 4.5, k = 5","leftOut":0.00284921,"name":"case_24","parameters":{"T":4.5,"k":5}},{"coefficients":[1,-0.0142354,-0.627345,1,0.106103,0.560509,-0.36685,0.824193,0.00598631,0.533027,-0.709705],"error":0.00037986,"label":"T = 6, k = 5","leftOut":0.00757749,"name":"case_25","parameters":{"T":6,"k":5}}],"error":0.000567911,"fields":{"Disp_X":0.000237902,"Disp_Y":0.000379209,"Disp_Z":0.000567431,"Shell_Bottom_Von_Mises":0.00180276,"Shell_Mx'":0.000418091,"Shell_Mxy'":0.000204895,"Shell_My'":0.000344103,"Shell_Nx'":0.00107789,"Shell_Nxy'":0.000321509,"Shell_Ny'":0.00143902,"Shell_Qx'":0.0000678801,"Shell_Qy'":0.000113796,"Shell_Top_Von_Mises":0.00144814},"leaveOneOut":0.0182738,"parameters":["T","k"],"states":["pod_1","pod_2","pod_3","pod_4","pod_5","pod_6","pod_7","pod_8","pod_9","pod_10","pod_11"]},"tip":[-0.743662,0.1808758,0.0247054,0.046883,0.0204778,0.0024338,0.001308718,0.001218236,-0.000441558,-0.0001441144,-0.00027667]},"ms":19447,"rows":[{"q":"Deflection / L of the end at the default sliders","ref":"its nonlinear analysis","target":0.6193007442056956,"tol":0.01,"v":0.6186435588143058},{"q":"Deflection / L with k = 2, T = 0","ref":"elastica, Mattiasson 1981","target":0.49346,"tol":0.01,"v":0.4944451978108648},{"abs":true,"q":"Largest error of Disp_Z, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.11253585414494877},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 3.2, T = 2.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.4517536445991171},{"abs":true,"q":"Largest error of Disp_Z, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":2,"unit":"%","v":0.03345457606602547},{"abs":true,"q":"Largest error of Shell_Top_Von_Mises, k = 4.4, T = 5.2","ref":"its analysis","target":0,"tol":5,"unit":"%","v":0.39787425177074154},{"q":"Fields kept of 25 analyses","v":11},{"abs":true,"q":"Error of the fields kept, worst case","ref":"tolerance asked","target":0,"tol":0.1,"unit":"%","v":0.056791100000000004},{"q":"Error of the interpolation, leaving out each case","unit":"%","v":1.82738}],"text":""};
       const SLIDE = "reduced_model";
 
       function strip(k, T, fem) {
@@ -3520,6 +3651,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3643,6 +3779,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3759,6 +3900,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3870,6 +4016,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -3981,6 +4132,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4114,6 +4270,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4224,6 +4385,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4358,6 +4524,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4485,6 +4656,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4596,6 +4772,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4711,6 +4892,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4844,6 +5030,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -4956,6 +5147,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5076,6 +5272,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5186,6 +5387,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5298,6 +5504,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5440,6 +5651,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5550,6 +5766,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5666,6 +5887,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5777,6 +6003,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -5950,6 +6181,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6063,6 +6299,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6211,6 +6452,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6329,6 +6575,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6452,6 +6703,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6489,7 +6745,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":63268,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
+      const PRECOMPUTED = {"data":{"F":[0,18.181,47.722,51.649,49.975,34.555,15.013,12.095,11.815,10.371,9.708,9.514,9.918,11.025,11.676,13.952,13.434,12.941,14.891,19.616,20.432,22.926,22.578,22.563,22.122,22.235,22.264,21.122,18.537,12.153,6.05,3.898,7.744,10.922,10.421,11.11,12.99,13.118,15.732,17.069,18.18,18.749,18.299,18.051,18.199,17.407,12.898,9.638,7.853,8.48,10.445,11.13,10.339,10.776,11.756,16.11,18.864,17.312,14.239,12.524,10.632],"Pm":[13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035,13.035],"d":[0,0.163,0.651,1.465,2.604,4.062,5.625,7.187,8.75,10.312,11.875,13.438,15,16.562,18.125,19.687,21.25,22.812,24.375,25.937,27.5,29.062,30.625,32.187,33.75,35.313,36.875,38.438,40,41.562,43.125,44.687,46.25,47.812,49.375,50.937,52.5,54.062,55.625,57.187,58.75,60.312,61.875,63.437,65,66.563,68.125,69.687,71.25,72.812,74.375,75.937,77.5,79.062,80.625,82.188,83.75,85.313,86.875,88.437,90],"time":[0,0.0003,0.0006,0.0009,0.0012,0.0014999999999999998,0.0018,0.0021,0.0024,0.0026999999999999997,0.0029999999999999996,0.0032999999999999995,0.0036,0.0039,0.0042,0.0045,0.0048,0.0050999999999999995,0.005399999999999999,0.005699999999999999,0.005999999999999999,0.006299999999999999,0.006599999999999999,0.006899999999999999,0.0072,0.0075,0.0078,0.0081,0.0084,0.0087,0.009,0.0093,0.0096,0.009899999999999999,0.010199999999999999,0.010499999999999999,0.010799999999999999,0.011099999999999999,0.011399999999999999,0.011699999999999999,0.011999999999999999,0.012299999999999998,0.012599999999999998,0.012899999999999998,0.013199999999999998,0.013499999999999998,0.013799999999999998,0.014099999999999998,0.0144,0.0147,0.015,0.0153,0.0156,0.015899999999999997,0.0162,0.016499999999999997,0.0168,0.017099999999999997,0.0174,0.017699999999999997,0.018]},"ms":116423,"rows":[{"q":"Crushing","unit":"mm","v":90},{"q":"Mean crushing force","ref":"Abramowicz–Jones 1984","target":13.03463726877245,"tol":0.25,"unit":"kN","v":15.788347838888889},{"q":"Peak force (the first lobe)","unit":"kN","v":51.649},{"q":"Energy absorbed","unit":"J","v":1420.9513055},{"q":"Kinetic / internal energy at the end","unit":"%","v":7.904533524148815},{"q":"Balance of energy (error)","unit":"%","v":0.09883592002437008},{"q":"Self contact: points pressing at the end","v":162},{"q":"Largest plastic strain","v":1.798048982657267},{"q":"Substep (stable step)","unit":"µs (2.43)","v":2.054794520547945},{"q":"Substeps","v":8760}],"text":"Precomputed when the twin was built: 8760 substeps of 2.05 µs. Play the animation with the bar of the 3D model."};
       const SLIDE = "self_contact";
 
       function example(p, fem) {
@@ -6669,6 +6925,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6794,6 +7055,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -6946,6 +7212,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7107,6 +7378,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7269,6 +7545,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7392,6 +7673,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7522,6 +7808,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7650,6 +7941,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7758,6 +8054,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7876,6 +8177,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -7984,6 +8290,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8107,6 +8418,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8226,6 +8542,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8346,6 +8667,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8470,6 +8796,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8593,6 +8924,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8717,6 +9053,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -8859,6 +9200,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9056,6 +9402,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9228,6 +9579,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9336,6 +9692,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9451,6 +9812,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9558,6 +9924,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9676,6 +10047,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9796,6 +10172,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -9913,6 +10294,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10021,6 +10407,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10135,6 +10526,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10260,6 +10656,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10392,6 +10793,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10520,6 +10926,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10671,6 +11082,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10798,6 +11214,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -10937,6 +11358,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11078,6 +11504,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11115,7 +11546,7 @@ nodes:
   debug: 'off'
   settings:
     onMessageScript: |
-      const PRECOMPUTED = {"data":{"pCases":[250,300,350,400,450,500,375],"pFront":[250,375,500],"pSide":[250,375,500],"riseFront":[2.82,4.72,6.59],"riseSide":[1.13,3.88,5.75],"riseStill":[3.42,4.14,4.86,5.58,6.3,7.01,5.22]},"ms":399,"rows":[{"q":"Hoop force at the crown (N1)","ref":"p·R","target":3,"tol":0.03,"unit":"kN/m","v":2.9837258345662265},{"q":"Rise of the crown in the file, at the sliders","ref":"its analysis","target":4.138509906098342,"tol":0.000001,"unit":"cm","v":4.13851},{"q":"Rise of the crown, p = 400 Pa and side wind 75 Pa, interpolated","ref":"its analysis (not a point of the file)","target":4.98681980003024,"tol":0.05,"unit":"cm","v":4.983664},{"q":"Analyses in the file","v":19},{"q":"Analyses left out (they did not converge)","v":0}],"text":""};
+      const PRECOMPUTED = {"data":{"pCases":[250,300,350,400,450,500,375],"pFront":[250,375,500],"pSide":[250,375,500],"riseFront":[2.82,4.72,6.59],"riseSide":[1.13,3.88,5.75],"riseStill":[3.42,4.14,4.86,5.58,6.3,7.01,5.22]},"ms":403,"rows":[{"q":"Hoop force at the crown (N1)","ref":"p·R","target":3,"tol":0.03,"unit":"kN/m","v":2.9837258345662265},{"q":"Rise of the crown in the file, at the sliders","ref":"its analysis","target":4.138509906098342,"tol":0.000001,"unit":"cm","v":4.13851},{"q":"Rise of the crown, p = 400 Pa and side wind 75 Pa, interpolated","ref":"its analysis (not a point of the file)","target":4.98681980003024,"tol":0.05,"unit":"cm","v":4.983664},{"q":"Analyses in the file","v":19},{"q":"Analyses left out (they did not converge)","v":0}],"text":""};
       const SLIDE = "parametric_membrane";
 
       const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
@@ -11301,6 +11732,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11413,6 +11849,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11521,6 +11962,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11649,6 +12095,11 @@ nodes:
               else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
               panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
               if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
           } catch (e) {
               const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
               panel.status = "❌ " + (list || (e && e.message) || String(e));
@@ -11677,6 +12128,236 @@ nodes:
       }
   wires:
   - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+- name: Calculate on the server (FEM Runner node)
+  nodeUid: g3Oj2NMgT1K3BZrtr6eR
+  type: Function
+  x: 1100
+  y: 2370
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "server_study";
+
+      const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
+
+      // the hall of slide 66: half a cylinder closed by two quarter spheres, the normals outwards
+      // fine: how many times finer (the server's study is made on a mesh twice as fine)
+      function hallMesh(fine = 1) {
+          const nt = NT * fine, nx = NX * fine, nphi = NPHI * fine;
+          const nodes = [], elements = [], ring = [];
+          for (let i = 0; i <= nx; i++) {
+              ring.push([]);
+              for (let k = 0; k <= nt; k++) { const th = (Math.PI * k) / nt; ring[i].push(nodes.length); nodes.push([(Lc * i) / nx, R * Math.cos(th), R * Math.sin(th)]); }
+          }
+          const quad = (a, b, c, d) => { elements.push([a, b, c], [a, c, d]); };
+          for (let i = 0; i < nx; i++) for (let k = 0; k < nt; k++) quad(ring[i][k], ring[i + 1][k], ring[i + 1][k + 1], ring[i][k + 1]);
+          const cap = (x0, dir, seam) => {
+              let prev = seam;
+              for (let j = 1; j <= nphi; j++) {
+                  const phi = ((Math.PI / 2) * j) / (nphi + 1), now = [];
+                  for (let k = 0; k <= nt; k++) { const th = (Math.PI * k) / nt; now.push(nodes.length); nodes.push([x0 + dir * R * Math.sin(phi), R * Math.cos(phi) * Math.cos(th), R * Math.cos(phi) * Math.sin(th)]); }
+                  for (let k = 0; k < nt; k++) quad(prev[k], now[k], now[k + 1], prev[k + 1]);
+                  prev = now;
+              }
+              const pole = nodes.length;
+              nodes.push([x0 + dir * R, 0, 0]);
+              for (let k = 0; k < nt; k++) elements.push([prev[k], pole, prev[k + 1]]);
+          };
+          cap(Lc, 1, ring[nx]);
+          cap(0, -1, ring[0]);
+          for (const e of elements) {
+              const [a, b, c] = e.map((k) => nodes[k]), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+              const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+              const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+              const o = [Math.min(Lc, Math.max(0, m[0])), 0, 0];
+              if (nrm[0] * (m[0] - o[0]) + nrm[1] * (m[1] - o[1]) + nrm[2] * (m[2] - o[2]) < 0) { const t = e[1]; e[1] = e[2]; e[2] = t; }
+          }
+          const centre = (e) => e.reduce((s, k) => [s[0] + nodes[k][0] / 3, s[1] + nodes[k][1] / 3], [0, 0]);
+          const ids = elements.map((e, i) => i);
+          return {
+              nodes: nodes, elements: elements, crown: ring[nx / 2][nt / 2],
+              front: ids.filter((i) => centre(elements[i])[0] < 0), // the cap that faces the wind
+              side: ids.filter((i) => centre(elements[i])[1] > 0), // the half that faces the wind
+          };
+      }
+
+      // the model at a point of the study: the winds push inwards, on their part of the fabric
+      function hall(at, mesh) {
+          const loads = [];
+          if (at.w_front) loads.push({ elements: mesh.front, p: -at.w_front });
+          if (at.w_side) loads.push({ elements: mesh.side, p: -at.w_side });
+          return {
+              problem: "structural", elemType: "MEMBRANE3", nodes: mesh.nodes, elements: mesh.elements,
+              materials: { fabric: { E: 1e6, nu: 0.3 } }, sections: { fabric: { t: 1 } },
+              supports: [{ nodes: { z: 0 }, fix: ["ux", "uy", "uz"] }],
+              chambers: [{ name: "hall", elements: "all", p: at.p_int }],
+              loads: loads,
+              analysis: { type: "membrane" },
+          };
+      }
+
+      // the values that the sliders give, as the variables of the study
+      function pointOf(p) {
+          return { p_int: p.p, w_front: p.dir === "front" ? p.w : 0, w_side: p.dir === "side" ? p.w : 0 };
+      }
+
+      const FINE = 2; // the mesh of the server's study
+
+      // the study of the server: every 25 Pa of pressure and of each wind (fem.Points gives 143 points)
+      const STUDY = {
+          name: "hall", label: "Inner pressure and wind", play: "p_int",
+          parameters: [
+              { name: "p_int", label: "Inner pressure", units: "Pa", default: 300 },
+              { name: "w_front", label: "Front wind", units: "Pa" },
+              { name: "w_side", label: "Side wind", units: "Pa" },
+          ],
+          families: [
+              { name: "inflation", label: "Without wind", grid: { p_int: steps(250, 500, 25) } },
+              { name: "front", label: "Front wind", grid: { p_int: steps(250, 500, 25), w_front: steps(0, 150, 25) }, order: ["p_int", "w_front"] },
+              { name: "side", label: "Side wind", grid: { p_int: steps(250, 500, 25), w_side: steps(0, 150, 25) }, order: ["p_int", "w_side"] },
+          ],
+      };
+
+      function steps(from, to, by) {
+          const out = [];
+          for (let v = from; v <= to + 1e-9; v += by) out.push(v);
+          return out;
+      }
+
+      // the job of the last results of the server saved in this slide, "" if none (the Function "Server status" writes it)
+      const SERVER_KEY = "server_study_job";
+      function serverJob() {
+          try {
+              return Go().KvStore().GetStringValue(SERVER_KEY) || "";
+          } catch (e) {
+              return "";
+          }
+      }
+
+      function example(p, fem) {
+          const mesh = hallMesh();
+          const at = pointOf(p);
+          const model = hall(at, mesh);
+          const job = serverJob();
+          return {
+              model: model,
+              // with the results of the server in the slide, the viewer interpolates; without them, the live analysis
+              states: () => {
+                  if (!job) return { femModelUpdate: fem.ViewerUpdate(model) };
+                  const sent = { p_int: at.p_int };
+                  if (at.w_front) sent.w_front = at.w_front;
+                  if (at.w_side) sent.w_side = at.w_side;
+                  return { femResultsParameters: sent };
+              },
+              // the button: the study, for the FEM Runner node (output 2)
+              submit: () => {
+                  if (p.calc !== 1) return null;
+                  const fine = hallMesh(FINE);
+                  return { kind: "parametric", study: STUDY, points: fem.Points(STUDY).map((pt) => ({ parameters: pt, model: hall(pt, fine) })) };
+              },
+              report: (r) => {
+                  const still = at.w_front === 0 && at.w_side === 0;
+                  const crownEls = [];
+                  mesh.elements.forEach((e, i) => { if (e.includes(mesh.crown) && i < 2 * NX * NT) crownEls.push(i); });
+                  const n1 = crownEls.reduce((s, i) => s + r.membranes.N1[i], 0) / crownEls.length;
+                  return {
+                      rows: [
+                          { q: "Hoop force at the crown (N1)", v: n1 / 1000, unit: "kN/m", target: still ? (at.p_int * R) / 1000 : undefined, ref: still ? "p·R" : "", tol: 0.03 },
+                          { q: "Rise of the crown, this analysis", v: 100 * r.nodes.uz[mesh.crown], unit: "cm" },
+                          { q: "Analyses of the study of the server", v: fem.Points(STUDY).length },
+                      ],
+                      text: p.calc === 1
+                          ? "🚀 **Sent to the FEM Runner node:** " + fem.Points(STUDY).length + " analyses. Below, what the server says."
+                          : job
+                              ? "📦 The study of the server (job `" + job + "`) is in the slide: the viewer interpolates between its analyses."
+                              : "👁️ **Live analysis.** Press **Calculate on the server** for the whole study.",
+                  };
+              },
+          };
+      }
+
+      // ===== Examples_FEM: the part every example shares =====
+      // The simulator of the slide sends its values (msg.payload, with $slide). The example above builds the model with them
+      // (example(p, fem) → {model, view, report}); here it is solved, drawn in the slide's 3D Model panel in real time
+      // (fem.ViewerUpdate → femModelUpdate) and its results go to the slide's text panels as dtm2sim.<SLIDE>.…
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const { fem } = Go().All();
+          const begin = Date.now();
+          const panel = {};
+          const out = { $slide: SLIDE };
+          out[SLIDE] = panel;
+          // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
+          // animation in the slide and put its results here; the node shows them
+          if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+              panel.table = resultsTable(PRECOMPUTED.rows);
+              panel.text = PRECOMPUTED.text;
+              Object.assign(panel, PRECOMPUTED.data);
+              panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
+              // what the sliders choose of that run: an instant of its animation and the results there
+              // or, of a reduced model, the coefficients of its fields (message)
+              const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p, fem) : null;
+              if (now) {
+                  panel.table = resultsTable(now.rows);
+                  Object.assign(panel, now.data);
+                  if (now.message) Object.assign(out, now.message);
+                  else out.femAnimation = { action: "pause", time: now.time };
+                  if (now.status) panel.status = "✅ " + now.status;
+              }
+              return { topic: msg.topic, payload: out };
+          }
+          try {
+              const ex = example(p, fem);
+              const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
+              const rep = (ex.report && ex.report(r, fem)) || {};
+              panel.table = resultsTable(rep.rows || []);
+              panel.text = rep.text || "";
+              Object.assign(panel, rep.data || {});
+              if (p.$export) { // only when the example is built (build.py): the 3D model saved in the slide
+                  return { export: ex.export ? ex.export(fem) : fem.ToViewer(ex.model, ex.view || {}), model: ex.model, rows: rep.rows || [], panel: panel,
+                           extra: ex.extra ? ex.extra(fem) : null, ms: Date.now() - begin };
+              }
+              // the model saved in the slide has the states that this one needs: only their factors are sent, by name
+              if (ex.states) Object.assign(out, ex.states());
+              else out.femModelUpdate = fem.ViewerUpdate(ex.model, ex.view || {}); // a membrane model: the result just found
+              panel.status = "✅ Solved in " + (Date.now() - begin) + " ms (" + (r.solver || "") + ")";
+              if (r.warnings && r.warnings.length) panel.status += "\n\n⚠️ " + r.warnings.slice(0, 2).join(" · ");
+              // a job for a FEM Runner node (an example with server: true has a second output): the node sends it to fem_runner
+              if (ex.submit) {
+                  const job = ex.submit(fem);
+                  return [{ topic: msg.topic, payload: out }, job ? { topic: msg.topic, payload: job } : null];
+              }
+          } catch (e) {
+              const list = e && e.errors && e.errors.length ? e.errors.slice(0, 4).map((x) => "`" + x.path + "`: " + x.message).join(" · ") + (e.errors.length > 4 ? " … (" + e.errors.length + " errors)" : "") : "";
+              panel.status = "❌ " + (list || (e && e.message) || String(e));
+          }
+          return { topic: msg.topic, payload: out };
+      }
+
+      // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source
+      function resultsTable(rows) {
+          if (!rows.length) return "";
+          const fmt = (x) => (typeof x !== "number" ? String(x) : x === 0 ? "0" : Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(3) : String(Number(x.toPrecision(4))));
+          const lines = ["| Quantity | go.fem | Target | Diff. | Reference |", "|---|---|---|---|---|"];
+          for (const row of rows) {
+              const unit = row.unit ? " " + row.unit : "";
+              let target = "—", diff = "", ref = row.ref || "";
+              if (typeof row.target === "number") {
+                  target = fmt(row.target) + unit;
+                  const rel = row.target !== 0 && !row.abs;
+                  const d = rel ? (row.v - row.target) / Math.abs(row.target) : row.v - row.target;
+                  const ok = Math.abs(d) <= (row.tol === undefined ? 0.02 : row.tol);
+                  diff = (ok ? "✅ " : "⚠️ ") + (rel ? (100 * d).toFixed(2) + " %" : fmt(d) + unit);
+              }
+              lines.push("| " + row.q + " | **" + fmt(row.v) + unit + "** | " + target + " | " + diff + " | " + ref + " |");
+          }
+          return lines.join("\n");
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6
+  - - nodeEndUid: oh2JQsNwNa5uJCt3TLUG
 - name: Publish dtm2sim
   nodeUid: EjgssUzOAi0PnBMZnEn6
   type: Publish
@@ -11689,7 +12370,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: MfgFcjh8A6f2YrSrFQvE
+  nodeUid: 0sZi3QyaqGAvyl03EG33
   type: Listen
   x: 40
   y: 3130
@@ -11699,9 +12380,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: g3Oj2NMgT1K3BZrtr6eR
+  - - nodeEndUid: ZyvVIKPqJ2i63wWtlTwd
 - name: FEM and Blender assistant
-  nodeUid: g3Oj2NMgT1K3BZrtr6eR
+  nodeUid: ZyvVIKPqJ2i63wWtlTwd
   type: AiAgent
   x: 380
   y: 3130
@@ -11836,6 +12517,7 @@ nodes:
       - pressure_vessel: A pressure vessel (solid of revolution) (2D continuum). planeType axisymmetric: a whole vessel from its section, pressure on a curved wall, principal stresses, the solid drawn whole or cut (revolve) Benchmark: Lamé: thick cylinder, σθ(a) = p·(a² + b²)/(b² − a²); thick sphere, σ(a) = p·(b³ + 2a³)/(2(b³ − a³)).
       - parametric_membrane: An inflated hall under two winds (parametric model) (Membranes and cables). fem.Points and fem.ParametricModel: 19 nonlinear analyses of a membrane, for the inner pressure and two winds that never blow together, saved whole in one file; femResultsParameters chooses the point and the viewer interpolates (precomputed) Benchmark: the hoop force p·R at the crown; a point that is not among those calculated against its own analysis.
       - moving_load: A truck crossing a bridge (moving load) (Beams and frames). fem.ToViewer with superposition.moving: a load at 37 positions along the deck in one file; femResultsParameters moves it and femResultsModalValues gives the factors, without solving Benchmark: the moment over the first pier, as the viewer interpolates it between two positions, against fem.Solve with the truck exactly there.
+      - server_study: Calculate on the server (FEM Runner node) (Tools). A FEM Runner node: a study of 143 nonlinear analyses of a membrane, too long for a Function node, sent with a button to fem_runner; its results come back to this slide, and the node says how it goes Benchmark: the hoop force p·R at the crown, live; the server's study gives the same analysis at the points of the sliders.
     llmModel: eu.anthropic.claude-haiku-5-5
     llmTemperature: 0.2
     llmTopK: 40
@@ -11855,9 +12537,9 @@ nodes:
     - platform:blender-scenes
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: oh2JQsNwNa5uJCt3TLUG
+  - - nodeEndUid: RFJd6zwEvshcZbXm3wsa
 - name: Publish llm2sim
-  nodeUid: oh2JQsNwNa5uJCt3TLUG
+  nodeUid: RFJd6zwEvshcZbXm3wsa
   type: Publish
   x: 700
   y: 3130
@@ -11867,3 +12549,61 @@ nodes:
     publishTo: Topic reference
     topic: llm2sim
   wires: []
+- name: 'FEM Runner: Calculate on the server (FEM Runner node)'
+  nodeUid: oh2JQsNwNa5uJCt3TLUG
+  type: FemRunner
+  x: 380
+  y: 3270
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: parametric
+    slide: server_study
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+  wires:
+  - - nodeEndUid: tWel0GyjR7nhMbhbzM4d
+  - - nodeEndUid: tWel0GyjR7nhMbhbzM4d
+  - - nodeEndUid: tWel0GyjR7nhMbhbzM4d
+- name: 'Server status: Calculate on the server (FEM Runner node)'
+  nodeUid: tWel0GyjR7nhMbhbzM4d
+  type: Function
+  x: 640
+  y: 3270
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      const SLIDE = "server_study";
+      const SERVER_KEY = "server_study_job";
+
+      // accepted (output 1), progress (output 2) or end (output 3) of the FEM Runner node
+      function process(msg) {
+          const p = msg.payload || {};
+          const cpu = (s) => (s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min");
+          let text;
+          if ("accepted" in p) {
+              text = p.accepted
+                  ? "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner."
+                  : "❌ **Refused by the server:** " + p.error;
+          } else if ("attempts" in p) {
+              const points = p.total ? p.done + " of " + p.total + " analyses, " : "";
+              if (p.state === "done") {
+                  Go().KvStore().SetValue(SERVER_KEY, p.jobId);
+                  text = "✅ **Done on the server:** " + points + "CPU " + cpu(p.cpuSeconds) + ", " + cpu(p.wallSeconds) +
+                      ". The study is in the slide: move the sliders.";
+              } else {
+                  text = "❌ **The job " + p.state + "** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" + (p.error ? ": " + p.error : "");
+              }
+          } else {
+              text = "⏳ **Calculating on the server:** " + (p.total ? p.done + " of " + p.total + " analyses" : p.state) +
+                  ", CPU " + cpu(p.cpuSeconds || 0) + (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "");
+          }
+          const out = { $slide: SLIDE };
+          out[SLIDE] = { server: text };
+          return { topic: msg.topic, payload: out };
+      }
+  wires:
+  - - nodeEndUid: EjgssUzOAi0PnBMZnEn6

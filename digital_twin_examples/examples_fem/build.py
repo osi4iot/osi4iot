@@ -29,7 +29,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
 PIPELINES = os.path.abspath(os.path.join(HERE, "..", "..", "images", "pipelines"))
 TITLE = "Examples FEM"
-MAX_MS, MAX_UPDATE = 3500, 700 * 1024
+# A Function node has 10 s on the platform, whose server solved about 1.6 times slower than the PC where the twin is
+# built: an example (each slider at its ends too) must take at most this here. The live update is sent at each move.
+MAX_MS, MAX_UPDATE = 6000, 700 * 1024
 random.seed(20261211)
 
 
@@ -147,6 +149,9 @@ def run(examples, check=False):
                 continue  # a model with mistakes on purpose
             if not str(v.get("status", "")).startswith("✅"):
                 problems.append(f"{e['id']} {changed}: {v.get('status')}")
+            elif e.get("server") and any(v["payload"].get(k) == 1 for k in changed) and not (
+                    v.get("job") and v["job"]["kind"] and v["job"]["points"] > 0):
+                problems.append(f"{e['id']} {changed}: the button sends no job to the FEM Runner node")
             elif v["ms"] > MAX_MS or v.get("updateBytes", 0) > MAX_UPDATE:
                 problems.append(f"{e['id']} {changed}: {v['ms']:.0f} ms, {v.get('updateBytes', 0) / 1024:.0f} kB")
         status = live["payload"][e["id"]].get("status", "")
@@ -266,6 +271,8 @@ def slide_of(e):
               {"id": f"{sid}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: mesh and results",
                **({"modelFromPipeline": True} if e.get("modelFromPipeline") else {})}]  # its node saves models (fem.SaveToSlide)
     results = (f"{{{{dtm2sim.{sid}.status}}}}\n\n{{{{dtm2sim.{sid}.table}}}}\n\n{{{{dtm2sim.{sid}.text}}}}")
+    if e.get("server"):  # what the FEM Runner node tells (the Function "Server status")
+        results += f"\n\n{{{{dtm2sim.{sid}.server}}}}"
     charts = e.get("charts") or []
     if charts:
         w = 6 // (len(charts) + 1)
@@ -448,14 +455,26 @@ def pipeline_of(examples):
     top = [120]  # of each row of four categories: below the longest one of the row before
     for i in range(0, len(cats), 4):
         top.append(top[-1] + 70 * max(sizes[i:i + 4]) + 110)
+    servers = []  # the FEM Runner nodes of the examples with server: true, and the Functions that tell what they say
+    y_server = top[-1] + 160
     for ci, cat in enumerate(cats):
         x = 320 + 260 * (ci % 4)
         members = [e for e in examples if e["category"] == cat]
         y0 = top[ci // 4]
         comments.append(node(cat, "Comment", x, y0 - 60, {"comment": cat, "commentWidth": 220}, outputs=0))
         for i, e in enumerate(members):
+            wires = [[publish["nodeUid"]]]
+            if e.get("server"):
+                status = node("Server status: " + e["title"], "Function", 640, y_server,
+                              {"onMessageScript": Literal(server_status_script(e["id"]))}, wires=[[publish["nodeUid"]]])
+                runner = node("FEM Runner: " + e["title"], "FemRunner", 380, y_server, {
+                    "kind": "parametric", "slide": e["id"], "fem": "", "maxSeconds": 0, "onNew": "cancel",
+                    "progress": True}, wires=[[status["nodeUid"]]] * 3, outputs=3)
+                servers += [runner, status]
+                wires.append([runner["nodeUid"]])
+                y_server += 90
             functions.append(node(e["title"], "Function", x, y0 + 70 * i, {"onMessageScript": Literal(e["script"])},
-                                  wires=[[publish["nodeUid"]]]))
+                                  wires=wires, outputs=len(wires)))
     listen = node("Listen sim2dtm (simulators)", "Listen", 40, 300, {"listenTo": "Topic reference", "topic": "sim2dtm"},
                   wires=[[f["nodeUid"] for f in functions]])
     y_agent = top[-1] + 20
@@ -480,7 +499,42 @@ def pipeline_of(examples):
         "listens to them and answers only those of its slide: it builds the model, solves it with go.fem, and publishes "
         "on dtm2sim the live 3D model (femModelUpdate) and the values of its text panels. Below: the chat assistant "
         "(FEM and Blender)."), "commentWidth": 640}, outputs=0)
-    return {"nodes": [intro, listen, *comments, *functions, publish, listen_llm, agent, publish_llm]}
+    return {"nodes": [intro, listen, *comments, *functions, publish, listen_llm, agent, publish_llm, *servers]}
+
+
+def server_status_script(slide):
+    """The Function after a FEM Runner node: what its three outputs say, in the slide's text panel (dtm2sim.<slide>.server);
+    when the study ends, the job is written in the twin's store, and the slide's Function sends parameters from then on."""
+    return f"""const SLIDE = "{slide}";
+const SERVER_KEY = "server_study_job";
+
+// accepted (output 1), progress (output 2) or end (output 3) of the FEM Runner node
+function process(msg) {{
+    const p = msg.payload || {{}};
+    const cpu = (s) => (s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min");
+    let text;
+    if ("accepted" in p) {{
+        text = p.accepted
+            ? "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner."
+            : "❌ **Refused by the server:** " + p.error;
+    }} else if ("attempts" in p) {{
+        const points = p.total ? p.done + " of " + p.total + " analyses, " : "";
+        if (p.state === "done") {{
+            Go().KvStore().SetValue(SERVER_KEY, p.jobId);
+            text = "✅ **Done on the server:** " + points + "CPU " + cpu(p.cpuSeconds) + ", " + cpu(p.wallSeconds) +
+                ". The study is in the slide: move the sliders.";
+        }} else {{
+            text = "❌ **The job " + p.state + "** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" + (p.error ? ": " + p.error : "");
+        }}
+    }} else {{
+        text = "⏳ **Calculating on the server:** " + (p.total ? p.done + " of " + p.total + " analyses" : p.state) +
+            ", CPU " + cpu(p.cpuSeconds || 0) + (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "");
+    }}
+    const out = {{ $slide: SLIDE }};
+    out[SLIDE] = {{ server: text }};
+    return {{ topic: msg.topic, payload: out }};
+}}
+"""
 
 
 # ---------------------------------------------------------------------------------------------------------------
