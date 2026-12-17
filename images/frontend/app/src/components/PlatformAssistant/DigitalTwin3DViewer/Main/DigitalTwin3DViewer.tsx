@@ -51,6 +51,7 @@ import { NO_FEM_INFO, resolveSetStateAction, withField } from "./stableState";
 import { useModelSwap } from "./modelSwap";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import NewModelNotice from "../Workspace/NewModelNotice";
+import FemStatusNotice from "../Workspace/FemStatusNotice";
 import type { PipelineModelProps } from "../Workspace/PipelineModelOption";
 import {
     type NewSlideModel,
@@ -3057,6 +3058,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         modelScopeInUse && hasNewModel(newModels[modelScopeInUse], digitalTwinGltfData.slideModels?.[modelScopeInUse]) ? (
             <NewModelNotice loading={newModelLoading} onShow={() => void showNewModel(modelScopeInUse)} />
         ) : null;
+    // a study still being calculated, or that ended before all its points
+    const femStatusNotice = <FemStatusNotice status={state.femResultData?.set?.manifest?.status} below={newModelNotice !== null} />;
     // The FEM results drawn: those of the model whose objects are drawn, never those of another (other meshes). A new
     // model and its results come together (modelSwap.ts), and its objects one drawing later: until then the last
     // objects keep their own results. Results that failed, or that came for another model, leave them without colours.
@@ -3724,6 +3727,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 <ModelSlot host={modelHost} right={modelSettingsView && !workspacePhone ? MODEL_SETTINGS_INSET : undefined} />
                                 {modelSettingsView}
                                 {newModelNotice}
+                                {femStatusNotice}
                             </>
                         ) : modelPanelInUse?.id !== panel.id ? (
                             // the model of another frame of the canvas
