@@ -328,3 +328,32 @@ Cómo se ha concretado lo que el diseño dejaba abierto:
 - **Sin `fem_runner`**, publicar en `FEM_JOBS` falla y el envío se rechaza con 503.
 - El aviso en el chat (9.4) y el nodo FEM job van en la 10c.
 
+### 13.2 Entrega 10b (2026-12-17, sin probar en una plataforma)
+
+| Pieza | Dónde |
+|---|---|
+| `fem.StudyRun`: un estudio (`NewParametricRun`) o un ROM (`NewReducedRun`) modelo a modelo; `Solve` da el punto de control de cada uno, `Restore` lo repone sin resolverlo, `Parametric` exporta los puntos hechos. `ExportParametric` y `ExportReduced` usan lo mismo | fem_go_lib `fem/study_run.go` |
+| `femgo job` de tipo `parametric` y `reduced`: un punto de control por modelo en `points/`, reanudación, conjuntos parciales en `partial/<n>/` | fem_go_lib `cmd/femgo/job_study.go` (necesita una versión nueva, v0.13.0) |
+| El runner sube cada punto de control al momento, los descarga al empezar otro intento, sube los parciales y los avisa; intentos de un estudio | `images/fem_runner/study.go` |
+| Estudios en el envío; los parciales a la diapositiva, de uno en uno por trabajo; `status` en el `manifest.json` de la diapositiva; limpieza al terminar | admin_api `components/femJob`, `slideFemModel.ts` |
+| Aviso en el panel 3D con los puntos calculados | frontend `Workspace/FemStatusNotice.tsx` |
+
+Cómo se ha concretado:
+
+- **El punto de control es el estado del punto, no los Parquet.** Los archivos de un conjunto no cambian nunca (el
+  navegador los guarda para siempre), así que un conjunto que crece no puede reescribirse en la misma carpeta. Cada
+  modelo resuelto deja su estado (el resultado, los desplazamientos y las pendientes de las barras, en `gob` comprimido
+  con zstd) en `femJobs/<id>/points/`. Al reanudar se repone sin resolverlo y la exportación es idéntica, byte a byte, a
+  la de calcularlo todo seguido (lo comprueban las pruebas, también con membranas y ROM). Un punto de control de otro
+  modelo, de otro estudio o de otra versión del formato no se toma: ese modelo se resuelve otra vez.
+- **Los resultados parciales son conjuntos enteros**, escritos cuando los puntos que convergieron se duplican (1, 2, 4,
+  8…) y con un minuto entre dos como mínimo. Así todos juntos ocupan menos que el último. admin_api guarda cada uno en la
+  diapositiva con una versión propia (los visores lo cargan solos) y borra los anteriores de la carpeta del trabajo. Con
+  un candado por trabajo, un parcial nunca pisa a otro más nuevo ni al final.
+- **El ROM no tiene parciales**: sus campos salen de todos los casos a la vez. Sí tiene puntos de control.
+- **Intentos de un estudio**: hasta 20, y falla tras 3 seguidos sin ningún punto nuevo (`attempts.json` en la carpeta
+  del trabajo). Un cálculo de un solo modelo sigue con 5.
+- **Si el trabajo termina sin todos los puntos** (falla, se cancela o se agota el tiempo), la diapositiva se queda con el
+  último parcial y su `status` dice cómo terminó.
+- Al terminar, admin_api borra los puntos de control, los parciales y `attempts.json`.
+
