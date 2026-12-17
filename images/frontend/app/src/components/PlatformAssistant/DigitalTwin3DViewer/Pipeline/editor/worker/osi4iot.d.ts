@@ -1817,6 +1817,12 @@ interface Fem {
     /** The femResultsModalValues of a dtm2sim message for some parameters of a reduced model, within those of its cases: {pod_1: 0.8, pod_2: -0.1} */
     ReducedCoefficients(rom: FemReducedModel, parameters: Record<string, number>): Record<string, number>;
 
+    /** The points of the families of a study, each once, with the value of every parameter: the cases of ParametricModel */
+    Cases(study: FemStudy): Record<string, number>[];
+
+    /** Analyses a model, which may be nonlinear, at each point of some variables (fem.Cases), on the same mesh, and writes each result whole for the 3D viewer. Save it once with SaveToSlide; then each message only needs the values, femResultsParameters: {p_int: 310, w_front: 140}, and the viewer interpolates between the points calculated */
+    ParametricModel(study: FemStudy, cases: FemParametricInput[], options?: FemViewerOptions): FemParametricExport;
+
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
 
@@ -2203,12 +2209,34 @@ interface FemViewerOptions {
 interface FemSuperpositionOptions {
     /** The same structure with other loads and masses, by a modal analysis, a transient by modal superposition or a response spectrum */
     dynamics?: FemSuperposedDynamics[];
+    /** A load at several positions: a state for each, and a history whose axis is a variable, the position (dtm2sim femResultsParameters: {x_truck: 12.5}) */
+    moving?: FemMovingLoad[];
     /** Besides those of the model: the factor of each load case, history and spectrum (one at most), {G: 1, Q: 0.3, quake: 1} */
     combinations?: { name: string; label?: string; factors: Record<string, number> }[];
     /** The least and the greatest value of each point over the combinations (all of them by default), with every instant kept of their histories and both ends of their spectra */
     envelope?: boolean | { name?: string; label?: string; combinations?: string[] };
     /** The combination, load case, history, spectrum or envelope shown at first (the first combination by default) */
     show?: string;
+}
+
+interface FemMovingLoad {
+    /** Name of its history, the factor of the load in a combination: letters, digits, _ and - */
+    name: string;
+    label?: string;
+    /** The variable that places the load, as femResultsParameters names it: "x_truck" */
+    parameter: string;
+    units?: string;
+    /** Its value shown at first (the first of values by default) */
+    default?: number;
+    tolerance?: number;
+    /** The values where the load is calculated, from the least to the greatest: the distance along path, [0, 2, 4, …] */
+    values: number[];
+    /** A load case of the model for each value, "" where nothing acts; or path and loads */
+    cases?: string[];
+    /** The points of the line that the load goes along, [[0, 0, 0], [40, 0, 0]] */
+    path?: number[][];
+    /** Point loads at value + offset along path: [{fz: -100000}, {offset: -4, fz: -100000}] for two axles. One off the line does not act */
+    loads?: { offset?: number; fx?: number; fy?: number; fz?: number; mx?: number; my?: number; mz?: number }[];
 }
 
 interface FemSuperposedDynamics {
@@ -2291,6 +2319,47 @@ interface FemReducedModel {
     leaveOneOut?: number;
     /** The largest error of each result in the cases, against the largest value with its units */
     fields: Record<string, number>;
+}
+
+/** The variables of a parametric model and the families of their values */
+interface FemStudy {
+    /** Of the sequence of the results ("study" by default) */
+    name?: string;
+    label?: string;
+    /** The variable that the animation bar goes along */
+    play?: string;
+    /** default: its value when a message does not give it (0). tolerance: the difference with a fixed value that does not count, the noise of a sensor */
+    parameters: { name: string; label?: string; units?: string; default?: number; tolerance?: number }[];
+    /** The variables that change together, the actions that may be concomitant: every crossing of grid (increasing values), or some points. The others keep their fixed value (their default). At most 6 variables in a family */
+    families: {
+        name: string;
+        label?: string;
+        grid?: Record<string, number[]>;
+        points?: Record<string, number>[];
+        fixed?: Record<string, number>;
+        /** false: the nearest point is shown, not an interpolation (buckling, a contact that opens) */
+        interpolate?: boolean;
+        /** In which order the actions are applied: for who reads the results */
+        order?: string[];
+    }[];
+}
+
+interface FemParametricInput {
+    /** A point of a family, once: those of fem.Cases. The parameters not given take their default */
+    parameters: Record<string, number>;
+    /** With the same nodes and elements in all the cases; static (linear or not) or a membrane */
+    model: FemModel;
+    label?: string;
+}
+
+interface FemParametricExport {
+    /** Binary glTF, in base64 */
+    glb: string;
+    /** Contents of the FEM results file */
+    results: any;
+    layout: FemViewerLayout;
+    /** Of each case: its step in the file, or why it was left out (it did not converge) */
+    cases: { parameters: Record<string, number>; label?: string; step?: number; problem?: string }[];
 }
 
 interface FemReducedExport {
