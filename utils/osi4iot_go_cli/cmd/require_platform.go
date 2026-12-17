@@ -31,16 +31,17 @@ var platformNeeds = map[string]struct {
 	need platformNeed
 	what string // what there is nothing of, for the message
 }{
-	"backup":           {needServices, "backups are taken, listed and restored by system_manager"},
-	"certs":            {needServices, "certificates are renewed and stored by system_manager"},
-	"certs check":      {needStateFile, ""}, // reads the state file only
-	"certs import":     {needStateFile, ""}, // stored in the state; applied if running
-	"service":          {needServices, "services"},
-	"service gpu_mode": {needStateFile, ""}, // stored in the state; applied if running
-	"service blender":  {needStateFile, ""}, // stored in the state; applied if running
-	"streams":          {needServices, "NATS streams"},
-	"custom_service":   {needServices, "custom services"},
-	"node":             {needSwarm, "swarm nodes"},
+	"backup":             {needServices, "backups are taken, listed and restored by system_manager"},
+	"certs":              {needServices, "certificates are renewed and stored by system_manager"},
+	"certs check":        {needStateFile, ""}, // reads the state file only
+	"certs import":       {needStateFile, ""}, // stored in the state; applied if running
+	"service":            {needServices, "services"},
+	"service gpu_mode":   {needStateFile, ""}, // stored in the state; applied if running
+	"service blender":    {needStateFile, ""}, // stored in the state; applied if running
+	"service fem_runner": {needStateFile, ""}, // stored in the state; applied if running
+	"streams":            {needServices, "NATS streams"},
+	"custom_service":     {needServices, "custom services"},
+	"node":               {needSwarm, "swarm nodes"},
 }
 
 // requirePlatformFor stops cmd with an explanation when the platform's

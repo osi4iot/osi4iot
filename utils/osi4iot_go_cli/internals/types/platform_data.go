@@ -95,6 +95,12 @@ type PlatformInfo struct {
 	// Blender, images/blender), set by 'osi4iot service blender on|off'. Off in state files without it.
 	BlenderEnabled bool `json:"BLENDER_ENABLED,omitempty"`
 
+	// FemRunnerEnabled: the platform runs fem_runner (the long FEM calculations of a queue, images/fem_runner,
+	// docs/fem_runner.md), set by 'osi4iot service fem_runner on|off'. FemRunnerMaxSeconds is the longest a job of its
+	// shared pool may take (0: 3600). Off in state files without them.
+	FemRunnerEnabled    bool `json:"FEM_RUNNER_ENABLED,omitempty"`
+	FemRunnerMaxSeconds int  `json:"FEM_RUNNER_MAX_SECONDS,omitempty"`
+
 	// Patroni cluster sizes — must be odd (1, 3 or 5) for Raft quorum.
 	// Set to 1 automatically for local deployments; default 3 for clusters.
 	NumPatroniAdminNodes     int    `json:"NUM_PATRONI_ADMIN_NODES"`
@@ -334,6 +340,8 @@ type NatsCerts struct {
 	DeployCliNKeySeed       string `json:"deploy_cli_nkey_seed"`
 	SystemManagerNKeyPublic string `json:"system_manager_nkey_pub"`
 	SystemManagerNKeySeed   string `json:"system_manager_nkey_seed"`
+	FemRunnerNKeyPublic     string `json:"fem_runner_nkey_pub,omitempty"`
+	FemRunnerNKeySeed       string `json:"fem_runner_nkey_seed,omitempty"`
 }
 
 type CaCerts struct {

@@ -142,6 +142,13 @@ func NatsCredentials(platformData *types.PlatformData) error {
 	platformData.Certs.NatsCerts.SystemManagerNKeyPublic = systemManagerPub
 	platformData.Certs.NatsCerts.SystemManagerNKeySeed = systemManagerSeed
 
+	femRunnerPub, femRunnerSeed, err := CreateUserNatsNkey()
+	if err != nil {
+		return err
+	}
+	platformData.Certs.NatsCerts.FemRunnerNKeyPublic = femRunnerPub
+	platformData.Certs.NatsCerts.FemRunnerNKeySeed = femRunnerSeed
+
 	return nil
 }
 

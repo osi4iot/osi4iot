@@ -74,42 +74,7 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 		}
 	}
 
-	pgHost := "postgres"
-	pgPort := "5432"
-	if pi.UsePatroniTool {
-		pgHost = "haproxy_patroni"
-		pgPort = "5000"
-	}
-
-	authCalloutSecretsDataArray := []string{
-		fmt.Sprintf("DOMAIN_NAME=%s", pd.PlatformInfo.DomainName),
-		fmt.Sprintf("ACCESS_TOKEN_SECRET=%s", pd.PlatformInfo.AccessTokenSecret),
-		fmt.Sprintf("PG_HOST=%s", pgHost),
-		fmt.Sprintf("PG_PORT=%s", pgPort),
-		fmt.Sprintf("PG_USERNAME=%s", pd.PlatformInfo.PostgresUser),
-		fmt.Sprintf("PG_PASSWORD=%s", pd.PlatformInfo.PostgresPassword),
-		fmt.Sprintf("PG_DBNAME=%s", pd.PlatformInfo.PostgresDB),
-		fmt.Sprintf("NATS_HOST=%s", "nats1"),
-		fmt.Sprintf("NATS_PORT=%s", "4222"),
-		fmt.Sprintf("NATS_PROTOCOL=%s", "nats"),
-		fmt.Sprintf("NATS_ADMIN_USERNAME=%s", pd.Certs.NatsCerts.NatsAdminUsername),
-		fmt.Sprintf("NATS_ADMIN_PASSWORD=%s", pd.Certs.NatsCerts.NatsAdminPassword),
-		fmt.Sprintf("NATS_ISSUER_SEED=%s", pd.Certs.NatsCerts.NatsIssuerSeed),
-		fmt.Sprintf("NATS_XKEY_SEED=%s", pd.Certs.NatsCerts.NatsXKeySeed),
-		fmt.Sprintf("VECTOR_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.VectorNKeyPublic),
-		fmt.Sprintf("ADMIN_API_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.AdminApiNKeyPublic),
-		fmt.Sprintf("PIPELINES_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.PipelinesNKeyPublic),
-		fmt.Sprintf("DEPLOY_CLI_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.DeployCliNKeyPublic),
-		fmt.Sprintf("SYSTEM_MANAGER_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.SystemManagerNKeyPublic),
-	}
-	authCalloutSecretsData := strings.Join(authCalloutSecretsDataArray, "\n")
-	authCalloutSecretsHash := utils.GetMD5Hash(authCalloutSecretsData)
-	authCalloutSecretsName := fmt.Sprintf("authCallout_%s", authCalloutSecretsHash)
-	authCalloutSecret := pt.Secret{
-		Name: authCalloutSecretsName,
-		Data: authCalloutSecretsData,
-	}
-	Secrets["auth_callout"] = authCalloutSecret
+	Secrets["auth_callout"] = CreateAuthCalloutSecret(pd)
 
 	Secrets["nats_config"] = CreateNatsConfigSecret(pd, numNatsReplicas)
 
@@ -149,6 +114,9 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 
 	if !slices.Contains(pi.ExcludedServices, "pipelines") {
 		Secrets["pipelines_config"] = CreatePipelinesConfigSecret(pd, numNatsReplicas)
+	}
+	if pi.FemRunnerEnabled && !slices.Contains(pi.ExcludedServices, utils.FemRunnerServiceName) {
+		Secrets[FemRunnerSecretKey] = CreateFemRunnerConfigSecret(pd, numNatsReplicas)
 	}
 
 	timescalePassword := pi.TimescalePassword
@@ -529,6 +497,7 @@ func GetKnownSecretKeys(pd *pt.PlatformData) []string {
 		"timescale_grafana",
 		"timescale_data_ret_int",
 		"pipelines_config",
+		FemRunnerSecretKey,
 		// "garage" also matches "garage_provision_*".
 		"garage",
 		"pgadmin4",
@@ -539,4 +508,47 @@ func GetKnownSecretKeys(pd *pt.PlatformData) []string {
 		"system_manager_certs",
 	}
 	return keys
+}
+
+// CreateAuthCalloutSecret is the configuration of auth_callout: the database, NATS and the NKeys of the platform's
+// services.
+func CreateAuthCalloutSecret(pd *pt.PlatformData) pt.Secret {
+	pi := pd.PlatformInfo
+	pgHost := "postgres"
+	pgPort := "5432"
+	if pi.UsePatroniTool {
+		pgHost = "haproxy_patroni"
+		pgPort = "5000"
+	}
+
+	authCalloutSecretsDataArray := []string{
+		fmt.Sprintf("DOMAIN_NAME=%s", pd.PlatformInfo.DomainName),
+		fmt.Sprintf("ACCESS_TOKEN_SECRET=%s", pd.PlatformInfo.AccessTokenSecret),
+		fmt.Sprintf("PG_HOST=%s", pgHost),
+		fmt.Sprintf("PG_PORT=%s", pgPort),
+		fmt.Sprintf("PG_USERNAME=%s", pd.PlatformInfo.PostgresUser),
+		fmt.Sprintf("PG_PASSWORD=%s", pd.PlatformInfo.PostgresPassword),
+		fmt.Sprintf("PG_DBNAME=%s", pd.PlatformInfo.PostgresDB),
+		fmt.Sprintf("NATS_HOST=%s", "nats1"),
+		fmt.Sprintf("NATS_PORT=%s", "4222"),
+		fmt.Sprintf("NATS_PROTOCOL=%s", "nats"),
+		fmt.Sprintf("NATS_ADMIN_USERNAME=%s", pd.Certs.NatsCerts.NatsAdminUsername),
+		fmt.Sprintf("NATS_ADMIN_PASSWORD=%s", pd.Certs.NatsCerts.NatsAdminPassword),
+		fmt.Sprintf("NATS_ISSUER_SEED=%s", pd.Certs.NatsCerts.NatsIssuerSeed),
+		fmt.Sprintf("NATS_XKEY_SEED=%s", pd.Certs.NatsCerts.NatsXKeySeed),
+		fmt.Sprintf("VECTOR_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.VectorNKeyPublic),
+		fmt.Sprintf("ADMIN_API_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.AdminApiNKeyPublic),
+		fmt.Sprintf("PIPELINES_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.PipelinesNKeyPublic),
+		fmt.Sprintf("DEPLOY_CLI_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.DeployCliNKeyPublic),
+		fmt.Sprintf("SYSTEM_MANAGER_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.SystemManagerNKeyPublic),
+		fmt.Sprintf("FEM_RUNNER_NATS_NKEY_PUBLIC=%s", pd.Certs.NatsCerts.FemRunnerNKeyPublic),
+	}
+	authCalloutSecretsData := strings.Join(authCalloutSecretsDataArray, "\n")
+	authCalloutSecretsHash := utils.GetMD5Hash(authCalloutSecretsData)
+	authCalloutSecretsName := fmt.Sprintf("authCallout_%s", authCalloutSecretsHash)
+	authCalloutSecret := pt.Secret{
+		Name: authCalloutSecretsName,
+		Data: authCalloutSecretsData,
+	}
+	return authCalloutSecret
 }

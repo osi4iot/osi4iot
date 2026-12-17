@@ -772,6 +772,76 @@ Examples:
 	},
 }
 
+var subCmdServiceFemRunner = &cobra.Command{
+	Use:   "fem_runner [on|off]",
+	Short: "Show, turn on or turn off fem_runner, the queue of the long FEM calculations",
+	Long: `Show, turn on or turn off fem_runner (ghcr.io/osi4iot/fem_runner): the replicas
+that calculate the long FEM jobs that the scripts of the pipelines, the AI agents
+and the frontend send to the queue (docs/fem_runner.md). Each replica takes one
+job at a time and calculates it whole with all its CPUs (MUMPS); the results go
+to the bucket, and admin_api saves them in their slide. Without fem_runner the
+platform refuses those jobs; the small calculations still run in the pipelines.
+
+One replica of 4 CPUs and 8 GB by default: 'osi4iot service scale fem_runner=N'
+for more jobs at once, 'osi4iot service resources fem_runner=CPU-MEM' for larger
+ones. The organizations' limits (CPU seconds a month, jobs at once) are set in
+admin_api.
+
+  on   creates the service, and tells auth_callout its key of NATS
+  off  removes the service; the jobs queued wait for it (7 days at most)
+
+  --max-seconds N  the longest a job may take (3600 by default); with on, it
+                   replaces the configuration of a running service
+
+Without an argument it shows whether it is on. With the platform stopped the
+choice is stored and used by the next 'osi4iot run'.
+
+Examples:
+  osi4iot service fem_runner
+  osi4iot service fem_runner on
+  osi4iot service fem_runner on --max-seconds 7200
+`,
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: []string{"on", "off"},
+	Run: func(cmd *cobra.Command, args []string) {
+		pd := data.GetData()
+		maxSeconds, _ := cmd.Flags().GetInt("max-seconds")
+		if len(args) == 0 {
+			state := "off"
+			if pd.PlatformInfo.FemRunnerEnabled {
+				state = "on"
+			}
+			fmt.Printf("fem_runner: %s\n", state)
+			if pd.PlatformInfo.FemRunnerEnabled {
+				fmt.Printf("Image: %s\n", utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage))
+				fmt.Printf("Longest job: %d s\n", utils.FemRunnerMaxSeconds(pd.PlatformInfo))
+			}
+			return
+		}
+		if args[0] != "on" && args[0] != "off" {
+			exitWithError(fmt.Sprintf("Unknown option '%s': use on or off", args[0]))
+		}
+		if maxSeconds < 0 || maxSeconds > 30*24*3600 {
+			exitWithError("--max-seconds must be from 1 to 2592000 (30 days)")
+		}
+		on := args[0] == "on"
+		if on == pd.PlatformInfo.FemRunnerEnabled && (!on || maxSeconds == 0 || maxSeconds == utils.FemRunnerMaxSeconds(pd.PlatformInfo)) {
+			fmt.Printf("fem_runner is already %s\n", args[0])
+			return
+		}
+		dc, _ := docker.GetManagerDC() // nil with the platform stopped: only the state is updated
+		applied, err := docker.SetFemRunnerService(pd, dc, on, maxSeconds)
+		if err != nil {
+			exitWithError(fmt.Sprintf("Error turning fem_runner %s: %v", args[0], err))
+		}
+		msg := fmt.Sprintf("fem_runner turned %s", args[0])
+		if !applied {
+			msg += "; it will be so the next time the platform runs"
+		}
+		fmt.Println(utils.StyleOKMsg.Render(msg))
+	},
+}
+
 var subCmdCertsCheck = &cobra.Command{
 	Use:   "check",
 	Short: "Check certificates expiration",
@@ -1142,6 +1212,8 @@ func init() {
 	cmdService.AddCommand(subCmdServiceUpdateImage)
 	cmdService.AddCommand(subCmdServiceGPUMode)
 	cmdService.AddCommand(subCmdServiceBlender)
+	cmdService.AddCommand(subCmdServiceFemRunner)
+	subCmdServiceFemRunner.Flags().Int("max-seconds", 0, "the longest a job may take, in seconds (3600 by default)")
 	rootCmd.AddCommand(cmdService)
 
 	cmdCerts.AddCommand(subCmdCertsCheck)
