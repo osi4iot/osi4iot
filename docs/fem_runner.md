@@ -194,7 +194,7 @@ cuenta llega con las cuentas (`arquitectura_cuentas.md`).
 ### 6.4 Pools exclusivos
 
 - Un pool es un servicio `fem_runner` con su consumidor filtrado, su número de réplicas (mínimo y máximo) y sus límites
-  de CPU, memoria y duración. La CLI lo despliega como `fem_runner_<pool>`.
+  de CPU, memoria y duración. La CLI lo despliega como `fem_runner_<pool>`. (`osi4iot service fem_pool`, 13.4).
 - admin_api guarda qué organización (o cuenta) usa qué pool. Al publicar elige el subject; sin pool exclusivo, el
   compartido.
 - Pasar una cuenta a exclusivo es desplegar el pool y cambiar esa asignación: sin cambios de código.
@@ -496,3 +496,22 @@ Nodos FEM (CLI):
   imagen nueva).
 - `fem_pool` lleva el nombre del pool: los pools exclusivos (6.4) y el autoescalado de nodos (6.6) tendrán los suyos;
   `fem_worker` los marca a todos.
+
+### 13.4 Entrega 10d (en curso, 2026-12-17, sin probar en una plataforma)
+
+Pools exclusivos en la CLI (6.4):
+
+- `PlatformInfo.FemPools`: nombre, réplicas, CPU y memoria de cada réplica (reserva = límite) y duración máxima
+  (86 400 s por defecto). `osi4iot service fem_pool` los lista; `add NAME`, `set NAME` (solo cambia lo que dicen las
+  opciones) y `remove NAME`.
+- Cada pool es el servicio `fem_runner_<nombre>`: la imagen de fem_runner y su secreto `fem_pool_config_<nombre>` con
+  `pool: <nombre>`, que da el consumidor `fem_runner_pool_<nombre>` filtrado por `femjobs.pool.<nombre>.>`. La clave de
+  NATS es la de fem_runner (auth_callout no cambia).
+- Solo se despliegan con fem_runner encendido; `service fem_runner off` los quita también y `on` los vuelve a crear.
+  `set` con la plataforma en marcha cambia el secreto, las réplicas, los recursos y la colocación del servicio.
+- Un FEM worker puede ser de un pool (`node add --role "FEM worker" --fem-pool NAME`, `nodeFemPool` en `nodes.json`):
+  `fem_pool=<nombre>`. Un pool sin FEM workers propios va donde va el compartido (`services.FemPoolConstraints`).
+- Qué organizaciones usan el pool se decide en admin_api (`femPool`, ya existía). `remove` avisa de que hay que
+  devolverlas al compartido: sus trabajos esperarían en la cola (7 días como mucho) a un consumidor sin réplicas.
+- Pendiente: `FEM_POOLS` (el máximo de réplicas de cada pool) sigue sin escribirse; admin_api cuenta las réplicas
+  anunciadas en `FEM_RUNNERS`.
