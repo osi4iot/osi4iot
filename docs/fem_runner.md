@@ -300,3 +300,31 @@ Una cuota superada rechaza el siguiente trabajo. Un trabajo exclusivo no lo toma
 ## 12. Por decidir
 
 Nada: las cinco cuestiones de la revisión del 2026-12-17 están en las decisiones 13 a 17.
+
+## 13. Estado
+
+### 13.1 Entrega 10a (2026-12-17, sin probar en una plataforma)
+
+| Pieza | Dónde |
+|---|---|
+| `femgo job <carpeta>`: `viewer` y `solve`, eventos en JSON por la salida estándar | fem_go_lib `cmd/femgo/job.go` (necesita una versión nueva, v0.12.0) |
+| El servicio: cola, proceso hijo, latidos, CPU por `/proc` y `rusage`, reintentos, cancelación, tiempo máximo, pools | `images/fem_runner` |
+| Envío, límites, cuota, tabla de trabajos, consumo, eventos, guardado en la diapositiva, rutas | admin_api `components/femJob` |
+| Identidad `fem_runner` en NATS y `femjob.Group_<uid>.*` para los miembros del grupo | auth_callout `infra.go`, `group.go` |
+| `osi4iot service fem_runner on\|off [--max-seconds N]`, nkey, secreto de configuración, servicio | CLI |
+
+Cómo se ha concretado lo que el diseño dejaba abierto:
+
+- **Sin KV.** El estado de un trabajo vive en `grafanadb.fem_job`, que admin_api actualiza con los eventos. Los eventos
+  van al stream `FEM_JOB_EVENTS` (lo crea admin_api) y los toma un consumidor durable compartido por sus réplicas: cada
+  evento se aplica una vez. La CPU de cada intento se guarda aparte (`attempt_cpu`), así que un evento repetido o
+  desordenado no cuenta dos veces.
+- **El runner solo habla con NATS y S3**: ni base de datos ni admin_api. Usa la clave S3 de pipelines.
+- **La cuota** cuenta la CPU de los trabajos terminados este mes y la que llevan los que siguen en curso (los eventos de
+  progreso, cada 10 s): no hacen falta las filas parciales de 6.1.
+- **Reintentos**: un trabajo se intenta 5 veces como mucho, contando las interrupciones (en 10b, «tres intentos sin
+  ninguna parte nueva»).
+- **Cancelación**: uno en cola sale del stream al momento; uno en curso lo para su réplica (`femrunner.cancel.<id>`).
+- **Sin `fem_runner`**, publicar en `FEM_JOBS` falla y el envío se rechaza con 503.
+- El aviso en el chat (9.4) y el nodo FEM job van en la 10c.
+
