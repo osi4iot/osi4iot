@@ -31,12 +31,14 @@ type doneEvent struct {
 type progress struct {
 	cpuSeconds, wallSeconds float64
 	lastLog                 string
+	points                  pointCount
 }
 
 // the most of the standard error kept, for the message of a process that broke
 const stderrTail = 4 << 10
 
-func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, report func(progress)) (res attemptResult) {
+// calculate runs the process of a job in dir. up, for a study, uploads its checkpoints and partial sets as they come.
+func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up *uploader, report func(progress)) (res attemptResult) {
 	begin := time.Now()
 	cmd := exec.CommandContext(ctx, r.cfg.Femgo, "job", "-max-memory", strconv.Itoa(maxMemoryMB), dir)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -65,10 +67,14 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, rep
 		defer close(read)
 		for lines.Scan() {
 			var e struct {
-				Event string `json:"event"`
-				Text  string `json:"text"`
-				Error string `json:"error"`
-				Model bool   `json:"model"`
+				Event  string `json:"event"`
+				Text   string `json:"text"`
+				Error  string `json:"error"`
+				Model  bool   `json:"model"`
+				File   string `json:"file"`   // point: its checkpoint
+				Folder string `json:"folder"` // partial
+				Done   int    `json:"done"`
+				Total  int    `json:"total"`
 				doneEvent
 			}
 			if json.Unmarshal(lines.Bytes(), &e) != nil {
@@ -78,6 +84,8 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, rep
 			switch e.Event {
 			case "log":
 				res.lastLog = e.Text
+			case "restored", "point":
+				res.points = pointCount{e.Done, e.Total}
 			case "done":
 				done := e.doneEvent
 				res.done = &done
@@ -85,6 +93,15 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, rep
 				res.failure, res.modelError = e.Error, e.Model
 			}
 			mu.Unlock()
+			if up == nil {
+				continue
+			}
+			switch e.Event {
+			case "point":
+				up.checkpoint(dir, e.File)
+			case "partial":
+				up.partial(dir, Partial{Folder: e.Folder, Set: e.Set, Done: e.Done, Total: e.Total}, e.Files)
+			}
 		}
 	}()
 
@@ -102,9 +119,9 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, rep
 				return
 			case <-tick.C:
 				mu.Lock()
-				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog}
+				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points}
 				mu.Unlock()
-				if key := fmt.Sprintf("%.0f %s", p.cpuSeconds, p.lastLog); key != last {
+				if key := fmt.Sprintf("%.0f %s %d", p.cpuSeconds, p.lastLog, p.points.done); key != last {
 					last = key
 					report(p)
 				}

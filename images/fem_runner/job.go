@@ -56,6 +56,20 @@ type Event struct {
 	Set          string   `json:"set,omitempty"`   // done: the folder of the set of results (viewer)
 	Warnings     []string `json:"warnings,omitempty"`
 	ResultBytes  int64    `json:"resultBytes,omitempty"`
+	// a study: its models done (solved, or restored from the checkpoints of an earlier attempt) and how many there are
+	Done  int `json:"done,omitempty"`
+	Total int `json:"total,omitempty"`
+	// a parametric model: the points done so far, as a set of results under the job's folder (progress)
+	Partial *Partial `json:"partial,omitempty"`
+}
+
+// Partial is a set of results of the points of a parametric model done so far: Folder is under the job's folder
+// (partial/000016/), with its manifest.json, model.glb, results.zip, points.json and the folder of the set.
+type Partial struct {
+	Folder string `json:"folder"`
+	Set    string `json:"set"`
+	Done   int    `json:"done"`
+	Total  int    `json:"total"`
 }
 
 const (
@@ -72,7 +86,8 @@ const (
 var (
 	jobIdPattern    = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	jobKinds        = map[string]bool{"viewer": true, "solve": true}
+	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true}
+	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
 	inputNames      = map[string]bool{"input.json": true, "input.json.zst": true}
 )
 
@@ -118,6 +133,20 @@ func (j *JobMessage) check() error {
 type storage interface {
 	Download(ctx context.Context, key, path string) error
 	Upload(ctx context.Context, path, key string) error
+	List(ctx context.Context, prefix string) ([]string, error)
+	Get(ctx context.Context, key string) (data []byte, found bool, err error)
+	Put(ctx context.Context, key string, data []byte) error
+}
+
+// folder is the job's own folder in the bucket, femJobs/<jobId>/.
+func (j *JobMessage) folder() string { return strings.TrimSuffix(j.Output, "out/") }
+
+// attempts is how many times a job may be tried.
+func (j *JobMessage) attempts() int {
+	if studyKinds[j.Kind] {
+		return maxStudyAttempts
+	}
+	return maxAttempts
 }
 
 // Runner is a replica: it calculates one job at a time.
@@ -245,10 +274,10 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 		attempt = int(meta.NumDelivered)
 	}
 	log := r.log.With("job", job.JobId, "kind", job.Kind, "attempt", attempt)
-	if attempt > maxAttempts {
+	if attempt > job.attempts() {
 		log.Error("The job was tried too many times")
 		r.publish(job, Event{State: stateFailed, Attempt: attempt,
-			Error: fmt.Sprintf("the job was tried %d times without ending: the replicas stopped while calculating it", maxAttempts)})
+			Error: fmt.Sprintf("the job was tried %d times without ending: the replicas stopped while calculating it", job.attempts())})
 		_ = msg.Term()
 		return
 	}
@@ -293,7 +322,8 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	dir := filepath.Join(r.cfg.WorkDir, job.JobId)
 	defer os.RemoveAll(dir)
 	res := r.attempt(jobCtx, dir, job, attempt)
-	ev := Event{Attempt: attempt, CpuSeconds: res.cpuSeconds, WallSeconds: res.wallSeconds, PeakMemoryMB: res.peakMemoryMB, Log: res.lastLog}
+	ev := Event{Attempt: attempt, CpuSeconds: res.cpuSeconds, WallSeconds: res.wallSeconds, PeakMemoryMB: res.peakMemoryMB, Log: res.lastLog,
+		Done: res.points.done, Total: res.points.total}
 
 	cause := context.Cause(jobCtx)
 	switch {
@@ -324,7 +354,12 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 		r.publish(job, ev)
 		_ = msg.Term()
 		log.Info("The model of the job has no solution", "error", ev.Error)
-	case attempt < maxAttempts:
+	case res.stalled:
+		ev.State, ev.Error = stateFailed, res.errorText()
+		r.publish(job, ev)
+		_ = msg.Term()
+		log.Error("The study makes no progress", "error", ev.Error)
+	case attempt < job.attempts():
 		ev.State, ev.Error = stateRetrying, res.errorText()
 		r.publish(job, ev)
 		_ = msg.NakWithDelay(r.cfg.Timing.RetryDelay)
@@ -342,7 +377,9 @@ type attemptResult struct {
 	done         *doneEvent
 	err          error // of the replica or the process
 	modelError   bool  // the model is wrong or has no solution (status 1)
+	stalled      bool  // a study tried maxStalled times in a row without a new point
 	failure      string
+	points       pointCount
 	lastLog      string
 	cpuSeconds   float64
 	wallSeconds  float64
@@ -371,13 +408,26 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	if err := r.store.Download(ctx, job.Input, filepath.Join(dir, path.Base(job.Input))); err != nil {
 		return attemptResult{err: fmt.Errorf("the input of the job could not be read: %w", err)}
 	}
+	var up *uploader
+	if studyKinds[job.Kind] {
+		res, ok := r.resume(ctx, dir, job, attempt)
+		if !ok {
+			return res
+		}
+		up = newUploader(r, job, attempt)
+		defer up.close()
+	}
 	maxMemoryMB := r.cfg.MaxMemoryMB
 	if m := job.Limits.MaxMemoryMB; m > 0 && m < maxMemoryMB {
 		maxMemoryMB = m
 	}
-	res := r.calculate(ctx, dir, maxMemoryMB, func(p progress) {
-		r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog})
+	res := r.calculate(ctx, dir, maxMemoryMB, up, func(p progress) {
+		r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog,
+			Done: p.points.done, Total: p.points.total})
 	})
+	if up != nil {
+		up.close() // the checkpoints and the partial sets, uploaded before the end is told
+	}
 	if res.done == nil || res.err != nil {
 		return res
 	}

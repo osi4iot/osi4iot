@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,8 +37,10 @@ func fakeFemgo(args []string) int {
 	}
 	var in struct {
 		Model struct {
-			Fake    string `json:"fake"`
-			Seconds int    `json:"seconds"`
+			Fake       string `json:"fake"`
+			Seconds    int    `json:"seconds"`
+			Points     int    `json:"points"`     // study: how many
+			CrashAfter int    `json:"crashAfter"` // study: it breaks after solving these in an attempt
 		} `json:"model"`
 	}
 	json.Unmarshal(data, &in)
@@ -63,6 +66,12 @@ func fakeFemgo(args []string) int {
 	case "crash":
 		fmt.Fprintln(os.Stderr, "panic: out of range")
 		return 2
+	case "study":
+		return fakeStudy(dir, in.Model.Points, in.Model.CrashAfter, say, done)
+	case "stuck":
+		os.MkdirAll(filepath.Join(dir, "points"), 0o755)
+		fmt.Fprintln(os.Stderr, "killed while solving the first point left")
+		return 2
 	case "slow", "sleep":
 		end := time.Now().Add(time.Duration(in.Model.Seconds) * time.Second)
 		for i := 0; time.Now().Before(end); i++ {
@@ -75,6 +84,47 @@ func fakeFemgo(args []string) int {
 		return 2
 	}
 	return 2
+}
+
+// fakeStudy solves the points without a checkpoint in points/, a checkpoint each, writes a partial set when the points
+// double (from 2) and breaks after crashAfter points (0 never).
+func fakeStudy(dir string, total, crashAfter int, say func(map[string]any), done func() int) int {
+	points := filepath.Join(dir, "points")
+	os.MkdirAll(points, 0o755)
+	have := map[int]bool{}
+	entries, _ := os.ReadDir(points)
+	for _, e := range entries {
+		var i int
+		if _, err := fmt.Sscanf(e.Name(), "%06d.ckpt", &i); err == nil {
+			have[i] = true
+		}
+	}
+	say(map[string]any{"event": "restored", "done": len(have), "total": total, "refused": 0})
+	solved, written := 0, 1
+	for i := range total {
+		if have[i] {
+			continue
+		}
+		if crashAfter > 0 && solved == crashAfter {
+			fmt.Fprintln(os.Stderr, "the node went down")
+			return 2
+		}
+		time.Sleep(10 * time.Millisecond)
+		name := fmt.Sprintf("%06d.ckpt", i)
+		os.WriteFile(filepath.Join(points, name), []byte(fmt.Sprintf("point %d", i)), 0o644)
+		have[i] = true
+		solved++
+		say(map[string]any{"event": "point", "index": i, "file": "points/" + name, "done": len(have), "total": total})
+		if n := len(have); n >= 2*written && n < total {
+			written = n
+			folder := fmt.Sprintf("partial/%06d", n)
+			os.MkdirAll(filepath.Join(dir, folder, "set_p"), 0o755)
+			os.WriteFile(filepath.Join(dir, folder, "manifest.json"), []byte(`{}`), 0o644)
+			os.WriteFile(filepath.Join(dir, folder, "set_p", "steps.parquet"), []byte("parquet"), 0o644)
+			say(map[string]any{"event": "partial", "folder": folder, "files": []string{"manifest.json", "set_p/steps.parquet"}, "set": "set_p", "done": n, "total": total})
+		}
+	}
+	return done()
 }
 
 // memStore is a bucket in memory.
@@ -98,6 +148,33 @@ func (s *memStore) Upload(_ context.Context, path, key string) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects[key] = data
+	return nil
+}
+
+func (s *memStore) List(_ context.Context, prefix string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var keys []string
+	for k := range s.objects {
+		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return keys, nil
+}
+
+func (s *memStore) Get(_ context.Context, key string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, ok := s.objects[key]
+	return data, ok, nil
+}
+
+func (s *memStore) Put(_ context.Context, key string, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.objects[key] = data
@@ -388,7 +465,7 @@ func TestJobTimeout(t *testing.T) {
 	b.runner("")
 	id := b.submit("femjobs.shared.org_1", `{"fake": "sleep", "seconds": 30}`, func(j *JobMessage) { j.Limits.MaxSeconds = 1 })
 	e := b.ends(id, stateTimeout)
-	if !strings.Contains(e.Error, "longer than 1s") || e.WallSeconds < 1 {
+	if !strings.Contains(e.Error, "longer than 1s") || e.WallSeconds < 0.9 { // (the limit starts before the process)
 		t.Errorf("the event %+v", e)
 	}
 }
@@ -447,7 +524,7 @@ func TestCheckJob(t *testing.T) {
 	for name, change := range map[string]func(*JobMessage){
 		"id":         func(j *JobMessage) { j.JobId = "x.>" },
 		"group":      func(j *JobMessage) { j.GroupUid = "a.b" },
-		"kind":       func(j *JobMessage) { j.Kind = "parametric" },
+		"kind":       func(j *JobMessage) { j.Kind = "transient" },
 		"output":     func(j *JobMessage) { j.Output = "other/femJobs/fj_abcdefgh12/out/" },
 		"dots":       func(j *JobMessage) { j.Output = "org_data/../femJobs/fj_abcdefgh12/out/" },
 		"other job":  func(j *JobMessage) { j.Input = "org_data/org_1/group_2/femJobs/fj_other12345/input.json" },
@@ -474,4 +551,63 @@ func TestProcessCPU(t *testing.T) {
 	if processCPU(1<<30) != 0 {
 		t.Fatal("a process that does not exist")
 	}
+}
+
+func studyJob(j *JobMessage) { j.Kind = "parametric" }
+
+// A study: each checkpoint reaches the bucket, the partial sets are told once uploaded, and the events count the points.
+func TestStudy(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "study", "points": 5}`, studyJob)
+	e := b.ends(id, stateDone)
+	folder := "org_data/org_1/group_2/femJobs/" + id + "/"
+	for i := range 5 {
+		if !b.store.has(fmt.Sprintf("%spoints/%06d.ckpt", folder, i)) {
+			t.Errorf("the checkpoint %d is not in the bucket", i)
+		}
+	}
+	if e.Done != 5 || e.Total != 5 {
+		t.Errorf("the end %+v", e)
+	}
+	var partials []Partial
+	b.mu.Lock()
+	for _, ev := range b.events {
+		if ev.JobId == id && ev.Partial != nil {
+			partials = append(partials, *ev.Partial)
+		}
+	}
+	b.mu.Unlock()
+	if fmt.Sprint(partials) != "[{partial/000002 set_p 2 5} {partial/000004 set_p 4 5}]" {
+		t.Errorf("partials %v", partials)
+	}
+	for _, p := range partials {
+		if !b.store.has(folder+p.Folder+"/manifest.json") || !b.store.has(folder+p.Folder+"/set_p/steps.parquet") {
+			t.Errorf("the partial %s is not in the bucket", p.Folder)
+		}
+	}
+}
+
+// A replica that breaks in the middle: the next attempt goes on from the checkpoints in the bucket.
+func TestStudyGoesOn(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "study", "points": 6, "crashAfter": 2}`, studyJob)
+	e := b.ends(id, stateDone)
+	// 2 + 2 + 2: each attempt solved only the points left
+	if got := strings.Join(b.states(id), " "); got != "running retrying running retrying running done" || e.Attempt != 3 {
+		t.Errorf("states %s, attempt %d", got, e.Attempt)
+	}
+}
+
+// One that never solves a point fails after maxStalled attempts in a row without progress.
+func TestStudyStalled(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "stuck"}`, studyJob)
+	e := b.ends(id, stateFailed)
+	if e.Attempt != maxStalled+1 || !strings.Contains(e.Error, "without a new point") {
+		t.Errorf("the end %+v, states %v", e, b.states(id))
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
 }

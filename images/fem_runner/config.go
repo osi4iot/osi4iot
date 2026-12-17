@@ -142,14 +142,18 @@ func defaultMaxMemoryMB() int {
 // service creates, and consumes the events in FEM_JOB_EVENTS, which admin_api creates (in its natsConfig.ts, with the
 // same names).
 const (
-	jobsStream       = "FEM_JOBS"
-	jobsSubjects     = "femjobs.>"
-	sharedSubject    = "femjobs.shared.>"
-	eventsStream     = "FEM_JOB_EVENTS"
-	cancelSubject    = "femrunner.cancel." // + the job's id, a core NATS message of admin_api
-	jobsMaxAge       = 7 * 24 * time.Hour
-	maxAttempts      = 5 // the times a job is tried, interruptions included
-	consumerMaxRetry = maxAttempts + 1
+	jobsStream    = "FEM_JOBS"
+	jobsSubjects  = "femjobs.>"
+	sharedSubject = "femjobs.shared.>"
+	eventsStream  = "FEM_JOB_EVENTS"
+	cancelSubject = "femrunner.cancel." // + the job's id, a core NATS message of admin_api
+	jobsMaxAge    = 7 * 24 * time.Hour
+	maxAttempts   = 5 // the times a job is tried, interruptions included
+	// a study goes on from the checkpoints of its points: it is tried while it makes progress, up to maxStudyAttempts,
+	// and fails after maxStalled attempts in a row without a new point
+	maxStudyAttempts = 20
+	maxStalled       = 3
+	consumerMaxRetry = maxStudyAttempts + 1
 )
 
 // subjects of the pool: what its consumer takes.
