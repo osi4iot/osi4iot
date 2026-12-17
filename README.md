@@ -154,6 +154,7 @@ The platform runs on several machines of your own. The form asks for the number 
 -	`Manager`: a Docker Swarm manager. The entry point of the platform (Traefik) runs on the managers, and Keepalived keeps a floating IP on one of them. Use 1, 3 or 5 managers.
 -	`Platform worker`: runs the platform services. A cluster always needs at least one.
 -	`Pipelines worker`: runs `pipelines` and nothing else of the platform (label `pipelines_worker=true`), with an NVIDIA GPU or without. Optional; see [Pipelines workers](#pipelines-workers).
+-	`FEM worker`: runs `fem_runner` and nothing else of the platform (labels `fem_worker=true`, `fem_pool=shared`). Optional: without FEM workers `fem_runner` runs on the Platform workers. `node add` / `node remove` of a FEM worker moves it.
 -	A node with an NVIDIA GPU is detected automatically and labelled `gpu=nvidia`. A `Platform worker` with a GPU is kept for `pipelines` (see [GPU nodes](#gpu-nodes)).
 
 </p>
@@ -448,7 +449,7 @@ Nodes of the `Pipelines worker` role (`osi4iot node add --role "Pipelines worker
 | Situation | Where the replicas run |
 |---|---|
 | Pipelines workers up with room for every replica (in `gpu_only`, those with a GPU) | Only on the Pipelines workers (`node.labels.pipelines_worker==true`) |
-| None up, or not enough room | On any worker (`node.role==worker`); Swarm moves them. With the GPU image they run on CPU there, and the digital twins that require a GPU wait ("No GPU replica available") |
+| None up, or not enough room | On any worker but the FEM workers (`node.role==worker`, `node.labels.fem_worker!=true`); Swarm moves them. With the GPU image they run on CPU there, and the digital twins that require a GPU wait ("No GPU replica available") |
 | A Pipelines worker is up again, for a minute | Back on the Pipelines workers, with a rolling update (stop-first: a few seconds per replica) |
 
 The controller watches the swarm's node events, and checks every minute in case one is missed. It only touches a `pipelines` service labelled `osi4iot.pipelines.placement=managed`, which the CLI writes on a platform with Pipelines workers, with the GPU mode (`osi4iot.pipelines.gpu_mode`). The CLI takes the same decision when it deploys (`run`, `service gpu_mode`, and `node add` / `node remove` of a Pipelines worker), from the nodes that are up then; `osi4iot service gpu_mode` says where `pipelines` runs now, and the `system_manager` logs say when it moved (`[pipelines placement]`). `PIPELINES_WORKER_STABLE_SECONDS` (60) and `PIPELINES_PLACEMENT_CHECK_SECONDS` (60) in `system_manager` tune the wait and the check; `PIPELINES_PLACEMENT_CONTROLLER=false` turns it off. When several Pipelines workers are up but cannot hold every replica, the replicas may run on both kinds of node, as Swarm spreads them.

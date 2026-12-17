@@ -244,7 +244,7 @@ una decisión pura y un controlador que habla con Docker). Lo que se prepara des
 
 Lo que se prepara desde ahora: las réplicas no guardan nada en disco que no sea temporal (ya es así), reservan lo que
 usan (reserva = límite, ya es así, para que Swarm y system_manager sepan qué cabe) y el servicio se coloca por una
-etiqueta de nodo propia de su pool (hoy, la de los workers).
+etiqueta de nodo propia de su pool (`fem_pool=shared` en los FEM workers, 13.3; sin ellos, los Platform workers).
 
 ## 7. Resultados por partes
 
@@ -483,3 +483,16 @@ Aviso en el chat (9.4):
 - El texto: qué era, cómo terminó, puntos, CPU, tiempo, el error y dónde están los resultados.
 - Los trabajos de un nodo FEM Runner no avisan en el chat: los cuenta el nodo (no se sabe quién guardó el flujo).
 - Si no hay ninguna réplica de pipelines en ese momento, el aviso se pierde; el trabajo sigue en la lista.
+
+Nodos FEM (CLI):
+
+- Rol de nodo **FEM worker** (`osi4iot node add --role "FEM worker"`, el formulario de `init`, `nodes.json` de los
+  snapshots): etiquetas `fem_worker=true` y `fem_pool=shared`. Sin volúmenes ni instancias de NATS, Patroni o Garage.
+- fem_runner va a `node.labels.fem_pool==shared` si hay algún FEM worker; si no, a los Platform workers (o a los
+  managers), como antes (`services.FemRunnerConstraints`). `node add` / `node remove` de un FEM worker y
+  `service fem_runner on` lo recolocan.
+- Ningún otro servicio va a un FEM worker: los demás piden `platform_worker` o `pipelines_worker`, y pipelines, cuando
+  se abre a cualquier worker, pide `fem_worker!=true` (en la CLI y en el controlador de system_manager, que necesita
+  imagen nueva).
+- `fem_pool` lleva el nombre del pool: los pools exclusivos (6.4) y el autoescalado de nodos (6.6) tendrán los suyos;
+  `fem_worker` los marca a todos.
