@@ -1,0 +1,41 @@
+# FEM solvers — skyline against MUMPS in `fem_runner`
+
+One slide that solves the same solid, a steel block of 1 × 1 × 4 m clamped at its base with 100 kN across its top, on
+ever finer meshes, by the two direct solvers of go.fem in `fem_runner`, and keeps each run in a table and a chart.
+
+## Before you start
+
+- Images `pipelines`, `admin_api`, `frontend` and `fem_runner` with go.fem **v0.12.0** or later (`analysis.solver`, and
+  `fem.Estimate` in the Function nodes), published together.
+- `fem_runner` deployed: `osi4iot service fem_runner on`. Its replicas have 4 GB for a job by default.
+
+## Setting it up
+
+1. Create an asset (any; the twin uses no devices) and a digital twin in it. The icon is `fem_solvers.svg`.
+2. In the Viewer: *Viewer data › Load files…* with `viewer_data.zip`, and load everything.
+
+## What to try
+
+| Do this | What must happen |
+|---|---|
+| Start simulation; move n and the element | The panel under the 3D model gives nodes, equations, profile and the solver that `auto` would take, at once (`fem.Estimate`, nothing is solved) |
+| TETRA10, n = 6, solver `skyline`, *Calculate on the server* | Accepted, calculating (the log of fem_runner), done: a row in *Runs*, a point in the chart, the mesh in 3D |
+| The same with `mumps`, then n = 8 and 10 with each | MUMPS pulls ahead from n = 6: here (a PC) 1.8 s against 0.8 s at n = 6, 10.9 s against 2.4 s at n = 8 |
+| n = 12 with `skyline` | The job fails at once: the skyline needs about 5 GB. With `mumps` it is solved |
+| *Solve in the pipeline* with n ≤ 6 | Solved by the skyline in the Function node itself and saved in 3D (green point); larger meshes are refused there |
+| *Clear the table* | The runs are forgotten |
+
+CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),
+as the FEM Runner node gives them.
+
+## How it is made
+
+- `nodes/benchmark.js` — the Function of the slide: the model (`"mesh": {"brick": …}` with `analysis.solver`), its size,
+  and the job of its second output (kind `viewer`, saved in the slide).
+- `nodes/server_status.js` — after the FEM Runner node (`onNew: queue`): what it says, and the run added to the twin's
+  store (`solver_runs`); it asks the slide's node to draw the table again.
+- `build.py` — runs both nodes through a whole session with the platform's go.fem (`runner/`) and writes
+  `viewer_config.json`, `pipeline.yml` and `viewer_data.zip` (its 3D model is the one the pipeline solves with the
+  default values). Run it after changing a node or go.fem:
+
+      python3 build.py

@@ -1,0 +1,63 @@
+// ===== FEM solvers: what the FEM Runner node says =====
+// Its three outputs come here: accepted (the job has an id: the run just sent is kept under it), progress, and the end,
+// which adds the run to the table with its CPU, time and memory (those of fem_runner's whole job: reading the model,
+// solving it and writing its results for the viewer, which are saved in the slide).
+const SLIDE = "solvers";
+const RUNS_KEY = "solver_runs";
+const NEXT_KEY = "solver_next";
+const JOB_KEY = "solver_job_"; // + the id of a job: its run, until it ends
+
+const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
+
+function read(kv, key, empty) {
+    try {
+        const v = kv.GetStringValue(key);
+        return v ? JSON.parse(v) : empty;
+    } catch (e) {
+        return empty;
+    }
+}
+
+function process(msg) {
+    const p = msg.payload || {};
+    const kv = Go().KvStore();
+    let text;
+    if ("accepted" in p) {
+        if (p.accepted) {
+            const run = read(kv, NEXT_KEY, null);
+            if (run) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(run));
+            text = "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner.";
+        } else {
+            text = "❌ **Refused by the server:** " + p.error;
+        }
+    } else if ("attempts" in p) {
+        const run = read(kv, JOB_KEY + p.jobId, null);
+        kv.DeleteEntry(JOB_KEY + p.jobId);
+        if (run) {
+            const runs = read(kv, RUNS_KEY, []);
+            runs.push(Object.assign(run, { jobId: p.jobId, state: p.state, error: p.error || "", cpu: p.cpuSeconds, wall: p.wallSeconds,
+                memoryMB: p.peakMemoryMB }));
+            kv.SetValue(RUNS_KEY, JSON.stringify(runs));
+        }
+        const what = run ? run.elemType + " n=" + run.n + " by " + run.solver : "the job";
+        if (p.state === "done") {
+            text = "✅ **Done on the server:** " + what + ", CPU " + fmtSeconds(p.cpuSeconds) + ", " + fmtSeconds(p.wallSeconds) + ", " +
+                Math.round(p.peakMemoryMB || 0) + " MB" + (p.savedToSlide ? ". Its results are in the 3D panel." :
+                    ". ⚠️ Not saved in the slide" + (p.saveError ? ": " + p.saveError : "") + ".");
+        } else {
+            text = "❌ **The job " + p.state + "** (" + what + ", CPU " + fmtSeconds(p.cpuSeconds || 0) + ")" + (p.error ? ": " + p.error : "");
+        }
+        // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
+        return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
+    } else {
+        text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
+            (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? " · `" + String(p.log).slice(0, 120) + "`" : "");
+    }
+    return [{ topic: msg.topic, payload: panel(text) }, null];
+}
+
+function panel(text) {
+    const out = { $slide: SLIDE };
+    out[SLIDE] = { server: text };
+    return out;
+}

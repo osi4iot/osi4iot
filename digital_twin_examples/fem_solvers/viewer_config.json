@@ -1,0 +1,161 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-12-17T12:00:00.000Z",
+  "source": {
+    "description": "FEM solvers"
+  },
+  "layout": {
+    "version": 2,
+    "time": {
+      "from": "now-15m",
+      "to": "now",
+      "refresh": "5s"
+    },
+    "simulatorPlaced": true,
+    "slides": [
+      {
+        "id": "solvers",
+        "title": "Skyline against MUMPS",
+        "tag": "Solvers",
+        "panels": [
+          {
+            "id": "solvers-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "n": {
+                "label": "Elements per side of the section",
+                "units": "-",
+                "minValue": 2,
+                "maxValue": 14,
+                "defaultValue": 6,
+                "step": 1
+              },
+              "elemType": {
+                "type": "list",
+                "label": "Element",
+                "units": "",
+                "options": [
+                  "TETRA10",
+                  "HEXA8",
+                  "TETRA4"
+                ],
+                "defaultValue": "TETRA10"
+              },
+              "solver": {
+                "type": "list",
+                "label": "Solver",
+                "units": "",
+                "options": [
+                  "auto",
+                  "skyline",
+                  "mumps"
+                ],
+                "defaultValue": "auto"
+              },
+              "calc": {
+                "type": "button",
+                "label": "Calculate on the server"
+              },
+              "local": {
+                "type": "button",
+                "label": "Solve in the pipeline (small meshes)"
+              },
+              "clear": {
+                "type": "button",
+                "label": "Clear the table"
+              }
+            }
+          },
+          {
+            "id": "solvers-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 7,
+            "title": "3D model: the last mesh solved",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "solvers-res",
+            "type": "markdown",
+            "title": "This mesh and the server",
+            "x": 3,
+            "y": 7,
+            "w": 3,
+            "h": 5,
+            "text": "{{dtm2sim.solvers.size}}\n\n{{dtm2sim.solvers.server}}"
+          },
+          {
+            "id": "solvers-chart",
+            "type": "dataChart",
+            "x": 6,
+            "y": 7,
+            "w": 3,
+            "h": 5,
+            "title": "CPU against equations",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "solvers.sky_eq",
+                  "y": "solvers.sky_cpu",
+                  "name": "skyline (server)",
+                  "style": "scatter",
+                  "color": "#ff9830"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "solvers.mumps_eq",
+                  "y": "solvers.mumps_cpu",
+                  "name": "MUMPS (server)",
+                  "style": "scatter",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "solvers.local_eq",
+                  "y": "solvers.local_cpu",
+                  "name": "skyline (pipeline)",
+                  "style": "scatter",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "equations",
+              "yLabel": "CPU (s)",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "solvers-about",
+            "type": "markdown",
+            "title": "About this twin",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 6,
+            "text": "**Skyline or MUMPS?** The same solid, a steel block of 1 × 1 × 4 m clamped at its base with 100 kN across its\ntop, meshed ever finer, solved by the two direct solvers of go.fem in `fem_runner`, the service of the platform for\nlong calculations.\n\n- **Skyline**: go.fem's own L·D·Lᵀ, which keeps the matrix by columns down to its first value (the *profile*). Its cost\n  grows as the square of the height of the columns: fine for bars, shells and small solids, slow and heavy for large\n  solids.\n- **MUMPS**: a sparse multifrontal solver (in `fem_runner` only, not in the pipelines or the browser), which keeps\n  only the values that are not zero and orders the equations to create few. `auto` takes it from 10⁸ operations.\n\n### Try it\n\n1. Press **Start simulation**. The panel below the 3D model tells the size of the mesh chosen (without solving it).\n2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps`, and again with n = 8 and 10. Each run\n   comes to the table and the chart, and its results to the 3D model.\n3. With n = 12 the skyline needs more memory than a replica has (4 GB): the job fails at once, and MUMPS solves it.\n4. **Solve in the pipeline**: the small meshes, by the skyline, in the Function node itself (10 s at most).\n\nCPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer.\n`solver` is a key of `analysis` (`auto`, `skyline` or `mumps`)."
+          },
+          {
+            "id": "solvers-runs",
+            "type": "markdown",
+            "title": "Runs",
+            "x": 9,
+            "y": 6,
+            "w": 3,
+            "h": 6,
+            "text": "{{dtm2sim.solvers.runs}}"
+          }
+        ]
+      }
+    ]
+  }
+}
