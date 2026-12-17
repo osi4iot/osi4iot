@@ -58,6 +58,12 @@ func AssetStateSubjects(groupUID string) string {
 	return "assetstate.Group_" + groupUID + ".*"
 }
 
+// FemJobSubjects are the events of the group's FEM jobs (docs/fem_runner.md): the replicas of fem_runner tell them,
+// every member may follow them (the frontend shows the progress); only fem_runner publishes there.
+func FemJobSubjects(groupUID string) string {
+	return "femjob.Group_" + groupUID + ".*"
+}
+
 // PipelineLogSubjects are the pipeline logs of the group's digital twins (dtmlog): only its editors and
 // administrators read them (README, "Permissions"), so a Viewer gets them in its Sub.Deny (Deny wins over the
 // Allow of the group's topics). They tell how the pipelines work inside, the nodes' errors and what the AI
@@ -83,7 +89,7 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 	var subSubjectArray []string = []string{}
 	if (g.MQTTAccessControl == "Pub & Sub" || g.MQTTAccessControl == "Sub") && (g.OrgMQTTAccessControl == "Pub & Sub" || g.OrgMQTTAccessControl == "Sub") {
 		subSubjectArray = append(subSubjectArray, defaultSubjectArray...)
-		subSubjectArray = append(subSubjectArray, AssetStateSubjects(g.GroupUID))
+		subSubjectArray = append(subSubjectArray, AssetStateSubjects(g.GroupUID), FemJobSubjects(g.GroupUID))
 	}
 
 	var respPermission *jwt.ResponsePermission = &jwt.ResponsePermission{}

@@ -90,6 +90,15 @@ func buildInfraServices(config *Config) []InfraService {
 			},
 		},
 		{
+			// fem_runner (docs/fem_runner.md) only takes the FEM jobs of its stream, FEM_JOBS, which it creates with
+			// the consumer of its pool, and tells their events (femjob.>, kept by admin_api's FEM_JOB_EVENTS); it
+			// listens to the cancellations of admin_api. images/fem_runner/permissions_test.go runs a replica with
+			// these permissions: keep them in step.
+			Name:        "fem_runner",
+			NKeyPublic:  config.FemRunnerNKeyPublic,
+			Permissions: FemRunnerPermissions(),
+		},
+		{
 			// system_manager exposes manual backup triggers as a NATS
 			// request-reply service under system_manager.backup.patroni.>
 			// (see system_manager's internal/natssvc). It never publishes
@@ -122,6 +131,29 @@ func buildInfraServices(config *Config) []InfraService {
 				},
 				Resp: &jwt.ResponsePermission{MaxMsgs: 1},
 			},
+		},
+	}
+}
+
+// FemRunnerPermissions are those of the replicas of fem_runner.
+func FemRunnerPermissions() jwt.Permissions {
+	return jwt.Permissions{
+		Pub: jwt.Permission{
+			Allow: []string{
+				"$JS.API.INFO",
+				"$JS.API.STREAM.CREATE.FEM_JOBS",
+				"$JS.API.STREAM.UPDATE.FEM_JOBS",
+				"$JS.API.STREAM.INFO.FEM_JOBS",
+				"$JS.API.CONSUMER.CREATE.FEM_JOBS.>",
+				"$JS.API.CONSUMER.DURABLE.CREATE.FEM_JOBS.>",
+				"$JS.API.CONSUMER.INFO.FEM_JOBS.>",
+				"$JS.API.CONSUMER.MSG.NEXT.FEM_JOBS.>",
+				"$JS.ACK.FEM_JOBS.>",
+				"femjob.>",
+			},
+		},
+		Sub: jwt.Permission{
+			Allow: []string{"_INBOX.>", "femrunner.cancel.*"},
 		},
 	}
 }

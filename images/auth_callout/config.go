@@ -35,6 +35,7 @@ type Config struct {
 	PipelinesNKeyPublic     string `mapstructure:"PIPELINES_NATS_NKEY_PUBLIC"`
 	DeployCliNKeyPublic     string `mapstructure:"DEPLOY_CLI_NATS_NKEY_PUBLIC"`
 	SystemManagerNKeyPublic string `mapstructure:"SYSTEM_MANAGER_NATS_NKEY_PUBLIC"`
+	FemRunnerNKeyPublic     string `mapstructure:"FEM_RUNNER_NATS_NKEY_PUBLIC"`
 }
 
 func LoadConfig() (*Config, error) {
