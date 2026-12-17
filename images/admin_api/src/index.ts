@@ -43,6 +43,9 @@ import TimeSeriesController from "./components/timeSeries/timeSeries.controller"
 import { ensureViewerLayoutTable } from "./components/viewerLayout/viewerLayoutDAL";
 import { ensureRefreshTokenPreviousColumn } from "./components/Authentication/authenticationDAL";
 import ChatAttachmentController from "./components/chatAttachment/chatAttachment.controller";
+import FemJobController from "./components/femJob/femJob.controller";
+import { ensureFemJobTables } from "./components/femJob/femJobDAL";
+import { startFemJobEvents } from "./components/femJob/femJobEvents";
 import {
 	ensureGroupChatAttachmentsColumn,
 	scheduleChatAttachmentsCleanup,
@@ -101,9 +104,23 @@ const main = async (): Promise<void> => {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The digital_twin_slide_model table could not be created: %s", message);
 		}
+		// the FEM jobs of fem_runner and the limits of the organizations (every replica, before serving)
+		try {
+			await ensureFemJobTables();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The fem_job table could not be created: %s", message);
+		}
 		// esquemas de mensaje calculados (sensores, simulación, fijos): por si ha cambiado algo de lo que dependen
 		await refreshAllComputedMessageSchemas();
 		await natsClient.connect();
+		// the events of the FEM jobs, which every replica takes from one consumer
+		try {
+			await startFemJobEvents();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The events of the FEM jobs are not followed: %s", message);
+		}
 		// digital twins of older versions: the single "inject" topic instead of inject_1..inject_5,
 		// and the "approval" topic
 		if (process_env.REPLICA === "1") {
@@ -183,6 +200,7 @@ const main = async (): Promise<void> => {
 			new ApprovalHistoryController(),
 			new ViewerLayoutController(),
 			new ChatAttachmentController(),
+			new FemJobController(),
 			new TimeSeriesController(),
 			new SkillController(),
 			new AssetController(),

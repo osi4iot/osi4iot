@@ -1,0 +1,185 @@
+// The FEM jobs of fem_runner (docs/fem_runner.md):
+//
+//   POST /fem_job/:groupId
+//       { kind: "viewer" | "solve", model, viewer, digitalTwinId, slide, fem, maxSeconds } submits a job (an Editor of the
+//       group; the pipelines' service account adds source, nodeUid, userName and byEditor). Answers 201 with the job, or
+//       429 (the quota of the month, the jobs at once), 403 (the slide does not take the models) or 503 (no fem_runner).
+//   GET /fem_jobs/:groupId?digitalTwinId=&limit=
+//       The latest jobs of the group, or of one of its digital twins (a Viewer).
+//   GET /fem_job/:groupId/:jobId
+//       One job: its state, progress, CPU and, when it ended, its files under femJobs/<jobId>/out/ (a Viewer).
+//   POST /fem_job_cancel/:groupId/:jobId
+//       Cancels a job queued or running (an Editor).
+//   GET /fem_runner_settings/:orgId
+//       The limits of the organization (its administrator) with the CPU seconds of the month and the jobs at once.
+//   PUT /fem_runner_settings/:orgId
+//       { femMonthlyCpuSeconds, femMaxJobsOrg, femMaxJobsGroup, femPool } (the platform administrator).
+import { Router, NextFunction, Response } from "express";
+import IController from "../../interfaces/controller.interface";
+import HttpException from "../../exceptions/HttpException";
+import groupExists from "../../middleware/groupExists.middleware";
+import organizationExists from "../../middleware/organizationExists.middleware";
+import {
+	groupEditorAuth,
+	groupViewerAuth,
+	organizationAdminAuth,
+	superAdminAuth,
+} from "../../middleware/auth.middleware";
+import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
+import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
+import pool from "../../config/dbconfig";
+import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
+import { pipelineModelProblem } from "../digitalTwin/slideFemModel";
+import {
+	femRunnerSettingsProblem,
+	getFemJob,
+	getFemRunnerSettings,
+	IFemRunnerSettings,
+	listFemJobs,
+	updateFemRunnerSettings,
+} from "./femJobDAL";
+import { cancelFemJob, FemJobRefused, readFemJobRequest, submitFemJob } from "./femJobService";
+import { finishFemJob } from "./femJobEvents";
+
+const JOB_ID = /^fj_[A-Za-z0-9]{8,60}$/;
+const MAX_LISTED = 200;
+
+class FemJobController implements IController {
+	public path = "/fem_job";
+
+	public router = Router();
+
+	constructor() {
+		this.initializeRoutes();
+	}
+
+	private initializeRoutes(): void {
+		this.router
+			.post(`${this.path}/:groupId`, groupExists, groupEditorAuth, this.submit)
+			.get(`${this.path}s/:groupId`, groupExists, groupViewerAuth, this.list)
+			.get(`${this.path}/:groupId/:jobId`, groupExists, groupViewerAuth, this.getOne)
+			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, this.cancel)
+			.get("/fem_runner_settings/:orgId", organizationAdminAuth, organizationExists, this.getSettings)
+			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings);
+	}
+
+	private submit = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const trusted = req.user?.isGrafanaAdmin === true;
+			const request = readFemJobRequest(req.body, trusted, req.user?.login ?? "");
+			if (typeof request === "string") throw new HttpException(req, res, 400, request);
+			let assetId: number | null = null;
+			if (request.digitalTwinId !== null) {
+				const twin = await pool.query(
+					`SELECT asset_id AS "assetId" FROM grafanadb.digital_twin WHERE id = $1 AND group_id = $2`,
+					[request.digitalTwinId, req.group.id]
+				);
+				if (!twin.rows[0]) throw new HttpException(req, res, 404, "The digital twin is not in this group");
+				assetId = twin.rows[0].assetId === null ? null : Number(twin.rows[0].assetId);
+				if (request.slide) {
+					const layout = (await getViewerLayout(Number(req.group.id), request.digitalTwinId))?.layout ?? null;
+					const refused = pipelineModelProblem(layout, request.slide, request.byEditor);
+					if (refused) throw new HttpException(req, res, 403, refused);
+				}
+			}
+			try {
+				const job = await submitFemJob(request, {
+					orgId: Number(req.group.orgId),
+					groupId: Number(req.group.id),
+					groupUid: req.group.groupUid,
+					assetId,
+				});
+				res.status(201).json(job);
+			} catch (error) {
+				if (error instanceof FemJobRefused) throw new HttpException(req, res, error.status, error.message);
+				throw error;
+			}
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private list = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const twin = req.query.digitalTwinId === undefined ? null : Number(req.query.digitalTwinId);
+			if (twin !== null && !(Number.isSafeInteger(twin) && twin > 0))
+				throw new HttpException(req, res, 400, "digitalTwinId must be the id of a digital twin");
+			const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LISTED) {
+				throw new HttpException(req, res, 400, `limit must be a whole number from 1 to ${MAX_LISTED}`);
+			}
+			res.status(200).json(await listFemJobs(Number(req.group.id), twin, limit));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private jobOf = async (req: IRequestWithUserAndGroup, res: Response) => {
+		const jobId = req.params.jobId;
+		if (!JOB_ID.test(jobId)) throw new HttpException(req, res, 400, "Invalid job id");
+		const job = await getFemJob(Number(req.group.id), jobId);
+		if (!job) throw new HttpException(req, res, 404, "The FEM job is not in this group");
+		return job;
+	};
+
+	private getOne = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			res.status(200).json(await this.jobOf(req, res));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private cancel = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const job = await this.jobOf(req, res);
+			if (job.state !== "queued" && job.state !== "running") {
+				throw new HttpException(req, res, 409, `The FEM job already ended: ${job.state}`);
+			}
+			res.status(200).json(await cancelFemJob(job, finishFemJob));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getSettings = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const orgId = Number(req.organization.id);
+			const settings = await getFemRunnerSettings(orgId);
+			const usage = await pool.query(
+				`SELECT COALESCE(SUM(cpu_seconds) FILTER (WHERE finished_at IS NULL OR
+					finished_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS cpu,
+				COUNT(*) FILTER (WHERE state IN ('queued', 'running')) AS jobs
+				FROM grafanadb.fem_job WHERE org_id = $1`,
+				[orgId]
+			);
+			res.status(200).json({
+				...settings,
+				monthCpuSeconds: Number(usage.rows[0].cpu),
+				jobsNow: Number(usage.rows[0].jobs),
+			});
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private putSettings = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const b = (req.body ?? {}) as Record<string, unknown>;
+			const settings: Partial<IFemRunnerSettings> = {
+				monthlyCpuSeconds: b.femMonthlyCpuSeconds as number | undefined,
+				maxJobsOrg: b.femMaxJobsOrg as number | undefined,
+				maxJobsGroup: b.femMaxJobsGroup as number | undefined,
+				pool: b.femPool as string | undefined,
+			};
+			const problem = femRunnerSettingsProblem(settings);
+			if (problem) throw new HttpException(req, res, 400, problem);
+			await updateFemRunnerSettings(Number(req.organization.id), settings);
+			res.status(200).json({ message: "The limits of the FEM jobs of the organization have been updated" });
+		} catch (error) {
+			next(error);
+		}
+	};
+}
+
+export default FemJobController;

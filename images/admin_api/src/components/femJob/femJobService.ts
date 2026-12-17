@@ -1,0 +1,262 @@
+// Submitting and cancelling FEM jobs (docs/fem_runner.md, section 5). admin_api is the only door of the queue: it checks
+// the permission, the quota of the month and the jobs at once, leaves the input in the bucket and publishes the job in the
+// stream FEM_JOBS, which fem_runner creates (a platform without fem_runner refuses the jobs). The replicas tell what
+// happens in FEM_JOB_EVENTS (femJobEvents.ts).
+import { createHash, randomBytes } from "crypto";
+import { zstdCompressSync } from "zlib";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import process_env from "../../config/api_config";
+import natsClient from "../../config/natsConfig";
+import s3Client from "../../config/s3Config";
+import { logger } from "../../config/winston";
+import { DEFAULT_FEM_MODEL, FEM_MODEL_NAME, MODEL_SCOPE } from "../digitalTwin/slideModels";
+import {
+	admitFemJob,
+	endFemJob,
+	FEM_JOB_KINDS,
+	FEM_JOB_SOURCES,
+	FemJobKind,
+	FemJobSource,
+	getFemJobById,
+	IFemJobRow,
+	INewFemJob,
+	requestFemJobCancel,
+	setFemJobSeq,
+} from "./femJobDAL";
+
+// the names of fem_runner (images/fem_runner/config.go)
+export const FEM_JOBS_STREAM = "FEM_JOBS";
+export const FEM_RUNNER_CANCEL_SUBJECT = "femrunner.cancel.";
+
+// the most that the input of a job may have, as JSON
+export const FEM_JOB_MAX_INPUT_BYTES = 256 * 1024 * 1024;
+// the longest a job may ask for (the pool may allow less: 1 h in the shared one by default)
+export const FEM_JOB_MAX_SECONDS = 30 * 24 * 3600;
+
+// The folder of a job in the bucket: input.json.zst, and its results under out/
+export const femJobFolder = (orgId: number, groupId: number, jobId: string): string =>
+	`org_data/org_${orgId}/group_${groupId}/femJobs/${jobId}`;
+
+export const newFemJobId = (): string => {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+	return "fj_" + Array.from(randomBytes(24), (b) => alphabet[b % alphabet.length]).join("");
+};
+
+// The 16 hexadecimal digits of the version of a slide's FEM model saved from a job
+export const femJobVersion = (jobId: string): string => createHash("sha256").update(jobId).digest("hex").slice(0, 16);
+
+export interface IFemJobRequest {
+	kind: FemJobKind;
+	model: Record<string, unknown>;
+	viewer?: Record<string, unknown>;
+	digitalTwinId: number | null;
+	slide: string; // "": the results stay in the folder of the job
+	fem: string;
+	maxSeconds: number; // 0: that of the pool
+	source: FemJobSource;
+	nodeUid: string;
+	userName: string;
+	byEditor: boolean;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// The request of a job, or what is wrong in it. trusted: the pipelines' service account, which says where the job comes
+// from (a Function node, an AI agent) and who asked; for anybody else it is the frontend and the user of the request.
+export const readFemJobRequest = (body: unknown, trusted: boolean, userName: string): IFemJobRequest | string => {
+	if (!isObject(body))
+		return "The body must be an object: {kind, model, viewer, digitalTwinId, slide, fem, maxSeconds}";
+	const known = [
+		"kind",
+		"model",
+		"viewer",
+		"digitalTwinId",
+		"slide",
+		"fem",
+		"maxSeconds",
+		"source",
+		"nodeUid",
+		"userName",
+		"byEditor",
+	];
+	const unknown = Object.keys(body).filter((k) => !known.includes(k));
+	if (unknown.length > 0) return `Unknown fields: ${unknown.join(", ")}`;
+	const kind = body.kind as FemJobKind;
+	if (!FEM_JOB_KINDS.includes(kind)) return `kind must be one of ${FEM_JOB_KINDS.join(", ")}`;
+	if (!isObject(body.model)) return "model must be a FEM model (an object, as fem.Solve takes it)";
+	if (body.viewer !== undefined && (!isObject(body.viewer) || kind !== "viewer")) {
+		return "viewer is the options of the export to the viewer (an object), only for the kind viewer";
+	}
+	let digitalTwinId: number | null = null;
+	if (body.digitalTwinId !== undefined && body.digitalTwinId !== null) {
+		if (!Number.isSafeInteger(body.digitalTwinId) || (body.digitalTwinId as number) <= 0)
+			return "digitalTwinId must be the id of a digital twin";
+		digitalTwinId = body.digitalTwinId as number;
+	}
+	let slide = "";
+	if (body.slide !== undefined) {
+		if (typeof body.slide !== "string" || !MODEL_SCOPE.test(body.slide))
+			return "slide must be the id of a slide, or <slide id>:<frame id>";
+		if (digitalTwinId === null) return "slide needs the digitalTwinId of its digital twin";
+		if (kind !== "viewer") return "Only the results of the kind viewer go to a slide";
+		slide = body.slide;
+	}
+	let fem = "";
+	if (body.fem !== undefined) {
+		if (typeof body.fem !== "string" || !FEM_MODEL_NAME.test(body.fem))
+			return "fem is the name of the FEM model of the slide: letters, digits, _ and -, at most 40";
+		if (!slide) return "fem is the FEM model of the slide: it needs slide";
+		fem = body.fem;
+	}
+	if (slide && !fem) fem = DEFAULT_FEM_MODEL;
+	let maxSeconds = 0;
+	if (body.maxSeconds !== undefined) {
+		if (
+			!Number.isSafeInteger(body.maxSeconds) ||
+			(body.maxSeconds as number) <= 0 ||
+			(body.maxSeconds as number) > FEM_JOB_MAX_SECONDS
+		) {
+			return `maxSeconds must be a whole number of seconds, from 1 to ${FEM_JOB_MAX_SECONDS}`;
+		}
+		maxSeconds = body.maxSeconds as number;
+	}
+	let source: FemJobSource = "frontend";
+	let nodeUid = "";
+	let byEditor = true;
+	if (trusted) {
+		source = body.source === undefined ? "pipeline" : (body.source as FemJobSource);
+		if (!FEM_JOB_SOURCES.includes(source)) return `source must be one of ${FEM_JOB_SOURCES.join(", ")}`;
+		if (body.nodeUid !== undefined && (typeof body.nodeUid !== "string" || body.nodeUid.length > 40))
+			return "nodeUid";
+		nodeUid = (body.nodeUid as string) ?? "";
+		if (body.userName !== undefined && (typeof body.userName !== "string" || body.userName.length > 190))
+			return "userName";
+		userName = (body.userName as string) ?? "";
+		// an AI agent saves for an Editor who asked in the chat (pipelines checks it); a Function node only where the
+		// panel takes the models of the pipeline
+		byEditor = body.byEditor === true || source === "agent";
+	} else if (["source", "nodeUid", "userName", "byEditor"].some((k) => body[k] !== undefined)) {
+		return "source, nodeUid, userName and byEditor are given by the pipelines";
+	}
+	return {
+		kind,
+		model: body.model,
+		viewer: body.viewer as Record<string, unknown> | undefined,
+		digitalTwinId,
+		slide,
+		fem,
+		maxSeconds,
+		source,
+		nodeUid,
+		userName,
+		byEditor,
+	};
+};
+
+export class FemJobRefused extends Error {
+	constructor(message: string, public status: number) {
+		super(message);
+	}
+}
+
+export interface IFemJobTarget {
+	orgId: number;
+	groupId: number;
+	groupUid: string;
+	assetId: number | null;
+}
+
+// Submits a job: its id, or FemJobRefused.
+export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarget): Promise<IFemJobRow> => {
+	const input = Buffer.from(JSON.stringify({ kind: request.kind, model: request.model, viewer: request.viewer }));
+	if (input.length > FEM_JOB_MAX_INPUT_BYTES) {
+		throw new FemJobRefused(
+			`The input of the job has ${(input.length / 1048576).toFixed(0)} MB: at most ${
+				FEM_JOB_MAX_INPUT_BYTES / 1048576
+			} MB`,
+			413
+		);
+	}
+	const job: INewFemJob = {
+		id: newFemJobId(),
+		orgId: target.orgId,
+		groupId: target.groupId,
+		digitalTwinId: request.digitalTwinId,
+		assetId: target.assetId,
+		kind: request.kind,
+		source: request.source,
+		nodeUid: request.nodeUid,
+		userName: request.userName,
+		slide: request.slide,
+		fem: request.fem,
+		byEditor: request.byEditor,
+		maxSeconds: request.maxSeconds,
+	};
+	const admission = await admitFemJob(job);
+	if ("refused" in admission) throw new FemJobRefused(admission.refused, 429);
+	const folder = femJobFolder(job.orgId, job.groupId, job.id);
+	try {
+		await s3Client.send(
+			new PutObjectCommand({
+				Bucket: process_env.S3_BUCKET_NAME,
+				Key: `${folder}/input.json.zst`,
+				Body: zstdCompressSync(input),
+				ContentType: "application/zstd",
+			})
+		);
+	} catch (error) {
+		await endFemJob(job.id, "failed", "The input of the job could not be saved in the bucket");
+		throw error;
+	}
+	const subject =
+		admission.pool === "shared"
+			? `femjobs.shared.org_${job.orgId}`
+			: `femjobs.pool.${admission.pool}.org_${job.orgId}`;
+	const message = {
+		jobId: job.id,
+		kind: job.kind,
+		groupUid: target.groupUid,
+		input: `${folder}/input.json.zst`,
+		output: `${folder}/out/`,
+		limits: { maxSeconds: job.maxSeconds },
+		submittedAt: new Date().toISOString(),
+	};
+	try {
+		const ack = await natsClient
+			.getJetStream()
+			.publish(subject, natsClient.getStringCodec().encode(JSON.stringify(message)), {
+				expect: { streamName: FEM_JOBS_STREAM },
+			});
+		await setFemJobSeq(job.id, ack.seq);
+	} catch (error) {
+		const reason = (error as Error).message ?? String(error);
+		logger.log("error", `The FEM job ${job.id} could not be queued: ${reason}`);
+		const text = /no responders|503|stream not found|expected stream/i.test(reason)
+			? "The FEM runner is not deployed in this platform: long calculations cannot be queued"
+			: "The job could not be queued";
+		await endFemJob(job.id, "failed", text);
+		throw new FemJobRefused(text, 503);
+	}
+	return await getFemJobById(job.id);
+};
+
+// Cancels a job: one queued leaves the queue at once; one running is stopped by its replica, which tells it.
+export const cancelFemJob = async (job: IFemJobRow, onEnd: (job: IFemJobRow) => Promise<void>): Promise<IFemJobRow> => {
+	await requestFemJobCancel(job.id);
+	natsClient.publish(FEM_RUNNER_CANCEL_SUBJECT + job.id, "");
+	if (job.state === "queued" && job.streamSeq !== null) {
+		let removed = false;
+		try {
+			removed = await natsClient
+				.getJetStreamManager()
+				.streams.deleteMessage(FEM_JOBS_STREAM, job.streamSeq, false);
+		} catch {
+			// a replica took it meanwhile: it stops it
+		}
+		if (removed && (await endFemJob(job.id, "cancelled", ""))) {
+			const ended = await getFemJobById(job.id);
+			if (ended) await onEnd(ended);
+		}
+	}
+	return await getFemJobById(job.id);
+};

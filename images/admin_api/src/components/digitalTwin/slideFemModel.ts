@@ -47,7 +47,10 @@ const INCOMING_FOLDER = "femIncoming";
 export interface ISlideFemModel {
 	version: string;
 	// the folder of its files in INCOMING_FOLDER
-	incoming: string;
+	incoming?: string;
+	// or the whole key of the folder of its files: the results of a job of fem_runner (femJob/femJobEvents.ts), which
+	// stay there
+	folder?: string;
 }
 
 // the body of the request, or what is wrong in it
@@ -73,9 +76,9 @@ interface IIncoming {
 	files: string[];
 }
 
-// The files that pipelines left, checked: the model and its results are of each other
-const readIncoming = async (digitalTwin: IDigitalTwin, incoming: string): Promise<IIncoming> => {
-	const folder = `${twinKeyBase(digitalTwin)}/${INCOMING_FOLDER}/${incoming}`;
+// The files that pipelines (or a job of fem_runner) left, checked: the model and its results are of each other
+const readIncoming = async (digitalTwin: IDigitalTwin, model: ISlideFemModel): Promise<IIncoming> => {
+	const folder = model.folder ?? `${twinKeyBase(digitalTwin)}/${INCOMING_FOLDER}/${model.incoming}`;
 	const sizes = new Map((await listObjects(folder)).map((o) => [o.key.slice(folder.length + 1), o.size]));
 	const missing = [MODEL_FILE, ZIP_FILE, MANIFEST_FILE].filter((name) => !sizes.get(name));
 	if (missing.length > 0) throw new SlideFemModelError(`its files are not in the bucket (${missing.join(", ")})`);
@@ -144,7 +147,7 @@ export const saveSlideFemModel = async (
 	const current = [modelKey, resultsKey].every((key) => stored.includes(key));
 	if (current && stored.length === 2 && oldScene.length === 0) return false;
 
-	const { folder, manifest, files } = await readIncoming(digitalTwin, model.incoming);
+	const { folder, manifest, files } = await readIncoming(digitalTwin, model);
 	const oldSet = (await readManifest(`${parquet}/${MANIFEST_FILE}`))?.path;
 	// Both or none: the results of one model are not those of the other's mesh. The Parquet files first (nobody reads them
 	// until the manifest names them)

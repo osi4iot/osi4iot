@@ -6,6 +6,7 @@
 // the template.
 import timescaledb_pool from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
+import { FEM_RUNNER_USAGE_DDL, FEM_RUNNER_USAGE_RETENTION_DAYS } from "../../components/femJob/femJobDAL";
 
 export const HISTORY_RETENTION_DAYS = 730;
 
@@ -171,13 +172,14 @@ export const ASSET_STATE_HISTORY_DDL: string[] = [
 ];
 
 export const ensureEventHistoryTables = async (llmUsageRetentionDays: number): Promise<void> => {
-	for (const statement of [...EVENT_HISTORY_DDL, ...ASSET_STATE_HISTORY_DDL]) {
+	for (const statement of [...EVENT_HISTORY_DDL, ...ASSET_STATE_HISTORY_DDL, ...FEM_RUNNER_USAGE_DDL]) {
 		await timescaledb_pool.query(statement);
 	}
 	await ensureRetentionPolicy("iot_data.asset_state_history", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.alarm", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.approval", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.llm_usage", llmUsageRetentionDays);
+	await ensureRetentionPolicy("iot_data.fem_runner_usage", FEM_RUNNER_USAGE_RETENTION_DAYS);
 };
 
 // [from, to) in UTC from two days (YYYY-MM-DD), both included; by default the last 30 days. Null when they

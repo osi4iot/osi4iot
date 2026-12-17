@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsNumber, IsString, IsEnum, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
+import { IsInt, Matches, Max, Min, IsNumber, IsString, IsEnum, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
 import CreateUserDto from "../../user/interfaces/User.dto";
 import { OrgRoleOption, OrgRoleOptions } from "./orgRoleOptions";
@@ -55,6 +55,30 @@ class CreateOrganizationDto {
 	@IsOptional()
 	@IsBoolean()
 	public ragEnabled?: boolean;
+
+	// The limits of its FEM jobs (fem_runner, docs/fem_runner.md): CPU seconds a month (0: no limit), the jobs queued or
+	// running at once in the shared pool, by organization and by group, and its exclusive pool ("": the shared one).
+	// Those not sent keep their values (6 and 2 jobs by default).
+	@IsOptional()
+	@IsInt()
+	@Min(0)
+	public femMonthlyCpuSeconds?: number;
+
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	@Max(1000)
+	public femMaxJobsOrg?: number;
+
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	@Max(1000)
+	public femMaxJobsGroup?: number;
+
+	@IsOptional()
+	@Matches(/^([a-z0-9_-]{1,40})?$/, { message: "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -), or empty" })
+	public femPool?: string;
 
 	@IsBoolean()
 	public telegramEnabled?: boolean;
