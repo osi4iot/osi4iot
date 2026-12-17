@@ -118,8 +118,8 @@ func nodeMatches(node pt.NodeData, constraints []string) (matches bool, understo
 			matches = matches && node.NodeRole == PipelinesWorkerRole
 		case c == "node.labels.fem_worker!=true":
 			matches = matches && node.NodeRole != FemWorkerRole
-		case c == "node.labels.fem_pool==shared":
-			matches = matches && node.NodeRole == FemWorkerRole
+		case strings.HasPrefix(c, "node.labels."+FemPoolLabel+"=="):
+			matches = matches && node.NodeRole == FemWorkerRole && FemNodePool(node) == strings.TrimPrefix(c, "node.labels."+FemPoolLabel+"==")
 		case c == "node.labels.gpu==nvidia":
 			matches = matches && node.NodeGPU == "nvidia"
 		case c == "node.labels.gpu!=nvidia":

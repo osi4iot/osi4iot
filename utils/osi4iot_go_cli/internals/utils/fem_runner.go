@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
 
 	osi_types "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
@@ -53,4 +55,43 @@ func EnsureFemRunner(pd *osi_types.PlatformData) (bool, error) {
 		changed = true
 	}
 	return changed, nil
+}
+
+// Exclusive pools (docs/fem_runner.md, 6.4): the service fem_runner_<name> of each one, with the image of fem_runner.
+const (
+	FemSharedPool            = "shared"
+	DefaultFemPoolMaxSeconds = 86400
+	DefaultFemPoolCPUs       = 4
+	DefaultFemPoolMemoryMB   = 8192
+	maxFemPoolReplicas       = 100
+	maxFemPoolMaxSeconds     = 30 * 24 * 3600
+	femPoolServiceNamePrefix = "fem_runner_"
+)
+
+// femPoolName is fem_runner's (images/fem_runner/config.go) and admin_api's (FEM_POOL_NAME), without "shared".
+var femPoolName = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
+
+// FemPoolServiceName is the service of a pool.
+func FemPoolServiceName(pool string) string { return femPoolServiceNamePrefix + pool }
+
+// FindFemPool is the index of a pool in the state, -1 if it has none of that name.
+func FindFemPool(pi osi_types.PlatformInfo, name string) int {
+	return slices.IndexFunc(pi.FemPools, func(p osi_types.FemPool) bool { return p.Name == name })
+}
+
+// ValidateFemPool says what is wrong with a pool, nil if nothing.
+func ValidateFemPool(p osi_types.FemPool) error {
+	switch {
+	case !femPoolName.MatchString(p.Name) || p.Name == FemSharedPool:
+		return fmt.Errorf("the name %q: lowercase letters, digits, _ and -, at most 40, and not %q", p.Name, FemSharedPool)
+	case p.Replicas < 1 || p.Replicas > maxFemPoolReplicas:
+		return fmt.Errorf("replicas: from 1 to %d", maxFemPoolReplicas)
+	case p.CPUs < 1 || p.CPUs > 256:
+		return fmt.Errorf("cpus: from 1 to 256 for each replica")
+	case p.MemoryMB < 1024 || p.MemoryMB > 4<<20:
+		return fmt.Errorf("memory: from 1024 to %d MB for each replica", 4<<20)
+	case p.MaxSeconds < 1 || p.MaxSeconds > maxFemPoolMaxSeconds:
+		return fmt.Errorf("max seconds: from 1 to %d (30 days)", maxFemPoolMaxSeconds)
+	}
+	return nil
 }

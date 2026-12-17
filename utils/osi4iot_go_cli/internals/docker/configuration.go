@@ -2,6 +2,7 @@ package docker
 
 import (
 	"fmt"
+	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/services"
 	"strings"
 
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
@@ -259,7 +260,7 @@ func addNodesLabels(pd *types.PlatformData) error {
 		case "FEM worker":
 			// the replicas of the shared pool of fem_runner run here, and nothing else of the platform
 			spec.Labels["fem_worker"] = "true"
-			spec.Labels["fem_pool"] = "shared"
+			spec.Labels["fem_pool"] = services.FemNodePool(node)
 
 		case "Platform worker":
 			spec.Labels["platform_worker"] = "true"

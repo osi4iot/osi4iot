@@ -1217,6 +1217,7 @@ func init() {
 	cmdService.AddCommand(subCmdServiceGPUMode)
 	cmdService.AddCommand(subCmdServiceBlender)
 	cmdService.AddCommand(subCmdServiceFemRunner)
+	cmdService.AddCommand(subCmdServiceFemPool)
 	subCmdServiceFemRunner.Flags().Int("max-seconds", 0, "the longest a job may take, in seconds (3600 by default)")
 	rootCmd.AddCommand(cmdService)
 

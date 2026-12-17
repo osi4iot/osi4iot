@@ -354,6 +354,7 @@ var subCmdNodeUpdate = &cobra.Command{
 var (
 	nodeAddIP          string
 	nodeAddRole        string
+	nodeAddFemPool     string
 	nodeAddUser        string
 	nodeAddLabel       string
 	nodeAddHostname    string
@@ -393,6 +394,7 @@ var subCmdNodeAdd = &cobra.Command{
 		node := pt.NodeData{
 			NodeIP:       strings.TrimSpace(nodeAddIP),
 			NodeRole:     nodeAddRole,
+			NodeFemPool:  strings.TrimSpace(nodeAddFemPool),
 			NodeUserName: strings.TrimSpace(nodeAddUser),
 			NodeLabel:    strings.TrimSpace(nodeAddLabel),
 			NodeHostName: strings.TrimSpace(nodeAddHostname),
@@ -408,6 +410,7 @@ var subCmdNodeAdd = &cobra.Command{
 			NodeLabel:    node.NodeLabel,
 			NodeIP:       node.NodeIP,
 			NodeRole:     node.NodeRole,
+			NodeFemPool:  node.NodeFemPool,
 			NodeUserName: node.NodeUserName,
 			NodeHostName: node.NodeHostName,
 		})
@@ -870,6 +873,8 @@ func init() {
 	subCmdNodeAdd.Flags().StringVar(&nodeAddRole, "role", "Platform worker",
 		"Manager, Platform worker, Pipelines worker (runs pipelines only; see 'osi4iot service gpu_mode'), "+
 			"FEM worker (runs fem_runner only)")
+	subCmdNodeAdd.Flags().StringVar(&nodeAddFemPool, "fem-pool", "",
+		"With the role FEM worker: the exclusive pool whose replicas it runs ('osi4iot service fem_pool'); the shared one by default")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddUser, "user", "", "SSH user on the machine (required)")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddLabel, "label", "", "Name for the node in the state file")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddHostname, "hostname", "", "The machine's hostname")

@@ -16,10 +16,16 @@ const (
 	FemRunnerConfigFile = "/run/secrets/fem_runner_config.yml"
 )
 
+// FemPoolSecretKey is the configuration of an exclusive pool, in its containers at FemRunnerConfigFile too.
+func FemPoolSecretKey(pool string) string { return "fem_pool_config_" + pool }
+
 var femRunnerConfigTmpl = `mode: "prod"
 domainName: "{{ .DomainName }}"
 numStreamReplicas: {{ .NumStreamReplicas }}
 maxSeconds: {{ .MaxSeconds }}
+{{- if .Pool }}
+pool: "{{ .Pool }}"
+{{- end }}
 workDir: "/tmp/fem_runner"
 femgo: "femgo"
 
@@ -42,19 +48,37 @@ awsS3:
 // FemRunnerConfig is the configuration of the shared pool. It reaches the bucket with the key of pipelines: both
 // read and write the results of the same folders.
 func FemRunnerConfig(pd *pt.PlatformData, numNatsReplicas int) (string, error) {
+	return femRunnerConfig(pd, numNatsReplicas, "", utils.FemRunnerMaxSeconds(pd.PlatformInfo))
+}
+
+// FemPoolConfig is the configuration of an exclusive pool: the same as the shared one's, with its name and its
+// longest job.
+func FemPoolConfig(pd *pt.PlatformData, numNatsReplicas int, p pt.FemPool) (string, error) {
+	return femRunnerConfig(pd, numNatsReplicas, p.Name, p.MaxSeconds)
+}
+
+// CreateFemPoolConfigSecret is the secret of an exclusive pool.
+func CreateFemPoolConfigSecret(pd *pt.PlatformData, numNatsReplicas int, p pt.FemPool) pt.Secret {
+	cfg, _ := FemPoolConfig(pd, numNatsReplicas, p)
+	return pt.Secret{Name: fmt.Sprintf("%s_%s", FemPoolSecretKey(p.Name), utils.GetMD5Hash(cfg)), Data: cfg}
+}
+
+func femRunnerConfig(pd *pt.PlatformData, numNatsReplicas int, pool string, maxSeconds int) (string, error) {
 	pi := pd.PlatformInfo
 	s3Key := utils.S3CredentialsFor(pi, utils.S3ConsumerPipelines)
 	params := struct {
 		DomainName        string
 		NumStreamReplicas int
 		MaxSeconds        int
+		Pool              string
 		ServersURL        []string
 		NKeySeed          string
 		S3                AwsS3Config
 	}{
 		DomainName:        pi.DomainName,
 		NumStreamReplicas: utils.NatsStreamReplicas(numNatsReplicas),
-		MaxSeconds:        utils.FemRunnerMaxSeconds(pi),
+		MaxSeconds:        maxSeconds,
+		Pool:              pool,
 		ServersURL:        NatsSeedServers(pd, numNatsReplicas, ""),
 		NKeySeed:          pd.Certs.NatsCerts.FemRunnerNKeySeed,
 		S3: AwsS3Config{

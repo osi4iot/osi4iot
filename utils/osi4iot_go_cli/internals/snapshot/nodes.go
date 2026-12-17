@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"regexp"
 	"strings"
 
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
@@ -28,6 +29,9 @@ const (
 	LocationOnPremise = "On-premise cluster deployment"
 	LocationAWS       = "AWS cluster deployment"
 )
+
+// femPoolName: the name of a pool of fem_runner (utils.ValidateFemPool)
+var femPoolName = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 
 var validRoles = []string{RoleManager, RolePlatformWorker, RolePipelinesWorker, RoleFemWorker}
 
@@ -75,6 +79,8 @@ type NodeOverlay struct {
 	NodeRole     string `json:"nodeRole"`
 	NodeUserName string `json:"nodeUserName"`
 	NodeHostName string `json:"nodeHostName,omitempty"`
+	// the pool of fem_runner of a "FEM worker" ("": the shared one)
+	NodeFemPool string `json:"nodeFemPool,omitempty"`
 
 	// NodePassword is always written out EMPTY. The SSH password of
 	// every node in the platform is not something to put in the one
@@ -110,6 +116,7 @@ func ExtractNodes(pd *pt.PlatformData) NodesOverlay {
 			NodeRole:     node.NodeRole,
 			NodeUserName: node.NodeUserName,
 			NodeHostName: node.NodeHostName,
+			NodeFemPool:  node.NodeFemPool,
 			// NodePassword deliberately omitted — see the field doc.
 		})
 	}
@@ -171,6 +178,12 @@ func (o *NodesOverlay) Validate() error {
 			return fmt.Errorf("%s has role %q, which is not one of: %s "+
 				"(the spelling is case sensitive)",
 				where, node.NodeRole, strings.Join(quoteAll(validRoles), ", "))
+		}
+		if node.NodeFemPool != "" && node.NodeRole != RoleFemWorker {
+			return fmt.Errorf("%s has nodeFemPool %q, which only a %q has", where, node.NodeFemPool, RoleFemWorker)
+		}
+		if node.NodeFemPool != "" && !femPoolName.MatchString(node.NodeFemPool) {
+			return fmt.Errorf("%s has nodeFemPool %q: lowercase letters, digits, _ and -, at most 40", where, node.NodeFemPool)
 		}
 
 		// "localhost" is resolved to the machine's own address by
@@ -285,6 +298,7 @@ func ApplyNodes(pd *pt.PlatformData, o *NodesOverlay) error {
 			NodeUserName: node.NodeUserName,
 			NodePassword: node.NodePassword,
 			NodeHostName: node.NodeHostName,
+			NodeFemPool:  node.NodeFemPool,
 			// NodeId, NodeArch, NodeNanoCPUs and NodeMemoryBytes stay
 			// zero: docker.updateNodesData fills them in from the new
 			// swarm once the nodes have joined it.

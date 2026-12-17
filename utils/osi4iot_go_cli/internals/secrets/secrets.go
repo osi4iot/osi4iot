@@ -117,6 +117,9 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 	}
 	if pi.FemRunnerEnabled && !slices.Contains(pi.ExcludedServices, utils.FemRunnerServiceName) {
 		Secrets[FemRunnerSecretKey] = CreateFemRunnerConfigSecret(pd, numNatsReplicas)
+		for _, p := range pi.FemPools {
+			Secrets[FemPoolSecretKey(p.Name)] = CreateFemPoolConfigSecret(pd, numNatsReplicas, p)
+		}
 	}
 
 	timescalePassword := pi.TimescalePassword

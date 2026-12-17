@@ -100,6 +100,9 @@ type PlatformInfo struct {
 	// shared pool may take (0: 3600). Off in state files without them.
 	FemRunnerEnabled    bool `json:"FEM_RUNNER_ENABLED,omitempty"`
 	FemRunnerMaxSeconds int  `json:"FEM_RUNNER_MAX_SECONDS,omitempty"`
+	// FemPools are the exclusive pools of fem_runner (docs/fem_runner.md, 6.4), each the service fem_runner_<name>,
+	// set by 'osi4iot service fem_pool'. Which organizations use one is set in admin_api (femPool).
+	FemPools []FemPool `json:"FEM_POOLS,omitempty"`
 
 	// Patroni cluster sizes — must be odd (1, 3 or 5) for Raft quorum.
 	// Set to 1 automatically for local deployments; default 3 for clusters.
@@ -360,6 +363,15 @@ type Broker struct {
 	ExpirationTimestamp int64  `json:"expiration_timestamp"`
 }
 
+// FemPool is an exclusive pool of fem_runner: its replicas take only the jobs of the organizations that use it.
+type FemPool struct {
+	Name       string  `json:"name"`
+	Replicas   int     `json:"replicas"`
+	CPUs       float64 `json:"cpus"`       // of each replica, reserved and limit
+	MemoryMB   int     `json:"memoryMB"`   // of each replica, reserved and limit
+	MaxSeconds int     `json:"maxSeconds"` // the longest a job may take
+}
+
 type NodeData struct {
 	NodeLabel       string `json:"nodeLabel"`
 	NodeIP          string `json:"nodeIP"`
@@ -375,6 +387,8 @@ type NodeData struct {
 	// ("nvidia"), or "" when none. Detected on every init/run from the
 	// daemon's default runtime; see docker/gpu_nodes.go.
 	NodeGPU string `json:"nodeGPU,omitempty"`
+	// NodeFemPool is the pool of fem_runner whose replicas a "FEM worker" runs ("" : the shared one); label fem_pool.
+	NodeFemPool string `json:"nodeFemPool,omitempty"`
 }
 
 type ServiceData struct {

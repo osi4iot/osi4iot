@@ -7,34 +7,50 @@ import (
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
 )
 
-func TestFemRunnerConstraints(t *testing.T) {
+func TestFemPoolConstraints(t *testing.T) {
+	manager := pt.NodeData{NodeRole: "Manager"}
+	platform := pt.NodeData{NodeRole: "Platform worker"}
+	shared := pt.NodeData{NodeRole: FemWorkerRole}
+	acme := pt.NodeData{NodeRole: FemWorkerRole, NodeFemPool: "acme"}
+	onManagers := []string{"node.role==manager"}
+	onPlatform := []string{"node.role==worker", "node.labels.platform_worker==true"}
+	onShared := []string{"node.role==worker", "node.labels.fem_pool==shared"}
+	onAcme := []string{"node.role==worker", "node.labels.fem_pool==acme"}
 	cases := []struct {
-		roles map[string]int
+		name  string
+		nodes []pt.NodeData
+		pool  string
 		want  []string
 	}{
-		{map[string]int{"Manager": 1}, []string{"node.role==manager"}},
-		{map[string]int{"Manager": 1, "Platform worker": 2}, []string{"node.role==worker", "node.labels.platform_worker==true"}},
-		{map[string]int{"Manager": 1, "Platform worker": 2, FemWorkerRole: 1}, []string{"node.role==worker", "node.labels.fem_pool==shared"}},
+		{"managers only", []pt.NodeData{manager}, "shared", onManagers},
+		{"platform workers", []pt.NodeData{manager, platform}, "shared", onPlatform},
+		{"shared FEM worker", []pt.NodeData{manager, platform, shared}, "shared", onShared},
+		{"only exclusive FEM workers: the shared pool stays on the platform workers", []pt.NodeData{manager, platform, acme}, "shared", onPlatform},
+		{"exclusive pool with its nodes", []pt.NodeData{manager, platform, shared, acme}, "acme", onAcme},
+		{"exclusive pool without nodes: where the shared one goes", []pt.NodeData{manager, platform, shared}, "acme", onShared},
+		{"exclusive pool without nodes, no FEM workers", []pt.NodeData{manager, platform}, "acme", onPlatform},
 	}
 	for _, c := range cases {
-		if got := FemRunnerConstraints(c.roles); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%v: got %v, want %v", c.roles, got, c.want)
+		if got := FemPoolConstraints(c.nodes, c.pool); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
-	// pipelines, open to any worker, does not go to a FEM worker; fem_runner goes only there
-	fem := pt.NodeData{NodeRole: FemWorkerRole}
-	platform := pt.NodeData{NodeRole: "Platform worker"}
-	if m, ok := nodeMatches(fem, pipelinesOpenConstraints); !ok || m {
-		t.Errorf("pipelines on a FEM worker: %v %v", m, ok)
+	// pipelines, open to any worker, does not go to a FEM worker; each pool goes only to its own
+	for _, fem := range []pt.NodeData{shared, acme} {
+		if m, ok := nodeMatches(fem, pipelinesOpenConstraints); !ok || m {
+			t.Errorf("pipelines on a FEM worker of %q: %v %v", fem.NodeFemPool, m, ok)
+		}
 	}
 	if m, ok := nodeMatches(platform, pipelinesOpenConstraints); !ok || !m {
 		t.Errorf("pipelines on a Platform worker: %v %v", m, ok)
 	}
-	shared := FemRunnerConstraints(map[string]int{FemWorkerRole: 1})
-	if m, _ := nodeMatches(fem, shared); !m {
-		t.Error("fem_runner not on the FEM worker")
-	}
-	if m, _ := nodeMatches(platform, shared); m {
-		t.Error("fem_runner on a Platform worker")
+	for _, c := range []struct {
+		node        pt.NodeData
+		constraints []string
+		want        bool
+	}{{shared, onShared, true}, {acme, onShared, false}, {acme, onAcme, true}, {shared, onAcme, false}, {platform, onShared, false}} {
+		if m, ok := nodeMatches(c.node, c.constraints); !ok || m != c.want {
+			t.Errorf("%+v on %v: %v %v", c.node, c.constraints, m, ok)
+		}
 	}
 }

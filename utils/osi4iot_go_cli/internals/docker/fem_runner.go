@@ -45,7 +45,7 @@ func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxS
 		if on {
 			err = femRunnerOn(pd, dc, authCallout)
 		} else {
-			err = femRunnerOff(dc)
+			err = femRunnerOff(pd, dc)
 		}
 		if err != nil {
 			pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds = previous, previousMax
@@ -88,16 +88,59 @@ func femRunnerOn(pd *pt.PlatformData, dc *pt.DockerClient, authCallout *swarm.Se
 	if err := replaceSecret(pd, dc, authCallout, "auth_callout", "authCallout", secrets.CreateAuthCalloutSecret(pd)); err != nil {
 		return fmt.Errorf("error updating auth_callout: %v", err)
 	}
-	config := secrets.CreateFemRunnerConfigSecret(pd, utils.GetServiceReplicas(pd, "nats"))
-	if existing, _ := utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName); existing != nil {
-		if err := replaceSecret(pd, dc, existing, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey, config); err != nil {
-			return fmt.Errorf("error updating fem_runner: %v", err)
+	if err := ensureFemRunnerService(pd, dc, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey,
+		secrets.CreateFemRunnerConfigSecret(pd, utils.GetServiceReplicas(pd, "nats")), services.FemSharedPool, nil,
+		func(sd pt.SwarmData) pt.Service {
+			return services.FemRunnerService(pd, sd, resources.NewSvcResourcesMap(pd)[utils.FemRunnerServiceName])
+		}); err != nil {
+		return err
+	}
+	for _, p := range pd.PlatformInfo.FemPools {
+		if err := ensureFemPoolService(pd, dc, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureFemPoolService creates the service of an exclusive pool, or brings the one there is up to its definition.
+func ensureFemPoolService(pd *pt.PlatformData, dc *pt.DockerClient, p pt.FemPool) error {
+	replicas := uint64(p.Replicas)
+	nanoCPUs, memory := int64(p.CPUs*1e9), int64(p.MemoryMB)<<20
+	update := &ServiceUpdateOptions{
+		Replicas:  &replicas,
+		Resources: &ResourcesUpdateConfig{CPULimit: nanoCPUs, CPUReservation: nanoCPUs, MemoryLimit: memory, MemoryReservation: memory},
+	}
+	return ensureFemRunnerService(pd, dc, utils.FemPoolServiceName(p.Name), secrets.FemPoolSecretKey(p.Name),
+		secrets.CreateFemPoolConfigSecret(pd, utils.GetServiceReplicas(pd, "nats"), p), p.Name, update,
+		func(sd pt.SwarmData) pt.Service { return services.FemPoolService(pd, sd, p) })
+}
+
+// ensureFemRunnerService creates a service of fem_runner (the shared pool's or an exclusive one's) with its
+// configuration, or, when it runs, replaces its configuration if it changed, places it where its pool goes and applies
+// update (replicas and resources of an exclusive pool) if it differs.
+func ensureFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, name, secretKey string, config pt.Secret, pool string,
+	update *ServiceUpdateOptions, build func(sd pt.SwarmData) pt.Service) error {
+	if existing, _ := utils.GetSwarmServiceByName(dc, name); existing != nil {
+		if err := replaceSecret(pd, dc, existing, name, secretKey, config); err != nil {
+			return fmt.Errorf("error updating %s: %v", name, err)
 		}
 		// read again: the secret update changed its version
-		if existing, _ = utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName); existing != nil {
-			if err := placeFemRunner(pd, dc, existing); err != nil {
-				return fmt.Errorf("error placing fem_runner: %v", err)
-			}
+		if existing, _ = utils.GetSwarmServiceByName(dc, name); existing == nil {
+			return nil
+		}
+		opts := ServiceUpdateOptions{}
+		if constraints := services.FemPoolConstraints(pd.PlatformInfo.NodesData, pool); !slices.Equal(currentConstraints(existing), constraints) {
+			opts.Placement = &swarm.Placement{Constraints: constraints}
+		}
+		if update != nil && femRunnerSizeDiffers(existing, update) {
+			opts.Replicas, opts.Resources = update.Replicas, update.Resources
+		}
+		if opts.Placement == nil && opts.Replicas == nil {
+			return nil
+		}
+		if _, err := ServiceUpdate(pd, dc, existing, name, opts); err != nil {
+			return fmt.Errorf("error updating %s: %v", name, err)
 		}
 		return nil
 	}
@@ -106,59 +149,139 @@ func femRunnerOn(pd *pt.PlatformData, dc *pt.DockerClient, authCallout *swarm.Se
 		return err
 	}
 	sd := pt.SwarmData{
-		Secrets:  map[string]pt.Secret{secrets.FemRunnerSecretKey: {ID: id, Name: config.Name}},
+		Secrets:  map[string]pt.Secret{secretKey: {ID: id, Name: config.Name}},
 		Networks: map[string]pt.Network{},
 	}
-	for _, name := range []string{"internal_net", "nats_network"} {
-		net, err := networks.GetNetworkByName(dc, name)
-		if err != nil || net == nil {
-			return fmt.Errorf("the network %s is not in the swarm: %v", name, err)
+	for _, net := range []string{"internal_net", "nats_network"} {
+		n, err := networks.GetNetworkByName(dc, net)
+		if err != nil || n == nil {
+			return fmt.Errorf("the network %s is not in the swarm: %v", net, err)
 		}
-		sd.Networks[name] = *net
+		sd.Networks[net] = *n
 	}
-	svc := services.FemRunnerService(pd, sd, resources.NewSvcResourcesMap(pd)[utils.FemRunnerServiceName], resources.GetNodeRoleNumMap(pd))
-	if err := CreateSwarmService(dc, svc); err != nil {
-		return fmt.Errorf("error creating the fem_runner service: %v", err)
+	if err := CreateSwarmService(dc, build(sd)); err != nil {
+		return fmt.Errorf("error creating the %s service: %v", name, err)
 	}
 	return nil
 }
 
-func femRunnerOff(dc *pt.DockerClient) error {
-	svc, err := utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName)
+func currentConstraints(service *swarm.Service) []string {
+	if service.Spec.TaskTemplate.Placement == nil {
+		return nil
+	}
+	return service.Spec.TaskTemplate.Placement.Constraints
+}
+
+func femRunnerSizeDiffers(service *swarm.Service, update *ServiceUpdateOptions) bool {
+	spec := service.Spec
+	if spec.Mode.Replicated == nil || spec.Mode.Replicated.Replicas == nil || *spec.Mode.Replicated.Replicas != *update.Replicas {
+		return true
+	}
+	res := spec.TaskTemplate.Resources
+	if res == nil || res.Limits == nil || res.Reservations == nil {
+		return true
+	}
+	return res.Limits.NanoCPUs != update.Resources.CPULimit || res.Limits.MemoryBytes != update.Resources.MemoryLimit ||
+		res.Reservations.NanoCPUs != update.Resources.CPUReservation ||
+		res.Reservations.MemoryBytes != update.Resources.MemoryReservation
+}
+
+// femRunnerOff removes the services of fem_runner: the shared pool's and the exclusive ones'.
+func femRunnerOff(pd *pt.PlatformData, dc *pt.DockerClient) error {
+	names := []string{utils.FemRunnerServiceName}
+	for _, p := range pd.PlatformInfo.FemPools {
+		names = append(names, utils.FemPoolServiceName(p.Name))
+	}
+	for _, name := range names {
+		if err := removeFemRunnerService(dc, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeFemRunnerService(dc *pt.DockerClient, name string) error {
+	svc, err := utils.GetSwarmServiceByName(dc, name)
 	if err != nil || svc == nil {
 		return nil
 	}
 	if err := dc.Cli.ServiceRemove(dc.Ctx, svc.ID); err != nil {
-		return fmt.Errorf("error removing the fem_runner service: %v", err)
+		return fmt.Errorf("error removing the %s service: %v", name, err)
 	}
-	return waitUntilServiceContainersAreGone(dc, utils.FemRunnerServiceName)
+	return waitUntilServiceContainersAreGone(dc, name)
 }
 
-// refreshFemRunnerPlacement places fem_runner again after a FEM worker joined or left: on the FEM workers while there
-// is one, on the Platform workers (or the managers) once the last one is gone. Best effort: a running job of a replica
-// that moves goes back to the queue.
+// refreshFemRunnerPlacement places the services of fem_runner again after a FEM worker joined or left: each pool on
+// its FEM workers while it has one, else where the shared pool goes. Best effort: a running job of a replica that
+// moves goes back to the queue.
 func refreshFemRunnerPlacement(pd *pt.PlatformData, dc *pt.DockerClient, logger *log.Logger) {
-	service, _ := utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName)
-	if service == nil {
-		return
+	pools := map[string]string{utils.FemRunnerServiceName: services.FemSharedPool}
+	for _, p := range pd.PlatformInfo.FemPools {
+		pools[utils.FemPoolServiceName(p.Name)] = p.Name
 	}
-	logger.Printf("Placing fem_runner...")
-	if err := placeFemRunner(pd, dc, service); err != nil {
-		logger.Printf("Warning: fem_runner could not be placed again (run 'osi4iot service fem_runner on'): %v", err)
+	for name, pool := range pools {
+		service, _ := utils.GetSwarmServiceByName(dc, name)
+		if service == nil {
+			continue
+		}
+		constraints := services.FemPoolConstraints(pd.PlatformInfo.NodesData, pool)
+		if slices.Equal(currentConstraints(service), constraints) {
+			continue
+		}
+		logger.Printf("Placing %s...", name)
+		placement := swarm.Placement{Constraints: constraints}
+		if _, err := ServiceUpdate(pd, dc, service, name, ServiceUpdateOptions{Placement: &placement}); err != nil {
+			logger.Printf("Warning: %s could not be placed again (run 'osi4iot service fem_runner on'): %v", name, err)
+		}
 	}
 }
 
-// placeFemRunner moves the service to where FemRunnerConstraints says, if it is not there.
-func placeFemRunner(pd *pt.PlatformData, dc *pt.DockerClient, service *swarm.Service) error {
-	constraints := services.FemRunnerConstraints(resources.GetNodeRoleNumMap(pd))
-	var current []string
-	if service.Spec.TaskTemplate.Placement != nil {
-		current = service.Spec.TaskTemplate.Placement.Constraints
+// SetFemPool adds an exclusive pool, or changes the one of that name ('osi4iot service fem_pool add|set'). With the
+// platform running (and fem_runner on) its service is created or updated at once; otherwise only the state changes,
+// and the next 'osi4iot run' deploys it. applied: it was done on the swarm.
+func SetFemPool(pd *pt.PlatformData, dc *pt.DockerClient, p pt.FemPool) (applied bool, err error) {
+	if err := utils.ValidateFemPool(p); err != nil {
+		return false, err
 	}
-	if slices.Equal(current, constraints) {
-		return nil
+	pi := &pd.PlatformInfo
+	previous := slices.Clone(pi.FemPools)
+	if i := utils.FindFemPool(*pi, p.Name); i >= 0 {
+		pi.FemPools[i] = p
+	} else {
+		pi.FemPools = append(pi.FemPools, p)
 	}
-	placement := swarm.Placement{Constraints: constraints}
-	_, err := ServiceUpdate(pd, dc, service, utils.FemRunnerServiceName, ServiceUpdateOptions{Placement: &placement})
-	return err
+	if dc != nil && pi.FemRunnerEnabled {
+		if svc, _ := utils.GetSwarmServiceByName(dc, "auth_callout"); svc != nil {
+			if err := ensureFemPoolService(pd, dc, p); err != nil {
+				pi.FemPools = previous
+				return false, err
+			}
+			applied = true
+		}
+	}
+	if err := utils.WritePlatformDataToFile(pd); err != nil {
+		return applied, fmt.Errorf("error writing platform data to file: %v", err)
+	}
+	return applied, nil
+}
+
+// RemoveFemPool removes an exclusive pool: its service, and it from the state. The FEM workers of the pool, if any,
+// are left without work until they are given another pool or removed. The jobs that wait for it stay in FEM_JOBS (7
+// days at most): its organizations must go back to the shared pool in admin_api.
+func RemoveFemPool(pd *pt.PlatformData, dc *pt.DockerClient, name string) error {
+	pi := &pd.PlatformInfo
+	i := utils.FindFemPool(*pi, name)
+	if i < 0 {
+		return fmt.Errorf("there is no pool %q", name)
+	}
+	if dc != nil {
+		if err := removeFemRunnerService(dc, utils.FemPoolServiceName(name)); err != nil {
+			return err
+		}
+	}
+	pi.FemPools = slices.Delete(pi.FemPools, i, i+1)
+	if err := utils.WritePlatformDataToFile(pd); err != nil {
+		return fmt.Errorf("error writing platform data to file: %v", err)
+	}
+	return nil
 }

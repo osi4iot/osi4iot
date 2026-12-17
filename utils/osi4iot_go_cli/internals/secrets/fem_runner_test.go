@@ -58,3 +58,28 @@ func TestFemRunnerConfig(t *testing.T) {
 		t.Error("auth_callout does not learn the key of fem_runner")
 	}
 }
+
+// An exclusive pool: its name and its longest job; the shared pool's has no pool.
+func TestFemPoolConfig(t *testing.T) {
+	pd := &pt.PlatformData{}
+	pd.Certs.NatsCerts.FemRunnerNKeySeed = "SUSEED"
+	shared, _ := FemRunnerConfig(pd, 1)
+	if strings.Contains(shared, "pool:") {
+		t.Errorf("the shared pool has a pool: %s", shared)
+	}
+	text, err := FemPoolConfig(pd, 1, pt.FemPool{Name: "acme", MaxSeconds: 86400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Pool       string `yaml:"pool"`
+		MaxSeconds int    `yaml:"maxSeconds"`
+	}
+	if err := yaml.Unmarshal([]byte(text), &c); err != nil || c.Pool != "acme" || c.MaxSeconds != 86400 {
+		t.Errorf("%+v %v\n%s", c, err, text)
+	}
+	secret := CreateFemPoolConfigSecret(pd, 1, pt.FemPool{Name: "acme", MaxSeconds: 86400})
+	if !strings.HasPrefix(secret.Name, FemPoolSecretKey("acme")+"_") {
+		t.Errorf("secret %s", secret.Name)
+	}
+}
