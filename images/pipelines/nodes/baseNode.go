@@ -103,6 +103,8 @@ func CreateNode(
 		newNode, err = CreateDegradationNode(node, fm, p)
 	case "Approval":
 		newNode, err = CreateApprovalNode(node, fm, p)
+	case "FemRunner":
+		newNode, err = CreateFemRunnerNode(node, fm, p)
 	default:
 		log.Errorf("Unknown node type: %s", node.Type)
 		newNode, err = nil, fmt.Errorf("unknown node type: %s", node.Type)

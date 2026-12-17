@@ -164,6 +164,9 @@ type Manager interface {
 	// RemoveSlideFemModel removes a FEM model and its FEM results from a slide (fem.RemoveFromSlide); false: it had
 	// none of that name.
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)
+	// FemJobRequest calls admin_api's FEM jobs (docs/fem_runner.md; the FEM Runner nodes): method and path after its
+	// base URL, such as "/fem_job/<groupId>". The status and body of the answer, also when admin_api refuses.
+	FemJobRequest(ctx context.Context, method, path string, body any) (int, []byte, error)
 	// SlideFemModels are the names of the FEM models of a slide (its scope).
 	SlideFemModels(ctx context.Context, groupId, digitalTwinId int, slideId string) ([]string, error)
 	DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId, fem string) error

@@ -1,0 +1,282 @@
+package nodes
+
+// The FEM Runner node (docs/fem_runner.md, 9.1): it sends the FEM job that a message carries to fem_runner, through
+// admin_api, follows its events and tells when it ends. A Function node prepares the job (fem.Points, a model…) and
+// does not wait for it: the calculation may take hours. This file is the logic without NATS or admin_api.
+//
+// Input: payload {kind, model} (viewer, solve), {kind: "parametric", study, points} or {kind: "reduced", cases}, with
+// viewer (the options of the export) optional; kind may come from the settings. payload.cancel = true cancels the
+// node's jobs that have not ended.
+//
+// Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
+// solve and reduced, the result).
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"pipelines/common"
+)
+
+const (
+	femRunnerOutputAccepted = 0
+	femRunnerOutputProgress = 1
+	femRunnerOutputEnd      = 2
+
+	femRunnerOnNewCancel = "cancel" // a new job cancels those of the node still running (a simulator)
+	femRunnerOnNewQueue  = "queue"  // they all go on, one after another as the limits allow (studies)
+
+	// the most jobs of a node not ended: a flow that sends a job per sensor message must not fill the queue
+	femRunnerMaxPending = 100
+	// the largest result put in the end message (result.json of solve, rom.json of reduced)
+	femRunnerMaxResultBytes = 8 << 20
+)
+
+var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced"}
+
+// femRunnerEndStates are the states that end a job (admin_api FEM_JOB_END_STATES).
+var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelled": true, "timeout": true}
+
+type femRunnerConfig struct {
+	Kind       string // when the payload does not say it
+	Slide      string // "" : the results stay in the job's folder
+	Fem        string // the FEM model of the slide ("": admin_api's default)
+	MaxSeconds int    // 0: that of the pool
+	OnNew      string
+	Progress   bool
+}
+
+func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
+	cfg := &femRunnerConfig{
+		Kind:       settingString(settings, "kind", "viewer"),
+		Slide:      settingString(settings, "slide", ""),
+		Fem:        settingString(settings, "fem", ""),
+		MaxSeconds: int(settingNumber(settings, "maxSeconds", 0)),
+		OnNew:      settingString(settings, "onNew", femRunnerOnNewCancel),
+		Progress:   settingBool(settings, "progress", false),
+	}
+	if !femRunnerKind(cfg.Kind) {
+		return nil, fmt.Errorf("kind must be one of %s", strings.Join(femRunnerKinds, ", "))
+	}
+	if cfg.OnNew != femRunnerOnNewCancel && cfg.OnNew != femRunnerOnNewQueue {
+		return nil, fmt.Errorf("onNew must be %q or %q", femRunnerOnNewCancel, femRunnerOnNewQueue)
+	}
+	if cfg.MaxSeconds < 0 {
+		return nil, fmt.Errorf("maxSeconds must be 0 (that of the pool) or more")
+	}
+	if cfg.Fem != "" && !common.FemModelName.MatchString(cfg.Fem) {
+		return nil, fmt.Errorf("fem is the name of a FEM model: letters, digits, _ and -, at most 40")
+	}
+	if cfg.Fem != "" && cfg.Slide == "" {
+		return nil, fmt.Errorf("fem is the FEM model of a slide: it needs slide")
+	}
+	return cfg, nil
+}
+
+func femRunnerKind(kind string) bool {
+	for _, k := range femRunnerKinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// femRunnerCancelRequest says whether a message only asks to cancel the node's jobs.
+func femRunnerCancelRequest(payload map[string]any) bool {
+	cancel, _ := payload["cancel"].(bool)
+	return cancel
+}
+
+// jsonPayload is a payload as JSON makes it: what a Function node returns may hold Go values (the points of
+// fem.Points, typed lists) that the checks below expect as plain maps and lists.
+func jsonPayload(payload map[string]any) (map[string]any, error) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("the payload is not JSON: %w", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// femJobBody is what admin_api takes to submit the job of a message (POST /fem_job/<groupId>), or what is wrong in it.
+func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int, nodeUid string) (map[string]any, error) {
+	kind := cfg.Kind
+	if k, ok := payload["kind"].(string); ok && k != "" {
+		kind = k
+	}
+	if !femRunnerKind(kind) {
+		return nil, fmt.Errorf("payload.kind must be one of %s", strings.Join(femRunnerKinds, ", "))
+	}
+	body := map[string]any{"kind": kind, "digitalTwinId": digitalTwinId, "source": "pipeline", "nodeUid": nodeUid}
+	switch kind {
+	case "viewer", "solve":
+		model, ok := payload["model"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("a job %s needs payload.model, a FEM model (as fem.Solve takes it)", kind)
+		}
+		body["model"] = model
+	case "parametric":
+		study, ok := payload["study"].(map[string]any)
+		points, okPoints := payload["points"].([]any)
+		if !ok || !okPoints || len(points) == 0 {
+			return nil, fmt.Errorf("a parametric job needs payload.study and payload.points (fem.Points gives them)")
+		}
+		body["study"], body["points"] = study, points
+	case "reduced":
+		cases, ok := payload["cases"].([]any)
+		if !ok || len(cases) < 2 {
+			return nil, fmt.Errorf("a reduced job needs payload.cases, two at least")
+		}
+		body["cases"] = cases
+	}
+	if viewer, ok := payload["viewer"].(map[string]any); ok && kind != "solve" {
+		body["viewer"] = viewer
+	}
+	// the results of solve are numbers: they come in the end message, not in a slide
+	if cfg.Slide != "" && kind != "solve" {
+		body["slide"] = cfg.Slide
+		if cfg.Fem != "" {
+			body["fem"] = cfg.Fem
+		}
+	}
+	if cfg.MaxSeconds > 0 {
+		body["maxSeconds"] = cfg.MaxSeconds
+	}
+	return body, nil
+}
+
+// femRunnerJob is what the node keeps of a job that has not ended, in the digital twin's KV: the message that sent it
+// (its topic and state go on in the progress and end messages).
+type femRunnerJob struct {
+	JobId     string         `json:"jobId"`
+	Kind      string         `json:"kind"`
+	Topic     string         `json:"topic"`
+	State     map[string]any `json:"state,omitempty"`
+	Submitted string         `json:"submitted"`
+}
+
+func (j *femRunnerJob) submittedAt() time.Time {
+	t, err := time.Parse(time.RFC3339Nano, j.Submitted)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// femJobAnswer is what admin_api answers about a job (IFemJobRow), in the fields the node tells.
+type femJobAnswer struct {
+	Id           string   `json:"id"`
+	Kind         string   `json:"kind"`
+	State        string   `json:"state"`
+	Attempt      int      `json:"attempt"`
+	Error        string   `json:"error"`
+	CpuSeconds   float64  `json:"cpuSeconds"`
+	WallSeconds  float64  `json:"wallSeconds"`
+	PeakMemoryMb int      `json:"peakMemoryMb"`
+	Files        []string `json:"files"`
+	SetName      string   `json:"setName"`
+	Warnings     []string `json:"warnings"`
+	Slide        string   `json:"slide"`
+	Fem          string   `json:"fem"`
+	PointsDone   int      `json:"pointsDone"`
+	PointsTotal  int      `json:"pointsTotal"`
+	Message      string   `json:"message"` // a refusal
+}
+
+// femJobEvent is an event of fem_runner (images/fem_runner/job.go, Event), in the fields the node uses.
+type femJobEvent struct {
+	JobId       string   `json:"jobId"`
+	State       string   `json:"state"`
+	Attempt     int      `json:"attempt"`
+	CpuSeconds  float64  `json:"cpuSeconds"`
+	WallSeconds float64  `json:"wallSeconds"`
+	Log         string   `json:"log"`
+	Error       string   `json:"error"`
+	Files       []string `json:"files"`
+	Set         string   `json:"set"`
+	Done        int      `json:"done"`
+	Total       int      `json:"total"`
+}
+
+// acceptedPayload is the message of output 0 for an answer of admin_api to a submission.
+func acceptedPayload(status int, answer []byte) map[string]any {
+	var job femJobAnswer
+	_ = json.Unmarshal(answer, &job)
+	if status == 201 && job.Id != "" {
+		return map[string]any{"accepted": true, "jobId": job.Id, "kind": job.Kind, "state": job.State}
+	}
+	reason := job.Message
+	if reason == "" {
+		reason = strings.TrimSpace(string(answer))
+		if len(reason) > 300 {
+			reason = reason[:300]
+		}
+	}
+	return map[string]any{"accepted": false, "status": status, "error": reason}
+}
+
+// progressPayload is the message of output 1 for an event that does not end a job.
+func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
+	p := map[string]any{"jobId": job.JobId, "kind": job.Kind, "state": e.State, "attempt": e.Attempt,
+		"cpuSeconds": e.CpuSeconds, "wallSeconds": e.WallSeconds}
+	if e.Total > 0 {
+		p["done"], p["total"] = e.Done, e.Total
+	}
+	if e.Log != "" {
+		p["log"] = e.Log
+	}
+	return p
+}
+
+// endPayload is the message of output 2: the job as admin_api keeps it, and the result when there is one.
+func endPayload(job *femRunnerJob, a femJobAnswer, result any) map[string]any {
+	p := map[string]any{"jobId": job.JobId, "kind": job.Kind, "state": a.State, "attempts": a.Attempt,
+		"cpuSeconds": a.CpuSeconds, "wallSeconds": a.WallSeconds, "peakMemoryMB": a.PeakMemoryMb}
+	if a.Error != "" {
+		p["error"] = a.Error
+	}
+	if len(a.Files) > 0 {
+		p["files"] = a.Files
+	}
+	if a.SetName != "" {
+		p["set"] = a.SetName
+	}
+	if len(a.Warnings) > 0 {
+		p["warnings"] = a.Warnings
+	}
+	if a.Slide != "" {
+		p["slide"], p["fem"] = a.Slide, a.Fem
+	}
+	if a.PointsTotal > 0 {
+		p["done"], p["total"] = a.PointsDone, a.PointsTotal
+	}
+	if result != nil {
+		p["result"] = result
+	}
+	return p
+}
+
+// resultFile is the file of the results that the end message carries: result.json of solve, rom.json of reduced.
+func resultFile(kind, state string, files []string) string {
+	if state != "done" {
+		return ""
+	}
+	want := map[string]string{"solve": "result.json", "reduced": "rom.json"}[kind]
+	for _, f := range files {
+		if want != "" && f == want {
+			return f
+		}
+	}
+	return ""
+}
+
+// femJobFolder is the folder of a job in the bucket (admin_api femJobService.ts femJobFolder).
+func femJobFolder(orgId, groupId int, jobId string) string {
+	return fmt.Sprintf("org_data/org_%d/group_%d/femJobs/%s", orgId, groupId, jobId)
+}

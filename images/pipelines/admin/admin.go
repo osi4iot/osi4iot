@@ -1,9 +1,11 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	neturl "net/url"
 	"pipelines/common"
@@ -785,4 +787,37 @@ func (a *Admin) UpdateAssetS3FolderStatsById(ctx context.Context, groupId int, a
 		return err
 	}
 	return nil
+}
+// femJobClient takes the input of a FEM job, which may be large (admin_api takes up to 256 MB of it)
+var femJobClient = &http.Client{Timeout: 3 * time.Minute}
+
+// FemJobRequest calls admin_api's FEM jobs (docs/fem_runner.md): method and path after the base URL, such as
+// "/fem_job/<groupId>". The status and the body of the answer, also when it refuses (4xx, 5xx); err only when there is
+// no answer.
+func (a *Admin) FemJobRequest(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, err
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, a.baseUrl+path, reader)
+	if err != nil {
+		return 0, nil, err
+	}
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := femJobClient.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, answer, err
 }

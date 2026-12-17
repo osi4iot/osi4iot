@@ -605,6 +605,14 @@ func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digita
 }
 
 // SlideFemModels: see common.Manager.
+// FemJobRequest: see common.Manager.
+func (fm *FlowsManager) FemJobRequest(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	if fm.Admin == nil {
+		return 0, nil, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.FemJobRequest(ctx, method, path, body)
+}
+
 func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwinId int, slideId string) ([]string, error) {
 	if fm.Admin == nil {
 		return nil, fmt.Errorf("the platform administration is not available")
