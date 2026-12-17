@@ -133,6 +133,7 @@ import type { FemMix } from "../Objects/femContent";
 import { ImageFrame } from "../PhotoFrame/PhotoFrame";
 import ViewerWorkspace, { PanelAction, StageControls } from "../Workspace/ViewerWorkspace";
 import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
+import FemJobsBlock from "../AssistantPanel/FemJobsBlock";
 import ChartPanel from "../Workspace/ChartPanel";
 import PanelEditor from "../Workspace/PanelEditor";
 import TimePicker from "../Workspace/charts/TimePicker";
@@ -2566,6 +2567,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onLoadFemResults={(name, files) => void loadViewerFemResults(name, files)}
                             onDownloadFemResults={(name) => void downloadViewerFemResults(name)}
                             onSeparateFem={sceneHasFem ? () => void separateSceneFem() : undefined}
+                            serverJobs={slideRef ? <FemJobsBlock slide={slideRef} auth={layoutAuth} /> : undefined}
                         />
                     ) : undefined
                 }

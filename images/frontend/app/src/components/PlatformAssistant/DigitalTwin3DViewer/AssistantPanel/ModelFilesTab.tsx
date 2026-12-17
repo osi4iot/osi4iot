@@ -3,7 +3,7 @@
 // administrators. Loading goes through the Viewer data dialog (what each file is, what
 // loading it does, how far each upload went); downloading, removing the model and how many FEM results are kept
 // are done here.
-import { FC, useEffect, useRef, useState } from "react";
+import { FC, ReactNode, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Box, Download, Layers, Loader2, Plus, Scissors, Trash2, Upload } from "lucide-react";
 import { SecondaryButton, panelColors as c } from "./controls";
@@ -11,7 +11,7 @@ import PipelineModelOption, { PipelineModelProps } from "../Workspace/PipelineMo
 import { isPipelineModelFile } from "../Workspace/pipelineModel";
 import { DEFAULT_FEM_MODEL, FEM_MODEL_NAME, MAX_FEM_MODELS } from "../Main/femModels";
 
-const Block = styled.section`
+export const Block = styled.section`
     margin: 6px 12px 14px;
     padding: 12px;
     border: 1px solid ${c.border};
@@ -135,6 +135,8 @@ export interface ModelFilesTabProps {
     onSetFemMax: (max: number) => void;
     // whether the pipeline can replace the model
     pipelineModel?: PipelineModelProps;
+    // "Calculate on the server" and the FEM jobs of the twin (FemJobsBlock), at the end
+    serverJobs?: ReactNode;
 }
 
 export interface FemModelFiles {
@@ -145,7 +147,7 @@ export interface FemModelFiles {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-const NameInput = styled.input`
+export const NameInput = styled.input`
     width: 100%;
     height: 30px;
     box-sizing: border-box;
@@ -306,6 +308,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
     onLoadFemResults,
     onDownloadFemResults,
     onSeparateFem,
+    serverJobs,
 }) => {
     const modelInput = useRef<HTMLInputElement>(null);
     const newFemInput = useRef<HTMLInputElement>(null);
@@ -553,6 +556,7 @@ export const ModelFilesTab: FC<ModelFilesTabProps> = ({
                     onChange={(e) => picked(e.target)}
                 />
             </Block>
+            {serverJobs}
         </>
     );
 };
