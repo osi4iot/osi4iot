@@ -25,7 +25,7 @@ import {
 	requestFemJobCancel,
 	setFemJobWaiting,
 } from "./femJobDAL";
-import { femJobAnnounced, kickFemDispatcher, NOT_DEPLOYED } from "./femJobDispatcher";
+import { femJobLost, kickFemDispatcher, NOT_DEPLOYED } from "./femJobDispatcher";
 
 // the names of fem_runner (images/fem_runner/config.go)
 export const FEM_JOBS_STREAM = "FEM_JOBS";
@@ -281,23 +281,6 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 	return await getFemJobById(job.id);
 };
 
-// Whether a job sent to FEM_JOBS is neither there nor in a replica (the replicas say what they calculate in FEM_RUNNERS).
-const femJobLost = async (job: IFemJobRow): Promise<boolean> => {
-	// without its place in the stream, it may still be in it (sent, but not acknowledged)
-	if (job.streamSeq === null) return false;
-	try {
-		try {
-			await natsClient.getJetStreamManager().streams.getMessage(FEM_JOBS_STREAM, { seq: job.streamSeq });
-			return false; // still queued, or being calculated
-		} catch (error) {
-			if (!/no message found|not found/i.test((error as Error).message ?? "")) return false;
-		}
-		return !(await femJobAnnounced(job.id));
-	} catch {
-		return false; // without NATS, nothing is said
-	}
-};
-
 // Cancels a job: one waiting for its turn or queued leaves at once; one running is stopped by its replica, which tells it.
 export const cancelFemJob = async (job: IFemJobRow, onEnd: (job: IFemJobRow) => Promise<void>): Promise<IFemJobRow> => {
 	await requestFemJobCancel(job.id);
@@ -325,7 +308,11 @@ export const cancelFemJob = async (job: IFemJobRow, onEnd: (job: IFemJobRow) => 
 	// A job that no replica has and that is not in the queue any more is lost (its end was not heard: admin_api was
 	// down, or could not apply its events): nothing would ever end it, and it would hold its place in the limits.
 	job = (await getFemJobById(job.id)) ?? job;
-	if (!FEM_JOB_END_STATES.includes(job.state) && job.dispatch === "sent" && (await femJobLost(job))) {
+	if (
+		!FEM_JOB_END_STATES.includes(job.state) &&
+		job.dispatch === "sent" &&
+		(await femJobLost(job.id, job.streamSeq))
+	) {
 		if (await endFemJob(job.id, "cancelled", "Cancelled: no replica of fem_runner was calculating it")) {
 			const ended = await getFemJobById(job.id);
 			if (ended) await onEnd(ended);

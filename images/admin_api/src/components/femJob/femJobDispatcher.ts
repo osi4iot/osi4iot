@@ -29,6 +29,14 @@ const PASS_MS = 3000;
 const RESEND_MS = 60_000;
 // the most waiting jobs looked at in a pass
 const MAX_LOOKED = 5000;
+// how often the jobs sent are looked for lost ones, and how long a job must have been silent (no event) to be lost: its
+// replica takes the message out of FEM_JOBS and stops announcing it just before it tells the end
+const LOST_EVERY_MS = 30_000;
+const LOST_SILENT_MS = 120_000;
+// the most jobs sent looked at in a look for lost ones
+const LOST_LOOKED = 50;
+export const LOST_ERROR =
+	"Lost: no replica of fem_runner has it and its end was not heard (admin_api was down or could not apply its events)";
 
 export const NOT_DEPLOYED = "The FEM runner is not deployed in this platform: long calculations cannot be queued";
 
@@ -81,6 +89,45 @@ export const femJobAnnounced = async (jobId: string): Promise<boolean> => {
 		if (entry?.operation === "PUT" && entry.json<{ jobId?: unknown }>().jobId === jobId) return true;
 	}
 	return false;
+};
+
+// Whether a job sent to FEM_JOBS (streamSeq: its message) is neither there nor in a replica: a replica keeps the message
+// until the job ends, and says what it calculates in FEM_RUNNERS. false when it cannot be told (without NATS).
+export const femJobLost = async (jobId: string, streamSeq: number | null): Promise<boolean> => {
+	// without its place in the stream, it may still be in it (sent, but not acknowledged)
+	if (streamSeq === null) return false;
+	try {
+		try {
+			await natsClient.getJetStreamManager().streams.getMessage(FEM_JOBS_STREAM, { seq: streamSeq });
+			return false; // still queued, or being calculated
+		} catch (error) {
+			if (!/no message found|not found/i.test((error as Error).message ?? "")) return false;
+		}
+		return !(await femJobAnnounced(jobId));
+	} catch {
+		return false;
+	}
+};
+
+// Ends the jobs sent that are lost (femJobLost) and silent for LOST_SILENT_MS: nothing else would end them, and they
+// would hold their places in the limits for ever.
+let lostLookedAt = 0;
+const endLostJobs = async (): Promise<void> => {
+	if (Date.now() - lostLookedAt < LOST_EVERY_MS) return;
+	lostLookedAt = Date.now();
+	const sent = await pool.query(
+		`SELECT id, stream_seq AS "streamSeq" FROM grafanadb.fem_job WHERE dispatch = 'sent' AND state IN ('queued', 'running')
+		AND stream_seq IS NOT NULL AND updated_at < NOW() - make_interval(secs => $1) ORDER BY updated_at LIMIT $2`,
+		[LOST_SILENT_MS / 1000, LOST_LOOKED]
+	);
+	for (const r of sent.rows) {
+		const id = String(r.id);
+		if (!(await femJobLost(id, Number(r.streamSeq)))) continue;
+		if (await endFemJob(id, "failed", LOST_ERROR)) {
+			logger.log("warn", `The FEM job ${id} was lost: it is ended as failed`);
+			await onJobEnded(id);
+		}
+	}
 };
 
 const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
@@ -139,8 +186,9 @@ const onJobEnded = async (jobId: string): Promise<void> => {
 	if (onJobEndedHandler) await onJobEndedHandler(jobId);
 };
 
-// One look: sends again those sent without an answer, then those whose turn it is
+// One look: ends the lost jobs, sends again those sent without an answer, then those whose turn it is
 const pass = async (): Promise<void> => {
+	await endLostJobs();
 	const lost = await pool.query(
 		`SELECT id FROM grafanadb.fem_job WHERE state = 'queued' AND dispatch = 'sent' AND stream_seq IS NULL AND attempt = 0
 		AND dispatched_at < NOW() - make_interval(secs => $1)`,

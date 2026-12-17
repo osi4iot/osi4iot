@@ -563,3 +563,9 @@ v0.14.0).
 `osi4iot run` espera a que todos los contenedores estén sanos y fallaba con fem_runner, cuya imagen no tenía
 `HEALTHCHECK`. Desde fem_runner 2.0.2 la réplica toca `/tmp/fem_runner.alive` cada 10 s mientras está conectada a NATS
 (`health.go`), y `fem_runner health`, el `HEALTHCHECK` de la imagen, falla si el archivo tiene más de 45 s.
+
+Un trabajo perdido (enviado, sin réplica que lo tenga y cuyo fin no se oyó) seguía bloqueando su grupo: el límite del
+pool compartido es 1 por grupo, y los trabajos siguientes esperaban su turno para siempre. Desde admin_api 2.0.3 el
+repartidor, cada 30 s, termina como `failed` los trabajos enviados que no están en `FEM_JOBS`, que ninguna réplica
+anuncia en `FEM_RUNNERS` y que llevan 2 minutos sin eventos (`endLostJobs`); el nodo FEM Runner da su fin al
+preguntar a admin_api por sus trabajos.
