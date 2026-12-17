@@ -1,8 +1,8 @@
 /*---
 title: An inflated hall under two winds (parametric model)
 category: Membranes and cables
-shows: "fem.Cases and fem.ParametricModel: 19 nonlinear analyses of a membrane, for the inner pressure and two winds that never blow together, saved whole in one file; femResultsParameters chooses the point and the viewer interpolates (precomputed)"
-benchmark: "the hoop force p·R at the crown; a point that is not among the cases against its own analysis"
+shows: "fem.Points and fem.ParametricModel: 19 nonlinear analyses of a membrane, for the inner pressure and two winds that never blow together, saved whole in one file; femResultsParameters chooses the point and the viewer interpolates (precomputed)"
+benchmark: "the hoop force p·R at the crown; a point that is not among those calculated against its own analysis"
 precomputed: true
 simulator:
   p: {label: Inner pressure, units: Pa, min: 250, max: 500, default: 300, step: 5}
@@ -37,8 +37,8 @@ about: |
      ```
 
      The two winds are in different families: they never blow together, and that combination is not calculated.
-  2. When the twin was built, `fem.Cases(study)` gave the 19 points (those shared by two families, once), and
-     `fem.ParametricModel(study, cases)` solved the hall at each of them and saved every result **whole** in one file,
+  2. When the twin was built, `fem.Points(study)` gave the 19 points (those shared by two families, once), and
+     `fem.ParametricModel(study, points)` solved the hall at each of them and saved every result **whole** in one file,
      the steps of a sequence whose axis is the variables.
   3. With each move of a slider the node only sends the values: `femResultsParameters: {p_int: 300, w_side: 75}` (what
      is not named takes its default, 0 for the winds). The viewer finds the family of that point and **interpolates**
@@ -48,7 +48,7 @@ about: |
   viewer says so.
 
   **Benchmark.** At its default, far from the ends, the cylinder carries the hoop force p·R. With p = 400 Pa and a side
-  wind of 75 Pa, which is not among the cases, the rise of the crown that the viewer interpolates between the analyses of
+  wind of 75 Pa, which is not among those calculated, the rise of the crown that the viewer interpolates between the analyses of
   375 and 500 Pa against the analysis of that point.
 
   **Try:** a side wind of 150 Pa with 250 Pa inside; then raise the pressure and see how the fabric stiffens.
@@ -136,38 +136,38 @@ function example(p, fem) {
         model: model,
         export: () => x,
         report: (r) => {
-            const points = fem.Cases(STUDY);
+            const points = fem.Points(STUDY);
             x = fem.ParametricModel(STUDY, points.map((at) => ({ parameters: at, model: hall(at, mesh) })));
             // the points of the file are the nodes, in the order of the elements
             const order = [];
             for (const e of mesh.elements) for (const n of e) if (!order.includes(n)) order.push(n);
             const field = x.results.meshResults[0].resultFields.Disp_Z.modalValues;
             const rise = (c) => (c.step === undefined ? null : field["Disp_Z__" + (c.step + 1)].array[order.indexOf(mesh.crown)]);
-            const caseOf = (at) => x.cases.find((c) => ["p_int", "w_front", "w_side"].every((k) => (c.parameters[k] || 0) === (at[k] || 0)));
-            const left = x.cases.filter((c) => c.step === undefined);
+            const pointAt = (at) => x.points.find((c) => ["p_int", "w_front", "w_side"].every((k) => (c.parameters[k] || 0) === (at[k] || 0)));
+            const left = x.points.filter((c) => c.step === undefined);
             // the hoop force at the crown, without wind
             const crownEls = [];
             mesh.elements.forEach((e, i) => { if (e.includes(mesh.crown) && i < 2 * NX * NT) crownEls.push(i); });
             const n1 = crownEls.reduce((s, i) => s + r.membranes.N1[i], 0) / crownEls.length;
             // a point between the analyses: what the viewer interpolates against its own analysis
-            const a = rise(caseOf({ p_int: 375, w_side: 75 })), b = rise(caseOf({ p_int: 500, w_side: 75 }));
+            const a = rise(pointAt({ p_int: 375, w_side: 75 })), b = rise(pointAt({ p_int: 500, w_side: 75 }));
             const between = a + ((400 - 375) / (500 - 375)) * (b - a);
             const own = fem.Solve(hall({ p_int: 400, w_side: 75 }, mesh)).nodes.uz[mesh.crown];
             const still = pointOf(p).w_front === 0 && pointOf(p).w_side === 0;
-            const by = (k, w) => x.cases.filter((c) => c.step !== undefined && (c.parameters[k] || 0) === w);
+            const by = (k, w) => x.points.filter((c) => c.step !== undefined && (c.parameters[k] || 0) === w);
             const riseOf = (list) => list.map((c) => Number((100 * rise(c)).toFixed(2)));
-            const stillCases = x.cases.filter((c) => c.step !== undefined && !c.parameters.w_front && !c.parameters.w_side);
+            const stillPoints = x.points.filter((c) => c.step !== undefined && !c.parameters.w_front && !c.parameters.w_side);
             return {
                 rows: [
                     { q: "Hoop force at the crown (N1)", v: n1 / 1000, unit: "kN/m", target: still ? (p.p * R) / 1000 : undefined, ref: still ? "p·R" : "", tol: 0.03 },
-                    { q: "Rise of the crown in the file, at the sliders", v: 100 * rise(caseOf(pointOf(p))), unit: "cm", target: 100 * r.nodes.uz[mesh.crown], ref: "its analysis", tol: 1e-6 },
-                    { q: "Rise of the crown, p = 400 Pa and side wind 75 Pa, interpolated", v: 100 * between, unit: "cm", target: 100 * own, ref: "its analysis (not a case)", tol: 0.05 },
-                    { q: "Analyses in the file", v: x.cases.length - left.length },
+                    { q: "Rise of the crown in the file, at the sliders", v: 100 * rise(pointAt(pointOf(p))), unit: "cm", target: 100 * r.nodes.uz[mesh.crown], ref: "its analysis", tol: 1e-6 },
+                    { q: "Rise of the crown, p = 400 Pa and side wind 75 Pa, interpolated", v: 100 * between, unit: "cm", target: 100 * own, ref: "its analysis (not a point of the file)", tol: 0.05 },
+                    { q: "Analyses in the file", v: x.points.length - left.length },
                     { q: "Analyses left out (they did not converge)", v: left.length },
                 ],
                 text: left.length ? "Left out: " + left.map((c) => JSON.stringify(c.parameters) + " (" + c.problem + ")").join(" · ") : "",
                 data: {
-                    pCases: stillCases.map((c) => c.parameters.p_int), riseStill: riseOf(stillCases),
+                    pCases: stillPoints.map((c) => c.parameters.p_int), riseStill: riseOf(stillPoints),
                     pFront: by("w_front", 150).map((c) => c.parameters.p_int), riseFront: riseOf(by("w_front", 150)),
                     pSide: by("w_side", 150).map((c) => c.parameters.p_int), riseSide: riseOf(by("w_side", 150)),
                 },
