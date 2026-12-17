@@ -41,7 +41,8 @@ const (
 
 var (
 	DedicatedConstraints = []string{"node.role==worker", "node.labels.pipelines_worker==true"}
-	OpenConstraints      = []string{"node.role==worker"}
+	// any worker but the FEM workers, which run fem_runner only (the CLI's services/fem_runner.go)
+	OpenConstraints = []string{"node.role==worker", "node.labels.fem_worker!=true"}
 )
 
 // Worker is a Pipelines worker that is up: ready, active, and up for
