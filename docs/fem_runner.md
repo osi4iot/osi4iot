@@ -465,3 +465,11 @@ Herramientas de los agentes (9.2), en los nodos que eligen `fem_solver` (`images
 - `fem_solver__job`: el estado, la CPU y, de un `solve` terminado, el `summary` de su `result.json`.
 - `fem_solver__solve` las sugiere cuando el modelo es demasiado grande o se agota su tiempo, con el `model_id`; la
   skill fem-modelling (1.70) lo explica.
+
+Frontend (9.3): en la pestaña **Files** de los ajustes del modelo 3D (Editores), el bloque **Calculate on the server**
+(`AssistantPanel/FemJobsBlock.tsx`, `Workspace/femJobsApi.ts`):
+
+- Un `.json` con un modelo (el formato de fem_solver, también `{model: …}`), un estudio (`{study, points}`) o un ROM
+  (`{cases}`) se envía con la diapositiva en uso y el modelo FEM que se escriba (`fem` por defecto).
+- Debajo, los 20 últimos trabajos del gemelo: tipo, destino, quién, estado, puntos, CPU, tiempo, el error, y Cancel en
+  los que esperan o calculan. Se vuelve a leer cada 5 s mientras alguno sigue, cada minuto si no.
