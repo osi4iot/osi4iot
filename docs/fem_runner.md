@@ -333,7 +333,7 @@ Cómo se ha concretado lo que el diseño dejaba abierto:
 | Pieza | Dónde |
 |---|---|
 | `fem.StudyRun`: un estudio (`NewParametricRun`) o un ROM (`NewReducedRun`) modelo a modelo; `Solve` da el punto de control de cada uno, `Restore` lo repone sin resolverlo, `Parametric` exporta los puntos hechos. `ExportParametric` y `ExportReduced` usan lo mismo | fem_go_lib `fem/study_run.go` |
-| `femgo job` de tipo `parametric` y `reduced`: un punto de control por modelo en `points/`, reanudación, conjuntos parciales en `partial/<n>/` | fem_go_lib `cmd/femgo/job_study.go` (necesita una versión nueva, v0.13.0) |
+| `femgo job` de tipo `parametric` y `reduced`: un punto de control por modelo en `points/`, reanudación, conjuntos parciales en `partial/<n>/` | fem_go_lib `cmd/femgo/job_study.go`, v0.13.0 (`FEM_GO_LIB_VERSION` del Dockerfile) |
 | El runner sube cada punto de control al momento, los descarga al empezar otro intento, sube los parciales y los avisa; intentos de un estudio | `images/fem_runner/study.go` |
 | Estudios en el envío; los parciales a la diapositiva, de uno en uno por trabajo; `status` en el `manifest.json` de la diapositiva; limpieza al terminar | admin_api `components/femJob`, `slideFemModel.ts` |
 | Aviso en el panel 3D con los puntos calculados | frontend `Workspace/FemStatusNotice.tsx` |
