@@ -133,12 +133,23 @@ func main() {
 	check(strings.Contains(fmt.Sprint(panel["size"]), "equations"), "defaults: %v", panel["size"])
 	steps = append(steps, step{Name: "defaults", Ms: ms, Panel: panel})
 	for _, typ := range []string{"HEXA8", "TETRA4", "TETRA10"} {
-		for _, n := range []int{2, 14} {
+		for _, n := range []int{2, 14, 24} {
 			msgs, ms = r.call(bench, sim(map[string]any{"n": n, "elemType": typ}))
 			size := fmt.Sprint(panelOf(msgs)["size"])
 			check(strings.Contains(size, "equations") && ms < 3000, "%s n=%d: %s (%.0f ms)", typ, n, size, ms)
 			steps = append(steps, step{Name: fmt.Sprintf("%s n=%d", typ, n), Ms: ms, Panel: map[string]any{"size": size}})
 		}
+	}
+	// the cube; and a mesh larger than go.fem generates, refused by the node before fem.Estimate
+	for _, c := range []struct {
+		n    int
+		typ  string
+		want string
+	}{{19, "TETRA10", "173.4 k equations"}, {40, "TETRA10", "go.fem generates at most"}, {45, "TETRA4", "go.fem generates at most"}} {
+		msgs, ms = r.call(bench, sim(map[string]any{"n": c.n, "elemType": c.typ, "shape": "cube"}))
+		size := fmt.Sprint(panelOf(msgs)["size"])
+		check(strings.Contains(size, c.want) && ms < 3000, "cube %s n=%d: %s (%.0f ms)", c.typ, c.n, size, ms)
+		steps = append(steps, step{Name: fmt.Sprintf("cube %s n=%d", c.typ, c.n), Ms: ms, Panel: map[string]any{"size": size}})
 	}
 
 	// solved in the pipeline: the model of the zip

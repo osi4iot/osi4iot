@@ -52,7 +52,8 @@ def run_nodes(out):
 
 
 SIMULATOR = {
-    "n": {"label": "Elements per side of the section", "units": "-", "minValue": 2, "maxValue": 14, "defaultValue": 6,
+    "shape": {"type": "list", "label": "Shape", "units": "", "options": ["column", "cube"], "defaultValue": "column"},
+    "n": {"label": "Elements per side of the section", "units": "-", "minValue": 2, "maxValue": 48, "defaultValue": 6,
           "step": 1},
     "elemType": {"type": "list", "label": "Element", "units": "", "options": ["TETRA10", "HEXA8", "TETRA4"],
                  "defaultValue": "TETRA10"},
@@ -63,8 +64,8 @@ SIMULATOR = {
     "clear": {"type": "button", "label": "Clear the table"},
 }
 
-ABOUT = """**Skyline or MUMPS?** The same solid, a steel block of 1 × 1 × 4 m clamped at its base with 100 kN across its
-top, meshed ever finer, solved by the two direct solvers of go.fem in `fem_runner`, the service of the platform for
+ABOUT = """**Skyline or MUMPS?** The same solid, a steel block clamped at its base with 100 kN across its top, a column of
+1 × 1 × 4 m or a cube of 1 m, meshed ever finer, solved by the two direct solvers of go.fem in `fem_runner`, the service of the platform for
 long calculations.
 
 - **Skyline**: go.fem's own L·D·Lᵀ, which keeps the matrix by columns down to its first value (the *profile*). Its cost
@@ -79,7 +80,12 @@ long calculations.
 2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps`, and again with n = 8 and 10. Each run
    comes to the table and the chart, and its results to the 3D model.
 3. With n = 12 the skyline needs more memory than a replica has (4 GB): the job fails at once, and MUMPS solves it.
-4. **Solve in the pipeline**: the small meshes, by the skyline, in the Function node itself (10 s at most).
+   From n ≈ 14 (283 k equations, 5.3 GB for MUMPS) a replica with 4 GB is not enough either: an exclusive pool with more
+   memory is (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.
+4. **Shape** `cube`: the same with a cube (n = 19 has as many equations as the column with n = 12). In a slender column
+   numbering by sections is almost the best there is, and MUMPS keeps about half the values of the profile; in a cube
+   the skyline's profile grows faster (N^5/3 against N^4/3 for the nested dissection of MUMPS) and the gap widens with n.
+5. **Solve in the pipeline**: the small meshes, by the skyline, in the Function node itself (10 s at most).
 
 CPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer.
 `solver` is a key of `analysis` (`auto`, `skyline` or `mumps`)."""

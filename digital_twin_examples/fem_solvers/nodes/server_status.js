@@ -39,7 +39,7 @@ function process(msg) {
                 memoryMB: p.peakMemoryMB }));
             kv.SetValue(RUNS_KEY, JSON.stringify(runs));
         }
-        const what = run ? run.elemType + " n=" + run.n + " by " + run.solver : "the job";
+        const what = run ? run.elemType + " " + (run.shape || "column") + " n=" + run.n + " by " + run.solver : "the job";
         if (p.state === "done") {
             text = "✅ **Done on the server:** " + what + ", CPU " + fmtSeconds(p.cpuSeconds) + ", " + fmtSeconds(p.wallSeconds) + ", " +
                 Math.round(p.peakMemoryMB || 0) + " MB" + (p.savedToSlide ? ". Its results are in the 3D panel." :
