@@ -41,7 +41,7 @@ require (
 	github.com/klauspost/compress v1.18.3 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/mailru/easyjson v0.7.7 // indirect
-	github.com/osi4iot/fem_go_lib v0.14.0
+	github.com/osi4iot/fem_go_lib v0.15.0
 	github.com/pierrec/lz4/v4 v4.1.25 // indirect
 	github.com/spf13/cast v1.7.1 // indirect
 	github.com/wk8/go-ordered-map/v2 v2.1.8 // indirect
