@@ -130,6 +130,8 @@ func main() {
 
 	// usage of the organizations' LLM providers, sent to admin_api
 	manager.StartLlmUsageMeter(ctx)
+	// the ends of the FEM jobs, in the chats of who launched them
+	manager.StartFemJobNotices(ctx)
 
 	utils.HealthCheck(cfg)
 
