@@ -1817,11 +1817,11 @@ interface Fem {
     /** The femResultsModalValues of a dtm2sim message for some parameters of a reduced model, within those of its cases: {pod_1: 0.8, pod_2: -0.1} */
     ReducedCoefficients(rom: FemReducedModel, parameters: Record<string, number>): Record<string, number>;
 
-    /** The points of the families of a study, each once, with the value of every parameter: the cases of ParametricModel */
-    Cases(study: FemStudy): Record<string, number>[];
+    /** The points of the families of a study, each once, with the value of every parameter: those of ParametricModel */
+    Points(study: FemStudy): Record<string, number>[];
 
-    /** Analyses a model, which may be nonlinear, at each point of some variables (fem.Cases), on the same mesh, and writes each result whole for the 3D viewer. Save it once with SaveToSlide; then each message only needs the values, femResultsParameters: {p_int: 310, w_front: 140}, and the viewer interpolates between the points calculated */
-    ParametricModel(study: FemStudy, cases: FemParametricInput[], options?: FemViewerOptions): FemParametricExport;
+    /** Analyses a model, which may be nonlinear, at each point of some variables (fem.Points), on the same mesh, and writes each result whole for the 3D viewer. Save it once with SaveToSlide; then each message only needs the values, femResultsParameters: {p_int: 310, w_front: 140}, and the viewer interpolates between the points calculated */
+    ParametricModel(study: FemStudy, points: FemParametricInput[], options?: FemViewerOptions): FemParametricExport;
 
     /** Turns the modal coordinates of an instant into the femResultsModalValues of a dtm2pdb message: [mesh][field][mode] */
     ViewerCoordinates(q: number[], layout: FemViewerLayout): number[][][];
@@ -2345,9 +2345,9 @@ interface FemStudy {
 }
 
 interface FemParametricInput {
-    /** A point of a family, once: those of fem.Cases. The parameters not given take their default */
+    /** A point of a family, once: those of fem.Points. The parameters not given take their default */
     parameters: Record<string, number>;
-    /** With the same nodes and elements in all the cases; static (linear or not) or a membrane */
+    /** With the same nodes and elements in all the points; static (linear or not) or a membrane */
     model: FemModel;
     label?: string;
 }
@@ -2358,8 +2358,8 @@ interface FemParametricExport {
     /** Contents of the FEM results file */
     results: any;
     layout: FemViewerLayout;
-    /** Of each case: its step in the file, or why it was left out (it did not converge) */
-    cases: { parameters: Record<string, number>; label?: string; step?: number; problem?: string }[];
+    /** Of each point: its step in the file, or why it was left out (it did not converge) */
+    points: { parameters: Record<string, number>; label?: string; step?: number; problem?: string }[];
 }
 
 interface FemReducedExport {
