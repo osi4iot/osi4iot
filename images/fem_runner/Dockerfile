@@ -3,8 +3,10 @@
 # calculates each job in a process of its own.
 #
 #  - The replica is compiled on the machine's own architecture for the target one (CGO_ENABLED=0).
-#  - femgo links MUMPS and OpenBLAS of Debian (CGO), so it is compiled on the target architecture (emulated for arm64):
-#    the version of fem_go_lib is the one that go.mod requires, as in pipelines.
+#  - femgo links MUMPS and OpenBLAS of Debian (CGO), so it is compiled on the target architecture (emulated for arm64),
+#    with the go.mod of fem_go_lib (go install …@version, checked by sum.golang.org): in the module of the replica its
+#    dependencies would take other versions (those of NATS raise golang.org/x/net beyond what its grpc builds with).
+#    A new version of fem_go_lib reaches the image by FEM_GO_LIB_VERSION.
 ########################################
 
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS runner-builder
@@ -17,12 +19,12 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/fem_runner .
 
 FROM golang:1.26-bookworm AS femgo-builder
+ARG FEM_GO_LIB_VERSION=v0.12.0
 RUN apt-get update && apt-get install -y --no-install-recommends libmumps-seq-dev libopenblas-dev \
     && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -tags mumps -ldflags="-s -w" -o /out/femgo github.com/osi4iot/fem_go_lib/cmd/femgo \
+    CGO_ENABLED=1 GOBIN=/out go install -tags mumps -ldflags="-s -w" \
+       github.com/osi4iot/fem_go_lib/cmd/femgo@${FEM_GO_LIB_VERSION} \
     && /out/femgo version
 
 FROM debian:bookworm-slim AS runtime

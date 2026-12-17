@@ -307,7 +307,7 @@ Nada: las cinco cuestiones de la revisión del 2026-12-17 están en las decision
 
 | Pieza | Dónde |
 |---|---|
-| `femgo job <carpeta>`: `viewer` y `solve`, eventos en JSON por la salida estándar | fem_go_lib `cmd/femgo/job.go` (necesita una versión nueva, v0.12.0) |
+| `femgo job <carpeta>`: `viewer` y `solve`, eventos en JSON por la salida estándar | fem_go_lib `cmd/femgo/job.go`, v0.12.0; la imagen la compila con su propio `go.mod` (`FEM_GO_LIB_VERSION` del Dockerfile) |
 | El servicio: cola, proceso hijo, latidos, CPU por `/proc` y `rusage`, reintentos, cancelación, tiempo máximo, pools | `images/fem_runner` |
 | Envío, límites, cuota, tabla de trabajos, consumo, eventos, guardado en la diapositiva, rutas | admin_api `components/femJob` |
 | Identidad `fem_runner` en NATS y `femjob.Group_<uid>.*` para los miembros del grupo | auth_callout `infra.go`, `group.go` |
