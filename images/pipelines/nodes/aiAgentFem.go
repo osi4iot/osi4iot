@@ -63,6 +63,8 @@ type femTools struct {
 
 	// attached reads the model of a JSON file that the user attached to the chat (aiAgentFemFile.go); nil: none
 	attached func(ctx context.Context, user, file string) (map[string]any, error)
+	// jobs sends models to fem_runner (aiAgentFemJobs.go); nil: fem_solver__submit and fem_solver__job are not offered
+	jobs femJobAccess
 
 	mu     sync.Mutex
 	models map[string]femKept
@@ -137,6 +139,9 @@ func (f *femTools) tools() []interfaces.Tool {
 	}
 	if f.scene != nil {
 		tools = append(tools, f.fromSceneTool())
+	}
+	if f.jobs != nil {
+		tools = append(tools, f.jobTools()...)
 	}
 	return tools
 }
@@ -761,9 +766,13 @@ func (f *femTools) solve(ctx context.Context, args map[string]any) (any, error) 
 	solveCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	r, err := fem.Solve(solveCtx, m, opt)
-	if fem.TooLarge(err) {
+	if fem.TooLarge(err) || (err != nil && errors.Is(solveCtx.Err(), context.DeadlineExceeded)) {
+		server := ""
+		if f.jobs != nil {
+			server = fmt.Sprintf(", or, if the user wants this mesh, send it to the calculation server with fem_solver__submit (model_id %q)", id)
+		}
 		return nil, fmt.Errorf("%w. Make the mesh coarser: a model of fem_solver__from_scene, build it again (like its model_id) "+
-			"with larger sizes in mesh, or smaller zones (a fine band all around a tank is costly), or without them; tell the user", err)
+			"with larger sizes in mesh, or smaller zones (a fine band all around a tank is costly), or without them%s; tell the user", err, server)
 	}
 	if err != nil {
 		return nil, err

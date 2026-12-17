@@ -144,6 +144,16 @@ func (f *Fem) showSolved(ctx context.Context, slide string, raw map[string]any, 
 
 // agentTarget is where the agent saves in a slide: its FEM model, if it has none or an agent saved it; else beside it
 // (another node of the pipeline saved it, or it was loaded by hand).
+// AgentTarget is the FEM model of a slide where an AI agent's model goes (see ShowSolved): the slide's own, or
+// AgentFemModel beside one that an agent did not save. For the FEM jobs that an agent sends to fem_runner.
+func AgentTarget(ctx context.Context, node common.Node, fm common.Manager, slide string) (string, error) {
+	if !slideScope.MatchString(slide) {
+		return "", fmt.Errorf("the slide %q is not valid", slide)
+	}
+	t, err := NewFem(node, fm).agentTarget(ctx, slide)
+	return t.Fem, err
+}
+
 func (f *Fem) agentTarget(ctx context.Context, slide string) (slideTarget, error) {
 	main := slideTarget{Scope: slide, Fem: common.DefaultFemModel}
 	// what this digital twin's pipeline saved there last (also a model it saved as the scene, before FEM models)

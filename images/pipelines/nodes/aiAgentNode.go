@@ -439,6 +439,8 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		agent.femTools.attached = agent.attachedFemModel
 		// each model solved goes to the 3D viewer by itself
 		agent.femTools.show = agent.showFemModel
+		// the models too large for the time of a tool go to fem_runner
+		agent.femTools.jobs = agent
 		// Gemini does not take objects whose fields are not declared
 		provider, _ := splitAgentModel(agentConfig.Model)
 		agent.femTools.asText = provider == "google" || provider == "gemini"
