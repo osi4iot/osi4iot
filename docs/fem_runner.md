@@ -527,3 +527,15 @@ Panel de consumo (6.2):
   cambia ahí la cuota, los trabajos a la vez de la organización y de cada grupo y el pool.
 - La CPU del panel es la de los trabajos terminados; la de la cuota incluye los que calculan.
 
+Ejemplo (examples_fem, diapositiva 91 `server_study`):
+
+- El pabellón del 89 en vivo, y un botón que envía un estudio de 143 análisis de membrana (malla el doble de fina,
+  unos 0,4 s cada uno: un minuto de CPU, 17 MB de entrada) a un nodo FEM Runner (`parametric`, la diapositiva, cancela
+  el anterior, progreso). Sus tres salidas van a un Function «Server status» que lo cuenta en el panel de resultados
+  (`dtm2sim.server_study.server`) y, al terminar bien, apunta el trabajo en el KV del gemelo: desde entonces los
+  deslizadores envían `femResultsParameters`.
+- `prelude.js`: un ejemplo con `submit` devuelve un segundo mensaje (el trabajo); build.py da dos salidas a su Function
+  y añade los dos nodos (`server: true` en la cabecera). El runner simula `KvStore` y comprueba que el botón genere
+  el trabajo. El límite de tiempo de build.py pasa de 3,5 a 6 s (dos ejemplos de contacto ya pasaban de 3,5 s con
+  fem_go_lib v0.11.0).
+
