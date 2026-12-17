@@ -207,18 +207,21 @@ func (n *FemRunnerNode) fetch(ctx context.Context, jobId string) (femJobAnswer, 
 	return a, true, json.Unmarshal(answer, &a)
 }
 
-// finish tells the end of a job taken from the node's: with what admin_api keeps of it (event: the one that ended it,
-// for when admin_api does not have it yet) and its result.
+// finish tells the end of a job taken from the node's: with what admin_api keeps of it once it has done all it does at
+// the end (saving the results in the slide can take a while), and its result. event: the one that ended it, for when
+// admin_api does not have it within the minute.
 func (n *FemRunnerNode) finish(job *femRunnerJob, event *femJobEvent, log *logger.Logger) {
 	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
 	ctx, cancel := context.WithTimeout(n.Ctx, time.Minute)
 	defer cancel()
 	var a femJobAnswer
-	for try := 0; try < 10; try++ {
+	for {
 		got, found, err := n.fetch(ctx, job.JobId)
 		if err == nil && found && femRunnerEndStates[got.State] {
 			a = got
-			break
+			if got.settled() {
+				break
+			}
 		}
 		if event == nil || ctx.Err() != nil {
 			break

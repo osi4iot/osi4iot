@@ -186,7 +186,18 @@ type femJobAnswer struct {
 	Fem          string   `json:"fem"`
 	PointsDone   int      `json:"pointsDone"`
 	PointsTotal  int      `json:"pointsTotal"`
+	SavedToSlide bool     `json:"savedToSlide"`
+	SaveError    string   `json:"saveError"`
 	Message      string   `json:"message"` // a refusal
+}
+
+// settled tells whether admin_api has done all it does at the end of the job: the job ended and, when it names a slide
+// and is done, its results were saved there (or could not be).
+func (a femJobAnswer) settled() bool {
+	if !femRunnerEndStates[a.State] {
+		return false
+	}
+	return a.State != "done" || a.Slide == "" || a.SavedToSlide || a.SaveError != ""
 }
 
 // femJobEvent is an event of fem_runner (images/fem_runner/job.go, Event), in the fields the node uses.
@@ -251,7 +262,12 @@ func endPayload(job *femRunnerJob, a femJobAnswer, result any) map[string]any {
 		p["warnings"] = a.Warnings
 	}
 	if a.Slide != "" {
-		p["slide"], p["fem"] = a.Slide, a.Fem
+		// whether the results are in the slide: false also when admin_api did not hear the end (then the job comes
+		// from the event alone)
+		p["slide"], p["fem"], p["savedToSlide"] = a.Slide, a.Fem, a.SavedToSlide
+		if a.SaveError != "" {
+			p["saveError"] = a.SaveError
+		}
 	}
 	if a.PointsTotal > 0 {
 		p["done"], p["total"] = a.PointsDone, a.PointsTotal

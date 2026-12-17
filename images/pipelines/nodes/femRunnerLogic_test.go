@@ -86,6 +86,25 @@ func TestFemRunnerPayloads(t *testing.T) {
 	if end["state"] != "failed" || end["error"] != "singular" || end["slide"] != "s1" || end["result"] != nil {
 		t.Errorf("end %v", end)
 	}
+	saved := endPayload(job, femJobAnswer{State: "done", Slide: "s1", Fem: "fem", SavedToSlide: true}, nil)
+	if saved["savedToSlide"] != true || saved["saveError"] != nil {
+		t.Errorf("saved %v", saved)
+	}
+	for _, c := range []struct {
+		a    femJobAnswer
+		want bool
+	}{
+		{femJobAnswer{State: "running", Slide: "s1"}, false},
+		{femJobAnswer{State: "done"}, true},
+		{femJobAnswer{State: "done", Slide: "s1"}, false},
+		{femJobAnswer{State: "done", Slide: "s1", SavedToSlide: true}, true},
+		{femJobAnswer{State: "done", Slide: "s1", SaveError: "too large"}, true},
+		{femJobAnswer{State: "failed", Slide: "s1"}, true},
+	} {
+		if c.a.settled() != c.want {
+			t.Errorf("settled %+v = %v", c.a, !c.want)
+		}
+	}
 	if f := resultFile("solve", "done", []string{"result.json"}); f != "result.json" {
 		t.Errorf("solve result %q", f)
 	}
