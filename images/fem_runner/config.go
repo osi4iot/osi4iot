@@ -125,17 +125,39 @@ func (c *Config) complete() error {
 	return nil
 }
 
-// defaultMaxMemoryMB is 80 % of the memory of the container (cgroup v2), or 4096 MB when it has no limit.
+// defaultMaxMemoryMB is 80 % of the memory the replica really has: the limit of its container (cgroup v2, or v1) or
+// the memory of the machine, the smaller; 4096 MB when neither can be read.
 func defaultMaxMemoryMB() int {
-	data, err := os.ReadFile("/sys/fs/cgroup/memory.max")
-	if err != nil {
+	return maxMemoryFrom([]string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"}, "/proc/meminfo")
+}
+
+func maxMemoryFrom(limitFiles []string, meminfo string) int {
+	var bytes int64
+	for _, f := range limitFiles {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		// "max" (v2) or a huge number (v1) when the container has no limit
+		if n, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64); err == nil && n > 0 && n < 1<<60 {
+			bytes = n
+			break
+		}
+	}
+	if data, err := os.ReadFile(meminfo); err == nil {
+		for line := range strings.Lines(string(data)) {
+			if f := strings.Fields(line); len(f) >= 2 && f[0] == "MemTotal:" {
+				if kb, err := strconv.ParseInt(f[1], 10, 64); err == nil && kb > 0 && (bytes == 0 || kb<<10 < bytes) {
+					bytes = kb << 10
+				}
+				break
+			}
+		}
+	}
+	if bytes == 0 {
 		return 4096
 	}
-	n, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
-	if err != nil || n <= 0 {
-		return 4096
-	}
-	return int(n * 8 / 10 >> 20)
+	return int(bytes * 8 / 10 >> 20)
 }
 
 // The subjects and streams of the jobs (docs/fem_runner.md). admin_api publishes the jobs in FEM_JOBS, which this
