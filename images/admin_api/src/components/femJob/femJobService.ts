@@ -42,12 +42,19 @@ export const newFemJobId = (): string => {
 	return "fj_" + Array.from(randomBytes(24), (b) => alphabet[b % alphabet.length]).join("");
 };
 
-// The 16 hexadecimal digits of the version of a slide's FEM model saved from a job
-export const femJobVersion = (jobId: string): string => createHash("sha256").update(jobId).digest("hex").slice(0, 16);
+// The 16 hexadecimal digits of the version of a slide's FEM model saved from a job (part: a partial set of it)
+export const femJobVersion = (jobId: string, part = ""): string =>
+	createHash("sha256")
+		.update(part ? `${jobId}:${part}` : jobId)
+		.digest("hex")
+		.slice(0, 16);
 
 export interface IFemJobRequest {
 	kind: FemJobKind;
-	model: Record<string, unknown>;
+	model?: Record<string, unknown>; // viewer, solve
+	study?: Record<string, unknown>; // parametric, with its points
+	points?: unknown[];
+	cases?: unknown[]; // reduced
 	viewer?: Record<string, unknown>;
 	digitalTwinId: number | null;
 	slide: string; // "": the results stay in the folder of the job
@@ -69,6 +76,9 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	const known = [
 		"kind",
 		"model",
+		"study",
+		"points",
+		"cases",
 		"viewer",
 		"digitalTwinId",
 		"slide",
@@ -83,9 +93,23 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	if (unknown.length > 0) return `Unknown fields: ${unknown.join(", ")}`;
 	const kind = body.kind as FemJobKind;
 	if (!FEM_JOB_KINDS.includes(kind)) return `kind must be one of ${FEM_JOB_KINDS.join(", ")}`;
-	if (!isObject(body.model)) return "model must be a FEM model (an object, as fem.Solve takes it)";
-	if (body.viewer !== undefined && (!isObject(body.viewer) || kind !== "viewer")) {
-		return "viewer is the options of the export to the viewer (an object), only for the kind viewer";
+	const study = kind === "parametric" || kind === "reduced";
+	if (study) {
+		if (body.model !== undefined) return `A job ${kind} has no model: each of its points has its own`;
+		if (kind === "parametric" && (!isObject(body.study) || !Array.isArray(body.points) || body.points.length === 0))
+			return "A parametric model needs study (its variables and families) and points ([{parameters, model, label}], fem.Points gives them)";
+		if (kind === "reduced" && (!Array.isArray(body.cases) || body.cases.length < 2))
+			return "A reduced model needs cases ([{parameters, model, label}], two at least)";
+		if (kind === "parametric" && body.cases !== undefined) return "cases are for a reduced model";
+		if (kind === "reduced" && (body.study !== undefined || body.points !== undefined))
+			return "study and points are for a parametric model";
+	} else {
+		if (!isObject(body.model)) return "model must be a FEM model (an object, as fem.Solve takes it)";
+		if (["study", "points", "cases"].some((k) => body[k] !== undefined))
+			return "study, points and cases are for the kinds parametric and reduced";
+	}
+	if (body.viewer !== undefined && (!isObject(body.viewer) || kind === "solve")) {
+		return "viewer is the options of the export to the viewer (an object), not for the kind solve";
 	}
 	let digitalTwinId: number | null = null;
 	if (body.digitalTwinId !== undefined && body.digitalTwinId !== null) {
@@ -98,7 +122,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (typeof body.slide !== "string" || !MODEL_SCOPE.test(body.slide))
 			return "slide must be the id of a slide, or <slide id>:<frame id>";
 		if (digitalTwinId === null) return "slide needs the digitalTwinId of its digital twin";
-		if (kind !== "viewer") return "Only the results of the kind viewer go to a slide";
+		if (kind === "solve") return "The results of the kind solve do not go to a slide: they are numbers";
 		slide = body.slide;
 	}
 	let fem = "";
@@ -140,7 +164,10 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	}
 	return {
 		kind,
-		model: body.model,
+		model: body.model as Record<string, unknown> | undefined,
+		study: body.study as Record<string, unknown> | undefined,
+		points: body.points as unknown[] | undefined,
+		cases: body.cases as unknown[] | undefined,
 		viewer: body.viewer as Record<string, unknown> | undefined,
 		digitalTwinId,
 		slide,
@@ -168,7 +195,18 @@ export interface IFemJobTarget {
 
 // Submits a job: its id, or FemJobRefused.
 export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarget): Promise<IFemJobRow> => {
-	const input = Buffer.from(JSON.stringify({ kind: request.kind, model: request.model, viewer: request.viewer }));
+	// a parametric model shown in a slide shows the points done so far while it calculates (femgo job: partials)
+	const input = Buffer.from(
+		JSON.stringify({
+			kind: request.kind,
+			model: request.model,
+			study: request.study,
+			points: request.points,
+			cases: request.cases,
+			viewer: request.viewer,
+			partials: request.kind === "parametric" && request.slide !== "" ? true : undefined,
+		})
+	);
 	if (input.length > FEM_JOB_MAX_INPUT_BYTES) {
 		throw new FemJobRefused(
 			`The input of the job has ${(input.length / 1048576).toFixed(0)} MB: at most ${

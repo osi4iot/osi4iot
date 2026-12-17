@@ -51,6 +51,16 @@ export interface ISlideFemModel {
 	// or the whole key of the folder of its files: the results of a job of fem_runner (femJob/femJobEvents.ts), which
 	// stay there
 	folder?: string;
+	// the results of a study still being calculated: the viewer tells how far it has gone
+	status?: IFemModelStatus;
+}
+
+// status in the manifest.json of a slide's FEM model: the job that is calculating it ("running": these are the points
+// done so far), or how it ended without finishing them all (failed, cancelled, timeout). None: complete.
+export interface IFemModelStatus {
+	state: string;
+	done: number;
+	total: number;
 }
 
 // the body of the request, or what is wrong in it
@@ -168,7 +178,7 @@ export const saveSlideFemModel = async (
 	// replaces stays until the next, for who was reading it. If this fails, pipelines converts the .zip when it is told
 	try {
 		const [file] = await getBucketFolderInfoFileList(`${base}/femResJson`);
-		const Body = JSON.stringify({ ...manifest, fileName: resultsName, date: file.lastModified });
+		const Body = JSON.stringify({ ...manifest, fileName: resultsName, date: file.lastModified, status: model.status });
 		await s3Client.send(
 			new PutObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: `${parquet}/${MANIFEST_FILE}`, Body, ContentType: "application/json" })
 		);

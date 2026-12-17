@@ -12,7 +12,7 @@
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
 
-export const FEM_JOB_KINDS = ["viewer", "solve"] as const;
+export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced"] as const;
 export type FemJobKind = (typeof FEM_JOB_KINDS)[number];
 export const FEM_JOB_SOURCES = ["pipeline", "agent", "frontend"] as const;
 export type FemJobSource = (typeof FEM_JOB_SOURCES)[number];
@@ -77,6 +77,12 @@ export const ensureFemJobTables = async (): Promise<void> => {
 			CONSTRAINT fk_fem_job_org FOREIGN KEY(org_id) REFERENCES grafanadb.org(id) ON DELETE CASCADE,
 			CONSTRAINT fk_fem_job_group FOREIGN KEY(group_id) REFERENCES grafanadb.group(id) ON DELETE CASCADE
 		)`
+	);
+	// the models of a study (parametric, reduced) done so far, and the points of the last partial set saved in the slide
+	await pool.query(
+		`ALTER TABLE grafanadb.fem_job ADD COLUMN IF NOT EXISTS points_done INTEGER NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS points_total INTEGER NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS partial_done INTEGER NOT NULL DEFAULT 0`
 	);
 	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_org_state ON grafanadb.fem_job (org_id, state)`);
 	await pool.query(
@@ -190,6 +196,9 @@ export interface IFemJobRow {
 	savedToSlide: boolean;
 	saveError: string;
 	cancelRequested: boolean;
+	pointsDone: number;
+	pointsTotal: number;
+	partialDone: number;
 	createdAt: string;
 	startedAt: string | null;
 	finishedAt: string | null;
@@ -201,7 +210,8 @@ const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_
 	stream_seq AS "streamSeq", max_seconds AS "maxSeconds", cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
 	peak_memory_mb AS "peakMemoryMb", replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
-	cancel_requested AS "cancelRequested", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
+	cancel_requested AS "cancelRequested", points_done AS "pointsDone", points_total AS "pointsTotal",
+	partial_done AS "partialDone", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
 
 const toJob = (row: Record<string, unknown>): IFemJobRow =>
 	({
@@ -396,7 +406,21 @@ export interface IFemJobEvent {
 	set?: string;
 	warnings?: string[];
 	resultBytes?: number;
+	// a study: its models done and how many there are
+	done?: number;
+	total?: number;
+	// a parametric model: the points done so far, as a set under the job's folder
+	partial?: IFemJobPartial;
 }
+
+export interface IFemJobPartial {
+	folder: string; // partial/000016
+	set: string;
+	done: number;
+	total: number;
+}
+
+const count = (v: unknown): boolean => v === undefined || (Number.isSafeInteger(v) && (v as number) >= 0);
 
 // what is wrong with an event (null: nothing)
 export const femJobEventProblem = (e: Partial<IFemJobEvent>): string | null => {
@@ -406,6 +430,21 @@ export const femJobEventProblem = (e: Partial<IFemJobEvent>): string | null => {
 	if (typeof e.cpuSeconds !== "number" || !(e.cpuSeconds >= 0)) return "cpuSeconds";
 	if (typeof e.wallSeconds !== "number" || !(e.wallSeconds >= 0)) return "wallSeconds";
 	if (typeof e.time !== "string" || Number.isNaN(Date.parse(e.time))) return "time";
+	if (!count(e.done) || !count(e.total)) return "done";
+	if (e.partial !== undefined) {
+		const p = e.partial;
+		if (
+			typeof p !== "object" ||
+			p === null ||
+			typeof p.folder !== "string" ||
+			!/^partial\/[0-9]{6}$/.test(p.folder) ||
+			typeof p.set !== "string" ||
+			!/^set_[0-9a-f]{12}$/.test(p.set) ||
+			!count(p.done) ||
+			!count(p.total)
+		)
+			return "partial";
+	}
 	return null;
 };
 
@@ -435,6 +474,8 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 			set_name = CASE WHEN $5 = 'done' AND state <> 'done' THEN $14 ELSE set_name END,
 			warnings = CASE WHEN $5 = 'done' AND state <> 'done' THEN $15::jsonb ELSE warnings END,
 			result_bytes = CASE WHEN $5 = 'done' AND state <> 'done' THEN $16 ELSE result_bytes END,
+			points_done = GREATEST(points_done, $17),
+			points_total = CASE WHEN $18 > 0 THEN $18 ELSE points_total END,
 			updated_at = NOW()
 		WHERE id = $1 RETURNING id`,
 		[
@@ -454,6 +495,8 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 			String(e.set ?? "").slice(0, 200),
 			JSON.stringify((e.warnings ?? []).slice(0, 200)),
 			Math.round(e.resultBytes ?? 0),
+			e.done ?? 0,
+			e.total ?? 0,
 		]
 	);
 	if ((result.rowCount ?? 0) === 0) return null;
@@ -473,6 +516,29 @@ export const claimFemJobEnd = async (jobId: string): Promise<boolean> => {
 		[jobId]
 	);
 	return (result.rowCount ?? 0) > 0;
+};
+
+// Runs fn while holding the job's lock: the partial sets and the end of a job, which several replicas may handle at
+// once, are saved in its slide one at a time.
+export const withFemJobLock = async <T>(jobId: string, fn: () => Promise<T>): Promise<T> => {
+	const client = await pool.connect();
+	try {
+		await client.query("SELECT pg_advisory_lock(hashtext($1))", [`fem_job:${jobId}`]);
+		try {
+			return await fn();
+		} finally {
+			await client.query("SELECT pg_advisory_unlock(hashtext($1))", [`fem_job:${jobId}`]);
+		}
+	} finally {
+		client.release();
+	}
+};
+
+export const setFemJobPartialDone = async (jobId: string, done: number): Promise<void> => {
+	await pool.query(
+		`UPDATE grafanadb.fem_job SET partial_done = GREATEST(partial_done, $2), updated_at = NOW() WHERE id = $1`,
+		[jobId, done]
+	);
 };
 
 export const requestFemJobCancel = async (jobId: string): Promise<void> => {
