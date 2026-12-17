@@ -73,6 +73,16 @@ const poolSizes = async (): Promise<Map<string, IPoolSize>> => {
 	return sizes;
 };
 
+// Whether a replica of fem_runner says that it is calculating the job (its announcement in FEM_RUNNERS)
+export const femJobAnnounced = async (jobId: string): Promise<boolean> => {
+	const kv = await natsClient.getJetStream().views.kv(FEM_RUNNERS_KV, { bindOnly: true });
+	for await (const key of await kv.keys()) {
+		const entry = await kv.get(key);
+		if (entry?.operation === "PUT" && entry.json<{ jobId?: unknown }>().jobId === jobId) return true;
+	}
+	return false;
+};
+
 const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
 	id: String(r.id),
 	orgId: Number(r.orgId),

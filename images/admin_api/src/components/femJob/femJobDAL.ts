@@ -485,9 +485,11 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 	const rank = EVENT_RANK[e.state];
 	const state = STATE_OF_EVENT[e.state];
 	const ends = rank === 4;
+	// The attempt ($2) is cast to int where it is first used: cast to text there, PostgreSQL would take it as text and
+	// "$2 > attempt" would fail (text > integer).
 	const result = await pool.query(
 		`UPDATE grafanadb.fem_job SET
-			attempt_cpu = attempt_cpu || jsonb_build_object($2::text, GREATEST(COALESCE((attempt_cpu->>($2::text))::float8, 0), $3::float8)),
+			attempt_cpu = attempt_cpu || jsonb_build_object(($2::int)::text, GREATEST(COALESCE((attempt_cpu->>(($2::int)::text))::float8, 0), $3::float8)),
 			state = CASE WHEN state IN ('done', 'failed', 'cancelled', 'timeout') THEN state
 				WHEN $2 > attempt OR ($2 = attempt AND $4 >= state_rank) THEN $5 ELSE state END,
 			state_rank = CASE WHEN state IN ('done', 'failed', 'cancelled', 'timeout') THEN state_rank
