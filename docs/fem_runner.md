@@ -473,3 +473,13 @@ Frontend (9.3): en la pestaña **Files** de los ajustes del modelo 3D (Editores)
   (`{cases}`) se envía con la diapositiva en uso y el modelo FEM que se escriba (`fem` por defecto).
 - Debajo, los 20 últimos trabajos del gemelo: tipo, destino, quién, estado, puntos, CPU, tiempo, el error, y Cancel en
   los que esperan o calculan. Se vuelve a leer cada 5 s mientras alguno sigue, cada minuto si no.
+
+Aviso en el chat (9.4):
+
+- admin_api, al terminar un trabajo enviado desde el visor o por un agente (con usuario y gemelo), publica
+  `femjob_notice` (NATS, sin persistencia) con el trabajo; una réplica de pipelines (grupo de cola) lo escribe en la
+  conversación del usuario con el gemelo como mensaje del asistente y lo envía a su buzón de `llm2sim`, donde los visores
+  abiertos lo muestran (`flows_manager/fem_job_notice.go`). El agente lo ve en la conversación.
+- El texto: qué era, cómo terminó, puntos, CPU, tiempo, el error y dónde están los resultados.
+- Los trabajos de un nodo FEM Runner no avisan en el chat: los cuenta el nodo (no se sabe quién guardó el flujo).
+- Si no hay ninguna réplica de pipelines en ese momento, el aviso se pierde; el trabajo sigue en la lista.
