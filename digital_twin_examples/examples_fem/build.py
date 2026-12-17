@@ -503,8 +503,9 @@ def pipeline_of(examples):
 
 
 def server_status_script(slide):
-    """The Function after a FEM Runner node: what its three outputs say, in the slide's text panel (dtm2sim.<slide>.server);
-    when the study ends, the job is written in the twin's store, and the slide's Function sends parameters from then on."""
+    """The Function after a FEM Runner node: what its three outputs say, in the slide's text panel (dtm2sim.<slide>.server).
+    A new job takes the last one out of the twin's store (the slide goes back to the live analysis); when the study ends
+    and admin_api has saved it in the slide, the job is written there, and the slide's Function sends parameters."""
     return f"""const SLIDE = "{slide}";
 const SERVER_KEY = "server_study_job";
 
@@ -514,15 +515,19 @@ function process(msg) {{
     const cpu = (s) => (s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min");
     let text;
     if ("accepted" in p) {{
+        if (p.accepted) Go().KvStore().SetValue(SERVER_KEY, "");
         text = p.accepted
             ? "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner."
             : "❌ **Refused by the server:** " + p.error;
     }} else if ("attempts" in p) {{
         const points = p.total ? p.done + " of " + p.total + " analyses, " : "";
-        if (p.state === "done") {{
+        if (p.state === "done" && p.savedToSlide) {{
             Go().KvStore().SetValue(SERVER_KEY, p.jobId);
             text = "✅ **Done on the server:** " + points + "CPU " + cpu(p.cpuSeconds) + ", " + cpu(p.wallSeconds) +
                 ". The study is in the slide: move the sliders.";
+        }} else if (p.state === "done") {{
+            text = "⚠️ **Done on the server, but not saved in the slide** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" +
+                (p.saveError ? ": " + p.saveError : "") + ". The slide keeps the live analysis.";
         }} else {{
             text = "❌ **The job " + p.state + "** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" + (p.error ? ": " + p.error : "");
         }}
