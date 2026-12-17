@@ -515,3 +515,15 @@ Pools exclusivos en la CLI (6.4):
   devolverlas al compartido: sus trabajos esperarían en la cola (7 días como mucho) a un consumidor sin réplicas.
 - Pendiente: `FEM_POOLS` (el máximo de réplicas de cada pool) sigue sin escribirse; admin_api cuenta las réplicas
   anunciadas en `FEM_RUNNERS`.
+
+Panel de consumo (6.2):
+
+- `GET /fem_runner_usage/:orgId?from=&to=` (administrador de la organización; el mes en curso por defecto, 400 días
+  como mucho; `femJob/femJobUsage.ts`): de `iot_data.fem_runner_usage`, los trabajos terminados por día, grupo, asset,
+  gemelo, usuario, tipo, origen y pool, con su CPU, tiempo, la mayor memoria y el tamaño de los resultados.
+- Frontend: la sección **FEM usage** de la administración de la organización (`FemUsageContainer.tsx`, con los estilos
+  de AI usage): mes, cifras, CPU por día y desglose; arriba los límites (`GET /fem_runner_settings`), la CPU del mes
+  contra la cuota (con los trabajos en curso) y los trabajos en curso y esperando. El administrador de la plataforma
+  cambia ahí la cuota, los trabajos a la vez de la organización y de cada grupo y el pool.
+- La CPU del panel es la de los trabajos terminados; la de la cuota incluye los que calculan.
+
