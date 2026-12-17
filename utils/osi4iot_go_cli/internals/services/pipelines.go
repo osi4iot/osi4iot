@@ -12,7 +12,7 @@ import (
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
 
-const pipelinesCPUImage = "ghcr.io/osi4iot/pipelines:2.0.2"
+const pipelinesCPUImage = "ghcr.io/osi4iot/pipelines:2.0.3"
 
 func PipelinesService(
 	pd *pt.PlatformData,
