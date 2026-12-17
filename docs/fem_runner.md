@@ -455,3 +455,13 @@ Nodo FEM Runner (9.1):
 - El payload pasa por JSON antes de comprobarse: lo que devuelve un Function puede tener valores de Go.
 - Como máximo 100 trabajos sin terminar por nodo (en modo `queue`).
 - `fem.Submit`, `fem.Job` y `fem.Cancel` no llegaron a existir en los scripts: no hay nada que quitar.
+
+Herramientas de los agentes (9.2), en los nodos que eligen `fem_solver` (`images/pipelines/nodes/aiAgentFemJobs.go`):
+
+- `fem_solver__submit`: un modelo (`model`, `model_id`, `changes`, como `solve`), `kind` `viewer` o `solve`,
+  `max_seconds`. Solo para un Editor del grupo que pregunta en el chat. Un `viewer` va a la diapositiva que el usuario ve,
+  al modelo FEM que elegiría `fem_solver__solve` (`function_library.AgentTarget`: el de la diapositiva o
+  `AgentFemModel` junto a uno que no guardó un agente). Devuelve el `job_id` al momento.
+- `fem_solver__job`: el estado, la CPU y, de un `solve` terminado, el `summary` de su `result.json`.
+- `fem_solver__solve` las sugiere cuando el modelo es demasiado grande o se agota su tiempo, con el `model_id`; la
+  skill fem-modelling (1.70) lo explica.
