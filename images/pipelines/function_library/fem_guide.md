@@ -1002,6 +1002,37 @@ checkTrue(x.results.metadata.sequences[0].labels.join(" ") === "min max");
 
 In a message, the sign of the factor of the spectrum is the side: `femResultsModalValues: { G: 1, Q: 0.3, EC8: -1 }` is G + 0.3·Q − E. `{ envelope: 1 }` is the greatest of the envelope and `{ envelope: -1 }` the least. Both are calculated from the results saved in the slide, not in `fem.ViewerUpdate`.
 
+**A moving load.** `moving` places a load at several positions along a line: each position is a state of the file, and a history goes over them by a variable, the position. A message moves the load with `femResultsParameters`, and between two positions calculated the viewer takes both in part:
+
+```js
+const { fem } = Go().All();
+// a beam of two spans of 10 m and a truck of two axles, 4 m apart
+const beam = {
+    ...fem.Beam({ L: 20, n: 8 }),
+    problem: "structural", elemType: "FRAME2D",
+    materials: { steel: { E: 210e9 } }, sections: { s: { A: 0.02, Iz: 4e-4, hy: 0.5 } },
+    supports: [{ nodes: 0, fix: { ux: 0, uy: 0 } }, { nodes: [4, 8], fix: { uy: 0 } }],
+    loads: [{ elements: "all", qy: -10000, case: "G" }],
+};
+const values = [];
+for (let x = 0; x <= 24; x += 2) values.push(x); // the front axle, until the truck has left
+const x = fem.ToViewer(beam, { superposition: {
+    moving: [{ name: "truck", label: "Truck", parameter: "x_truck", units: "m", values: values,
+        path: [[0, 0], [20, 0]], loads: [{ fy: -200000 }, { offset: -4, fy: -100000 }] }],
+    combinations: [{ name: "ULS", factors: { G: 1.35, truck: 1.35 } }],
+    envelope: true,
+} });
+const h = x.results.metadata.histories[0];
+checkTrue(h.axis === "parameter" && h.parameter === "x_truck" && h.values.length === values.length);
+checkTrue(x.results.metadata.parameters[0].name === "x_truck");
+checkTrue(x.results.metadata.states.length === 1 + values.length); // G and a position for each value
+
+// saved once with fem.SaveToSlide(x, {slide}); then, in each message, where the truck is and the factors
+const payload = { femResultsParameters: { x_truck: 7.3 }, femResultsModalValues: { G: 1.35, truck: 1.35 } }; // to dtm2sim
+```
+
+The load is a point load at each position, on the node that is there or in the span of the frame that passes by, and an axle off the line does not act. Instead of `path` and `loads`, `cases` names a load case of the model for each value (`""` where nothing acts). Two vehicles are two entries with two variables. The envelope takes the least and the greatest over the positions ([FORMAT.md §11.0](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110-load-cases-modes-and-histories-in-one-file-superposition)).
+
 **A reduced model.** A nonlinear analysis may be too slow to follow a sensor, and its results do not add up. `fem.ReducedModel` analyses it once for several values of its parameters and keeps the few fields that give all those results. From then on, each message only needs their coefficients:
 
 ```js
@@ -1033,6 +1064,45 @@ check(lowest(reduced), lowest(fem.Solve(strip(1000)).nodes.uy), 0.01);
 ```
 
 The parameters must not change the mesh, and the values asked for must be among those of the cases. `rom.cases` is also the table to train a network with (an ONNX model of the pipeline), when there are many parameters: [FORMAT.md §11.0b](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110b-reduced-models-femreducedmodel).
+
+**A parametric model.** When several actions act together on a nonlinear structure (an inflated membrane under the wind), nothing adds up and each combination of their values is an analysis of its own. `fem.ParametricModel` analyses the model at each point of some variables and saves every result whole; the viewer shows the point asked for, or interpolates between the points around it. The **families** say which variables change together, the actions that may be concomitant; the others keep their fixed value (their `default`). `fem.Cases` gives the points of all the families, each once:
+
+```js
+const { fem } = Go().All();
+// a thin cantilever that bends a lot, under a load P at its end and a load H along it
+const strip = (p) => ({
+    ...fem.Rect({ lx: 1, ly: 0.05, nx: 10, ny: 1 }),
+    problem: "structural",
+    materials: { m: { E: 2e9, nu: 0.3 } },
+    sections: { s: { t: 0.1 } },
+    supports: [{ nodes: "left", fix: "fixed" }],
+    loads: [{ nodes: "right", fy: -p.P / 2, fx: p.H / 2 }],
+    analysis: { type: "static", geometry: "nonlinear" },
+});
+const study = {
+    name: "strip", play: "P",
+    parameters: [{ name: "P", units: "N" }, { name: "H", units: "N" }],
+    families: [
+        { name: "bending", grid: { P: [0, 500, 1000, 1500] } },                       // H = 0
+        { name: "with_pull", grid: { P: [0, 1000], H: [0, 2000] }, order: ["H", "P"] }, // together
+    ],
+};
+const cases = fem.Cases(study);
+checkTrue(cases.length === 6); // 4 + 4, with P = 0 and P = 1000 without H shared
+const x = fem.ParametricModel(study, cases.map((parameters) => ({ parameters, model: strip(parameters) })));
+checkTrue(x.cases.every((c) => c.step !== undefined)); // a case that did not converge would have its problem instead
+checkTrue(x.results.metadata.sequences[0].axis === "parameters");
+
+// each step is the analysis of its point
+const k = x.cases.findIndex((c) => c.parameters.P === 1000 && c.parameters.H === 2000);
+const uy = x.results.meshResults[0].resultFields.Disp_Y.modalValues["Disp_Y__" + (x.cases[k].step + 1)].array;
+check(Math.min(...uy), Math.min(...fem.Solve(strip({ P: 1000, H: 2000 })).nodes.uy), 1e-4);
+
+// saved once with fem.SaveToSlide(x, {slide}); then, in each message, the values (those not given take their default)
+const payload = { femResultsParameters: { P: 700, H: 1500 } }; // to dtm2sim: interpolated in the family with_pull
+```
+
+Each point is calculated from the start, in one call within the time limit of the function. The models have the same mesh; they are static, linear or not, or membranes. A value beyond those calculated is taken to the end, with a warning (`{P: 1500, H: 1500}` shows P = 1000, the largest of `with_pull`). Values that no family has together (two winds of two families at once) keep what was shown, and the viewer says why: those actions were not calculated together. [FORMAT.md §11.0c](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110c-parametric-models-femcases-femparametricmodel).
 
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 

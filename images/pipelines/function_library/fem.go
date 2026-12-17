@@ -294,6 +294,30 @@ func (f *Fem) ReducedModel(call goja.FunctionCall, vm *goja.Runtime) goja.Value 
 	return plainValue(vm, x)
 }
 
+// Cases gives the points of a study, each once, with the value of every parameter: fem.Cases(study), with study
+// {parameters: [{name, units, default}], families: [{name, grid: {p_int: [200, 300]}}]} (fem_go_lib FORMAT.md §11.0c).
+func (f *Fem) Cases(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	points, err := fem.Cases(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, points)
+}
+
+// ParametricModel analyses a model for each point of some variables and writes, for the 3D viewer, each result whole:
+// fem.ParametricModel(study, cases, options), with cases [{parameters, model}] (those of fem.Cases), returns {glb
+// (base64), results, layout, cases}. SaveToSlide takes it as what ToViewer returns; then femResultsParameters chooses
+// the point, and the viewer interpolates between those calculated.
+func (f *Fem) ParametricModel(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	ctx, cancel := f.context()
+	defer cancel()
+	x, err := fem.ExportParametric(ctx, argument(call, vm, 0), argument(call, vm, 1), fem.Options{MaxMemoryMB: femMaxMemoryMB, Budget: femBudget}, argument(call, vm, 2))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, x)
+}
+
 // ReducedCoefficients gives the femResultsModalValues of a message for some parameters of a reduced model:
 // fem.ReducedCoefficients(rom, {P: 1200}), with the rom that ReducedModel returns (it is small: it can be kept in
 // kvStore).
