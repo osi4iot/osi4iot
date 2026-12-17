@@ -1,17 +1,18 @@
-// Submitting and cancelling FEM jobs (docs/fem_runner.md, section 5). admin_api is the only door of the queue: it checks
-// the permission, the quota of the month and the jobs at once, leaves the input in the bucket and publishes the job in the
-// stream FEM_JOBS, which fem_runner creates (a platform without fem_runner refuses the jobs). The replicas tell what
-// happens in FEM_JOB_EVENTS (femJobEvents.ts).
+// Submitting and cancelling FEM jobs (docs/fem_runner.md, sections 5 and 6.3). admin_api is the only door of the queue:
+// it checks the permission and the quota of the month and leaves the input in the bucket; the job waits for its turn in
+// grafanadb.fem_job until the dispatcher (femJobDispatcher.ts) publishes it in the stream FEM_JOBS, which fem_runner
+// creates (a platform without fem_runner refuses the jobs). The replicas tell what happens in FEM_JOB_EVENTS
+// (femJobEvents.ts).
 import { createHash, randomBytes } from "crypto";
 import { zstdCompressSync } from "zlib";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import process_env from "../../config/api_config";
 import natsClient from "../../config/natsConfig";
 import s3Client from "../../config/s3Config";
-import { logger } from "../../config/winston";
 import { DEFAULT_FEM_MODEL, FEM_MODEL_NAME, MODEL_SCOPE } from "../digitalTwin/slideModels";
 import {
 	admitFemJob,
+	cancelWaitingFemJob,
 	endFemJob,
 	FEM_JOB_KINDS,
 	FEM_JOB_SOURCES,
@@ -21,8 +22,9 @@ import {
 	IFemJobRow,
 	INewFemJob,
 	requestFemJobCancel,
-	setFemJobSeq,
+	setFemJobWaiting,
 } from "./femJobDAL";
+import { kickFemDispatcher, NOT_DEPLOYED } from "./femJobDispatcher";
 
 // the names of fem_runner (images/fem_runner/config.go)
 export const FEM_JOBS_STREAM = "FEM_JOBS";
@@ -186,6 +188,32 @@ export class FemJobRefused extends Error {
 	}
 }
 
+// The message of a job in FEM_JOBS (images/fem_runner/job.go, JobMessage)
+export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string): Record<string, unknown> => ({
+	jobId: job.id,
+	kind: job.kind,
+	groupUid,
+	input: `${folder}/input.json.zst`,
+	output: `${folder}/out/`,
+	limits: { maxSeconds: job.maxSeconds },
+	submittedAt: new Date(job.createdAt).toISOString(),
+});
+
+// Whether fem_runner is deployed (its stream FEM_JOBS), looked at most once every 30 s
+let deployedAt = 0;
+const femRunnerDeployed = async (): Promise<boolean> => {
+	if (Date.now() - deployedAt < 30_000) return true;
+	try {
+		await natsClient.getJetStreamManager().streams.info(FEM_JOBS_STREAM);
+		deployedAt = Date.now();
+		return true;
+	} catch (error) {
+		const reason = (error as Error).message ?? String(error);
+		if (/stream not found/i.test(reason)) return false;
+		throw error;
+	}
+};
+
 export interface IFemJobTarget {
 	orgId: number;
 	groupId: number;
@@ -230,6 +258,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		byEditor: request.byEditor,
 		maxSeconds: request.maxSeconds,
 	};
+	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);
 	const admission = await admitFemJob(job);
 	if ("refused" in admission) throw new FemJobRefused(admission.refused, 429);
 	const folder = femJobFolder(job.orgId, job.groupId, job.id);
@@ -246,42 +275,21 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		await endFemJob(job.id, "failed", "The input of the job could not be saved in the bucket");
 		throw error;
 	}
-	const subject =
-		admission.pool === "shared"
-			? `femjobs.shared.org_${job.orgId}`
-			: `femjobs.pool.${admission.pool}.org_${job.orgId}`;
-	const message = {
-		jobId: job.id,
-		kind: job.kind,
-		groupUid: target.groupUid,
-		input: `${folder}/input.json.zst`,
-		output: `${folder}/out/`,
-		limits: { maxSeconds: job.maxSeconds },
-		submittedAt: new Date().toISOString(),
-	};
-	try {
-		const ack = await natsClient
-			.getJetStream()
-			.publish(subject, natsClient.getStringCodec().encode(JSON.stringify(message)), {
-				expect: { streamName: FEM_JOBS_STREAM },
-			});
-		await setFemJobSeq(job.id, ack.seq);
-	} catch (error) {
-		const reason = (error as Error).message ?? String(error);
-		logger.log("error", `The FEM job ${job.id} could not be queued: ${reason}`);
-		const text = /no responders|503|stream not found|expected stream/i.test(reason)
-			? "The FEM runner is not deployed in this platform: long calculations cannot be queued"
-			: "The job could not be queued";
-		await endFemJob(job.id, "failed", text);
-		throw new FemJobRefused(text, 503);
-	}
+	await setFemJobWaiting(job.id);
+	kickFemDispatcher();
 	return await getFemJobById(job.id);
 };
 
-// Cancels a job: one queued leaves the queue at once; one running is stopped by its replica, which tells it.
+// Cancels a job: one waiting for its turn or queued leaves at once; one running is stopped by its replica, which tells it.
 export const cancelFemJob = async (job: IFemJobRow, onEnd: (job: IFemJobRow) => Promise<void>): Promise<IFemJobRow> => {
 	await requestFemJobCancel(job.id);
+	if (job.state === "queued" && job.dispatch !== "sent" && (await cancelWaitingFemJob(job.id))) {
+		const ended = await getFemJobById(job.id);
+		if (ended) await onEnd(ended);
+		return ended;
+	}
 	natsClient.publish(FEM_RUNNER_CANCEL_SUBJECT + job.id, "");
+	job = (await getFemJobById(job.id)) ?? job;
 	if (job.state === "queued" && job.streamSeq !== null) {
 		let removed = false;
 		try {

@@ -56,9 +56,9 @@ class CreateOrganizationDto {
 	@IsBoolean()
 	public ragEnabled?: boolean;
 
-	// The limits of its FEM jobs (fem_runner, docs/fem_runner.md): CPU seconds a month (0: no limit), the jobs queued or
-	// running at once in the shared pool, by organization and by group, and its exclusive pool ("": the shared one).
-	// Those not sent keep their values (6 and 2 jobs by default).
+	// The limits of its FEM jobs (fem_runner, docs/fem_runner.md): CPU seconds a month (0: no limit), the jobs running at
+	// once, by organization and by group (0: those of its pool), and its exclusive pool ("": the shared one). Those not
+	// sent keep their values.
 	@IsOptional()
 	@IsInt()
 	@Min(0)
@@ -66,15 +66,15 @@ class CreateOrganizationDto {
 
 	@IsOptional()
 	@IsInt()
-	@Min(1)
+	@Min(0)
 	@Max(1000)
-	public femMaxJobsOrg?: number;
+	public femMaxRunningOrg?: number;
 
 	@IsOptional()
 	@IsInt()
-	@Min(1)
+	@Min(0)
 	@Max(1000)
-	public femMaxJobsGroup?: number;
+	public femMaxRunningGroup?: number;
 
 	@IsOptional()
 	@Matches(/^([a-z0-9_-]{1,40})?$/, { message: "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -), or empty" })

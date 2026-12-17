@@ -42,8 +42,8 @@ export const updateOrganizationByProp = async (
 	hashed_telegram_bot_token = $11, hashed_telegram_webhook_secret_token = $12,
 	llm_provider_type = $13, llm_allowed_models = $14, rag_enabled = $15,
 	org_hash = COALESCE($17, org_hash),
-	fem_monthly_cpu_seconds = COALESCE($18, fem_monthly_cpu_seconds), fem_max_jobs_org = COALESCE($19, fem_max_jobs_org),
-	fem_max_jobs_group = COALESCE($20, fem_max_jobs_group), fem_pool = COALESCE($21, fem_pool)
+	fem_monthly_cpu_seconds = COALESCE($18, fem_monthly_cpu_seconds), fem_max_running_org = COALESCE($19, fem_max_running_org),
+	fem_max_running_group = COALESCE($20, fem_max_running_group), fem_pool = COALESCE($21, fem_pool)
 	WHERE grafanadb.org.${propName} = $16 RETURNING *;`;
 	const queryArray = [
 		orgData.name,
@@ -66,8 +66,8 @@ export const updateOrganizationByProp = async (
 		// created, never changed by an update (a client cannot send another one)
 		action === "create" && orgData.orgHash ? orgData.orgHash : null,
 		orgData.femMonthlyCpuSeconds ?? null,
-		orgData.femMaxJobsOrg ?? null,
-		orgData.femMaxJobsGroup ?? null,
+		orgData.femMaxRunningOrg ?? null,
+		orgData.femMaxRunningGroup ?? null,
 		orgData.femPool ?? null,
 	];
 	const result = await pool.query(query, queryArray);

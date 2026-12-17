@@ -63,15 +63,15 @@ class UpdateOrganizationDto {
 
 	@IsOptional()
 	@IsInt()
-	@Min(1)
+	@Min(0)
 	@Max(1000)
-	public femMaxJobsOrg?: number;
+	public femMaxRunningOrg?: number;
 
 	@IsOptional()
 	@IsInt()
-	@Min(1)
+	@Min(0)
 	@Max(1000)
-	public femMaxJobsGroup?: number;
+	public femMaxRunningGroup?: number;
 
 	@IsOptional()
 	@Matches(/^([a-z0-9_-]{1,40})?$/, { message: "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -), or empty" })

@@ -2,8 +2,8 @@
 //
 //   POST /fem_job/:groupId
 //       { kind: "viewer" | "solve", model, viewer, digitalTwinId, slide, fem, maxSeconds } submits a job (an Editor of the
-//       group; the pipelines' service account adds source, nodeUid, userName and byEditor). Answers 201 with the job, or
-//       429 (the quota of the month, the jobs at once), 403 (the slide does not take the models) or 503 (no fem_runner).
+//       group; the pipelines' service account adds source, nodeUid, userName and byEditor). Answers 201 with the job, which
+//       waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month, too many waiting), 403 (the slide does not take the models) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
 //       The latest jobs of the group, or of one of its digital twins (a Viewer).
 //   GET /fem_job/:groupId/:jobId
@@ -11,9 +11,10 @@
 //   POST /fem_job_cancel/:groupId/:jobId
 //       Cancels a job queued or running (an Editor).
 //   GET /fem_runner_settings/:orgId
-//       The limits of the organization (its administrator) with the CPU seconds of the month and the jobs at once.
+//       The limits of the organization (its administrator) with the CPU seconds of the month and its jobs running and
+//       waiting.
 //   PUT /fem_runner_settings/:orgId
-//       { femMonthlyCpuSeconds, femMaxJobsOrg, femMaxJobsGroup, femPool } (the platform administrator).
+//       { femMonthlyCpuSeconds, femMaxRunningOrg, femMaxRunningGroup, femPool } (the platform administrator).
 import { Router, NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
@@ -149,14 +150,16 @@ class FemJobController implements IController {
 			const usage = await pool.query(
 				`SELECT COALESCE(SUM(cpu_seconds) FILTER (WHERE finished_at IS NULL OR
 					finished_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS cpu,
-				COUNT(*) FILTER (WHERE state IN ('queued', 'running')) AS jobs
+				COUNT(*) FILTER (WHERE state IN ('queued', 'running') AND dispatch = 'sent') AS running,
+				COUNT(*) FILTER (WHERE state = 'queued' AND dispatch <> 'sent') AS waiting
 				FROM grafanadb.fem_job WHERE org_id = $1`,
 				[orgId]
 			);
 			res.status(200).json({
 				...settings,
 				monthCpuSeconds: Number(usage.rows[0].cpu),
-				jobsNow: Number(usage.rows[0].jobs),
+				jobsRunning: Number(usage.rows[0].running),
+				jobsWaiting: Number(usage.rows[0].waiting),
 			});
 		} catch (error) {
 			next(error);
@@ -168,8 +171,8 @@ class FemJobController implements IController {
 			const b = (req.body ?? {}) as Record<string, unknown>;
 			const settings: Partial<IFemRunnerSettings> = {
 				monthlyCpuSeconds: b.femMonthlyCpuSeconds as number | undefined,
-				maxJobsOrg: b.femMaxJobsOrg as number | undefined,
-				maxJobsGroup: b.femMaxJobsGroup as number | undefined,
+				maxRunningOrg: b.femMaxRunningOrg as number | undefined,
+				maxRunningGroup: b.femMaxRunningGroup as number | undefined,
 				pool: b.femPool as string | undefined,
 			};
 			const problem = femRunnerSettingsProblem(settings);

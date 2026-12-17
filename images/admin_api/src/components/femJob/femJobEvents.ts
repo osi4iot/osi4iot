@@ -34,6 +34,7 @@ import {
 	withFemJobLock,
 } from "./femJobDAL";
 import { FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion } from "./femJobService";
+import { kickFemDispatcher, setFemJobEndHandler, startFemDispatcher } from "./femJobDispatcher";
 
 export const FEM_JOB_EVENTS_STREAM = "FEM_JOB_EVENTS";
 const EVENTS_CONSUMER = "admin_api_fem_jobs";
@@ -159,6 +160,8 @@ const endPartial = async (job: IFemJobRow): Promise<void> => {
 // What follows the end of a job, once whatever replica sees it
 export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 	if (!FEM_JOB_END_STATES.includes(job.state) || !(await claimFemJobEnd(job.id))) return;
+	// its replica is free: the turn of another job
+	kickFemDispatcher();
 	try {
 		await insertFemRunnerUsage(job);
 	} catch (error) {
@@ -232,8 +235,14 @@ const handleEvent = async (m: JsMsg): Promise<void> => {
 	await finishFemJob(job);
 };
 
-// Takes the events, in every replica, until the process ends; it starts again after an error.
+// Takes the events, in every replica, until the process ends; it starts again after an error. The dispatcher starts
+// too: it runs in the replica that takes its lock.
 export const startFemJobEvents = async (): Promise<void> => {
+	setFemJobEndHandler(async (jobId) => {
+		const job = await getFemJobById(jobId);
+		if (job) await finishFemJob(job);
+	});
+	startFemDispatcher();
 	await ensureEventsStream();
 	void (async () => {
 		for (;;) {

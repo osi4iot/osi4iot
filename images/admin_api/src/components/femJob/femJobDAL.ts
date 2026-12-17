@@ -5,8 +5,10 @@
 //   timeout). The CPU of each attempt is kept apart (attempt_cpu), so that events that arrive twice or out of order
 //   count once; cpu_seconds is their sum.
 // - grafanadb.org: the limits of each organization, set when it is created: fem_monthly_cpu_seconds (0: no limit),
-//   fem_max_jobs_org and fem_max_jobs_group (the jobs queued or running at once, in the shared pool), and fem_pool, the
-//   exclusive pool of its jobs ("": the shared one).
+//   fem_max_running_org and fem_max_running_group (the jobs that its replicas calculate at once; 0: those of its pool,
+//   femJobDispatcher.ts), and fem_pool, the exclusive pool of its jobs ("": the shared one).
+// - The jobs wait in fem_job (dispatch 'waiting') until the dispatcher publishes them in FEM_JOBS (dispatch 'sent'):
+//   the queue has no limit, the jobs running at once do (docs/fem_runner.md, 6.3).
 // - iot_data.fem_runner_usage (metrics database, a hypertable like llm_usage): a row per job when it ends, by
 //   organization, group, digital twin and asset, for the reports.
 import pool, { readQuery } from "../../config/dbconfig";
@@ -18,9 +20,8 @@ export const FEM_JOB_SOURCES = ["pipeline", "agent", "frontend"] as const;
 export type FemJobSource = (typeof FEM_JOB_SOURCES)[number];
 export const FEM_JOB_END_STATES = ["done", "failed", "cancelled", "timeout"];
 
-// The defaults of an organization (docs/fem_runner.md, decision 13)
-export const DEFAULT_FEM_MAX_JOBS_ORG = 6;
-export const DEFAULT_FEM_MAX_JOBS_GROUP = 2;
+// The most jobs that an organization may have waiting (not limits of use: a script in a loop must not fill the table)
+export const FEM_MAX_WAITING_ORG = 1000;
 export const FEM_POOL_NAME = /^[a-z0-9_-]{1,40}$/;
 
 // How long the usage rows are kept, as those of the LLMs
@@ -31,9 +32,13 @@ const MONTH_START_SQL = "(date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME 
 export const ensureFemJobTables = async (): Promise<void> => {
 	await pool.query(
 		`ALTER TABLE grafanadb.org ADD COLUMN IF NOT EXISTS fem_monthly_cpu_seconds BIGINT NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS fem_max_jobs_org INTEGER NOT NULL DEFAULT ${DEFAULT_FEM_MAX_JOBS_ORG},
-		ADD COLUMN IF NOT EXISTS fem_max_jobs_group INTEGER NOT NULL DEFAULT ${DEFAULT_FEM_MAX_JOBS_GROUP},
+		ADD COLUMN IF NOT EXISTS fem_max_running_org INTEGER NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS fem_max_running_group INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS fem_pool VARCHAR(40) NOT NULL DEFAULT ''`
+	);
+	// the limits of the first design (jobs queued or running), which the running ones replace
+	await pool.query(
+		`ALTER TABLE grafanadb.org DROP COLUMN IF EXISTS fem_max_jobs_org, DROP COLUMN IF EXISTS fem_max_jobs_group`
 	);
 	await pool.query(
 		`CREATE TABLE IF NOT EXISTS grafanadb.fem_job (
@@ -84,7 +89,17 @@ export const ensureFemJobTables = async (): Promise<void> => {
 		ADD COLUMN IF NOT EXISTS points_total INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS partial_done INTEGER NOT NULL DEFAULT 0`
 	);
+	// where a queued job is: its input being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS
+	// ('sent'; the jobs of the first design were all sent)
+	await pool.query(
+		`ALTER TABLE grafanadb.fem_job ADD COLUMN IF NOT EXISTS dispatch VARCHAR(10) NOT NULL DEFAULT 'sent',
+		ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ`
+	);
 	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_org_state ON grafanadb.fem_job (org_id, state)`);
+	await pool.query(
+		`CREATE INDEX IF NOT EXISTS idx_fem_job_active ON grafanadb.fem_job (dispatch, created_at)
+		WHERE state IN ('queued', 'running')`
+	);
 	await pool.query(
 		`CREATE INDEX IF NOT EXISTS idx_fem_job_group_created ON grafanadb.fem_job (group_id, created_at DESC)`
 	);
@@ -121,22 +136,21 @@ export const FEM_RUNNER_USAGE_DDL: string[] = [
 
 export interface IFemRunnerSettings {
 	monthlyCpuSeconds: number; // 0: no limit
-	maxJobsOrg: number;
-	maxJobsGroup: number;
+	maxRunningOrg: number; // 0: that of its pool
+	maxRunningGroup: number;
 	pool: string; // "": the shared pool
 }
 
 export const getFemRunnerSettings = async (orgId: number): Promise<IFemRunnerSettings> => {
 	const result = await readQuery(
-		`SELECT fem_monthly_cpu_seconds, fem_max_jobs_org, fem_max_jobs_group, fem_pool FROM grafanadb.org WHERE id = $1`,
+		`SELECT fem_monthly_cpu_seconds, fem_max_running_org, fem_max_running_group, fem_pool FROM grafanadb.org WHERE id = $1`,
 		[orgId]
 	);
 	const row = result.rows[0] ?? {};
 	return {
 		monthlyCpuSeconds: Number(row.fem_monthly_cpu_seconds) || 0,
-		maxJobsOrg: row.fem_max_jobs_org === undefined ? DEFAULT_FEM_MAX_JOBS_ORG : Number(row.fem_max_jobs_org),
-		maxJobsGroup:
-			row.fem_max_jobs_group === undefined ? DEFAULT_FEM_MAX_JOBS_GROUP : Number(row.fem_max_jobs_group),
+		maxRunningOrg: Number(row.fem_max_running_org) || 0,
+		maxRunningGroup: Number(row.fem_max_running_group) || 0,
 		pool: typeof row.fem_pool === "string" ? row.fem_pool : "",
 	};
 };
@@ -147,9 +161,10 @@ export const femRunnerSettingsProblem = (s: Partial<IFemRunnerSettings>): string
 		v === undefined || (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= max);
 	if (!whole(s.monthlyCpuSeconds, 1e12))
 		return "femMonthlyCpuSeconds must be a whole number of seconds (0: no limit)";
-	if (!whole(s.maxJobsOrg, 1000) || s.maxJobsOrg === 0) return "femMaxJobsOrg must be a whole number from 1 to 1000";
-	if (!whole(s.maxJobsGroup, 1000) || s.maxJobsGroup === 0)
-		return "femMaxJobsGroup must be a whole number from 1 to 1000";
+	if (!whole(s.maxRunningOrg, 1000))
+		return "femMaxRunningOrg must be a whole number from 0 (that of its pool) to 1000";
+	if (!whole(s.maxRunningGroup, 1000))
+		return "femMaxRunningGroup must be a whole number from 0 (that of its pool) to 1000";
 	if (s.pool !== undefined && s.pool !== "" && !(typeof s.pool === "string" && FEM_POOL_NAME.test(s.pool))) {
 		return "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -, at most 40), or empty for the shared one";
 	}
@@ -159,9 +174,9 @@ export const femRunnerSettingsProblem = (s: Partial<IFemRunnerSettings>): string
 export const updateFemRunnerSettings = async (orgId: number, s: Partial<IFemRunnerSettings>): Promise<void> => {
 	await pool.query(
 		`UPDATE grafanadb.org SET fem_monthly_cpu_seconds = COALESCE($1, fem_monthly_cpu_seconds),
-		fem_max_jobs_org = COALESCE($2, fem_max_jobs_org), fem_max_jobs_group = COALESCE($3, fem_max_jobs_group),
+		fem_max_running_org = COALESCE($2, fem_max_running_org), fem_max_running_group = COALESCE($3, fem_max_running_group),
 		fem_pool = COALESCE($4, fem_pool) WHERE id = $5`,
-		[s.monthlyCpuSeconds ?? null, s.maxJobsOrg ?? null, s.maxJobsGroup ?? null, s.pool ?? null, orgId]
+		[s.monthlyCpuSeconds ?? null, s.maxRunningOrg ?? null, s.maxRunningGroup ?? null, s.pool ?? null, orgId]
 	);
 };
 
@@ -196,6 +211,7 @@ export interface IFemJobRow {
 	savedToSlide: boolean;
 	saveError: string;
 	cancelRequested: boolean;
+	dispatch: string; // a queued job: 'input', 'waiting' (for its turn) or 'sent' (in FEM_JOBS)
 	pointsDone: number;
 	pointsTotal: number;
 	partialDone: number;
@@ -210,7 +226,7 @@ const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_
 	stream_seq AS "streamSeq", max_seconds AS "maxSeconds", cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
 	peak_memory_mb AS "peakMemoryMb", replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
-	cancel_requested AS "cancelRequested", points_done AS "pointsDone", points_total AS "pointsTotal",
+	cancel_requested AS "cancelRequested", dispatch, points_done AS "pointsDone", points_total AS "pointsTotal",
 	partial_done AS "partialDone", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
 
 const toJob = (row: Record<string, unknown>): IFemJobRow =>
@@ -267,27 +283,27 @@ export interface INewFemJob {
 	maxSeconds: number;
 }
 
-// why a job is refused (the quota of the month, the jobs at once): null when it is admitted
+// why a job is refused (the quota of the month, too many waiting), or the pool where it waits
 export type FemJobAdmission = { refused: string } | { pool: string };
 
-// Admits a job and keeps its row (queued), or says why not. The organizations' jobs are admitted one at a time (an
-// advisory lock in the transaction), so that two that arrive together do not pass the limits.
+// Admits a job and keeps its row (queued, its input still to be saved), or says why not. The jobs of an organization
+// are admitted one at a time (an advisory lock in the transaction), so that two that arrive together do not pass the
+// limits. How many run at once is not looked at here: the job waits for its turn (femJobDispatcher.ts).
 export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => {
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
 		await client.query(`SELECT pg_advisory_xact_lock(hashtext('fem_job'), $1::int)`, [job.orgId]);
 		const settings = await client.query(
-			`SELECT fem_monthly_cpu_seconds, fem_max_jobs_org, fem_max_jobs_group, fem_pool FROM grafanadb.org WHERE id = $1`,
+			`SELECT fem_monthly_cpu_seconds, fem_pool FROM grafanadb.org WHERE id = $1`,
 			[job.orgId]
 		);
 		const s = settings.rows[0] ?? {};
 		const usage = await client.query(
 			`SELECT COALESCE(SUM(cpu_seconds) FILTER (WHERE finished_at IS NULL OR finished_at >= ${MONTH_START_SQL}), 0) AS cpu,
-			COUNT(*) FILTER (WHERE state IN ('queued', 'running')) AS org_jobs,
-			COUNT(*) FILTER (WHERE state IN ('queued', 'running') AND group_id = $2) AS group_jobs
+			COUNT(*) FILTER (WHERE state = 'queued' AND dispatch <> 'sent') AS waiting
 			FROM grafanadb.fem_job WHERE org_id = $1`,
-			[job.orgId, job.groupId]
+			[job.orgId]
 		);
 		const u = usage.rows[0];
 		const quota = Number(s.fem_monthly_cpu_seconds) || 0;
@@ -303,28 +319,17 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				)} of its ${quota} CPU seconds of FEM calculation this month: no more jobs are admitted until the next one`
 			);
 		}
-		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
-		if (jobPool === "shared") {
-			const maxOrg = Number(s.fem_max_jobs_org) || DEFAULT_FEM_MAX_JOBS_ORG;
-			const maxGroup = Number(s.fem_max_jobs_group) || DEFAULT_FEM_MAX_JOBS_GROUP;
-			if (Number(u.org_jobs) >= maxOrg) {
-				return await fail(
-					`The organization already has ${Number(
-						u.org_jobs
-					)} FEM jobs queued or running: at most ${maxOrg} at once`
-				);
-			}
-			if (Number(u.group_jobs) >= maxGroup) {
-				return await fail(
-					`The group already has ${Number(
-						u.group_jobs
-					)} FEM jobs queued or running: at most ${maxGroup} at once`
-				);
-			}
+		if (Number(u.waiting) >= FEM_MAX_WAITING_ORG) {
+			return await fail(
+				`The organization already has ${Number(
+					u.waiting
+				)} FEM jobs waiting for their turn: at most ${FEM_MAX_WAITING_ORG}`
+			);
 		}
+		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
 		await client.query(
 			`INSERT INTO grafanadb.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
-			pool, slide, fem, by_editor, max_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			pool, slide, fem, by_editor, max_seconds, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'input')`,
 			[
 				job.id,
 				job.orgId,
@@ -350,6 +355,31 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 	} finally {
 		client.release();
 	}
+};
+
+// The input of a job is in the bucket: it waits for its turn
+export const setFemJobWaiting = async (jobId: string): Promise<void> => {
+	await pool.query(`UPDATE grafanadb.fem_job SET dispatch = 'waiting' WHERE id = $1 AND dispatch = 'input'`, [jobId]);
+};
+
+// Takes a waiting job to send it (false: it was cancelled or taken meanwhile)
+export const claimFemJobDispatch = async (jobId: string): Promise<boolean> => {
+	const result = await pool.query(
+		`UPDATE grafanadb.fem_job SET dispatch = 'sent', dispatched_at = NOW(), updated_at = NOW()
+		WHERE id = $1 AND state = 'queued' AND dispatch = 'waiting' AND NOT cancel_requested RETURNING id`,
+		[jobId]
+	);
+	return (result.rowCount ?? 0) > 0;
+};
+
+// Cancels a job that is not in FEM_JOBS yet (false: it was sent meanwhile, or it ended)
+export const cancelWaitingFemJob = async (jobId: string): Promise<boolean> => {
+	const result = await pool.query(
+		`UPDATE grafanadb.fem_job SET state = 'cancelled', state_rank = 4, finished_at = NOW(), updated_at = NOW()
+		WHERE id = $1 AND state = 'queued' AND dispatch <> 'sent' RETURNING id`,
+		[jobId]
+	);
+	return (result.rowCount ?? 0) > 0;
 };
 
 export const setFemJobSeq = async (jobId: string, seq: number): Promise<void> => {
