@@ -557,5 +557,9 @@ MUMPS, es decir, fuera de fem_runner), y las Function tienen `fem.Estimate(model
 operaciones sin resolver). El gemelo `digital_twin_examples/fem_solvers` resuelve el mismo bloque con mallas cada vez
 más finas en fem_runner con uno u otro solver y guarda cada ejecución en una tabla y una gráfica. En el PC, TETRA10:
 n = 6, 1,8 s con skyline y 0,8 s con MUMPS; n = 8, 10,9 s y 2,4 s; n = 12, el skyline necesita unos 5 GB (más de los
-4 GB de una réplica) y MUMPS lo resuelve. Imágenes admin_api, frontend y pipelines 2.0.2, fem_runner 2.0.1 (femgo de
+4 GB de una réplica) y MUMPS lo resuelve. Imágenes admin_api, frontend y pipelines 2.0.2, fem_runner 2.0.2 (femgo de
 v0.14.0).
+
+`osi4iot run` espera a que todos los contenedores estén sanos y fallaba con fem_runner, cuya imagen no tenía
+`HEALTHCHECK`. Desde fem_runner 2.0.2 la réplica toca `/tmp/fem_runner.alive` cada 10 s mientras está conectada a NATS
+(`health.go`), y `fem_runner health`, el `HEALTHCHECK` de la imagen, falla si el archivo tiene más de 45 s.

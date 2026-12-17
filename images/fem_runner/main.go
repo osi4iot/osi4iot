@@ -20,6 +20,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "health" { // the HEALTHCHECK of the image
+		if err := checkHealth(healthFile, healthMaxAge); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	path := os.Getenv("FEM_RUNNER_CONFIG")
 	if path == "" {
@@ -47,6 +54,7 @@ func run(cfg *Config, log *slog.Logger) error {
 		return err
 	}
 	defer nc.Drain()
+	go keepHealthy(ctx, nc, healthFile, healthEvery)
 	store, err := newS3Storage(ctx, cfg.AwsS3)
 	if err != nil {
 		return err

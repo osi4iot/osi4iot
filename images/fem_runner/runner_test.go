@@ -611,3 +611,22 @@ func TestStudyStalled(t *testing.T) {
 	}
 	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
 }
+
+// The health file: missing, fresh and stale.
+func TestHealth(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "alive")
+	if checkHealth(file, time.Minute) == nil {
+		t.Error("healthy without the file")
+	}
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHealth(file, time.Minute); err != nil {
+		t.Error(err)
+	}
+	old := time.Now().Add(-2 * time.Minute)
+	_ = os.Chtimes(file, old, old)
+	if checkHealth(file, time.Minute) == nil {
+		t.Error("healthy with a stale file")
+	}
+}

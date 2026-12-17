@@ -37,4 +37,6 @@ COPY --from=runner-builder /out/fem_runner /usr/local/bin/fem_runner
 RUN femgo version
 USER femrunner
 ENV FEM_RUNNER_CONFIG=/run/secrets/fem_runner_config.yml
+# healthy while connected to NATS (health.go): the CLI waits for every container to be healthy
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["/usr/local/bin/fem_runner", "health"]
 ENTRYPOINT ["/usr/local/bin/fem_runner"]
