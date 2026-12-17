@@ -15,6 +15,9 @@
 //       waiting.
 //   PUT /fem_runner_settings/:orgId
 //       { femMonthlyCpuSeconds, femMaxRunningOrg, femMaxRunningGroup, femPool } (the platform administrator).
+//   GET /fem_runner_usage/:orgId?from=YYYY-MM-DD&to=YYYY-MM-DD
+//       What the jobs that ended consumed, by day, group, asset, digital twin, user, kind, source and pool (its
+//       administrator; the current month by default, at most 400 days).
 import { Router, NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
@@ -41,9 +44,13 @@ import {
 } from "./femJobDAL";
 import { cancelFemJob, FemJobRefused, readFemJobRequest, submitFemJob } from "./femJobService";
 import { finishFemJob } from "./femJobEvents";
+import { getFemUsageSummary } from "./femJobUsage";
+import { usageRange } from "../llmUsage/llmUsage.controller";
 
 const JOB_ID = /^fj_[A-Za-z0-9]{8,60}$/;
 const MAX_LISTED = 200;
+
+const FEM_USAGE_MAX_DAYS = 400;
 
 class FemJobController implements IController {
 	public path = "/fem_job";
@@ -61,7 +68,8 @@ class FemJobController implements IController {
 			.get(`${this.path}/:groupId/:jobId`, groupExists, groupViewerAuth, this.getOne)
 			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, this.cancel)
 			.get("/fem_runner_settings/:orgId", organizationAdminAuth, organizationExists, this.getSettings)
-			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings);
+			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings)
+			.get("/fem_runner_usage/:orgId", organizationAdminAuth, organizationExists, this.getUsage);
 	}
 
 	private submit = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
@@ -161,6 +169,23 @@ class FemJobController implements IController {
 				jobsRunning: Number(usage.rows[0].running),
 				jobsWaiting: Number(usage.rows[0].waiting),
 			});
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getUsage = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const range = usageRange(req.query.from, req.query.to);
+			if (!range || range.to.getTime() - range.from.getTime() > FEM_USAGE_MAX_DAYS * 24 * 3600 * 1000) {
+				throw new HttpException(
+					req,
+					res,
+					400,
+					`from and to must be days (YYYY-MM-DD), from not after to, at most ${FEM_USAGE_MAX_DAYS} days apart`
+				);
+			}
+			res.status(200).json(await getFemUsageSummary(Number(req.organization.id), range.from, range.to));
 		} catch (error) {
 			next(error);
 		}
