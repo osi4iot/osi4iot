@@ -439,3 +439,19 @@ Cómo se ha concretado:
 - **Tamaño de un pool exclusivo**: el `maxReplicas` de su clave en el KV `FEM_POOLS` (nadie lo escribe todavía) o, si
   no hay, las réplicas que se anuncian en `FEM_RUNNERS`; al menos 1.
 - **El límite de cuenta** (4 en el compartido) llegará con las cuentas: todavía no existen.
+
+Nodo FEM Runner (9.1):
+
+| Pieza | Dónde |
+|---|---|
+| Lógica: ajustes, el cuerpo del envío, los mensajes de sus tres salidas | `images/pipelines/nodes/femRunnerLogic.go` (con pruebas) |
+| Nodo: envía a admin_api, guarda sus trabajos sin terminar en el KV del gemelo, sigue `femjob.Group_<uid>.>` (suscripción en cola: un evento llega a una réplica), toma el fin de forma atómica; el líder pregunta cada minuto por los trabajos sin noticias | `nodes/femRunnerNode.go`; `Manager.FemJobRequest` (admin/admin.go) |
+| Paleta, ajustes, ayuda | frontend `Pipeline/` (`signalNodes.ts`, `SignalNodesSettings.tsx`, `nodeHelp.ts`…) |
+
+- Ajustes: tipo (si `payload.kind` no lo dice), diapositiva y modelo FEM, tiempo máximo, qué hacer con un mensaje nuevo
+  (`cancel` o `queue`) y mensajes de progreso. `payload.cancel = true` cancela los trabajos del nodo.
+- La salida de fin lleva el trabajo como lo guarda admin_api; si el evento llega antes de que admin_api lo haya aplicado,
+  espera unos segundos y si no, usa el del evento. Para `solve` y `reduced`, `payload.result` (hasta 8 MB).
+- El payload pasa por JSON antes de comprobarse: lo que devuelve un Function puede tener valores de Go.
+- Como máximo 100 trabajos sin terminar por nodo (en modo `queue`).
+- `fem.Submit`, `fem.Job` y `fem.Cancel` no llegaron a existir en los scripts: no hay nada que quitar.
