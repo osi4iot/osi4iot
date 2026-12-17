@@ -1835,6 +1835,9 @@ interface Fem {
     /** Lists the mistakes of a model without solving it: an empty list when it is right */
     Validate(model: FemModel): FemFieldError[];
 
+    /** The size of a model without solving it, as this pipeline's go.fem would factorise it (the skyline; MUMPS only in fem_runner, for operations of 1e8 or more, or with analysis.solver "mumps") */
+    Estimate(model: FemModel): FemEstimate;
+
     /** Mesh of a straight line of n elements (FRAME2D by default), with the sets "start" and "end" */
     Beam(options: FemBeamOptions): FemMesh;
 
@@ -1864,6 +1867,23 @@ interface Fem {
 
     /** Dynamic amplification factor D, and phase lag in degrees, of a harmonic load at beta = Ω/ω */
     Amplification(beta: number, xi: number): FemAmplification;
+}
+
+interface FemEstimate {
+    /** Free degrees of freedom */
+    equations: number;
+    /** Values of the matrix kept in skyline form, after the nodes are numbered again */
+    profile: number;
+    /** Values kept of each matrix: the profile, or fewer when it is kept sparse for MUMPS */
+    entries: number;
+    /** "skyline" or "MUMPS" */
+    solver: string;
+    /** Memory of the matrices kept at once */
+    memoryMB: number;
+    /** The limit it is compared with */
+    limitMB: number;
+    /** Multiplications of one factorisation by the skyline */
+    operations: number;
 }
 
 interface FemFieldError {

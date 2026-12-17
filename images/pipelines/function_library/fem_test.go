@@ -2,6 +2,7 @@ package function_library
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -310,5 +311,27 @@ func TestFemSolveResults(t *testing.T) {
 	want := `[true,true,true,true,true,"structural",true,true,"results[0]","options.results","options.result","options"]`
 	if v.String() != want {
 		t.Errorf("got %s\nwant %s", v.String(), want)
+	}
+}
+
+func TestFemEstimate(t *testing.T) {
+	vm, _ := femVM(t)
+	v, err := vm.RunString(`
+	const model = {problem: "structural", mesh: {brick: {lx: 1, ly: 1, lz: 4, nx: 2, ny: 2, nz: 8}},
+		materials: {m: {E: 2.1e11, nu: 0.3}}, properties: [{elements: "all", material: "m"}],
+		supports: [{nodes: "bottom", fix: "fixed"}], loads: [{nodes: "top", fx: 1000}]};
+	const e = fem.Estimate(model);
+	[e.equations, e.solver, e.profile > e.equations, e.operations > 0, e.memoryMB > 0];`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 × 3 × 9 nodes, the 9 of the bottom fixed: 3 × 72 equations
+	// MUMPS is only in fem_runner: a model that asks for it does not validate in the pipelines
+	refused, err := vm.RunString(`fem.Validate({...model, analysis: {type: "static", solver: "mumps"}})[0].path`)
+	if err != nil || refused.String() != "analysis.solver" {
+		t.Errorf("solver mumps in the pipelines: %v %v", refused, err)
+	}
+	if got := fmt.Sprint(v.Export()); got != "[216 skyline true true true]" {
+		t.Errorf("estimate %s", got)
 	}
 }

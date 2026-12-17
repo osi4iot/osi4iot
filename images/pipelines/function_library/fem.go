@@ -460,6 +460,21 @@ func (f *Fem) Validate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	return plainValue(vm, list)
 }
 
+// Estimate tells the size of a model without solving it: fem.Estimate(model) returns {equations, profile, entries,
+// solver, memoryMB, limitMB, operations}, as this replica's go.fem would factorise it (by the skyline: MUMPS is only in
+// fem_runner, which takes it from operations of 1e8).
+func (f *Fem) Estimate(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	m, err := fem.Parse(argument(call, vm, 0))
+	if err != nil {
+		throwFem(vm, err)
+	}
+	e, err := fem.EstimateModel(m, fem.Options{MaxMemoryMB: femMaxMemoryMB})
+	if err != nil {
+		throwFem(vm, err)
+	}
+	return plainValue(vm, e)
+}
+
 func (f *Fem) generate(name string, call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	mesh, err := fem.Generate(name, argument(call, vm, 0))
 	if err != nil {
