@@ -1,0 +1,477 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+// The process of a job is this binary, which plays femgo job when FEM_RUNNER_FAKE_FEMGO is set: what it does is the
+// "fake" of the model in its input.
+func TestMain(m *testing.M) {
+	if os.Getenv("FEM_RUNNER_FAKE_FEMGO") == "1" {
+		os.Exit(fakeFemgo(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func fakeFemgo(args []string) int {
+	dir := args[len(args)-1]
+	data, err := os.ReadFile(filepath.Join(dir, "input.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	var in struct {
+		Model struct {
+			Fake    string `json:"fake"`
+			Seconds int    `json:"seconds"`
+		} `json:"model"`
+	}
+	json.Unmarshal(data, &in)
+	say := func(e map[string]any) {
+		line, _ := json.Marshal(e)
+		fmt.Println(string(line))
+	}
+	done := func() int {
+		out := filepath.Join(dir, "out")
+		os.MkdirAll(filepath.Join(out, "set_1"), 0o755)
+		os.WriteFile(filepath.Join(out, "manifest.json"), []byte(`{}`), 0o644)
+		os.WriteFile(filepath.Join(out, "set_1", "steps.parquet"), []byte("parquet"), 0o644)
+		say(map[string]any{"event": "done", "files": []string{"manifest.json", "set_1/steps.parquet"}, "set": "set_1", "warnings": []string{"a warning"}})
+		return 0
+	}
+	switch in.Model.Fake {
+	case "done":
+		say(map[string]any{"event": "log", "text": "12 equations"})
+		return done()
+	case "fail":
+		say(map[string]any{"event": "failed", "error": "the structure is a mechanism", "model": true})
+		return 1
+	case "crash":
+		fmt.Fprintln(os.Stderr, "panic: out of range")
+		return 2
+	case "slow", "sleep":
+		end := time.Now().Add(time.Duration(in.Model.Seconds) * time.Second)
+		for i := 0; time.Now().Before(end); i++ {
+			say(map[string]any{"event": "log", "text": fmt.Sprintf("step %d", i)})
+			time.Sleep(20 * time.Millisecond)
+		}
+		if in.Model.Fake == "slow" {
+			return done()
+		}
+		return 2
+	}
+	return 2
+}
+
+// memStore is a bucket in memory.
+type memStore struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+}
+
+func (s *memStore) Download(_ context.Context, key, path string) error {
+	s.mu.Lock()
+	data, ok := s.objects[key]
+	s.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("NoSuchKey: %s", key)
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+func (s *memStore) Upload(_ context.Context, path, key string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects[key] = data
+	return nil
+}
+
+func (s *memStore) has(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.objects[key]
+	return ok
+}
+
+type testBed struct {
+	t         *testing.T
+	nc        *nats.Conn
+	runnerURL string // the replicas connect with their own user, when it has permissions
+	js        jetstream.JetStream
+	store     *memStore
+	mu        sync.Mutex
+	events    []Event
+}
+
+func newTestBed(t *testing.T) *testBed {
+	return newTestBedWith(t, nil)
+}
+
+// newTestBedWith: the replicas connect as a user with these permissions (nil: all of them)
+func newTestBedWith(t *testing.T, runner *server.Permissions) *testBed {
+	t.Helper()
+	t.Setenv("FEM_RUNNER_FAKE_FEMGO", "1")
+	opts := &server.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true}
+	if runner != nil {
+		opts.Users = []*server.User{{Username: "admin", Password: "admin"}, {Username: "runner", Password: "runner", Permissions: runner}}
+	}
+	s, err := server.NewServer(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.Start()
+	if !s.ReadyForConnections(5 * time.Second) {
+		t.Fatal("NATS did not start")
+	}
+	t.Cleanup(s.Shutdown)
+	var auth []nats.Option
+	runnerURL := ""
+	if runner != nil {
+		auth = append(auth, nats.UserInfo("admin", "admin"))
+		runnerURL = strings.Replace(s.ClientURL(), "nats://", "nats://runner:runner@", 1)
+	}
+	nc, err := nats.Connect(s.ClientURL(), auth...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(nc.Close)
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the stream of the events, as admin_api makes it
+	if _, err := js.CreateStream(context.Background(), jetstream.StreamConfig{Name: eventsStream, Subjects: []string{"femjob.>"}}); err != nil {
+		t.Fatal(err)
+	}
+	b := &testBed{t: t, nc: nc, js: js, store: &memStore{objects: map[string][]byte{}}, runnerURL: runnerURL}
+	if _, err := nc.Subscribe("femjob.>", func(m *nats.Msg) {
+		var e Event
+		if err := json.Unmarshal(m.Data, &e); err != nil {
+			t.Errorf("an event that is not JSON: %s", m.Data)
+		}
+		if want := eventSubject("g1", e.JobId); m.Subject != want {
+			t.Errorf("an event in %s, not %s", m.Subject, want)
+		}
+		b.mu.Lock()
+		b.events = append(b.events, e)
+		b.mu.Unlock()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// runner starts a replica of the pool ("" shared); stop stops it and waits for it.
+func (b *testBed) runner(pool string) (stop func()) {
+	b.t.Helper()
+	cfg := &Config{
+		NATS:    NATSConfig{ServersUrl: []string{b.nc.ConnectedUrl()}},
+		AwsS3:   AwsS3Config{Bucket: "test"},
+		Pool:    pool,
+		WorkDir: b.t.TempDir(),
+		Femgo:   os.Args[0],
+		Replica: "replica-" + pool,
+		Timing: timingConfig{AckWait: 2 * time.Second, Heartbeat: 300 * time.Millisecond, Progress: 50 * time.Millisecond,
+			StopGrace: 2 * time.Second, RetryDelay: 50 * time.Millisecond, Fetch: 200 * time.Millisecond},
+	}
+	if err := cfg.complete(); err != nil {
+		b.t.Fatal(err)
+	}
+	nc := b.nc
+	if b.runnerURL != "" {
+		var err error
+		if nc, err = nats.Connect(b.runnerURL); err != nil {
+			b.t.Fatal(err)
+		}
+		b.t.Cleanup(nc.Close)
+	}
+	r, err := NewRunner(cfg, nc, b.store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		if err := r.Run(ctx); err != nil {
+			b.t.Error(err)
+		}
+	}()
+	// the consumer exists before the test sends jobs
+	b.waitFor(func() bool {
+		_, err := b.js.Consumer(context.Background(), jobsStream, cfg.consumerName())
+		return err == nil
+	}, "the consumer of the pool")
+	stopped := false
+	stop = func() {
+		if !stopped {
+			stopped = true
+			cancel()
+			<-ended
+		}
+	}
+	b.t.Cleanup(stop)
+	return stop
+}
+
+var jobCount int
+
+// submit leaves a job's input in the bucket and publishes it, as admin_api does; it returns its id.
+func (b *testBed) submit(subject string, model string, change func(*JobMessage)) string {
+	b.t.Helper()
+	jobCount++
+	id := fmt.Sprintf("fj_test%08d", jobCount)
+	folder := "org_data/org_1/group_2/femJobs/" + id + "/"
+	job := JobMessage{JobId: id, Kind: "solve", GroupUid: "g1", Input: folder + "input.json", Output: folder + "out/"}
+	if change != nil {
+		change(&job)
+	}
+	b.store.mu.Lock()
+	b.store.objects[folder+"input.json"] = []byte(`{"kind": "solve", "model": ` + model + `}`)
+	b.store.mu.Unlock()
+	data, _ := json.Marshal(job)
+	if _, err := b.js.Publish(context.Background(), subject, data); err != nil {
+		b.t.Fatal(err)
+	}
+	return id
+}
+
+func (b *testBed) waitFor(cond func() bool, what string) {
+	b.t.Helper()
+	end := time.Now().Add(15 * time.Second)
+	for !cond() {
+		if time.Now().After(end) {
+			b.t.Fatalf("%s did not happen", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// states are the states told of a job, in order, without the progress.
+func (b *testBed) states(id string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []string
+	for _, e := range b.events {
+		if e.JobId == id && e.State != stateProgress {
+			out = append(out, e.State)
+		}
+	}
+	return out
+}
+
+func (b *testBed) last(id string) Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := len(b.events) - 1; i >= 0; i-- {
+		if b.events[i].JobId == id && b.events[i].State != stateProgress {
+			return b.events[i]
+		}
+	}
+	return Event{}
+}
+
+func (b *testBed) ends(id string, state string) Event {
+	b.t.Helper()
+	b.waitFor(func() bool { return b.last(id).State == state }, "the state "+state+" of "+id)
+	return b.last(id)
+}
+
+// queued is the number of jobs in the stream.
+func (b *testBed) queued() uint64 {
+	b.t.Helper()
+	s, err := b.js.Stream(context.Background(), jobsStream)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	info, err := s.Info(context.Background())
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return info.State.Msgs
+}
+
+func TestJobDone(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "done"}`, nil)
+	e := b.ends(id, stateDone)
+	if got := b.states(id); strings.Join(got, " ") != "running done" {
+		t.Errorf("states %v", got)
+	}
+	folder := "org_data/org_1/group_2/femJobs/" + id + "/out/"
+	if !b.store.has(folder+"manifest.json") || !b.store.has(folder+"set_1/steps.parquet") {
+		t.Errorf("the results are not in the bucket: %v", b.store.objects)
+	}
+	if e.Set != "set_1" || len(e.Files) != 2 || e.ResultBytes != 9 || e.Attempt != 1 || e.Pool != "shared" || e.Log != "12 equations" ||
+		len(e.Warnings) != 1 || e.Replica != "replica-" {
+		t.Errorf("the event %+v", e)
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
+}
+
+func TestJobModelFails(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "fail"}`, nil)
+	e := b.ends(id, stateFailed)
+	if e.Error != "the structure is a mechanism" || e.Attempt != 1 {
+		t.Errorf("the event %+v", e)
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
+	time.Sleep(300 * time.Millisecond)
+	if got := b.states(id); strings.Join(got, " ") != "running failed" {
+		t.Errorf("tried again: %v", got)
+	}
+}
+
+func TestJobCrashesIsTriedAgain(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "crash"}`, nil)
+	e := b.ends(id, stateFailed)
+	want := "running retrying running retrying running retrying running retrying running failed"
+	if got := strings.Join(b.states(id), " "); got != want {
+		t.Errorf("states %s", got)
+	}
+	if e.Attempt != maxAttempts || !strings.Contains(e.Error, "panic: out of range") {
+		t.Errorf("the event %+v", e)
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
+}
+
+func TestJobCancelled(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "sleep", "seconds": 30}`, nil)
+	b.ends(id, stateRunning)
+	// the progress is told, with the last line of the calculation
+	b.waitFor(func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		for _, e := range b.events {
+			if e.State == stateProgress && strings.HasPrefix(e.Log, "step ") && e.WallSeconds > 0 {
+				return true
+			}
+		}
+		return false
+	}, "the progress")
+	b.nc.Publish(cancelSubject+id, nil)
+	begin := time.Now()
+	b.ends(id, stateCancelled)
+	if time.Since(begin) > 5*time.Second {
+		t.Error("the cancellation took too long")
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
+}
+
+func TestJobTimeout(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "sleep", "seconds": 30}`, func(j *JobMessage) { j.Limits.MaxSeconds = 1 })
+	e := b.ends(id, stateTimeout)
+	if !strings.Contains(e.Error, "longer than 1s") || e.WallSeconds < 1 {
+		t.Errorf("the event %+v", e)
+	}
+}
+
+func TestJobOfAReplicaThatStops(t *testing.T) {
+	b := newTestBed(t)
+	stop := b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "slow", "seconds": 1}`, nil)
+	b.ends(id, stateRunning)
+	stop()
+	if e := b.last(id); e.State != stateInterrupted {
+		t.Fatalf("the event %+v", e)
+	}
+	b.runner("")
+	e := b.ends(id, stateDone)
+	if e.Attempt != 2 {
+		t.Errorf("the event %+v", e)
+	}
+}
+
+func TestJobNotValid(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "done"}`, func(j *JobMessage) { j.Output = "org_data/org_1/group_2/elsewhere/out/" })
+	e := b.ends(id, stateFailed)
+	if !strings.Contains(e.Error, "is not the folder of the job") {
+		t.Errorf("the event %+v", e)
+	}
+	if got := b.states(id); len(got) != 1 {
+		t.Errorf("states %v", got)
+	}
+}
+
+func TestPools(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	exclusive := b.submit("femjobs.pool.big.org_1", `{"fake": "done"}`, nil)
+	shared := b.submit("femjobs.shared.org_1", `{"fake": "done"}`, nil)
+	b.ends(shared, stateDone)
+	time.Sleep(500 * time.Millisecond)
+	if got := b.states(exclusive); len(got) != 0 || b.queued() != 1 {
+		t.Fatalf("a shared replica took the job of a pool: %v", got)
+	}
+	b.runner("big")
+	if e := b.ends(exclusive, stateDone); e.Pool != "big" {
+		t.Errorf("the event %+v", e)
+	}
+}
+
+func TestCheckJob(t *testing.T) {
+	ok := JobMessage{JobId: "fj_abcdefgh12", Kind: "viewer", GroupUid: "g-1",
+		Input: "org_data/org_1/group_2/femJobs/fj_abcdefgh12/input.json.zst", Output: "org_data/org_1/group_2/femJobs/fj_abcdefgh12/out/"}
+	if err := ok.check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*JobMessage){
+		"id":         func(j *JobMessage) { j.JobId = "x.>" },
+		"group":      func(j *JobMessage) { j.GroupUid = "a.b" },
+		"kind":       func(j *JobMessage) { j.Kind = "parametric" },
+		"output":     func(j *JobMessage) { j.Output = "other/femJobs/fj_abcdefgh12/out/" },
+		"dots":       func(j *JobMessage) { j.Output = "org_data/../femJobs/fj_abcdefgh12/out/" },
+		"other job":  func(j *JobMessage) { j.Input = "org_data/org_1/group_2/femJobs/fj_other12345/input.json" },
+		"input name": func(j *JobMessage) { j.Input = "org_data/org_1/group_2/femJobs/fj_abcdefgh12/model.json" },
+		"limits":     func(j *JobMessage) { j.Limits.MaxSeconds = -1 },
+	} {
+		j := ok
+		change(&j)
+		if j.check() == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestProcessCPU(t *testing.T) {
+	// some CPU of this process
+	x := 0.0
+	for i := range 30_000_000 {
+		x += float64(i)
+	}
+	if cpu := processCPU(os.Getpid()); cpu <= 0 || x == 0 {
+		t.Fatalf("cpu %v", cpu)
+	}
+	if processCPU(1<<30) != 0 {
+		t.Fatal("a process that does not exist")
+	}
+}
