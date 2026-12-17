@@ -418,3 +418,24 @@ Cómo se ha concretado:
   último parcial y su `status` dice cómo terminó.
 - Al terminar, admin_api borra los puntos de control, los parciales y `attempts.json`.
 
+
+### 13.3 Entrega 10c (en curso, 2026-12-17, sin probar en una plataforma)
+
+| Pieza | Dónde |
+|---|---|
+| El repartidor: los trabajos esperan en `fem_job` (`dispatch`: `input` mientras se guarda su entrada, `waiting`, `sent`) y la réplica con el candado `fem_job_dispatcher` publica los que caben, cada 3 s y al llegar o terminar uno | admin_api `femJob/femJobDispatcher.ts` |
+| A quién le toca (función pura): límites de organización y grupo por pool, turnos entre organizaciones | admin_api `femJob/femJobTurns.ts` |
+| Límites en curso de la organización: `fem_max_running_org`, `fem_max_running_group` (0: los del pool); sustituyen a `fem_max_jobs_*`, que se borran | admin_api `femJobDAL.ts`, DTO de organizaciones |
+| Las réplicas se anuncian en el KV `FEM_RUNNERS` (`<pool>.<réplica>`: libre u ocupada, desde cuándo; TTL de 3 latidos) | `images/fem_runner/announce.go`, permisos en auth_callout |
+
+Cómo se ha concretado:
+
+- **Envío.** Se comprueban la cuota de CPU y el tope de 1000 trabajos esperando; se guarda la entrada y el trabajo pasa
+  a `waiting`. Si `FEM_JOBS` no existe (sin fem_runner) se rechaza al momento (503), como antes.
+- **Publicación.** Con el id del trabajo como id del mensaje (JetStream descarta un duplicado). Uno marcado `sent` sin
+  secuencia durante más de un minuto (una réplica de admin_api que se paró entre medias) se envía otra vez.
+- **Cancelar** uno que espera lo termina sin pasar por la cola; si el repartidor lo envía a la vez, se borra de
+  `FEM_JOBS` o se para cuando una réplica lo empieza.
+- **Tamaño de un pool exclusivo**: el `maxReplicas` de su clave en el KV `FEM_POOLS` (nadie lo escribe todavía) o, si
+  no hay, las réplicas que se anuncian en `FEM_RUNNERS`; al menos 1.
+- **El límite de cuenta** (4 en el compartido) llegará con las cuentas: todavía no existen.
