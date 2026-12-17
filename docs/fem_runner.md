@@ -539,3 +539,23 @@ Ejemplo (examples_fem, diapositiva 91 `server_study`):
   el trabajo. El límite de tiempo de build.py pasa de 3,5 a 6 s (dos ejemplos de contacto ya pasaban de 3,5 s con
   fem_go_lib v0.11.0).
 
+
+### 13.5 Primera prueba en una plataforma y comparación de solvers (2026-12-17)
+
+Imágenes 2.0.1 y fem_runner 1.0.1 probadas en una plataforma local con la diapositiva 91: fem_runner calculó el estudio
+(143 puntos, 27 s), pero admin_api no aplicaba ningún evento (`text > integer` en `applyFemJobEvent`: el intento se
+convertía primero a texto). Por eso ningún trabajo terminaba, no se guardaba en la diapositiva ni contaba en *FEM
+usage*, y el trabajo perdido ocupaba el único sitio del pool. Arreglado (33933b97), y además:
+
+- cancelar un trabajo enviado que ya no está en `FEM_JOBS` y que ninguna réplica anuncia en `FEM_RUNNERS` lo termina
+  como `cancelled` (antes quedaba en curso para siempre);
+- el nodo FEM Runner da el fin cuando admin_api ha guardado los resultados en la diapositiva, y su mensaje de fin lleva
+  `savedToSlide` y `saveError` (93f57586); el ejemplo 91 solo usa el estudio del servidor si está guardado (386a9810).
+
+Comparación de solvers: fem_go_lib v0.14.0 añade `analysis.solver` (`auto`, `skyline`, `mumps`; `mumps` no valida sin
+MUMPS, es decir, fuera de fem_runner), y las Function tienen `fem.Estimate(model)` (ecuaciones, perfil, memoria y
+operaciones sin resolver). El gemelo `digital_twin_examples/fem_solvers` resuelve el mismo bloque con mallas cada vez
+más finas en fem_runner con uno u otro solver y guarda cada ejecución en una tabla y una gráfica. En el PC, TETRA10:
+n = 6, 1,8 s con skyline y 0,8 s con MUMPS; n = 8, 10,9 s y 2,4 s; n = 12, el skyline necesita unos 5 GB (más de los
+4 GB de una réplica) y MUMPS lo resuelve. Imágenes admin_api, frontend y pipelines 2.0.2, fem_runner 2.0.1 (femgo de
+v0.14.0).
