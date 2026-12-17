@@ -1518,6 +1518,65 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         ],
     },
 
+    FemRunner: {
+        description:
+            "Sends a long FEM calculation to the FEM runner (fem_runner): a model, a parametric study or a reduced order model, and tells its progress and its end.",
+        details:
+            "A Function node has 10 s and must not wait for a calculation that may take hours: it prepares the job (a FEM model, or the study and its points with fem.Points, or the cases of a reduced model) and sends it in a message to a FEM Runner node. The node submits it to admin_api, which keeps it until it fits in the limits of the organization (the jobs calculated at once by the organization and by the group) and gives it to a replica of fem_runner. The replica calculates it with all its CPUs and leaves the results in the bucket; when the node names a slide, admin_api saves them there and the open viewers load them, also the points of a parametric study as they converge. The node follows the events of its jobs and sends a message when one ends. The jobs that have not ended are kept in the digital twin's key-value store, so that any pipelines replica follows them; every minute the leader asks for those whose end was not heard.",
+        params: [
+            { name: "Kind", description: "viewer (a model and its results for the viewer), solve (only the numbers, in output 2), parametric (payload.study and payload.points) or reduced (payload.cases); payload.kind overrides it." },
+            { name: "Slide and FEM model", description: "Where the results are shown, as fem.SaveToSlide does (the 3D Model panel of the slide must take the models of the pipeline); empty: they stay in the job's folder in the bucket." },
+            { name: "Maximum time (s)", description: "The longest the job may take; 0: that of the pool (1 h in the shared pool). A job that reaches it ends with the state timeout." },
+            { name: "A new message while a job runs", description: "Cancels the previous jobs of the node (a simulator: only the last state matters), or lets them go on and the new one waits for its turn (studies). At most 100 jobs of a node wait at a time." },
+            { name: "Progress messages", description: "Output 1 tells each step of the job: running, the points done of a study, a new attempt after an interruption." },
+        ],
+        inputExamples: [
+            {
+                label: "A model for the viewer",
+                code: JSON.stringify({ payload: { kind: "viewer", model: { nodes: "...", elements: "...", loads: "..." } } }, null, 2),
+            },
+            {
+                label: "A parametric study (from fem.Points in a Function node)",
+                code: JSON.stringify({ payload: { kind: "parametric", study: { variables: "..." }, points: ["..."] } }, null, 2),
+            },
+        ],
+        outputExamples: [
+            {
+                label: "Accepted (output 0)",
+                code: JSON.stringify({ payload: { accepted: true, jobId: "fj_Q2xP9mT4vB7nL0aZ3cD8eF1g", kind: "viewer", state: "queued" } }, null, 2),
+            },
+            {
+                label: "End (output 2)",
+                code: JSON.stringify(
+                    {
+                        payload: {
+                            jobId: "fj_Q2xP9mT4vB7nL0aZ3cD8eF1g",
+                            kind: "parametric",
+                            state: "done",
+                            attempts: 1,
+                            cpuSeconds: 812.4,
+                            wallSeconds: 106.2,
+                            peakMemoryMB: 1840,
+                            done: 40,
+                            total: 40,
+                            slide: "slide_2",
+                            fem: "fem",
+                        },
+                    },
+                    null,
+                    2,
+                ),
+            },
+        ],
+        notes: [
+            "Outputs: 0 accepted (payload.accepted, payload.jobId; or payload.error when admin_api refused it: the CPU quota of the month, no FEM runner in the platform...), 1 progress, 2 end (payload.state: done, failed, cancelled or timeout; with payload.error when it did not end well).",
+            "For solve, payload.result of the end message is the whole result of fem.Solve; for reduced, the reduced model (rom.json). Up to 8 MB; larger ones stay in the job's folder (payload.files).",
+            "A message with payload.cancel = true cancels the node's jobs that have not ended.",
+            "The topic and the state of the message that sent the job go on in its progress and end messages.",
+            "The jobs, their CPU and their end are also in the FEM jobs of the group (admin_api), with the quota of CPU seconds of the organization.",
+        ],
+    },
+
     Transcriptor: {
         description: "Transcribes incoming audio files into text using the OpenAI Whisper API.",
         details:

@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { Button, CheckboxInput, FormGroup, Input, Label, Select, TextArea } from "./types";
 import {
     ApprovalSettings,
+    FemRunnerSettings,
     DegradationSettings,
     OeeSettings,
     TotalizerItem,
@@ -2033,6 +2034,54 @@ export const ApprovalSettingsEditor: FC<{ settings: ApprovalSettings; onChange: 
     );
 };
 
+// ---- FEM Runner ----
+
+export const FemRunnerSettingsEditor: FC<{ settings: FemRunnerSettings; onChange: OnChange }> = ({ settings, onChange }) => (
+    <>
+        <FormGroup>
+            <Label>
+                Kind <Hint>(when payload.kind does not say it)</Hint>
+            </Label>
+            <Select aria-label="Kind" value={settings.kind ?? "viewer"} onChange={(e: { target: { value: string } }) => onChange("kind", e.target.value)}>
+                <option value="viewer">viewer: a model and its results for the viewer</option>
+                <option value="solve">solve: the numbers of a model (output 2)</option>
+                <option value="parametric">parametric: a study (payload.study and payload.points)</option>
+                <option value="reduced">reduced: a reduced order model (payload.cases)</option>
+            </Select>
+        </FormGroup>
+        <PathField
+            label="Slide"
+            hint="where the results are shown, or <slide>:<frame>; empty: they stay in the job's folder"
+            value={settings.slide}
+            placeholder="slide_1"
+            onChange={(v) => onChange("slide", v)}
+        />
+        <PathField label="FEM model" hint="its name in the slide; empty: the default" value={settings.fem} placeholder="fem" onChange={(v) => onChange("fem", v)} />
+        <NumberField label="Maximum time (s)" hint="0: that of the pool" value={settings.maxSeconds} fallback={0} onChange={(v) => onChange("maxSeconds", Math.round(v))} />
+        <FormGroup>
+            <Label>
+                A new message while a job runs <Hint>(jobs of this node)</Hint>
+            </Label>
+            <Select aria-label="On a new message" value={settings.onNew ?? "cancel"} onChange={(e: { target: { value: string } }) => onChange("onNew", e.target.value)}>
+                <option value="cancel">cancels the previous one (a simulator)</option>
+                <option value="queue">waits for its turn (studies)</option>
+            </Select>
+        </FormGroup>
+        <CheckLabel>
+            <CheckboxInput
+                type="checkbox"
+                checked={!!settings.progress}
+                onChange={(e: { target: { checked: boolean } }) => onChange("progress", e.target.checked)}
+            />
+            Progress messages (output 1)
+        </CheckLabel>
+        <Note style={{ marginTop: 10 }}>
+            Outputs: 0 accepted (payload.jobId, or payload.error when it was refused), 1 progress, 2 end (state, CPU and, for
+            solve and reduced, payload.result). A message with payload.cancel = true cancels the node's jobs.
+        </Note>
+    </>
+);
+
 // ---- the Settings tab content of a signal node ----
 
 export const SignalNodeSettings: FC<{
@@ -2066,8 +2115,9 @@ export const SignalNodeSettings: FC<{
             {type === "OEE" && <OeeSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Degradation" && <DegradationSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} />}
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
             <Note style={{ marginTop: 14 }}>
-                {type !== "Switch" && type !== "Approval" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

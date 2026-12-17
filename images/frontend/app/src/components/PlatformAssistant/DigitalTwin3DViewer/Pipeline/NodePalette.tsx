@@ -31,6 +31,7 @@ import {
     Factory,
     TrendingDown,
     UserCheck,
+    ServerCog,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
 import { FaTelegramPlane } from "react-icons/fa";
@@ -233,6 +234,8 @@ const NODE_DESCRIPTIONS: Record<string, string> = {
     OEE: "OEE per shift or day (availability × performance × quality) from machine states and pieces, with a calendar.",
     Degradation: "Trend of a health indicator and its remaining useful life (RUL) to a failure threshold, with its history.",
     Approval: "Holds a message until a group administrator approves or rejects it, from the viewer or from Telegram.",
+    FemRunner:
+        "Sends a long FEM calculation (a model, a parametric study or a reduced model) to the FEM runner and tells its progress and end.",
     IoTDb: "Writes or queries time-series data to/from the IoT database using SQL.",
     S3Storage: "Stores or retrieves files and objects from an S3-compatible storage bucket.",
     AssetState: "Reads or updates the state of a digital twin asset registered in the platform.",
@@ -774,6 +777,16 @@ const nodeTypes = [
         numOutputs: 4,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.Approval,
+    },
+    {
+        type: "FemRunner",
+        label: "FEM Runner",
+        bgColor: "#7a5a8c",
+        hoverColor: "#9270a6",
+        icon: <ServerCog size="30px" color="#e7e3df" />,
+        numOutputs: 3,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.FemRunner,
     },
     {
         type: "IoTDb",

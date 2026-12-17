@@ -24,6 +24,7 @@ import {
     Calculator,
     Factory,
     TrendingDown,
+    ServerCog,
 } from "lucide-react";
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
 import styled from "styled-components";
@@ -869,6 +870,7 @@ export const TotalizerNode = makeSignalNode(Calculator, "Totalizer", "#6f8a4e", 
 export const OeeNode = makeSignalNode(Factory, "OEE", "#6f8a4e", "#86a263");
 export const DegradationNode = makeSignalNode(TrendingDown, "Degradation", "#6f8a4e", "#86a263");
 export { ApprovalNode } from "./ApprovalNodeView";
+export const FemRunnerNode = makeSignalNode(ServerCog, "FEM Runner", "#7a5a8c", "#9270a6");
 // the Alarm node has its own view: a button to acknowledge and shelve its alarms
 export { AlarmNode } from "./AlarmNodeView";
 

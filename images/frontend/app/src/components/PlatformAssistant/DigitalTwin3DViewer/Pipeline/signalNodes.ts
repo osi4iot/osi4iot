@@ -17,6 +17,7 @@ export const SIGNAL_NODE_TYPES = [
     "OEE",
     "Degradation",
     "Approval",
+    "FemRunner",
 ] as const;
 export type SignalNodeType = (typeof SIGNAL_NODE_TYPES)[number];
 
@@ -618,6 +619,30 @@ export const degradationProblems = (s: DegradationSettings): string[] => {
     return problems;
 };
 
+// ---- FEM Runner ----
+
+export interface FemRunnerSettings {
+    kind?: "viewer" | "solve" | "parametric" | "reduced";
+    slide?: string;
+    fem?: string;
+    maxSeconds?: number;
+    onNew?: "cancel" | "queue";
+    progress?: boolean;
+}
+
+export const FEM_RUNNER_NUM_OUTPUTS = 3;
+
+export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
+    const problems: string[] = [];
+    const fem = (s.fem ?? "").trim();
+    if (fem !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(fem)) problems.push("The FEM model name has letters, digits, _ and - (40 at most).");
+    if (fem !== "" && (s.slide ?? "").trim() === "") problems.push("A FEM model name needs the slide.");
+    if ((s.maxSeconds ?? 0) < 0) problems.push("The maximum time cannot be negative.");
+    if ((s.kind ?? "viewer") === "solve" && (s.slide ?? "").trim() !== "")
+        problems.push("The results of solve are numbers (output 2): they do not go to a slide.");
+    return problems;
+};
+
 // ---- Approval ----
 
 export interface ApprovalSettings {
@@ -908,6 +933,14 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         timePath: "payload.timestamp",
         timezone: "",
     },
+    FemRunner: {
+        kind: "viewer",
+        slide: "",
+        fem: "",
+        maxSeconds: 0,
+        onNew: "cancel",
+        progress: false,
+    },
     Approval: {
         channel: "viewer",
         title: "Approval request",
@@ -1044,6 +1077,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return degradationProblems(settings);
         case "Approval":
             return approvalProblems(settings);
+        case "FemRunner":
+            return femRunnerProblems(settings);
     }
 };
 
