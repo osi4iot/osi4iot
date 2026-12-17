@@ -74,7 +74,7 @@ export const VIEWER_LAYOUT_MAX_SLIDES = 100;
 export const VIEWER_LAYOUT_COLS = 12;
 export const VIEWER_LAYOUT_MAX_ROWS = 96;
 export const VIEWER_LAYOUT_MAX_PANELS = 40;
-export const VIEWER_LAYOUT_MAX_BYTES = 2000000;
+export const VIEWER_LAYOUT_MAX_BYTES = 10_000_000; // as the viewer configurations the frontend imports (VIEWER_CONFIG_MAX_BYTES)
 // the settings of a chart (options, fieldConfig): JSON objects, at most this size and depth
 export const CHART_SETTINGS_MAX_BYTES = 20000;
 export const CHART_SETTINGS_MAX_DEPTH = 8;

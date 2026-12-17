@@ -16,8 +16,8 @@ import { ChartSeriesRef, DEVICE_IMAGE_SOURCE, MAX_SLIDES, WorkspaceLayout, panel
 
 export const VIEWER_CONFIG_FORMAT = "osi4iot-viewer-config";
 export const VIEWER_CONFIG_VERSION = 1;
-// as the layouts admin_api accepts (1 MB), and the lighting
-export const VIEWER_CONFIG_MAX_BYTES = 1_100_000;
+// as the layouts admin_api accepts (VIEWER_LAYOUT_MAX_BYTES, 10 MB), and the lighting
+export const VIEWER_CONFIG_MAX_BYTES = 10_100_000;
 
 export interface ViewerConfig {
     format: typeof VIEWER_CONFIG_FORMAT;
@@ -69,7 +69,7 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
 
 export const parseViewerConfig = (text: string): ParsedViewerConfig | { error: string } => {
-    if (text.length > VIEWER_CONFIG_MAX_BYTES) return { error: "The file is too big for a viewer configuration (1 MB at most)." };
+    if (text.length > VIEWER_CONFIG_MAX_BYTES) return { error: "The file is too big for a viewer configuration (10 MB at most)." };
     let raw: unknown;
     try {
         raw = JSON.parse(text);
