@@ -157,6 +157,39 @@ const endPartial = async (job: IFemJobRow): Promise<void> => {
 	if (problem) logger.log("warn", `The end of the FEM job ${job.id} is not told in its slide: ${problem}`);
 };
 
+// The notice of the end of a job in the chat of who launched it (docs/fem_runner.md, 9.4), from the viewer or through
+// an AI agent: pipelines writes it in the user's conversation with the digital twin (flows_manager/fem_job_notice.go).
+// The jobs of a FEM Runner node are told by the node.
+export const FEM_JOB_NOTICE_SUBJECT = "femjob_notice";
+
+const noticeFemJobEnd = async (jobId: string): Promise<void> => {
+	const job = await getFemJobById(jobId);
+	if (!job || !job.userName || job.digitalTwinId === null || job.source === "pipeline") return;
+	const notice = {
+		jobId: job.id,
+		kind: job.kind,
+		state: job.state,
+		source: job.source,
+		userName: job.userName,
+		groupId: job.groupId,
+		digitalTwinId: job.digitalTwinId,
+		slide: job.slide,
+		fem: job.fem,
+		cpuSeconds: job.cpuSeconds,
+		wallSeconds: job.wallSeconds,
+		error: job.error,
+		pointsDone: job.pointsDone,
+		pointsTotal: job.pointsTotal,
+		savedToSlide: job.savedToSlide,
+		saveError: job.saveError,
+	};
+	try {
+		natsClient.publish(FEM_JOB_NOTICE_SUBJECT, JSON.stringify(notice));
+	} catch (error) {
+		logger.log("warn", `The end of the FEM job ${job.id} is not told in the chat: ${(error as Error).message}`);
+	}
+};
+
 // What follows the end of a job, once whatever replica sees it
 export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 	if (!FEM_JOB_END_STATES.includes(job.state) || !(await claimFemJobEnd(job.id))) return;
@@ -195,6 +228,7 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 			);
 		}
 	});
+	await noticeFemJobEnd(job.id);
 	// what only the calculation needed: the checkpoints of a study and its partial sets
 	const folder = femJobFolder(job.orgId, job.groupId, job.id);
 	try {
