@@ -2,6 +2,8 @@ package docker
 
 import (
 	"fmt"
+	"log"
+	"slices"
 
 	"github.com/docker/docker/api/types/swarm"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/networks"
@@ -91,6 +93,12 @@ func femRunnerOn(pd *pt.PlatformData, dc *pt.DockerClient, authCallout *swarm.Se
 		if err := replaceSecret(pd, dc, existing, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey, config); err != nil {
 			return fmt.Errorf("error updating fem_runner: %v", err)
 		}
+		// read again: the secret update changed its version
+		if existing, _ = utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName); existing != nil {
+			if err := placeFemRunner(pd, dc, existing); err != nil {
+				return fmt.Errorf("error placing fem_runner: %v", err)
+			}
+		}
 		return nil
 	}
 	id, err := secrets.CreateSecret(dc, &config)
@@ -124,4 +132,33 @@ func femRunnerOff(dc *pt.DockerClient) error {
 		return fmt.Errorf("error removing the fem_runner service: %v", err)
 	}
 	return waitUntilServiceContainersAreGone(dc, utils.FemRunnerServiceName)
+}
+
+// refreshFemRunnerPlacement places fem_runner again after a FEM worker joined or left: on the FEM workers while there
+// is one, on the Platform workers (or the managers) once the last one is gone. Best effort: a running job of a replica
+// that moves goes back to the queue.
+func refreshFemRunnerPlacement(pd *pt.PlatformData, dc *pt.DockerClient, logger *log.Logger) {
+	service, _ := utils.GetSwarmServiceByName(dc, utils.FemRunnerServiceName)
+	if service == nil {
+		return
+	}
+	logger.Printf("Placing fem_runner...")
+	if err := placeFemRunner(pd, dc, service); err != nil {
+		logger.Printf("Warning: fem_runner could not be placed again (run 'osi4iot service fem_runner on'): %v", err)
+	}
+}
+
+// placeFemRunner moves the service to where FemRunnerConstraints says, if it is not there.
+func placeFemRunner(pd *pt.PlatformData, dc *pt.DockerClient, service *swarm.Service) error {
+	constraints := services.FemRunnerConstraints(resources.GetNodeRoleNumMap(pd))
+	var current []string
+	if service.Spec.TaskTemplate.Placement != nil {
+		current = service.Spec.TaskTemplate.Placement.Constraints
+	}
+	if slices.Equal(current, constraints) {
+		return nil
+	}
+	placement := swarm.Placement{Constraints: constraints}
+	_, err := ServiceUpdate(pd, dc, service, utils.FemRunnerServiceName, ServiceUpdateOptions{Placement: &placement})
+	return err
 }

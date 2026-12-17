@@ -77,7 +77,7 @@ fi
 			switch strings.TrimSpace(node.NodeRole) {
 			case "Manager":
 				script = managerScript
-			case "Platform worker", "Pipelines worker":
+			case "Platform worker", "Pipelines worker", "FEM worker":
 				script = platformWorkerScript
 			default:
 				skipped = append(skipped, fmt.Sprintf("%s (%s, role %q)", node.NodeHostName, node.NodeIP, node.NodeRole))
@@ -226,6 +226,8 @@ func addNodesLabels(pd *types.PlatformData) error {
 		}
 		delete(spec.Labels, "platform_worker")
 		delete(spec.Labels, "pipelines_worker")
+		delete(spec.Labels, "fem_worker")
+		delete(spec.Labels, "fem_pool")
 
 		// GPU, on any role: a manager-only cluster can have GPUs too.
 		delete(spec.Labels, GPULabel)
@@ -253,6 +255,11 @@ func addNodesLabels(pd *types.PlatformData) error {
 			// pipelines runs here, and nothing else of the platform (the
 			// other services ask for platform_worker)
 			spec.Labels["pipelines_worker"] = "true"
+
+		case "FEM worker":
+			// the replicas of the shared pool of fem_runner run here, and nothing else of the platform
+			spec.Labels["fem_worker"] = "true"
+			spec.Labels["fem_pool"] = "shared"
 
 		case "Platform worker":
 			spec.Labels["platform_worker"] = "true"

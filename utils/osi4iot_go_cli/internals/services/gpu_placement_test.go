@@ -16,7 +16,7 @@ func TestDecidePipelinesPlacement(t *testing.T) {
 	gpu := PipelinesWorkerUp{GPU: true, NanoCPUs: 8e9, MemoryBytes: 32 * testGiB}
 	base := PipelinesPlacementInput{GPUMode: "auto", Replicas: 3, ReservedNanoCPUs: 2e9, ReservedMemoryBytes: 4 * testGiB, UsesGPU: true}
 	dedicated := []string{"node.role==worker", "node.labels.pipelines_worker==true"}
-	open := []string{"node.role==worker"}
+	open := []string{"node.role==worker", "node.labels.fem_worker!=true"}
 	cases := []struct {
 		name      string
 		in        func(PipelinesPlacementInput) PipelinesPlacementInput

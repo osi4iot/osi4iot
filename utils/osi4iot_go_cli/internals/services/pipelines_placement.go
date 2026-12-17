@@ -28,7 +28,8 @@ const (
 
 var (
 	pipelinesDedicatedConstraints = []string{"node.role==worker", "node.labels.pipelines_worker==true"}
-	pipelinesOpenConstraints      = []string{"node.role==worker"}
+	// any worker but the FEM workers (fem_runner.go)
+	pipelinesOpenConstraints = []string{"node.role==worker", "node.labels.fem_worker!=true"}
 )
 
 // PipelinesWorkerUp is a Pipelines worker that is up.

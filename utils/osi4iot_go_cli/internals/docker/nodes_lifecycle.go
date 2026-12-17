@@ -237,6 +237,9 @@ func AddNodeToPlatform(pd *pt.PlatformData, node pt.NodeData, logger *log.Logger
 	if node.NodeRole == services.PipelinesWorkerRole {
 		refreshPipelinesPlacement(pd, manager, logger)
 	}
+	if node.NodeRole == services.FemWorkerRole {
+		refreshFemRunnerPlacement(pd, manager, logger)
+	}
 	return nil
 }
 
@@ -364,6 +367,11 @@ func RemoveNodeFromPlatform(pd *pt.PlatformData, view NodeView, logger *log.Logg
 	if view.Platform.NodeRole == services.PipelinesWorkerRole {
 		if dc, err := GetManagerDC(); err == nil {
 			refreshPipelinesPlacement(pd, dc, logger)
+		}
+	}
+	if view.Platform.NodeRole == services.FemWorkerRole {
+		if dc, err := GetManagerDC(); err == nil {
+			refreshFemRunnerPlacement(pd, dc, logger)
 		}
 	}
 	return nil

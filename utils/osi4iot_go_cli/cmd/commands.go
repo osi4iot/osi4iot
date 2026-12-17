@@ -787,6 +787,10 @@ for more jobs at once, 'osi4iot service resources fem_runner=CPU-MEM' for larger
 ones. The organizations' limits (CPU seconds a month, jobs at once) are set in
 admin_api.
 
+With "FEM worker" nodes ('osi4iot node add --role "FEM worker"') its replicas run
+on them and nothing else of the platform does; without them, on the Platform
+workers.
+
   on   creates the service, and tells auth_callout its key of NATS
   off  removes the service; the jobs queued wait for it (7 days at most)
 
