@@ -743,7 +743,12 @@ fem.ToViewer(puente, { superposition: {
 
 ### 14.7 Datos de entrada en `go.fem`
 
-Las familias se escriben una vez. `fem.Cases` hace la lista de puntos sin repetir, y cada uno da su modelo:
+**Nombres.** Los **puntos** (`points`) son los de un estudio no lineal, cada uno un cálculo entero. No se confunden con los
+**casos de carga** (`"case": "G"`, `loadCases`), que en un problema lineal son estados y se suman, ni con `cases` de
+`superposition.moving`, el caso de carga de cada posición. Hasta fem_go_lib v0.10.0 los puntos se llamaban `cases`
+(`fem.Cases`, y en el `states.json` de GiD).
+
+Las familias se escriben una vez. `fem.Points` hace la lista de puntos sin repetir, y cada uno da su modelo:
 
 ```js
 const study = {
@@ -753,12 +758,12 @@ const study = {
         { name: "lateral", grid: { p_int: [200, 300, 400], w_lat: [0, 100, 200, 300] }, order: ["p_int", "w_lat"] },
     ],
 };
-const cases = fem.Cases(study).map((parameters) => ({ parameters, model: hangar(parameters) }));
-fem.SaveToSlide(fem.ParametricModel(study, cases), { slide: "slide-1" });
+const points = fem.Points(study).map((parameters) => ({ parameters, model: hangar(parameters) }));
+fem.SaveToSlide(fem.ParametricModel(study, points), { slide: "slide-1" });
 ```
 
 - Los modelos tienen la misma malla: las variables son cargas, presiones, materiales, secciones, apoyos o temperaturas. Se
-  comprueba, como en `fem.ReducedModel`, cuya lista de casos es la misma.
+  comprueba, como en `fem.ReducedModel`, que acepta la misma lista (allí se llaman casos: `rom.cases`).
 - Admite análisis estáticos, lineales o no, y membranas. Los transitorios, en una entrega posterior.
 - **El orden.** Cada punto se calcula desde el principio, con las fases que `go.fem` ya tiene: en las membranas, primero el
   inflado y después las demás cargas; en los demás, primero las fijas. `order` se guarda en la familia para quien lee los
@@ -782,7 +787,7 @@ Los archivos solo traen el nombre del análisis y un número de paso. Lo que sig
     { "name": "frontal", "grid": { "p_int": [200, 300, 400], "w_front": [0, 100, 200, 300] } },
     { "name": "lateral", "grid": { "p_int": [200, 300, 400], "w_lat": [0, 100, 200, 300] } }
   ],
-  "cases": [
+  "points": [
     { "analysis": "Mode_1", "parameters": { "p_int": 200 } },
     { "analysis": "Mode_2", "parameters": { "p_int": 200, "w_front": 100 } },
     { "analysis": "Frontal_300", "parameters": { "p_int": 300 }, "stepAs": "w_front" }
@@ -790,14 +795,14 @@ Los archivos solo traen el nombre del análisis y un número de paso. Lo que sig
 }
 ```
 
-- Cada entrada de `cases` es un análisis del archivo. `step` elige uno de sus pasos; si falta, el último. Los demás pasos
+- Cada entrada de `points` es un análisis del archivo. `step` elige uno de sus pasos; si falta, el último. Los demás pasos
   de ese análisis no se guardan (los incrementos de carga hasta el punto).
 - **`stepAs`**: los pasos del análisis son los valores de esa variable, tal como están en el archivo. Con
   `"stepValues": [0, 100, 200, 300]` se dan los valores, uno por paso. No se combina con `step`.
-- Los casos son los steps de **una secuencia** con el eje `parameters`. Su nombre es el del proyecto, o `"name"`; también
+- Los puntos son los steps de **una secuencia** con el eje `parameters`. Su nombre es el del proyecto, o `"name"`; también
   admite `"label"` y `"play"` (14.3).
-- `families` puede faltar: todos los casos son entonces una familia de puntos sueltos, `cases`. Una variable que da un
-  caso y otro no toma en este su `default`.
+- `families` puede faltar: todos los puntos son entonces una familia de puntos sueltos, `points`. Una variable que da un
+  punto y otro no toma en este su `default`.
 - Los análisis que no se nombran siguen las reglas actuales (sección 7).
 - Para un problema **lineal** el mismo archivo da nombre y tipo a los estados (también `label`, `at` y `step`), y las
   historias de 14.6, que nombran sus estados por el nombre:
@@ -827,7 +832,7 @@ Sin ese archivo, todo sigue como hoy.
 - En una secuencia con variables no hace falta nada más. Si el conjunto tiene varias cosas que mostrar, `"femResultsModalValues": { "hangar": 1 }`
   elige la secuencia.
 
-**ROM.** Con muchas variables el número de cruces crece muy deprisa. `fem.ReducedModel` acepta los casos de `fem.Cases`,
+**ROM.** Con muchas variables el número de cruces crece muy deprisa. `fem.ReducedModel` acepta los puntos de `fem.Points`,
 interpola mejor que 14.5 y ocupa menos, pero hoy no admite membranas.
 
 ### 14.10 Lectores
@@ -861,7 +866,7 @@ Pendiente de diseño: los estudios largos irían a un servicio propio, con una c
 |---|---|---|
 | **7** (hecha) | Variables y familias en el formato, la búsqueda del punto y la interpolación, `femResultsParameters`, historias con `parameter` | pipelines, MCP, frontend |
 | **8** (hecha) | `<proyecto>.states.json` para RamSeries (lector en `results/gidStates.go` de fem_go_lib) | pipelines, frontend |
-| **9** (hecha) | `fem.Cases` y `fem.ParametricModel`, y `superposition.moving` en `go.fem`; ejemplos 89 (membrana con inflado y dos vientos) y 90 (puente con carga móvil) de examples_fem | pipelines, frontend, ejemplos |
+| **9** (hecha) | `fem.Points` y `fem.ParametricModel`, y `superposition.moving` en `go.fem`; ejemplos 89 (membrana con inflado y dos vientos) y 90 (puente con carga móvil) de examples_fem | pipelines, frontend, ejemplos |
 | **10** | Estudios por partes y transitorios con variables | pipelines |
 
 **Comprobaciones:** en un punto calculado, los valores son los del cálculo. En un problema lineal, las familias y la superposición dan
