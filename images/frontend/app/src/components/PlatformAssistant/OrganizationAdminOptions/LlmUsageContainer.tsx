@@ -118,7 +118,7 @@ export const monthWithinRetention = (month: string, retentionDays: number, now =
     const monthEnd = Date.UTC(y, m, 1);
     return now.getTime() - monthEnd < retentionDays * 24 * 3600 * 1000;
 };
-const monthLabel = (month: string) => {
+export const monthLabel = (month: string) => {
     const [y, m] = month.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 };
@@ -147,7 +147,7 @@ export const fillDays = (month: string, daily: LlmUsageSummary["daily"]) => {
 
 // ---------------------------------------------------------------- styles
 
-const Page = styled.div`
+export const Page = styled.div`
     width: 100%;
     max-width: 1200px;
     box-sizing: border-box;
@@ -159,7 +159,7 @@ const Page = styled.div`
     font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
 `;
 
-const Toolbar = styled.div`
+export const Toolbar = styled.div`
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -171,7 +171,7 @@ const Toolbar = styled.div`
     }
 `;
 
-const Select = styled.select`
+export const Select = styled.select`
     height: 34px;
     padding: 0 10px;
     border-radius: 8px;
@@ -182,7 +182,7 @@ const Select = styled.select`
     ${focusRing}
 `;
 
-const MonthNav = styled.div`
+export const MonthNav = styled.div`
     display: flex;
     align-items: center;
     gap: 2px;
@@ -198,7 +198,7 @@ const MonthNav = styled.div`
     }
 `;
 
-const IconButton = styled.button`
+export const IconButton = styled.button`
     width: 30px;
     height: 30px;
     display: grid;
@@ -226,7 +226,7 @@ const IconButton = styled.button`
     }
 `;
 
-const Card = styled.section`
+export const Card = styled.section`
     padding: 16px;
     border-radius: 12px;
     background: ${c.surface};
@@ -239,13 +239,13 @@ const Card = styled.section`
     }
 `;
 
-const Tiles = styled.div`
+export const Tiles = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 12px;
 `;
 
-const Tile = styled.div`
+export const Tile = styled.div`
     padding: 14px 16px;
     border-radius: 12px;
     background: ${c.surface};
@@ -269,14 +269,14 @@ const Tile = styled.div`
     }
 `;
 
-const LimitRow = styled.div`
+export const LimitRow = styled.div`
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 16px 24px;
 `;
 
-const Progress = styled.div`
+export const Progress = styled.div`
     flex: 1 1 320px;
     min-width: 0;
 
@@ -312,7 +312,7 @@ const Progress = styled.div`
     }
 `;
 
-const Field = styled.label`
+export const Field = styled.label`
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -338,7 +338,7 @@ const Field = styled.label`
     }
 `;
 
-const PrimaryButton = styled.button`
+export const PrimaryButton = styled.button`
     height: 34px;
     padding: 0 16px;
     border: 0;
@@ -359,13 +359,13 @@ const PrimaryButton = styled.button`
     }
 `;
 
-const Note = styled.p`
+export const Note = styled.p`
     margin: 10px 0 0;
     font: 400 12px/1.5 Roboto, Arial, sans-serif;
     color: ${c.textMuted};
 `;
 
-const ChartBox = styled.div`
+export const ChartBox = styled.div`
     position: relative;
 
     svg {
@@ -398,7 +398,7 @@ const ChartBox = styled.div`
     }
 `;
 
-const Tabs = styled.div`
+export const Tabs = styled.div`
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
@@ -410,7 +410,7 @@ const Tabs = styled.div`
     max-width: 100%;
 `;
 
-const TabButton = styled.button<{ $selected: boolean }>`
+export const TabButton = styled.button<{ $selected: boolean }>`
     height: 30px;
     padding: 0 12px;
     border: 0;
@@ -427,11 +427,11 @@ const TabButton = styled.button<{ $selected: boolean }>`
     }
 `;
 
-const TableWrap = styled.div`
+export const TableWrap = styled.div`
     overflow-x: auto;
 `;
 
-const Table = styled.table`
+export const Table = styled.table`
     width: 100%;
     border-collapse: collapse;
     font: 400 13px Roboto, Arial, sans-serif;
@@ -493,7 +493,7 @@ const Table = styled.table`
     }
 `;
 
-const Empty = styled.p`
+export const Empty = styled.p`
     margin: 8px 0;
     font-size: 13px;
     color: ${c.textMuted};

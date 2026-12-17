@@ -11,6 +11,7 @@ import {
     ChartLine,
     ClipboardCheck,
     Cpu,
+    ServerCog,
     Gauge,
     Globe,
     HardDrive,
@@ -132,6 +133,7 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: ORG_ADMIN_OPTIONS.SENSOR_TYPES, label: "Sensor types", icon: Tags },
             { option: ORG_ADMIN_OPTIONS.ASSET_TYPES, label: "Asset types", icon: Shapes },
             { option: ORG_ADMIN_OPTIONS.AI_USAGE, label: "AI usage", icon: Gauge },
+            { option: ORG_ADMIN_OPTIONS.FEM_USAGE, label: "FEM usage", icon: ServerCog },
         ],
     },
     {
