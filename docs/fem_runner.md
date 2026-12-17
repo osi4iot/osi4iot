@@ -162,23 +162,40 @@ iot_data.fem_runner_usage (
 - Aviso al pasar el porcentaje configurado, una vez al mes, como con los tokens.
 - El panel de la organización muestra el consumo del mes por grupo y asset.
 
-### 6.3 Reparto en el pool compartido
+### 6.3 Reparto: admin_api decide qué se calcula (revisión del 2026-12-17)
 
-JetStream entrega en orden de llegada: una organización que envía cien trabajos ocuparía todas las réplicas. Para
-evitarlo, admin_api limita al enviar **los trabajos en cola y en curso**:
+La cola no tiene límite: lo que se limita es **cuántas réplicas usa a la vez** cada cuenta, organización y grupo.
+JetStream no sabe de quién es un mensaje, así que el reparto lo hace admin_api:
 
-- **6 por organización y 2 por grupo** por defecto;
-- se fijan al crear la organización (`fem_max_jobs_org`, `fem_max_jobs_group`) y se pueden cambiar después;
-- un trabajo que supera alguno de los dos se rechaza diciendo cuál y cuántos hay en curso.
+- Un trabajo enviado queda `queued` en `grafanadb.fem_job` y **no** se publica en `FEM_JOBS`.
+- Una sola réplica de admin_api, la que tiene el candado del repartidor (`pg_try_advisory_lock`; si cae, otra lo toma),
+  publica en `FEM_JOBS` los que caben: los de las cuentas, organizaciones y grupos por debajo de su límite de trabajos
+  **en curso** (publicados y todavía sin terminar). Repasa al llegar un trabajo, al terminar uno y cada pocos segundos.
+- Entre los que caben, las organizaciones se turnan (la que menos tiene en curso primero; dentro de cada una, por orden
+  de llegada). Sin prioridades (decisión 16).
+- Las réplicas no cambian: toman lo que hay en `FEM_JOBS`, que solo tiene trabajos que ya pueden calcularse.
+- La cuota de CPU del mes se comprueba al enviar, como antes.
+- Un tope técnico de 1000 trabajos esperando por organización, para que un script en un bucle no llene la base de datos.
 
-No hay prioridades: el orden es el de llegada (decisión 16). Más adelante, si hace falta, un planificador con pesos por
-cuenta como el de Blender (arquitectura_cuentas.md, 5.2).
+| Pool | Cuenta | Organización | Grupo |
+|---|---|---|---|
+| Compartido | 4 | 2 | 1 |
+| Exclusivo | (el pool es suyo) | la mitad de las réplicas, al menos 1; todas si la cuenta tiene una sola organización | una cuarta parte, al menos 1 |
+
+Un pool exclusivo es de una cuenta, que puede tener varias organizaciones: ninguna debe dejar sin réplicas a las demás.
+Un trabajo no se interrumpe para dar paso a otro (puede durar 24 h), así que el límite no puede ser «lo que esté libre»:
+la mitad garantiza que las otras organizaciones encuentran sitio pronto. Con una sola organización no hay a quién
+bloquear y puede usarlo entero.
+
+Los de organización y grupo se fijan al crear la organización y se pueden cambiar. En un pool exclusivo son fracciones
+de su **número máximo** de réplicas (6.6), no de las que haya en ese momento: así no oscilan con el autoescalado. El de
+cuenta llega con las cuentas (`arquitectura_cuentas.md`).
 
 ### 6.4 Pools exclusivos
 
-- Un pool es un servicio `fem_runner` con su consumidor filtrado, su número de réplicas y sus límites de CPU, memoria y
-  duración. La CLI lo despliega como `fem_runner_<pool>`.
-- admin_api guarda qué organización (o cuenta) usa qué pool. Al enviar elige el subject; sin pool exclusivo, el
+- Un pool es un servicio `fem_runner` con su consumidor filtrado, su número de réplicas (mínimo y máximo) y sus límites
+  de CPU, memoria y duración. La CLI lo despliega como `fem_runner_<pool>`.
+- admin_api guarda qué organización (o cuenta) usa qué pool. Al publicar elige el subject; sin pool exclusivo, el
   compartido.
 - Pasar una cuenta a exclusivo es desplegar el pool y cambiar esa asignación: sin cambios de código.
 
@@ -188,6 +205,46 @@ cuenta como el de Blender (arquitectura_cuentas.md, 5.2).
   la posibilidad de un valor por cuenta.
 - Al llegar al límite, el runner para el proceso hijo. Lo calculado hasta entonces queda en S3 (en un estudio, los puntos
   terminados) y el trabajo acaba con `timeout`.
+
+### 6.6 Autoescalado (futuro: system_manager)
+
+El autoescalado de las réplicas lo hará system_manager, como ya coloca las de pipelines (`internal/pipelinesplacement`:
+una decisión pura y un controlador que habla con Docker). Lo que se prepara desde ahora para que encaje:
+
+- **La señal es `FEM_JOBS`.** Como admin_api solo publica lo que puede calcularse, los mensajes pendientes del
+  consumidor de un pool (`num_pending`) son demanda que más réplicas atenderían. Los trabajos parados por los límites de
+  su organización no están ahí, y no piden réplicas: más réplicas no los adelantarían. system_manager lee la información
+  del consumidor; no necesita admin_api.
+- **Las réplicas se anuncian** en un KV de NATS (`FEM_RUNNERS`, con TTL): pool, réplica, libre u ocupada y desde cuándo.
+  Sirve para escalar hacia abajo (réplicas libres) y para ver el estado del pool.
+- **La definición de los pools** (mínimo y máximo de réplicas, recursos, duración máxima) es de la plataforma: la escribe
+  la CLI, y system_manager la publica en un KV (`FEM_POOLS`) del que admin_api lee el máximo de cada pool para sus
+  límites. Mientras no haya autoescalado, mínimo = máximo = las réplicas desplegadas.
+- **Bajar réplicas sin perder trabajo.** Swarm, al reducir réplicas, para tareas cualquiera. system_manager pedirá antes
+  a una réplica libre que deje de tomar trabajos (`femrunner.drain.<réplica>`) y la quitará después. Si aun así se para
+  una ocupada, el trabajo vuelve a la cola: un estudio sigue desde sus puntos de control y un cálculo de un modelo
+  empieza otra vez. Con Kubernetes (cuentas), el coste de borrado de cada pod lo resuelve mejor.
+
+**Autoescalado de nodos (más adelante).** Dos niveles, con tiempos muy distintos:
+
+| Nivel | Qué cambia | Tiempo | Señal |
+|---|---|---|---|
+| Réplicas | tareas del servicio en los nodos que hay | segundos | `num_pending` de `FEM_JOBS` |
+| Nodos | máquinas del clúster | minutos | réplicas que no caben en ningún nodo (tareas pendientes de Swarm, o `Fits` de pipelinesplacement) |
+
+- Lo decide system_manager, que ya sabe lo que cabe en cada nodo. Lo ejecuta un proveedor (la API de AWS, Hetzner…):
+  la máquina nueva arranca con cloud-init y se une al swarm con el token de worker.
+- Solo se crean y se quitan nodos de un **grupo autoescalable**, marcados con una etiqueta (`osi4iot.autoscale=fem_runner`);
+  nunca managers ni los que tienen estado (patroni, nats, garage). Para bajar uno: `drain` del nodo, esperar a que sus
+  réplicas acaben y quitarlo.
+- Un pool exclusivo puede tener **sus propios nodos** (aislamiento y coste por cuenta): su servicio lleva la restricción
+  de la etiqueta de su grupo de nodos.
+- Opcional: una plataforma en máquinas propias no tiene proveedor y se queda con sus nodos.
+- Con Kubernetes lo harían Cluster Autoscaler o Karpenter; en Swarm hay que escribirlo.
+
+Lo que se prepara desde ahora: las réplicas no guardan nada en disco que no sea temporal (ya es así), reservan lo que
+usan (reserva = límite, ya es así, para que Swarm y system_manager sepan qué cabe) y el servicio se coloca por una
+etiqueta de nodo propia de su pool (hoy, la de los workers).
 
 ## 7. Resultados por partes
 
@@ -239,20 +296,22 @@ contiene el step que pide. Lo nuevo es escribirlos **durante** el cálculo:
 
 ## 9. Quién lanza trabajos
 
-### 9.1 Scripts
+### 9.1 Nodo FEM Runner (revisión del 2026-12-17)
 
-```js
-const { fem } = Go().All();
-const job = fem.Submit({ kind: "parametric", study, points, options: {}, slide: "slide-7", fem: "hall" });
-// job = { jobId: "fj_01J…" } o una excepción con el motivo (cuota, permiso, límite de trabajos)
-fem.Job(job.jobId);    // { state, done, total, cpuSeconds, problem }
-fem.Cancel(job.jobId);
-```
+Los Function tienen 10 s y no deben esperar un cálculo: no envían trabajos (sin `fem.Submit`, `fem.Job` ni
+`fem.Cancel`). Un Function prepara el trabajo y lo pasa en un mensaje a un nodo **FEM Runner**, que lo envía, sigue sus
+eventos y avisa al terminar.
 
-- `fem.Submit` no espera: devuelve en milisegundos.
-- **Nodo FEM job** (tipo nuevo, en pipelines y en el frontend): emite un mensaje cuando cambia el estado de un trabajo
-  del gemelo (o solo de los que lanzó un nodo dado), con `{jobId, state, done, total, problem, results}`. Con él el flujo
-  sigue cuando el cálculo termina: avisar en el chat, mandar un mensaje a la diapositiva, lanzar otro trabajo.
+- Entrada: `payload` = `{kind, model}`, `{kind: "parametric", study, points}` o `{kind: "reduced", cases}`, con
+  `viewer` opcional.
+- Ajustes: tipo por defecto, diapositiva y modelo FEM de destino, tiempo máximo, y qué hacer si llega un mensaje con un
+  trabajo suyo en curso: **cancelar el anterior** (lo natural en un simulador) o **encolar** (estudios).
+- Salidas: aceptado (`jobId`, o el motivo del rechazo), progreso (opcional y espaciado) y fin (estado, CPU, problema y
+  resultados: `result.json` de `solve`, `rom.json` de un ROM, la carpeta del conjunto).
+- Sigue los eventos de sus trabajos (`femjob.Group_<uid>.*`). Los trabajos en curso de cada nodo van al KV de NATS, para
+  que una réplica de pipelines que cae o un reparto nuevo no los pierda.
+- Un estudio enorme que no quepa en un mensaje entre nodos: el Function lo deja en el bucket y pasa la referencia
+  (por comprobar al implementarlo).
 
 ### 9.2 Agentes del chat
 
@@ -299,7 +358,9 @@ Una cuota superada rechaza el siguiente trabajo. Un trabajo exclusivo no lo toma
 
 ## 12. Por decidir
 
-Nada: las cinco cuestiones de la revisión del 2026-12-17 están en las decisiones 13 a 17.
+Nada: las cinco cuestiones de la revisión del 2026-12-17 están en las decisiones 13 a 17. En la segunda revisión del
+mismo día: los límites pasan de los trabajos enviados a las réplicas en uso (6.3), los scripts no envían trabajos (los
+envía el nodo FEM Runner, 9.1) y se prevé el autoescalado (6.6).
 
 ## 13. Estado
 
