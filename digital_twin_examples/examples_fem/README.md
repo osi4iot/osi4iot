@@ -1,6 +1,6 @@
 # Examples_FEM: what go.fem can do, one example per slide
 
-A digital twin with 88 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
+A digital twin with 90 worked examples of the finite element solver of the platform (`go.fem`), one per slide,
 and a chat assistant that builds geometry and FEM models. The examples cover every capability of `go.fem`: frames
 and trusses, load combinations, plates and shells, the 2D and 3D continuum, buckling, geometric and material
 nonlinearity, contact and ground supports, modal, spectrum, harmonic and transient dynamics, heat and electricity,
@@ -130,6 +130,8 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 | 86 | Reduced model (ROM) of a nonlinear analysis | Stability and large displacements | a strip that bends and twists, 25 analyses as 11 fields (precomputed; the sliders only change their coefficients): against two analyses that are not among the cases, and the elastica |
 | 87 | Save a model in a slide (`fem.SaveToSlide`) | Tools | a building designed with the sliders that a button saves in the slide, for everyone and for later; the reactions balance the loads |
 | 88 | A pressure vessel (solid of revolution) | 2D continuum | Lamé: thick tube with closed ends, σθ(a) = p·(a² + b²)/(b² − a²), and thick sphere, p·(b³ + 2a³)/(2(b³ − a³)) |
+| 89 | An inflated hall under two winds (parametric model) | Membranes and cables | the hoop force p·R at the crown; a point between the analyses (400 Pa, side wind 75 Pa) against its own analysis |
+| 90 | A truck crossing a bridge (moving load) | Beams and frames | the moment over the first pier, interpolated between two positions, against fem.Solve with the truck exactly there |
 
 ## Building it again
 
