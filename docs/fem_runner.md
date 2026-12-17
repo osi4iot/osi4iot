@@ -569,3 +569,10 @@ pool compartido es 1 por grupo, y los trabajos siguientes esperaban su turno par
 repartidor, cada 30 s, termina como `failed` los trabajos enviados que no están en `FEM_JOBS`, que ninguna réplica
 anuncia en `FEM_RUNNERS` y que llevan 2 minutos sin eventos (`endLostJobs`); el nodo FEM Runner da su fin al
 preguntar a admin_api por sus trabajos.
+
+Recursos de fem_runner: la CLI preveía para el pool compartido 4 CPU y 8 GB (`DefaultFemRunnerServiceData`), pero
+`NewSvcResourcesMap` no lo incluía y el servicio se creaba sin límites; sin límite en el contenedor, fem_runner suponía
+4096 MB por trabajo. Desde la CLI 2.0.11 el servicio recibe sus recursos, también uno que ya existía (`osi4iot service
+fem_runner on` los aplica), y desde fem_runner 2.0.4 el límite por defecto de un trabajo (`maxMemoryMB` vacío) es el
+80 % de la memoria que la réplica tiene de verdad: el límite de su contenedor (cgroup v2 o v1) o la memoria de la
+máquina (`MemTotal`), la menor; 4096 MB solo si no puede leer ninguna.

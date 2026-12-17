@@ -88,11 +88,20 @@ func femRunnerOn(pd *pt.PlatformData, dc *pt.DockerClient, authCallout *swarm.Se
 	if err := replaceSecret(pd, dc, authCallout, "auth_callout", "authCallout", secrets.CreateAuthCalloutSecret(pd)); err != nil {
 		return fmt.Errorf("error updating auth_callout: %v", err)
 	}
+	// its CPUs, memory and replicas, applied also to the service there is (one created without them had no limits)
+	res := resources.NewSvcResourcesMap(pd)[utils.FemRunnerServiceName]
+	replicas := uint64(1)
+	if res.ReplicasPtr != nil {
+		replicas = *res.ReplicasPtr
+	}
+	update := &ServiceUpdateOptions{
+		Replicas: &replicas,
+		Resources: &ResourcesUpdateConfig{CPULimit: res.NanoCPUs, CPUReservation: res.NanoCPUs, MemoryLimit: res.MemoryBytes,
+			MemoryReservation: res.MemoryBytes},
+	}
 	if err := ensureFemRunnerService(pd, dc, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey,
-		secrets.CreateFemRunnerConfigSecret(pd, utils.GetServiceReplicas(pd, "nats")), services.FemSharedPool, nil,
-		func(sd pt.SwarmData) pt.Service {
-			return services.FemRunnerService(pd, sd, resources.NewSvcResourcesMap(pd)[utils.FemRunnerServiceName])
-		}); err != nil {
+		secrets.CreateFemRunnerConfigSecret(pd, utils.GetServiceReplicas(pd, "nats")), services.FemSharedPool, update,
+		func(sd pt.SwarmData) pt.Service { return services.FemRunnerService(pd, sd, res) }); err != nil {
 		return err
 	}
 	for _, p := range pd.PlatformInfo.FemPools {
