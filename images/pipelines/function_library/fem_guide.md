@@ -1065,7 +1065,7 @@ check(lowest(reduced), lowest(fem.Solve(strip(1000)).nodes.uy), 0.01);
 
 The parameters must not change the mesh, and the values asked for must be among those of the cases. `rom.cases` is also the table to train a network with (an ONNX model of the pipeline), when there are many parameters: [FORMAT.md §11.0b](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110b-reduced-models-femreducedmodel).
 
-**A parametric model.** When several actions act together on a nonlinear structure (an inflated membrane under the wind), nothing adds up and each combination of their values is an analysis of its own. `fem.ParametricModel` analyses the model at each point of some variables and saves every result whole; the viewer shows the point asked for, or interpolates between the points around it. The **families** say which variables change together, the actions that may be concomitant; the others keep their fixed value (their `default`). `fem.Cases` gives the points of all the families, each once:
+**A parametric model.** When several actions act together on a nonlinear structure (an inflated membrane under the wind), nothing adds up and each combination of their values is an analysis of its own. `fem.ParametricModel` analyses the model at each point of some variables and saves every result whole; the viewer shows the point asked for, or interpolates between the points around it. The **families** say which variables change together, the actions that may be concomitant; the others keep their fixed value (their `default`). `fem.Points` gives the points of all the families, each once:
 
 ```js
 const { fem } = Go().All();
@@ -1087,22 +1087,22 @@ const study = {
         { name: "with_pull", grid: { P: [0, 1000], H: [0, 2000] }, order: ["H", "P"] }, // together
     ],
 };
-const cases = fem.Cases(study);
-checkTrue(cases.length === 6); // 4 + 4, with P = 0 and P = 1000 without H shared
-const x = fem.ParametricModel(study, cases.map((parameters) => ({ parameters, model: strip(parameters) })));
-checkTrue(x.cases.every((c) => c.step !== undefined)); // a case that did not converge would have its problem instead
+const points = fem.Points(study);
+checkTrue(points.length === 6); // 4 + 4, with P = 0 and P = 1000 without H shared
+const x = fem.ParametricModel(study, points.map((parameters) => ({ parameters, model: strip(parameters) })));
+checkTrue(x.points.every((c) => c.step !== undefined)); // a point that did not converge would have its problem instead
 checkTrue(x.results.metadata.sequences[0].axis === "parameters");
 
 // each step is the analysis of its point
-const k = x.cases.findIndex((c) => c.parameters.P === 1000 && c.parameters.H === 2000);
-const uy = x.results.meshResults[0].resultFields.Disp_Y.modalValues["Disp_Y__" + (x.cases[k].step + 1)].array;
+const k = x.points.findIndex((c) => c.parameters.P === 1000 && c.parameters.H === 2000);
+const uy = x.results.meshResults[0].resultFields.Disp_Y.modalValues["Disp_Y__" + (x.points[k].step + 1)].array;
 check(Math.min(...uy), Math.min(...fem.Solve(strip({ P: 1000, H: 2000 })).nodes.uy), 1e-4);
 
 // saved once with fem.SaveToSlide(x, {slide}); then, in each message, the values (those not given take their default)
 const payload = { femResultsParameters: { P: 700, H: 1500 } }; // to dtm2sim: interpolated in the family with_pull
 ```
 
-Each point is calculated from the start, in one call within the time limit of the function. The models have the same mesh; they are static, linear or not, or membranes. A value beyond those calculated is taken to the end, with a warning (`{P: 1500, H: 1500}` shows P = 1000, the largest of `with_pull`). Values that no family has together (two winds of two families at once) keep what was shown, and the viewer says why: those actions were not calculated together. [FORMAT.md §11.0c](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110c-parametric-models-femcases-femparametricmodel).
+Each point is calculated from the start, in one call within the time limit of the function. The models have the same mesh; they are static, linear or not, or membranes. A value beyond those calculated is taken to the end, with a warning (`{P: 1500, H: 1500}` shows P = 1000, the largest of `with_pull`). Values that no family has together (two winds of two families at once) keep what was shown, and the viewer says why: those actions were not calculated together. [FORMAT.md §11.0c](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#110c-parametric-models-fempoints-femparametricmodel).
 
 To follow a calculation in real time, with loads, dimensions or supports that change, `fem.ViewerUpdate` sends the model as it is now. The slide needs a model saved with the same options (its meshes are recognised by their names; those the saved model lacks, added by a newer version, are left out). After `fem.Solve` of the same model (the same object, or the same JSON) the export does not solve it again: the solution is kept for it, with the steps of a nonlinear static path for its animation, so solving and showing cost one analysis:
 

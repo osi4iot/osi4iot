@@ -294,10 +294,10 @@ func (f *Fem) ReducedModel(call goja.FunctionCall, vm *goja.Runtime) goja.Value 
 	return plainValue(vm, x)
 }
 
-// Cases gives the points of a study, each once, with the value of every parameter: fem.Cases(study), with study
+// Points gives the points of a study, each once, with the value of every parameter: fem.Points(study), with study
 // {parameters: [{name, units, default}], families: [{name, grid: {p_int: [200, 300]}}]} (fem_go_lib FORMAT.md §11.0c).
-func (f *Fem) Cases(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
-	points, err := fem.Cases(argument(call, vm, 0))
+func (f *Fem) Points(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	points, err := fem.Points(argument(call, vm, 0))
 	if err != nil {
 		throwFem(vm, err)
 	}
@@ -305,8 +305,8 @@ func (f *Fem) Cases(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 }
 
 // ParametricModel analyses a model for each point of some variables and writes, for the 3D viewer, each result whole:
-// fem.ParametricModel(study, cases, options), with cases [{parameters, model}] (those of fem.Cases), returns {glb
-// (base64), results, layout, cases}. SaveToSlide takes it as what ToViewer returns; then femResultsParameters chooses
+// fem.ParametricModel(study, points, options), with points [{parameters, model}] (those of fem.Points), returns {glb
+// (base64), results, layout, points}. SaveToSlide takes it as what ToViewer returns; then femResultsParameters chooses
 // the point, and the viewer interpolates between those calculated.
 func (f *Fem) ParametricModel(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	ctx, cancel := f.context()
