@@ -727,6 +727,20 @@ coeficientes de los estados según la variable:
 
 Si el problema es no lineal, la posición es una variable más de una familia: `{ "p_int": [...], "x_truck": [...] }`.
 
+En `go.fem` se escribe con `superposition.moving` (FORMAT.md §11.0 de fem_go_lib): o un caso del modelo por valor,
+`"cases": ["", "pos_1", "pos_2"]`, o una línea y las cargas puntuales que la recorren, de las que hace los casos:
+
+```js
+fem.ToViewer(puente, { superposition: {
+    moving: [{ name: "truck", parameter: "x_truck", units: "m", values: [0, 2, 4, 6],
+               path: [[0, 0, 0], [70, 0, 0]], loads: [{ fz: -300e3 }, { offset: -1.2, fz: -300e3 }] }],
+    combinations: [{ name: "ELU", factors: { G: 1.35, truck: 1.35 } }], envelope: true } });
+```
+
+- Cada carga está en `value + offset` a lo largo de la línea; la que queda fuera no actúa, y un valor sin ninguna dentro es
+  una fila de ceros, sin estado.
+- La envolvente toma cada historia con `parameter` por separado (las variables son independientes) y suma sus extremos.
+
 ### 14.7 Datos de entrada en `go.fem`
 
 Las familias se escriben una vez. `fem.Cases` hace la lista de puntos sin repetir, y cada uno da su modelo:
@@ -747,8 +761,9 @@ fem.SaveToSlide(fem.ParametricModel(study, cases), { slide: "slide-1" });
   comprueba, como en `fem.ReducedModel`, cuya lista de casos es la misma.
 - Admite análisis estáticos, lineales o no, y membranas. Los transitorios, en una entrega posterior.
 - **El orden.** Cada punto se calcula desde el principio, con las fases que `go.fem` ya tiene: en las membranas, primero el
-  inflado y después las demás cargas; en los demás, primero las fijas. Un `order` que el análisis no pueda seguir es un error,
-  no se ignora.
+  inflado y después las demás cargas; en los demás, primero las fijas. `order` se guarda en la familia para quien lee los
+  resultados, pero no cambia el cálculo ni se comprueba (se pensó como error si el análisis no podía seguirlo; las fases fijas
+  lo hacen innecesario por ahora).
 - Un punto que no converge no detiene los demás: falta en los resultados, con un aviso.
 - **`loadCases` y `combinations` siguen igual.** Sirven para las combinaciones de norma, con factores, y `group` ya dice qué
   cargas variables no actúan juntas. Las familias son para series de valores que después se recorren.
@@ -846,7 +861,7 @@ Pendiente de diseño: los estudios largos irían a un servicio propio, con una c
 |---|---|---|
 | **7** (hecha) | Variables y familias en el formato, la búsqueda del punto y la interpolación, `femResultsParameters`, historias con `parameter` | pipelines, MCP, frontend |
 | **8** (hecha) | `<proyecto>.states.json` para RamSeries (lector en `results/gidStates.go` de fem_go_lib) | pipelines, frontend |
-| **9** | `fem.Cases` y `fem.ParametricModel`; ejemplos: membrana con inflado y dos vientos, y puente con carga móvil | pipelines, admin_api (skills), ejemplos |
+| **9** (hecha) | `fem.Cases` y `fem.ParametricModel`, y `superposition.moving` en `go.fem`; ejemplos 89 (membrana con inflado y dos vientos) y 90 (puente con carga móvil) de examples_fem | pipelines, frontend, ejemplos |
 | **10** | Estudios por partes y transitorios con variables | pipelines |
 
 **Comprobaciones:** en un punto calculado, los valores son los del cálculo. En un problema lineal, las familias y la superposición dan
