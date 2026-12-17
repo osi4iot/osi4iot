@@ -92,7 +92,8 @@ func buildInfraServices(config *Config) []InfraService {
 		{
 			// fem_runner (docs/fem_runner.md) only takes the FEM jobs of its stream, FEM_JOBS, which it creates with
 			// the consumer of its pool, and tells their events (femjob.>, kept by admin_api's FEM_JOB_EVENTS); it
-			// listens to the cancellations of admin_api. images/fem_runner/permissions_test.go runs a replica with
+			// listens to the cancellations of admin_api; it announces itself in the KV FEM_RUNNERS, which it creates.
+			// images/fem_runner/permissions_test.go runs a replica with
 			// these permissions: keep them in step.
 			Name:        "fem_runner",
 			NKeyPublic:  config.FemRunnerNKeyPublic,
@@ -149,6 +150,11 @@ func FemRunnerPermissions() jwt.Permissions {
 				"$JS.API.CONSUMER.INFO.FEM_JOBS.>",
 				"$JS.API.CONSUMER.MSG.NEXT.FEM_JOBS.>",
 				"$JS.ACK.FEM_JOBS.>",
+				// the KV where the replicas announce themselves (busy or free)
+				"$JS.API.STREAM.CREATE.KV_FEM_RUNNERS",
+				"$JS.API.STREAM.UPDATE.KV_FEM_RUNNERS",
+				"$JS.API.STREAM.INFO.KV_FEM_RUNNERS",
+				"$KV.FEM_RUNNERS.>",
 				"femjob.>",
 			},
 		},

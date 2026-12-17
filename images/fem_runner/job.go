@@ -160,6 +160,8 @@ type Runner struct {
 	mu      sync.Mutex
 	current string                  // the job being calculated
 	cancel  context.CancelCauseFunc // stops it
+	since   time.Time               // when current changed
+	changed chan struct{}           // current changed: announce it (announce.go)
 }
 
 func NewRunner(cfg *Config, nc *nats.Conn, store storage, log *slog.Logger) (*Runner, error) {
@@ -167,7 +169,7 @@ func NewRunner(cfg *Config, nc *nats.Conn, store storage, log *slog.Logger) (*Ru
 	if err != nil {
 		return nil, err
 	}
-	return &Runner{cfg: cfg, nc: nc, js: js, store: store, log: log}, nil
+	return &Runner{cfg: cfg, nc: nc, js: js, store: store, log: log, since: time.Now().UTC(), changed: make(chan struct{}, 1)}, nil
 }
 
 // setup makes the stream of the jobs and the consumer of the pool.
@@ -214,6 +216,12 @@ func (r *Runner) Run(ctx context.Context) error {
 		return err
 	}
 	defer sub.Unsubscribe()
+	announced := make(chan struct{})
+	go func() {
+		defer close(announced)
+		r.announce(ctx)
+	}()
+	defer func() { <-announced }()
 	r.log.Info("Waiting for FEM jobs", "pool", r.cfg.poolLabel(), "subject", r.cfg.poolSubject(),
 		"maxSeconds", r.cfg.MaxSeconds, "maxMemoryMB", r.cfg.MaxMemoryMB)
 	for ctx.Err() == nil {
@@ -290,14 +298,8 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	}
 	jobCtx, cancelTimeout := context.WithTimeoutCause(jobCtx, time.Duration(maxSeconds)*time.Second, errTimeout)
 	defer cancelTimeout()
-	r.mu.Lock()
-	r.current, r.cancel = job.JobId, cancel
-	r.mu.Unlock()
-	defer func() {
-		r.mu.Lock()
-		r.current, r.cancel = "", nil
-		r.mu.Unlock()
-	}()
+	r.setCurrent(job.JobId, cancel)
+	defer r.setCurrent("", nil)
 	// the replica that stops stops the job, which goes back to the queue
 	stopWatch := context.AfterFunc(ctx, func() { cancel(errShutdown) })
 	defer stopWatch()
