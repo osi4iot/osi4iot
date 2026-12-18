@@ -1,6 +1,6 @@
-"""Builds the FEM solvers twin: viewer_config.json, pipeline.yml and viewer_data.zip, from the two Function nodes of
+"""Builds the FEM solvers twin: viewer_config.json, pipeline.yml and viewer_data.zip, from the Function nodes of
 nodes/. It first runs them through a whole session with the platform's go.fem (runner/, which stops on what is wrong):
-the model the pipeline solves with the default values is the 3D model of the zip.
+the models the pipeline solves with the default values are the 3D models of the zip.
 
     python3 build.py
 
@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "FEM solvers"
 SLIDE = "solvers"
+SHELLS = "shells"
 random.seed(20261217)
 
 
@@ -38,9 +39,15 @@ class Literal(str):
 yaml.add_representer(Literal, lambda d, s: d.represent_scalar("tag:yaml.org,2002:str", s, style="|"))
 
 
-def node_script(name):
+def node_script(name, slide=None):
+    """slide: the one of a node that each slide has a copy of (server_status.js)."""
     with open(os.path.join(HERE, "nodes", name), encoding="utf-8") as fh:
-        return fh.read()
+        text = fh.read()
+    if slide:
+        mark = f'const SLIDE = "{SLIDE}";'
+        assert text.count(mark) == 1, name
+        text = text.replace(mark, f'const SLIDE = "{slide}";')
+    return text
 
 
 def run_nodes(out):
@@ -95,6 +102,62 @@ CPU and time are those of the whole job: reading the model, solving it and writi
 `solver` is a key of `analysis` (`auto`, `skyline`, `mumps` or `iterative`)."""
 
 
+SHELL_SIMULATOR = {
+    "n": {"label": "Elements per side of the roof", "units": "-", "minValue": 4, "maxValue": 200, "defaultValue": 16,
+          "step": 2},
+    "solver": {"type": "list", "label": "Solver", "units": "", "options": ["auto", "skyline", "mumps"],
+               "defaultValue": "auto"},
+    "calc": {"type": "button", "label": "Calculate on the server"},
+    "local": {"type": "button", "label": "Solve in the pipeline (small meshes)"},
+    "clear": {"type": "button", "label": "Clear the table"},
+}
+
+SHELL_ABOUT = """**The roof of Scordelis and Lo**, the classic test of shell elements: a cylindrical vault (radius 25 m,
+length 50 m, 80° of arc, 0.25 m thick) that rests on rigid diaphragms at its two curved ends, its straight edges free,
+under its own weight. **n** is the number of elements per side: 2·n² triangles `SHELL3D`, of 6 degrees of freedom per
+node.
+
+### Try it
+
+1. Press **Start simulation** and move **n**: the panel below the 3D model tells the size of the mesh.
+2. **Solve in the pipeline** with n = 4, 8, 16, 32: it also tells how far the middle of a free edge goes down, against
+   the 0.3024 m of the reference. n = 16 is already near; finer meshes settle about 0.30 m.
+3. **Calculate on the server** with n = 100 and 200, solver `skyline` and then `mumps`: the same shell, with the CPU and
+   the memory of each in the table and the chart.
+
+A shell is a surface: its matrix fills in much less than that of a solid with the same equations, so MUMPS is at ease
+with n = 200, 242 k equations: here (a PC, 4 threads) 4 s and 2.1 GB, against 82 s and 5.8 GB of the skyline. The iterative solver takes 3D solids only.
+
+CPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer."""
+
+
+def shells_slide():
+    s = SHELLS
+    panels = [
+        {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
+         "format": SHELL_SIMULATOR},
+        {"id": f"{s}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: the last mesh solved",
+         "modelFromPipeline": True},
+        {"id": f"{s}-res", "type": "markdown", "title": "This mesh and the server", "x": 3, "y": 7, "w": 3, "h": 5,
+         "text": f"{{{{dtm2sim.{s}.size}}}}\n\n{{{{dtm2sim.{s}.server}}}}"},
+        {"id": f"{s}-chart", "type": "dataChart", "x": 6, "y": 7, "w": 3, "h": 5, "title": "CPU against equations",
+         "data": {"kind": "xy", "series": [
+             {"source": "dtm2sim", "x": f"{s}.sky_eq", "y": f"{s}.sky_cpu", "name": "skyline (server)", "style": "scatter",
+              "color": "#ff9830"},
+             {"source": "dtm2sim", "x": f"{s}.mumps_eq", "y": f"{s}.mumps_cpu", "name": "MUMPS (server)",
+              "style": "scatter", "color": "#5794f2"},
+             {"source": "dtm2sim", "x": f"{s}.local_eq", "y": f"{s}.local_cpu", "name": "skyline (pipeline)",
+              "style": "scatter", "color": "#73bf69"}],
+             "xLabel": "equations", "yLabel": "CPU (s)", "legend": True, "rescale": True}},
+        {"id": f"{s}-about", "type": "markdown", "title": "About this shell", "x": 9, "y": 0, "w": 3, "h": 4,
+         "text": SHELL_ABOUT},
+        {"id": f"{s}-runs", "type": "markdown", "title": "Runs", "x": 9, "y": 4, "w": 3, "h": 3,
+         "text": f"{{{{dtm2sim.{s}.runs}}}}"},
+        {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 9, "y": 7, "w": 3, "h": 5},
+    ]
+    return {"id": s, "title": "Shells: the roof of Scordelis and Lo", "tag": "Shells", "panels": panels}
+
+
 def slide():
     s = SLIDE
     panels = [
@@ -138,32 +201,46 @@ def pipeline():
         "kind": "viewer", "slide": SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True},
         wires=[[status["nodeUid"]]] * 3, outputs=3)
     bench["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": runner["nodeUid"]}]]
+    # the slide of the shells: the same nodes
+    shells = node("Shell benchmark", "Function", 320, 520, {"onMessageScript": Literal(node_script("shells.js"))},
+                  outputs=2)
+    shells_status = node("Server status (shells)", "Function", 720, 680, {
+        "onMessageScript": Literal(node_script("server_status.js", SHELLS))},
+        wires=[[publish["nodeUid"]], [shells["nodeUid"]]], outputs=2)
+    shells_runner = node("FEM Runner: the shell", "FemRunner", 480, 680, {
+        "kind": "viewer", "slide": SHELLS, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True},
+        wires=[[shells_status["nodeUid"]]] * 3, outputs=3)
+    shells["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": shells_runner["nodeUid"]}]]
     listen = node("Listen sim2dtm (simulator)", "Listen", 40, 160, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                  wires=[[bench["nodeUid"]]])
+                  wires=[[bench["nodeUid"], shells["nodeUid"]]])
     intro = node(TITLE, "Comment", 40, 40, {"comment": (
         "The simulator publishes n, the element and the solver on sim2dtm. 'Solver benchmark' tells the size of the "
         "mesh and, with the button, sends it to the FEM Runner node (its second output), which has fem_runner solve it "
         "and save its results in the slide. 'Server status' tells what the node says and adds each run to the table "
-        "(the twin's store, key solver_runs)."), "commentWidth": 640}, outputs=0)
-    return {"nodes": [intro, listen, bench, runner, status, publish]}
+        "(the twin's store, key solver_runs). The slide of the shells has the same nodes below."), "commentWidth": 640}, outputs=0)
+    return {"nodes": [intro, listen, bench, runner, status, publish, shells, shells_runner, shells_status]}
 
 
 def main():
     with tempfile.TemporaryDirectory() as out:
         run_nodes(out)
-        glb = open(os.path.join(out, "model.glb"), "rb").read()
-        res = open(os.path.join(out, "results.json"), "rb").read()
+        models = {}
+        for name, prefix in ((SLIDE, ""), (SHELLS, "shells_")):
+            with open(os.path.join(out, prefix + "model.glb"), "rb") as fh:
+                glb = fh.read()
+            with open(os.path.join(out, prefix + "results.json"), "rb") as fh:
+                res = fh.read()
+            models[name] = ("fem_" + hashlib.sha256(glb + res).hexdigest()[:16], glb, res)
     config = {
         "format": "osi4iot-viewer-config",
         "version": 1,
         "exportedAt": "2026-12-17T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-15m", "to": "now", "refresh": "5s"}, "simulatorPlaced": True,
-                   "slides": [slide()]},
+                   "slides": [slide(), shells_slide()]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)
-    fname = "fem_" + hashlib.sha256(glb + res).hexdigest()[:16]
     manifest = {
         "format": "osi4iot-viewer-data",
         "version": 3,
@@ -171,13 +248,15 @@ def main():
         "description": TITLE,
         "created": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z"),
         "parts": {"config": "viewer_config.json",
-                  "slides": {SLIDE: {"femModels": {"fem": {"model": f"{fname}.glb", "fem": [f"{fname}.json"]}}}},
+                  "slides": {name: {"femModels": {"fem": {"model": f"{fname}.glb", "fem": [f"{fname}.json"]}}}
+                             for name, (fname, _, _) in models.items()},
                   "pipeline": "pipeline.yml"},
     }
     with zipfile.ZipFile(os.path.join(HERE, "viewer_data.zip"), "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("viewer_config.json", config_text)
-        z.writestr(f"slides/{SLIDE}/femModels/fem/model/{fname}.glb", glb, compress_type=zipfile.ZIP_STORED)
-        z.writestr(f"slides/{SLIDE}/femModels/fem/fem/{fname}.json", res)
+        for name, (fname, glb, res) in models.items():
+            z.writestr(f"slides/{name}/femModels/fem/model/{fname}.glb", glb, compress_type=zipfile.ZIP_STORED)
+            z.writestr(f"slides/{name}/femModels/fem/fem/{fname}.json", res)
         z.writestr("pipeline/pipeline.yml", pipeline_text)
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
     with open(os.path.join(HERE, "viewer_config.json"), "w", encoding="utf-8") as fh:

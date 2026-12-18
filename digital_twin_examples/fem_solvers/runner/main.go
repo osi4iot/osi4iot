@@ -1,7 +1,7 @@
 // Runs the two Function nodes of the twin as the platform would, with the go.fem of the pipelines (only read:
 // ../../../images/pipelines) and an in-memory store shared by both: go run . <nodes dir> <out dir>
 //
-// It goes through a session: the default values, "Solve in the pipeline" (whose fem.SaveToSlide is kept: the 3D model
+// shells.go does the same with the slide of the shells (shells_model.glb, shells_results.json). It goes through a session: the default values, "Solve in the pipeline" (whose fem.SaveToSlide is kept: the 3D model
 // of the zip), "Calculate on the server" (the job of output 2), the accepted, progress and end messages of a FEM Runner
 // node for that job, the refresh they ask for, and "Clear the table". It writes steps.json (what each step answered) and
 // model.glb and results.json (the model saved by the pipeline, as fem.SaveToSlide keeps it), and stops on what is wrong.
@@ -42,11 +42,15 @@ function Go() { return { All: () => ({ fem: FEM }), KvStore: () => STORE }; }`
 
 type runtime struct{ vm *goja.Runtime }
 
-// load gives a node: its process, in its own scope, with the store and fem of the runtime
-func (r runtime) load(path string) goja.Callable {
+// load gives a node: its process, in its own scope, with the store and fem of the runtime. slide is the one of a node
+// that several slides have, as build.py puts it.
+func (r runtime) load(path, slide string) goja.Callable {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		fail("%v", err)
+	}
+	if slide != "" {
+		src = []byte(strings.Replace(string(src), `const SLIDE = "solvers";`, `const SLIDE = "`+slide+`";`, 1))
 	}
 	v, err := r.vm.RunString("(function () {\n" + string(src) + "\nreturn process;\n})()")
 	if err != nil {
@@ -93,7 +97,11 @@ func main() {
 		fail("%v", err)
 	}
 	r := runtime{vm}
-	bench, status := r.load(filepath.Join(nodes, "benchmark.js")), r.load(filepath.Join(nodes, "server_status.js"))
+	shells(r, nodes, out)
+	if _, err := vm.RunString("SAVED = null;"); err != nil {
+		fail("%v", err)
+	}
+	bench, status := r.load(filepath.Join(nodes, "benchmark.js"), ""), r.load(filepath.Join(nodes, "server_status.js"), "solvers")
 	sim := func(values map[string]any) map[string]any {
 		p := map[string]any{"$slide": "solvers", "n": 6, "elemType": "TETRA10", "solver": "auto", "calc": 0, "local": 0, "clear": 0}
 		for k, v := range values {

@@ -1,7 +1,7 @@
 # FEM solvers — skyline, MUMPS and the iterative solver in `fem_runner`
 
-One slide that solves the same solid, a steel block clamped at its base with 100 kN across its top (a column of
-1 × 1 × 4 m or a cube of 1 m), on ever finer meshes, by the three solvers of go.fem in `fem_runner`, and keeps each run in a table and a chart.
+Two slides. The first one solves the same solid, a steel block clamped at its base with 100 kN across its top (a column of
+1 × 1 × 4 m or a cube of 1 m), on ever finer meshes, by the three solvers of go.fem in `fem_runner`, and keeps each run in a table and a chart. The second one, *Shells*, does the same with a shell, the roof of Scordelis and Lo, with the number of elements of its mesh to choose.
 
 ## Before you start
 
@@ -33,6 +33,8 @@ One slide that solves the same solid, a steel block clamped at its base with 100
 | n beyond what go.fem generates (500 000 nodes or elements) | The size panel says so and nothing is sent |
 | *Solve in the pipeline* with n ≤ 6 | Solved by the skyline in the Function node itself and saved in 3D (green point); larger meshes are refused there |
 | The panel *FEM runner logs* | *Logs*: the log of the calculation as it is written, with the memory MUMPS needs; *History*: the ended ones, each with its log |
+| Slide *Shells*: *Solve in the pipeline* with n = 4, 8, 16 and 32 | The roof in 3D, and how far the middle of its free edge goes down: 0.3142 m with n = 8, 0.3033 with 16, 0.3012 with 32, against the 0.3024 m of the reference (finer meshes settle about 0.30) |
+| Slide *Shells*: *Calculate on the server* with n = 100 and 200, `skyline` and `mumps` | Here (a PC, 4 threads): n = 100 (61 k equations), 5.5 s against 0.9 s; n = 200 (242 k), 82 s and 5.8 GB against 4 s and 2.1 GB |
 | *Clear the table* | The runs are forgotten |
 
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),
@@ -42,8 +44,10 @@ as the FEM Runner node gives them.
 
 - `nodes/benchmark.js` — the Function of the slide: the model (`"mesh": {"brick": …}` with `analysis.solver`), its size,
   and the job of its second output (kind `viewer`, saved in the slide).
+- `nodes/shells.js` — the Function of the slide *Shells*: it makes the mesh of the roof (2·n² triangles `SHELL3D`, n from 4
+  to 200), its size and its job. `iterative` is not offered: it takes 3D solids only.
 - `nodes/server_status.js` — after the FEM Runner node (`onNew: queue`): what it says, and the run added to the twin's
-  store (`solver_runs`); it asks the slide's node to draw the table again.
+  store (`solver_runs`); it asks the slide's node to draw the table again. Each slide has its copy: `build.py` writes its name in it.
 - `build.py` — runs both nodes through a whole session with the platform's go.fem (`runner/`) and writes
   `viewer_config.json`, `pipeline.yml` and `viewer_data.zip` (its 3D model is the one the pipeline solves with the
   default values). Run it after changing a node or go.fem:

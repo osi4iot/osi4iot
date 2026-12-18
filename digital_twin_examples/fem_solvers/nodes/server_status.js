@@ -2,10 +2,12 @@
 // Its three outputs come here: accepted (the job has an id: the run just sent is kept under it), progress, and the end,
 // which adds the run to the table with its CPU, time and memory (those of fem_runner's whole job: reading the model,
 // solving it and writing its results for the viewer, which are saved in the slide).
+// Each slide has its own copy of this node: build.py puts its name here.
 const SLIDE = "solvers";
-const RUNS_KEY = "solver_runs";
-const NEXT_KEY = "solver_next";
-const JOB_KEY = "solver_job_"; // + the id of a job: its run, until it ends
+const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+const RUNS_KEY = KEYS + "_runs";
+const NEXT_KEY = KEYS + "_next";
+const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
 
 const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 

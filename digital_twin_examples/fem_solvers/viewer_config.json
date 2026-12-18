@@ -183,6 +183,146 @@
             "h": 5
           }
         ]
+      },
+      {
+        "id": "shells",
+        "title": "Shells: the roof of Scordelis and Lo",
+        "tag": "Shells",
+        "panels": [
+          {
+            "id": "shells-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "n": {
+                "label": "Elements per side of the roof",
+                "units": "-",
+                "minValue": 4,
+                "maxValue": 200,
+                "defaultValue": 16,
+                "step": 2
+              },
+              "solver": {
+                "type": "list",
+                "label": "Solver",
+                "units": "",
+                "options": [
+                  "auto",
+                  "skyline",
+                  "mumps"
+                ],
+                "defaultValue": "auto"
+              },
+              "calc": {
+                "type": "button",
+                "label": "Calculate on the server"
+              },
+              "local": {
+                "type": "button",
+                "label": "Solve in the pipeline (small meshes)"
+              },
+              "clear": {
+                "type": "button",
+                "label": "Clear the table"
+              }
+            }
+          },
+          {
+            "id": "shells-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 7,
+            "title": "3D model: the last mesh solved",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "shells-res",
+            "type": "markdown",
+            "title": "This mesh and the server",
+            "x": 3,
+            "y": 7,
+            "w": 3,
+            "h": 5,
+            "text": "{{dtm2sim.shells.size}}\n\n{{dtm2sim.shells.server}}"
+          },
+          {
+            "id": "shells-chart",
+            "type": "dataChart",
+            "x": 6,
+            "y": 7,
+            "w": 3,
+            "h": 5,
+            "title": "CPU against equations",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "shells.sky_eq",
+                  "y": "shells.sky_cpu",
+                  "name": "skyline (server)",
+                  "style": "scatter",
+                  "color": "#ff9830"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "shells.mumps_eq",
+                  "y": "shells.mumps_cpu",
+                  "name": "MUMPS (server)",
+                  "style": "scatter",
+                  "color": "#5794f2"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "shells.local_eq",
+                  "y": "shells.local_cpu",
+                  "name": "skyline (pipeline)",
+                  "style": "scatter",
+                  "color": "#73bf69"
+                }
+              ],
+              "xLabel": "equations",
+              "yLabel": "CPU (s)",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "shells-about",
+            "type": "markdown",
+            "title": "About this shell",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 4,
+            "text": "**The roof of Scordelis and Lo**, the classic test of shell elements: a cylindrical vault (radius 25 m,\nlength 50 m, 80° of arc, 0.25 m thick) that rests on rigid diaphragms at its two curved ends, its straight edges free,\nunder its own weight. **n** is the number of elements per side: 2·n² triangles `SHELL3D`, of 6 degrees of freedom per\nnode.\n\n### Try it\n\n1. Press **Start simulation** and move **n**: the panel below the 3D model tells the size of the mesh.\n2. **Solve in the pipeline** with n = 4, 8, 16, 32: it also tells how far the middle of a free edge goes down, against\n   the 0.3024 m of the reference. n = 16 is already near; finer meshes settle about 0.30 m.\n3. **Calculate on the server** with n = 100 and 200, solver `skyline` and then `mumps`: the same shell, with the CPU and\n   the memory of each in the table and the chart.\n\nA shell is a surface: its matrix fills in much less than that of a solid with the same equations, so MUMPS is at ease\nwith n = 200, 242 k equations: here (a PC, 4 threads) 4 s and 2.1 GB, against 82 s and 5.8 GB of the skyline. The iterative solver takes 3D solids only.\n\nCPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer."
+          },
+          {
+            "id": "shells-runs",
+            "type": "markdown",
+            "title": "Runs",
+            "x": 9,
+            "y": 4,
+            "w": 3,
+            "h": 3,
+            "text": "{{dtm2sim.shells.runs}}"
+          },
+          {
+            "id": "shells-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
+          }
+        ]
       }
     ]
   }
