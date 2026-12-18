@@ -52,6 +52,9 @@ nodes:
       const LAST_KEY = "solver_last"; // the last values of the simulator, for a refresh asked by "Server status" ($refresh)
       // fem_runner factorises by MUMPS from these operations of the skyline when the solver is "auto" (fem.MumpsMinWork)
       const MUMPS_MIN_WORK = 1e8;
+      // and gives these solids, compact and of cells as long as wide, to the iterative solver from these equations (go.fem
+      // v0.18.0, its rule for "auto"). The log of the job has the last word: "Server status" reads it there
+      const ITERATIVE_MIN = 20000;
       // the most operations of a factorisation by the skyline that a Function solves in its 10 s, with the export
       const LOCAL_MAX_WORK = 6e9;
       // fem.Estimate only up to these equations (it numbers the mesh, and a Function has 10 s)
@@ -160,14 +163,16 @@ nodes:
                   return [{ topic: msg.topic, payload: out }, null];
               }
               const e = equations <= ESTIMATE_MAX ? fem.Estimate(blockModel(n, elemType, "skyline", shape)) : null;
+              const byIterations = asked === "iterative" || (asked === "auto" && equations >= ITERATIVE_MIN);
               const byMumps = asked === "mumps" || (asked === "auto" && (!e || e.operations >= MUMPS_MIN_WORK));
-              const solver = asked === "iterative" ? "iterative" : byMumps ? "MUMPS" : "skyline";
+              const solver = byIterations ? "iterative" : byMumps ? "MUMPS" : "skyline";
               panel.size = "**" + elemType + ", " + shape + ", n = " + n + ":** " + fmtCount(nodes) + " nodes, **" + fmtCount(equations) + " equations**" +
                   (e ? ", profile " + fmtCount(e.profile) + " (" + Math.round((e.profile * 8) / 1048576) + " MB for the skyline), " +
                       e.operations.toExponential(2) + " operations of a factorisation by the skyline"
                       : " (too many to number in a Function: no profile)") +
                   ". On the server, " + (solver === "iterative" ? "the **iterative** solver solves it, without factors" : "**" + solver + "** factorises it") +
-                  (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
+                  (asked === "auto" ? " (auto: the iterative solver from " + fmtCount(ITERATIVE_MIN) + " equations in a compact solid; below, MUMPS from " +
+                      MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
                   ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
               const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
               if (p.calc === 1) {
@@ -250,6 +255,14 @@ nodes:
           }
       }
 
+      // the solver that the log of a job names: "solver: MUMPS (direct), chosen by auto: …", "solved in 2 s by the solver iterative"
+      function solverIn(log) {
+          const after = /iterative, then direct \((\w+)\)/.exec(String(log || "")); // the iterative one gave up
+          if (after) return after[1];
+          const found = /(?:^|\s)solver:? (iterative|MUMPS|skyline)\b/.exec(String(log || ""));
+          return found ? found[1] : "";
+      }
+
       function process(msg) {
           const p = msg.payload || {};
           const kv = Go().KvStore();
@@ -282,6 +295,9 @@ nodes:
               // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
               return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
           } else {
+              const named = solverIn(p.log);
+              const run = named ? read(kv, JOB_KEY + p.jobId, null) : null;
+              if (run && run.solver !== named) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(Object.assign(run, { solver: named })));
               text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
                   (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
           }
@@ -529,6 +545,14 @@ nodes:
           }
       }
 
+      // the solver that the log of a job names: "solver: MUMPS (direct), chosen by auto: …", "solved in 2 s by the solver iterative"
+      function solverIn(log) {
+          const after = /iterative, then direct \((\w+)\)/.exec(String(log || "")); // the iterative one gave up
+          if (after) return after[1];
+          const found = /(?:^|\s)solver:? (iterative|MUMPS|skyline)\b/.exec(String(log || ""));
+          return found ? found[1] : "";
+      }
+
       function process(msg) {
           const p = msg.payload || {};
           const kv = Go().KvStore();
@@ -561,6 +585,9 @@ nodes:
               // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
               return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
           } else {
+              const named = solverIn(p.log);
+              const run = named ? read(kv, JOB_KEY + p.jobId, null) : null;
+              if (run && run.solver !== named) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(Object.assign(run, { solver: named })));
               text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
                   (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
           }

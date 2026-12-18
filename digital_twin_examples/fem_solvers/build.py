@@ -81,8 +81,8 @@ long calculations.
 - **MUMPS**: a sparse multifrontal solver (in `fem_runner` only, not in the pipelines or the browser), which keeps
   only the values that are not zero and orders the equations to create few. `auto` takes it from 10⁸ operations.
 - **Iterative** (in `fem_runner` only): the conjugate gradient with a multigrid (AMGCL). It makes no factors, so its
-  memory grows with the mesh: the one for large solids. Thin plates and slender pieces are for MUMPS. `auto` never takes
-  it.
+  memory grows with the mesh: the one for large solids. Thin plates and slender pieces are for MUMPS. `auto` takes it for
+  compact solids from 20 000 equations, as these, and the log says which solver it chose and why.
 
 ### Try it
 

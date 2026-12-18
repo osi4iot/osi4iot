@@ -20,6 +20,14 @@ function read(kv, key, empty) {
     }
 }
 
+// the solver that the log of a job names: "solver: MUMPS (direct), chosen by auto: …", "solved in 2 s by the solver iterative"
+function solverIn(log) {
+    const after = /iterative, then direct \((\w+)\)/.exec(String(log || "")); // the iterative one gave up
+    if (after) return after[1];
+    const found = /(?:^|\s)solver:? (iterative|MUMPS|skyline)\b/.exec(String(log || ""));
+    return found ? found[1] : "";
+}
+
 function process(msg) {
     const p = msg.payload || {};
     const kv = Go().KvStore();
@@ -52,6 +60,9 @@ function process(msg) {
         // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
         return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
     } else {
+        const named = solverIn(p.log);
+        const run = named ? read(kv, JOB_KEY + p.jobId, null) : null;
+        if (run && run.solver !== named) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(Object.assign(run, { solver: named })));
         text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
             (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
     }

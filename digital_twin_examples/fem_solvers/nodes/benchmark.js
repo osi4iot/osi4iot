@@ -15,6 +15,9 @@ const NEXT_KEY = "solver_next"; // the run just sent, until the FEM Runner node 
 const LAST_KEY = "solver_last"; // the last values of the simulator, for a refresh asked by "Server status" ($refresh)
 // fem_runner factorises by MUMPS from these operations of the skyline when the solver is "auto" (fem.MumpsMinWork)
 const MUMPS_MIN_WORK = 1e8;
+// and gives these solids, compact and of cells as long as wide, to the iterative solver from these equations (go.fem
+// v0.18.0, its rule for "auto"). The log of the job has the last word: "Server status" reads it there
+const ITERATIVE_MIN = 20000;
 // the most operations of a factorisation by the skyline that a Function solves in its 10 s, with the export
 const LOCAL_MAX_WORK = 6e9;
 // fem.Estimate only up to these equations (it numbers the mesh, and a Function has 10 s)
@@ -123,14 +126,16 @@ function process(msg) {
             return [{ topic: msg.topic, payload: out }, null];
         }
         const e = equations <= ESTIMATE_MAX ? fem.Estimate(blockModel(n, elemType, "skyline", shape)) : null;
+        const byIterations = asked === "iterative" || (asked === "auto" && equations >= ITERATIVE_MIN);
         const byMumps = asked === "mumps" || (asked === "auto" && (!e || e.operations >= MUMPS_MIN_WORK));
-        const solver = asked === "iterative" ? "iterative" : byMumps ? "MUMPS" : "skyline";
+        const solver = byIterations ? "iterative" : byMumps ? "MUMPS" : "skyline";
         panel.size = "**" + elemType + ", " + shape + ", n = " + n + ":** " + fmtCount(nodes) + " nodes, **" + fmtCount(equations) + " equations**" +
             (e ? ", profile " + fmtCount(e.profile) + " (" + Math.round((e.profile * 8) / 1048576) + " MB for the skyline), " +
                 e.operations.toExponential(2) + " operations of a factorisation by the skyline"
                 : " (too many to number in a Function: no profile)") +
             ". On the server, " + (solver === "iterative" ? "the **iterative** solver solves it, without factors" : "**" + solver + "** factorises it") +
-            (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
+            (asked === "auto" ? " (auto: the iterative solver from " + fmtCount(ITERATIVE_MIN) + " equations in a compact solid; below, MUMPS from " +
+                MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
             ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
         const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
         if (p.calc === 1) {
