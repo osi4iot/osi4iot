@@ -35,7 +35,7 @@ Two slides. The first one solves the same solid, a steel block clamped at its ba
 | The panel *FEM runner logs* | *Logs*: the log of the calculation as it is written, with the memory MUMPS needs; *History*: the ended ones, each with its log |
 | Slide *Shells*: *Solve in the pipeline* with n = 4, 8, 16 and 32 | The roof in 3D, and how far the middle of its free edge goes down: 0.3142 m with n = 8, 0.3033 with 16, 0.3012 with 32, against the 0.3024 m of the reference (finer meshes settle about 0.30) |
 | Slide *Shells*: *Calculate on the server* with n = 100 and 200, `skyline` and `mumps` | Here (a PC, 4 threads): n = 100 (61 k equations), 5.5 s against 0.9 s; n = 200 (242 k), 82 s and 5.8 GB against 4 s and 2.1 GB |
-| Slide *Shells*: n = 300, `mumps` | 542 k equations, 9 s and 4.5 GB. A replica of 8 GB gets to about n = 320: one of 12 GB to 380, and n = 400 (963 k equations, the most this twin makes) needs 14 GB; the server refuses what does not fit |
+| Slide *Shells*: n = 300, `mumps` | 542 k equations, 9 s and 4.5 GB. n = 400, the most this twin makes: 963 k equations, 24 s and 7.9 GB, for a replica of 12 GB (one of 8 GB gets to about n = 380, and to 320 before `fem_runner` 2.0.7) |
 | *Clear the table* | The runs are forgotten |
 
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),

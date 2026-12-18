@@ -18,7 +18,7 @@ const MUMPS_MIN_WORK = 1e8;
 // the most operations of a factorisation by the skyline that a Function solves in its 10 s, with the export
 const LOCAL_MAX_WORK = 3e9;
 // the finest mesh that this node makes: 320 k triangles, some 3 s of its 10. A replica of fem_runner of 8 GB solves up to
-// about n = 320, one of 12 GB up to 380; the server refuses finer ones
+// about n = 380, one of 12 GB all of them
 const MAX_N = 400;
 // the deflection at the middle of a free edge that the literature gives (MacNeal and Harder, 1985)
 const REFERENCE = 0.3024;
