@@ -324,7 +324,8 @@ eventos y avisa al terminar.
 
 - En la pestaña **Files** del panel 3D Model: **Calcular en el servidor**, con un modelo JSON (el de `fem_solver`) o un
   estudio. Solo para Editores.
-- Lista de trabajos del gemelo: estado, progreso, CPU consumida, cancelar.
+- Trabajos del gemelo que esperan o se calculan: estado, progreso, CPU consumida, cancelar. El log y los terminados, en
+  el panel **FEM runner logs** (9.5).
 
 ### 9.4 Aviso al terminar
 
@@ -332,6 +333,22 @@ Cuando un trabajo termina (bien, con fallo, cancelado o por tiempo), el usuario 
 el gemelo, la diapositiva, el tipo, el estado, la CPU consumida y, si falló, el motivo. Para un trabajo de un script es el
 usuario que guardó el flujo, como en los demás avisos de pipelines (los de los tokens).
 - La diapositiva muestra los resultados parciales (7.2).
+
+### 9.5 Panel FEM runner logs (2026-12-18)
+
+La lista de trabajos de la pestaña Files crecía sin límite y solo se guardaba la última línea del log. Ahora:
+
+- **fem_runner** (`joblog.go`): cada evento lleva las líneas nuevas del log (`lines`) y el número de la primera en su
+  intento (`linesFrom`), cada 3 s. Las de un evento que no se pudo publicar van en el siguiente. Máximo 200 líneas y
+  100 KB por evento; tras 5000 líneas de un intento, solo la última de cada evento. `log` sigue siendo la última línea.
+- **admin_api**: las guarda en `grafanadb.fem_job_log` (clave: trabajo, intento y primera línea, así que un evento
+  repetido no las duplica) durante 30 días. `GET /fem_job_log/:groupId/:jobId?after=<id>` da las partes posteriores a
+  `after` (Viewer).
+- **frontend** (`Workspace/FemRunnerPanel.tsx`, tipo de panel `femRunnerLogs`, uno por diapositiva): pestaña *Logs* con
+  los trabajos que esperan o se calculan, el log del que se calcula y *Cancel* (Editor); sin ninguno, el log del último.
+  Pestaña *History* con los terminados (los 100 últimos) y el log de cada uno. Pregunta a admin_api cada 3 s mientras
+  hay trabajos y cada 10 s si no.
+- Los trabajos anteriores a este cambio solo tienen su última línea.
 
 ## 10. fem_go_lib
 
@@ -576,3 +593,8 @@ Recursos de fem_runner: la CLI preveía para el pool compartido 4 CPU y 8 GB (`D
 fem_runner on` los aplica), y desde fem_runner 2.0.4 el límite por defecto de un trabajo (`maxMemoryMB` vacío) es el
 80 % de la memoria que la réplica tiene de verdad: el límite de su contenedor (cgroup v2 o v1) o la memoria de la
 máquina (`MemTotal`), la menor; 4096 MB solo si no puede leer ninguna.
+
+Memoria de MUMPS (2026-12-18): fem_go_lib v0.16.0 compara con el límite del trabajo lo que MUMPS pide cuando ha ordenado
+la matriz, antes de factorizar, y el log lo dice. La estimación de antes (0,6 del perfil) se quedaba corta: TETRA10 con
+418 000 ecuaciones se estimaba en 6389 MB y pide 7420 MB. El límite cuenta las matrices, no el modelo ni los resultados
+(entre 1 y 2,5 GB más en los ejemplos medidos).
