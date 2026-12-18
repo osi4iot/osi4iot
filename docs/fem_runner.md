@@ -599,6 +599,11 @@ la matriz, antes de factorizar, y el log lo dice. La estimación de antes (0,6 d
 418 000 ecuaciones se estimaba en 6389 MB y pide 7420 MB. El límite cuenta las matrices, no el modelo ni los resultados
 (entre 1 y 2,5 GB más en los ejemplos medidos).
 
+Desde fem_go_lib v0.17.1 (fem_runner 2.0.7) esa estimación ya no rechaza nada con MUMPS: al principio solo se comparan las
+matrices con el límite, y los factores cuando MUMPS ha ordenado la matriz. En láminas era unas cuatro veces mayor de lo
+debido: la cubierta de 963 000 ecuaciones de `fem_solvers` se rechazaba con 10 927 MB y pide 2799 MB. Ahí manda el
+proceso, que llega a 7,9 GB (11 GB con 1,27 M de ecuaciones), y lo vigila `watchMemory`.
+
 Solver iterativo (2026-12-18): fem_go_lib v0.17.0 añade `analysis.solver: "iterative"` (gradiente conjugado con el
 multimalla de AMGCL), para el estático de sólidos 3D, lineal y con Newton; la imagen compila femgo con
 `-tags "mumps amgcl"`. No factoriza, así que su memoria crece con la malla: TETRA10 con 418 000 ecuaciones, 7,6 s y 3,7 GB
