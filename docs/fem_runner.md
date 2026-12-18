@@ -607,7 +607,7 @@ proceso, que llega a 7,9 GB (11 GB con 1,27 M de ecuaciones), y lo vigila `watch
 Solver iterativo (2026-12-18): fem_go_lib v0.17.0 añade `analysis.solver: "iterative"` (gradiente conjugado con el
 multimalla de AMGCL), para el estático de sólidos 3D, lineal y con Newton; la imagen compila femgo con
 `-tags "mumps amgcl"`. No factoriza, así que su memoria crece con la malla: TETRA10 con 418 000 ecuaciones, 7,6 s y 3,7 GB
-de proceso frente a 33 s y 9,3 GB con MUMPS. `auto` no lo elige. En una réplica de 8 GB llega a unas 700 000 ecuaciones.
+de proceso frente a 33 s y 9,3 GB con MUMPS. `auto` no lo elegía hasta la v0.18.0. En una réplica de 8 GB llega a unas 700 000 ecuaciones.
 
 Con él manda la memoria del modelo y de los resultados, que el límite del trabajo no cuenta: 1,4 M de ecuaciones pasan
 el límite (5,5 GB de matrices) y el proceso necesita 13 GB. Por eso la réplica mira cada 250 ms la memoria del proceso
@@ -618,3 +618,10 @@ Desde fem_go_lib v0.17.3 (fem_runner 2.0.8) ese pico es un tercio menor, en el m
 y 8,6 GB con 1,38 M, que caben en una réplica de 12 GB. El multimalla se prepara con menos copias de la matriz, y femgo
 recoge antes la basura de Go (`GOGC=50`), lo que baja también el pico con MUMPS. El log dice lo que ocupa el multimalla
 (1,1 GB con 807 000 ecuaciones): el resto es el modelo, sus matrices y sus resultados. La v0.17.2 es igual que la v0.17.1.
+
+Desde fem_go_lib v0.18.0 (fem_runner 2.0.9) `auto` elige el iterativo en los sólidos 3D compactos y grandes: estático sin
+grandes desplazamientos, 20 000 ecuaciones o más, grosor medio (2·volumen/superficie) de al menos 0,045 del largo,
+elementos poco estirados, ν hasta 0,45, rigideces hasta 10 a 1 y hasta 4 combinaciones de cargas. Ahí fue más rápido que
+MUMPS en todos los modelos medidos (de 1,1 a 3,4 veces). Si no converge en 200 iteraciones sigue un solver directo. El log
+dice siempre qué solver resuelve, quién lo eligió y por qué: `solver: MUMPS (direct), chosen by auto: a large matrix; not
+the iterative one: a thin or slender piece, its mean thickness 0.02 of its length`.

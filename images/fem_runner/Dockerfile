@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/fem_runner .
 
 FROM golang:1.26-bookworm AS femgo-builder
-ARG FEM_GO_LIB_VERSION=v0.17.3
+ARG FEM_GO_LIB_VERSION=v0.18.0
 RUN apt-get update && apt-get install -y --no-install-recommends libmumps-seq-dev libopenblas-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
