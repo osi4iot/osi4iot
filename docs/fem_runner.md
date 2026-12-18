@@ -613,3 +613,8 @@ Con él manda la memoria del modelo y de los resultados, que el límite del trab
 el límite (5,5 GB de matrices) y el proceso necesita 13 GB. Por eso la réplica mira cada 250 ms la memoria del proceso
 (`watchMemory`, `process.go`) y, al pasar del 93 % de la suya, lo termina: el trabajo acaba como `failed`, con el
 motivo y sin reintentos. Antes el núcleo mataba el proceso y el trabajo se intentaba 5 veces.
+
+Desde fem_go_lib v0.17.3 (fem_runner 2.0.8) ese pico es un tercio menor, en el mismo tiempo: 2,6 GB con 418 000 ecuaciones
+y 8,6 GB con 1,38 M, que caben en una réplica de 12 GB. El multimalla se prepara con menos copias de la matriz, y femgo
+recoge antes la basura de Go (`GOGC=50`), lo que baja también el pico con MUMPS. El log dice lo que ocupa el multimalla
+(1,1 GB con 807 000 ecuaciones): el resto es el modelo, sus matrices y sus resultados. La v0.17.2 es igual que la v0.17.1.
