@@ -50,10 +50,12 @@ type Event struct {
 	CpuSeconds   float64  `json:"cpuSeconds"`
 	WallSeconds  float64  `json:"wallSeconds"`
 	PeakMemoryMB int      `json:"peakMemoryMB,omitempty"`
-	Log          string   `json:"log,omitempty"`   // the last line of the progress
-	Error        string   `json:"error,omitempty"` // failed, retrying, timeout
-	Files        []string `json:"files,omitempty"` // done: the files of the results, under the job's output
-	Set          string   `json:"set,omitempty"`   // done: the folder of the set of results (viewer)
+	Log          string   `json:"log,omitempty"`       // the last line of the progress
+	LinesFrom    int      `json:"linesFrom,omitempty"` // the number of the first of Lines in the log of the attempt
+	Lines        []string `json:"lines,omitempty"`     // the new lines of the log (joblog.go)
+	Error        string   `json:"error,omitempty"`     // failed, retrying, timeout
+	Files        []string `json:"files,omitempty"`     // done: the files of the results, under the job's output
+	Set          string   `json:"set,omitempty"`       // done: the folder of the set of results (viewer)
 	Warnings     []string `json:"warnings,omitempty"`
 	ResultBytes  int64    `json:"resultBytes,omitempty"`
 	// a study: its models done (solved, or restored from the checkpoints of an earlier attempt) and how many there are
@@ -326,6 +328,17 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	res := r.attempt(jobCtx, dir, job, attempt)
 	ev := Event{Attempt: attempt, CpuSeconds: res.cpuSeconds, WallSeconds: res.wallSeconds, PeakMemoryMB: res.peakMemoryMB, Log: res.lastLog,
 		Done: res.points.done, Total: res.points.total}
+	// the end of the log: what does not fit in the event that tells the end goes before it
+	for {
+		ev.LinesFrom, ev.Lines = res.log.next()
+		if len(ev.Lines) == len(res.log.lines) {
+			break
+		}
+		part := ev
+		part.State = stateProgress
+		r.publish(job, part)
+		res.log.told(len(ev.Lines))
+	}
 
 	cause := context.Cause(jobCtx)
 	switch {
@@ -383,6 +396,7 @@ type attemptResult struct {
 	failure      string
 	points       pointCount
 	lastLog      string
+	log          jobLog // what was not told yet
 	cpuSeconds   float64
 	wallSeconds  float64
 	peakMemoryMB int
@@ -423,9 +437,9 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	if m := job.Limits.MaxMemoryMB; m > 0 && m < maxMemoryMB {
 		maxMemoryMB = m
 	}
-	res := r.calculate(ctx, dir, maxMemoryMB, up, func(p progress) {
-		r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog,
-			Done: p.points.done, Total: p.points.total})
+	res := r.calculate(ctx, dir, maxMemoryMB, up, func(p progress) bool {
+		return r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog,
+			LinesFrom: p.linesFrom, Lines: p.lines, Done: p.points.done, Total: p.points.total})
 	})
 	if up != nil {
 		up.close() // the checkpoints and the partial sets, uploaded before the end is told
@@ -455,14 +469,14 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	return res
 }
 
-// publish tells an event of the job, trying again for a while: admin_api counts the usage with them.
-func (r *Runner) publish(job JobMessage, ev Event) {
+// publish tells an event of the job, trying again for a while, and whether it could: admin_api counts the usage with them.
+func (r *Runner) publish(job JobMessage, ev Event) bool {
 	ev.JobId, ev.Replica, ev.Pool = job.JobId, r.cfg.Replica, r.cfg.poolLabel()
 	ev.Time = time.Now().UTC().Format(time.RFC3339Nano)
 	data, err := json.Marshal(ev)
 	if err != nil {
 		r.log.Error("An event could not be written", "error", err)
-		return
+		return false
 	}
 	subject := eventSubject(job.GroupUid, job.JobId)
 	tries := 6
@@ -474,11 +488,12 @@ func (r *Runner) publish(job JobMessage, ev Event) {
 		_, err = r.js.Publish(ctx, subject, data)
 		cancel()
 		if err == nil {
-			return
+			return true
 		}
 		time.Sleep(time.Duration(1<<i) * 500 * time.Millisecond)
 	}
 	r.log.Error("An event of a job could not be told", "job", job.JobId, "state", ev.State, "error", err)
+	return false
 }
 
 // removeLeft empties the folder of the jobs: what a replica that stopped left.

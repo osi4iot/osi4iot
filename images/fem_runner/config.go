@@ -57,7 +57,7 @@ type timingConfig struct {
 var defaultTiming = timingConfig{
 	AckWait:    2 * time.Minute,
 	Heartbeat:  30 * time.Second,
-	Progress:   10 * time.Second,
+	Progress:   3 * time.Second,
 	StopGrace:  15 * time.Second,
 	RetryDelay: 10 * time.Second,
 	Fetch:      30 * time.Second,

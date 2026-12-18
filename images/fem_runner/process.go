@@ -32,13 +32,16 @@ type progress struct {
 	cpuSeconds, wallSeconds float64
 	lastLog                 string
 	points                  pointCount
+	linesFrom               int // the new lines of the log
+	lines                   []string
 }
 
 // the most of the standard error kept, for the message of a process that broke
 const stderrTail = 4 << 10
 
-// calculate runs the process of a job in dir. up, for a study, uploads its checkpoints and partial sets as they come.
-func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up *uploader, report func(progress)) (res attemptResult) {
+// calculate runs the process of a job in dir. report tells how it goes, and whether it could; the lines of the log that
+// were not told are left in the result. up, for a study, uploads its checkpoints and partial sets as they come.
+func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up *uploader, report func(progress) bool) (res attemptResult) {
 	begin := time.Now()
 	cmd := exec.CommandContext(ctx, r.cfg.Femgo, "job", "-max-memory", strconv.Itoa(maxMemoryMB), dir)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -84,6 +87,7 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 			switch e.Event {
 			case "log":
 				res.lastLog = e.Text
+				res.log.add(e.Text)
 			case "restored", "point":
 				res.points = pointCount{e.Done, e.Total}
 			case "done":
@@ -120,10 +124,15 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 			case <-tick.C:
 				mu.Lock()
 				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points}
+				p.linesFrom, p.lines = res.log.next()
 				mu.Unlock()
-				if key := fmt.Sprintf("%.0f %s %d", p.cpuSeconds, p.lastLog, p.points.done); key != last {
+				if key := fmt.Sprintf("%.0f %s %d", p.cpuSeconds, p.lastLog, p.points.done); key != last || len(p.lines) > 0 {
 					last = key
-					report(p)
+					if report(p) && len(p.lines) > 0 {
+						mu.Lock()
+						res.log.told(len(p.lines))
+						mu.Unlock()
+					}
 				}
 			}
 		}
