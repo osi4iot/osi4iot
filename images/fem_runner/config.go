@@ -25,6 +25,7 @@ type Config struct {
 	MaxMemoryMB       int          `yaml:"maxMemoryMB"` // what the matrices of a job may take; 0: 80 % of the container's memory
 	WorkDir           string       `yaml:"workDir"`     // where the jobs are calculated: temporary, the results go to S3
 	Femgo             string       `yaml:"femgo"`       // the femgo built with MUMPS
+	MemoryMB          int          `yaml:"-"`           // what the replica has; 0: not known
 	Replica           string       `yaml:"-"`
 	Timing            timingConfig `yaml:"-"`
 }
@@ -107,8 +108,9 @@ func (c *Config) complete() error {
 			c.MaxSeconds = defaultExclusiveMaxSeconds
 		}
 	}
+	c.MemoryMB = replicaMemoryMB()
 	if c.MaxMemoryMB <= 0 {
-		c.MaxMemoryMB = defaultMaxMemoryMB()
+		c.MaxMemoryMB = defaultMaxMemoryMB(c.MemoryMB)
 	}
 	if c.WorkDir == "" {
 		c.WorkDir = os.TempDir() + "/fem_runner"
@@ -125,13 +127,21 @@ func (c *Config) complete() error {
 	return nil
 }
 
-// defaultMaxMemoryMB is 80 % of the memory the replica really has: the limit of its container (cgroup v2, or v1) or
-// the memory of the machine, the smaller; 4096 MB when neither can be read.
-func defaultMaxMemoryMB() int {
-	return maxMemoryFrom([]string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"}, "/proc/meminfo")
+// defaultMaxMemoryMB is 80 % of the memory the replica has, 4096 MB when it is not known.
+func defaultMaxMemoryMB(memoryMB int) int {
+	if memoryMB <= 0 {
+		return 4096
+	}
+	return memoryMB * 8 / 10
 }
 
-func maxMemoryFrom(limitFiles []string, meminfo string) int {
+// replicaMemoryMB is the memory the replica really has: the limit of its container (cgroup v2, or v1) or the memory of
+// the machine, the smaller; 0 when neither can be read.
+func replicaMemoryMB() int {
+	return memoryFrom([]string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"}, "/proc/meminfo")
+}
+
+func memoryFrom(limitFiles []string, meminfo string) int {
 	var bytes int64
 	for _, f := range limitFiles {
 		data, err := os.ReadFile(f)
@@ -154,10 +164,7 @@ func maxMemoryFrom(limitFiles []string, meminfo string) int {
 			}
 		}
 	}
-	if bytes == 0 {
-		return 4096
-	}
-	return int(bytes * 8 / 10 >> 20)
+	return int(bytes >> 20)
 }
 
 // The subjects and streams of the jobs (docs/fem_runner.md). admin_api publishes the jobs in FEM_JOBS, which this

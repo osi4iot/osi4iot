@@ -109,8 +109,13 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 		}
 	}()
 
-	// the progress, with the CPU of the process so far
+	// the memory of the whole process: the model and its results are not in the limit of the matrices, and a process
+	// that exhausts the container is killed without a reason, or takes the replica with it
 	stop := make(chan struct{})
+	exhausted := make(chan int, 1) // the MB it had when it was stopped
+	go r.watchMemory(cmd.Process, stop, exhausted)
+
+	// the progress, with the CPU of the process so far
 	sampled := make(chan struct{})
 	go func() {
 		defer close(sampled)
@@ -151,6 +156,22 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	if err != nil && ctx.Err() == nil {
+		mb := 0
+		select {
+		case mb = <-exhausted:
+		default:
+			if limit := r.cfg.MemoryMB; limit > 0 && res.peakMemoryMB > limit*85/100 && strings.Contains(err.Error(), "signal: killed") {
+				mb = res.peakMemoryMB // the kernel was faster
+			}
+		}
+		if mb > 0 { // it would be the same again: not tried any more
+			res.done, res.modelError = nil, true
+			res.failure = fmt.Sprintf("the calculation needs more memory than its replica has: it took %d MB of %d MB, with the model and its "+
+				"results: use a coarser mesh or give fem_runner more memory", mb, r.cfg.MemoryMB)
+			return res
+		}
+	}
 	switch {
 	case err == nil && res.done == nil:
 		res.err = fmt.Errorf("femgo ended without results")
@@ -164,6 +185,50 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 		}
 	}
 	return res
+}
+
+// watchMemory ends the process when it takes nearly all the memory of the replica, and tells how much it had.
+func (r *Runner) watchMemory(p *os.Process, stop <-chan struct{}, exhausted chan<- int) {
+	if r.cfg.MemoryMB <= 0 {
+		return
+	}
+	limit := r.cfg.MemoryMB * memoryShare / 100
+	tick := time.NewTicker(memoryEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			if mb := processMemoryMB(p.Pid); mb > limit {
+				exhausted <- mb
+				p.Kill()
+				return
+			}
+		}
+	}
+}
+
+const (
+	memoryShare = 93 // the most of the replica's memory that the process may take, in %: the rest is the replica's own
+	memoryEvery = 250 * time.Millisecond
+)
+
+// processMemoryMB is the memory that a process has now (Linux: the resident pages of /proc/<pid>/statm); 0 if unknown.
+func processMemoryMB(pid int) int {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/statm")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) < 2 {
+		return 0
+	}
+	pages, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return int(pages * int64(os.Getpagesize()) >> 20)
 }
 
 // processCPU is the CPU that a process has taken so far, in seconds (Linux: /proc/<pid>/stat); 0 if it is not known.

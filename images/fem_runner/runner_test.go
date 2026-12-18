@@ -72,6 +72,14 @@ func fakeFemgo(args []string) int {
 		os.MkdirAll(filepath.Join(dir, "points"), 0o755)
 		fmt.Fprintln(os.Stderr, "killed while solving the first point left")
 		return 2
+	case "memory":
+		big := make([]byte, 300<<20)
+		for i := range big {
+			big[i] = 1
+		}
+		time.Sleep(20 * time.Second)
+		fmt.Fprintln(os.Stderr, len(big), big[len(big)/2]) // in use until here
+		return done()
 	case "slow", "sleep":
 		end := time.Now().Add(time.Duration(in.Model.Seconds) * time.Second)
 		for i := 0; time.Now().Before(end); i++ {
@@ -194,6 +202,7 @@ type testBed struct {
 	runnerURL string // the replicas connect with their own user, when it has permissions
 	js        jetstream.JetStream
 	store     *memStore
+	memoryMB  int // that of the replicas (0: the machine's)
 	mu        sync.Mutex
 	events    []Event
 }
@@ -271,6 +280,9 @@ func (b *testBed) runner(pool string) (stop func()) {
 	}
 	if err := cfg.complete(); err != nil {
 		b.t.Fatal(err)
+	}
+	if b.memoryMB > 0 {
+		cfg.MemoryMB = b.memoryMB
 	}
 	nc := b.nc
 	if b.runnerURL != "" {
@@ -418,6 +430,19 @@ func TestJobModelFails(t *testing.T) {
 	if got := b.states(id); strings.Join(got, " ") != "running failed" {
 		t.Errorf("tried again: %v", got)
 	}
+}
+
+// A process that takes the memory of the replica is stopped, with the reason, and not tried again.
+func TestJobExhaustsTheMemory(t *testing.T) {
+	b := newTestBed(t)
+	b.memoryMB = 200
+	b.runner("")
+	id := b.submit("femjobs.shared.org_1", `{"fake": "memory"}`, nil)
+	e := b.ends(id, stateFailed)
+	if !strings.Contains(e.Error, "needs more memory than its replica has") || !strings.Contains(e.Error, "of 200 MB") || e.Attempt != 1 {
+		t.Errorf("the event %+v", e)
+	}
+	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
 }
 
 func TestJobCrashesIsTriedAgain(t *testing.T) {

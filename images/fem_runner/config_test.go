@@ -7,7 +7,7 @@ import (
 )
 
 // The limit of a job is 80 % of the memory the replica has: its container's limit or the machine's, the smaller.
-func TestMaxMemoryFrom(t *testing.T) {
+func TestDefaultMaxMemory(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, text string) string {
 		path := filepath.Join(dir, name)
@@ -32,7 +32,7 @@ func TestMaxMemoryFrom(t *testing.T) {
 		{"a limit larger than the machine", []string{v2Limit}, small, 3200},
 		{"nothing readable", []string{filepath.Join(dir, "none")}, filepath.Join(dir, "none"), 4096},
 	} {
-		if got := maxMemoryFrom(c.limits, c.meminfo); got != c.want {
+		if got := defaultMaxMemoryMB(memoryFrom(c.limits, c.meminfo)); got != c.want {
 			t.Errorf("%s: %d MB, not %d", c.name, got, c.want)
 		}
 	}
