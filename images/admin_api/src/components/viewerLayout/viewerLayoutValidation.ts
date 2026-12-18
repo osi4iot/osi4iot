@@ -96,6 +96,8 @@ export const VIEWER_PANEL_TYPES = [
 	// a group's control room: its Health and Pipeline logs (one of each per slide)
 	"health",
 	"pipelineLogs",
+	// the FEM calculations of the digital twin in fem_runner: the log of the one going on and those that ended (one per slide)
+	"femRunnerLogs",
 	// the organization overview: its indicators (one per slide)
 	"orgOverview",
 	// the digital twin's simulator (one per slide; docked or floating)
@@ -105,7 +107,7 @@ export const VIEWER_PANEL_TYPES = [
 	// "surface" now: still accepted, the frontend turns them into Data charts.
 	"dataChart",
 ] as const;
-const ONE_PER_SLIDE = ["alarms", "approvals", "assetState", "health", "pipelineLogs", "orgOverview"];
+const ONE_PER_SLIDE = ["alarms", "approvals", "assetState", "health", "pipelineLogs", "femRunnerLogs", "orgOverview"];
 // one per slide, or one per frame of its canvas (slideModels.ts: the scope slide:frame)
 const ONE_PER_FRAME = ["model", "simulator"];
 // the panels that can float over the slide

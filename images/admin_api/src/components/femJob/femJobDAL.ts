@@ -106,6 +106,21 @@ export const ensureFemJobTables = async (): Promise<void> => {
 	await pool.query(
 		`CREATE INDEX IF NOT EXISTS idx_fem_job_twin_created ON grafanadb.fem_job (digital_twin_id, created_at DESC)`
 	);
+	// the log of the calculation, a row per event that brings lines of it; the key makes an event that arrives twice
+	// change nothing
+	await pool.query(
+		`CREATE TABLE IF NOT EXISTS grafanadb.fem_job_log (
+			id BIGSERIAL,
+			job_id VARCHAR(64) NOT NULL,
+			attempt INTEGER NOT NULL,
+			line_from INTEGER NOT NULL,
+			lines JSONB NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (job_id, attempt, line_from),
+			CONSTRAINT fk_fem_job_log_job FOREIGN KEY(job_id) REFERENCES grafanadb.fem_job(id) ON DELETE CASCADE
+		)`
+	);
+	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_log_created ON grafanadb.fem_job_log (created_at)`);
 };
 
 // The usage table, in the metrics database (eventHistory.ts runs it with the other histories, in one replica)
@@ -431,6 +446,9 @@ export interface IFemJobEvent {
 	wallSeconds: number;
 	peakMemoryMB?: number;
 	log?: string;
+	// the new lines of the log of the attempt, and the number of the first one
+	linesFrom?: number;
+	lines?: string[];
 	error?: string;
 	files?: string[];
 	set?: string;
@@ -461,6 +479,9 @@ export const femJobEventProblem = (e: Partial<IFemJobEvent>): string | null => {
 	if (typeof e.wallSeconds !== "number" || !(e.wallSeconds >= 0)) return "wallSeconds";
 	if (typeof e.time !== "string" || Number.isNaN(Date.parse(e.time))) return "time";
 	if (!count(e.done) || !count(e.total)) return "done";
+	if (!count(e.linesFrom)) return "linesFrom";
+	if (e.lines !== undefined && !(Array.isArray(e.lines) && e.lines.every((l) => typeof l === "string")))
+		return "lines";
 	if (e.partial !== undefined) {
 		const p = e.partial;
 		if (
@@ -610,4 +631,43 @@ export const insertFemRunnerUsage = async (job: IFemJobRow): Promise<void> => {
 			job.resultBytes,
 		]
 	);
+};
+
+// The log of a job: what the replicas tell of its calculation, line by line (docs/fem_runner.md, 9.5)
+export const FEM_JOB_LOG_DAYS = 30;
+const LOG_MAX_CHUNKS = 5000;
+
+export interface IFemJobLogChunk {
+	id: number;
+	attempt: number;
+	from: number; // the number of its first line in the attempt
+	lines: string[];
+}
+
+export const addFemJobLog = async (e: IFemJobEvent): Promise<void> => {
+	if (!e.lines?.length) return;
+	// PostgreSQL does not take the character 0
+	const lines = e.lines.slice(0, 1000).map((l) => l.split("\u0000").join("").slice(0, 1000));
+	await pool.query(
+		`INSERT INTO grafanadb.fem_job_log (job_id, attempt, line_from, lines) VALUES ($1, $2, $3, $4::jsonb)
+		ON CONFLICT DO NOTHING`,
+		[e.jobId, e.attempt, e.linesFrom ?? 0, JSON.stringify(lines)]
+	);
+};
+
+// the parts of the log that came after the part `after` (0: all, at most the last LOG_MAX_CHUNKS), as they came
+export const getFemJobLog = async (jobId: string, after: number): Promise<IFemJobLogChunk[]> => {
+	const result = await pool.query(
+		`SELECT id, attempt, line_from AS "from", lines FROM (
+			SELECT * FROM grafanadb.fem_job_log WHERE job_id = $1 AND id > $2 ORDER BY id DESC LIMIT $3
+		) AS latest ORDER BY id`,
+		[jobId, after, LOG_MAX_CHUNKS]
+	);
+	return result.rows.map((row) => ({ ...row, id: Number(row.id) } as IFemJobLogChunk));
+};
+
+export const removeOldFemJobLogs = async (): Promise<void> => {
+	await pool.query(`DELETE FROM grafanadb.fem_job_log WHERE created_at < NOW() - make_interval(days => $1)`, [
+		FEM_JOB_LOG_DAYS,
+	]);
 };

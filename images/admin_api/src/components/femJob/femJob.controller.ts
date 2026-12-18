@@ -8,6 +8,9 @@
 //       The latest jobs of the group, or of one of its digital twins (a Viewer).
 //   GET /fem_job/:groupId/:jobId
 //       One job: its state, progress, CPU and, when it ended, its files under femJobs/<jobId>/out/ (a Viewer).
+//   GET /fem_job_log/:groupId/:jobId?after=
+//       The log of the calculation, kept 30 days: its parts { id, attempt, from, lines } that came after the part "after"
+//       (a Viewer).
 //   POST /fem_job_cancel/:groupId/:jobId
 //       Cancels a job queued or running (an Editor).
 //   GET /fem_runner_settings/:orgId
@@ -37,6 +40,7 @@ import { pipelineModelProblem } from "../digitalTwin/slideFemModel";
 import {
 	femRunnerSettingsProblem,
 	getFemJob,
+	getFemJobLog,
 	getFemRunnerSettings,
 	IFemRunnerSettings,
 	listFemJobs,
@@ -66,6 +70,7 @@ class FemJobController implements IController {
 			.post(`${this.path}/:groupId`, groupExists, groupEditorAuth, this.submit)
 			.get(`${this.path}s/:groupId`, groupExists, groupViewerAuth, this.list)
 			.get(`${this.path}/:groupId/:jobId`, groupExists, groupViewerAuth, this.getOne)
+			.get(`${this.path}_log/:groupId/:jobId`, groupExists, groupViewerAuth, this.getLog)
 			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, this.cancel)
 			.get("/fem_runner_settings/:orgId", organizationAdminAuth, organizationExists, this.getSettings)
 			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings)
@@ -134,6 +139,18 @@ class FemJobController implements IController {
 	private getOne = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			res.status(200).json(await this.jobOf(req, res));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getLog = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const after = req.query.after === undefined ? 0 : Number(req.query.after);
+			if (!Number.isSafeInteger(after) || after < 0)
+				throw new HttpException(req, res, 400, "after must be the id of a part of the log");
+			const job = await this.jobOf(req, res);
+			res.status(200).json(await getFemJobLog(job.id, after));
 		} catch (error) {
 			next(error);
 		}

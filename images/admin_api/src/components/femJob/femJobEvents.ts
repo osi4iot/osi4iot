@@ -20,6 +20,7 @@ import natsClient from "../../config/natsConfig";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
 import {
+	addFemJobLog,
 	applyFemJobEvent,
 	claimFemJobEnd,
 	FEM_JOB_END_STATES,
@@ -29,6 +30,7 @@ import {
 	IFemJobPartial,
 	IFemJobRow,
 	insertFemRunnerUsage,
+	removeOldFemJobLogs,
 	setFemJobPartialDone,
 	setFemJobSaved,
 	withFemJobLock,
@@ -229,6 +231,11 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 		}
 	});
 	await noticeFemJobEnd(job.id);
+	try {
+		await removeOldFemJobLogs();
+	} catch (error) {
+		logger.log("warn", `The old logs of the FEM jobs could not be removed: ${(error as Error).message}`);
+	}
 	// what only the calculation needed: the checkpoints of a study and its partial sets
 	const folder = femJobFolder(job.orgId, job.groupId, job.id);
 	try {
@@ -261,6 +268,7 @@ const handleEvent = async (m: JsMsg): Promise<void> => {
 		logger.log("warn", `An event of the FEM job ${event.jobId}, which does not exist`);
 		return;
 	}
+	await addFemJobLog(event);
 	// a job cancelled while a replica was taking it
 	if (job.cancelRequested && (event.state === "running" || event.state === "progress") && job.state === "running") {
 		natsClient.publish(FEM_RUNNER_CANCEL_SUBJECT + job.id, "");
