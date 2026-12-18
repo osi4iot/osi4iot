@@ -9,6 +9,9 @@ One slide that solves the same solid, a steel block clamped at its base with 100
   `fem.Estimate` in the Function nodes), published together.
 - `fem_runner` deployed: `osi4iot service fem_runner on`. Its replica has 4 CPUs and 8 GB by default (CLI 2.0.11, fem_runner 2.0.4), and a job may take 80 % of that memory (about 6.5 GB).
 
+- The panel *FEM runner logs* of the slide needs `admin_api` **2.0.4**, `frontend` **2.0.3** and `fem_runner` **2.0.5** or later:
+  an older `admin_api` does not take the layout.
+
 ## Setting it up
 
 1. Create an asset (any; the twin uses no devices) and a digital twin in it. The icon is `fem_solvers.svg`.
@@ -26,6 +29,7 @@ One slide that solves the same solid, a steel block clamped at its base with 100
 | Shape `cube`, TETRA10, n = 19, each solver | As many equations as the column with n = 12 (173 k), but a larger profile. Here (a PC): column n = 12, skyline 2.5 GB of profile and 178 s, MUMPS 2.2 GB and 9.4 s; cube n = 19, skyline 4.4 GB and 615 s, MUMPS 3.0 GB and 14.8 s. Both need more than a replica of 4 GB. In the column MUMPS gains little memory (a slender solid is already well numbered by sections); in the cube the gap widens with n |
 | n beyond what go.fem generates (500 000 nodes or elements) | The size panel says so and nothing is sent |
 | *Solve in the pipeline* with n ≤ 6 | Solved by the skyline in the Function node itself and saved in 3D (green point); larger meshes are refused there |
+| The panel *FEM runner logs* | *Logs*: the log of the calculation as it is written, with the memory MUMPS needs; *History*: the ended ones, each with its log |
 | *Clear the table* | The runs are forgotten |
 
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),

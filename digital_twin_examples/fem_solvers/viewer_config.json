@@ -151,7 +151,7 @@
             "x": 9,
             "y": 0,
             "w": 3,
-            "h": 6,
+            "h": 4,
             "text": "**Skyline or MUMPS?** The same solid, a steel block clamped at its base with 100 kN across its top, a column of\n1 × 1 × 4 m or a cube of 1 m, meshed ever finer, solved by the two direct solvers of go.fem in `fem_runner`, the service of the platform for\nlong calculations.\n\n- **Skyline**: go.fem's own L·D·Lᵀ, which keeps the matrix by columns down to its first value (the *profile*). Its cost\n  grows as the square of the height of the columns: fine for bars, shells and small solids, slow and heavy for large\n  solids.\n- **MUMPS**: a sparse multifrontal solver (in `fem_runner` only, not in the pipelines or the browser), which keeps\n  only the values that are not zero and orders the equations to create few. `auto` takes it from 10⁸ operations.\n\n### Try it\n\n1. Press **Start simulation**. The panel below the 3D model tells the size of the mesh chosen (without solving it).\n2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps`, and again with n = 8 and 10. Each run\n   comes to the table and the chart, and its results to the 3D model.\n3. Larger meshes: the server refuses at once a model that does not fit in its replica (a job may take 80 % of its\n   container, about 6.5 GB of the 8 GB by default). MUMPS took 5.3 GB with TETRA10 n = 14 (283 k equations); an\n   exclusive pool with more memory solves larger ones (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.\n4. **Shape** `cube`: the same with a cube (n = 19 has as many equations as the column with n = 12). In a slender column\n   numbering by sections is almost the best there is, and MUMPS keeps about half the values of the profile; in a cube\n   the skyline's profile grows faster (N^5/3 against N^4/3 for the nested dissection of MUMPS) and the gap widens with n.\n5. **Solve in the pipeline**: the small meshes, by the skyline, in the Function node itself (10 s at most).\n\nCPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer.\n`solver` is a key of `analysis` (`auto`, `skyline` or `mumps`)."
           },
           {
@@ -159,10 +159,19 @@
             "type": "markdown",
             "title": "Runs",
             "x": 9,
-            "y": 6,
+            "y": 4,
             "w": 3,
-            "h": 6,
+            "h": 3,
             "text": "{{dtm2sim.solvers.runs}}"
+          },
+          {
+            "id": "solvers-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
           }
         ]
       }

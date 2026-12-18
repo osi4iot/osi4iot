@@ -109,9 +109,10 @@ def slide():
              {"source": "dtm2sim", "x": f"{s}.local_eq", "y": f"{s}.local_cpu", "name": "skyline (pipeline)",
               "style": "scatter", "color": "#73bf69"}],
              "xLabel": "equations", "yLabel": "CPU (s)", "legend": True, "rescale": True}},
-        {"id": f"{s}-about", "type": "markdown", "title": "About this twin", "x": 9, "y": 0, "w": 3, "h": 6, "text": ABOUT},
-        {"id": f"{s}-runs", "type": "markdown", "title": "Runs", "x": 9, "y": 6, "w": 3, "h": 6,
+        {"id": f"{s}-about", "type": "markdown", "title": "About this twin", "x": 9, "y": 0, "w": 3, "h": 4, "text": ABOUT},
+        {"id": f"{s}-runs", "type": "markdown", "title": "Runs", "x": 9, "y": 4, "w": 3, "h": 3,
          "text": f"{{{{dtm2sim.{s}.runs}}}}"},
+        {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 9, "y": 7, "w": 3, "h": 5},
     ]
     return {"id": s, "title": "Skyline against MUMPS", "tag": "Solvers", "panels": panels}
 
