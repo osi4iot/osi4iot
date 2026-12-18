@@ -91,7 +91,7 @@ long calculations.
    comes to the table and the chart, and its results to the 3D model.
 3. Larger meshes: the server refuses at once a model that does not fit in its replica (a job may take 80 % of its
    container, about 6.5 GB of the 8 GB by default). MUMPS took 5.3 GB with TETRA10 n = 14 (283 k equations) and n = 16
-   does not fit, but `iterative` solves up to about n = 19 (694 k) in those 8 GB; an
+   does not fit, but `iterative` solves up to about n = 22 (1.07 M) in those 8 GB; an
    exclusive pool with more memory solves larger ones (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.
 4. **Shape** `cube`: the same with a cube (n = 19 has as many equations as the column with n = 12). In a slender column
    numbering by sections is almost the best there is, and MUMPS keeps about half the values of the profile; in a cube
