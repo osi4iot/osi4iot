@@ -79,9 +79,9 @@ long calculations.
 1. Press **Start simulation**. The panel below the 3D model tells the size of the mesh chosen (without solving it).
 2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps`, and again with n = 8 and 10. Each run
    comes to the table and the chart, and its results to the 3D model.
-3. With n = 12 the skyline needs more memory than a replica has (4 GB): the job fails at once, and MUMPS solves it.
-   From n ≈ 14 (283 k equations, 5.3 GB for MUMPS) a replica with 4 GB is not enough either: an exclusive pool with more
-   memory is (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.
+3. Larger meshes: the server refuses at once a model that does not fit in its replica (a job may take 80 % of its
+   container, about 6.5 GB of the 8 GB by default). MUMPS took 5.3 GB with TETRA10 n = 14 (283 k equations); an
+   exclusive pool with more memory solves larger ones (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.
 4. **Shape** `cube`: the same with a cube (n = 19 has as many equations as the column with n = 12). In a slender column
    numbering by sections is almost the best there is, and MUMPS keeps about half the values of the profile; in a cube
    the skyline's profile grows faster (N^5/3 against N^4/3 for the nested dissection of MUMPS) and the gap widens with n.

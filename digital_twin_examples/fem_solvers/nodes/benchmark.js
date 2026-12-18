@@ -19,8 +19,6 @@ const MUMPS_MIN_WORK = 1e8;
 const LOCAL_MAX_WORK = 6e9;
 // fem.Estimate only up to these equations (it numbers the mesh, and a Function has 10 s)
 const ESTIMATE_MAX = 300000;
-// from these equations a replica with 4 GB may not be enough
-const LARGE_EQUATIONS = 250000;
 
 // the nodes of a face of the section: TETRA10 has one in the middle of each side too
 function topNodes(n, elemType) {
@@ -132,9 +130,8 @@ function process(msg) {
                 e.operations.toExponential(2) + " operations of a factorisation by the skyline"
                 : " (too many to number in a Function: no profile)") +
             ". On the server, **" + solver + "** factorises it" +
-            (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") + "." +
-            (equations > LARGE_EQUATIONS ? "\n\n⚠️ More than " + fmtCount(LARGE_EQUATIONS) + " equations: a replica of fem_runner with 4 GB " +
-                "may not have the memory (MUMPS took 5.3 GB with 283 k); an exclusive pool can have more (osi4iot service fem_pool)." : "");
+            (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
+            ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
         const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
         if (p.calc === 1) {
             kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));

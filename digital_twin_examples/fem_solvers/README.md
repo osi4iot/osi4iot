@@ -7,7 +7,7 @@ One slide that solves the same solid, a steel block clamped at its base with 100
 
 - Images `pipelines`, `admin_api`, `frontend` and `fem_runner` with go.fem **v0.15.0** or later (`analysis.solver`, and
   `fem.Estimate` in the Function nodes), published together.
-- `fem_runner` deployed: `osi4iot service fem_runner on`. Its replicas have 4 GB for a job by default.
+- `fem_runner` deployed: `osi4iot service fem_runner on`. Its replica has 4 CPUs and 8 GB by default (CLI 2.0.11, fem_runner 2.0.4), and a job may take 80 % of that memory (about 6.5 GB).
 
 ## Setting it up
 
@@ -22,7 +22,7 @@ One slide that solves the same solid, a steel block clamped at its base with 100
 | TETRA10, n = 6, solver `skyline`, *Calculate on the server* | Accepted, calculating (the log of fem_runner), done: a row in *Runs*, a point in the chart, the mesh in 3D |
 | The same with `mumps`, then n = 8 and 10 with each | MUMPS pulls ahead from n = 6: here (a PC) 1.8 s against 0.8 s at n = 6, 10.9 s against 2.4 s at n = 8 |
 | n = 12 with `skyline` | The job fails at once: the skyline needs about 5 GB. With `mumps` it is solved |
-| n from 14 to 24 | The size is counted (no profile above 300 k equations: numbering the mesh takes too long for a Function) and a warning says that 4 GB may not be enough: MUMPS took 5.3 GB with n = 14. An exclusive pool with more memory solves them |
+| n from 14 to 24 | The size is counted (no profile above 300 k equations: numbering the mesh takes too long for a Function). The server refuses a model that does not fit in its replica before solving it; MUMPS took 5.3 GB with TETRA10 n = 14 and 6.5 GB with TETRA4 n = 27. An exclusive pool with more memory solves larger ones |
 | Shape `cube`, TETRA10, n = 19, each solver | As many equations as the column with n = 12 (173 k), but a larger profile. Here (a PC): column n = 12, skyline 2.5 GB of profile and 178 s, MUMPS 2.2 GB and 9.4 s; cube n = 19, skyline 4.4 GB and 615 s, MUMPS 3.0 GB and 14.8 s. Both need more than a replica of 4 GB. In the column MUMPS gains little memory (a slender solid is already well numbered by sections); in the cube the gap widens with n |
 | n beyond what go.fem generates (500 000 nodes or elements) | The size panel says so and nothing is sent |
 | *Solve in the pipeline* with n ≤ 6 | Solved by the skyline in the Function node itself and saved in 3D (green point); larger meshes are refused there |

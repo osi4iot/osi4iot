@@ -51,7 +51,7 @@ function process(msg) {
         return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
     } else {
         text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
-            (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? " · `" + String(p.log).slice(0, 120) + "`" : "");
+            (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
     }
     return [{ topic: msg.topic, payload: panel(text) }, null];
 }
