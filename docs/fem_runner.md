@@ -625,3 +625,7 @@ elementos poco estirados, ν hasta 0,45, rigideces hasta 10 a 1 y hasta 4 combin
 MUMPS en todos los modelos medidos (de 1,1 a 3,4 veces). Si no converge en 200 iteraciones sigue un solver directo. El log
 dice siempre qué solver resuelve, quién lo eligió y por qué: `solver: MUMPS (direct), chosen by auto: a large matrix; not
 the iterative one: a thin or slender piece, its mean thickness 0.02 of its length`.
+
+Desde fem_go_lib v0.18.1 (fem_runner 2.0.10) las matrices del análisis estático con contacto también se guardan dispersas cuando
+las factoriza MUMPS; antes ocupaban el perfil completo. Una junta atornillada de 134 000 ecuaciones con fricción pasó de 6782 a
+233 MB de matrices, y el proceso tiene un pico de 4 GB (antes moría a los 19). La dinámica con contacto sigue con el perfil.
