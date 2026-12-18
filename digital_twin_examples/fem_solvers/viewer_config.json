@@ -202,7 +202,7 @@
                 "label": "Elements per side of the roof",
                 "units": "-",
                 "minValue": 4,
-                "maxValue": 200,
+                "maxValue": 400,
                 "defaultValue": 16,
                 "step": 2
               },
@@ -301,7 +301,7 @@
             "y": 0,
             "w": 3,
             "h": 4,
-            "text": "**The roof of Scordelis and Lo**, the classic test of shell elements: a cylindrical vault (radius 25 m,\nlength 50 m, 80° of arc, 0.25 m thick) that rests on rigid diaphragms at its two curved ends, its straight edges free,\nunder its own weight. **n** is the number of elements per side: 2·n² triangles `SHELL3D`, of 6 degrees of freedom per\nnode.\n\n### Try it\n\n1. Press **Start simulation** and move **n**: the panel below the 3D model tells the size of the mesh.\n2. **Solve in the pipeline** with n = 4, 8, 16, 32: it also tells how far the middle of a free edge goes down, against\n   the 0.3024 m of the reference. n = 16 is already near; finer meshes settle about 0.30 m.\n3. **Calculate on the server** with n = 100 and 200, solver `skyline` and then `mumps`: the same shell, with the CPU and\n   the memory of each in the table and the chart.\n\nA shell is a surface: its matrix fills in much less than that of a solid with the same equations, so MUMPS is at ease\nwith n = 200, 242 k equations: here (a PC, 4 threads) 4 s and 2.1 GB, against 82 s and 5.8 GB of the skyline. The iterative solver takes 3D solids only.\n\nCPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer."
+            "text": "**The roof of Scordelis and Lo**, the classic test of shell elements: a cylindrical vault (radius 25 m,\nlength 50 m, 80° of arc, 0.25 m thick) that rests on rigid diaphragms at its two curved ends, its straight edges free,\nunder its own weight. **n** is the number of elements per side: 2·n² triangles `SHELL3D`, of 6 degrees of freedom per\nnode.\n\n### Try it\n\n1. Press **Start simulation** and move **n**: the panel below the 3D model tells the size of the mesh.\n2. **Solve in the pipeline** with n = 4, 8, 16, 32: it also tells how far the middle of a free edge goes down, against\n   the 0.3024 m of the reference. n = 16 is already near; finer meshes settle about 0.30 m.\n3. **Calculate on the server** with n = 100 and 200, solver `skyline` and then `mumps`: the same shell, with the CPU and\n   the memory of each in the table and the chart.\n\n4. Finer still, by `mumps`: n = 300 (542 k equations) takes about 4.5 GB. A replica of 8 GB gets to about n = 320,\n   one of 12 GB to 380 and n = 400 needs 14 GB: the server refuses what does not fit.\n\nA shell is a surface: its matrix fills in much less than that of a solid with the same equations, so MUMPS is at ease\nwith n = 200, 242 k equations: here (a PC, 4 threads) 4 s and 2.1 GB, against 82 s and 5.8 GB of the skyline. The iterative solver takes 3D solids only.\n\nCPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer."
           },
           {
             "id": "shells-runs",

@@ -103,7 +103,7 @@ CPU and time are those of the whole job: reading the model, solving it and writi
 
 
 SHELL_SIMULATOR = {
-    "n": {"label": "Elements per side of the roof", "units": "-", "minValue": 4, "maxValue": 200, "defaultValue": 16,
+    "n": {"label": "Elements per side of the roof", "units": "-", "minValue": 4, "maxValue": 400, "defaultValue": 16,
           "step": 2},
     "solver": {"type": "list", "label": "Solver", "units": "", "options": ["auto", "skyline", "mumps"],
                "defaultValue": "auto"},
@@ -124,6 +124,9 @@ node.
    the 0.3024 m of the reference. n = 16 is already near; finer meshes settle about 0.30 m.
 3. **Calculate on the server** with n = 100 and 200, solver `skyline` and then `mumps`: the same shell, with the CPU and
    the memory of each in the table and the chart.
+
+4. Finer still, by `mumps`: n = 300 (542 k equations) takes about 4.5 GB. A replica of 8 GB gets to about n = 320,
+   one of 12 GB to 380 and n = 400 needs 14 GB: the server refuses what does not fit.
 
 A shell is a surface: its matrix fills in much less than that of a solid with the same equations, so MUMPS is at ease
 with n = 200, 242 k equations: here (a PC, 4 threads) 4 s and 2.1 GB, against 82 s and 5.8 GB of the skyline. The iterative solver takes 3D solids only.

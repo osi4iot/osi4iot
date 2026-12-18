@@ -35,6 +35,7 @@ Two slides. The first one solves the same solid, a steel block clamped at its ba
 | The panel *FEM runner logs* | *Logs*: the log of the calculation as it is written, with the memory MUMPS needs; *History*: the ended ones, each with its log |
 | Slide *Shells*: *Solve in the pipeline* with n = 4, 8, 16 and 32 | The roof in 3D, and how far the middle of its free edge goes down: 0.3142 m with n = 8, 0.3033 with 16, 0.3012 with 32, against the 0.3024 m of the reference (finer meshes settle about 0.30) |
 | Slide *Shells*: *Calculate on the server* with n = 100 and 200, `skyline` and `mumps` | Here (a PC, 4 threads): n = 100 (61 k equations), 5.5 s against 0.9 s; n = 200 (242 k), 82 s and 5.8 GB against 4 s and 2.1 GB |
+| Slide *Shells*: n = 300, `mumps` | 542 k equations, 9 s and 4.5 GB. A replica of 8 GB gets to about n = 320: one of 12 GB to 380, and n = 400 (963 k equations, the most this twin makes) needs 14 GB; the server refuses what does not fit |
 | *Clear the table* | The runs are forgotten |
 
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),
@@ -45,7 +46,7 @@ as the FEM Runner node gives them.
 - `nodes/benchmark.js` — the Function of the slide: the model (`"mesh": {"brick": …}` with `analysis.solver`), its size,
   and the job of its second output (kind `viewer`, saved in the slide).
 - `nodes/shells.js` — the Function of the slide *Shells*: it makes the mesh of the roof (2·n² triangles `SHELL3D`, n from 4
-  to 200), its size and its job. `iterative` is not offered: it takes 3D solids only.
+  to 400), its size and its job. `iterative` is not offered: it takes 3D solids only.
 - `nodes/server_status.js` — after the FEM Runner node (`onNew: queue`): what it says, and the run added to the twin's
   store (`solver_runs`); it asks the slide's node to draw the table again. Each slide has its copy: `build.py` writes its name in it.
 - `build.py` — runs both nodes through a whole session with the platform's go.fem (`runner/`) and writes

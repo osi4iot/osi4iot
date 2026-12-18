@@ -33,12 +33,15 @@ func shells(r runtime, nodes, out string) {
 		return panel
 	}
 
-	for _, n := range []int{4, 16, 64, 120, 200} {
+	for _, n := range []int{4, 16, 64, 120, 200, 320, 400} {
 		msgs, ms := r.call(node, sim(map[string]any{"n": n}))
 		size := fmt.Sprint(panelOf(msgs)["size"])
 		check(strings.Contains(size, "equations") && ms < 5000, "n=%d: %s (%.0f ms)", n, size, ms)
 		fmt.Printf("shells n=%d: %.0f ms, %s\n", n, ms, size)
 	}
+
+	msgs, _ := r.call(node, sim(map[string]any{"n": 500, "calc": 1})) // told, not cut to another n
+	check(strings.Contains(fmt.Sprint(panelOf(msgs)["size"]), "up to n = 400") && msgs[1] == nil, "n=500: %v", msgs)
 
 	// the deflection comes near the reference with the mesh
 	for _, n := range []int{8, 32, 64, 16} { // the last one is the model of the zip
@@ -58,7 +61,7 @@ func shells(r runtime, nodes, out string) {
 	results, err := json.Marshal(export["results"])
 	check(err == nil, "results: %v", err)
 
-	msgs, _ := r.call(node, sim(map[string]any{"local": 1, "n": 200}))
+	msgs, _ = r.call(node, sim(map[string]any{"local": 1, "n": 200}))
 	check(strings.HasPrefix(fmt.Sprint(panelOf(msgs)["server"]), "⚠️"), "local, large: %v", panelOf(msgs)["server"])
 
 	msgs, ms := r.call(node, sim(map[string]any{"calc": 1, "n": 200, "solver": "mumps"}))

@@ -335,6 +335,9 @@ nodes:
       const MUMPS_MIN_WORK = 1e8;
       // the most operations of a factorisation by the skyline that a Function solves in its 10 s, with the export
       const LOCAL_MAX_WORK = 3e9;
+      // the finest mesh that this node makes: 320 k triangles, some 3 s of its 10. A replica of fem_runner of 8 GB solves up to
+      // about n = 320, one of 12 GB up to 380; the server refuses finer ones
+      const MAX_N = 400;
       // the deflection at the middle of a free edge that the literature gives (MacNeal and Harder, 1985)
       const REFERENCE = 0.3024;
 
@@ -423,12 +426,17 @@ nodes:
               kv.SetValue(LAST_KEY, JSON.stringify({ n: p.n, solver: p.solver }));
           }
           const out = { $slide: SLIDE };
-          const n = Math.max(4, Math.min(200, 2 * Math.round((p.n || 16) / 2))); // even: a node at the middle of the edges
+          const n = Math.max(4, 2 * Math.round((p.n || 16) / 2)); // even: a node at the middle of the edges
           const asked = p.solver || "auto";
           let job = null;
           const panel = {};
           try {
               if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
+              if (n > MAX_N) {
+                  out[SLIDE] = Object.assign({ size: "⚠️ **SHELL3D, n = " + n + ":** " + fmtCount(2 * n * n) + " triangles. This twin makes meshes up to n = " + MAX_N +
+                      " (the time of a Function): choose a smaller n." }, runsPanel(runs()));
+                  return [{ topic: msg.topic, payload: out }, null];
+              }
               // this pipeline has no MUMPS: "mumps" would not validate here
               const model = roofModel(n, "skyline");
               const e = fem.Estimate(model);
