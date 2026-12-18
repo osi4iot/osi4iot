@@ -598,3 +598,13 @@ Memoria de MUMPS (2026-12-18): fem_go_lib v0.16.0 compara con el límite del tra
 la matriz, antes de factorizar, y el log lo dice. La estimación de antes (0,6 del perfil) se quedaba corta: TETRA10 con
 418 000 ecuaciones se estimaba en 6389 MB y pide 7420 MB. El límite cuenta las matrices, no el modelo ni los resultados
 (entre 1 y 2,5 GB más en los ejemplos medidos).
+
+Solver iterativo (2026-12-18): fem_go_lib v0.17.0 añade `analysis.solver: "iterative"` (gradiente conjugado con el
+multimalla de AMGCL), para el estático de sólidos 3D, lineal y con Newton; la imagen compila femgo con
+`-tags "mumps amgcl"`. No factoriza, así que su memoria crece con la malla: TETRA10 con 418 000 ecuaciones, 7,6 s y 3,7 GB
+de proceso frente a 33 s y 9,3 GB con MUMPS. `auto` no lo elige. En una réplica de 8 GB llega a unas 700 000 ecuaciones.
+
+Con él manda la memoria del modelo y de los resultados, que el límite del trabajo no cuenta: 1,4 M de ecuaciones pasan
+el límite (5,5 GB de matrices) y el proceso necesita 13 GB. Por eso la réplica mira cada 250 ms la memoria del proceso
+(`watchMemory`, `process.go`) y, al pasar del 93 % de la suya, lo termina: el trabajo acaba como `failed`, con el
+motivo y sin reintentos. Antes el núcleo mataba el proceso y el trabajo se intentaba 5 veces.
