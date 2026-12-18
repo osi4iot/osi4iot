@@ -1,6 +1,7 @@
 // "Calculate on the server" in the Files tab of the 3D model settings (docs/fem_runner.md, 9.3): an Editor sends a FEM
 // model written as JSON (the format of fem_solver) or a study to fem_runner, whose results go to a FEM model of the
-// slide; below, the latest FEM jobs of the digital twin, which are read again while one is waiting or calculating.
+// slide; below, the jobs of the digital twin that wait or calculate. Their logs and the ended ones are in the FEM runner
+// logs panel (Workspace/FemRunnerPanel.tsx).
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Ban, Server, Upload } from "lucide-react";
@@ -16,6 +17,7 @@ import {
     cancelFemJob,
     femJobError,
     femJobSummary,
+    femJobTitle,
     listFemJobs,
     readFemJobInput,
     submitFemJob,
@@ -44,10 +46,6 @@ const Jobs = styled.ul`
         display: block;
         color: ${c.textMuted};
     }
-    .error {
-        display: block;
-        color: #ff8a95;
-    }
     button {
         width: auto;
         height: 26px;
@@ -65,8 +63,6 @@ export interface FemJobsBlockProps {
     auth: ApiAuth;
 }
 
-const kindText: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model" };
-
 export const FemJobsBlock: FC<FemJobsBlockProps> = ({ slide, auth }) => {
     const input = useRef<HTMLInputElement>(null);
     const [fem, setFem] = useState("");
@@ -83,7 +79,8 @@ export const FemJobsBlock: FC<FemJobsBlockProps> = ({ slide, auth }) => {
         }
     }, [groupId, digitalTwinId, auth]);
 
-    const active = (jobs ?? []).some((j) => FEM_JOB_ACTIVE.includes(j.state));
+    const going = (jobs ?? []).filter((j) => FEM_JOB_ACTIVE.includes(j.state));
+    const active = going.length > 0;
     useEffect(() => {
         void read();
         const timer = setInterval(() => void read(), active ? ACTIVE_MS : IDLE_MS);
@@ -161,36 +158,30 @@ export const FemJobsBlock: FC<FemJobsBlockProps> = ({ slide, auth }) => {
                     if (picked) void send(picked);
                 }}
             />
-            {jobs && jobs.length > 0 && (
+            {active && (
                 <Jobs aria-label="FEM jobs of the digital twin">
-                    {jobs.map((job) => (
+                    {going.map((job) => (
                         <li key={job.id}>
                             <span className="what">
-                                {kindText[job.kind] ?? job.kind}
-                                {job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""} ·{" "}
-                                {new Date(job.createdAt).toLocaleString()}
+                                {femJobTitle(job)} · {new Date(job.createdAt).toLocaleString()}
                                 {job.userName ? ` · ${job.userName}` : ""}
                                 <span className="how">{femJobSummary(job)}</span>
-                                {job.error && <span className="error">{job.error}</span>}
-                                {job.saveError && <span className="error">{job.saveError}</span>}
                             </span>
-                            {FEM_JOB_ACTIVE.includes(job.state) && (
-                                <SecondaryButton
-                                    type="button"
-                                    className="danger"
-                                    disabled={cancelling === job.id}
-                                    aria-label={`Cancel the FEM job ${job.id}`}
-                                    onClick={() => void cancel(job)}
-                                >
-                                    <Ban aria-hidden="true" />
-                                    Cancel
-                                </SecondaryButton>
-                            )}
+                            <SecondaryButton
+                                type="button"
+                                className="danger"
+                                disabled={cancelling === job.id}
+                                aria-label={`Cancel the FEM job ${job.id}`}
+                                onClick={() => void cancel(job)}
+                            >
+                                <Ban aria-hidden="true" />
+                                Cancel
+                            </SecondaryButton>
                         </li>
                     ))}
                 </Jobs>
             )}
-            {jobs && jobs.length === 0 && <p className="detail">No calculations yet.</p>}
+            <p className="detail">The log and the calculations that ended are in the panel &ldquo;FEM runner logs&rdquo; (Add panel).</p>
         </Block>
     );
 };

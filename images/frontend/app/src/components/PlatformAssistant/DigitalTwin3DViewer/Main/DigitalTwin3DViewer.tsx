@@ -134,6 +134,7 @@ import { ImageFrame } from "../PhotoFrame/PhotoFrame";
 import ViewerWorkspace, { PanelAction, StageControls } from "../Workspace/ViewerWorkspace";
 import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import FemJobsBlock from "../AssistantPanel/FemJobsBlock";
+import FemRunnerPanel from "../Workspace/FemRunnerPanel";
 import ChartPanel from "../Workspace/ChartPanel";
 import PanelEditor from "../Workspace/PanelEditor";
 import TimePicker from "../Workspace/charts/TimePicker";
@@ -3630,7 +3631,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 <OrganizationScopeNotice organizationPanel />
                             )
                         ) : dtScope === "organization" &&
-                        (panel.type === "alarms" || panel.type === "approvals" || panel.type === "assetState" || panel.type === "health" || panel.type === "pipelineLogs") ? (
+                        (panel.type === "alarms" || panel.type === "approvals" || panel.type === "assetState" || panel.type === "health" || panel.type === "pipelineLogs" || panel.type === "femRunnerLogs") ? (
                             <OrganizationScopeNotice />
                         ) : panel.type === "alarms" || panel.type === "approvals" ? (
                             digitalTwinSelected ? (
@@ -3643,6 +3644,17 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     api={historyApi}
                                     paused={!inViewer}
                                     actions={dtScope === "group" ? undefined : historyActions}
+                                />
+                            ) : null
+                        ) : panel.type === "femRunnerLogs" ? (
+                            digitalTwinSelected ? (
+                                <FemRunnerPanel
+                                    key={digitalTwinSelected.id}
+                                    groupId={digitalTwinSelected.groupId}
+                                    digitalTwinId={digitalTwinSelected.id}
+                                    auth={layoutAuth}
+                                    canCancel={canSaveLayout}
+                                    paused={!inViewer}
                                 />
                             ) : null
                         ) : (panel.type === "health" || panel.type === "pipelineLogs") && digitalTwinSelected ? (

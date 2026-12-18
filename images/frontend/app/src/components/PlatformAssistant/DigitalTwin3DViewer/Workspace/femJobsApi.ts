@@ -1,6 +1,7 @@
 // The FEM jobs of fem_runner from the viewer (docs/fem_runner.md, 9.3): an Editor sends a FEM model written as JSON
 // (the format of fem_solver) or a study to calculate on the server, and the Files tab lists the jobs of the digital
-// twin, with their state, progress and CPU, and cancels them (admin_api femJob.controller.ts).
+// twin that wait or calculate, and cancels them; the FEM runner logs panel (FemRunnerPanel.tsx) shows their log and the
+// ended ones (admin_api femJob.controller.ts).
 import { AxiosError } from "axios";
 import { axiosAuth } from "../../../../tools/tools";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
@@ -22,6 +23,9 @@ export interface FemJob {
     fem: string;
     cpuSeconds: number;
     wallSeconds: number;
+    peakMemoryMb?: number;
+    // the last line of its log
+    log?: string;
     error: string;
     pointsDone: number;
     pointsTotal: number;
@@ -72,7 +76,7 @@ const STATE_TEXT: Record<string, string> = {
     timeout: "took too long",
 };
 
-const duration = (seconds: number): string => {
+export const duration = (seconds: number): string => {
     if (!(seconds > 0)) return "0 s";
     if (seconds < 90) return `${Math.round(seconds)} s`;
     if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
@@ -80,6 +84,15 @@ const duration = (seconds: number): string => {
 };
 
 // one line of the list: what it is and how it goes
+export const femJobStateText = (state: string): string => STATE_TEXT[state] ?? state;
+
+// what it calculates and where its results go
+const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model" };
+export const femJobTitle = (job: FemJob): string =>
+    `${KIND_TEXT[job.kind] ?? job.kind}${job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""}`;
+
+export const femJobMemory = (mb: number | undefined): string => (!mb || mb <= 0 ? "—" : mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`);
+
 export const femJobSummary = (job: FemJob): string => {
     const parts = [STATE_TEXT[job.state] ?? job.state];
     if (job.pointsTotal > 0) parts.push(`${job.pointsDone} of ${job.pointsTotal} points`);
@@ -122,4 +135,37 @@ export const listFemJobs = async (ref: TwinRef, auth: ApiAuth, limit = 20): Prom
 export const cancelFemJob = async (groupId: number, jobId: string, auth: ApiAuth): Promise<FemJob> => {
     const response = await axiosOf(auth).post(`${base}/fem_job_cancel/${groupId}/${jobId}`, {}, axiosAuth(auth.accessToken) as any);
     return response.data as FemJob;
+};
+
+// a part of the log of a job: lines of one of its attempts, from the number `from`
+export interface FemJobLogChunk {
+    id: number;
+    attempt: number;
+    from: number;
+    lines: string[];
+}
+
+// the parts of the log that came after the part `after` (0: all those kept)
+export const readFemJobLog = async (groupId: number, jobId: string, after: number, auth: ApiAuth): Promise<FemJobLogChunk[]> => {
+    const response = await axiosOf(auth).get(`${base}/fem_job_log/${groupId}/${jobId}?after=${after}`, axiosAuth(auth.accessToken) as any);
+    return response.data as FemJobLogChunk[];
+};
+
+// the log as text: the attempts in order, and a mark where one starts again or lines are missing
+export const femJobLogText = (chunks: FemJobLogChunk[]): string => {
+    const sorted = [...chunks].sort((a, b) => a.attempt - b.attempt || a.from - b.from);
+    const lines: string[] = [];
+    let attempt = 0;
+    let next = 0;
+    for (const c of sorted) {
+        if (c.attempt !== attempt) {
+            if (c.attempt > 1) lines.push(`--- attempt ${c.attempt} ---`);
+            attempt = c.attempt;
+            next = 0;
+        }
+        if (c.from > next) lines.push("…");
+        lines.push(...c.lines);
+        next = c.from + c.lines.length;
+    }
+    return lines.join("\n");
 };

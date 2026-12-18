@@ -61,12 +61,13 @@ describe("FemJobsBlock", () => {
         Object.values(api).forEach((f) => f.mockReset());
     });
 
-    it("lists the jobs, cancels one and sends a file", async () => {
+    it("lists the jobs that go on, cancels one and sends a file", async () => {
         api.listFemJobs.mockResolvedValue([job({}), job({ id: "fj_done1234", state: "failed", error: "singular matrix" })]);
         api.cancelFemJob.mockResolvedValue(job({ state: "cancelled" }));
         api.submitFemJob.mockResolvedValue(job({ id: "fj_new12345", state: "queued", kind: "viewer" }));
         render(<FemJobsBlock slide={slide} auth={auth} />);
-        await screen.findByText("singular matrix");
+        await screen.findByText(/calculating/);
+        expect(screen.queryByText("singular matrix")).toBeNull(); // the ended ones are in the FEM runner logs panel
         expect(screen.getAllByRole("button", { name: /Cancel the FEM job/ })).toHaveLength(1);
         api.listFemJobs.mockResolvedValue([job({ state: "cancelled" }), job({ id: "fj_done1234", state: "failed", error: "singular matrix" })]);
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel the FEM job fj_abcdefgh" })));

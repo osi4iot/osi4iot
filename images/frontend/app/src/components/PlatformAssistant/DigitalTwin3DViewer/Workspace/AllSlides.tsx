@@ -318,6 +318,7 @@ const BLOCK_COLOR: Record<PanelType, string> = {
     assetState: "#203d3a",
     health: "#3a2a2a",
     pipelineLogs: "#2a2f3a",
+    femRunnerLogs: "#24363f",
     orgOverview: "#26343f",
     simulator: "#2e3a26",
 };
@@ -341,7 +342,7 @@ const blockIcon = (type: PanelType, photo = false) =>
         <Activity aria-hidden="true" />
     ) : type === "health" ? (
         <HeartPulse aria-hidden="true" />
-    ) : type === "pipelineLogs" ? (
+    ) : type === "pipelineLogs" || type === "femRunnerLogs" ? (
         <ScrollText aria-hidden="true" />
     ) : type === "orgOverview" ? (
         <Building2 aria-hidden="true" />

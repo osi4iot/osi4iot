@@ -691,6 +691,7 @@ interface AddPanelDialogProps {
     controlRoom?: boolean;
     canAddHealth?: boolean;
     canAddPipelineLogs?: boolean;
+    canAddFemRunnerLogs?: boolean;
     // the organization overview: its indicators panel (one on a page)
     organization?: boolean;
     canAddOrgOverview?: boolean;
@@ -776,6 +777,7 @@ type DialogType =
     | "assetState"
     | "health"
     | "pipelineLogs"
+    | "femRunnerLogs"
     | "orgOverview"
     | "simulator"
     | "canvas";
@@ -788,6 +790,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
     controlRoom = false,
     canAddHealth = true,
     canAddPipelineLogs = true,
+    canAddFemRunnerLogs = true,
     organization = false,
     canAddOrgOverview = true,
     canAddSimulator = true,
@@ -861,6 +864,13 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                       icon: <SlidersHorizontal />,
                       disabled: !canAddSimulator,
                   },
+                  {
+                      value: "femRunnerLogs" as const,
+                      label: "FEM runner logs",
+                      hint: canAddFemRunnerLogs ? "The FEM calculations on the server: their log and the ended ones" : "Already on the page",
+                      icon: <ScrollText />,
+                      disabled: !canAddFemRunnerLogs,
+                  },
               ]
             : []),
         ...(!controlRoom && !organization && onAddCanvas
@@ -921,6 +931,8 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                   ? canAddHealth
                   : type === "pipelineLogs"
                   ? canAddPipelineLogs
+                  : type === "femRunnerLogs"
+                  ? canAddFemRunnerLogs
                   : type === "orgOverview"
                   ? canAddOrgOverview
                   : type === "simulator"
@@ -953,6 +965,8 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                   ? "Health"
                   : type === "pipelineLogs"
                   ? "Pipeline logs"
+                  : type === "femRunnerLogs"
+                  ? "FEM runner logs"
                   : type === "orgOverview"
                   ? "Organization overview"
                   : type === "simulator"
@@ -1060,6 +1074,12 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                     <Hint>
                         What the pipelines of the group's digital twins logged in the last 7 days and log now, with filters by level and digital
                         twin (for the group's editors and administrators).
+                    </Hint>
+                )}
+                {type === "femRunnerLogs" && (
+                    <Hint>
+                        The FEM calculations of this digital twin in fem_runner, the service of the long ones: the log of the one going on, as it
+                        is written, and those that ended, each with its log.
                     </Hint>
                 )}
                 {type === "orgOverview" && (
@@ -1198,7 +1218,7 @@ const panelIcon = (panel: WorkspacePanel) =>
         <Activity aria-hidden="true" />
     ) : panel.type === "health" ? (
         <HeartPulse aria-hidden="true" />
-    ) : panel.type === "pipelineLogs" ? (
+    ) : panel.type === "pipelineLogs" || panel.type === "femRunnerLogs" ? (
         <ScrollText aria-hidden="true" />
     ) : panel.type === "orgOverview" ? (
         <Building2 aria-hidden="true" />
@@ -1814,6 +1834,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
                     controlRoom={controlRoom}
                     canAddHealth={canAddPanelType(layout, "health", hasModel, insertFrame)}
                     canAddPipelineLogs={canAddPanelType(layout, "pipelineLogs", hasModel, insertFrame)}
+                    canAddFemRunnerLogs={canAddPanelType(layout, "femRunnerLogs", hasModel, insertFrame)}
                     organization={organization}
                     canAddOrgOverview={canAddPanelType(layout, "orgOverview", hasModel, insertFrame)}
                     canAddSimulator={canAddPanelType(layout, "simulator", hasModel, insertFrame)}

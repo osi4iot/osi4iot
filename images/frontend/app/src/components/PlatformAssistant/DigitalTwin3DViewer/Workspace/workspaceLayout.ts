@@ -47,6 +47,7 @@ export type PanelType =
     | "assetState"
     | "health"
     | "pipelineLogs"
+    | "femRunnerLogs"
     | "orgOverview"
     | "simulator";
 // the text of a Text panel (markdown, LaTeX and {{topicRef.path}} values): at most these characters
@@ -56,7 +57,7 @@ export const MARKDOWN_MAX_LENGTH = 200000;
 export type ImageDisplay = "video" | "photo";
 export const imageDisplayOf = (panel: { display?: ImageDisplay }): ImageDisplay => (panel.display === "photo" ? "photo" : "video");
 // at most one panel of these types on a page
-export const SINGLE_PANEL_TYPES: PanelType[] = ["model", "alarms", "approvals", "assetState", "health", "pipelineLogs", "orgOverview", "simulator"];
+export const SINGLE_PANEL_TYPES: PanelType[] = ["model", "alarms", "approvals", "assetState", "health", "pipelineLogs", "femRunnerLogs", "orgOverview", "simulator"];
 // of these, one in each frame of a canvas (each frame its own 3D model and simulator: the scope slide:frame)
 export const ONE_PER_FRAME_TYPES: PanelType[] = ["model", "simulator"];
 
@@ -346,6 +347,7 @@ const NEW_PANEL_SIZE: Record<PanelType, { w: number; h: number }> = {
     assetState: { w: 4, h: 5 },
     health: { w: 6, h: 6 },
     pipelineLogs: { w: 6, h: 6 },
+    femRunnerLogs: { w: 6, h: 6 },
     orgOverview: { w: 12, h: 12 },
     simulator: { w: 4, h: 8 },
 };
@@ -362,6 +364,7 @@ const MIN_SIZE: Record<PanelType, { w: number; h: number }> = {
     assetState: { w: 2, h: 2 },
     health: { w: 3, h: 3 },
     pipelineLogs: { w: 3, h: 3 },
+    femRunnerLogs: { w: 3, h: 3 },
     orgOverview: { w: 6, h: 6 },
     simulator: { w: 3, h: 4 },
 };
@@ -381,6 +384,7 @@ const PANEL_TYPES: PanelType[] = [
     "assetState",
     "health",
     "pipelineLogs",
+    "femRunnerLogs",
     "orgOverview",
     "simulator",
 ];
@@ -1149,6 +1153,7 @@ export const panelTitle = (panel: WorkspacePanel): string => {
     if (panel.type === "assetState") return "Asset state";
     if (panel.type === "health") return "Health";
     if (panel.type === "pipelineLogs") return "Pipeline logs";
+    if (panel.type === "femRunnerLogs") return "FEM runner logs";
     if (panel.type === "orgOverview") return "Organization overview";
     if (panel.type === "simulator") return "Simulator";
     const kind = imageDisplayOf(panel) === "photo" ? "Photo" : "Video";
