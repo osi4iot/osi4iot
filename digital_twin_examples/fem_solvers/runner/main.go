@@ -174,6 +174,12 @@ func main() {
 	check(strings.HasPrefix(fmt.Sprint(panelOf(msgs)["server"]), "⚠️"), "local, large: %v", panelOf(msgs)["server"])
 
 	// calculated on the server: the job, and what the FEM Runner node would say of it
+	// the iterative solver: the model asks for it, and the panel says who solves it
+	msgs, ms = r.call(bench, sim(map[string]any{"calc": 1, "n": 8, "solver": "iterative"}))
+	check(len(msgs) == 2 && msgs[1] != nil, "iterative: no job")
+	check(strings.Contains(fmt.Sprint(msgs[1]["payload"]), "solver:iterative") && strings.Contains(fmt.Sprint(panelOf(msgs)["size"]), "**iterative**"),
+		"iterative: %v", msgs)
+	steps = append(steps, step{Name: "calculate with the iterative solver", Ms: ms, Panel: panelOf(msgs)})
 	msgs, ms = r.call(bench, sim(map[string]any{"calc": 1, "n": 10, "solver": "mumps"}))
 	check(len(msgs) == 2 && msgs[1] != nil, "calc: no job")
 	job, _ := msgs[1]["payload"].(map[string]any)

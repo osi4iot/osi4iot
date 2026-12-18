@@ -57,15 +57,15 @@ SIMULATOR = {
           "step": 1},
     "elemType": {"type": "list", "label": "Element", "units": "", "options": ["TETRA10", "HEXA8", "TETRA4"],
                  "defaultValue": "TETRA10"},
-    "solver": {"type": "list", "label": "Solver", "units": "", "options": ["auto", "skyline", "mumps"],
+    "solver": {"type": "list", "label": "Solver", "units": "", "options": ["auto", "skyline", "mumps", "iterative"],
                "defaultValue": "auto"},
     "calc": {"type": "button", "label": "Calculate on the server"},
     "local": {"type": "button", "label": "Solve in the pipeline (small meshes)"},
     "clear": {"type": "button", "label": "Clear the table"},
 }
 
-ABOUT = """**Skyline or MUMPS?** The same solid, a steel block clamped at its base with 100 kN across its top, a column of
-1 × 1 × 4 m or a cube of 1 m, meshed ever finer, solved by the two direct solvers of go.fem in `fem_runner`, the service of the platform for
+ABOUT = """**Skyline, MUMPS or iterations?** The same solid, a steel block clamped at its base with 100 kN across its top, a column of
+1 × 1 × 4 m or a cube of 1 m, meshed ever finer, solved by the three solvers of go.fem in `fem_runner`, the service of the platform for
 long calculations.
 
 - **Skyline**: go.fem's own L·D·Lᵀ, which keeps the matrix by columns down to its first value (the *profile*). Its cost
@@ -73,14 +73,18 @@ long calculations.
   solids.
 - **MUMPS**: a sparse multifrontal solver (in `fem_runner` only, not in the pipelines or the browser), which keeps
   only the values that are not zero and orders the equations to create few. `auto` takes it from 10⁸ operations.
+- **Iterative** (in `fem_runner` only): the conjugate gradient with a multigrid (AMGCL). It makes no factors, so its
+  memory grows with the mesh: the one for large solids. Thin plates and slender pieces are for MUMPS. `auto` never takes
+  it.
 
 ### Try it
 
 1. Press **Start simulation**. The panel below the 3D model tells the size of the mesh chosen (without solving it).
-2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps`, and again with n = 8 and 10. Each run
+2. TETRA10, n = 6, solver `skyline`: **Calculate on the server**. Then `mumps` and `iterative`, and again with n = 8 and 10. Each run
    comes to the table and the chart, and its results to the 3D model.
 3. Larger meshes: the server refuses at once a model that does not fit in its replica (a job may take 80 % of its
-   container, about 6.5 GB of the 8 GB by default). MUMPS took 5.3 GB with TETRA10 n = 14 (283 k equations); an
+   container, about 6.5 GB of the 8 GB by default). MUMPS took 5.3 GB with TETRA10 n = 14 (283 k equations) and n = 16
+   does not fit, but `iterative` solves up to about n = 19 (694 k) in those 8 GB; an
    exclusive pool with more memory solves larger ones (`osi4iot service fem_pool`). The column goes up to n = 24 (1.4 M equations), the most go.fem generates.
 4. **Shape** `cube`: the same with a cube (n = 19 has as many equations as the column with n = 12). In a slender column
    numbering by sections is almost the best there is, and MUMPS keeps about half the values of the profile; in a cube
@@ -88,7 +92,7 @@ long calculations.
 5. **Solve in the pipeline**: the small meshes, by the skyline, in the Function node itself (10 s at most).
 
 CPU and time are those of the whole job: reading the model, solving it and writing its results for the viewer.
-`solver` is a key of `analysis` (`auto`, `skyline` or `mumps`)."""
+`solver` is a key of `analysis` (`auto`, `skyline`, `mumps` or `iterative`)."""
 
 
 def slide():
@@ -106,6 +110,8 @@ def slide():
               "color": "#ff9830"},
              {"source": "dtm2sim", "x": f"{s}.mumps_eq", "y": f"{s}.mumps_cpu", "name": "MUMPS (server)",
               "style": "scatter", "color": "#5794f2"},
+             {"source": "dtm2sim", "x": f"{s}.iter_eq", "y": f"{s}.iter_cpu", "name": "iterative (server)",
+              "style": "scatter", "color": "#b877d9"},
              {"source": "dtm2sim", "x": f"{s}.local_eq", "y": f"{s}.local_cpu", "name": "skyline (pipeline)",
               "style": "scatter", "color": "#73bf69"}],
              "xLabel": "equations", "yLabel": "CPU (s)", "legend": True, "rescale": True}},
@@ -114,7 +120,7 @@ def slide():
          "text": f"{{{{dtm2sim.{s}.runs}}}}"},
         {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 9, "y": 7, "w": 3, "h": 5},
     ]
-    return {"id": s, "title": "Skyline against MUMPS", "tag": "Solvers", "panels": panels}
+    return {"id": s, "title": "Skyline, MUMPS and iterative", "tag": "Solvers", "panels": panels}
 
 
 def pipeline():

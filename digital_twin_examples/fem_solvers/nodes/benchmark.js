@@ -1,4 +1,4 @@
-// ===== FEM solvers: skyline against MUMPS on the same solid =====
+// ===== FEM solvers: skyline, MUMPS and the iterative one on the same solid =====
 // A cantilever block of steel, clamped at its base with a load across its top: a column of 1 × 1 × 4 m (n elements per
 // side of its section, 4n along it) or a cube of 1 m (n along each side). The simulator chooses the shape, n, the
 // element and the solver; this node tells the size of
@@ -67,19 +67,19 @@ const fmtCount = (x) => (x >= 1e6 ? (x / 1e6).toFixed(2) + " M" : x >= 1e4 ? (x 
 
 // the table of the runs and the series of the chart (CPU against equations, one series per solver)
 function runsPanel(list) {
-    const panel = { sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], local_eq: [], local_cpu: [] };
+    const panel = { sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], iter_eq: [], iter_cpu: [], local_eq: [], local_cpu: [] };
     if (!list.length) {
         panel.runs = "_No runs yet: press **Calculate on the server**._";
         return panel;
     }
-    const lines = ["| # | Mesh | Equations | Asked | Factorised by | Where | CPU | Time | Memory | |", "|---|---|---|---|---|---|---|---|---|---|"];
+    const lines = ["| # | Mesh | Equations | Asked | Solved by | Where | CPU | Time | Memory | |", "|---|---|---|---|---|---|---|---|---|---|"];
     list.forEach((r, i) => {
         const ok = r.state === "done";
         lines.push("| " + (i + 1) + " | " + r.elemType + " " + (r.shape || "column") + " n=" + r.n + " | " + fmtCount(r.equations) + " | " + r.asked + " | **" + r.solver + "** | " +
             r.where + " | " + fmtSeconds(r.cpu) + " | " + fmtSeconds(r.wall) + " | " + (r.memoryMB ? Math.round(r.memoryMB) + " MB" : "—") + " | " +
             (ok ? "✅" : r.state ? "❌ " + r.state + (r.error ? ": " + String(r.error).slice(0, 80) : "") : "⏳") + " |");
         if (!ok) return;
-        const series = r.where === "pipeline" ? "local" : r.solver === "MUMPS" ? "mumps" : "sky";
+        const series = r.where === "pipeline" ? "local" : r.solver === "MUMPS" ? "mumps" : r.solver === "iterative" ? "iter" : "sky";
         panel[series + "_eq"].push(r.equations);
         panel[series + "_cpu"].push(r.cpu);
     });
@@ -112,7 +112,7 @@ function process(msg) {
         if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
         // the size: its nodes and equations (those of the bottom face are fixed) and, up to ESTIMATE_MAX equations, the
         // profile and operations as the skyline would factorise it (fem.Estimate numbers the mesh: some 9 s with
-        // 1.4 M equations, too long for a Function; this pipeline has no MUMPS: "mumps" would not validate here)
+        // 1.4 M equations, too long for a Function; this pipeline has neither MUMPS nor the iterative solver: they would not validate here)
         const nodes = meshNodes(n, elemType, shape);
         const equations = 3 * (nodes - topNodes(n, elemType));
         const elements = (elemType === "HEXA8" ? 1 : 6) * n * n * along(n, shape);
@@ -124,12 +124,12 @@ function process(msg) {
         }
         const e = equations <= ESTIMATE_MAX ? fem.Estimate(blockModel(n, elemType, "skyline", shape)) : null;
         const byMumps = asked === "mumps" || (asked === "auto" && (!e || e.operations >= MUMPS_MIN_WORK));
-        const solver = byMumps ? "MUMPS" : "skyline";
+        const solver = asked === "iterative" ? "iterative" : byMumps ? "MUMPS" : "skyline";
         panel.size = "**" + elemType + ", " + shape + ", n = " + n + ":** " + fmtCount(nodes) + " nodes, **" + fmtCount(equations) + " equations**" +
             (e ? ", profile " + fmtCount(e.profile) + " (" + Math.round((e.profile * 8) / 1048576) + " MB for the skyline), " +
                 e.operations.toExponential(2) + " operations of a factorisation by the skyline"
                 : " (too many to number in a Function: no profile)") +
-            ". On the server, **" + solver + "** factorises it" +
+            ". On the server, " + (solver === "iterative" ? "the **iterative** solver solves it, without factors" : "**" + solver + "** factorises it") +
             (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
             ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
         const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };

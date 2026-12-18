@@ -9,7 +9,7 @@ its own README and the script that rebuilds it from its sources, using the platf
 | `examples_fem/` | 91 go.fem examples, one per slide, with simulators, benchmarks and a FEM and Blender chat assistant |
 | `blender_fem_assistant/` | A chat assistant that builds Blender scenes and analyses them with go.fem (a table) |
 | `fem_lab/` | A FEM lab: beam, frame, modes, plate, 3D solid, heat, earthquake, slab and water tank, live |
-| `fem_solvers/` | Skyline against MUMPS in `fem_runner`: one solid meshed ever finer, a table and a chart of the runs |
+| `fem_solvers/` | Skyline, MUMPS and the iterative solver in `fem_runner`: one solid meshed ever finer, a table and a chart of the runs |
 | `class_dynamic_analysis/` | Class: dynamic analysis of a cart (1 DOF) and of a bar, on a Canvas |
 | `class_potential_energy/` | Class: the principle of minimum total potential energy, bars and a cantilever |
 | `class_thermomechanical_problems/` | Class: thermal strains, initial stresses and one-way thermomechanical coupling |

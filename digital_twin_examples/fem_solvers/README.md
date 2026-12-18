@@ -1,7 +1,7 @@
-# FEM solvers — skyline against MUMPS in `fem_runner`
+# FEM solvers — skyline, MUMPS and the iterative solver in `fem_runner`
 
 One slide that solves the same solid, a steel block clamped at its base with 100 kN across its top (a column of
-1 × 1 × 4 m or a cube of 1 m), on ever finer meshes, by the two direct solvers of go.fem in `fem_runner`, and keeps each run in a table and a chart.
+1 × 1 × 4 m or a cube of 1 m), on ever finer meshes, by the three solvers of go.fem in `fem_runner`, and keeps each run in a table and a chart.
 
 ## Before you start
 
@@ -9,6 +9,7 @@ One slide that solves the same solid, a steel block clamped at its base with 100
   `fem.Estimate` in the Function nodes), published together.
 - `fem_runner` deployed: `osi4iot service fem_runner on`. Its replica has 4 CPUs and 8 GB by default (CLI 2.0.11, fem_runner 2.0.4), and a job may take 80 % of that memory (about 6.5 GB).
 
+- The solver `iterative` needs `fem_runner` **2.0.6** or later (go.fem v0.17.0).
 - The panel *FEM runner logs* of the slide needs `admin_api` **2.0.4**, `frontend` **2.0.3** and `fem_runner` **2.0.5** or later:
   an older `admin_api` does not take the layout.
 
@@ -24,6 +25,8 @@ One slide that solves the same solid, a steel block clamped at its base with 100
 | Start simulation; move the shape, n and the element | The panel under the 3D model gives nodes, equations, profile and the solver that `auto` would take, at once (`fem.Estimate`, nothing is solved) |
 | TETRA10, n = 6, solver `skyline`, *Calculate on the server* | Accepted, calculating (the log of fem_runner), done: a row in *Runs*, a point in the chart, the mesh in 3D |
 | The same with `mumps`, then n = 8 and 10 with each | MUMPS pulls ahead from n = 6: here (a PC) 1.8 s against 0.8 s at n = 6, 10.9 s against 2.4 s at n = 8 |
+| `iterative`, n = 10, 14, 16 and 19 | Ahead of MUMPS in time and memory, the more the finer the mesh: here (a PC, 4 threads) n = 16 (418 k equations), which MUMPS cannot solve in 8 GB, takes 8 s and 3.7 GB; n = 19 (694 k), 13 s and 6.2 GB. The log tells the iterations, about 35 |
+| `iterative`, n = 24 | The job fails and is not tried again: the model and its results need more than the 8 GB of the replica (about 13 GB) |
 | n = 12 with `skyline` | The job fails at once: the skyline needs about 5 GB. With `mumps` it is solved |
 | n from 14 to 24 | The size is counted (no profile above 300 k equations: numbering the mesh takes too long for a Function). The server refuses a model that does not fit in its replica before solving it; MUMPS took 5.3 GB with TETRA10 n = 14 and 6.5 GB with TETRA4 n = 27. An exclusive pool with more memory solves larger ones |
 | Shape `cube`, TETRA10, n = 19, each solver | As many equations as the column with n = 12 (173 k), but a larger profile. Here (a PC): column n = 12, skyline 2.5 GB of profile and 178 s, MUMPS 2.2 GB and 9.4 s; cube n = 19, skyline 4.4 GB and 615 s, MUMPS 3.0 GB and 14.8 s. Both need more than a replica of 4 GB. In the column MUMPS gains little memory (a slender solid is already well numbered by sections); in the cube the gap widens with n |
