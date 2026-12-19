@@ -629,3 +629,6 @@ the iterative one: a thin or slender piece, its mean thickness 0.02 of its lengt
 Desde fem_go_lib v0.18.1 (fem_runner 2.0.10) las matrices del análisis estático con contacto también se guardan dispersas cuando
 las factoriza MUMPS; antes ocupaban el perfil completo. Una junta atornillada de 134 000 ecuaciones con fricción pasó de 6782 a
 233 MB de matrices, y el proceso tiene un pico de 4 GB (antes moría a los 19). La dinámica con contacto sigue con el perfil.
+
+Desde fem_go_lib v0.19.0 (fem_runner 2.0.11) el análisis estático con geometría no lineal admite cables (`CABLE3D`) y membranas
+(`MEMBRANE3`) con su pretensado (`prestress`) entre las barras, láminas y sólidos (FORMAT.md §6.1b).
