@@ -1243,6 +1243,33 @@ check(r.chambers[0].p, (2 * (E / 3) * t) / R, 0.03);
 
 `chambers[0].path` has the pressure and the volume step by step, and `fem.ToViewer(model, { animation: true, mirror: ["x", "y", "z"] })` draws the whole balloon being inflated.
 
+A fabric or cables **held by bars, shells or solids**, with the tension they are built with (a tensile roof on its masts, a stayed column), is a `static` analysis with `geometry: "nonlinear"` ([FORMAT.md §6.1b](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md)): the same `CABLE3D` and `MEMBRANE3` among `FRAME3D`, `SHELL3D`…, with `prestress` in their `properties`: the axial force (N) of a cable, the force per width (N/m) of a fabric, a number or `[warp, weft]`. It is the tension in the geometry given; the structure yields to it, so the one at the end is lower. A stay of 5 m that pulls the top of a column of 3 m:
+
+```js
+const { fem } = Go().All();
+
+const E = 2e11, EA = 2e7, EI = 5e6, N0 = 1000, L = 5, h = 3;
+const r = fem.Solve({
+    problem: "structural", elemType: "FRAME3D",
+    nodes: [[0, 0, 0], [0, 0, h], [L, 0, h]],
+    elements: [[0, 1], [1, 2]],
+    materials: { steel: { E: E } },
+    sections: { column: { A: 1e-2, Iy: EI / E, Iz: EI / E, J: EI / E }, stay: { A: EA / E } },
+    properties: [
+        { elements: [0], section: "column" },
+        { elements: [1], elemType: "CABLE3D", section: "stay", prestress: N0 },
+    ],
+    supports: [{ nodes: 0, fix: "fixed" }, { nodes: 2, fix: "pinned" }],
+    analysis: { type: "static", geometry: "nonlinear" },
+});
+
+const d = N0 / (EA / L + 3 * EI / (h * h * h)); // the column bends towards the stay, which loses tension
+check(r.nodes.ux[1], d, 1e-3);
+check(r.elements.N[1][0], N0 - EA * d / L, 1e-3);
+```
+
+With many cables that go slack give `maxIterations: 300` in `analysis`. This analysis has no chambers of air.
+
 What to look at: `membranes.N1` against the strength of the fabric, `summary.membrane.wrinkledArea` (a wrinkled fabric has lost its stiffness across the wrinkles: a large area is a structure close to folding), the tension of the straps (`elements.N`), the reactions of the anchors and the pressure of the chambers (`chambers`). If `convergence.converged` is false, the loads were more than the tension can carry from some fraction on (`convergence.load`), or the model is a mechanism (a cable network without supports in some direction).
 
 The fabric moving in time, a gust that shakes the hangar or a tent that flaps, is the same model with `dt` and `steps` in `analysis`, `rho` in every material and a `function` on the loads that vary (§6.8 of [FORMAT.md](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md#68-membrane)): the chambers are inflated first, then the steps keep the energy exactly while the fabric wrinkles and the straps slacken. Ask for `output.history` (`uz` of a node, `N1` of an element, `N` of a strap) and look at `summary.peaks`. A step costs two to five iterations of the static analysis.
