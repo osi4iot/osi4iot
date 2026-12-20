@@ -117,8 +117,8 @@ En esta entrega, **la 1** (decisión 14). La 2, si el tamaño lo pide.
    otro hasta acabar.
 3. **Cálculo.** La réplica:
    - marca el trabajo `running` en el KV y en la base de datos;
-   - descarga la entrada y lanza `femgo job <dir>` como **proceso hijo**, con los hilos de MUMPS y de Go iguales a las CPU
-     del contenedor y su límite de memoria;
+   - descarga la entrada y lanza `femgo job <dir>` como **proceso hijo**, con tantos hilos de Go como CPU tiene el
+     contenedor, los de MUMPS que elige femgo (4 u 8 como mucho) y su límite de memoria;
    - mientras el hijo vive, llama a `InProgress()` cada 30 s (`AckWait` de 2 min);
    - sube cada parte que el hijo termina y reescribe `manifest.json` (sección 7);
    - publica el progreso en `femjob.Group_<uid>.Job_<id>` y en el KV.
@@ -640,3 +640,7 @@ Desde fem_go_lib v0.22.0 (fem_runner 2.0.13, pipelines 2.0.5) el log del anális
 desequilibrio sobre la mayor carga del escalón (el residuo se quedaba en 1 aunque bajara) y dice si los pasos de prueba se
 conservan o se descartan; el criterio de convergencia es el mismo. Con geometría no lineal, los muelles de nodos que solo
 empujan (`unilateral`) se resuelven en un solo análisis, dentro de las iteraciones de Newton, no repitiéndolo entero.
+
+fem_go_lib v0.23.0 (fem_runner 2.0.14, pipelines 2.0.6) no cambia el cálculo: añade opciones a los ficheros de GiD y limita
+los hilos de MUMPS a 4 (8 en matrices grandes), sin pasar de las CPU del contenedor, porque con más va más lento. La réplica
+ya no los fija a todas sus CPU: los elige femgo. Para fijarlos a mano está `OPENBLAS_NUM_THREADS` en el entorno del servicio.

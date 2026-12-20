@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,9 +45,9 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 	cmd := exec.CommandContext(ctx, r.cfg.Femgo, "job", "-max-memory", strconv.Itoa(maxMemoryMB), dir)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = r.cfg.Timing.StopGrace
-	// all the CPUs of the replica: Go's (GOMAXPROCS follows the container's limit) and those of the BLAS under MUMPS
-	threads := strconv.Itoa(runtime.GOMAXPROCS(0))
-	cmd.Env = append(os.Environ(), "OPENBLAS_NUM_THREADS="+threads, "OMP_NUM_THREADS="+threads)
+	// femgo chooses its threads: Go's and those of the iterative solver are the CPUs of the replica (GOMAXPROCS follows
+	// the container's limit), and those of the BLAS under MUMPS 4, or 8 for large matrices, as with more it goes slower.
+	// OPENBLAS_NUM_THREADS in the environment of the replica fixes these.
 	cmd.Dir = dir
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
