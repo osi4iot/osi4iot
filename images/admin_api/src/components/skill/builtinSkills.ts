@@ -891,7 +891,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.70"
+version: "1.71"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1012,7 +1012,8 @@ fem_results for them.
    analysis, give sections to solve, with a point of each bar, as
    expected_points: [{"point": [2.5, 3], "name": "middle"}] (a point at a
    joint of bars that are not in a line is refused: move it a little into the
-   bar you mean). The bars need a section with shape (rect, circle or tube).
+   bar you mean). The bars need a section with shape (rect, circle, tube, or the profile of a
+   round tube, CHS).
    The result has sections: for each one its forces and sigmaMin, sigmaMax,
    tauMax and vonMisesMax (Pa); answer with them. They are NOT drawn: give
    draw_sections true only when the user asks to see them in the 3D model
@@ -1085,7 +1086,16 @@ the numbers of the viewer, and take those that the user says as such. A beam:
   SI: not with other units. E, nu, alpha, fy, k and c may be tables by
   temperature: "E": [[20, 210e9], [600, 65e9]]. **sections**: A, Iz, Iy, J, hy, hz, t (plane elements and shells),
   P (perimeter), or shape: {rect: [width, height]}, {circle: d},
-  {tube: [d, t]}. Bending in the vertical plane uses Iz.
+  {tube: [d, t]}, {profile: "IPE 200"}. Bending in the vertical plane uses Iz.
+- **Steel profiles**: {shape: {profile: name}} takes A, Iz, Iy, J, Zz, Zy and
+  the shear areas from the catalogue: do not write them from memory. Names:
+  IPE 200, IPE A 200, IPE O 200, IPN 200, HEA 200, HEAA 200, HEB 200, HEM 200,
+  UPN 200, UPE 200, L 100x100x10, L 150x100x10, CHS 168.3x8, SHS 100x100x5,
+  RHS 200x100x8 (hot finished; cold formed: RHS 200x100x8 cold), and the
+  British UB 457x191x67, UC 254x254x89, UBP, PFC. With an unknown name the
+  error lists those of its series: choose one of them. Local y is the depth,
+  Iz the strong axis; the axes of an angle are its principal ones. To size a
+  bar, go up its series. The steel is the material (S275, S355), apart.
 - **Deep beams and thick plates**: "analysis": {"shearDeformation": true}
   makes frames Timoshenko beams, with rotary inertia and Engesser's buckling
   (shear areas from shape: 5/6 of a rectangle;

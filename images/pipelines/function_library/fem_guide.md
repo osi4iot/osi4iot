@@ -471,6 +471,8 @@ checkTrue(tip("TETRA4", 20, 2, 3) < 0.7); // the linear tetrahedron is much too 
 
 ## Deep beams, thick plates and composites
 
+The section of a steel bar is the name of its profile, `sections: { s: { shape: { profile: "IPE 200" } } }`: its properties come from the catalogue of the library (IPE, IPN, HE, UPN, UPE, angles, hollow sections hot finished and cold formed, UB, UC, UBP, PFC; the names in [FORMAT.md §4.3](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md)). An unknown name is an error that lists those of its series.
+
 A deep beam bends also by shear: `Avy`/`Avz` in the section, or `"shearDeformation": true` in the analysis (the shear areas then from `shape`), make the frames Timoshenko beams, exact with any division. The same key makes the shells thick (the DKMT, the DKT when thin). Shells take orthotropic materials (`E2`, with `E` = E1, `nu` = ν12, `G` = G12) at an `angle` from the local x, and sections of `layers`; the result has the stresses of each ply in its axes and the Tsai–Wu index.
 
 ```js
@@ -1146,7 +1148,7 @@ checkTrue(fem.SaveToSlide(x, { slide: "slide-1", fem: "seccion_A" }).saved);
 
 ## Stresses in cross sections
 
-`fem.SectionStresses` draws the stresses inside some cross sections of the frames and trusses of a static model: the normal stress (`Normal_Stress`, σ = N/A − Mz·y/Iz + My·z/Iy), the shear stresses of the shear forces and the torsion (`Shear_Stress`, and its components `Shear_Stress_Y` and `Shear_Stress_Z` in the local axes of the bar) and `Von_Mises`. The section needs a `shape` (`rect`, `circle` or `tube`). In a 2D model each section is turned onto the plane of the structure, so that it is seen from the front, and goes beside its bar, on the side opposite to the diagram of the moment (past the loads drawn on the bar), where it does not hide the diagram. `SaveToSlide` saves each section as a FEM model of its own, `<fem>--<section>` (one alone: `<fem>`), with a small legend drawn in 3D next to it: each one has its result, and its placement, which moves its legend too.
+`fem.SectionStresses` draws the stresses inside some cross sections of the frames and trusses of a static model: the normal stress (`Normal_Stress`, σ = N/A − Mz·y/Iz + My·z/Iy), the shear stresses of the shear forces and the torsion (`Shear_Stress`, and its components `Shear_Stress_Y` and `Shear_Stress_Z` in the local axes of the bar) and `Von_Mises`. The section needs a `shape` (`rect`, `circle`, `tube`, or the `profile` of a round tube, CHS). In a 2D model each section is turned onto the plane of the structure, so that it is seen from the front, and goes beside its bar, on the side opposite to the diagram of the moment (past the loads drawn on the bar), where it does not hide the diagram. `SaveToSlide` saves each section as a FEM model of its own, `<fem>--<section>` (one alone: `<fem>`), with a small legend drawn in 3D next to it: each one has its result, and its placement, which moves its legend too.
 
 ```js
 const { fem } = Go().All();

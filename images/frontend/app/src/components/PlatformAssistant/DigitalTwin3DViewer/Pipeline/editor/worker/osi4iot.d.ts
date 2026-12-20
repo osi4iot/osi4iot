@@ -1917,7 +1917,7 @@ interface FemModel {
     elements?: number[][];
     /** {name: {E, nu, G, rho, alpha, k, c, sigma, fy}}; orthotropic (shells): E2 (E is E1, nu ν12, G G12), G13, G23, alpha2, strengths Xt, Xc, Yt, Yc, S12 (Tsai–Wu), yield strengths fy, fy2, fs12 (Hill); E, nu, alpha, fy, k and c may be tables by temperature, [[T, value], …]; rubber membranes: model "neo-Hookean" with E; or {name: "steel"} for the usual values, in SI units (steel, aluminium, C25…) */
     materials: any;
-    /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
+    /** {name: {A, Iz, Iy, J, hy, hz, P, t, Zy, Zz, Avy, Avz (shear areas: Timoshenko), shape}}; shape: {rect: [b, h]}, {circle: d}, {tube: [d, t]} or {profile: "IPE 200"} (the catalogue of steel profiles: IPE, IPN, HEA, HEB, HEM, UPN, UPE, L, CHS, SHS, RHS, UB, UC…); shells: angle (of an orthotropic material from the local x), layers [{material, t, angle}] from the bottom */
     sections?: any;
     /** [{elements, elemType, material, section, orientation, offset, offsetAxes, releases, plasticHinges, plasticity, only, divisions}]; releases {start, end}: a list of rx, ry, rz freed (a hinge) or {rz: k} (semi-rigid, N·m/rad), about the bar's local axes; plasticHinges {at?: "ends" | fractions, Mp?: number | {y, z}, hardening?, capacity?} (without Mp, fy·Z); plasticity (2D and 3D continuum, shells: von Mises, Hill in orthotropic layers with fy, fy2, fs12 of the material): true or {fy?, hardening?, kinematic?}; only (trusses): "tension" or "compression" */
     properties?: any[];
