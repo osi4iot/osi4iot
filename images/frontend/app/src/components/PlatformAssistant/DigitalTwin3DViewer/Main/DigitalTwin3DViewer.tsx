@@ -43,7 +43,8 @@ import PipelineLogs, { PIPELINE_LOGS_WIDTH, PipelineLog, clampLogsWidth } from "
 import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
 import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
-import EmptyModelPanel, { FEM_FILES } from "../Workspace/EmptyModelPanel";
+import EmptyModelPanel, { FEM_FILES, ServerFemJob } from "../Workspace/EmptyModelPanel";
+import { FEM_JOB_ACTIVE, FemJob, FemJobInput, femJobError, femJobInputOfFile, femJobSummary, getFemJob, submitFemJob } from "../Workspace/femJobsApi";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
 import { hasSlideModel, loadSlideModel, sameView, slideModelKey, useSlideModel } from "./slideModel";
@@ -2054,8 +2055,60 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the Viewer data menu takes the .zip of all the viewer data (every slide's model with it) and a configuration;
     // the panels take their own files: a 3D Model panel its slide's model and FEM results ("model"), the Simulator
     // its format ("panel"). "fem": the files of a FEM model, of an empty 3D Model panel
+    // the .json of a FEM model loaded in an empty 3D Model panel: sent to fem_runner, whose results go to the FEM model of
+    // the slide (scope); the panel follows the job until they arrive
+    const [serverFem, setServerFem] = useState<{ scope: string; name: string; job: FemJob } | null>(null);
+    const calculateOnServer = async (name: string, input: FemJobInput, scope: string) => {
+        if ("error" in input) {
+            toast.error(`${name}: ${input.error}`);
+            return;
+        }
+        if (!twinRef) return;
+        setViewerDataBusy("Sending to the server…");
+        try {
+            const job = await submitFemJob({ ...twinRef, slideId: scope, fem: DEFAULT_FEM_MODEL }, input, 0, layoutAuth);
+            setServerFem({ scope, name, job });
+        } catch (error) {
+            toast.error(`${name} was not sent to the server: ${femJobError(error)}`);
+        } finally {
+            setViewerDataBusy(null);
+        }
+    };
+    const serverJobId = serverFem?.job.id;
+    const serverJobActive = !!serverFem && FEM_JOB_ACTIVE.includes(serverFem.job.state);
+    const serverGroupId = twinRef?.groupId;
+    useEffect(() => {
+        if (!serverJobId || !serverJobActive || serverGroupId === undefined) return;
+        const timer = setInterval(() => {
+            getFemJob(serverGroupId, serverJobId, layoutAuth)
+                .then((job) => setServerFem((current) => (current && current.job.id === job.id ? { ...current, job } : current)))
+                .catch(() => undefined); // read again in the next turn
+        }, 5000);
+        return () => clearInterval(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [serverJobId, serverJobActive, serverGroupId]);
+    // its results arrived: the panel shows them
+    const gltfSlide = digitalTwinGltfData.slideId;
+    useEffect(() => {
+        if (serverFem && serverFem.job.state === "done" && viewerHasModel && gltfSlide === serverFem.scope) setServerFem(null);
+    }, [serverFem, viewerHasModel, gltfSlide]);
+    // what the empty panel of a scope says of it
+    const serverJobOf = (scope: string): ServerFemJob | null => {
+        if (!serverFem || serverFem.scope !== scope) return null;
+        const { name, job } = serverFem;
+        if (FEM_JOB_ACTIVE.includes(job.state)) return { name, active: true, text: femJobSummary(job) };
+        if (job.state === "done" && !job.saveError) return { name, active: true, text: "done, loading its results…" };
+        return { name, active: false, failed: true, text: job.saveError || job.error || femJobSummary(job) };
+    };
     const onViewerDataFiles = async (files: File[], from: "menu" | "panel" | "model" | "fem" = "menu") => {
         if (files.length === 0) return;
+        if (from === "fem" && files.length === 1) {
+            const input = await femJobInputOfFile(files[0]);
+            if (input) {
+                await calculateOnServer(files[0].name, input, modelScopeInUse ?? currentSlide.id);
+                return;
+            }
+        }
         setViewerDataBusy("Reading files…");
         // (the scope of the 3D Model panel in use: the slide, or the frame of its canvas shown)
         setModelLoadSlide(from === "model" || from === "fem" ? modelScopeInUse ?? currentSlide.id : null);
@@ -3757,6 +3810,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 onDropFiles={(files, kind) => void onViewerDataFiles(files, kind)}
                                 editing={editingLayout}
                                 pipelineModel={pipelineModel(null)}
+                                serverJob={serverJobOf(panelScope(currentSlide.id, panel))}
                             />
                             {slideModelLoading === null && newModelNotice}
                             </>

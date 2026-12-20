@@ -1,6 +1,8 @@
 // A 3D Model panel whose slide has no model yet (each slide has its own: Main/slideModel.ts), or whose model is
 // being read. The group's editors and administrators load the model here: a scene (.glb or .gltf), or a FEM model with
-// its mesh and its results (those of go.fem or the two files of GiD). The files can also be dropped on the panel.
+// its mesh and its results (those of go.fem or the two files of GiD), or the .json of a FEM model, which fem_runner
+// calculates (Workspace/femJobsApi.ts): the panel says how it goes until its results arrive. The files can also be
+// dropped on the panel.
 import { DragEvent, FC, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { Box, Grid3x3, Loader2, Upload } from "lucide-react";
@@ -80,6 +82,17 @@ const Buttons = styled.div`
     gap: 10px;
 `;
 
+// the .json of a FEM model sent to fem_runner from this panel, until its results arrive
+export interface ServerFemJob {
+    // the file
+    name: string;
+    // it waits or calculates
+    active: boolean;
+    // how it goes (femJobSummary), or why it ended without results
+    text: string;
+    failed?: boolean;
+}
+
 export interface EmptyModelPanelProps {
     // the model is being read: the fraction of its download
     loading?: number | null;
@@ -96,6 +109,7 @@ export interface EmptyModelPanelProps {
     pipelineModel?: PipelineModelProps;
     // a .glb or .gltf, or the files of a FEM model, dropped on the panel (with onLoad: who can load it)
     onDropFiles?: (files: File[], kind: "model" | "fem") => void;
+    serverJob?: ServerFemJob | null;
 }
 
 // a 3D model: .glb, or .gltf (with the files it names)
@@ -103,12 +117,35 @@ export const modelFiles = (files: File[]): File[] | null =>
     files.some((f) => /\.(glb|gltf)$/i.test(f.name)) ? files : null;
 
 // the files of a FEM model: its results (.json, .zip, or the .post.msh and .post.res of GiD, with the <project>.states.json
-// that says what their analyses are), with its .glb if they do not bring the mesh
+// that says what their analyses are), with its .glb if they do not bring the mesh; or a .json alone, the data of a model
 export const FEM_FILES = ".glb,.json,.zip,.msh,.res";
 export const femFiles = (files: File[]): File[] | null =>
     files.some((f) => /\.(json|zip|msh|res)$/i.test(f.name)) && files.every((f) => /\.(glb|json|zip|msh|res)$/i.test(f.name)) ? files : null;
 
-const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = null, busy = null, onLoad, onLoadFem, editing = false, pipelineModel, onDropFiles }) => {
+const Calculating = styled.p`
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: ${c.text};
+
+    svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+    }
+`;
+
+const EmptyModelPanel: FC<EmptyModelPanelProps> = ({
+    loading = null,
+    error = null,
+    busy = null,
+    onLoad,
+    onLoadFem,
+    editing = false,
+    pipelineModel,
+    onDropFiles,
+    serverJob = null,
+}) => {
     const [over, setOver] = useState(false);
     const [wrong, setWrong] = useState("");
     const takes = !!onLoad && !!onDropFiles && !editing && !busy && loading === null;
@@ -151,7 +188,21 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
     return (
         <Wrap data-testid="empty-model-panel" $over={over} {...drag}>
             <Box aria-hidden="true" />
-            {error || wrong ? <Problem role="alert">{error || wrong}</Problem> : <p>This slide has no 3D model yet.</p>}
+            {error || wrong ? <Problem role="alert">{error || wrong}</Problem> : !serverJob && <p>This slide has no 3D model yet.</p>}
+            {serverJob &&
+                (serverJob.failed ? (
+                    <Problem role="alert">
+                        {serverJob.name}: {serverJob.text}
+                    </Problem>
+                ) : (
+                    <>
+                        <Calculating role="status">
+                            {serverJob.active && <Spinner aria-hidden="true" />}
+                            {serverJob.name} on the server: {serverJob.text}
+                        </Calculating>
+                        <p>Its results appear here when it ends. Its log is in the panel &ldquo;FEM runner logs&rdquo;.</p>
+                    </>
+                ))}
             {editing ? (
                 <p>Save the slide, then load its 3D model here.</p>
             ) : onLoad ? (
@@ -175,8 +226,9 @@ const EmptyModelPanel: FC<EmptyModelPanelProps> = ({ loading = null, error = nul
                             <p>3D model: a .glb or .gltf file.</p>
                             {onLoadFem && (
                                 <p>
-                                    FEM model, with its mesh and its results: the .post.msh and .post.res of GiD together (and their .states.json,
-                                    if there is one), a .zip, or the .glb and the .json of fem.ToViewer.
+                                    FEM model: the .json of its data (that of GiD&rsquo;s femgo problemtype), calculated on the server. Or with its
+                                    mesh and its results: the .post.msh and .post.res of GiD together (and their .states.json, if there is one), a
+                                    .zip, or the .glb and the .json of fem.ToViewer.
                                 </p>
                             )}
                             <p>They can also be dropped here.</p>

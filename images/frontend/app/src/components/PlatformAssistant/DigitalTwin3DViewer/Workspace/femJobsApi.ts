@@ -67,6 +67,21 @@ export const readFemJobInput = (text: string): FemJobInput => {
     return { kind: "viewer", body: { model } };
 };
 
+// the most that admin_api takes of the input of a job
+export const MAX_FEM_JOB_INPUT = 256 * 1024 * 1024;
+
+// A .json chosen as a FEM model: the input of a job when it holds a FEM model or a study to calculate (the data that
+// the problemtype femgo of GiD writes, <project>.json, or a model of fem_solver); null when it is not one of them: the
+// results of fem.ToViewer (they begin with their metadata), or a file too large to be the input of a job
+export const femJobInputOfFile = async (file: Blob & { name: string }): Promise<FemJobInput | null> => {
+    if (!/\.json$/i.test(file.name) || file.size > MAX_FEM_JOB_INPUT) return null;
+    if (/^\s*\{\s*"(metadata|meshResults)"\s*:/.test(await file.slice(0, 4096).text())) return null;
+    const text = await file.text();
+    const input = readFemJobInput(text);
+    // results whose keys come in another order
+    return "error" in input && /"meshResults"\s*:/.test(text) ? null : input;
+};
+
 const STATE_TEXT: Record<string, string> = {
     queued: "waiting",
     running: "calculating",
@@ -121,6 +136,11 @@ export const submitFemJob = async (
     if (ref.fem) body.fem = ref.fem;
     if (maxSeconds > 0) body.maxSeconds = maxSeconds;
     const response = await axiosOf(auth).post(`${base}/fem_job/${ref.groupId}`, body, axiosAuth(auth.accessToken) as any);
+    return response.data as FemJob;
+};
+
+export const getFemJob = async (groupId: number, jobId: string, auth: ApiAuth): Promise<FemJob> => {
+    const response = await axiosOf(auth).get(`${base}/fem_job/${groupId}/${jobId}`, axiosAuth(auth.accessToken) as any);
     return response.data as FemJob;
 };
 

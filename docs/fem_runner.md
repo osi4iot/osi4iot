@@ -488,6 +488,11 @@ Frontend (9.3): en la pestaña **Files** de los ajustes del modelo 3D (Editores)
 
 - Un `.json` con un modelo (el formato de fem_solver, también `{model: …}`), un estudio (`{study, points}`) o un ROM
   (`{cases}`) se envía con la diapositiva en uso y el modelo FEM que se escriba (`fem` por defecto).
+- El panel vacío del modelo 3D también envía un `.json` de datos solo (**Load FEM model** o soltándolo): el
+  `<proyecto>.json` del problemtype femgo de GiD, o un modelo o estudio de fem_solver, con el modelo FEM `fem` de la
+  diapositiva como destino. Los resultados de `fem.ToViewer` (empiezan por `metadata`, o tienen `meshResults`) se
+  cargan como antes. El panel lee el trabajo cada 5 s y dice cómo va o por qué acabó sin resultados
+  (`Main/DigitalTwin3DViewer.tsx`, `Workspace/EmptyModelPanel.tsx`).
 - Debajo, los 20 últimos trabajos del gemelo: tipo, destino, quién, estado, puntos, CPU, tiempo, el error, y Cancel en
   los que esperan o calculan. Se vuelve a leer cada 5 s mientras alguno sigue, cada minuto si no.
 
@@ -644,3 +649,7 @@ empujan (`unilateral`) se resuelven en un solo análisis, dentro de las iteracio
 fem_go_lib v0.23.0 (fem_runner 2.0.14, pipelines 2.0.6) no cambia el cálculo: añade opciones a los ficheros de GiD y limita
 los hilos de MUMPS a 4 (8 en matrices grandes), sin pasar de las CPU del contenedor, porque con más va más lento. La réplica
 ya no los fija a todas sus CPU: los elige femgo. Para fijarlos a mano está `OPENBLAS_NUM_THREADS` en el entorno del servicio.
+
+fem_go_lib v0.25.0 (fem_runner 2.0.15, pipelines 2.0.7) no cambia el cálculo: el visor dibuja las barras de un perfil del
+catálogo con su forma (I, U, angular en sus ejes principales, tubos con su hueco). El frontend 2.0.5 envía a fem_runner el
+`.json` de datos que se carga en el panel vacío del modelo 3D.

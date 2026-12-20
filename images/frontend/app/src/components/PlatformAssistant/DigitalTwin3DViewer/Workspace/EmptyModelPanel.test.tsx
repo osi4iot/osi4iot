@@ -18,6 +18,15 @@ describe("an empty 3D Model panel", () => {
         expect(screen.getByRole("alert")).toHaveTextContent("pump.glb");
     });
 
+    it("follows the .json of a FEM model calculated on the server, and says why it ended without results", () => {
+        const { rerender } = render(<EmptyModelPanel onLoad={vi.fn()} serverJob={{ name: "frame_3D.json", active: true, text: "calculating · time 12 s" }} />);
+        expect(screen.getByRole("status")).toHaveTextContent("frame_3D.json on the server: calculating · time 12 s");
+        expect(screen.queryByText("This slide has no 3D model yet.")).toBeNull();
+        rerender(<EmptyModelPanel onLoad={vi.fn()} serverJob={{ name: "frame_3D.json", active: false, failed: true, text: "no FEM runner" }} />);
+        expect(screen.getByRole("alert")).toHaveTextContent("frame_3D.json: no FEM runner");
+        expect(screen.getByRole("button", { name: "Load 3D model" })).toBeInTheDocument();
+    });
+
     it("while the layout is edited, asks to save the slide first; the others only read", () => {
         const { rerender } = render(<EmptyModelPanel onLoad={vi.fn()} editing />);
         expect(screen.queryByRole("button")).toBeNull();
