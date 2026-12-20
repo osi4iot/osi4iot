@@ -635,3 +635,8 @@ Desde fem_go_lib v0.19.0 (fem_runner 2.0.11) el análisis estático con geometr�
 
 Desde fem_go_lib v0.21.0 (fem_runner 2.0.12, pipelines 2.0.4) una sección puede ser un perfil de acero del catálogo de la
 librería: `"shape": {"profile": "IPE 200"}` (IPE, IPN, HE, UPN, UPE, angulares, tubos, UB, UC…; FORMAT.md §4.3).
+
+Desde fem_go_lib v0.22.0 (fem_runner 2.0.13, pipelines 2.0.5) el log del análisis no lineal da en cada iteración el mayor
+desequilibrio sobre la mayor carga del escalón (el residuo se quedaba en 1 aunque bajara) y dice si los pasos de prueba se
+conservan o se descartan; el criterio de convergencia es el mismo. Con geometría no lineal, los muelles de nodos que solo
+empujan (`unilateral`) se resuelven en un solo análisis, dentro de las iteraciones de Newton, no repitiéndolo entero.
