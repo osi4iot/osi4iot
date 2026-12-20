@@ -632,3 +632,6 @@ las factoriza MUMPS; antes ocupaban el perfil completo. Una junta atornillada de
 
 Desde fem_go_lib v0.19.0 (fem_runner 2.0.11) el análisis estático con geometría no lineal admite cables (`CABLE3D`) y membranas
 (`MEMBRANE3`) con su pretensado (`prestress`) entre las barras, láminas y sólidos (FORMAT.md §6.1b).
+
+Desde fem_go_lib v0.21.0 (fem_runner 2.0.12, pipelines 2.0.4) una sección puede ser un perfil de acero del catálogo de la
+librería: `"shape": {"profile": "IPE 200"}` (IPE, IPN, HE, UPN, UPE, angulares, tubos, UB, UC…; FORMAT.md §4.3).
