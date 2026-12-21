@@ -71,8 +71,9 @@ export interface IFemJobRequest {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-// The request of a job, or what is wrong in it. trusted: the pipelines' service account, which says where the job comes
-// from (a Function node, an AI agent) and who asked; for anybody else it is the frontend and the user of the request.
+// The request of a job, or what is wrong in it. trusted: the pipelines' service account or a platform administrator; the
+// pipelines say where the job comes from (source: a Function node, an AI agent) and who asked; without source it is the
+// frontend and the user of the request.
 export const readFemJobRequest = (body: unknown, trusted: boolean, userName: string): IFemJobRequest | string => {
 	if (!isObject(body))
 		return "The body must be an object: {kind, model, viewer, digitalTwinId, slide, fem, maxSeconds}";
@@ -150,7 +151,9 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	let source: FemJobSource = "frontend";
 	let nodeUid = "";
 	let byEditor = true;
-	if (trusted) {
+	// the pipelines always say the source: a platform administrator in the frontend, who is also trusted, does not, and
+	// sends as an Editor
+	if (trusted && body.source !== undefined) {
 		source = body.source === undefined ? "pipeline" : (body.source as FemJobSource);
 		if (!FEM_JOB_SOURCES.includes(source)) return `source must be one of ${FEM_JOB_SOURCES.join(", ")}`;
 		if (body.nodeUid !== undefined && (typeof body.nodeUid !== "string" || body.nodeUid.length > 40))
