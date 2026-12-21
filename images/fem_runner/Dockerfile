@@ -70,6 +70,10 @@ RUN --mount=type=bind,from=femgo-builder,source=/out,target=/check --mount=type=
     for s in mumps iterative; do OPENBLAS_VERBOSE=2 femgo run -force -o /tmp/$s /check/check_$s.json; done
 USER femrunner
 ENV FEM_RUNNER_CONFIG=/run/secrets/fem_runner_config.yml
+# the threads of the iterative solver (OpenMP) sleep as soon as a loop ends: the libgomp of Debian 12 makes them spin some
+# 3 ms first, and on a processor with hyper-threading and cores of two kinds the iterations took three times longer
+# (10 s against 2.8 for 900 k equations). femgo sets it itself only where libgomp is linked in it (fem_go_lib from v0.26.1)
+ENV OMP_WAIT_POLICY=PASSIVE
 # healthy while connected to NATS (health.go): the CLI waits for every container to be healthy
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["/usr/local/bin/fem_runner", "health"]
 ENTRYPOINT ["/usr/local/bin/fem_runner"]
