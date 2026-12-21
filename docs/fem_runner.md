@@ -665,3 +665,7 @@ fem_go_lib v0.26.0 (fem_runner 2.0.18, pipelines 2.0.9): en el análisis estáti
 matrices de los elementos sólidos se apartan mientras se resuelve y se rehacen al liberar el multigrid (con 900 000
 ecuaciones, el pico pasa de 6,0 a 4,9 GB). La estimación y el límite de memoria cuentan también los elementos, y femgo
 termina diciendo la memoria máxima del proceso.
+
+fem_runner 2.0.19 define `OMP_WAIT_POLICY=PASSIVE`: con la libgomp de Debian 12, los hilos del solver iterativo esperaban
+activamente unos 3 ms tras cada bucle, y en un procesador con hyper-threading y núcleos de dos tipos las iteraciones
+tardaban el triple (10 s frente a 2,8 con 900 000 ecuaciones).
