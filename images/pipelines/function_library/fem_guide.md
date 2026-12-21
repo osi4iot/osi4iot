@@ -84,7 +84,7 @@ check(tip, (-1000 * 4 ** 3) / (3 * 210e9 * (0.1 * 0.2 ** 3) / 12));
 
 ## When something is wrong
 
-`fem.Solve` throws. `e.errors` lists every mistake of the model with its path; it is empty when the model is right but has no solution (a mechanism, for example). `fem.Validate` gives the list without solving. `fem.Estimate(model)` gives its size without solving it: `{equations, profile, entries, solver, memoryMB, limitMB, operations}` (`operations`, those of a factorisation by the skyline: from 1e8, or with `analysis.solver: "mumps"`, `fem_runner` factorises by MUMPS).
+`fem.Solve` throws. `e.errors` lists every mistake of the model with its path; it is empty when the model is right but has no solution (a mechanism, for example). `fem.Validate` gives the list without solving. `fem.Estimate(model)` gives its size without solving it: `{equations, profile, entries, solver, memoryMB, matricesMB, elementsMB, limitMB, operations}` (`memoryMB` counts the matrices and the elements, `elementsMB` the stiffness of the elements; `operations`, those of a factorisation by the skyline: from 1e8, or with `analysis.solver: "mumps"`, `fem_runner` factorises by MUMPS).
 
 ```js
 const { fem } = Go().All();
