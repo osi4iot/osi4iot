@@ -17,6 +17,7 @@ import {
     Grid2x2,
     Grid3x3,
     Axis3d,
+    Cuboid,
     Layers,
     Lightbulb,
     MapPin,
@@ -409,6 +410,8 @@ interface AssistantPanelProps {
     femTurns?: boolean;
     // the FEM collections with shells: their local axes can be shown
     femAxesCollections?: string[];
+    // the FEM collections with bars: without a result, they can be drawn as the solids of their sections
+    femBarCollections?: string[];
     // the sizes saved in its slide, and to save them for everyone (the group's editors and administrators)
     femSavedSizes?: FemSizes;
     // where the FEM models go in the scene (only with FEM models over a scene: Main/femScene.ts)
@@ -513,6 +516,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femHasMomentReactions = false,
     femTurns = false,
     femAxesCollections = [],
+    femBarCollections = [],
     femSavedSizes,
     femPlacement,
     femMainModel,
@@ -884,11 +888,23 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
 
     const collectionActions = (
         kind: CollectionKind,
-        state: { highlight: boolean; hide: boolean; marker?: boolean; mesh?: boolean; axes?: boolean },
-        paths: { highlight: string[]; hide: string[]; marker?: string[]; mesh?: string[]; axes?: string[] },
+        state: { highlight: boolean; hide: boolean; marker?: boolean; mesh?: boolean; axes?: boolean; sections?: boolean },
+        paths: { highlight: string[]; hide: string[]; marker?: string[]; mesh?: string[]; axes?: string[]; sections?: string[] },
         name: string,
     ) => (
         <>
+            {kind === "fem" && paths.sections && (
+                <IconToggle
+                    type="button"
+                    $active={!!state.sections}
+                    aria-pressed={!!state.sections}
+                    aria-label={`Bar sections of ${name}`}
+                    title={state.sections ? "Draw the bars as lines" : "Draw the bars in 3D, with their sections"}
+                    onClick={() => set(paths.sections!, !state.sections)}
+                >
+                    <Cuboid aria-hidden="true" />
+                </IconToggle>
+            )}
             {kind === "fem" && paths.mesh && (
                 <IconToggle
                     type="button"
@@ -960,6 +976,12 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
             (c) => c?.showDeformation || offered(c?.femSimulationResult) !== "None result",
         );
 
+    // the bars of a collection are lines or solids as its button says only when it shows no result
+    const sectionsPath = (name: string, state: Record<string, any>) =>
+        femBarCollections.includes(name) && offered(opts.femSimulationResult) === "None result" && offered(state.femSimulationResult) === "None result"
+            ? ["femSimulationObjectsVisibilityState", name, "showBarSections"]
+            : undefined;
+
     const femBarSize = barSizeOf(opts.femBarSizes, femBarScope, femSavedSizes);
     const femDiagramScale = diagramScaleOf(opts.femDiagramScales, femBarScope, femSavedSizes);
 
@@ -1015,6 +1037,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         marker: keys.marker ? !!o[keys.marker] : undefined,
                         mesh: !!opts.showAllFemSimulationMeshes,
                         axes: single ? !!single.state.showLocalAxes : undefined,
+                        sections: !!single?.state.showBarSections,
                     },
                     {
                         highlight: [keys.highlight],
@@ -1022,6 +1045,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         marker: keys.marker ? [keys.marker] : undefined,
                         mesh: ["showAllFemSimulationMeshes"],
                         axes: single && femAxesCollections.includes(single.name) ? [...single.prefix, "showLocalAxes"] : undefined,
+                        sections: single && sectionsPath(single.name, single.state),
                     },
                     allName,
                 )}
@@ -1278,6 +1302,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                         marker: !!state.showSensorMarker,
                                         mesh: !!state.showMesh,
                                         axes: !!state.showLocalAxes,
+                                        sections: !!state.showBarSections,
                                     },
                                     {
                                         highlight: [...prefix, "highlight"],
@@ -1285,6 +1310,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                         marker: [...prefix, "showSensorMarker"],
                                         mesh: [...prefix, "showMesh"],
                                         axes: kind === "fem" && femAxesCollections.includes(name) ? [...prefix, "showLocalAxes"] : undefined,
+                                        sections: kind === "fem" ? sectionsPath(name, state) : undefined,
                                     },
                                     name,
                                 )}

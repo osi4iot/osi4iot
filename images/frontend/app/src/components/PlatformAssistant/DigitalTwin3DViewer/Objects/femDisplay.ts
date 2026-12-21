@@ -211,7 +211,8 @@ export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 // Shell_Top_Von_Mises…) and of the 2D solids
 const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XYZ]$)/.test(field);
 
-export const femRole = (data: any, meshIndex: number, result: string): FemRole => {
+// (solidBars: without a result the bars are the solids of their sections too, without colours)
+export const femRole = (data: any, meshIndex: number, result: string, solidBars = false): FemRole => {
     const mesh = data?.meshResults?.[meshIndex] as FemMeshResult | undefined;
     if (mesh?.diagram) return mesh.diagram.field === result ? "diagram" : "hidden";
     if (!mesh || mesh.symbols) return "plain";
@@ -220,6 +221,7 @@ export const femRole = (data: any, meshIndex: number, result: string): FemRole =
     // their diagrams
     // (in the results of GiD each mesh only has its own: the stresses of the solids are not of the shells next to them)
     const without = !!data.set && !mesh.resultFields?.[result];
+    if (mesh.rings && solidBars && result === NONE_RESULT) return "plain";
     if (mesh.rings) return without || result === NONE_RESULT || isDiagramField(data, result) || notOfBars(result) || isNodalVector(data, result) ? "line" : "coloured";
     // (the reactions are only arrows: FemVectors.tsx)
     if (without || result === NONE_RESULT || isDiagramField(data, result) || isNodalVector(data, result)) return "plain";
@@ -382,10 +384,10 @@ export const diagramShown = (data: any, results: (string | undefined)[]): boolea
         return data.meshResults.some((_, i) => femRole(data, i, chosen) === "diagram");
     });
 
-// The bars of a model that does not move (heat, electricity) coloured by its result: their section is only an area, often
+// The bars of a model that does not move (heat, electricity) drawn as solids: their section is only an area, often
 // too thin to be seen, so they are never thinner than as lines
-export const widensBars = (data: any, meshIndex: number, result: string): boolean =>
-    !!data?.meshResults?.[meshIndex]?.rings && !(data.metadata?.deformationFields?.length > 0) && femRole(data, meshIndex, result) === "coloured";
+export const widensBars = (data: any, meshIndex: number, result: string, solidBars = false): boolean =>
+    !!data?.meshResults?.[meshIndex]?.rings && !(data.metadata?.deformationFields?.length > 0) && femRole(data, meshIndex, result, solidBars) !== "line";
 
 // Shrinks each section towards its centre, where the deformation has left it, or (widen) makes wider the thinner ones
 const shrinkRings = (positions: Float32Array, mesh: FemMeshResult, size: number, widen = false) => {
@@ -500,12 +502,14 @@ export const drawFemMesh = (
     diagramFactor = 1,
     // the bars are drawn as lines (the loads and the supports, which show no result, do not know it by theirs)
     barsLines = barsAreLines(data, [result]),
+    // the bars without a result, as the solids of their sections
+    solidBars = false,
 ): FemDrawing => {
     const mesh = data.meshResults[meshIndex];
     // (results of another model: the mesh as it is in the file)
     if (!mesh?.elemConnectivities) return { positions: new Float32Array(original), values: null };
     const positions = new Float32Array(mesh.positions ?? original);
-    const role = femRole(data, meshIndex, result);
+    const role = femRole(data, meshIndex, result, solidBars);
     // a strip that is not shown is flat: it is not seen, nor found with the mouse
     if (role === "hidden") return { positions, values: null };
     const index = mesh.elemConnectivities.array;
@@ -540,7 +544,7 @@ export const drawFemMesh = (
         });
     }
     if (role === "line") shrinkRings(positions, mesh, barSize);
-    else if (widensBars(data, meshIndex, result)) shrinkRings(positions, mesh, barSize, true);
+    else if (widensBars(data, meshIndex, result, solidBars)) shrinkRings(positions, mesh, barSize, true);
     if (role !== "coloured" && role !== "diagram") return { positions, values: null };
     const values = valuesOf(data, meshIndex, result, state);
     if (role === "diagram" && values) {

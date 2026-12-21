@@ -78,6 +78,8 @@ interface FemSimulationObjectProps {
     onlyFemObjects: boolean;
     // shells: their local axes
     showLocalAxes?: boolean;
+    // the bars without a result, as the solids of their sections
+    solidBars?: boolean;
     // the results drawn with arrows, separated by "|" (FemVectors), and the one of them that is the result chosen
     vectors?: string;
     chosenVector?: string;
@@ -122,6 +124,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     logElapsedTime,
     onlyFemObjects,
     showLocalAxes = false,
+    solidBars = false,
     vectors = "",
     chosenVector,
     color,
@@ -147,7 +150,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     const geometryRef = useRef<THREE.Mesh>(null);
     const defOpacity = defaultOpacity(femSimulationObject.node);
     // what is drawn of this mesh with the result chosen (a strip is only seen with its own; the bars, without colours)
-    const role = femRole(femResultData, meshIndex, femSimulationResult);
+    const role = femRole(femResultData, meshIndex, femSimulationResult, solidBars);
     const notDrawn = hideObject || role === "hidden";
     const drawnInPage = isDrawnInPage(femResultData?.meshResults?.[meshIndex]);
     // its own copy of the material of the model (the meshes of a model share it): its colour can be changed
@@ -444,6 +447,7 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
                 femBarSize,
                 Math.pow(10.0, femDiagramScale),
                 femBarsAreLines,
+                solidBars,
             );
             const count = positions.length / 3;
             // a strip keeps its values, which the pointer shows (femProbe.ts)
@@ -713,9 +717,10 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         showFemSimulationDeformation,
         femSimulationDefScale,
         // (the meshes that are not bars are not drawn again)
-        role === "line" || widensBars(femResultData, meshIndex, femSimulationResult) ? femBarSize : 0,
+        role === "line" || widensBars(femResultData, meshIndex, femSimulationResult, solidBars) ? femBarSize : 0,
         role === "diagram" ? femDiagramScale : 0,
         femBarsAreLines,
+        solidBars,
         showFemMesh,
         workers,
         paramsSABMap,
@@ -826,6 +831,7 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femElemLabels === nextProps.femElemLabels &&
         prevProps.femNodeLabels === nextProps.femNodeLabels &&
         prevProps.showLocalAxes === nextProps.showLocalAxes &&
+        prevProps.solidBars === nextProps.solidBars &&
         prevProps.vectors === nextProps.vectors &&
         prevProps.chosenVector === nextProps.chosenVector &&
         prevProps.color === nextProps.color &&
@@ -925,7 +931,9 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
         const chosenVector = !symbols && vectorOf(femResultData, wanted) ? wanted : undefined;
         const reactions = symbols ? [] : [...(showFemForceReactions ? reactionFields(femResultData, "reactions") : []), ...(showFemMomentReactions ? reactionFields(femResultData, "reaction_moments") : [])];
         const vectors = [...new Set([...(chosenVector ? [chosenVector] : []), ...reactions])];
-        return { options, result, chosenVector, vectors };
+        // (not while the values of a result chosen are loading)
+        const solidBars = !!options.showBarSections && wanted === NONE_RESULT;
+        return { options, result, chosenVector, vectors, solidBars };
     });
     // The values of a set of Parquet files come as they are needed (femSet.ts). Until those of other coefficients are
     // here, the mesh is drawn with the last ones
@@ -965,7 +973,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
           });
     // the bars drawn as lines: the loads and the supports go back to their axis (on the solid bars, on their surface)
     const spin = useMemo(() => (showFemRotation === false ? null : femSpinOf(femResultData)), [femResultData, showFemRotation]);
-    const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result) === "line");
+    const lines = shown.some((s, index) => s && femRole(femResultData, index, s.result, s.solidBars) === "line");
     const symbolShown = (index: number) => {
         const kind = femResultData?.meshResults?.[index]?.symbols;
         if (!kind) return true;
@@ -980,7 +988,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                 const s = shown[index];
                 // (and its state, a moment after its objects too)
                 if (!s || !objectsState[index]) return null;
-                const { options, result, chosenVector, vectors } = s;
+                const { options, result, chosenVector, vectors, solidBars } = s;
                 return (
                     <FemErrorBoundary key={obj.node.uuid} resetKey={femResultData}>
                     <FemSimulationObject
@@ -1012,6 +1020,7 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                             !femResultData?.meshResults?.[index]?.diagram
                         }
                         showLocalAxes={!!options.showLocalAxes}
+                        solidBars={solidBars}
                         vectors={vectors.join("|")}
                         chosenVector={chosenVector}
                         // (the loads and the supports keep theirs)

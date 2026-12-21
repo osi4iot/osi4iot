@@ -2506,6 +2506,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         femAxesCollections: state.femSimulationObjects
             .filter((obj, i) => hasLocalAxes(state.femResultData, i))
             .map((obj) => obj.collectionName),
+        // those with bars, which can be drawn as the solids of their sections
+        femBarCollections: state.femSimulationObjects
+            .filter((obj, i) => !!state.femResultData?.meshResults?.[i]?.rings)
+            .map((obj) => obj.collectionName),
         femSavedSizes: femPanel?.panel,
         femPlacement: femPlacementProps,
         femMainModel: mainFemSource(slideModelInfo),

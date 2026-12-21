@@ -371,6 +371,7 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
                 femResultDates={[]}
                 femResultNames={results}
                 femBarScope={scope}
+                femBarCollections={scope ? ["fem_mesh"] : []}
                 femHasDiagrams={diagrams}
                 femSavedSizes={{ femBarSize: 0.4 }}
                 femAnimation={animation}
@@ -410,6 +411,22 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         render(<Fem scope="slide-1" />);
         showFem();
         expect(screen.queryByRole("button", { name: "Save sizes in the slide" })).toBeNull();
+    });
+
+    it("draws the bars with their sections with a button, only without a result", () => {
+        const { unmount } = render(<Fem scope="slide-1" />);
+        showFem();
+        const button = screen.getByRole("button", { name: "Bar sections of fem_mesh" });
+        expect(button).toHaveAttribute("aria-pressed", "false");
+        fireEvent.click(button);
+        expect(latest.femSimulationObjectsVisibilityState.fem_mesh.showBarSections).toBe(true);
+        expect(button).toHaveAttribute("aria-pressed", "true");
+        fireEvent.change(screen.getByLabelText("Result"), { target: { value: "Bending_Moment_Z" } });
+        expect(screen.queryByRole("button", { name: "Bar sections of fem_mesh" })).toBeNull();
+        unmount();
+        render(<Fem />);
+        showFem();
+        expect(screen.queryByRole("button", { name: "Bar sections of fem_mesh" })).toBeNull();
     });
 
     it("is not offered for a model without bars, and the diagram scale only with diagrams", () => {

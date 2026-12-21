@@ -67,6 +67,8 @@ export interface FemSimObjectVisibilityState {
 	femSimulationResult: string;
 	// shells: their local axes drawn
 	showLocalAxes?: boolean;
+	// bars: without a result, the solids of their sections instead of lines
+	showBarSections?: boolean;
 	// the colour of the mesh without results ("#rrggbb"); that of the model if none
 	color?: string;
 }

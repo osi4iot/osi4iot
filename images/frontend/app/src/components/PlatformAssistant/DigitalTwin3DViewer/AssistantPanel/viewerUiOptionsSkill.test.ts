@@ -97,6 +97,7 @@ const FEM_OBJECT_FIELDS: Record<keyof FemSimObjectVisibilityState, true> = {
     opacity: true,
     femSimulationResult: true,
     showLocalAxes: true,
+    showBarSections: true,
     color: true,
 };
 

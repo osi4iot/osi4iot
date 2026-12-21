@@ -181,6 +181,20 @@ describe("what is drawn of a FEM model", () => {
         expect(barsAreLines(null, ["M"])).toBe(false);
     });
 
+    it("draws the bars without a result as the solids of their sections when it is asked", () => {
+        const d = data();
+        const original = new Float32Array([0, 1, 0, 0, -1, 0, 10, 1, 0]);
+        d.meshResults[0].rings = [0, 0, 1];
+        expect(femRole(d, 0, NONE_RESULT, true)).toBe("plain");
+        // the diagrams need the lines, and a result of the bars its colours
+        expect(femRole(d, 0, "M", true)).toBe("line");
+        expect(femRole(d, 0, "S", true)).toBe("coloured");
+        const draw = (solid: boolean) => drawFemMesh(d, 0, original, undefined, NONE_RESULT, 0, 1, 1, !solid, solid);
+        expect(Array.from(draw(true).positions)).toEqual(Array.from(original));
+        expect(draw(true).values).toBeNull();
+        expect(Math.abs(draw(false).positions[1])).toBeLessThan(0.2);
+    });
+
     it("tells whether a diagram is drawn: its force is the result chosen, of the model or of a collection", () => {
         const d = data();
         expect(diagramShown(d, ["M"])).toBe(true);
