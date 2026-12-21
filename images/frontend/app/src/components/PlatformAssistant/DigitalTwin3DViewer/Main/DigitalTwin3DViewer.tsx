@@ -30,6 +30,7 @@ import {
 import { saveTwinLighting } from "../Utils/twinViewerSettings";
 import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
+import { type FemLook, withFemLooks } from "../Objects/femLook";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, femSpinOf, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resultNamesOf, modelAxesOf, resolveShown } from "../Objects/femDisplay";
 import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
@@ -62,6 +63,7 @@ import {
     modelPanelOf,
     removedModelMark,
     setFemPlacement,
+    setFemLooks,
     setFemSizes,
     setModelFromPipeline,
 } from "../Workspace/pipelineModel";
@@ -2434,6 +2436,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     };
     // the sizes of the bars and the diagrams of the model shown: in its panel, saved as the rest of the slide
     const femPanel = modelPanelOf(draftLayout ?? shownLayout, femScope);
+    // the options of its collections, with the look saved in the slide
+    const femSavedLooks = femPanel?.panel.femLooks;
+    const femOptionsShown = useMemo(
+        () => withFemLooks(opts.femSimulationObjectsVisibilityState, femSavedLooks),
+        [opts.femSimulationObjectsVisibilityState, femSavedLooks],
+    );
     // Where the FEM model over the scene goes (femScene.ts): the placement of its panel, or the one being changed (in
     // the fields or with the handles), seen at once and saved with "Save placement in the slide"
     // (each FEM model has its own: the fields and the handles are those of the one chosen)
@@ -2518,6 +2526,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             dates: otherFemResults[name]?.dates ?? [],
             resultNames: resultNamesOf(otherFemResults[name]?.data),
         })),
+        femSavedLooks: femPanel?.panel.femLooks,
+        onSaveFemLooks:
+            canSaveLayout && femPanel
+                ? (looks: Record<string, FemLook>) => {
+                      const next = replaceSlide(draftLayout ?? shownLayout, setFemLooks(femPanel.slide, femPanel.panel.id, looks));
+                      if (draftLayout) setDraftLayout(next);
+                      else changeSlides(next, currentSlide.id);
+                  }
+                : undefined,
         savingFemSizes: layoutSaving,
         onSaveFemSizes:
             canSaveLayout && femPanel
@@ -3255,7 +3272,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 femSimulationObjects={state.femSimulationObjects}
                                 femSimulationGeneralInfo={state.femSimulationGeneralInfo ?? NO_FEM_INFO}
                                 initialFemSimObjectsState={state.initialFemSimObjectsState}
-                                femSimulationObjectsVisibilityState={opts.femSimulationObjectsVisibilityState}
+                                femSimulationObjectsVisibilityState={femOptionsShown}
                                 femElemLabels={opts.femElemLabels}
                                 femNodeLabels={opts.femNodeLabels}
                                 genericObjects={state.genericObjects}

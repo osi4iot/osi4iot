@@ -4,7 +4,7 @@ import ModelFilesTab from "../AssistantPanel/ModelFilesTab";
 import EmptyModelPanel from "./EmptyModelPanel";
 import NewModelNotice from "./NewModelNotice";
 import PipelineModelOption from "./PipelineModelOption";
-import { REMOVED_SCENE, hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, removedModelMark, setFemSizes, setModelFromPipeline } from "./pipelineModel";
+import { REMOVED_SCENE, hasNewModel, isPipelineModelFile, loadsByItself, modelPanelOf, newSlideModelOf, removedModelMark, setFemLooks, setFemSizes, setModelFromPipeline } from "./pipelineModel";
 import { sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const v = "0123456789abcdef";
@@ -154,5 +154,18 @@ describe("the sizes of the bars and the diagrams of a 3D Model panel", () => {
         const sizes = { femBarSize: 1, femDiagramScale: 0.5 };
         expect(setFemSizes(layout.slides[1], "n", sizes).panels).toEqual([{ ...layout.slides[1].panels[0], ...sizes }, layout.slides[1].panels[1]]);
         expect(setFemSizes(layout.slides[1], "x", sizes)).toEqual(layout.slides[1]);
+    });
+
+    it("keep how the meshes look, only what is valid", () => {
+        const read = (o: object) =>
+            (sanitizeWorkspaceLayout({ version: 2, slides: [{ id: "s", title: "S", tag: "S", panels: [panel(o)] }] }, { hasModel: true }) as any).slides[0].panels[0].femLooks;
+        expect(read({ femLooks: { fem_mesh: { material: "timber", color: "#112233", textureScale: 3, showBarSections: true, other: 1 } } })).toEqual({
+            fem_mesh: { material: "timber", color: "#112233", textureScale: 3, showBarSections: true },
+        });
+        expect(read({ femLooks: { a: { material: "gold", color: "red", textureScale: 2 } } })).toBeUndefined();
+        expect(read({ type: "alarms", femLooks: { a: { material: "steel" } } })).toBeUndefined();
+        const slide: any = { id: "s", panels: [panel({ femLooks: { old: { material: "glass" } } })] };
+        expect(setFemLooks(slide, "m", { fem_mesh: { material: "concrete" }, plain: {} }).panels[0].femLooks).toEqual({ fem_mesh: { material: "concrete" } });
+        expect(setFemLooks(slide, "m", { plain: {} }).panels[0]).not.toHaveProperty("femLooks");
     });
 });

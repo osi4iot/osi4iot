@@ -99,6 +99,8 @@ const FEM_OBJECT_FIELDS: Record<keyof FemSimObjectVisibilityState, true> = {
     showLocalAxes: true,
     showBarSections: true,
     color: true,
+    material: true,
+    textureScale: true,
 };
 
 // In the repository, admin_api is next to frontend (not in the frontend's own image: there the file is not

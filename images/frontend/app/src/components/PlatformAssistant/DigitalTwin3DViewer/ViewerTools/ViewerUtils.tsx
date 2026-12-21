@@ -1,3 +1,4 @@
+import type { FemMaterialName } from "../Objects/femLook";
 import type { FemMix } from "../Objects/femContent";
 import { femMixOfMessage, withFemMix } from "../Objects/femPlay";
 import * as THREE from 'three';
@@ -69,8 +70,11 @@ export interface FemSimObjectVisibilityState {
 	showLocalAxes?: boolean;
 	// bars: without a result, the solids of their sections instead of lines
 	showBarSections?: boolean;
-	// the colour of the mesh without results ("#rrggbb"); that of the model if none
+	// the colour of the mesh without results ("#rrggbb"); that of its material, or of the model, if none
 	color?: string;
+	// the material of the mesh without results (femMaterials.ts), and the scale of its texture (a power of ten)
+	material?: FemMaterialName | "";
+	textureScale?: number;
 }
 
 export interface FemSimulationObjectState {

@@ -3,6 +3,7 @@
 // new model by itself, in the place of the one shown (femModelUpdate, if it is like it) or loading it. Also the scene
 // that an AI agent built in Blender and an editor asked to save in the slide (admin_api slideScene.ts): scene true; and
 // scene and removed when the scene of the conversation linked to the slide was emptied (the slide has no scene now).
+import { type FemLook, sanitizeFemLooks } from "../Objects/femLook";
 import type { SlideModelInfo } from "../ViewerTools/ViewerUtils";
 import { type FemPlacement, type WorkspaceLayout, type WorkspacePage, type WorkspacePanel, SCOPE_ID, panelScope } from "./workspaceLayout";
 
@@ -104,6 +105,17 @@ export const modelPanelOf = (layout: WorkspaceLayout, scope: string | undefined)
 export const setFemSizes = <T extends WorkspacePage>(slide: T, panelId: string, sizes: { femBarSize: number; femDiagramScale: number }): T => ({
     ...slide,
     panels: slide.panels.map((p) => (p.id === panelId && p.type === "model" ? { ...p, ...sizes } : p)),
+});
+
+// how the meshes of the FEM model of a 3D Model panel look, for everyone (those without a look of their own are left out)
+export const setFemLooks = <T extends WorkspacePage>(slide: T, panelId: string, looks: Record<string, FemLook>): T => ({
+    ...slide,
+    panels: slide.panels.map((p) => {
+        if (p.id !== panelId || p.type !== "model") return p;
+        const { femLooks: _, ...rest } = p;
+        const next = sanitizeFemLooks(looks);
+        return next ? { ...rest, femLooks: next } : rest;
+    }),
 });
 
 // where a FEM model of a 3D Model panel goes in its scene, for everyone (null: where it is, unmoved)

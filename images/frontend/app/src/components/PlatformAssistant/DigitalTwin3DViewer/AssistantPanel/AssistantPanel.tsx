@@ -6,6 +6,8 @@
 // - placement "side" (chatOnly): the chat with the assistant, docked on the right of the Viewer.
 // (It replaced the react-dat-gui panel.)
 import { barSizeOf, diagramScaleOf, type FemSizes, listedResults, MAX_BAR_SIZE, MAX_DIAGRAM_SCALE, MIN_BAR_SIZE, resultIn } from "../Objects/femDisplay";
+import { FEM_MATERIAL_LABELS, FEM_MATERIALS, type FemLook, femLookOf, type FemMaterialName, MAX_TEXTURE_SCALE, sameFemLook } from "../Objects/femLook";
+import { femMaterialColor } from "../Objects/femMaterials";
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import FemPlacementFields, { type FemPlacementProps } from "./FemPlacementFields";
 import styled from "styled-components";
@@ -422,6 +424,9 @@ interface AssistantPanelProps {
     femOtherModels?: { name: string; dates: string[]; resultNames: string[] }[];
     onSaveFemSizes?: (sizes: Required<FemSizes>) => void;
     savingFemSizes?: boolean;
+    // how the meshes look without a result: what is saved in the slide, and to save it for everyone
+    femSavedLooks?: Record<string, FemLook>;
+    onSaveFemLooks?: (looks: Record<string, FemLook>) => void;
     digitalTwinSimulationFormat: Record<string, any>;
     getLastMeasurementsButtomLabel: string;
     lockReadingButtomLabel: string;
@@ -523,6 +528,8 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
     femOtherModels = [],
     onSaveFemSizes,
     savingFemSizes = false,
+    femSavedLooks,
+    onSaveFemLooks,
     digitalTwinSimulationFormat,
     getLastMeasurementsButtomLabel,
     lockReadingButtomLabel,
@@ -1002,6 +1009,57 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
         </>
     );
 
+    const lookOf = (name: string, state: Record<string, any> | undefined) => femLookOf(state, femSavedLooks?.[name]);
+    // (a default chosen over what is saved is "", not nothing)
+    const femLookFields = (name: string, prefix: string[], idBase: string, state: Record<string, any>) => {
+        const look = lookOf(name, state);
+        return (
+            <>
+                <SelectField
+                    id={`${idBase}-material`}
+                    label="Material"
+                    value={look.material ?? ""}
+                    options={["", ...FEM_MATERIALS]}
+                    optionLabel={(m) => (m ? FEM_MATERIAL_LABELS[m as FemMaterialName] : "Default")}
+                    onChange={(v) => set([...prefix, "material"], v)}
+                />
+                {look.material && (
+                    <SliderField
+                        id={`${idBase}-texture-scale`}
+                        label="Log texture scale"
+                        value={look.textureScale ?? 0}
+                        min={-MAX_TEXTURE_SCALE}
+                        max={MAX_TEXTURE_SCALE}
+                        step={0.05}
+                        onChange={(v) => set([...prefix, "textureScale"], v)}
+                    />
+                )}
+                <ColorField
+                    id={`${idBase}-color`}
+                    label="Color"
+                    value={look.color}
+                    fallback={femMaterialColor(look.material)}
+                    onChange={(v) => set([...prefix, "color"], v ?? "")}
+                />
+            </>
+        );
+    };
+    const saveFemLooks = (names: string[]) => {
+        if (!onSaveFemLooks) return null;
+        const looks = Object.fromEntries(names.map((name) => [name, lookOf(name, opts.femSimulationObjectsVisibilityState?.[name])]));
+        const same = names.every((name) => sameFemLook(looks[name], femSavedLooks?.[name] ?? {}));
+        return (
+            <SecondaryButton
+                type="button"
+                title="Everyone opening this slide sees the FEM objects with these materials and colours, and their bars in 3D or as lines"
+                disabled={savingFemSizes || same}
+                onClick={() => onSaveFemLooks(looks)}
+            >
+                {savingFemSizes ? "Saving…" : "Save materials in the slide"}
+            </SecondaryButton>
+        );
+    };
+
     const collectionsTab = (kind: CollectionKind, objects: any[], names: string[], title: string) => {
         const keys = COLLECTION_KEYS[kind];
         const counts = countByCollection(objects);
@@ -1037,7 +1095,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         marker: keys.marker ? !!o[keys.marker] : undefined,
                         mesh: !!opts.showAllFemSimulationMeshes,
                         axes: single ? !!single.state.showLocalAxes : undefined,
-                        sections: !!single?.state.showBarSections,
+                        sections: !!single && !!lookOf(single.name, single.state).showBarSections,
                     },
                     {
                         highlight: [keys.highlight],
@@ -1059,15 +1117,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     step={0.05}
                     onChange={(v) => set([keys.opacity], v)}
                 />
-                {single && (
-                    <ColorField
-                        id={`assistant-panel-${kind}-color`}
-                        label="Color"
-                        value={single.state.color}
-                        fallback="#cccccc"
-                        onChange={(v) => set([...single.prefix, "color"], v)}
-                    />
-                )}
+                {single && femLookFields(single.name, single.prefix, `assistant-panel-${kind}`, single.state)}
                 {keys.deep && (
                     <SwitchRow label="Show deep objects" checked={!!o[keys.deep]} onChange={(v) => set([keys.deep!], v)} />
                 )}
@@ -1302,7 +1352,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                         marker: !!state.showSensorMarker,
                                         mesh: !!state.showMesh,
                                         axes: !!state.showLocalAxes,
-                                        sections: !!state.showBarSections,
+                                        sections: kind === "fem" && !!lookOf(name, state).showBarSections,
                                     },
                                     {
                                         highlight: [...prefix, "highlight"],
@@ -1325,15 +1375,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                                     step={0.05}
                                     onChange={(v) => set([...prefix, "opacity"], v)}
                                 />
-                                {kind === "fem" && (
-                                    <ColorField
-                                        id={`${idBase}-color`}
-                                        label="Color"
-                                        value={state.color}
-                                        fallback="#cccccc"
-                                        onChange={(v) => set([...prefix, "color"], v)}
-                                    />
-                                )}
+                                {kind === "fem" && femLookFields(name, prefix, idBase, state)}
                                 {kind === "objects" && (
                                     <SwitchRow
                                         label="Show deep objects"
@@ -1346,6 +1388,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     })}
                     {several && visibleNames.length === 0 && <EmptyText>No collection matches “{filter}”.</EmptyText>}
                 </CollectionList>
+                {kind === "fem" && names.length > 0 && saveFemLooks(names)}
             </>
         );
     };

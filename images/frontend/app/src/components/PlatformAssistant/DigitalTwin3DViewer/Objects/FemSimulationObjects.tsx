@@ -9,6 +9,7 @@ import {
     FemSimObjectVisibilityState,
     FemSimulationObjectState,
     IDigitalTwinGltfData,
+    behindFemMesh,
 } from "../ViewerTools/ViewerUtils";
 import { IFemSimulationObject, IResultRenderInfo } from "../Main/Model";
 import createSharedArrayBuffersForFemResults from "../../../../webWorkers/createSharedArrayBuffersForFemResults";
@@ -45,6 +46,9 @@ import type { FemMix } from "./femContent";
 import type { FemSet } from "./femSet";
 import { neededResults, withoutSpectrum } from "./femPlay";
 import FemLocalAxes from "./FemLocalAxes";
+import { type FemMaterialName, isFemMaterial } from "./femLook";
+import { FemMaterial, femMaterialGrain, femMaterialOpacity } from "./femMaterials";
+import { FEM_TEXTURE, setFemTexture } from "./femTextureCoords";
 import FemVectors from "./FemVectors";
 
 
@@ -80,6 +84,9 @@ interface FemSimulationObjectProps {
     showLocalAxes?: boolean;
     // the bars without a result, as the solids of their sections
     solidBars?: boolean;
+    // its material without the colours of a result (none: that of the model), and the scale of its texture
+    materialName?: FemMaterialName;
+    textureScale?: number;
     // the results drawn with arrows, separated by "|" (FemVectors), and the one of them that is the result chosen
     vectors?: string;
     chosenVector?: string;
@@ -125,6 +132,8 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     onlyFemObjects,
     showLocalAxes = false,
     solidBars = false,
+    materialName,
+    textureScale = 0,
     vectors = "",
     chosenVector,
     color,
@@ -148,25 +157,37 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
     const objectRef = useRef<THREE.Group>(null);
     const meshRef = useRef<THREE.LineSegments>(null);
     const geometryRef = useRef<THREE.Mesh>(null);
-    const defOpacity = defaultOpacity(femSimulationObject.node);
     // what is drawn of this mesh with the result chosen (a strip is only seen with its own; the bars, without colours)
     const role = femRole(femResultData, meshIndex, femSimulationResult, solidBars);
     const notDrawn = hideObject || role === "hidden";
+    const coloured = role === "coloured" || role === "diagram";
+    const defOpacity = defaultOpacity(femSimulationObject.node) * (coloured ? 1 : femMaterialOpacity(materialName));
     const drawnInPage = isDrawnInPage(femResultData?.meshResults?.[meshIndex]);
     // its own copy of the material of the model (the meshes of a model share it): its colour can be changed
     const ownMaterial = useMemo(() => {
         const original = femSimulationObject.originalMaterial as THREE.MeshStandardMaterial;
+        if (materialName) {
+            const own = new FemMaterial(materialName);
+            behindFemMesh(own);
+            return own;
+        }
         return original?.clone ? original.clone() : original;
-    }, [femSimulationObject.originalMaterial]);
+    }, [femSimulationObject.originalMaterial, materialName]);
+    useEffect(() => {
+        if (ownMaterial instanceof FemMaterial) return () => ownMaterial.dispose();
+    }, [ownMaterial]);
+    useEffect(() => {
+        if (ownMaterial instanceof FemMaterial) ownMaterial.setTextureScale(Math.pow(10, textureScale));
+    }, [ownMaterial, textureScale]);
     useEffect(() => {
         const m = ownMaterial as THREE.MeshStandardMaterial;
         const original = femSimulationObject.originalMaterial as THREE.MeshStandardMaterial;
         if (!m?.color || !original?.color) return;
         if (color) m.color.set(color);
-        else m.color.copy(original.color);
+        else m.color.copy(m instanceof FemMaterial ? m.ownColor : original.color);
         m.needsUpdate = true;
     }, [ownMaterial, color, femSimulationObject.originalMaterial]);
-    const material = role !== "coloured" && role !== "diagram" ? ownMaterial : Object.assign(femSimulationObject.femResultMaterial);
+    const material = !coloured ? ownMaterial : Object.assign(femSimulationObject.femResultMaterial);
 
     material.transparent = defOpacity * opacity === 1 ? false : true;
     let lastIntervalTime = 0;
@@ -740,6 +761,18 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         chosenVector,
     ]);
 
+    // where each vertex is in the material (after the mesh is drawn, which may change its vertices)
+    const textured = useRef<unknown[]>([]);
+    useEffect(() => {
+        if (!materialName) return;
+        const { geometry } = femSimulationObject.node;
+        const grain = femMaterialGrain(materialName);
+        const from = [geometry, meshResult?.positions ?? femSimulationObject.originalGeometry, grain];
+        if (from.every((x, i) => textured.current[i] === x) && geometry.getAttribute(FEM_TEXTURE)?.count === geometry.attributes.position.count) return;
+        textured.current = from;
+        setFemTexture(geometry, femSimulationObject.originalGeometry, meshResult, grain);
+    }, [materialName, meshResult, femSimulationObject, workersCompleted]);
+
     return (
         <group ref={objectRef as React.MutableRefObject<THREE.Group>}>
             <mesh
@@ -832,6 +865,8 @@ const areEqual = (prevProps: FemSimulationObjectProps, nextProps: FemSimulationO
         prevProps.femNodeLabels === nextProps.femNodeLabels &&
         prevProps.showLocalAxes === nextProps.showLocalAxes &&
         prevProps.solidBars === nextProps.solidBars &&
+        prevProps.materialName === nextProps.materialName &&
+        prevProps.textureScale === nextProps.textureScale &&
         prevProps.vectors === nextProps.vectors &&
         prevProps.chosenVector === nextProps.chosenVector &&
         prevProps.color === nextProps.color &&
@@ -1025,6 +1060,8 @@ const FemSimulationObjects: FC<FemSimulationObjectsProps> = ({
                         chosenVector={chosenVector}
                         // (the loads and the supports keep theirs)
                         color={femResultData?.meshResults?.[index]?.symbols ? undefined : options.color}
+                        materialName={!femResultData?.meshResults?.[index]?.symbols && isFemMaterial(options.material) ? options.material : undefined}
+                        textureScale={options.textureScale}
                         femSimulationResult={result}
                         showFemSimulationDeformation={
                             showFemSimulationDeformation ||

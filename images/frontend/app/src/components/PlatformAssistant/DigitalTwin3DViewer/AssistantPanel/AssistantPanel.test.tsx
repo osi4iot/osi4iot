@@ -352,6 +352,34 @@ describe("Assistant panel on a phone", () => {
     });
 });
 
+const FemLooks = ({ onSave }: { onSave?: (looks: any) => void }) => {
+    const [opts, setOpts] = useState<ViewerOptions>(() => baseOpts());
+    latest = opts;
+    return (
+        <AssistantPanel
+            opts={opts}
+            setOpts={(updater) => setOpts(updater)}
+            sensorObjects={[]}
+            sensorCollectionNames={[]}
+            assetObjects={[]}
+            assetCollectionNames={[]}
+            genericObjects={[]}
+            genericObjectCollectionNames={[]}
+            femSimulationObjects={[{ collectionName: "fem_mesh" }]}
+            femSimObjectCollectionNames={["fem_mesh"]}
+            femResultDates={[]}
+            femResultNames={[]}
+            femSavedLooks={{ fem_mesh: { color: "#336699" } }}
+            onSaveFemLooks={onSave}
+            digitalTwinSimulationFormat={{}}
+            getLastMeasurementsButtomLabel=""
+            lockReadingButtomLabel=""
+            handleGetLastMeasurementsButton={() => {}}
+            handleLockReadMeasurementsButtonClick={() => {}}
+        />
+    );
+};
+
 describe("AssistantPanel, FEM: the size of the bars", () => {
     const Fem = ({ scope, onSave, diagrams = true, animation, results = ["Bending_Moment_Z"] }: { results?: string[]; scope?: string; onSave?: (sizes: any) => void; diagrams?: boolean; animation?: "steps" | "scale" }) => {
         const [opts, setOpts] = useState<ViewerOptions>(() => ({ ...baseOpts(), femBarSizes: { "slide-2": 1 } }));
@@ -427,6 +455,25 @@ describe("AssistantPanel, FEM: the size of the bars", () => {
         render(<Fem />);
         showFem();
         expect(screen.queryByRole("button", { name: "Bar sections of fem_mesh" })).toBeNull();
+    });
+
+    it("chooses a material for each FEM collection, and saves the looks in the slide", () => {
+        const save = vi.fn();
+        render(<FemLooks onSave={save} />);
+        fireEvent.click(screen.getByRole("tab", { name: /FEM/ }));
+        expect(screen.queryByLabelText("Log texture scale")).toBeNull();
+        const button = screen.getByRole("button", { name: "Save materials in the slide" });
+        expect(button).toBeDisabled();
+        fireEvent.change(screen.getByLabelText("Material"), { target: { value: "timber" } });
+        expect(latest.femSimulationObjectsVisibilityState.fem_mesh.material).toBe("timber");
+        fireEvent.change(screen.getByLabelText("Log texture scale"), { target: { value: "3" } });
+        fireEvent.click(button);
+        expect(save).toHaveBeenCalledWith({ fem_mesh: { material: "timber", textureScale: 3, color: "#336699" } });
+        // the default, over what is saved
+        fireEvent.change(screen.getByLabelText("Material"), { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Default" }));
+        fireEvent.click(button);
+        expect(save).toHaveBeenLastCalledWith({ fem_mesh: {} });
     });
 
     it("is not offered for a model without bars, and the diagram scale only with diagrams", () => {

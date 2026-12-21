@@ -9,6 +9,7 @@
 // slide is "Slide N" with the tag "Slide_N"; administrators give the same tag to the slides that go together.
 //
 // Pure functions, so they are easy to test. admin_api checks the same shape (viewerLayoutValidation.ts).
+import { type FemLook, sanitizeFemLooks } from "../Objects/femLook";
 import { PICTURE_FITS, PictureBinding, PictureFit, sanitizeBindings } from "./pictureBindings";
 import { isPlaybackSpeed } from "./playbackClock";
 import { REFRESH_INTERVALS } from "./charts/timeRange";
@@ -194,6 +195,8 @@ export interface WorkspacePanel {
     // 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
     femBarSize?: number;
     femDiagramScale?: number;
+    // 3D model: how the meshes of its FEM model look without a result, by collection (Objects/femLook.ts)
+    femLooks?: Record<string, FemLook>;
     float?: FloatRect;
     // simulator: its own format, that of its slide (none: the digital twin's); the values it sends carry the slide
     // ("$slide") and the answers with it go to the panels of the slide
@@ -758,6 +761,8 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
             const number = (v: unknown, low: number, high: number): v is number => typeof v === "number" && v >= low && v <= high;
             if (number(p.femBarSize, 0.01, 2)) panel.femBarSize = p.femBarSize;
             if (number(p.femDiagramScale, -2, 2)) panel.femDiagramScale = p.femDiagramScale;
+            const looks = sanitizeFemLooks(p.femLooks);
+            if (looks) panel.femLooks = looks;
         }
         if (p.type === "assetState") Object.assign(panel, sanitizeAssetStateSettings(p));
         if (p.type === "orgOverview") Object.assign(panel, sanitizeOrgOverviewSettings(p));

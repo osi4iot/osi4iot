@@ -69,6 +69,50 @@ const femPlacementOf = (value: unknown): IFemPlacement | string => {
 	return { position: [...v.position], rotation: [...v.rotation], scale: v.scale };
 };
 
+// How the meshes of a FEM model look without a result, by collection (the frontend's Objects/femLook.ts, with the same materials)
+export const FEM_MATERIALS = [
+	"steel", "galvanized", "corten", "aluminium", "copper", "concrete", "brick", "stone", "asphalt", "timber",
+	"glulam", "plywood", "glass", "rubber", "plastic", "fabric", "ground",
+] as const;
+const MAX_FEM_LOOKS = 200;
+const FEM_LOOK_COLOR = /^#[0-9a-fA-F]{6}$/;
+export interface IFemLook {
+	material?: (typeof FEM_MATERIALS)[number];
+	color?: string;
+	textureScale?: number;
+	showBarSections?: boolean;
+}
+const femLooksOf = (value: unknown): Record<string, IFemLook> | string => {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return "femLooks must be an object: the look of each FEM collection, by its name";
+	const entries = Object.entries(value as Record<string, unknown>);
+	if (entries.length > MAX_FEM_LOOKS) return `at most ${MAX_FEM_LOOKS} femLooks`;
+	const out: [string, IFemLook][] = [];
+	for (const [name, v] of entries) {
+		if (!name || name.length > 200) return "femLooks: a name must have between 1 and 200 characters";
+		if (!v || typeof v !== "object" || Array.isArray(v)) return "femLooks: each one must be an object {material, color, textureScale, showBarSections}";
+		const { material, color, textureScale, showBarSections } = v as Record<keyof IFemLook, unknown>;
+		const look: IFemLook = {};
+		if (material !== undefined) {
+			if (!FEM_MATERIALS.includes(material as (typeof FEM_MATERIALS)[number])) return `femLooks: material must be one of ${FEM_MATERIALS.join(", ")}`;
+			look.material = material as IFemLook["material"];
+		}
+		if (color !== undefined) {
+			if (typeof color !== "string" || !FEM_LOOK_COLOR.test(color)) return "femLooks: color must be #rrggbb";
+			look.color = color;
+		}
+		if (textureScale !== undefined) {
+			if (typeof textureScale !== "number" || !(Math.abs(textureScale) <= 3)) return "femLooks: textureScale must be a number between -3 and 3";
+			look.textureScale = textureScale;
+		}
+		if (showBarSections !== undefined) {
+			if (typeof showBarSections !== "boolean") return "femLooks: showBarSections must be true or false";
+			look.showBarSections = showBarSections;
+		}
+		out.push([name, look]);
+	}
+	return Object.fromEntries(out);
+};
+
 export const VIEWER_LAYOUT_VERSION = 2;
 export const VIEWER_LAYOUT_MAX_SLIDES = 100;
 export const VIEWER_LAYOUT_COLS = 12;
@@ -667,6 +711,8 @@ export interface IViewerPanel {
 	// 3D model: the size of its bars next to an internal force diagram (%), and that of the diagrams (a power of ten)
 	femBarSize?: number;
 	femDiagramScale?: number;
+	// 3D model: how the meshes of its FEM model look without a result, by collection
+	femLooks?: Record<string, IFemLook>;
 	// a simulator's own format (that of its slide: none, the digital twin's)
 	format?: Record<string, ISimulatorParameter>;
 	x: number;
@@ -1022,6 +1068,12 @@ const validatePanels = (
 			if (type !== "model") return `${where}: only a 3D model panel has ${key}`;
 			if (typeof value !== "number" || !(value >= low && value <= high)) return `${where}: ${key} must be a number between ${low} and ${high}`;
 			panel[key] = value;
+		}
+		if (p.femLooks !== undefined) {
+			if (type !== "model") return `${where}: only a 3D model panel has femLooks`;
+			const looks = femLooksOf(p.femLooks);
+			if (typeof looks === "string") return `${where}: ${looks}`;
+			if (Object.keys(looks).length > 0) panel.femLooks = looks;
 		}
 		if (p.floating !== undefined || p.float !== undefined) {
 			if (!FLOATING_TYPES.includes(type)) return `${where}: only a simulator panel can float`;
