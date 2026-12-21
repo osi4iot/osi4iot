@@ -658,3 +658,5 @@ Desde la 2.0.16, la imagen de fem_runner compila su OpenBLAS (0.3.28, el mismo d
 v0.25.1) sin los núcleos AVX-512, y no toma el de Debian 12 (0.3.21), que los elige donde el procesador los tiene: con los
 de la 0.3.20, en las máquinas de GitHub, MUMPS daba por singular un modelo que en otras resuelve. En fem_runner no se ha
 visto ese fallo; es una precaución. Al construirla, la imagen resuelve un modelo con MUMPS y otro con el solver iterativo.
+
+fem_go_lib v0.25.1 (fem_runner 2.0.17, pipelines 2.0.8) no cambia el cálculo: solo la construcción de los zips de GiD.
