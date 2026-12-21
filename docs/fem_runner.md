@@ -660,3 +660,8 @@ de la 0.3.20, en las máquinas de GitHub, MUMPS daba por singular un modelo que 
 visto ese fallo; es una precaución. Al construirla, la imagen resuelve un modelo con MUMPS y otro con el solver iterativo.
 
 fem_go_lib v0.25.1 (fem_runner 2.0.17, pipelines 2.0.8) no cambia el cálculo: solo la construcción de los zips de GiD.
+
+fem_go_lib v0.26.0 (fem_runner 2.0.18, pipelines 2.0.9): en el análisis estático lineal con el solver iterativo, las
+matrices de los elementos sólidos se apartan mientras se resuelve y se rehacen al liberar el multigrid (con 900 000
+ecuaciones, el pico pasa de 6,0 a 4,9 GB). La estimación y el límite de memoria cuentan también los elementos, y femgo
+termina diciendo la memoria máxima del proceso.
