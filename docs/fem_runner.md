@@ -653,3 +653,8 @@ ya no los fija a todas sus CPU: los elige femgo. Para fijarlos a mano está `OPE
 fem_go_lib v0.25.0 (fem_runner 2.0.15, pipelines 2.0.7) no cambia el cálculo: el visor dibuja las barras de un perfil del
 catálogo con su forma (I, U, angular en sus ejes principales, tubos con su hueco). El frontend 2.0.5 envía a fem_runner el
 `.json` de datos que se carga en el panel vacío del modelo 3D.
+
+La imagen de fem_runner compila su OpenBLAS (0.3.28, el mismo de los zips de GiD desde fem_go_lib v0.25.1) sin los núcleos
+AVX-512, y no toma el de Debian 12 (0.3.21), que los elige donde el procesador los tiene: con los de la 0.3.20, en las
+máquinas de GitHub, MUMPS daba por singular un modelo que en otras resuelve. En fem_runner no se ha visto ese fallo; es
+una precaución. Al construirla, la imagen resuelve un modelo con MUMPS y otro con el solver iterativo.
