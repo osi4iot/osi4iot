@@ -1,4 +1,4 @@
-github.com/osi4iot/fem_go_lib v0.27.2 h1:GNkG4Eq2yeLhUiFco6qmkLP3/+v0RZpwnZMVMN6ECNw=
-github.com/osi4iot/fem_go_lib v0.27.2/go.mod h1:DPRDYie7TWGRtQuV4e0zobv0c6LXO7Ik5jqHlAaVRfQ=
+github.com/osi4iot/fem_go_lib v0.28.0 h1:AZ6DYvzYaWqa3kgKVZ1CmuErboGmeSHFLEeCqAj+BTg=
+github.com/osi4iot/fem_go_lib v0.28.0/go.mod h1:DPRDYie7TWGRtQuV4e0zobv0c6LXO7Ik5jqHlAaVRfQ=
 gonum.org/v1/gonum v0.17.0 h1:VbpOemQlsSMrYmn7T2OUvQ4dqxQXU+ouZFQsZOx50z4=
 gonum.org/v1/gonum v0.17.0/go.mod h1:El3tOrEuMpv2UdMrbNlKEh9vd86bmQ6vqIcDwxEOc1E=
