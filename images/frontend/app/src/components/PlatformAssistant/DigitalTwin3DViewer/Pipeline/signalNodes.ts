@@ -19,6 +19,7 @@ export const SIGNAL_NODE_TYPES = [
     "Approval",
     "FemRunner",
     "Weather",
+    "SensorField",
 ] as const;
 export type SignalNodeType = (typeof SIGNAL_NODE_TYPES)[number];
 
@@ -779,8 +780,26 @@ export const AEMET_VARIABLES: { name: string; label: string }[] = [
     { name: "snow_depth", label: "Snow depth (cm)" },
 ];
 
+// the variables of the open data of ECMWF (pipelines nodes/weatherEcmwf.go): every 3 hours, the accumulated ones in
+// the 3 (or 6) hours before
+export const ECMWF_VARIABLES: { name: string; label: string }[] = [
+    { name: "temperature_2m", label: "Temperature (°C)" },
+    { name: "dew_point_2m", label: "Dew point (°C)" },
+    { name: "relative_humidity_2m", label: "Relative humidity (%)" },
+    { name: "precipitation", label: "Precipitation of the step (mm)" },
+    { name: "snowfall", label: "Snowfall of the step (cm)" },
+    { name: "cloud_cover", label: "Cloud cover (%)" },
+    { name: "pressure_msl", label: "Pressure at sea level (hPa)" },
+    { name: "shortwave_radiation", label: "Solar radiation, mean of the step (W/m²)" },
+    { name: "wind_10m", label: "Wind at 10 m (vector, m/s)" },
+    { name: "wind_100m", label: "Wind at 100 m (vector, m/s)" },
+    { name: "wind_gusts_10m", label: "Gusts at 10 m, max of the step (m/s)" },
+];
+
 export const WEATHER_SOURCES: { name: string; label: string }[] = [
     { name: "open-meteo", label: "Forecast of Open-Meteo" },
+    { name: "ecmwf-opendata", label: "Forecast of ECMWF, open data (GRIB)" },
+    { name: "era5", label: "Reanalysis ERA5 of Copernicus (past, GRIB)" },
     { name: "aemet-observation", label: "Observation of the AEMET stations (Spain)" },
     { name: "aemet-warnings", label: "Warnings of AEMET (Spain)" },
 ];
@@ -809,7 +828,17 @@ export const AEMET_AREAS: { code: string; label: string }[] = [
     { code: "79", label: "Melilla" },
 ];
 
-export const weatherVariablesOf = (source: string | undefined) => (source === "aemet-observation" ? AEMET_VARIABLES : WEATHER_VARIABLES);
+export const weatherVariablesOf = (source: string | undefined) =>
+    source === "aemet-observation"
+        ? AEMET_VARIABLES
+        : source === "ecmwf-opendata"
+          ? ECMWF_VARIABLES
+          : source === "era5"
+            ? ERA5_VARIABLES
+            : WEATHER_VARIABLES;
+
+// those of ERA5: hourly, the accumulated ones in the hour before
+export const ERA5_VARIABLES = ECMWF_VARIABLES.map((v) => ({ ...v, label: v.label.replace("of the step", "of the hour") }));
 
 // some models of Open-Meteo (any of its names is taken)
 export const WEATHER_MODELS: { name: string; label: string }[] = [
@@ -840,7 +869,30 @@ export interface WeatherSettings {
     everyMinutes?: number;
     slide?: string;
     set?: string;
+    // ERA5: its days (yyyy-mm-dd) and every how many hours
+    from?: string;
+    to?: string;
+    stepHours?: number;
 }
+
+const ERA5_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// the period of ERA5: both dates or none (the last hours up to 5 days ago), at most 31 days
+export const era5Problems = (s: WeatherSettings): string[] => {
+    const problems: string[] = [];
+    if (![1, 2, 3, 6, 12, 24].includes(s.stepHours ?? 1)) problems.push("The step of ERA5 is 1, 2, 3, 6, 12 or 24 hours.");
+    const from = (s.from ?? "").trim();
+    const to = (s.to ?? "").trim();
+    if (!from && !to) {
+        if ((s.pastHours ?? 0) > 31 * 24) problems.push("ERA5 asks for 31 days at most.");
+        return problems;
+    }
+    if (!ERA5_DAY.test(from) || !ERA5_DAY.test(to)) return [...problems, "The dates of ERA5 are yyyy-mm-dd, both (or none)."];
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    if (!(days >= 0) || from < "1940") problems.push("The dates of ERA5 go from 1940, the first before the last.");
+    else if (days >= 31) problems.push("ERA5 asks for 31 days at most.");
+    return problems;
+};
 
 export const weatherProblems = (s: WeatherSettings): string[] => {
     const problems: string[] = [];
@@ -863,13 +915,77 @@ export const weatherProblems = (s: WeatherSettings): string[] => {
     if (!Number.isInteger(cells) || cells < 1 || cells > 20) problems.push("The grid has from 1 to 20 points a side.");
     const hours = s.hours ?? 48;
     if (!Number.isInteger(hours) || hours < 1 || hours > 384) problems.push("The forecast is of 1 to 384 hours.");
+    else if (source === "ecmwf-opendata" && hours > 360) problems.push("The forecast of ECMWF goes to 360 hours.");
     const past = s.pastHours ?? 0;
     if (!Number.isInteger(past) || past < 0 || past > 2208) problems.push("The past is of 0 to 2208 hours (92 days).");
+    if (source === "era5") problems.push(...era5Problems(s));
     const every = s.everyMinutes ?? 60;
     if (!(every >= 15 && every <= 10080)) problems.push("It asks every 15 minutes at least, and every week at most.");
     const slide = (s.slide ?? "").trim();
     if (slide !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(slide)) problems.push("The slide is the id of a slide of the Viewer.");
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(s.set ?? "weather")) problems.push("The name of the set has letters, digits, _ and - (40 at most).");
+    return problems;
+};
+
+// ---- Sensor field ----
+
+export interface SensorFieldVariable {
+    name: string;
+    path: string;
+    directionPath?: string;
+    units?: string;
+}
+
+export interface SensorFieldSettings {
+    listPath?: string;
+    idPath?: string;
+    lonPath?: string;
+    latPath?: string;
+    variables?: SensorFieldVariable[];
+    center?: "points" | "asset" | "point";
+    lon?: number;
+    lat?: number;
+    radiusKm?: number;
+    cells?: number;
+    power?: number;
+    influenceKm?: number;
+    maxAgeMinutes?: number;
+    everyMinutes?: number;
+    keepTimes?: number;
+    slide?: string;
+    set?: string;
+}
+
+// the checks of pipelines (nodes/sensorFieldLogic.go)
+export const sensorFieldProblems = (s: SensorFieldSettings): string[] => {
+    const problems: string[] = [];
+    const variables = s.variables ?? [];
+    if (variables.length === 0 || variables.length > 8) problems.push("From 1 to 8 variables.");
+    const names = new Set<string>();
+    variables.forEach((v, i) => {
+        const name = (v.name ?? "").trim();
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) || names.has(name)) problems.push(`Variable ${i + 1}: a name of its own (a letter, then letters, digits and _).`);
+        names.add(name);
+        if (!(v.path ?? "").trim()) problems.push(`Variable ${i + 1}: the path of its value.`);
+        if ((v.units ?? "").length > 20) problems.push(`Variable ${i + 1}: units of 20 characters at most.`);
+    });
+    if (!(s.lonPath ?? "lon").trim() || !(s.latPath ?? "lat").trim()) problems.push("The paths of the longitude and the latitude are needed.");
+    const center = s.center ?? "points";
+    if (center === "point" && (!Number.isFinite(s.lon) || Math.abs(s.lon!) > 180 || !Number.isFinite(s.lat) || Math.abs(s.lat!) > 85))
+        problems.push("The point needs its longitude and latitude.");
+    if (center !== "points" && !((s.radiusKm ?? 5) >= 0.05 && (s.radiusKm ?? 5) <= 500)) problems.push("The radius is from 0.05 to 500 km.");
+    const cells = s.cells ?? 40;
+    if (!Number.isInteger(cells) || cells < 2 || cells > 100) problems.push("The grid has from 2 to 100 cells a side.");
+    const power = s.power ?? 2;
+    if (!(power > 0 && power <= 10)) problems.push("The power is from 0 to 10.");
+    if (!((s.influenceKm ?? 0) >= 0 && (s.influenceKm ?? 0) <= 1000)) problems.push("The radius of influence is from 0 (all the points) to 1000 km.");
+    if (!((s.maxAgeMinutes ?? 60) >= 1 && (s.maxAgeMinutes ?? 60) <= 43200)) problems.push("A point is old after 1 minute to 30 days.");
+    if (!((s.everyMinutes ?? 10) >= 1 && (s.everyMinutes ?? 10) <= 10080)) problems.push("A snapshot every minute at least, and every week at most.");
+    const keep = s.keepTimes ?? 48;
+    if (!Number.isInteger(keep) || keep < 1 || keep > 500) problems.push("It keeps from 1 to 500 snapshots.");
+    const slide = (s.slide ?? "").trim();
+    if (slide !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(slide)) problems.push("The slide is the id of a slide of the Viewer.");
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(s.set ?? "sensors")) problems.push("The name of the set has letters, digits, _ and - (40 at most).");
     return problems;
 };
 
@@ -1189,6 +1305,23 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         slide: "",
         set: "weather",
     },
+    SensorField: {
+        listPath: "",
+        idPath: "id",
+        lonPath: "lon",
+        latPath: "lat",
+        variables: [{ name: "temperature", path: "temperature", units: "°C" }],
+        center: "points",
+        radiusKm: 5,
+        cells: 40,
+        power: 2,
+        influenceKm: 0,
+        maxAgeMinutes: 60,
+        everyMinutes: 10,
+        keepTimes: 48,
+        slide: "",
+        set: "sensors",
+    },
     Approval: {
         channel: "viewer",
         title: "Approval request",
@@ -1329,6 +1462,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return femRunnerProblems(settings);
         case "Weather":
             return weatherProblems(settings);
+        case "SensorField":
+            return sensorFieldProblems(settings);
     }
 };
 

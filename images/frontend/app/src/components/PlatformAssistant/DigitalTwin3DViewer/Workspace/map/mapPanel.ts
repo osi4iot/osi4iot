@@ -13,7 +13,7 @@ import type { FeatureCollection, Geometry, Feature } from "geojson";
 
 export const MAP_THEMES = ["light", "dark"] as const;
 export type MapTheme = (typeof MAP_THEMES)[number];
-export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors"] as const;
+export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar"] as const;
 export type MapLayerType = (typeof MAP_LAYER_TYPES)[number];
 export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     assets: "Assets",
@@ -22,6 +22,7 @@ export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     raster: "Tiles of a service (XYZ, WMS)",
     field: "Field of a geo set",
     vectors: "Vectors of a geo set (particles)",
+    radar: "Weather radar (RainViewer)",
 };
 export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
 export type MapColormap = (typeof MAP_COLORMAPS)[number];
@@ -128,7 +129,14 @@ export interface MapVectorsLayer extends MapLayerBase {
     particles: number;
     speed: number;
 }
-export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer | MapFieldLayer | MapVectorsLayer;
+export interface MapRadarLayer extends MapLayerBase {
+    type: "radar";
+    opacity: number;
+    // blurred tiles, and snow in its own colours
+    smooth?: boolean;
+    snow?: boolean;
+}
+export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer | MapFieldLayer | MapVectorsLayer | MapRadarLayer;
 export type MapGeoLayer = MapFieldLayer | MapVectorsLayer;
 export const isGeoLayer = (layer: MapLayer): layer is MapGeoLayer => layer.type === "field" || layer.type === "vectors";
 
@@ -170,6 +178,8 @@ export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "
             return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", colormap: "turbo", opacity: 0.7, contours: true, contourLevels: 10 };
         case "vectors":
             return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", color: "#ffffff", opacity: 0.9, particles: 2000, speed: 1 };
+        case "radar":
+            return { id, type, opacity: 0.7, smooth: true };
     }
 };
 
@@ -299,6 +309,12 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
                 particles: num(l.particles, 100, 10000) ? Math.round(l.particles) : 2000,
                 speed: num(l.speed, 0.1, 10) ? l.speed : 1,
             };
+        }
+        case "radar": {
+            const layer: MapRadarLayer = { ...base, type: "radar", opacity: num(l.opacity, 0, 1) ? l.opacity : 0.7 };
+            if (l.smooth === true) layer.smooth = true;
+            if (l.snow === true) layer.snow = true;
+            return layer;
         }
         default:
             return null;

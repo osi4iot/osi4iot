@@ -98,11 +98,13 @@ const scaleNumber = (v: number) => Number(v.toPrecision(4)).toString();
 
 const unitsOf = (s: GeoLayerState): string | undefined => (s.layer.type === "field" && s.layer.units) || s.variable.units;
 
-export const FieldLegends: FC<{ states: GeoLayerState[] }> = ({ states }) => {
+// the legends of the fields, and the time of the radar's frame shown (radar: ms)
+export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ states, radar }) => {
     const fields = states.filter((s) => s.layer.type === "field" && !s.layer.hidden && s.range);
-    if (fields.length === 0) return null;
+    if (fields.length === 0 && radar === undefined) return null;
     return (
         <Legends>
+            {radar !== undefined && <Legend aria-label="Time of the radar">Radar · {timeText(radar)}</Legend>}
             {fields.map((s) => (
                 <Legend key={s.layer.id} aria-label={`Scale of ${s.layer.title || s.variable.name}`}>
                     <div>

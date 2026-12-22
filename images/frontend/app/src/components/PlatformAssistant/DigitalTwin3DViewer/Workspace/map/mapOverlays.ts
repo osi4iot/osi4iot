@@ -4,6 +4,7 @@
 import type { FeatureCollection } from "geojson";
 import type { LayerSpecification, SourceSpecification, StyleSpecification } from "maplibre-gl";
 import { LABEL_FONT } from "./mapStyle";
+import { RADAR_MAX_ZOOM, RAINVIEWER_ATTRIBUTION } from "./radar";
 import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, parseGeoJson, pointText } from "./mapPanel";
 
 // what a field layer shows now: the corners of its grid, its picture and its isolines (MapView.tsx)
@@ -90,6 +91,8 @@ export const overlayStyle = (
     options: MapOptions,
     dataOf: (layer: MapLayer) => FeatureCollection,
     fieldOf: (layer: MapGeoLayer) => FieldShown | null = () => null,
+    // the tiles of the radar's frame shown (null: its frames are not read yet; the layer is left out)
+    radarOf: (layer: MapLayer) => string | null = () => null,
 ): { sources: Record<string, SourceSpecification>; layers: LayerSpecification[] } => {
     const sources: Record<string, SourceSpecification> = {};
     const layers: LayerSpecification[] = [];
@@ -108,6 +111,19 @@ export const overlayStyle = (
             continue;
         }
         if (layer.type === "vectors") continue;
+        if (layer.type === "radar") {
+            const tiles = radarOf(layer);
+            if (!tiles) continue;
+            sources[source] = { type: "raster", tiles: [tiles], tileSize: 256, maxzoom: RADAR_MAX_ZOOM, attribution: RAINVIEWER_ATTRIBUTION };
+            layers.push({
+                id: `${source}-raster`,
+                type: "raster",
+                source,
+                layout: { visibility },
+                paint: { "raster-opacity": layer.opacity, "raster-fade-duration": 0 },
+            });
+            continue;
+        }
         if (layer.type === "field") {
             const shown = fieldOf(layer);
             if (!shown) continue;

@@ -33,6 +33,7 @@ import {
     UserCheck,
     ServerCog,
     CloudSun,
+    Grid3x3,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
 import { FaTelegramPlane } from "react-icons/fa";
@@ -798,6 +799,16 @@ const nodeTypes = [
         numOutputs: 1,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.Weather,
+    },
+    {
+        type: "SensorField",
+        label: "Sensor field",
+        bgColor: "#3f7ea6",
+        hoverColor: "#5596bf",
+        icon: <Grid3x3 size="30px" color="#e7e3df" />,
+        numOutputs: 1,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.SensorField,
     },
     {
         type: "IoTDb",

@@ -8,6 +8,8 @@ import {
     ApprovalSettings,
     FemRunnerSettings,
     AEMET_AREAS,
+    SensorFieldSettings,
+    SensorFieldVariable,
     WEATHER_MODELS,
     WEATHER_SOURCES,
     WeatherSettings,
@@ -2048,11 +2050,20 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
     const source = settings.source ?? "open-meteo";
     const warnings = source === "aemet-warnings";
     const forecast = source === "open-meteo";
+    const ecmwf = source === "ecmwf-opendata";
+    const era5 = source === "era5";
+    const sourceHint = forecast
+        ? "(free for non-commercial use; with the organization's key, commercial)"
+        : ecmwf
+          ? "(CC BY 4.0, without a key)"
+          : era5
+            ? "(the key of CDS of the organization: Organization admin › Data providers)"
+          : "(the key of AEMET of the organization: Organization admin › Data providers)";
     return (
         <>
             <FormGroup>
                 <Label>
-                    Source <Hint>{forecast ? "(free for non-commercial use; with the organization's key, commercial)" : "(the key of AEMET of the organization: Organization admin › Data providers)"}</Hint>
+                    Source <Hint>{sourceHint}</Hint>
                 </Label>
                 <Select
                     aria-label="Source"
@@ -2131,13 +2142,19 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
             )}
             {!warnings && (
                 <Row>
-                    <NumberField label="Radius (km)" hint={forecast ? "to each side" : "to each side; the stations up to 25 km further"} value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
+                    <NumberField label="Radius (km)" hint={source === "aemet-observation" ? "to each side; the stations up to 25 km further" : "to each side"} value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
                     <NumberField label="Points a side" hint="1–20" value={settings.cells} fallback={5} min={1} onChange={(v) => onChange("cells", Math.round(v))} />
                 </Row>
             )}
             <Row>
-                {forecast && <NumberField label="Forecast (h)" value={settings.hours} fallback={48} min={1} onChange={(v) => onChange("hours", Math.round(v))} />}
+                {(forecast || ecmwf) && (
+                    <NumberField label="Forecast (h)" hint={ecmwf ? "to 360" : undefined} value={settings.hours} fallback={48} min={1} onChange={(v) => onChange("hours", Math.round(v))} />
+                )}
                 {forecast && <NumberField label="Past (h)" hint="before now" value={settings.pastHours} fallback={0} onChange={(v) => onChange("pastHours", Math.round(v))} />}
+                {era5 && (
+                    <NumberField label="Hours" hint="without dates: up to 5 days ago" value={settings.pastHours} fallback={48} min={1} onChange={(v) => onChange("pastHours", Math.round(v))} />
+                )}
+                {era5 && <NumberField label="Step (h)" hint="1, 2, 3, 6, 12, 24" value={settings.stepHours} fallback={1} min={1} onChange={(v) => onChange("stepHours", Math.round(v))} />}
                 <NumberField label="Every (min)" value={settings.everyMinutes} fallback={60} min={15} onChange={(v) => onChange("everyMinutes", v)} />
             </Row>
             {!warnings && (
@@ -2145,6 +2162,27 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
                     <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="weather" onChange={(v) => onChange("set", v)} />
                 </Row>
+            )}
+            {era5 && (
+                <Row>
+                    <PathField label="From" hint="yyyy-mm-dd (from 1940); empty: the last hours" value={settings.from} placeholder="2024-10-28" onChange={(v) => onChange("from", v)} />
+                    <PathField label="To" hint="yyyy-mm-dd, at most 31 days" value={settings.to} placeholder="2024-10-31" onChange={(v) => onChange("to", v)} />
+                </Row>
+            )}
+            {era5 && (
+                <Note style={{ marginTop: 10 }}>
+                    The hourly reanalysis ERA5 of Copernicus at 0.25° (from 1940 to some 5 days ago), from the Climate Data Store with the key of CDS of the
+                    organization; the user of that key accepts the licence of ERA5 (single levels) once on its page. CDS answers the requests from a queue: the
+                    node waits up to 10 minutes, and else asks again at the next period. A past period does not change: ask seldom (a day, a week).
+                    Contains modified Copernicus Climate Change Service information.
+                </Note>
+            )}
+            {ecmwf && (
+                <Note style={{ marginTop: 10 }}>
+                    The last run of the IFS model of ECMWF (00 or 12 UTC, published some 8 hours later) from its open data, every 3 hours to 144 h and then every
+                    6 h, at 0.25° (some 25 km): its GRIB fields are read in pipelines and interpolated on the grid. For a few km, use a regional model of
+                    Open-Meteo. Forecast by ECMWF, CC BY 4.0.
+                </Note>
             )}
             {source === "aemet-observation" && (
                 <Note style={{ marginTop: 10 }}>
@@ -2168,6 +2206,98 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                 Open-Meteo.com (CC BY 4.0).
             </Note>
             )}
+        </>
+    );
+};
+
+// ---- Sensor field ----
+
+export const SensorFieldSettingsEditor: FC<{ settings: SensorFieldSettings; onChange: OnChange }> = ({ settings, onChange }) => {
+    const variables = settings.variables ?? [];
+    const center = settings.center ?? "points";
+    const update = (i: number, change: Partial<SensorFieldVariable>) =>
+        onChange(
+            "variables",
+            variables.map((v, j) => (j === i ? { ...v, ...change } : v)),
+        );
+    return (
+        <>
+            <PathField
+                label="List of points"
+                hint="the path of a list in the message; empty: the message is one point"
+                value={settings.listPath}
+                placeholder="payload.stations"
+                onChange={(v) => onChange("listPath", v)}
+            />
+            <Row>
+                <PathField label="Id" hint="of a point; without it, the topic (or its position)" value={settings.idPath} placeholder="id" onChange={(v) => onChange("idPath", v)} />
+                <PathField label="Longitude" hint="degrees" value={settings.lonPath} placeholder="lon" onChange={(v) => onChange("lonPath", v)} />
+                <PathField label="Latitude" hint="degrees" value={settings.latPath} placeholder="lat" onChange={(v) => onChange("latPath", v)} />
+            </Row>
+            <FormGroup>
+                <Label>Variables</Label>
+                {variables.map((v, i) => (
+                    <Card key={i}>
+                        <Row>
+                            <Input type="text" aria-label={`Name of variable ${i + 1}`} value={v.name} placeholder="temperature" onChange={(e: { target: { value: string } }) => update(i, { name: e.target.value })} />
+                            <Input type="text" aria-label={`Path of variable ${i + 1}`} value={v.path} placeholder="t (a vector: its speed)" onChange={(e: { target: { value: string } }) => update(i, { path: e.target.value })} />
+                            <Input type="text" aria-label={`Units of variable ${i + 1}`} value={v.units ?? ""} placeholder="°C" style={{ maxWidth: 70 }} onChange={(e: { target: { value: string } }) => update(i, { units: e.target.value })} />
+                            <RemoveButton type="button" aria-label={`Remove variable ${i + 1}`} onClick={() => onChange("variables", variables.filter((_, j) => j !== i))}>
+                                <Trash2 size={14} />
+                            </RemoveButton>
+                        </Row>
+                        <Input
+                            type="text"
+                            aria-label={`Direction of variable ${i + 1}`}
+                            value={v.directionPath ?? ""}
+                            placeholder="A vector (the wind): the path of the direction it comes from, in degrees"
+                            onChange={(e: { target: { value: string } }) => update(i, { directionPath: e.target.value || undefined })}
+                        />
+                    </Card>
+                ))}
+                {variables.length < 8 && (
+                    <Button variant="secondary" onClick={() => onChange("variables", [...variables, { name: "", path: "" }])}>
+                        + Add variable
+                    </Button>
+                )}
+            </FormGroup>
+            <FormGroup>
+                <Label>Grid</Label>
+                <Select aria-label="Grid" value={center} onChange={(e: { target: { value: string } }) => onChange("center", e.target.value)}>
+                    <option value="points">over the points (their box, a tenth wider)</option>
+                    <option value="asset">around the asset of the digital twin</option>
+                    <option value="point">around a point</option>
+                </Select>
+            </FormGroup>
+            {center === "point" && (
+                <Row>
+                    <NumberField label="Longitude" value={settings.lon} fallback={0} min={-180} onChange={(v) => onChange("lon", v)} />
+                    <NumberField label="Latitude" value={settings.lat} fallback={0} min={-85} onChange={(v) => onChange("lat", v)} />
+                </Row>
+            )}
+            <Row>
+                {center !== "points" && <NumberField label="Radius (km)" hint="to each side" value={settings.radiusKm} fallback={5} min={0.05} onChange={(v) => onChange("radiusKm", v)} />}
+                <NumberField label="Cells a side" hint="2–100" value={settings.cells} fallback={40} min={2} onChange={(v) => onChange("cells", Math.round(v))} />
+            </Row>
+            <Row>
+                <NumberField label="Power" hint="of the inverse distance; 2 usual" value={settings.power} fallback={2} min={0.1} onChange={(v) => onChange("power", v)} />
+                <NumberField label="Influence (km)" hint="0: every point everywhere" value={settings.influenceKm} fallback={0} onChange={(v) => onChange("influenceKm", v)} />
+            </Row>
+            <Row>
+                <NumberField label="Snapshot every (min)" value={settings.everyMinutes} fallback={10} min={1} onChange={(v) => onChange("everyMinutes", v)} />
+                <NumberField label="Old after (min)" hint="a point without news" value={settings.maxAgeMinutes} fallback={60} min={1} onChange={(v) => onChange("maxAgeMinutes", v)} />
+                <NumberField label="Snapshots kept" hint="the times of the set" value={settings.keepTimes} fallback={48} min={1} onChange={(v) => onChange("keepTimes", Math.round(v))} />
+            </Row>
+            <Row>
+                <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
+                <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="sensors" onChange={(v) => onChange("set", v)} />
+            </Row>
+            <Note style={{ marginTop: 10 }}>
+                The last value of each point is kept in the digital twin's key-value store; every period the leader replica takes a snapshot of the points
+                that are not old, makes the field of each snapshot kept by inverse distance and saves it as a geo set of the slide (a Field or Vectors layer
+                of a Map panel draws it, and its time bar goes through the snapshots). The output sends a summary: the time, the points, the snapshots and
+                the series at the centre of the grid. A message with payload.reset = true forgets the points and the snapshots.
+            </Note>
         </>
     );
 };
@@ -2318,8 +2448,9 @@ export const SignalNodeSettings: FC<{
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
             {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
             <Note style={{ marginTop: 14 }}>
-                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

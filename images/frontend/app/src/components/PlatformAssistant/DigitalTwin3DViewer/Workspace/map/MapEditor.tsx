@@ -343,6 +343,50 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
     const layerFields = (layer: MapLayer, i: number) => {
         const n = i + 1;
         switch (layer.type) {
+            case "radar":
+                return (
+                    <>
+                        <div className="row">
+                            <label>
+                                <span>Opacity</span>
+                                <input
+                                    aria-label={`Opacity of layer ${n}`}
+                                    type="range"
+                                    min={0}
+                                    max={1}
+                                    step={0.05}
+                                    value={layer.opacity}
+                                    onChange={(e) => setLayer(i, { ...layer, opacity: Number(e.target.value) })}
+                                />
+                            </label>
+                            <label style={{ flex: "0 0 auto", display: "flex", gap: 6, alignItems: "center" }}>
+                                <input
+                                    aria-label={`Smooth layer ${n}`}
+                                    type="checkbox"
+                                    style={{ width: "auto" }}
+                                    checked={!!layer.smooth}
+                                    onChange={(e) => setLayer(i, { ...layer, smooth: e.target.checked || undefined })}
+                                />
+                                Smooth
+                            </label>
+                            <label style={{ flex: "0 0 auto", display: "flex", gap: 6, alignItems: "center" }}>
+                                <input
+                                    aria-label={`Snow of layer ${n}`}
+                                    type="checkbox"
+                                    style={{ width: "auto" }}
+                                    checked={!!layer.snow}
+                                    onChange={(e) => setLayer(i, { ...layer, snow: e.target.checked || undefined })}
+                                />
+                                Snow in its colours
+                            </label>
+                        </div>
+                        <p className="hint">
+                            The composite of the weather radars of the world by RainViewer: the past 2 hours, every 10 minutes (free, with its attribution).
+                            It shows the frame of the time bar when the bar is within those 2 hours, and else the last one. Its tiles go to zoom 7 (about 1 km
+                            a pixel): closer, they are enlarged.
+                        </p>
+                    </>
+                );
             case "field":
                 return (
                     <>

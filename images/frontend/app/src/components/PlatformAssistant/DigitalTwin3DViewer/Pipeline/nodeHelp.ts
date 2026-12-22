@@ -1599,13 +1599,47 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         ],
     },
 
+    SensorField: {
+        description:
+            "Makes a field of the platform's own sensors: the last value of each measured point, interpolated on a grid by inverse distance at every snapshot, saved as a geo set of a slide for its Map panels.",
+        details:
+            "Its messages bring measured points: a list of them (List of points: the stations of a Weather node with aemet-observation, the readings of a gateway...) or one point a message (a sensor that sends its position and values), known by its id (or its topic, or its position). The node keeps the last value of each point in the digital twin's key-value store, so that any pipelines replica receives them. Every period the leader replica takes a snapshot of the points that are not old, makes the field of each variable at every snapshot kept by inverse distance weighting (IDW: the nearer a point, the more it weighs) on a grid over the points, around the asset or around a point, and saves it in the slide as geo.SaveToSlide does. A Field layer of a Map panel draws it with its colour scale and isolines, a Vectors layer moves particles with a wind, and the time bar goes through the snapshots.",
+        params: [
+            { name: "List of points", description: "The path of a list in the message (payload.stations); empty: the message itself is one point." },
+            { name: "Id, Longitude, Latitude", description: "The paths, in each point, of its id and its position in degrees. Without an id, a message alone is its topic and an item of a list its position." },
+            { name: "Variables", description: "Up to 8: a name (a letter, then letters, digits and _), the path of its value and its units. A vector (the wind) also gives the path of the direction it comes from, in degrees, and its value is the speed: it is kept as its components towards the east and the north." },
+            { name: "Grid", description: "Over the points (the box of all the points kept, a tenth wider, with square cells), around the asset of the digital twin, or around a point, with its radius; 2 to 100 cells a side." },
+            { name: "Power and influence", description: "The power of the inverse distance (2 usual; higher, each point rules its surroundings more) and the radius beyond which a point does not count (0: every point everywhere; where none reaches, the field is empty)." },
+            { name: "Snapshot every, old after, snapshots kept", description: "How often a snapshot is taken (from 1 minute), after how long without news a point is left out (and forgotten), and how many snapshots the set keeps (up to 500; fewer when the points are many: the state is kept under 700 kB)." },
+            { name: "Slide and geo set", description: "Where it is saved, and its name; empty slide: only the message. A set is saved at most 10 times in a row and then once a minute." },
+        ],
+        inputExamples: [
+            { label: "One point a message", code: JSON.stringify({ payload: { id: "station-3", lon: -0.3712, lat: 39.4721, temperature: 14.2, windSpeed: 3.1, windDirection: 250 } }, null, 2) },
+            { label: "A list of points", code: JSON.stringify({ payload: { stations: [{ id: "A", lon: -0.37, lat: 39.47, temperature: 14.2 }, { id: "B", lon: -0.35, lat: 39.48, temperature: 13.6 }] } }, null, 2) },
+        ],
+        outputExamples: [
+            {
+                label: "A snapshot",
+                code: JSON.stringify(
+                    { payload: { time: "2026-12-22T10:10:00Z", points: 7, times: 12, lon: -0.36, lat: 39.47, series: { time: ["…"], temperature: [14.1] }, slide: "site", set: "sensors", version: "6b1f0c2d9e8a7f35", saved: true } },
+                    null,
+                    2,
+                ),
+            },
+        ],
+        notes: [
+            "With fewer points the field is coarser: IDW does not make up the gradients that the sensors do not see; for a few points far apart, a coarse grid is enough.",
+            "payload.reset = true forgets the points and the snapshots.",
+        ],
+    },
+
     Weather: {
         description:
             "Weather around the asset (or a point): the forecast of Open-Meteo on a grid, the observation of the AEMET stations or the warnings of AEMET; the fields are saved as geo sets of a slide for its Map panels.",
         details:
             "Open-Meteo gives the forecasts of the weather models (ECMWF, ICON, AROME, GFS...) for any point; the node asks for the centres of the cells of a grid of N × N points, a radius around the asset of the digital twin (or the point it is given), and makes of them a geo set: the hourly values of each variable on the grid, the wind as a vector (towards the east and the north). With a slide, the set is saved in it as geo.SaveToSlide does, and the Map panels of the slide draw it as a field with its colour scale and isolines, or as particles that move with the wind; the time bar of the panel moves through the hours. The leader replica asks every period; a message makes it ask at once (at most once a minute). Open-Meteo is free for non-commercial use, without a key; its data are CC BY 4.0 (Weather data by Open-Meteo.com).",
         params: [
-            { name: "Source", description: "open-meteo: the forecast on a grid (free for non-commercial use; with the key of Open-Meteo of the organization, its commercial service). aemet-observation: the last 12 hours of the AEMET stations near the centre (Spain), interpolated on the grid by inverse distance when there are 3 or more. aemet-warnings: the warnings of adverse weather of an area of AEMET in force, with the level at the centre. AEMET needs the key of the organization (Organization admin › Data providers, free at opendata.aemet.es)." },
+            { name: "Source", description: "open-meteo: the forecast on a grid (free for non-commercial use; with the key of Open-Meteo of the organization, its commercial service). ecmwf-opendata: the last run of the IFS model of ECMWF at 0.25° from its open data (CC BY 4.0, no key), its GRIB fields read in pipelines with ecCodes and interpolated on the grid, every 3 hours to 144 h and every 6 h to 360 h; precipitation, snowfall and radiation are those of the step before each time, the gusts its maximum. era5: the hourly reanalysis ERA5 of Copernicus (from 1940 to some 5 days ago) of the days From–To (at most 31) or, without them, of the last Hours up to 5 days ago, every Step hours; it needs the key of CDS of the organization (whose user has accepted the licence of ERA5 on single levels in CDS), and a request queued in CDS for more than 10 minutes is asked again at the next period. aemet-observation: the last 12 hours of the AEMET stations near the centre (Spain), interpolated on the grid by inverse distance when there are 3 or more. aemet-warnings: the warnings of adverse weather of an area of AEMET in force, with the level at the centre. AEMET needs the key of the organization (Organization admin › Data providers, free at opendata.aemet.es)." },
             { name: "Area", description: "Of the warnings: Spain or an autonomous community (the codes 61 to 79 of AEMET)." },
             { name: "Model", description: "Of the forecast: best_match (the best models for the place) or one model of Open-Meteo: ecmwf_ifs025, icon_d2 (2 km, central Europe), meteofrance_arome_france_hd (1.5 km)..." },
             { name: "Variables", description: "Temperature, humidity, precipitation, rain, snow, clouds, pressure, solar radiation, gusts; the wind at 10 m and 100 m is a vector (u east, v north, m/s)." },

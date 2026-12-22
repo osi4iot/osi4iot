@@ -6,12 +6,13 @@
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import type { FeatureCollection } from "geojson";
-import type { GeoJSONSource, ImageSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import type { GeoJSONSource, ImageSource, Map as MapLibreMap, RasterTileSource, StyleSpecification } from "maplibre-gl";
 import type { LiveValueStore } from "../liveValues";
 import type { BaseMap } from "./baseMapsApi";
 import { EMPTY, FieldShown, MapAsset, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
 import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt } from "./mapPanel";
 import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
+import { radarFrameAt, radarTileUrl, useRadarFrames } from "./radar";
 import { GeoSetAccess, bilinear, indexOf, readGeoTime } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
@@ -159,6 +160,14 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
         const latest = latestField.current.get(layer.id);
         return { corners: access.manifest.corners, image: latest?.image ?? EMPTY_IMAGE, contours: latest?.contours ?? EMPTY };
     };
+    // the radar: the frame at the time of the bar (or the last one)
+    const radarFrames = useRadarFrames(options.layers.some((l) => l.type === "radar"));
+    const radarFrame = radarFrameAt(radarFrames?.frames ?? [], shownTime);
+    const radarTiles = (layer: MapLayer): string | null =>
+        layer.type === "radar" && radarFrames && radarFrame ? radarTileUrl(radarFrames.host, radarFrame, !!layer.smooth, !!layer.snow) : null;
+    const radarRef = useRef(radarTiles);
+    radarRef.current = radarTiles;
+    const radarReady = !!radarFrame;
     const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
     const [series, setSeries] = useState<PointSeries | null>(null);
 
@@ -173,12 +182,12 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
     }, []);
 
     const style = useMemo<StyleSpecification>(() => {
-        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets), fieldOf);
+        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets), fieldOf, (layer) => radarRef.current(layer));
         return withOverlays(mapStyle(base, options.theme), overlays);
         // the URL of the base map is not part of its style (mapStyle.ts): a new one does not change it; the pictures of
         // the fields change in their sources (below)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options.layers, options.theme, base?.name, assets, fieldKey]);
+    }, [options.layers, options.theme, base?.name, assets, fieldKey, radarReady]);
 
     // a new presigned URL of the base map (every few minutes): its source reads with it from now on
     useEffect(() => {
@@ -284,6 +293,17 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
         }
     }, [geoStates, loaded]);
 
+    // the radar's frame changes in its source (its tiles)
+    const radarFramePath = radarFrame?.path;
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !loaded) return;
+        for (const layer of options.layers) {
+            const tiles = radarRef.current(layer);
+            if (tiles) (map.getSource(sourceId(layer)) as RasterTileSource | undefined)?.setTiles([tiles]);
+        }
+    }, [radarFramePath, options.layers, loaded]);
+
     // the vectors: particles on a canvas of their own over the map
     const particleCanvases = useRef(new Map<string, HTMLCanvasElement>());
     const overlays = useRef(new Map<string, ParticleOverlay>());
@@ -373,7 +393,7 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
                     aria-hidden
                 />
             ))}
-            <FieldLegends states={geoStates} />
+            <FieldLegends states={geoStates} radar={options.layers.some((l) => l.type === "radar" && !l.hidden) ? radarFrame?.time : undefined} />
             {tip && <ValueTip at={tip} lines={tip.lines} />}
             {series && <SeriesView series={{ ...series, now: shownTime }} onClose={() => setSeries(null)} />}
             {time.timeline.length > 0 && (
