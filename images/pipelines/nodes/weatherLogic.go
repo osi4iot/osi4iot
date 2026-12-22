@@ -69,6 +69,8 @@ const (
 	sourceOpenMeteo   = "open-meteo"
 	sourceObservation = "aemet-observation"
 	sourceWarnings    = "aemet-warnings"
+	sourceEcmwf       = "ecmwf-opendata"
+	sourceEra5        = "era5"
 )
 
 type weatherConfig struct {
@@ -88,6 +90,9 @@ type weatherConfig struct {
 	// the slide and the name of the set ("" slide: only the message)
 	Slide string
 	Set   string
+	// ERA5: its days (yyyy-mm-dd; none: the last pastHours up to 5 days ago) and every how many hours
+	From, To  string
+	StepHours int
 }
 
 func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
@@ -105,9 +110,17 @@ func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 		Period:    time.Duration(settingNumber(settings, "everyMinutes", 60)) * time.Minute,
 		Slide:     settingString(settings, "slide", ""),
 		Set:       settingString(settings, "set", "weather"),
+		From:      settingString(settings, "from", ""),
+		To:        settingString(settings, "to", ""),
+		StepHours: int(settingNumber(settings, "stepHours", 1)),
 	}
-	if c.Source != sourceOpenMeteo && c.Source != sourceObservation && c.Source != sourceWarnings {
-		return nil, fmt.Errorf("the source %q is not open-meteo, aemet-observation or aemet-warnings", c.Source)
+	if !slices.Contains([]string{sourceOpenMeteo, sourceObservation, sourceWarnings, sourceEcmwf, sourceEra5}, c.Source) {
+		return nil, fmt.Errorf("the source %q is not open-meteo, ecmwf-opendata, era5, aemet-observation or aemet-warnings", c.Source)
+	}
+	if c.Source == sourceEra5 {
+		if err := c.checkEra5(); err != nil {
+			return nil, err
+		}
 	}
 	if c.Source == sourceWarnings && !slices.Contains(aemetAreas, c.Area) {
 		return nil, fmt.Errorf("the area %q of the warnings is not one of AEMET (esp, 61…79)", c.Area)
@@ -136,6 +149,9 @@ func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 		if i < 0 {
 			return nil, fmt.Errorf("the variable %q is not one the node asks for", name)
 		}
+		if _, ok := ecmwfVariables[name]; (c.Source == sourceEcmwf || c.Source == sourceEra5) && !ok {
+			return nil, fmt.Errorf("%s does not give the variable %q", c.Source, name)
+		}
 		if !slices.ContainsFunc(c.Variables, func(v weatherVariable) bool { return v.name == name }) {
 			c.Variables = append(c.Variables, weatherVariables[i])
 		}
@@ -157,6 +173,9 @@ func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 	}
 	if c.Cells < 1 || c.Cells > weatherMaxSide {
 		return nil, fmt.Errorf("the grid has from 1 to %d points a side", weatherMaxSide)
+	}
+	if c.Source == sourceEcmwf && c.Hours > 360 {
+		return nil, errors.New("the forecast of ECMWF goes to 360 hours")
 	}
 	if c.Hours < 1 || c.Hours > weatherMaxHours || c.PastHours < 0 || c.PastHours > weatherMaxPast {
 		return nil, fmt.Errorf("the forecast is of 1 to %d hours, and the past of 0 to %d", weatherMaxHours, weatherMaxPast)

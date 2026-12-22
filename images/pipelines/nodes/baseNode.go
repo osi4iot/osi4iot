@@ -107,6 +107,8 @@ func CreateNode(
 		newNode, err = CreateFemRunnerNode(node, fm, p)
 	case "Weather":
 		newNode, err = CreateWeatherNode(node, fm, p)
+	case "SensorField":
+		newNode, err = CreateSensorFieldNode(node, fm, p)
 	default:
 		log.Errorf("Unknown node type: %s", node.Type)
 		newNode, err = nil, fmt.Errorf("unknown node type: %s", node.Type)

@@ -154,6 +154,7 @@ COPY duckdb/ ./duckdb/
 COPY flows_manager/ ./flows_manager/
 COPY function_library/ ./function_library/
 COPY geo/ ./geo/
+COPY grib/ ./grib/
 COPY geometry/ ./geometry/
 COPY leader_election/ ./leader_election/
 COPY llmagent/ ./llmagent/
@@ -337,8 +338,10 @@ RUN mkdir -p /out \
 ########################################
 FROM python:3.12-slim AS runtime
 
+# libeccodes0: ecCodes of ECMWF (with its definitions, libeccodes-data), which the package grib opens with dlopen to
+# read the GRIB files of the weather models (docs/mapas.md §5.1).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tzdata curl ca-certificates poppler-utils \
+    tzdata curl ca-certificates poppler-utils libeccodes0 \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && addgroup --system pipelines_group \

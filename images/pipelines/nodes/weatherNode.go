@@ -26,7 +26,13 @@ type WeatherNode struct {
 	busy  bool
 }
 
-const weatherTimeout = 2 * time.Minute
+const (
+	weatherTimeout = 2 * time.Minute
+	// the steps of ECMWF: one or two hundred requests of some MB
+	ecmwfTimeout = 6 * time.Minute
+	// a request of CDS may wait in its queue
+	era5Timeout = 10 * time.Minute
+)
 
 func CreateWeatherNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*WeatherNode, error) {
 	cfg, err := parseWeatherConfig(node.Settings)
@@ -88,7 +94,14 @@ func (n *WeatherNode) ask(from common.Message, log *logger.Logger) error {
 		n.busy = false
 		n.mu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(n.Ctx, weatherTimeout)
+	timeout := weatherTimeout
+	switch n.cfg.Source {
+	case sourceEcmwf:
+		timeout = ecmwfTimeout
+	case sourceEra5:
+		timeout = era5Timeout
+	}
+	ctx, cancel := context.WithTimeout(n.Ctx, timeout)
 	defer cancel()
 	payload, err := n.forecast(ctx)
 	if err != nil {
@@ -145,6 +158,26 @@ func (n *WeatherNode) forecast(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n.cfg.Source == sourceEcmwf || n.cfg.Source == sourceEra5 {
+		read := n.ecmwf
+		if n.cfg.Source == sourceEra5 {
+			read = n.era5
+		}
+		set, err := read(ctx, grid)
+		if err != nil {
+			return nil, err
+		}
+		payload := map[string]any{
+			"source": set.Source, "issued": set.Issued.Format(time.RFC3339), "lon": lon, "lat": lat,
+			"first": set.Times[0].Format(time.RFC3339), "last": set.Times[len(set.Times)-1].Format(time.RFC3339),
+			"series": weatherSeries(set, lon, lat), "attribution": set.Attribution,
+		}
+		if n.cfg.Source == sourceEcmwf {
+			// the run of the model: its first time
+			payload["run"] = payload["first"]
+		}
+		return payload, n.saveSet(ctx, set, payload)
+	}
 	key, err := n.key(ctx, "openmeteo", false)
 	if err != nil {
 		return nil, err
@@ -173,6 +206,20 @@ func (n *WeatherNode) forecast(ctx context.Context) (map[string]any, error) {
 		"series": weatherSeries(set, lon, lat), "attribution": set.Attribution,
 	}
 	return payload, n.saveSet(ctx, set, payload)
+}
+
+// ecmwf reads the last published run of the open data of ECMWF (weatherEcmwf.go)
+func (n *WeatherNode) ecmwf(ctx context.Context, grid geo.Grid) (*geo.Set, error) {
+	return n.cfg.ecmwfFetch(ctx, n.get, grid, time.Now())
+}
+
+// era5 reads the reanalysis ERA5 from CDS with the key of the organization (weatherEra5.go)
+func (n *WeatherNode) era5(ctx context.Context, grid geo.Grid) (*geo.Set, error) {
+	key, err := n.key(ctx, "cds", true)
+	if err != nil {
+		return nil, err
+	}
+	return n.cfg.era5Fetch(ctx, n.Fm.GetFunctionHttpClient(), key, grid, time.Now())
 }
 
 // saveSet saves the set in the node's slide (when it has one) and says how in the payload
