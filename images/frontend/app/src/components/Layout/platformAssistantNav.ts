@@ -134,6 +134,7 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: ORG_ADMIN_OPTIONS.ASSET_TYPES, label: "Asset types", icon: Shapes },
             { option: ORG_ADMIN_OPTIONS.AI_USAGE, label: "AI usage", icon: Gauge },
             { option: ORG_ADMIN_OPTIONS.FEM_USAGE, label: "FEM usage", icon: ServerCog },
+            { option: ORG_ADMIN_OPTIONS.DATA_PROVIDERS, label: "Data providers", icon: KeyRound },
         ],
     },
     {

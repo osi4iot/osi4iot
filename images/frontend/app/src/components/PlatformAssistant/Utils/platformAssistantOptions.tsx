@@ -72,7 +72,8 @@ export const ORG_ADMIN_OPTIONS = {
     SENSOR_TYPES: "Sensor types",
     ASSET_TYPES: "Asset types",
     AI_USAGE: "AI usage",
-    FEM_USAGE: "FEM usage"
+    FEM_USAGE: "FEM usage",
+    DATA_PROVIDERS: "Data providers"
 }
 
 export const ORGS_MANAGED_OPTIONS = {

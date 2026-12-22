@@ -182,7 +182,8 @@ export const overlayStyle = (
                 source,
                 filter: isType("Polygon", "MultiPolygon") as never,
                 layout: { visibility },
-                paint: { "fill-color": layer.color, "fill-opacity": layer.opacity },
+                // a feature may bring its own colour (the level of a warning): properties.color
+                paint: { "fill-color": ["coalesce", ["get", "color"], layer.color] as never, "fill-opacity": layer.opacity },
             });
             layers.push({
                 id: `${source}-line`,
@@ -190,7 +191,7 @@ export const overlayStyle = (
                 source,
                 filter: isType("LineString", "MultiLineString", "Polygon", "MultiPolygon") as never,
                 layout: { visibility, "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": layer.color, "line-width": 2 },
+                paint: { "line-color": ["coalesce", ["get", "color"], layer.color] as never, "line-width": 2 },
             });
             layers.push({
                 id: `${source}-circle`,

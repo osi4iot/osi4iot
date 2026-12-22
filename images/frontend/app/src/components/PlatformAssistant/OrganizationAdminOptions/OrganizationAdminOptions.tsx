@@ -16,6 +16,7 @@ import { SensorTypesProvider } from '../../../contexts/sensorTypesOptions';
 import SensorTypesContainer from './SensorTypesContainer';
 import LlmUsageContainer from './LlmUsageContainer';
 import FemUsageContainer from './FemUsageContainer';
+import GeoProviderKeysContainer from './GeoProviderKeysContainer';
 import { reloadTable, reloadTables, usePersistentState, useTable, useTablesPending } from '../../../state';
 
 
@@ -136,6 +137,9 @@ loading ?
                             }
                             {optionToShow === ORG_ADMIN_OPTIONS.FEM_USAGE &&
                                 <FemUsageContainer orgsManaged={orgsManagedTable} />
+                            }
+                            {optionToShow === ORG_ADMIN_OPTIONS.DATA_PROVIDERS &&
+                                <GeoProviderKeysContainer orgsManaged={orgsManagedTable} />
                             }
                             {optionToShow === ORG_ADMIN_OPTIONS.ASSET_TYPES &&
                                 <AssetTypesProvider>

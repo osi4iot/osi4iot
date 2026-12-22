@@ -1601,11 +1601,13 @@ Use this node whenever a pipeline must react to live data published on NATS or M
 
     Weather: {
         description:
-            "Asks Open-Meteo for a weather forecast on a grid around the asset (or a point), saves it as a geo set of a slide for its Map panels and sends its series at the centre.",
+            "Weather around the asset (or a point): the forecast of Open-Meteo on a grid, the observation of the AEMET stations or the warnings of AEMET; the fields are saved as geo sets of a slide for its Map panels.",
         details:
             "Open-Meteo gives the forecasts of the weather models (ECMWF, ICON, AROME, GFS...) for any point; the node asks for the centres of the cells of a grid of N × N points, a radius around the asset of the digital twin (or the point it is given), and makes of them a geo set: the hourly values of each variable on the grid, the wind as a vector (towards the east and the north). With a slide, the set is saved in it as geo.SaveToSlide does, and the Map panels of the slide draw it as a field with its colour scale and isolines, or as particles that move with the wind; the time bar of the panel moves through the hours. The leader replica asks every period; a message makes it ask at once (at most once a minute). Open-Meteo is free for non-commercial use, without a key; its data are CC BY 4.0 (Weather data by Open-Meteo.com).",
         params: [
-            { name: "Model", description: "best_match (the best models for the place) or one model of Open-Meteo: ecmwf_ifs025, icon_d2 (2 km, central Europe), meteofrance_arome_france_hd (1.5 km)..." },
+            { name: "Source", description: "open-meteo: the forecast on a grid (free for non-commercial use; with the key of Open-Meteo of the organization, its commercial service). aemet-observation: the last 12 hours of the AEMET stations near the centre (Spain), interpolated on the grid by inverse distance when there are 3 or more. aemet-warnings: the warnings of adverse weather of an area of AEMET in force, with the level at the centre. AEMET needs the key of the organization (Organization admin › Data providers, free at opendata.aemet.es)." },
+            { name: "Area", description: "Of the warnings: Spain or an autonomous community (the codes 61 to 79 of AEMET)." },
+            { name: "Model", description: "Of the forecast: best_match (the best models for the place) or one model of Open-Meteo: ecmwf_ifs025, icon_d2 (2 km, central Europe), meteofrance_arome_france_hd (1.5 km)..." },
             { name: "Variables", description: "Temperature, humidity, precipitation, rain, snow, clouds, pressure, solar radiation, gusts; the wind at 10 m and 100 m is a vector (u east, v north, m/s)." },
             { name: "Centre", description: "The asset of the digital twin (its longitude and latitude), or a point." },
             { name: "Radius and points a side", description: "The grid goes from the centre to the radius on each side, with 1 to 20 points a side (400 at most, a request each 100). The models have cells of 1 to 25 km: more points than the model's cells only interpolate." },
@@ -1646,6 +1648,9 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         notes: [
             "A vector is in the series as its speed (_speed) and the direction it comes from (_direction, degrees from the north), as the weather services give it.",
             "When it could not ask or save, the node logs the error and sends nothing; payload.saved = false with payload.reason when the set was not saved because it was too soon (the limit of saves).",
+            "aemet-observation sends payload.stations (id, name, lon, lat, alt, distanceKm, time and the variables of its last hour; a vector as _speed and _direction) and, with a field, payload.series at the centre; with fewer than 3 stations, payload.saved = false and payload.reason.",
+            "aemet-warnings sends payload.warnings (event, level yellow/orange/red, levelNumber 1–3, onset, expires, headline, description, area, zone, atCenter), payload.atCenter, payload.level and payload.levelNumber at the centre (0 without warnings: for an Alarm node) and payload.geojson, the zones of the warnings with the colour of their level (properties.color), for a GeoJSON layer of a Map panel (path geojson). The expired ones and the green level are left out.",
+            "The keys of the providers are read from admin_api and kept 5 minutes: a key changed by the administrator is used at most 5 minutes later.",
             "A Function node makes its own sets with geo.Grid, geo.Interpolate (inverse distance from scattered sensors) and geo.SaveToSlide.",
         ],
     },

@@ -766,6 +766,51 @@ export const WEATHER_VARIABLES: { name: string; label: string }[] = [
     { name: "wind_gusts_10m", label: "Gusts at 10 m (m/s)" },
 ];
 
+// the variables of the stations of AEMET (pipelines nodes/weatherAemet.go)
+export const AEMET_VARIABLES: { name: string; label: string }[] = [
+    { name: "temperature_2m", label: "Temperature (°C)" },
+    { name: "dew_point_2m", label: "Dew point (°C)" },
+    { name: "relative_humidity_2m", label: "Relative humidity (%)" },
+    { name: "precipitation", label: "Precipitation of the hour (mm)" },
+    { name: "pressure", label: "Pressure at the station (hPa)" },
+    { name: "pressure_msl", label: "Pressure at sea level (hPa)" },
+    { name: "wind_10m", label: "Wind (vector, m/s)" },
+    { name: "wind_gusts_10m", label: "Gust of the hour (m/s)" },
+    { name: "snow_depth", label: "Snow depth (cm)" },
+];
+
+export const WEATHER_SOURCES: { name: string; label: string }[] = [
+    { name: "open-meteo", label: "Forecast of Open-Meteo" },
+    { name: "aemet-observation", label: "Observation of the AEMET stations (Spain)" },
+    { name: "aemet-warnings", label: "Warnings of AEMET (Spain)" },
+];
+
+// the areas of the warnings of AEMET
+export const AEMET_AREAS: { code: string; label: string }[] = [
+    { code: "esp", label: "Spain" },
+    { code: "61", label: "Andalucía" },
+    { code: "62", label: "Aragón" },
+    { code: "63", label: "Asturias" },
+    { code: "64", label: "Illes Balears" },
+    { code: "65", label: "Canarias" },
+    { code: "66", label: "Cantabria" },
+    { code: "67", label: "Castilla y León" },
+    { code: "68", label: "Castilla-La Mancha" },
+    { code: "69", label: "Cataluña" },
+    { code: "70", label: "Extremadura" },
+    { code: "71", label: "Galicia" },
+    { code: "72", label: "Madrid" },
+    { code: "73", label: "Murcia" },
+    { code: "74", label: "Navarra" },
+    { code: "75", label: "País Vasco" },
+    { code: "76", label: "La Rioja" },
+    { code: "77", label: "Comunitat Valenciana" },
+    { code: "78", label: "Ceuta" },
+    { code: "79", label: "Melilla" },
+];
+
+export const weatherVariablesOf = (source: string | undefined) => (source === "aemet-observation" ? AEMET_VARIABLES : WEATHER_VARIABLES);
+
 // some models of Open-Meteo (any of its names is taken)
 export const WEATHER_MODELS: { name: string; label: string }[] = [
     { name: "best_match", label: "Best match (the best models for the place)" },
@@ -781,6 +826,8 @@ export const WEATHER_MODELS: { name: string; label: string }[] = [
 ];
 
 export interface WeatherSettings {
+    source?: string;
+    area?: string;
     model?: string;
     variables?: string[];
     center?: "asset" | "point";
@@ -797,10 +844,16 @@ export interface WeatherSettings {
 
 export const weatherProblems = (s: WeatherSettings): string[] => {
     const problems: string[] = [];
+    const source = s.source ?? "open-meteo";
+    if (!WEATHER_SOURCES.some((w) => w.name === source)) problems.push("The source is not one of the node.");
+    if (source === "aemet-warnings" && !AEMET_AREAS.some((a) => a.code === (s.area ?? "esp"))) problems.push("The area is not one of AEMET.");
     if (!/^[a-z0-9_]{1,40}$/.test(s.model ?? "best_match")) problems.push("The model is a name of Open-Meteo (best_match, icon_d2…).");
     const variables = s.variables ?? [];
-    if (variables.length === 0) problems.push("Choose at least one variable.");
-    if (variables.some((v) => !WEATHER_VARIABLES.some((w) => w.name === v))) problems.push("A variable is not one the node asks for.");
+    if (source !== "aemet-warnings") {
+        if (variables.length === 0) problems.push("Choose at least one variable.");
+        const known = weatherVariablesOf(source);
+        if (variables.some((v) => !known.some((w) => w.name === v))) problems.push("A variable is not one the source gives.");
+    }
     if ((s.center ?? "asset") === "point") {
         if (!Number.isFinite(s.lon) || Math.abs(s.lon!) > 180 || !Number.isFinite(s.lat) || Math.abs(s.lat!) > 85) problems.push("The point needs its longitude and latitude.");
     }
@@ -1123,6 +1176,8 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         onlyOnChange: true,
     },
     Weather: {
+        source: "open-meteo",
+        area: "esp",
         model: "best_match",
         variables: ["temperature_2m", "precipitation", "wind_10m"],
         center: "asset",

@@ -7,9 +7,11 @@ import { Button, CheckboxInput, FormGroup, Input, Label, Select, TextArea } from
 import {
     ApprovalSettings,
     FemRunnerSettings,
+    AEMET_AREAS,
     WEATHER_MODELS,
-    WEATHER_VARIABLES,
+    WEATHER_SOURCES,
     WeatherSettings,
+    weatherVariablesOf,
     DegradationSettings,
     OeeSettings,
     TotalizerItem,
@@ -2043,25 +2045,62 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
     const variables = settings.variables ?? [];
     const center = settings.center ?? "asset";
     const model = settings.model ?? "best_match";
+    const source = settings.source ?? "open-meteo";
+    const warnings = source === "aemet-warnings";
+    const forecast = source === "open-meteo";
     return (
         <>
             <FormGroup>
                 <Label>
-                    Model <Hint>(of Open-Meteo: free for non-commercial use)</Hint>
+                    Source <Hint>{forecast ? "(free for non-commercial use; with the organization's key, commercial)" : "(the key of AEMET of the organization: Organization admin › Data providers)"}</Hint>
                 </Label>
-                <Select aria-label="Model" value={model} onChange={(e: { target: { value: string } }) => onChange("model", e.target.value)}>
-                    {!WEATHER_MODELS.some((m) => m.name === model) && <option value={model}>{model}</option>}
-                    {WEATHER_MODELS.map((m) => (
-                        <option key={m.name} value={m.name}>
-                            {m.label}
+                <Select
+                    aria-label="Source"
+                    value={source}
+                    onChange={(e: { target: { value: string } }) => {
+                        onChange("source", e.target.value);
+                        // the variables the new source gives
+                        const known = weatherVariablesOf(e.target.value);
+                        onChange("variables", variables.filter((v) => known.some((k) => k.name === v)));
+                    }}
+                >
+                    {WEATHER_SOURCES.map((s) => (
+                        <option key={s.name} value={s.name}>
+                            {s.label}
                         </option>
                     ))}
                 </Select>
             </FormGroup>
+            {forecast && (
+                <FormGroup>
+                    <Label>Model</Label>
+                    <Select aria-label="Model" value={model} onChange={(e: { target: { value: string } }) => onChange("model", e.target.value)}>
+                        {!WEATHER_MODELS.some((m) => m.name === model) && <option value={model}>{model}</option>}
+                        {WEATHER_MODELS.map((m) => (
+                            <option key={m.name} value={m.name}>
+                                {m.label}
+                            </option>
+                        ))}
+                    </Select>
+                </FormGroup>
+            )}
+            {warnings && (
+                <FormGroup>
+                    <Label>Area of the warnings</Label>
+                    <Select aria-label="Area" value={settings.area ?? "esp"} onChange={(e: { target: { value: string } }) => onChange("area", e.target.value)}>
+                        {AEMET_AREAS.map((a) => (
+                            <option key={a.code} value={a.code}>
+                                {a.label}
+                            </option>
+                        ))}
+                    </Select>
+                </FormGroup>
+            )}
+            {!warnings && (
             <FormGroup>
                 <Label>Variables</Label>
                 <Checks>
-                    {WEATHER_VARIABLES.map((v) => (
+                    {weatherVariablesOf(source).map((v) => (
                         <CheckLabel key={v.name}>
                             <CheckboxInput
                                 type="checkbox"
@@ -2076,6 +2115,7 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     ))}
                 </Checks>
             </FormGroup>
+            )}
             <FormGroup>
                 <Label>Centre</Label>
                 <Select aria-label="Centre" value={center} onChange={(e: { target: { value: string } }) => onChange("center", e.target.value)}>
@@ -2089,25 +2129,45 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     <NumberField label="Latitude" value={settings.lat} fallback={0} min={-85} onChange={(v) => onChange("lat", v)} />
                 </Row>
             )}
+            {!warnings && (
+                <Row>
+                    <NumberField label="Radius (km)" hint={forecast ? "to each side" : "to each side; the stations up to 25 km further"} value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
+                    <NumberField label="Points a side" hint="1–20" value={settings.cells} fallback={5} min={1} onChange={(v) => onChange("cells", Math.round(v))} />
+                </Row>
+            )}
             <Row>
-                <NumberField label="Radius (km)" hint="to each side" value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
-                <NumberField label="Points a side" hint="1–20" value={settings.cells} fallback={5} min={1} onChange={(v) => onChange("cells", Math.round(v))} />
-            </Row>
-            <Row>
-                <NumberField label="Forecast (h)" value={settings.hours} fallback={48} min={1} onChange={(v) => onChange("hours", Math.round(v))} />
-                <NumberField label="Past (h)" hint="before now" value={settings.pastHours} fallback={0} onChange={(v) => onChange("pastHours", Math.round(v))} />
+                {forecast && <NumberField label="Forecast (h)" value={settings.hours} fallback={48} min={1} onChange={(v) => onChange("hours", Math.round(v))} />}
+                {forecast && <NumberField label="Past (h)" hint="before now" value={settings.pastHours} fallback={0} onChange={(v) => onChange("pastHours", Math.round(v))} />}
                 <NumberField label="Every (min)" value={settings.everyMinutes} fallback={60} min={15} onChange={(v) => onChange("everyMinutes", v)} />
             </Row>
-            <Row>
-                <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
-                <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="weather" onChange={(v) => onChange("set", v)} />
-            </Row>
+            {!warnings && (
+                <Row>
+                    <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
+                    <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="weather" onChange={(v) => onChange("set", v)} />
+                </Row>
+            )}
+            {source === "aemet-observation" && (
+                <Note style={{ marginTop: 10 }}>
+                    The last 12 hours of the AEMET stations near the centre: payload.stations (each with its last hour, the nearest first; a Points layer of a
+                    Map panel shows them with the path stations) and, with 3 stations or more, a field of each hour by inverse distance, saved as a geo set of
+                    the slide, and its series at the centre. © AEMET.
+                </Note>
+            )}
+            {warnings && (
+                <Note style={{ marginTop: 10 }}>
+                    The warnings of adverse weather of the area in force (yellow, orange and red): payload.warnings, payload.atCenter (those whose zone has the
+                    centre), payload.level and payload.levelNumber (0 to 3, for an Alarm node) and payload.geojson, their zones with the colour of their level
+                    (a GeoJSON layer of a Map panel with the path geojson). © AEMET.
+                </Note>
+            )}
+            {forecast && (
             <Note style={{ marginTop: 10 }}>
                 The leader replica asks Open-Meteo every period, and any message asks again (at most once a minute). The forecast on the grid is saved
                 as a geo set of the slide (its Map panels draw it as a field or as particles) and the output sends its series at the centre:
                 payload.series.time, a list for each variable (a vector as its _speed and _direction, where it comes from). Weather data by
                 Open-Meteo.com (CC BY 4.0).
             </Note>
+            )}
         </>
     );
 };
