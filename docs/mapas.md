@@ -485,3 +485,68 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   - la estadística de periodos de retorno y los avisos por municipio, más adelante.
 - **Comprobado**: tests de Go con datos inventados (sobre de AEMET, ISO-8859-15, estaciones, campo, tar.gz de CAP,
   niveles, polígonos) y de vitest (ajustes del nodo, sección Data providers). **Sin probar** contra AEMET con una clave.
+
+### 15.4 Entrega M3, segunda parte: sensores propios, radar, GRIB2 y ERA5 (2026-12-22, sin probar en una plataforma)
+
+- **Nodo Sensor field** (`nodes/sensorFieldLogic.go`, `sensorFieldNode.go`; frontend `SensorFieldSettingsEditor`): los
+  sensores no tienen posición en la plataforma, así que el nodo la lee de sus mensajes: una lista de puntos (`listPath`,
+  y en cada elemento `idPath`, `lonPath`, `latPath`) o un punto por mensaje (sin id: su tópico). Guarda el último valor de
+  cada punto (como mucho 200, los más recientes) en el KV del gemelo. Cada periodo (mínimo 1 minuto, por defecto 10) el
+  líder toma una instantánea de los puntos no más viejos que `maxAgeMinutes`. Guarda las últimas `keepTimes` (por
+  defecto 48, como mucho 500, y menos de 700 kB en el KV) y hace el campo de cada variable con IDW (`power`, y un radio
+  de influencia opcional) sobre una rejilla:
+  - `points`: la caja de los puntos más una décima parte;
+  - `asset` o `point`: alrededor, con `radiusKm`.
+  
+  Lo guarda como conjunto geo de la diapositiva (fuente `sensors`) y envía la instantánea. Las variables pueden ser
+  vectores: un campo de dirección de donde viene, que se convierte en u y v.
+- **Capa radar** (`Workspace/map/radar.ts`): RainViewer (`api.rainviewer.com/public/weather-maps.json`; la API antigua
+  se cerró en 2025):
+  - la lista de fotogramas (las 2 últimas horas, cada 10 minutos) se lee en el navegador como mucho cada 5 minutos y la
+    comparten los paneles;
+  - teselas de 256 px hasta zoom 7 (MapLibre las amplía), con el esquema de color 2, el único que queda, y su
+    atribución obligatoria;
+  - muestra el fotograma de la barra de tiempo cuando la barra cae en esas 2 horas, y si no el último; la leyenda indica
+    su hora;
+  - opciones de suavizado y de nieve con sus colores;
+  - admin_api valida el tipo `radar` (`opacity`, `smooth`, `snow`).
+- **GRIB con ecCodes** (paquete `grib`): ecCodes se abre con `dlopen` (`libeccodes.so.0`), sin enlazarlo. La imagen
+  se compila para dos arquitecturas con un compilador cruzado, y enlazar pediría el ecCodes (y su Fortran) de cada una
+  en el builder. El runtime instala `libeccodes0` (Debian 13, 2.41; unos 30 MB con sus definiciones). Sin la
+  biblioteca, las fuentes GRIB dan un error y el resto funciona igual. Lo que hace:
+  - `grib.Messages` separa los mensajes (ediciones 1 y 2, aunque vengan en una respuesta multipart);
+  - `grib.Decode` lee solo rejillas `regular_ll`, con los valores ausentes como NaN;
+  - `Field.At` interpola bilinealmente, también a través del antimeridiano en las rejillas globales.
+- **Nodo Weather, `ecmwf-opendata`** (`nodes/weatherEcmwf.go`):
+  - lee la última pasada de 00 o 12 UTC de IFS a 0,25° que tenga publicado su último paso, buscando hasta 2 días atrás;
+  - pasos cada 3 h hasta 144 h y luego cada 6 h hasta 360 h;
+  - de cada paso lee el índice (JSON por líneas) y pide por rangos de bytes solo los campos de superficie necesarios,
+    4 pasos a la vez;
+  - cada campo se muestrea en las celdas nada más decodificarlo (un campo global ocupa unos 8 MB);
+  - las acumulaciones (`tp`, `sf`, `ssrd`) son las del paso anterior a cada hora; la racha (`10fg`) es el máximo del
+    paso y no tiene valor en el paso 0;
+  - la humedad relativa se calcula de `2t` y `2d` (Magnus);
+  - las variables de Open-Meteo que no existen aquí (temperatura aparente, lluvia, probabilidad) dan un error.
+- **Nodo Weather, `era5`** (`nodes/weatherEra5.go`): API nueva de CDS:
+  - `POST /api/retrieve/v1/processes/reanalysis-era5-single-levels/execution` con `PRIVATE-TOKEN`;
+  - el estado en `/jobs/{id}`, consultado con esperas crecientes de 3 a 30 s, hasta 10 minutos;
+  - el fichero en `asset.value.href` de `/jobs/{id}/results`, como mucho 64 MB.
+  
+  El periodo:
+  - `from`/`to` (días enteros, como mucho 31, desde 1940);
+  - o, sin fechas, las últimas `pastHours` (por defecto 48) hasta hace 5 días;
+  - cada `stepHours` (1, 2, 3, 6, 12 o 24).
+  
+  La caja de la rejilla se pide con un margen de una celda. Las acumulaciones de ERA5 son las de la hora anterior. Un
+  403, o un error que habla de la licencia, explica que el usuario de la clave debe aceptarla una vez en la página del
+  dataset. Los nombres de las variables de CDS están comprobados en el formulario del dataset.
+- **Lo que difiere del diseño**: DWD ICON y Météo-France AROME en GRIB quedan para más adelante; Open-Meteo ya da esos
+  modelos.
+- **Comprobado**:
+  - tests de Go: sensores; GRIB sin ecCodes (mensajes, interpolación); ECMWF (pasos, pasadas, índice, conjunto); ERA5
+    (configuración, petición, conjunto, llamadas a CDS con un servidor de prueba);
+  - en un contenedor golang:1.26-trixie con `libeccodes0`, contra datos reales: una muestra de ecCodes escrita y leída,
+    `2t` y `10u` de un fichero real de ECMWF, y una previsión completa de 24 h en Valencia (`ECMWF_LIVE=1`);
+  - vitest: el radar y los ajustes de los nodos.
+- **Sin probar**: ERA5 contra CDS con una clave real, el radar en el navegador y todo en una plataforma.
+
