@@ -669,3 +669,7 @@ termina diciendo la memoria máxima del proceso.
 fem_runner 2.0.19 define `OMP_WAIT_POLICY=PASSIVE`: con la libgomp de Debian 12, los hilos del solver iterativo esperaban
 activamente unos 3 ms tras cada bucle, y en un procesador con hyper-threading y núcleos de dos tipos las iteraciones
 tardaban el triple (10 s frente a 2,8 con 900 000 ecuaciones).
+
+fem_go_lib v0.26.3 (fem_runner 2.0.20, pipelines 2.0.10): la escala por defecto de los diagramas de esfuerzos sigue a la
+barra completa más larga (los elementos alineados que GiD divide cuentan como una), no a los elementos: un pórtico
+mallado en elementos de 0,25 m dibujaba el momento flector 20 veces más pequeño.
