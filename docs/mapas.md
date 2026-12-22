@@ -606,3 +606,65 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   - vitest: Terrarium, estilo del relieve, saneado, servicios predefinidos y ajustes de los nodos.
 - **Sin probar**: el relieve en el navegador (el protocolo con OffscreenCanvas) y todo en una plataforma.
 
+### 15.6 Entrega M5: inundaciones simuladas (2026-12-22, sin probar en una plataforma)
+
+- **Paquete `hydro` de fem_go_lib**: la formulación inercial local de Bates, Horritt y Fewtrell (2010) con el peso θ de
+  de Almeida et al. (2012).
+  - Calados en las celdas y caudales por metro en las caras.
+  - Manning semiimplícito; paso de Courant `α·dx/√(g·h)` con el calado mayor.
+  - Una cara solo pasa agua si su calado `max(η) − max(z)` supera `minDepth`; las salidas de una celda se escalan para
+    que no dé más agua de la que tiene.
+  - Celdas sin cota (NaN): muros.
+  - Contornos cerrados, libres (la pendiente del terreno hacia el borde, o la dada) o de nivel (una serie, a media celda).
+  - Lluvia sobre las celdas e hidrogramas de entrada en celdas; balance de volúmenes con aviso si el error pasa del 0.1 %.
+  - En paralelo por bandas de filas: 126 M celdas·paso/s con 20 hilos (unos 6 min para 1000 × 1000 celdas de 5 m y 6 h).
+  - **Valores por defecto: α = 0.6 y θ = 0.8**. En 2D, α = 0.7 con θ = 0.7 es inestable: un lago en reposo sobre un fondo
+    rugoso empezó a moverse por el redondeo. Con θ ≥ 0.8, o con α ≤ 0.6, quedó quieto.
+- **Validación**: con soluciones analíticas, no con los ensayos de la Environment Agency (pendiente: necesitan sus MDT
+  y sus resultados de referencia).
+  - Lago en reposo: el calado no cambia.
+  - Llenado de una cubeta cerrada: el volumen se conserva y el agua queda horizontal.
+  - Calado normal de Manning en una pendiente: coincide (0.2996 m).
+  - Lluvia sobre una zona cerrada con muros.
+  - Simetría en 2D, igual con y sin hilos.
+  - Onda sobre un plano horizontal con fricción (Hunter et al. 2005, el ensayo de Bates y de Almeida):
+    - con u = 0.2 m/s, 1.5 % de error y el frente a 2.5 celdas;
+    - con u = 1 m/s el frente va un 7 % por detrás, porque la solución analítica es la de la onda difusiva, sin inercia,
+      y el esquema la tiene (en proporción a Fr²).
+- **`femgo job` de tipo `flood`**: `{kind: "flood", flood: <modelo>, geo: {name, grid, bounds, corners, start, source,
+  attribution}}`.
+  - Escribe `out/result.json` (instantes, balance, calado y velocidad máximos, área alcanzada, primera llegada).
+  - Escribe dos conjuntos geo en el formato de pipelines (`hydro.WriteGeoSets`, el mismo Parquet que `geo/set.go`):
+    `geo/<name>/`, con `depth` y el vector `velocity` (u, v) en cada estado guardado, y `geo/<name>_max/`, con
+    `max_depth`, `max_speed` y `arrival` (horas desde el inicio) en un instante.
+  - Comprueba antes de calcular que la rejilla de `geo` es la del modelo, que caben en un conjunto (50 M valores, 1 M
+    celdas), que se guarda un estado cada minuto como poco y que cabe en la memoria del trabajo.
+- **fem_runner** acepta el tipo `flood`; necesita fem_go_lib con `hydro` (`FEM_GO_LIB_VERSION` del Dockerfile).
+- **admin_api**:
+  - acepta `{kind: "flood", flood, geo, slide}`, con la diapositiva entera y sin `fem`; la diapositiva debe estar en el
+    layout, como para `geo.SaveToSlide`;
+  - al terminar copia cada `out/geo/<nombre>/` como conjunto geo de la diapositiva (`saveGeoSetFrom`, el mismo código
+    que los conjuntos de pipelines) y avisa a los visores con `newGeoSet`;
+  - en el panel Map, la capa `flood` validada.
+- **Nodo FEM Runner, tipo `flood`** (`nodes/femRunnerFlood.go`).
+  - Ajustes: el terreno (un conjunto geo de la diapositiva y su variable, por defecto `terrain` y `elevation`, lo que
+    guarda el nodo Raster), el nombre de los conjuntos del resultado, Manning, la duración, cada cuánto un estado y los
+    bordes (libres o cerrados).
+  - El mensaje trae el agua en `payload.flood`: entradas `{lon, lat, name, discharge}`, lluvia, contornos, inicio y lo
+    que cambie de los ajustes.
+  - Un caudal, la lluvia y un nivel son un número, `[{t, v}]` o una serie `[{time, value}]`; la de GloFAS vale tal cual,
+    con su mediana como valor.
+  - El nodo lee el terreno del bucket (`geo.ReadManifest`, `ReadColumn`), sitúa cada entrada en su celda, construye el
+    modelo y lo envía; el mensaje de fin lleva `result.json`.
+- **Capa `flood` del panel Map**: `{set, show: depth | max_depth | arrival, opacity, minDepth, max?, contours?}`.
+  - Se dibuja como un campo: el calado en azules con el instante de la barra, o el calado máximo o la llegada (magma, en
+    horas) de `<set>_max`.
+  - El agua más somera que `minDepth` (5 cm por defecto) no se dibuja.
+  - La velocidad, con una capa de vectores sobre el mismo conjunto.
+  - Sirve también para un mapa de calados importado (un conjunto con la variable `depth`).
+- **Lo que difiere del diseño**:
+  - sin punto de control: un trabajo interrumpido empieza de nuevo;
+  - Manning uniforme desde el nodo (el modelo admite uno por celda; los usos del suelo quedan pendientes);
+  - los edificios, como celdas sin cota o altas en el MDT, pero sin importar huellas GeoJSON.
+- **Sin probar**: en una plataforma; el dibujo de la capa en el navegador.
+

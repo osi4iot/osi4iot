@@ -71,6 +71,7 @@ Los modelos pequeños se siguen calculando en el script o en el agente, como hoy
 | `parametric` | `study`, `points` (o solo el estudio: los puntos los da `fem.Points`) y un generador de modelos (4.3) | la secuencia de `fem.ParametricModel` |
 | `reduced` | los casos de `fem.ReducedModel` | los campos del ROM y su `rom` |
 | `solve` | un modelo | el `Result` de `fem.Solve`, como JSON en S3, sin visor (para los agentes y los scripts que solo quieren números) |
+| `flood` | `flood` (el modelo de `hydro` de fem_go_lib: el terreno, la rugosidad, el agua y los contornos) y `geo` (el nombre, la rejilla y el inicio de sus conjuntos) | dos conjuntos geo en la diapositiva, `<nombre>` y `<nombre>_max`, y `result.json` (`docs/mapas.md` §8.2) |
 
 ### 4.2 El mensaje
 
