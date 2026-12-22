@@ -707,3 +707,7 @@ pandeo de la imperfección y escribe bien los tiempos al redondear ("4 min 0 s",
 fem_go_lib v0.28.0 (fem_runner 2.0.23, pipelines 2.0.13): un material usual puede llevar su propia densidad o su fy,
 `{"usual": "6061-T6", "rho": 270000, "fy": 240e6}` (una masa escalada para el método explícito, por ejemplo); el resto
 es el de la tabla. En el problemtype de GiD los materiales muestran solo lo que usan.
+
+pipelines 2.0.14 y frontend 2.0.7 (CLI 2.0.34): el nodo FEM Runner con *Type* y `payload.fem_runner_type`, y el modelo
+escrito en el nodo (FEM JSON con valores de los tópicos, intervalo mínimo y solo cuando cambia un valor); fem_runner no
+cambia.
