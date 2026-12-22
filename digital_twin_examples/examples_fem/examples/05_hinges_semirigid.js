@@ -44,10 +44,10 @@ function example(p, fem) {
         view: { diagrams: ["Mz"] },
         report: (r) => {
             const Mend = Math.abs(r.reactions.mz["0"]);
-            const rows = [
+            const rows = loose([
                 { q: "End moment", v: Mend / 1000, unit: "kN·m", target: target / 1000, ref: p.kind === "semi-rigid" ? "qL²/12 / (1 + 2EI/kL)" : p.kind === "rigid" ? "qL²/12" : "hinge", tol: 1e-6 },
                 { q: "Midspan moment", v: Math.max(...r.elements.Mz[0]) / 1000, unit: "kN·m", target: ((q * L * L) / 8 - target) / 1000, ref: "qL²/8 − M_end", tol: 1e-6 },
-            ];
+            ]);
             if (r.hinges && r.hinges.length) rows.push({ q: "Rotation of the left connection", v: r.hinges[0].rotation.rz * 1000, unit: "mrad", ref: "hinges[0].rotation" });
             return { rows: rows, data: { x: r.elements.x[0], M: r.elements.Mz[0].map((m) => m / 1000) } };
         },

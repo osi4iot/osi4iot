@@ -113,7 +113,7 @@ nodes:
 
       // the table of the runs and the series of the chart (CPU against equations, one series per solver)
       function runsPanel(list) {
-          const panel = { sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], iter_eq: [], iter_cpu: [], local_eq: [], local_cpu: [] };
+          const panel = { runs: "", sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], iter_eq: [], iter_cpu: [], local_eq: [], local_cpu: [] };
           if (!list.length) {
               panel.runs = "_No runs yet: press **Calculate on the server**._";
               return panel;
@@ -245,12 +245,12 @@ nodes:
       // solving it and writing its results for the viewer, which are saved in the slide).
       // Each slide has its own copy of this node: build.py puts its name here.
       const SLIDE = "solvers";
-      const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+      const KEYS = { solvers: "solver" }[SLIDE] || SLIDE; // of the twin's store, as the node of the slide has them
       const RUNS_KEY = KEYS + "_runs";
       const NEXT_KEY = KEYS + "_next";
       const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
       // a slide without a table to draw again (the FEM JSON in the node) has a node of one output
-      const REFRESH = SLIDE !== "cantilever";
+      const REFRESH = !["cantilever"].includes(SLIDE);
 
       const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 
@@ -416,7 +416,7 @@ nodes:
 
       // the table of the runs and the series of the chart (CPU against equations, one series per solver)
       function runsPanel(list) {
-          const panel = { sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], local_eq: [], local_cpu: [] };
+          const panel = { runs: "", sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], local_eq: [], local_cpu: [] };
           if (!list.length) {
               panel.runs = "_No runs yet: press **Calculate on the server**._";
               return panel;
@@ -538,12 +538,12 @@ nodes:
       // solving it and writing its results for the viewer, which are saved in the slide).
       // Each slide has its own copy of this node: build.py puts its name here.
       const SLIDE = "shells";
-      const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+      const KEYS = { solvers: "solver" }[SLIDE] || SLIDE; // of the twin's store, as the node of the slide has them
       const RUNS_KEY = KEYS + "_runs";
       const NEXT_KEY = KEYS + "_next";
       const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
       // a slide without a table to draw again (the FEM JSON in the node) has a node of one output
-      const REFRESH = SLIDE !== "cantilever";
+      const REFRESH = !["cantilever"].includes(SLIDE);
 
       const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 
@@ -682,7 +682,7 @@ nodes:
                   mMax = Math.max(mMax, Math.abs(v));
               });
           });
-          const rz = Object.values(result.reactions.fz || {}).map((v) => v / 1000);
+          const rz = Object.values(result.reactions.fz || {}).map((v) => Number(v) / 1000);
           const theory = IZ[beam.profile] ? (5 * q * Math.pow(L, 4)) / (384 * E * IZ[beam.profile] * 1e-8) : NaN;
           const rows = [
               "| | FEM (fem_runner) | Beam theory |",
@@ -890,8 +890,10 @@ nodes:
           return { p_int: Number(p.p || 300), w_front: p.dir === "front" ? w : 0, w_side: p.dir === "side" ? w : 0 };
       }
 
+      // the message to dtm2sim: the fields of the panel of the slide (and the 3D results, added by process)
       function panel(fields) {
-          const out = { $slide: SLIDE };
+          const out = {};
+          out.$slide = SLIDE;
           out[SLIDE] = fields;
           return out;
       }
@@ -931,7 +933,8 @@ nodes:
                   out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + points.length + " analyses, type `parametric`. Below, what the server says.";
               } else if (job) {
                   // the study of the server is in the slide: the viewer interpolates between its analyses
-                  const sent = { p_int: at.p_int };
+                  const sent = {};
+                  sent.p_int = at.p_int;
                   if (at.w_front) sent.w_front = at.w_front;
                   if (at.w_side) sent.w_side = at.w_side;
                   out.femResultsParameters = sent;
@@ -1027,8 +1030,10 @@ nodes:
           }
       }
 
+      // the message to dtm2sim: the fields of the panel of the slide (and the 3D results, added by process)
       function panel(fields) {
-          const out = { $slide: SLIDE };
+          const out = {};
+          out.$slide = SLIDE;
           out[SLIDE] = fields;
           return out;
       }
@@ -1207,12 +1212,12 @@ nodes:
       // solving it and writing its results for the viewer, which are saved in the slide).
       // Each slide has its own copy of this node: build.py puts its name here.
       const SLIDE = "cantilever";
-      const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+      const KEYS = { solvers: "solver" }[SLIDE] || SLIDE; // of the twin's store, as the node of the slide has them
       const RUNS_KEY = KEYS + "_runs";
       const NEXT_KEY = KEYS + "_next";
       const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
       // a slide without a table to draw again (the FEM JSON in the node) has a node of one output
-      const REFRESH = SLIDE !== "cantilever";
+      const REFRESH = !["cantilever"].includes(SLIDE);
 
       const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 

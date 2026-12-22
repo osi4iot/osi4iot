@@ -66,7 +66,7 @@ about: |
 function example(p, fem) {
     const ns = p.storeys;
     const mesh = fem.Frame({ x: [p.span], y: [4], z: Array(ns).fill(3.2), slabs: { t: 0.2, cell: 3 } });
-    const loads = [{ gravity: [0, 0, -9.81] }, { elements: "slabs", qz: -p.live * 1e3 }];
+    const loads = loose([{ gravity: [0, 0, -9.81] }, { elements: "slabs", qz: -p.live * 1e3 }]);
     for (let s = 1; s <= ns; s++) loads.push({ nodes: "level" + s, fx: (p.wind * 1e3) / 4 });
     const model = {
         ...mesh,

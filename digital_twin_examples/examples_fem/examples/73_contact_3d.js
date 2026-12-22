@@ -61,7 +61,7 @@ function ringModel(p, fem, method) {
         }
     }
     const layer = (na + 1) * (nw + 1), inner = range(n0 + nr * layer, n0 + nodes.length), a = (p.angle * Math.PI) / 180;
-    const contact = { slave: { elements: "ring", boundary: range(n0, n0 + layer) }, master: { elements: "block", boundary: { z: H } }, friction: p.mu, method: method };
+    const contact = loose({ slave: { elements: "ring", boundary: range(n0, n0 + layer) }, master: { elements: "block", boundary: { z: H } }, friction: p.mu, method: method });
     if (method === "penalty") contact.penalty = p.penalty;
     return {
         problem: "structural", elemType: "HEXA8",

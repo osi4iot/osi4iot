@@ -21,7 +21,7 @@ function example(p, fem) {
     const table = { 1: [0.30172, 0.05643], 2: [0.49346, 0.16064], 3: [0.60325, 0.25442], 4: [0.66996, 0.32894], 5: [0.71379, 0.38763], 10: [0.81061, 0.55500] };
     const k = Number(p.k), L = 3, E = 210e9, b = 0.05, I = b ** 4 / 12, EI = E * I, P = (k * EI) / (L * L);
     const follower = p.load === "follower";
-    const load = { nodes: "end", fy: -P };
+    const load = loose({ nodes: "end", fy: -P });
     if (follower) load.follower = true;
     const model = {
         ...fem.Beam({ L: L, n: 10 }),

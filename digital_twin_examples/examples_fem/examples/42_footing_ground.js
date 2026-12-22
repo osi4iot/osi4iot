@@ -19,7 +19,7 @@ about: |
 ---*/
 function example(p, fem) {
     const B = 2, N = p.N * 1e3, e = p.e, oneway = p.ground === "only pushes";
-    const spring = { boundary: "bottom", k: { n: 1e8 } };
+    const spring = loose({ boundary: "bottom", k: { n: 1e8 } });
     if (oneway) spring.unilateral = true;
     const model = {
         ...fem.Rect({ lx: B, ly: 0.4, nx: 40, ny: 2 }),

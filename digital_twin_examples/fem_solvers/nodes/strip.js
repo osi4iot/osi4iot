@@ -48,8 +48,10 @@ function readRom(kv) {
     }
 }
 
+// the message to dtm2sim: the fields of the panel of the slide (and the 3D results, added by process)
 function panel(fields) {
-    const out = { $slide: SLIDE };
+    const out = {};
+    out.$slide = SLIDE;
     out[SLIDE] = fields;
     return out;
 }

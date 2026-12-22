@@ -50,6 +50,9 @@ yaml.add_representer(Literal, lambda d, s: d.represent_scalar("tag:yaml.org,2002
 # The examples
 
 
+PRECOMPUTED_MARK = "const PRECOMPUTED = null; // the results of a precomputed example: build.py writes them here"  # runner/main.go has it too
+
+
 def read_examples():
     out = []
     prelude = open("prelude.js", encoding="utf-8").read()
@@ -68,7 +71,12 @@ def read_examples():
                 sys.exit(f"{name}: the series {s['name']} has an unknown style or a name of more than 40 characters")
         meta["file"] = name
         code = m.group(2).strip()
-        meta["script"] = f'const SLIDE = "{slide}";\n\n{code}\n\n{prelude.strip()}\n'
+        # every node declares PRECOMPUTED and precomputedAt, which prelude.js reads, so that the editor of the platform
+        # knows them: build.py gives a precomputed example its results in place of the mark
+        stub = "" if "function precomputedAt(" in code else (
+            "// the instant of a precomputed run that the sliders choose: this example has none\n"
+            "function precomputedAt(pre, p, fem) {\n    return null;\n}\n\n")
+        meta["script"] = f'const SLIDE = "{slide}";\n{PRECOMPUTED_MARK}\n\n{code}\n\n{stub}{prelude.strip()}\n'
         out.append(meta)
     return out
 
@@ -141,7 +149,8 @@ def run(examples, check=False):
         e["model"] = json.load(open(os.path.join(d, "model.json")))
         if e.get("precomputed"):  # the node is given the results of the run made here (prelude.js: PRECOMPUTED)
             pre = open(os.path.join(d, "precomputed.json"), encoding="utf-8").read()
-            e["script"] = f"const PRECOMPUTED = {pre};\n" + e["script"]
+            assert e["script"].count(PRECOMPUTED_MARK) == 1, e["id"]
+            e["script"] = e["script"].replace(PRECOMPUTED_MARK, f"const PRECOMPUTED = {pre};")
         vpath = os.path.join(d, "variants.json")
         for v in json.load(open(vpath)) if os.path.exists(vpath) else []:
             changed = {k: x for k, x in v["payload"].items() if x != defaults(e).get(k)}

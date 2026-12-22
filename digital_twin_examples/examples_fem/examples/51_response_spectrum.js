@@ -21,7 +21,7 @@ about: |
 function example(p, fem) {
     const H = p.H, m = p.m * 1000, ag = p.ag * 9.81, E = 2.1e11, d = 0.6, tw = 0.02;
     const I = (Math.PI / 64) * (d ** 4 - (d - 2 * tw) ** 4);
-    const ec8 = { ag: ag, ground: p.ground };
+    const ec8 = loose({ ag: ag, ground: p.ground });
     if (p.q !== "elastic") ec8.q = Number(p.q);
     const model = {
         problem: "structural", elemType: "FRAME2D",

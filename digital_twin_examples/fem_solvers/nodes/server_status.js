@@ -4,12 +4,12 @@
 // solving it and writing its results for the viewer, which are saved in the slide).
 // Each slide has its own copy of this node: build.py puts its name here.
 const SLIDE = "solvers";
-const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+const KEYS = { solvers: "solver" }[SLIDE] || SLIDE; // of the twin's store, as the node of the slide has them
 const RUNS_KEY = KEYS + "_runs";
 const NEXT_KEY = KEYS + "_next";
 const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
 // a slide without a table to draw again (the FEM JSON in the node) has a node of one output
-const REFRESH = SLIDE !== "cantilever";
+const REFRESH = !["cantilever"].includes(SLIDE);
 
 const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 

@@ -33,7 +33,7 @@ function example(p, fem) {
         view: { diagrams: ["Mz"] },
         report: (r) => {
             const lifted = r.unilateral.lifted || [];
-            const rows = [{ q: "Supports lifted off", v: lifted.length }];
+            const rows = loose([{ q: "Supports lifted off", v: lifted.length }]);
             if (q2 === 0 && q1 > 0) {
                 rows.push({ q: "Gap at the far end", v: lifted.length ? lifted[0].gap * 1000 : 0, unit: "mm", target: ((q1 * L ** 4) / (24 * E * I)) * 1000, ref: "qL⁴/(24EI)", tol: 1e-6 });
                 rows.push({ q: "First reaction", v: r.reactions.fy["0"] / 1000, unit: "kN", target: (q1 * L) / 2 / 1000, ref: "qL/2", tol: 1e-6 });

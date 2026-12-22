@@ -119,7 +119,8 @@ function process(msg) {
     const P = Math.max(0, num(p.P, 10));
     const q = Math.max(0, num(p.q, 10));
     const k = EA / (1000 * L);
-    const out = { EA: EA, L: L, P: P, q: q, k: round(k, 6) };
+    const out = {}; // its keys depend on the example: the editor of the platform takes them added one by one
+    Object.assign(out, { EA: EA, L: L, P: P, q: q, k: round(k, 6) });
     if (p.kr === undefined) {
         // Example 1: K = k [2 -1; -1 1], f = [qL; qL/2 + P]
         const f2 = q * L;

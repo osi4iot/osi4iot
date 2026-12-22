@@ -30,7 +30,8 @@ about: |
 ---*/
 function pendulum(a1, a2, m1, m2, time, n) { // [x, y] of the second mass at n + 1 instants, L = 1
     const g = 9.81, sub = 40, h = time / n / sub;
-    const f = ([p, q, u, v]) => {
+    const f = (y) => {
+        const [p, q, u, v] = y;
         const d = p - q, D = 2 * m1 + m2 - m2 * Math.cos(2 * d);
         return [u, v,
             (-g * (2 * m1 + m2) * Math.sin(p) - m2 * g * Math.sin(p - 2 * q) - 2 * Math.sin(d) * m2 * (v * v + u * u * Math.cos(d))) / D,

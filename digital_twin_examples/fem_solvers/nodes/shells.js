@@ -73,7 +73,7 @@ const fmtCount = (x) => (x >= 1e6 ? (x / 1e6).toFixed(2) + " M" : x >= 1e4 ? (x 
 
 // the table of the runs and the series of the chart (CPU against equations, one series per solver)
 function runsPanel(list) {
-    const panel = { sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], local_eq: [], local_cpu: [] };
+    const panel = { runs: "", sky_eq: [], sky_cpu: [], mumps_eq: [], mumps_cpu: [], local_eq: [], local_cpu: [] };
     if (!list.length) {
         panel.runs = "_No runs yet: press **Calculate on the server**._";
         return panel;

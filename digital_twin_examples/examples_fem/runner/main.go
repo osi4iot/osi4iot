@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dop251/goja"
@@ -26,6 +27,10 @@ import (
 )
 
 type node struct{ common.Node }
+
+// precomputedMark is the line of every node that build.py (PRECOMPUTED_MARK) replaces by the results of a precomputed
+// example
+const precomputedMark = "const PRECOMPUTED = null; // the results of a precomputed example: build.py writes them here"
 
 func (node) GetNodeContext() context.Context { return context.Background() }
 
@@ -148,7 +153,11 @@ func precompute(j job, dir string) bool {
 	pre, _ := json.Marshal(map[string]any{"rows": x["rows"], "text": panel["text"], "data": data, "ms": x["ms"]})
 	write(dir, "precomputed.json", pre)
 	// the node as the platform runs it: with its results
-	r2, err := vm("const PRECOMPUTED = "+string(pre)+";\n"+j.Script, j.Scene)
+	if strings.Count(j.Script, precomputedMark) != 1 {
+		fmt.Printf("%-28s ERROR the script has no mark of PRECOMPUTED\n", j.ID)
+		return false
+	}
+	r2, err := vm(strings.Replace(j.Script, precomputedMark, "const PRECOMPUTED = "+string(pre)+";", 1), j.Scene)
 	if err != nil {
 		fmt.Printf("%-28s ERROR %v\n", j.ID, err)
 		return false

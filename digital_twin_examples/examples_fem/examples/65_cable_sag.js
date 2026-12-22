@@ -28,14 +28,14 @@ function example(p, fem) {
     for (let i = 0; i < n; i++) elements.push([i, i + 1]);
     let S0 = 0;
     for (let i = 0; i < n; i++) S0 += Math.hypot(nodes[i + 1][0] - nodes[i][0], nodes[i + 1][2] - nodes[i][2]);
-    const model = {
+    const model = loose({
         problem: "structural", elemType: "CABLE3D",
         nodes: nodes, elements: elements,
         materials: { strand: { E: E, rho: rho } }, sections: { cable: { A: A } },
         supports: [{ nodes: [0, n], fix: ["ux", "uy", "uz"] }, { nodes: "all", fix: ["uy"] }],
         loads: [{ gravity: [0, 0, -g] }],
         analysis: { type: "membrane" },
-    };
+    });
     if (p.P > 0) model.loads.push({ nodes: n / 2, fz: -p.P * 1e3 });
     const w = rho * A * g, EA = E * A, s = S0 / 2;
     const xh = (H) => (H * s) / EA + (H / w) * Math.asinh((w * s) / H);

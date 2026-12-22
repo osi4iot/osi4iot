@@ -71,7 +71,7 @@ function caseModel(p, fem) {
         mesh.nodes.forEach((n, i) => {
             if (Math.abs(n[0] - L / 2) <= half && Math.abs(n[1] - h / 2) <= half) inside.push(i);
         });
-        mesh.sets.core = inside;
+        mesh.sets["core"] = inside; // a set of its own, besides those of fem.Rect
         loads = inside.length ? [{ nodes: "core", dT: p.dTn }] : [];
     } else {
         loads = [{ nodes: "all", dT: p.dT }];

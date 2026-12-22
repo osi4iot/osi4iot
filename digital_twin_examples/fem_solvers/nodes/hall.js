@@ -106,8 +106,10 @@ function pointOf(p) {
     return { p_int: Number(p.p || 300), w_front: p.dir === "front" ? w : 0, w_side: p.dir === "side" ? w : 0 };
 }
 
+// the message to dtm2sim: the fields of the panel of the slide (and the 3D results, added by process)
 function panel(fields) {
-    const out = { $slide: SLIDE };
+    const out = {};
+    out.$slide = SLIDE;
     out[SLIDE] = fields;
     return out;
 }
@@ -147,7 +149,8 @@ function process(msg) {
             out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + points.length + " analyses, type `parametric`. Below, what the server says.";
         } else if (job) {
             // the study of the server is in the slide: the viewer interpolates between its analyses
-            const sent = { p_int: at.p_int };
+            const sent = {};
+            sent.p_int = at.p_int;
             if (at.w_front) sent.w_front = at.w_front;
             if (at.w_side) sent.w_side = at.w_side;
             out.femResultsParameters = sent;

@@ -38,9 +38,9 @@ function example(p, fem) {
         view: { animation: true },
         report: (r) => {
             const ep = r.summary.max.plasticStrain ? r.summary.max.plasticStrain.value : 0;
-            const rows = p.f >= 0.95
+            const rows = loose(p.f >= 0.95
                 ? [{ q: "Limit moment at the clamp", v: (r.plastic.peakFactor * q * b * L) / 1000, unit: "kN·m", target: Mp / 1000, ref: "(2/√3)·fy·b·t²/4", tol: 0.05 }]
-                : [{ q: "Moment at the clamp", v: (r.plastic.loadFactor * q * b * L) / 1000, unit: "kN·m", ref: "below the limit, Mp = " + (Mp / 1000).toPrecision(4) }];
+                : [{ q: "Moment at the clamp", v: (r.plastic.loadFactor * q * b * L) / 1000, unit: "kN·m", ref: "below the limit, Mp = " + (Mp / 1000).toPrecision(4) }]);
             rows.push({ q: "Largest plastic strain", v: ep * 100, unit: "%", ref: ep > 0 ? "" : "elastic (it yields from 2/3 of Mp)" });
             return { rows: rows };
         },

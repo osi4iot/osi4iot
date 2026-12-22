@@ -44,7 +44,7 @@ function K(m) { // the complete elliptic integral of the first kind, K(p) with p
 function example(p, fem) {
     const L = 3, b = 0.05, E = 210e9, I = b ** 4 / 12, Pe = (Math.PI ** 2 * E * I) / (L * L), P = p.ratio * Pe;
     const secondary = p.how === "secondary branch";
-    const analysis = { type: "static", geometry: "nonlinear", frameDivisions: 24, control: "arcLength", increments: 10, monitor: { node: 1, dof: "ux" } };
+    const analysis = loose({ type: "static", geometry: "nonlinear", frameDivisions: 24, control: "arcLength", increments: 10, monitor: { node: 1, dof: "ux" } });
     if (secondary) analysis.branch = "secondary";
     else { analysis.imperfection = { mode: 1, amplitude: L / 500 }; }
     const model = {
@@ -73,7 +73,7 @@ function example(p, fem) {
             const d = r.path.map((s) => Math.abs(s.value) / L), Pp = r.path.map((s) => s.load * p.ratio);
             const c = r.critical && r.critical[0];
             if (secondary && c && 1 / c.load > 1) target = elastica(1 / c.load); // P/Pc
-            const rows = [{ q: "Midspan deflection δ/L", v: Math.abs(r.nodes.ux[1]) / L, target: target, ref: target === undefined ? "" : secondary ? "elastica at P/Pc" : "a·(P/Pe)/(1 − P/Pe)", tol: secondary ? 0.01 : 0.05 }];
+            const rows = loose([{ q: "Midspan deflection δ/L", v: Math.abs(r.nodes.ux[1]) / L, target: target, ref: target === undefined ? "" : secondary ? "elastica at P/Pc" : "a·(P/Pe)/(1 − P/Pe)", tol: secondary ? 0.01 : 0.05 }]);
             if (c) rows.push({ q: "First critical point (" + c.kind + ")", v: c.load * p.ratio, unit: "× Pe", target: secondary ? 1 : undefined, ref: secondary ? "Euler" : "", tol: 0.01 });
             return { rows: rows, data: { d: d, P: Pp, de: de, Pe: Pex } };
         },

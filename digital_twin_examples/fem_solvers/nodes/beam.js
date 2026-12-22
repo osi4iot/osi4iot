@@ -57,7 +57,7 @@ function report(beam, result) {
             mMax = Math.max(mMax, Math.abs(v));
         });
     });
-    const rz = Object.values(result.reactions.fz || {}).map((v) => v / 1000);
+    const rz = Object.values(result.reactions.fz || {}).map((v) => Number(v) / 1000);
     const theory = IZ[beam.profile] ? (5 * q * Math.pow(L, 4)) / (384 * E * IZ[beam.profile] * 1e-8) : NaN;
     const rows = [
         "| | FEM (fem_runner) | Beam theory |",

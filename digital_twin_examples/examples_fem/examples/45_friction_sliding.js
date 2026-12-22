@@ -22,9 +22,9 @@ function example(p, fem) {
     const upper = fem.Rect({ lx: 1, ly: 0.5, nx: 3, ny: 2, origin: [0, 0.5] });
     const n0 = lower.nodes.length, e0 = lower.elements.length;
     const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
-    const contact = { slave: { elements: "upper", boundary: { y: 0.5 } }, master: { elements: "lower", boundary: { y: 0.5 } } };
+    const contact = loose({ slave: { elements: "upper", boundary: { y: 0.5 } }, master: { elements: "lower", boundary: { y: 0.5 } } });
     if (mu > 0) contact.friction = mu;
-    const model = {
+    const model = loose({
         problem: "structural", elemType: "QU04", planeType: "planeStress",
         nodes: [...lower.nodes, ...upper.nodes],
         elements: [...lower.elements, ...upper.elements.map((el) => el.map((k) => k + n0))],
@@ -34,7 +34,7 @@ function example(p, fem) {
         loads: [{ boundary: { y: 1 }, p: q }],
         contacts: [contact],
         analysis: { type: "static", increments: large ? 10 : 4 },
-    };
+    });
     if (large) model.analysis.geometry = "nonlinear";
     return {
         model: model,

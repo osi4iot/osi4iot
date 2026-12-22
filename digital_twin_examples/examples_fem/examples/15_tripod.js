@@ -35,7 +35,7 @@ function example(p, fem) {
         model: model,
         view: {},
         report: (r) => ({
-            rows: N.map((Nk, k) => ({ q: "Leg " + (k + 1), v: r.elements.N[k][0] / 1000, unit: "kN", target: Nk / 1000, ref: "equilibrium of the apex", tol: 1e-6 }))
+            rows: loose(N.map((Nk, k) => ({ q: "Leg " + (k + 1), v: r.elements.N[k][0] / 1000, unit: "kN", target: Nk / 1000, ref: "equilibrium of the apex", tol: 1e-6 })))
                 .concat([{ q: "Apex displacement", v: Math.hypot(r.nodes.ux[0], r.nodes.uy[0], r.nodes.uz[0]) * 1000, unit: "mm" }]),
         }),
     };

@@ -164,7 +164,7 @@ function example(p, fem) {
         // with the results of the server in the slide, the viewer interpolates; without them, the live analysis
         states: () => {
             if (!job) return { femModelUpdate: fem.ViewerUpdate(model) };
-            const sent = { p_int: at.p_int };
+            const sent = loose({ p_int: at.p_int });
             if (at.w_front) sent.w_front = at.w_front;
             if (at.w_side) sent.w_side = at.w_side;
             return { femResultsParameters: sent };

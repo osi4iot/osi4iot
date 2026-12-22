@@ -21,10 +21,10 @@ about: |
 ---*/
 function example(p, fem) {
     const L = p.L, c = p.c, q = p.q * 1e3, H = 4, Lc = L - c;
-    const props = [
+    const props = loose([
         { elements: [0, 2], section: "column" },
         { elements: 1, section: "beam", offset: { start: [c / 2, 0], end: [-c / 2, 0] } },
-    ];
+    ]);
     if (p.joint !== "rigid") props[1].releases = { start: ["rz"], end: ["rz"] };
     const model = {
         problem: "structural", elemType: "FRAME2D",

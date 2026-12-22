@@ -178,7 +178,7 @@ function example(p, fem) {
 
 // What the node does with each move of a slider: the values of the variables, and nothing is solved
 function precomputedAt(pre, p) {
-    const at = pointOf(p), sent = { p_int: at.p_int };
+    const at = pointOf(p), sent = loose({ p_int: at.p_int });
     if (at.w_front) sent.w_front = at.w_front;
     if (at.w_side) sent.w_side = at.w_side;
     return {

@@ -37,7 +37,7 @@ function example(p, fem) {
         supports: [{ nodes: [0, n], fix: ["ux", "uy", "uz"] }, { nodes: "all", fix: ["uy"] }],
         loads: [{ gravity: [0, 0, -g] }],
     });
-    const model = base();
+    const model = loose(base());
     model.loads.push({ nodes: at, fz: -p.P * 1e3, function: "strike" });
     model.functions = { strike: { type: "ramp", t0: 0, t1: 0.1 } };
     model.analysis = { type: "membrane", dt: 0.05, steps: 400, initial: "static" };

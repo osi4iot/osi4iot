@@ -61,7 +61,7 @@ function mixedMesh(n) { // cells of the x axis by type; each cell of the last tw
 
 function example(p, fem) {
     const L = 1, b = 0.2, E = 2.1e11, nu = 0.3, F = p.F * 1000, A = b * b, mesh = mixedMesh(Math.round(p.n)), bend = p.load === "Bending";
-    const elements = [], properties = [{ elements: "all", material: "steel" }], sets = {};
+    const elements = [], properties = loose([{ elements: "all", material: "steel" }]), sets = {};
     for (const typ of Object.keys(mesh.groups)) {
         const from = elements.length;
         elements.push(...mesh.groups[typ]);

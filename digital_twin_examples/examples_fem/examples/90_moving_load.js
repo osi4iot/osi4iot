@@ -91,7 +91,7 @@ function example(p, fem) {
         for (const l of model.loads) {
             const k = f[l.case];
             if (!k) continue;
-            const o = { elements: l.elements };
+            const o = loose({ elements: l.elements });
             if (l.gravity) o.gravity = l.gravity.map((v) => v * k);
             else o.qy = l.qy * k;
             loads.push(o);

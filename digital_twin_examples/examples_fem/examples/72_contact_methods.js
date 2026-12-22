@@ -55,7 +55,7 @@ function rollerModel(p, fem, method) {
         }
     }
     const inner = range(n0 + nr * (na + 1), n0 + nodes.length);
-    const contact = { slave: { elements: "block", boundary: { y: 0.6 } }, master: { elements: "roller", boundary: range(n0, n0 + na + 1) }, friction: p.mu, method: method };
+    const contact = loose({ slave: { elements: "block", boundary: { y: 0.6 } }, master: { elements: "roller", boundary: range(n0, n0 + na + 1) }, friction: p.mu, method: method });
     if (method === "penalty") contact.penalty = p.penalty;
     return {
         problem: "structural", elemType: "QU04", planeType: "planeStrain",

@@ -139,7 +139,7 @@ function example(p, fem) {
             const direct = fem.Solve({ ...frame, masses: masses, functions: functions, analysis: { type: "transient", dt: 0.005, steps: 2400, damping: damping, base: base }, output: { every: 4, history: [{ nodes: corner, fields: ["ux"] }] } });
             const u0 = together.nodes.ux[corner], um = quake.history[0].values.map((v) => v[0]), ud = direct.history[0].values.map((v) => v[0]);
             const peak = (list) => Math.max(...list.map(Math.abs));
-            const rows = [{ q: "Largest moment without the earthquake", v: Msum / 1e3, unit: "kN·m", target: M / 1e3, ref: "fem.Solve of the loads together", tol: 1e-4 }];
+            const rows = loose([{ q: "Largest moment without the earthquake", v: Msum / 1e3, unit: "kN·m", target: M / 1e3, ref: "fem.Solve of the loads together", tol: 1e-4 }]);
             if (p.E) rows.push({ q: "Peak drift of the roof, earthquake alone", v: (p.E * peak(um)) * 1e3, unit: "mm", target: (p.E * peak(ud)) * 1e3, ref: "direct transient (Newmark)", tol: 0.02 });
             rows.push({ q: "First frequency", v: quake.modes[0].f, unit: "Hz" }, { q: "States in the file", v: meta.states.length }, { q: "Instants of the earthquake", v: meta.histories[0].values.length });
             return {

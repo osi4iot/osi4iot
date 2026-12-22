@@ -8,18 +8,19 @@ function process(msg) {
     const { fem } = Go().All();
     const begin = Date.now();
     const panel = {};
-    const out = { $slide: SLIDE };
+    const out = {};
+    out.$slide = SLIDE;
     out[SLIDE] = panel;
     // an example too long to solve live (precomputed in its header): build.py ran it when the twin was built, saved its
     // animation in the slide and put its results here; the node shows them
-    if (typeof PRECOMPUTED !== "undefined" && !p.$export) {
+    if (PRECOMPUTED && !p.$export) {
         panel.table = resultsTable(PRECOMPUTED.rows);
         panel.text = PRECOMPUTED.text;
         Object.assign(panel, PRECOMPUTED.data);
         panel.status = "✅ Precomputed when the twin was built (" + (PRECOMPUTED.ms / 1000).toFixed(0) + " s): play its animation with the bar of the 3D model";
         // what the sliders choose of that run: an instant of its animation and the results there
         // or, of a reduced model, the coefficients of its fields (message)
-        const now = typeof precomputedAt === "function" ? precomputedAt(PRECOMPUTED, p, fem) : null;
+        const now = loose(precomputedAt)(PRECOMPUTED, p, fem);
         if (now) {
             panel.table = resultsTable(now.rows);
             Object.assign(panel, now.data);
@@ -30,7 +31,7 @@ function process(msg) {
         return { topic: msg.topic, payload: out };
     }
     try {
-        const ex = example(p, fem);
+        const ex = loose(example(p, fem)); // results, view, export, extra, states and submit are optional
         const r = ex.results ? fem.Solve(ex.model, { results: ex.results }) : fem.Solve(ex.model);
         const rep = (ex.report && ex.report(r, fem)) || {};
         panel.table = resultsTable(rep.rows || []);
@@ -55,6 +56,11 @@ function process(msg) {
         panel.status = "❌ " + (list || (e && e.message) || String(e));
     }
     return { topic: msg.topic, payload: out };
+}
+
+// a value whose keys the editor of the platform must not check (the optional parts of an example)
+function loose(x) {
+    return x;
 }
 
 // rows [{q, v, unit, target, ref, tol}] → a markdown table: the value of go.fem, the target, the difference and its source

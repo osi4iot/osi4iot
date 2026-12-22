@@ -26,7 +26,7 @@ function example(p, fem) {
     const model = sc.model;
     model.supports = [{ nodes: "base", fix: p.legs }];
     const shells = Object.keys(model.elementSets).filter((k) => k === "Top");
-    const loads = [{ gravity: [0, 0, -9.81] }]; // made whole before it goes into the model (a Go object)
+    const loads = loose([{ gravity: [0, 0, -9.81] }]); // made whole before it goes into the model (a Go object)
     if (p.q > 0) loads.push({ elements: shells[0], qz: -p.q * 1e3 });
     model.loads = loads;
     const weight = 9.81 * (7850 * (1.6 * 0.9 * 0.03 + 4 * 0.05 * 0.05 * 0.765 + 1.5 * 0.04 * 0.06) + 2700 * 0.25 * 0.25 * 0.1);

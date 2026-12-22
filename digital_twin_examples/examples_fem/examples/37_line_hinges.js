@@ -19,7 +19,7 @@ about: |
 ---*/
 function example(p, fem) {
     const a = p.a, b = 1, q = p.q * 1e3, k = Math.pow(10, p.logk);
-    const line = { nodes: { x: a } };
+    const line = loose({ nodes: { x: a } });
     if (p.kind === "semi-rigid") line.k = k;
     const model = {
         ...fem.Rect({ lx: 2 * a, ly: b, nx: 8, ny: 2, elemType: "SHELL3D" }),
@@ -29,7 +29,11 @@ function example(p, fem) {
         supports: [{ nodes: "left", fix: "fixed" }, { nodes: "right", fix: ["uz"] }, { nodes: "all", fix: ["ux", "uy", "rz"] }],
         loads: [{ elements: "all", qz: -q }],
     };
-    const sum = (o) => Object.values(o || {}).reduce((s, v) => s + v, 0);
+    const sum = (o) => {
+        let total = 0;
+        for (const v of Object.values(o || {})) total += Number(v);
+        return total;
+    };
     return {
         model: model,
         view: {},

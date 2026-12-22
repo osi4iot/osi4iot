@@ -28,8 +28,8 @@ function example(p, fem) {
     const H = 6, m = 5000, F = p.F * 1e3, xi = p.xi / 100, E = 2.1e11, d = 0.3, tw = 0.01;
     const I = (Math.PI / 64) * (d ** 4 - (d - 2 * tw) ** 4), k = (3 * E * I) / H ** 3, wn = Math.sqrt(k / m), T = (2 * Math.PI) / wn;
     const dt = T / 50, steps = Math.round((3 * T + p.rise * T) / dt);
-    const load = { nodes: 1, fx: F };
-    const model = {
+    const load = loose({ nodes: 1, fx: F });
+    const model = loose({
         problem: "structural", elemType: "FRAME2D",
         nodes: [[0, 0], [0, H]], elements: [[0, 1]],
         materials: { steel: { E: E, rho: 1e-6 } },
@@ -39,7 +39,7 @@ function example(p, fem) {
         loads: [load],
         analysis: { type: "transient", method: p.method, dt: dt, steps: steps },
         output: { history: [{ nodes: 1, fields: ["ux"] }] },
-    };
+    });
     if (p.rise > 0) { load.function = "ramp"; model.functions = { ramp: { type: "ramp", t0: 0, t1: p.rise * T } }; }
     if (p.method === "modal") { model.analysis.modes = 2; if (xi > 0) model.analysis.damping = { ratio: xi }; }
     else if (xi > 0) model.analysis.damping = { rayleigh: { alpha: 2 * xi * wn, beta: 0 } };

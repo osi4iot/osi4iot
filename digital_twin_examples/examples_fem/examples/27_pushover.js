@@ -32,7 +32,7 @@ about: |
 ---*/
 function example(p, fem) {
     const h = p.h, Mp = p.Mp * 1e3, H = 10e3, nl = p.geometry !== "linear";
-    const model = {
+    const model = loose({
         problem: "structural", elemType: "FRAME2D",
         nodes: [[0, 0], [0, h], [6, h], [6, 0]], elements: [[0, 1], [1, 2], [2, 3]],
         materials: { steel: { E: 2e11 } }, sections: { s: { A: 0.01, Iz: 1e-4 } },
@@ -40,7 +40,7 @@ function example(p, fem) {
         supports: [{ nodes: [0, 3], fix: "fixed" }],
         loads: [{ nodes: 1, fx: H }],
         analysis: { type: "static", pushover: { node: 1, dof: "ux", target: p.target / 100 } },
-    };
+    });
     if (p.G > 0) model.loads.push({ elements: 1, fy: -p.G * 1e3, at: 0.5, fixed: true });
     if (nl) model.analysis.geometry = "nonlinear";
     return {
