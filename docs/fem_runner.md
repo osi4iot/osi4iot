@@ -715,3 +715,6 @@ cambia.
 pipelines 2.0.15 y frontend 2.0.8 (CLI 2.0.35): un Function de varias salidas cuyas últimas no tienen wire responde
 con un mensaje por salida (antes fallaba con "processed data is not of type Message") y una salida que se queda sin
 wires conserva su índice; el editor de los Function conoce las opciones de `fem.Solve` y los campos de su resultado.
+
+admin_api 2.0.8 y frontend 2.0.9 (CLI 2.0.36): el panel Map (entrega M1 de `docs/mapas.md`), con los mapas base de
+`osi4iot maps` en `org_data/maps/` del bucket (`GET /base_maps/:groupId`); fem_runner y pipelines no cambian.
