@@ -1261,6 +1261,8 @@ func init() {
 	cmdStreams.AddCommand(subCmdStreamsList)
 	rootCmd.AddCommand(cmdStreams)
 
+	rootCmd.AddCommand(cmdMaps)
+
 	// Last: cobra only generates `completion` once there are commands.
 	addCompletionInstall()
 }

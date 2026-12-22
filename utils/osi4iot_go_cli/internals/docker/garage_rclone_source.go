@@ -432,6 +432,19 @@ func (r *rcloneSource) Put(ctx context.Context, bucket, key string, size int64, 
 	return nil
 }
 
+// Delete removes one object with `rclone deletefile`; one that is not
+// there is not an error.
+func (r *rcloneSource) Delete(ctx context.Context, bucket, key string) error {
+	_, stderr, code, err := r.exec(ctx, []string{"rclone", "deletefile", rcloneTarget(bucket, key)})
+	if err != nil {
+		return fmt.Errorf("error deleting s3://%s/%s: %w", bucket, key, err)
+	}
+	if code != 0 && !strings.Contains(stderr, "not found") {
+		return fmt.Errorf("rclone could not delete s3://%s/%s (exit %d): %s", bucket, key, code, strings.TrimSpace(stderr))
+	}
+	return nil
+}
+
 // Empty deletes every object in the bucket and leaves the bucket.
 // Counted from a listing first: `rclone delete` says nothing on success.
 func (r *rcloneSource) Empty(ctx context.Context, bucket string) (int, error) {

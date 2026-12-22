@@ -65,6 +65,7 @@ type objectSource interface {
 	BucketExists(ctx context.Context, bucket string) (bool, error)
 	Get(ctx context.Context, bucket, key string) (io.ReadCloser, error)
 	Put(ctx context.Context, bucket, key string, size int64, body io.Reader) error
+	Delete(ctx context.Context, bucket, key string) error
 	EnsureBucket(ctx context.Context, bucket string) (created bool, err error)
 	Empty(ctx context.Context, bucket string) (deleted int, err error)
 	RemoveBucket(ctx context.Context, bucket string) error
@@ -126,10 +127,15 @@ func (p *PlatformS3) RemoveBucket(ctx context.Context, bucket string) error {
 // Put stores one object. size is the exact byte count of body.
 //
 // The write half exists for seeding a new platform's bucket from a
-// snapshot; nothing in the CLI writes to the object store otherwise,
-// and nothing here ever deletes.
+// snapshot and for the base maps of the Map panel (osi4iot maps).
 func (p *PlatformS3) Put(ctx context.Context, bucket, key string, size int64, body io.Reader) error {
 	return p.source.Put(ctx, bucket, key, size, body)
+}
+
+// Delete removes one object; one that is not there is not an error.
+// Only `osi4iot maps remove` deletes single objects.
+func (p *PlatformS3) Delete(ctx context.Context, bucket, key string) error {
+	return p.source.Delete(ctx, bucket, key)
 }
 
 // Close tears down whatever had to be stood up. Safe to call twice, and
@@ -505,6 +511,14 @@ func (a *awsSource) Put(ctx context.Context, bucket, key string, size int64, bod
 	})
 	if err != nil {
 		return fmt.Errorf("error uploading s3://%s/%s: %w", bucket, key, err)
+	}
+	return nil
+}
+
+func (a *awsSource) Delete(ctx context.Context, bucket, key string) error {
+	_, err := a.cli.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if err != nil {
+		return fmt.Errorf("error deleting s3://%s/%s: %w", bucket, key, err)
 	}
 	return nil
 }

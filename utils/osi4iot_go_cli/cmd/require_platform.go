@@ -43,6 +43,7 @@ var platformNeeds = map[string]struct {
 	"streams":            {needServices, "NATS streams"},
 	"custom_service":     {needServices, "custom services"},
 	"node":               {needSwarm, "swarm nodes"},
+	"maps":               {needServices, "services, and the bucket is reached through them"},
 }
 
 // requirePlatformFor stops cmd with an explanation when the platform's
