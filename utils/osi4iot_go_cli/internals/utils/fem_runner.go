@@ -13,7 +13,7 @@ import (
 // calculates one job at a time with all its CPUs: its resources are those of the largest job.
 const (
 	FemRunnerServiceName  = "fem_runner"
-	DefaultFemRunnerImage = "ghcr.io/osi4iot/fem_runner:2.0.21"
+	DefaultFemRunnerImage = "ghcr.io/osi4iot/fem_runner:2.0.22"
 	// the longest a job of the shared pool may take by default
 	DefaultFemRunnerMaxSeconds = 3600
 )

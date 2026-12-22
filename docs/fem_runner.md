@@ -678,3 +678,8 @@ fem_go_lib v0.27.0 (fem_runner 2.0.21, pipelines 2.0.11): la imperfección inici
 del pandeo lineal sumada a la geometría) vale también en los transitorios con geometría no lineal, el directo y el
 explícito, y puede limitarse a unos elementos (`"elements"`, un selector): un tubo aplastado pliega desde la zona
 imperfecta, no a lo largo de todo él.
+
+fem_go_lib v0.27.2 (fem_runner 2.0.22, pipelines 2.0.12): el método explícito de láminas con plasticidad es un 16 % más
+rápido con los mismos resultados (la inversión de 5 × 5 de la ley de Hill sin reservar memoria, el estado plástico
+intercambiado y no copiado en cada subpaso, todas las CPU y no 16 como mucho); el registro dice cuándo se calcula el
+pandeo de la imperfección y escribe bien los tiempos al redondear ("4 min 0 s", no "3 min 60 s").
