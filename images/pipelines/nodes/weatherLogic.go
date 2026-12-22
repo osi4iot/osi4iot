@@ -71,6 +71,7 @@ const (
 	sourceWarnings    = "aemet-warnings"
 	sourceEcmwf       = "ecmwf-opendata"
 	sourceEra5        = "era5"
+	sourceGlofas      = "glofas"
 )
 
 type weatherConfig struct {
@@ -93,29 +94,36 @@ type weatherConfig struct {
 	// ERA5: its days (yyyy-mm-dd; none: the last pastHours up to 5 days ago) and every how many hours
 	From, To  string
 	StepHours int
+	// GloFAS: the days of the forecast and before today
+	ForecastDays, PastDays int
 }
 
 func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 	c := &weatherConfig{
-		Source:    settingString(settings, "source", sourceOpenMeteo),
-		Area:      settingString(settings, "area", "esp"),
-		Model:     settingString(settings, "model", "best_match"),
-		Center:    settingString(settings, "center", "asset"),
-		Lon:       settingNumber(settings, "lon", math.NaN()),
-		Lat:       settingNumber(settings, "lat", math.NaN()),
-		RadiusKm:  settingNumber(settings, "radiusKm", 10),
-		Cells:     int(settingNumber(settings, "cells", 5)),
-		Hours:     int(settingNumber(settings, "hours", 48)),
-		PastHours: int(settingNumber(settings, "pastHours", 0)),
-		Period:    time.Duration(settingNumber(settings, "everyMinutes", 60)) * time.Minute,
-		Slide:     settingString(settings, "slide", ""),
-		Set:       settingString(settings, "set", "weather"),
-		From:      settingString(settings, "from", ""),
-		To:        settingString(settings, "to", ""),
-		StepHours: int(settingNumber(settings, "stepHours", 1)),
+		Source:       settingString(settings, "source", sourceOpenMeteo),
+		Area:         settingString(settings, "area", "esp"),
+		Model:        settingString(settings, "model", "best_match"),
+		Center:       settingString(settings, "center", "asset"),
+		Lon:          settingNumber(settings, "lon", math.NaN()),
+		Lat:          settingNumber(settings, "lat", math.NaN()),
+		RadiusKm:     settingNumber(settings, "radiusKm", 10),
+		Cells:        int(settingNumber(settings, "cells", 5)),
+		Hours:        int(settingNumber(settings, "hours", 48)),
+		PastHours:    int(settingNumber(settings, "pastHours", 0)),
+		Period:       time.Duration(settingNumber(settings, "everyMinutes", 60)) * time.Minute,
+		Slide:        settingString(settings, "slide", ""),
+		Set:          settingString(settings, "set", "weather"),
+		From:         settingString(settings, "from", ""),
+		To:           settingString(settings, "to", ""),
+		StepHours:    int(settingNumber(settings, "stepHours", 1)),
+		ForecastDays: int(settingNumber(settings, "forecastDays", 30)),
+		PastDays:     int(settingNumber(settings, "pastDays", 7)),
 	}
-	if !slices.Contains([]string{sourceOpenMeteo, sourceObservation, sourceWarnings, sourceEcmwf, sourceEra5}, c.Source) {
-		return nil, fmt.Errorf("the source %q is not open-meteo, ecmwf-opendata, era5, aemet-observation or aemet-warnings", c.Source)
+	if !slices.Contains([]string{sourceOpenMeteo, sourceObservation, sourceWarnings, sourceEcmwf, sourceEra5, sourceGlofas}, c.Source) {
+		return nil, fmt.Errorf("the source %q is not open-meteo, ecmwf-opendata, era5, glofas, aemet-observation or aemet-warnings", c.Source)
+	}
+	if c.Source == sourceGlofas && (c.ForecastDays < 1 || c.ForecastDays > glofasMaxDays || c.PastDays < 0 || c.PastDays > 92) {
+		return nil, fmt.Errorf("the forecast of GloFAS is of 1 to %d days, and the past of 0 to 92", glofasMaxDays)
 	}
 	if c.Source == sourceEra5 {
 		if err := c.checkEra5(); err != nil {

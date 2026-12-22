@@ -24,6 +24,15 @@ type WeatherNode struct {
 	mu    sync.Mutex
 	asked time.Time
 	busy  bool
+	// the thresholds of GloFAS of the cell of the river, and when they were fitted
+	glofas glofasFit
+}
+
+type glofasFit struct {
+	lon, lat   float64
+	thresholds map[int]float64
+	years      int
+	at         time.Time
 }
 
 const (
@@ -153,6 +162,8 @@ func (n *WeatherNode) forecast(ctx context.Context) (map[string]any, error) {
 		return n.observation(ctx, lon, lat)
 	case sourceWarnings:
 		return n.warnings(ctx, lon, lat)
+	case sourceGlofas:
+		return n.glofasForecast(ctx, lon, lat)
 	}
 	grid, err := geo.Around(lon, lat, n.cfg.RadiusKm*1000, n.cfg.Cells, n.cfg.Cells)
 	if err != nil {
@@ -220,6 +231,61 @@ func (n *WeatherNode) era5(ctx context.Context, grid geo.Grid) (*geo.Set, error)
 		return nil, err
 	}
 	return n.cfg.era5Fetch(ctx, n.Fm.GetFunctionHttpClient(), key, grid, time.Now())
+}
+
+// glofasForecast asks for the forecast of the ensemble and, once in 30 days, the reanalysis that gives the thresholds
+func (n *WeatherNode) glofasForecast(ctx context.Context, lon, lat float64) (map[string]any, error) {
+	key, err := n.key(ctx, "openmeteo", false)
+	if err != nil {
+		return nil, err
+	}
+	ask := func(u string) (*floodAnswer, error) {
+		status, data, err := n.get(ctx, u, nil)
+		if err != nil {
+			return nil, fmt.Errorf("the Flood API of Open-Meteo did not answer: %w", err)
+		}
+		a, err := parseFlood(data)
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("the Flood API of Open-Meteo answered %d", status)
+		}
+		return a, nil
+	}
+	forecast, err := ask(n.cfg.glofasForecastURL(lon, lat, key))
+	if err != nil {
+		return nil, err
+	}
+	n.mu.Lock()
+	fit := n.glofas
+	n.mu.Unlock()
+	var warning string
+	if fit.thresholds == nil || time.Since(fit.at) > glofasKeep || fit.lon != forecast.Lon || fit.lat != forecast.Lat {
+		retro, err := ask(glofasRetroURL(forecast.Lon, forecast.Lat, key, time.Now()))
+		if err == nil {
+			var thresholds map[int]float64
+			var years int
+			thresholds, years, err = glofasThresholds(retro)
+			if err == nil {
+				fit = glofasFit{lon: forecast.Lon, lat: forecast.Lat, thresholds: thresholds, years: years, at: time.Now()}
+				n.mu.Lock()
+				n.glofas = fit
+				n.mu.Unlock()
+			}
+		}
+		if err != nil {
+			// the forecast without its thresholds
+			warning = err.Error()
+			fit = glofasFit{}
+		}
+	}
+	payload := glofasPayload(forecast, fit.thresholds, fit.years, time.Now())
+	payload["centre"] = map[string]any{"lon": lon, "lat": lat}
+	if warning != "" {
+		payload["reason"] = "no return periods: " + warning
+	}
+	return payload, nil
 }
 
 // saveSet saves the set in the node's slide (when it has one) and says how in the payload
