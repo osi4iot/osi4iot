@@ -379,9 +379,10 @@ export const removeSlideFiles = async (digitalTwin: IDigitalTwin, scopes: string
 };
 
 // a duplicated slide gets a copy of the files of its models, those of the frames of its canvas too (the Parquet
-// too: pipelines finds it current), and of its Canvas (whose frames keep their ids). The scopes copied.
+// too: pipelines finds it current), of its Canvas (whose frames keep their ids) and its geo sets. The scopes copied.
 export const copySlideFiles = async (digitalTwin: IDigitalTwin, from: string, to: string): Promise<{ copied: number; scopes: string[] }> => {
-	const copied = await copyPrefix(modelKeyBase(digitalTwin, from), modelKeyBase(digitalTwin, to), [...MODEL_FOLDERS, "canvas", FRAMES_FOLDER]);
+	// (and its geo sets: geoSets.ts)
+	const copied = await copyPrefix(modelKeyBase(digitalTwin, from), modelKeyBase(digitalTwin, to), [...MODEL_FOLDERS, "canvas", FRAMES_FOLDER, "geo"]);
 	const scopes: string[] = [];
 	for (const row of await getSlideModelRows(digitalTwin.id)) {
 		if (slideOfScope(row.slideId) !== from) continue;

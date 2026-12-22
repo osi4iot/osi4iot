@@ -5,7 +5,12 @@
 //     { id, type: "assets", scope: "twin" | "group", color, title?, hidden? },
 //     { id, type: "points", topicRef, path?, lon, lat, value?, label?, units?, color, min?, max?, ... },
 //     { id, type: "geojson", geojson? (text) | topicRef + path?, color, opacity, label?, ... },
-//     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... } ] }
+//     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... },
+//     { id, type: "field", set, variable, colormap, opacity, min?, max?, contours?, contourLevels?, ... },
+//     { id, type: "vectors", set, variable, color, opacity, particles, speed, ... } ],
+//   time?: { follow: "live" | "bar" } }
+//
+// field and vectors draw a variable of a geo set of the slide (digitalTwin/geoSets.ts) at the time of the panel's bar.
 //
 // A new panel has no map until its editor applies one.
 export const MAP_THEMES = ["light", "dark"] as const;
@@ -18,6 +23,11 @@ const TOPIC_REF = /^[A-Za-z0-9_.-]{1,60}$/;
 const PATH = /^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const RASTER_URL = /^https:\/\/[^\s"'<>]+$/;
+const GEO_SET = /^[A-Za-z0-9_-]{1,40}$/;
+const GEO_VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
+export const MAP_TIME_FOLLOW = ["live", "bar"] as const;
+const LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors"] as const;
 
 export interface IMapView {
 	center: [number, number];
@@ -28,7 +38,7 @@ export interface IMapView {
 
 export interface IMapLayer {
 	id: string;
-	type: "assets" | "points" | "geojson" | "raster";
+	type: (typeof LAYER_TYPES)[number];
 	title?: string;
 	hidden?: boolean;
 	scope?: "twin" | "group";
@@ -47,6 +57,13 @@ export interface IMapLayer {
 	url?: string;
 	tileSize?: 256 | 512;
 	attribution?: string;
+	set?: string;
+	variable?: string;
+	colormap?: (typeof MAP_COLORMAPS)[number];
+	contours?: boolean;
+	contourLevels?: number;
+	particles?: number;
+	speed?: number;
 }
 
 export interface IViewerMap {
@@ -54,6 +71,7 @@ export interface IViewerMap {
 	theme: (typeof MAP_THEMES)[number];
 	view: IMapView;
 	layers: IMapLayer[];
+	time?: { follow: (typeof MAP_TIME_FOLLOW)[number] };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -99,20 +117,25 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 	if (typeof raw.id !== "string" || !LAYER_ID.test(raw.id)) return "invalid id of a layer";
 	if (used.has(raw.id)) return `repeated layer ${raw.id}`;
 	const type = raw.type;
-	if (type !== "assets" && type !== "points" && type !== "geojson" && type !== "raster")
-		return `${raw.id}: unknown type of layer`;
-	const layer: IMapLayer = { id: raw.id, type };
+	if (!LAYER_TYPES.includes(type as IMapLayer["type"])) return `${raw.id}: unknown type of layer`;
+	const layer: IMapLayer = { id: raw.id, type: type as IMapLayer["type"] };
 	const problem = optionalText(raw, "title", 80, layer);
 	if (problem) return `${raw.id}: ${problem}`;
 	if (raw.hidden !== undefined) {
 		if (typeof raw.hidden !== "boolean") return `${raw.id}: hidden must be true or false`;
 		if (raw.hidden) layer.hidden = true;
 	}
-	if (raw.color !== undefined || type !== "raster") {
+	if (raw.color !== undefined || (type !== "raster" && type !== "field")) {
 		if (typeof raw.color !== "string" || !COLOR.test(raw.color)) return `${raw.id}: the color must be #rrggbb`;
 		layer.color = raw.color;
 	}
-	if (raw.opacity !== undefined || type === "geojson" || type === "raster") {
+	if (
+		raw.opacity !== undefined ||
+		type === "geojson" ||
+		type === "raster" ||
+		type === "field" ||
+		type === "vectors"
+	) {
 		if (!isNumber(raw.opacity, 0, 1)) return `${raw.id}: the opacity must be from 0 to 1`;
 		layer.opacity = raw.opacity;
 	}
@@ -177,6 +200,44 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		const a = optionalText(raw, "attribution", 300, layer);
 		if (a) return `${raw.id}: ${a}`;
 	}
+	if (type === "field" || type === "vectors") {
+		if (typeof raw.set !== "string" || !GEO_SET.test(raw.set)) return `${raw.id}: the geo set is needed`;
+		if (typeof raw.variable !== "string" || !GEO_VARIABLE.test(raw.variable))
+			return `${raw.id}: the variable is needed`;
+		layer.set = raw.set;
+		layer.variable = raw.variable;
+	}
+	if (type === "field") {
+		if (!MAP_COLORMAPS.includes(raw.colormap as (typeof MAP_COLORMAPS)[number])) {
+			return `${raw.id}: the colour scale must be ${MAP_COLORMAPS.join(", ")}`;
+		}
+		layer.colormap = raw.colormap as (typeof MAP_COLORMAPS)[number];
+		if (raw.min !== undefined || raw.max !== undefined) {
+			if (!isNumber(raw.min, -1e15, 1e15) || !isNumber(raw.max, -1e15, 1e15) || raw.min >= raw.max) {
+				return `${raw.id}: the scale needs a minimum below its maximum`;
+			}
+			layer.min = raw.min;
+			layer.max = raw.max;
+		}
+		if (raw.contours !== undefined) {
+			if (typeof raw.contours !== "boolean") return `${raw.id}: contours must be true or false`;
+			if (raw.contours) layer.contours = true;
+		}
+		if (raw.contourLevels !== undefined) {
+			if (!Number.isInteger(raw.contourLevels) || !isNumber(raw.contourLevels, 2, 30))
+				return `${raw.id}: contourLevels must be from 2 to 30`;
+			layer.contourLevels = raw.contourLevels;
+		}
+		const u = optionalText(raw, "units", 20, layer);
+		if (u) return `${raw.id}: ${u}`;
+	}
+	if (type === "vectors") {
+		if (!Number.isInteger(raw.particles) || !isNumber(raw.particles, 100, 10000))
+			return `${raw.id}: particles must be from 100 to 10000`;
+		if (!isNumber(raw.speed, 0.1, 10)) return `${raw.id}: the speed of the particles must be from 0.1 to 10`;
+		layer.particles = raw.particles;
+		layer.speed = raw.speed;
+	}
 	return layer;
 };
 
@@ -192,6 +253,12 @@ export const validateMap = (raw: unknown): IViewerMap | string => {
 	const view = validateView(raw.view);
 	if (typeof view === "string") return view;
 	map.view = view;
+	if (raw.time !== undefined) {
+		const follow = isObject(raw.time) ? raw.time.follow : undefined;
+		if (!MAP_TIME_FOLLOW.includes(follow as (typeof MAP_TIME_FOLLOW)[number]))
+			return `time.follow must be ${MAP_TIME_FOLLOW.join(" or ")}`;
+		map.time = { follow: follow as (typeof MAP_TIME_FOLLOW)[number] };
+	}
 	if (!Array.isArray(raw.layers)) return "layers must be a list";
 	if (raw.layers.length > MAP_MAX_LAYERS) return `at most ${MAP_MAX_LAYERS} layers`;
 	const used = new Set<string>();

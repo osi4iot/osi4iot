@@ -9,6 +9,7 @@
 // or whose 3D Model panel it no longer has (slideModels.ts): the answer names them (removedSlideModels).
 //
 // The viewer itself (digital_twin_data) is opened by group administrators, so reading needs the same rights.
+import { removeGeoOfSlides, removedGeoSlides } from "../digitalTwin/geoSets";
 import { Router, NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import digitalTwinAndGroupExist from "../../middleware/digitalTwinAndGroupExist.middleware";
@@ -73,6 +74,8 @@ class ViewerLayoutController implements IController {
 		await removeSlideFiles(req.digitalTwin, removed);
 		// and the scenes of the canvases it no longer has (slideCanvas.ts)
 		await removeSlideCanvas(req.digitalTwin, removedCanvasSlides(previous, next, await getCanvasSlides(req.digitalTwin)));
+		// and the geo sets of the slides it no longer has (geoSets.ts)
+		await removeGeoOfSlides(req.digitalTwin, removedGeoSlides(previous, next));
 		return removed;
 	};
 

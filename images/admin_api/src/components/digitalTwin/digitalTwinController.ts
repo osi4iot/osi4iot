@@ -101,6 +101,8 @@ import {
 	twinKeyBase,
 } from "./slideModels";
 import { getFemResultsAccess } from "./femResultsAccess";
+import { GeoSetError, geoSlideProblem, getGeoSetsAccess, readGeoSetSave, removeGeoSet, saveGeoSet } from "./geoSets";
+import { GEO_SET_NAME } from "./geoSetValidation";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel, SlideFemModelError } from "./slideFemModel";
@@ -316,6 +318,10 @@ class DigitalTwinController implements IController {
 			.get(`${this.path}_slide_models/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideModels)
 			// the 3D model and FEM results that the pipeline saves in a slide (slideFemModel.ts): its service account
 			.put(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideFemModel)
+			// the geo sets of a slide (geoSets.ts): saved and removed by pipelines, read by the viewers
+			.put(`${this.path}_slide_geo/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideGeoSet)
+			.delete(`${this.path}_slide_geo/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.deleteSlideGeoSet)
+			.get(`${this.path}_slide_geo_access/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideGeoAccess)
 			.delete(`${this.path}_slide_fem_model/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.deleteSlideFemModel)
 			// the scene that an AI agent built in Blender, saved in a slide (slideScene.ts): the pipelines' service account
 			.put(`${this.path}_slide_scene/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, superAdminAuth, this.putSlideScene)
@@ -455,6 +461,58 @@ class DigitalTwinController implements IController {
 				throw error;
 			}
 			res.status(200).json({ saved });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// the slide and the name of a geo set of a request (?slide=<slide>&geo=<name>), or why they are not valid
+	private geoTarget = (req: IRequestWithDigitalTwinAndGroup, res: Response): { slide: string; name: string } => {
+		const slide = slideOfQuery(req.query.slide);
+		if (!slide) throw new HttpException(req, res, 400, "The slide of the geo set is missing: ?slide=<slide id>");
+		const name = typeof req.query.geo === "string" ? req.query.geo : "";
+		if (!GEO_SET_NAME.test(name)) throw new HttpException(req, res, 400, "Invalid geo set name: letters, digits, _ and -, at most 40");
+		return { slide, name };
+	};
+
+	private putSlideGeoSet = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { slide, name } = this.geoTarget(req, res);
+			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const refused = geoSlideProblem(layout, slide);
+			if (refused) throw new HttpException(req, res, 403, refused);
+			const save = readGeoSetSave(req.body);
+			if (typeof save === "string") throw new HttpException(req, res, 400, `The geo set is not valid: ${save}`);
+			let saved: boolean;
+			try {
+				saved = await saveGeoSet(req.digitalTwin, slide, name, save);
+			} catch (error) {
+				if (error instanceof GeoSetError) throw new HttpException(req, res, 400, `The geo set is not saved: ${error.message}`);
+				throw error;
+			}
+			res.status(200).json({ saved });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private deleteSlideGeoSet = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { slide, name } = this.geoTarget(req, res);
+			res.status(200).json({ removed: await removeGeoSet(req.digitalTwin, slide, name) });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getSlideGeoAccess = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const slide = slideOfQuery(req.query.slide);
+			if (!slide) throw new HttpException(req, res, 400, "The slide is missing or invalid: ?slide=<slide id>");
+			const access = await getGeoSetsAccess(req.digitalTwin, slide);
+			// the URLs are passwords while they last
+			res.setHeader("Cache-Control", "no-store");
+			res.status(200).json(access);
 		} catch (error) {
 			next(error);
 		}
