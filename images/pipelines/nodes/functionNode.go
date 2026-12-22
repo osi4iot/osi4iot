@@ -721,6 +721,12 @@ func (n *FuncNode) handleProcessedData(
 		return nil
 	}
 
+	// the pipeline knows the outputs up to the last one wired: a node of several outputs whose last ones have no wire
+	// still answers with one message per output
+	for len(nodeOutputWires) < n.NumOutputs && n.NumOutputs > 1 {
+		nodeOutputWires = append(nodeOutputWires, []*common.Wire{})
+	}
+
 	if len(nodeOutputWires) == 0 {
 		if msg, ok := processedData.(common.Message); ok {
 			if n.Debug == "on" {

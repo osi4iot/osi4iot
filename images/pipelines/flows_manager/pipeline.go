@@ -1068,12 +1068,9 @@ func (p *Pipeline) updatePipelineNodeWireIndicesUnsafe(wire *common.Wire, add bo
 		for i, wireArray := range outputWires {
 			for j, w := range wireArray {
 				if w.WireUid == wire.WireUid {
-					// Remove the wire from the specific output index
+					// Remove the wire from the specific output index. An output left without wires keeps its place:
+					// removing it would move the next outputs to the index before theirs.
 					outputWires[i] = append(outputWires[i][:j], outputWires[i][j+1:]...)
-					if len(outputWires[i]) == 0 {
-						// If no wires left at this output index, remove the index
-						outputWires = append(outputWires[:i], outputWires[i+1:]...)
-					}
 					break
 				}
 			}
