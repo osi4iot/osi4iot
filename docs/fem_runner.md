@@ -730,3 +730,7 @@ primera parte de la entrega M3 de `docs/mapas.md`; fem_runner no cambia.
 pipelines 2.0.18, admin_api 2.0.11 y frontend 2.0.12 (CLI 2.0.39): el nodo Sensor field, la capa de radar del panel
 Map, los GRIB con ecCodes (`libeccodes0` en la imagen de pipelines) y las fuentes ecmwf-opendata y era5 del nodo
 Weather, segunda parte de la entrega M3 de `docs/mapas.md`; fem_runner no cambia.
+
+pipelines 2.0.19, admin_api 2.0.12 y frontend 2.0.13 (CLI 2.0.40): la entrega M4 de `docs/mapas.md`: el lector de
+GeoTIFF y COG, el nodo Raster (Copernicus DEM, MDT del IGN, un GeoTIFF por https), la fuente glofas del nodo Weather y
+el relieve del panel Map; fem_runner no cambia.
