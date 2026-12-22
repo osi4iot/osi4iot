@@ -2,6 +2,7 @@ package geo
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -208,5 +209,46 @@ func TestIDWAndContours(t *testing.T) {
 				t.Errorf("a point of the ring at %f", r)
 			}
 		}
+	}
+}
+
+func TestReadWritten(t *testing.T) {
+	g := Grid{CRS: "EPSG:25830", Origin: [2]float64{725005, 4372005}, Dx: 10, Dy: 10, Nx: 3, Ny: 2}
+	t0 := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	nan := float32(math.NaN())
+	s := &Set{Name: "terrain", Grid: g, Times: []time.Time{t0, t0.Add(time.Hour)},
+		Variables: []Variable{{Name: "elevation", Units: "m", Kind: Scalar}},
+		Values:    map[string][][]float32{"elevation": {{1, 2, 3, 4, nan, 6}, {7, 8, 9, 10, 11, 12}}}}
+	dir := t.TempDir()
+	m, err := s.Write(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(m)
+	read, err := ReadManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := read.FileOf(1)
+	bytes, err := os.ReadFile(filepath.Join(dir, read.Path, f.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range [][]float32{{1, 2, 3, 4, nan, 6}, {7, 8, 9, 10, 11, 12}} {
+		got, err := read.ReadColumn(context.Background(), bytes, "elevation", k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range want {
+			if got[i] != want[i] && !(math.IsNaN(float64(got[i])) && math.IsNaN(float64(want[i]))) {
+				t.Fatalf("time %d: %v", k, got)
+			}
+		}
+	}
+	if _, err := read.ReadColumn(context.Background(), bytes, "wind", 0); err == nil {
+		t.Fatal("a column that is not there")
+	}
+	if _, err := ReadManifest([]byte(`{"format":"other"}`)); err == nil {
+		t.Fatal("not a geo set")
 	}
 }

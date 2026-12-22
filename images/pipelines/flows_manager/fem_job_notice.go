@@ -47,6 +47,7 @@ var femJobKindText = map[string]string{
 	"solve":      "of a FEM model (solve)",
 	"parametric": "of a parametric study",
 	"reduced":    "of a reduced order model",
+	"flood":      "of a flood",
 }
 
 var femJobSourceText = map[string]string{"frontend": "from the viewer", "agent": "by the assistant"}

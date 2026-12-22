@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pipelines/common"
+	"pipelines/geo"
 	"pipelines/logger"
 	"pipelines/message"
 	"pipelines/nodes/femjson"
@@ -132,6 +133,11 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	if err != nil {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the jobs of the node: %w", err), log)
 	}
+	if kind, err := n.cfg.femRunnerType(payload); err == nil && kind == "flood" {
+		if payload, err = n.floodPayload(payload); err != nil {
+			return false, n.refuse(from, topic, state, err, log)
+		}
+	}
 	body, err := n.cfg.femJobBody(payload, n.GetDigitalTwinId(), n.NodeUid)
 	if err != nil {
 		return false, n.refuse(from, topic, state, err, log)
@@ -159,6 +165,60 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	}
 	n.sendToOutput(n.reply(from, topic, state, out), femRunnerOutputAccepted, log)
 	return out["accepted"] == true, nil
+}
+
+// floodPayload is the payload of a flood with its model and geo sets: the message's water on the terrain of the slide
+func (n *FemRunnerNode) floodPayload(payload map[string]any) (map[string]any, error) {
+	fr, err := readFloodRequest(n.cfg.Flood, payload)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(n.Ctx, 2*time.Minute)
+	defer cancel()
+	terrain, err := n.readTerrain(ctx, fr.fl.TerrainSet, fr.fl.TerrainVariable)
+	if err != nil {
+		return nil, err
+	}
+	flood, geoSets, err := fr.floodJob(terrain, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"fem_runner_type": "flood", "flood": flood, "geo": geoSets}, nil
+}
+
+// readTerrain reads a variable of a geo set of the node's slide at its last time (the terrain of a flood)
+func (n *FemRunnerNode) readTerrain(ctx context.Context, set, variable string) (floodTerrain, error) {
+	client, bucket := n.Fm.GetS3Client(), n.Fm.GetS3BucketName()
+	if client == nil || bucket == "" {
+		return floodTerrain{}, fmt.Errorf("the bucket is not available")
+	}
+	base := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/%s/geo/%s", n.GetOrgId(), n.GetGroupId(),
+		n.GetDigitalTwinId(), n.cfg.Slide, set)
+	data, found, err := utils.GetS3Object(ctx, client, bucket, base+"/"+geo.ManifestFile)
+	if err != nil {
+		return floodTerrain{}, fmt.Errorf("the terrain %s: %w", set, err)
+	}
+	if !found {
+		return floodTerrain{}, fmt.Errorf("the slide %s has no geo set %s (a Raster node saves the terrain)", n.cfg.Slide, set)
+	}
+	m, err := geo.ReadManifest(data)
+	if err != nil {
+		return floodTerrain{}, err
+	}
+	if v, ok := (&geo.Set{Variables: m.Variables}).Variable(variable); !ok || v.Kind != geo.Scalar {
+		return floodTerrain{}, fmt.Errorf("the geo set %s has no scalar variable %s", set, variable)
+	}
+	last := len(m.Times) - 1
+	file, _ := m.FileOf(last)
+	data, found, err = utils.GetS3Object(ctx, client, bucket, base+"/"+m.Path+"/"+file.Name)
+	if err != nil || !found {
+		return floodTerrain{}, fmt.Errorf("the terrain %s: its file %s cannot be read (%v)", set, file.Name, err)
+	}
+	elevation, err := m.ReadColumn(ctx, data, variable, last)
+	if err != nil {
+		return floodTerrain{}, err
+	}
+	return floodTerrain{Manifest: m, Elevation: elevation}, nil
 }
 
 // processTemplate keeps the values of a message (the payload, and that of its topic when the FEM JSON reads it) and
