@@ -1,2 +1,2 @@
-docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/admin_api_nats:2.0.12 --push .
+docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/admin_api_nats:2.0.13 --push .
 docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/admin_api_nats:latest --push .

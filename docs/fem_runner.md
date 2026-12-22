@@ -735,3 +735,7 @@ Weather, segunda parte de la entrega M3 de `docs/mapas.md`; fem_runner no cambia
 pipelines 2.0.19, admin_api 2.0.12 y frontend 2.0.13 (CLI 2.0.40): la entrega M4 de `docs/mapas.md`: el lector de
 GeoTIFF y COG, el nodo Raster (Copernicus DEM, MDT del IGN, un GeoTIFF por https), la fuente glofas del nodo Weather y
 el relieve del panel Map; fem_runner no cambia.
+
+pipelines 2.0.20, admin_api 2.0.13, frontend 2.0.14 y fem_runner 2.0.24 (CLI 2.0.41): la entrega M5 de `docs/mapas.md`,
+las inundaciones simuladas: el tipo de trabajo `flood` (fem_go_lib v0.29.0, paquete `hydro`), el nodo FEM Runner de tipo
+`flood` y la capa `flood` del panel Map.
