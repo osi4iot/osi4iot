@@ -626,9 +626,18 @@ export const degradationProblems = (s: DegradationSettings): string[] => {
 
 export interface FemRunnerSettings {
     // the type of the job, when payload.fem_runner_type does not say it
-    kind?: "viewer" | "solve" | "parametric" | "reduced";
+    kind?: "viewer" | "solve" | "parametric" | "reduced" | "flood";
     slide?: string;
     fem?: string;
+    // a flood (images/pipelines/nodes/femRunnerFlood.go): the terrain, a geo set of the slide, the name of the geo sets
+    // of the results, and what the messages do not say
+    terrainSet?: string;
+    terrainVariable?: string;
+    floodSet?: string;
+    manning?: number;
+    durationHours?: number;
+    outputMinutes?: number;
+    edges?: "free" | "closed";
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -740,6 +749,21 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
     if ((s.maxSeconds ?? 0) < 0) problems.push("The maximum time cannot be negative.");
     if ((s.kind ?? "viewer") === "solve" && (s.slide ?? "").trim() !== "")
         problems.push("The results of solve are numbers (output 2): they do not go to a slide.");
+    if (s.kind === "flood") {
+        const geoName = /^[A-Za-z0-9_-]{1,40}$/;
+        if ((s.slide ?? "").trim() === "" || (s.slide ?? "").includes(":"))
+            problems.push("A flood needs the slide: its terrain is a geo set there, and its results go there.");
+        if (fem !== "") problems.push("A flood leaves geo sets, not a FEM model: leave the FEM model empty.");
+        if (!geoName.test(s.terrainSet ?? "terrain")) problems.push("The terrain is the name of a geo set of the slide.");
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(s.terrainVariable ?? "elevation")) problems.push("The variable of the terrain has letters, digits and _.");
+        if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.floodSet ?? "flood")) problems.push("The name of the geo sets of the flood has letters, digits, _ and - (36 at most).");
+        const manning = s.manning ?? 0.04;
+        if (!(manning > 0 && manning < 1)) problems.push("Manning's n is from 0 to 1 (0.03 a field, 0.05 a wood, 0.015 a street).");
+        const hours = s.durationHours ?? 6;
+        if (!(hours > 0 && hours <= 720)) problems.push("The flood lasts from a moment to 30 days.");
+        if (!((s.outputMinutes ?? 30) >= 1)) problems.push("A state is kept every minute at least.");
+        if ((s.modelSource ?? "message") === "node") problems.push("A flood takes its water from the message: the model is not a FEM JSON.");
+    }
     if ((s.modelSource ?? "message") === "node") {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
         if ((s.femJson ?? "").trim() === "") problems.push("Write the model in the FEM JSON tab.");
@@ -1348,6 +1372,13 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         femJson: "",
         minInterval: 0,
         onlyOnChange: true,
+        terrainSet: "terrain",
+        terrainVariable: "elevation",
+        floodSet: "flood",
+        manning: 0.04,
+        durationHours: 6,
+        outputMinutes: 30,
+        edges: "free",
     },
     Weather: {
         source: "open-meteo",

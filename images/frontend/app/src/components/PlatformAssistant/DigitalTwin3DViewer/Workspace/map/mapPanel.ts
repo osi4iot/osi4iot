@@ -7,13 +7,15 @@
 //   - raster: tiles of a service (XYZ or WMS: an orthophoto, the flood zones, the radar…)
 //   - field: a variable of a geo set of the slide (a forecast, a simulation) as colours, with isolines
 //   - vectors: a vector variable of a geo set (the wind) as moving particles
-// The fields and vectors follow the time of the panel's bar (live: the time nearest to now).
+//   - flood: the water of a flood simulated by fem_runner (the geo sets <set> and <set>_max of the FEM Runner node of
+//     type flood) or a map of depths: the depth, the greatest depth or the arrival of the water, in blues
+// The fields, vectors and floods follow the time of the panel's bar (live: the time nearest to now).
 // admin_api checks the same in viewerLayoutValidation.ts (validateMap).
 import type { FeatureCollection, Geometry, Feature } from "geojson";
 
 export const MAP_THEMES = ["light", "dark"] as const;
 export type MapTheme = (typeof MAP_THEMES)[number];
-export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar"] as const;
+export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar", "flood"] as const;
 export type MapLayerType = (typeof MAP_LAYER_TYPES)[number];
 export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     assets: "Assets",
@@ -23,6 +25,7 @@ export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     field: "Field of a geo set",
     vectors: "Vectors of a geo set (particles)",
     radar: "Weather radar (RainViewer)",
+    flood: "Flood (a simulation or a map of depths)",
 };
 export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
 export type MapColormap = (typeof MAP_COLORMAPS)[number];
@@ -118,6 +121,8 @@ export interface MapFieldLayer extends MapLayerBase {
     contours?: boolean;
     contourLevels?: number;
     units?: string;
+    // not saved: the values below it are not drawn (a flood layer, floodAsField)
+    below?: number;
 }
 export interface MapVectorsLayer extends MapLayerBase {
     type: "vectors";
@@ -136,7 +141,56 @@ export interface MapRadarLayer extends MapLayerBase {
     smooth?: boolean;
     snow?: boolean;
 }
-export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer | MapFieldLayer | MapVectorsLayer | MapRadarLayer;
+// what a flood layer shows: the depth at the time of the bar (of the set), or the greatest depth or the arrival of the
+// water in hours from the start (of its _max)
+export const FLOOD_SHOW = ["depth", "max_depth", "arrival"] as const;
+export type FloodShow = (typeof FLOOD_SHOW)[number];
+export const FLOOD_SHOW_LABELS: Record<FloodShow, string> = {
+    depth: "Depth at the time of the bar",
+    max_depth: "Greatest depth",
+    arrival: "Arrival of the water (h)",
+};
+export const FLOOD_MAX_SUFFIX = "_max";
+export interface MapFloodLayer extends MapLayerBase {
+    type: "flood";
+    // the geo set of the depth (a simulation names its peaks <set>_max)
+    set: string;
+    show: FloodShow;
+    opacity: number;
+    // shallower water is not drawn (m)
+    minDepth: number;
+    // the top of the scale of the depth (m; none: the greatest of the set)
+    max?: number;
+    contours?: boolean;
+}
+export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer | MapFieldLayer | MapVectorsLayer | MapRadarLayer | MapFloodLayer;
+
+// a flood layer as the field it draws
+export const floodAsField = (layer: MapFloodLayer): MapFieldLayer => {
+    const field: MapFieldLayer = {
+        id: layer.id,
+        type: "field",
+        set: layer.show === "depth" ? layer.set : `${layer.set}${FLOOD_MAX_SUFFIX}`,
+        variable: layer.show,
+        colormap: layer.show === "arrival" ? "magma" : "blues",
+        opacity: layer.opacity,
+        units: layer.show === "arrival" ? "h" : "m",
+    };
+    if (layer.title) field.title = layer.title;
+    if (layer.hidden) field.hidden = true;
+    if (layer.show !== "arrival") {
+        field.below = layer.minDepth;
+        if (layer.max !== undefined) {
+            field.min = 0;
+            field.max = layer.max;
+        }
+    }
+    if (layer.contours) {
+        field.contours = true;
+        field.contourLevels = 8;
+    }
+    return field;
+};
 export type MapGeoLayer = MapFieldLayer | MapVectorsLayer;
 export const isGeoLayer = (layer: MapLayer): layer is MapGeoLayer => layer.type === "field" || layer.type === "vectors";
 
@@ -227,6 +281,8 @@ export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "
             return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", color: "#ffffff", opacity: 0.9, particles: 2000, speed: 1 };
         case "radar":
             return { id, type, opacity: 0.7, smooth: true };
+        case "flood":
+            return { id, type, set: geo?.set ?? "", show: "max_depth", opacity: 0.8, minDepth: 0.05 };
     }
 };
 
@@ -361,6 +417,20 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
             const layer: MapRadarLayer = { ...base, type: "radar", opacity: num(l.opacity, 0, 1) ? l.opacity : 0.7 };
             if (l.smooth === true) layer.smooth = true;
             if (l.snow === true) layer.snow = true;
+            return layer;
+        }
+        case "flood": {
+            if (typeof l.set !== "string" || !GEO_SET.test(l.set)) return null;
+            const layer: MapFloodLayer = {
+                ...base,
+                type: "flood",
+                set: l.set,
+                show: FLOOD_SHOW.includes(l.show as FloodShow) ? (l.show as FloodShow) : "max_depth",
+                opacity: num(l.opacity, 0, 1) ? l.opacity : 0.8,
+                minDepth: num(l.minDepth, 0, 10) ? l.minDepth : 0.05,
+            };
+            if (num(l.max, 0.01, 1000)) layer.max = l.max;
+            if (l.contours === true) layer.contours = true;
             return layer;
         }
         default:

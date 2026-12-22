@@ -5,7 +5,7 @@ import type { FeatureCollection } from "geojson";
 import type { LayerSpecification, SourceSpecification, StyleSpecification } from "maplibre-gl";
 import { LABEL_FONT } from "./mapStyle";
 import { RADAR_MAX_ZOOM, RAINVIEWER_ATTRIBUTION } from "./radar";
-import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, parseGeoJson, pointText } from "./mapPanel";
+import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, floodAsField, parseGeoJson, pointText } from "./mapPanel";
 
 // what a field layer shows now: the corners of its grid, its picture and its isolines (MapView.tsx)
 export interface FieldShown {
@@ -124,8 +124,9 @@ export const overlayStyle = (
             });
             continue;
         }
-        if (layer.type === "field") {
-            const shown = fieldOf(layer);
+        if (layer.type === "field" || layer.type === "flood") {
+            const field = layer.type === "flood" ? floodAsField(layer) : layer;
+            const shown = fieldOf(field);
             if (!shown) continue;
             sources[source] = { type: "image", url: shown.image, coordinates: shown.corners as never };
             layers.push({
@@ -133,9 +134,9 @@ export const overlayStyle = (
                 type: "raster",
                 source,
                 layout: { visibility },
-                paint: { "raster-opacity": layer.opacity, "raster-resampling": "linear", "raster-fade-duration": 0 },
+                paint: { "raster-opacity": field.opacity, "raster-resampling": "linear", "raster-fade-duration": 0 },
             });
-            if (layer.contours) {
+            if (field.contours) {
                 const contours = contoursSourceId(layer);
                 sources[contours] = { type: "geojson", data: shown.contours };
                 layers.push({

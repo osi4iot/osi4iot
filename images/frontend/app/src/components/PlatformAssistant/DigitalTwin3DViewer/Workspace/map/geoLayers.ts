@@ -2,7 +2,7 @@
 // follows the clock (live) or stays where it is put; the values of each layer at that time, read as needed.
 import { useEffect, useMemo, useState } from "react";
 import type { FeatureCollection } from "geojson";
-import { MapGeoLayer, MapOptions, MapTimeFollow } from "./mapPanel";
+import { MapGeoLayer, MapOptions, MapTimeFollow, floodAsField } from "./mapPanel";
 import { GeoGrid, GeoSetAccess, GeoVariable, liveIndex, nearestTime, rangeOf, readGeoTime, timelineOf, variableOf } from "./geoSets";
 import { EMPTY_IMAGE, contourLines, fieldImageUrl, niceLevels } from "./geoField";
 import type { FieldShown } from "./mapOverlays";
@@ -23,9 +23,10 @@ export interface GeoLayerState {
     error?: string;
 }
 
-// the geo layers whose set and variable are there
+// the geo layers whose set and variable are there (a flood layer: the field it draws)
 export const geoLayersOf = (options: MapOptions, sets: GeoSetAccess[]): { layer: MapGeoLayer; access: GeoSetAccess; variable: GeoVariable }[] =>
-    options.layers.flatMap((layer) => {
+    options.layers.flatMap((shown) => {
+        const layer = shown.type === "flood" ? floodAsField(shown) : shown;
         if (layer.type !== "field" && layer.type !== "vectors") return [];
         const access = sets.find((s) => s.manifest.name === layer.set);
         const variable = access ? variableOf(access.manifest, layer.variable) : undefined;
@@ -40,8 +41,16 @@ export const magnitude = (values: Float32Array[]): Float32Array => {
     return Float32Array.from(u, (x, k) => Math.hypot(x, v[k]));
 };
 
-export const fieldShown = (grid: GeoGrid, values: Float32Array[], layer: MapGeoLayer, range: [number, number]): FieldShown => {
+// the values drawn: a flood's shallow water is not
+export const drawnValues = (values: Float32Array[], layer: MapGeoLayer): Float32Array => {
     const field = magnitude(values);
+    if (layer.type !== "field" || layer.below === undefined) return field;
+    const below = layer.below;
+    return Float32Array.from(field, (v) => (v < below ? NaN : v));
+};
+
+export const fieldShown = (grid: GeoGrid, values: Float32Array[], layer: MapGeoLayer, range: [number, number]): FieldShown => {
+    const field = drawnValues(values, layer);
     const contours: FeatureCollection =
         layer.type === "field" && layer.contours
             ? contourLines(grid, field, niceLevels(range[0], range[1], layer.contourLevels ?? 10), layer.units)

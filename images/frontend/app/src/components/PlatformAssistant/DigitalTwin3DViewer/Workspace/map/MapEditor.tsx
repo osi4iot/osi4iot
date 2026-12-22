@@ -13,6 +13,10 @@ import type { GeoSetAccess } from "./geoSets";
 import { colormapGradient } from "./geoField";
 import { MapView } from "./MapView";
 import {
+    FLOOD_MAX_SUFFIX,
+    FLOOD_SHOW,
+    FLOOD_SHOW_LABELS,
+    FloodShow,
     MAP_COLORMAPS,
     MAP_EXAGGERATION,
     MAP_GEOJSON_MAX_LENGTH,
@@ -203,6 +207,7 @@ export const mapProblems = (options: MapOptions): string[] => {
         if (layer.type === "field" || layer.type === "vectors") {
             if (!layer.set || !layer.variable) problems.push(`${name}: choose a geo set of the slide and its variable`);
         }
+        if (layer.type === "flood" && !layer.set) problems.push(`${name}: choose the geo set of the flood`);
         if (layer.type === "field" && ((layer.min === undefined) !== (layer.max === undefined) || (layer.min !== undefined && layer.max !== undefined && layer.min >= layer.max))) {
             problems.push(`${name}: the scale needs a minimum below its maximum (or neither: the range of the set)`);
         }
@@ -345,6 +350,108 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
     const layerFields = (layer: MapLayer, i: number) => {
         const n = i + 1;
         switch (layer.type) {
+            case "flood": {
+                // the sets of depths: those of a simulation (with their _max) and any other with a variable depth
+                const names = geoSets
+                    .map((g) => g.manifest.name)
+                    .filter((name) => !name.endsWith(FLOOD_MAX_SUFFIX) || !geoSets.some((g) => g.manifest.name === name.slice(0, -FLOOD_MAX_SUFFIX.length)));
+                const simulated = geoSets.some((g) => g.manifest.name === `${layer.set}${FLOOD_MAX_SUFFIX}`);
+                const access = geoSets.find((g) => g.manifest.name === layer.set);
+                const hasDepth = !!access?.manifest.variables.some((v) => v.name === "depth");
+                return (
+                    <>
+                        <div className="row">
+                            <label>
+                                <span>Geo set</span>
+                                <select aria-label={`Geo set of layer ${n}`} value={layer.set} onChange={(e) => setLayer(i, { ...layer, set: e.target.value })}>
+                                    {!layer.set && <option value="">Choose a set</option>}
+                                    {layer.set && !names.includes(layer.set) && <option value={layer.set}>{layer.set} (not in the slide now)</option>}
+                                    {names.map((name) => (
+                                        <option key={name} value={name}>
+                                            {name}
+                                            {geoSets.some((g) => g.manifest.name === `${name}${FLOOD_MAX_SUFFIX}`) ? " · simulated" : ""}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                <span>Show</span>
+                                <select aria-label={`What layer ${n} shows`} value={layer.show} onChange={(e) => setLayer(i, { ...layer, show: e.target.value as FloodShow })}>
+                                    {FLOOD_SHOW.map((show) => (
+                                        <option key={show} value={show}>
+                                            {FLOOD_SHOW_LABELS[show]}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        </div>
+                        <div className="row">
+                            <label>
+                                <span>Hide below (m)</span>
+                                <input
+                                    aria-label={`Least depth of layer ${n}`}
+                                    type="number"
+                                    min={0}
+                                    max={10}
+                                    step={0.01}
+                                    value={layer.minDepth}
+                                    disabled={layer.show === "arrival"}
+                                    onChange={(e) => setLayer(i, { ...layer, minDepth: Math.min(10, Math.max(0, Number(e.target.value) || 0)) })}
+                                />
+                            </label>
+                            <label>
+                                <span>Scale to (m)</span>
+                                <input
+                                    aria-label={`Greatest depth of the scale of layer ${n}`}
+                                    type="number"
+                                    min={0.01}
+                                    step="any"
+                                    placeholder="(the set's)"
+                                    disabled={layer.show === "arrival"}
+                                    defaultValue={layer.max ?? ""}
+                                    onChange={(e) => {
+                                        const max = numberOrUndefined(e.target.value);
+                                        setLayer(i, { ...layer, max: max !== undefined && max >= 0.01 ? max : undefined });
+                                    }}
+                                />
+                            </label>
+                            <label>
+                                <span>Opacity</span>
+                                <input
+                                    aria-label={`Opacity of layer ${n}`}
+                                    type="range"
+                                    min={0}
+                                    max={1}
+                                    step={0.05}
+                                    value={layer.opacity}
+                                    onChange={(e) => setLayer(i, { ...layer, opacity: Number(e.target.value) })}
+                                />
+                            </label>
+                            <label style={{ flex: "0 0 auto", display: "flex", gap: 6, alignItems: "center" }}>
+                                <input
+                                    aria-label={`Isolines of layer ${n}`}
+                                    type="checkbox"
+                                    style={{ width: "auto" }}
+                                    checked={!!layer.contours}
+                                    onChange={(e) => setLayer(i, { ...layer, contours: e.target.checked || undefined })}
+                                />
+                                Isolines
+                            </label>
+                        </div>
+                        {layer.set && access && !hasDepth && layer.show === "depth" && (
+                            <p className="hint">The set {layer.set} has no variable depth: choose a set of depths (a simulated flood, or a map of depths read by a Raster node with the variable depth).</p>
+                        )}
+                        {layer.set && !simulated && layer.show !== "depth" && (
+                            <p className="hint">The greatest depth and the arrival come from the set {`${layer.set}${FLOOD_MAX_SUFFIX}`}, which a simulated flood leaves beside its set.</p>
+                        )}
+                        <p className="hint">
+                            A flood simulated by a FEM Runner node of type flood leaves two sets in the slide: its name, with the depth and the velocity at each
+                            time kept (the bar at the bottom of the map moves through them; a Vectors layer of its velocity shows the current), and its name with
+                            _max, with the greatest depth and speed and the arrival of the water in hours from the start.
+                        </p>
+                    </>
+                );
+            }
             case "radar":
                 return (
                     <>
@@ -941,7 +1048,7 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 );
                             })()}
                         </fieldset>
-                        {options.layers.some((l) => l.type === "field" || l.type === "vectors") && (
+                        {options.layers.some((l) => l.type === "field" || l.type === "vectors" || l.type === "flood") && (
                             <fieldset>
                                 <legend>Time of the fields</legend>
                                 <label>
@@ -1004,7 +1111,11 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                     onClick={() => {
                                         // a geo layer starts on the first set (and vector, for particles) of the slide
                                         const withVector = geoSets.find((g) => g.manifest.variables.some((v) => v.kind === "vector"));
-                                        const first = adding === "vectors" ? withVector : geoSets[0];
+                                        // a flood: a simulated one first
+                                        const flood =
+                                            geoSets.find((g) => geoSets.some((m) => m.manifest.name === `${g.manifest.name}${FLOOD_MAX_SUFFIX}`)) ??
+                                            geoSets.find((g) => g.manifest.variables.some((v) => v.name === "depth"));
+                                        const first = adding === "vectors" ? withVector : adding === "flood" ? flood : geoSets[0];
                                         const variable = first?.manifest.variables.find((v) => adding !== "vectors" || v.kind === "vector");
                                         const geo = first && variable ? { set: first.manifest.name, variable: variable.name } : undefined;
                                         set({ layers: [...options.layers, newMapLayer(adding, options.layers, topics.find((t) => t.ref === "dtm2sim")?.ref ?? topics[0]?.ref, geo)] });

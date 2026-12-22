@@ -2405,6 +2405,7 @@ export const FemRunnerSettingsEditor: FC<{
     onChange: OnChange;
 }> = ({ settings, onChange }) => {
     const inNode = (settings.modelSource ?? "message") === "node";
+    const flood = settings.kind === "flood";
     return (
         <>
             <FormGroup>
@@ -2424,22 +2425,92 @@ export const FemRunnerSettingsEditor: FC<{
                     <option value="reduced" disabled={inNode}>
                         reduced: a reduced order model (payload.cases)
                     </option>
+                    <option value="flood" disabled={inNode}>
+                        flood: a flood on the terrain of the slide (payload.flood)
+                    </option>
                 </Select>
             </FormGroup>
-            <FormGroup>
-                <Label>Model</Label>
-                <Select
-                    aria-label="Model"
-                    value={settings.modelSource ?? "message"}
-                    onChange={(e: { target: { value: string } }) => {
-                        onChange("modelSource", e.target.value);
-                        if (e.target.value === "node" && settings.kind !== "solve") onChange("kind", "viewer");
-                    }}
-                >
-                    <option value="message">from the message (payload.model, payload.study…)</option>
-                    <option value="node">FEM JSON in the node (its own tab, with {"{{…}}"} values from the topics)</option>
-                </Select>
-            </FormGroup>
+            {flood && (
+                <>
+                    <PathField
+                        label="Terrain"
+                        hint="a geo set of the slide with the elevation in metres, on a grid in metres (a Raster node saves one)"
+                        value={settings.terrainSet}
+                        placeholder="terrain"
+                        onChange={(v) => onChange("terrainSet", v)}
+                    />
+                    <PathField
+                        label="Variable of the terrain"
+                        hint="its elevation"
+                        value={settings.terrainVariable}
+                        placeholder="elevation"
+                        onChange={(v) => onChange("terrainVariable", v)}
+                    />
+                    <PathField
+                        label="Geo sets of the flood"
+                        hint="the name of the results in the slide: <name> (depth, velocity) and <name>_max (greatest depth and speed, arrival)"
+                        value={settings.floodSet}
+                        placeholder="flood"
+                        onChange={(v) => onChange("floodSet", v)}
+                    />
+                    <NumberField
+                        label="Manning's n"
+                        hint="the roughness of the terrain: 0.015 a street, 0.03 a field, 0.05 a wood, 0.1 a town of cells of 5 m and more"
+                        value={settings.manning}
+                        fallback={0.04}
+                        onChange={(v) => onChange("manning", v)}
+                    />
+                    <NumberField
+                        label="Duration (h)"
+                        hint="the time simulated"
+                        value={settings.durationHours}
+                        fallback={6}
+                        onChange={(v) => onChange("durationHours", v)}
+                    />
+                    <NumberField
+                        label="A state every (min)"
+                        hint="the times of the geo set of the depth: fewer for large terrains (a set has at most 50 million values)"
+                        value={settings.outputMinutes}
+                        fallback={30}
+                        onChange={(v) => onChange("outputMinutes", v)}
+                    />
+                    <FormGroup>
+                        <Label>
+                            Edges of the terrain <Hint>(unless payload.flood.boundaries says them)</Hint>
+                        </Label>
+                        <Select
+                            aria-label="Edges"
+                            value={settings.edges ?? "free"}
+                            onChange={(e: { target: { value: string } }) => onChange("edges", e.target.value)}
+                        >
+                            <option value="free">free: the water leaves the terrain down its slope</option>
+                            <option value="closed">closed: a wall all round</option>
+                        </Select>
+                    </FormGroup>
+                    <Note>
+                        The message brings the water: payload.flood = {"{"}inflows: [{"{"}lon, lat, name, discharge{"}"}], rain, boundaries, start,
+                        durationHours…{"}"}. A discharge (m³/s), the rain (mm/h) and a level (m) are a number, [{"{"}t, v{"}"}] (seconds from the start) or a
+                        series [{"{"}time, value{"}"}] (the series of the Weather node&apos;s glofas fits: its median is the value). The node reads the terrain
+                        of the slide, puts the water on its cells and sends the job; the Map panel shows its sets with a Flood layer.
+                    </Note>
+                </>
+            )}
+            {!flood && (
+                <FormGroup>
+                    <Label>Model</Label>
+                    <Select
+                        aria-label="Model"
+                        value={settings.modelSource ?? "message"}
+                        onChange={(e: { target: { value: string } }) => {
+                            onChange("modelSource", e.target.value);
+                            if (e.target.value === "node" && settings.kind !== "solve") onChange("kind", "viewer");
+                        }}
+                    >
+                        <option value="message">from the message (payload.model, payload.study…)</option>
+                        <option value="node">FEM JSON in the node (its own tab, with {"{{…}}"} values from the topics)</option>
+                    </Select>
+                </FormGroup>
+            )}
             {inNode && (
                 <>
                     <NumberField
@@ -2466,13 +2537,15 @@ export const FemRunnerSettingsEditor: FC<{
                 placeholder="slide_1"
                 onChange={(v) => onChange("slide", v)}
             />
-            <PathField
-                label="FEM model"
-                hint="its name in the slide; empty: the default"
-                value={settings.fem}
-                placeholder="fem"
-                onChange={(v) => onChange("fem", v)}
-            />
+            {!flood && (
+                <PathField
+                    label="FEM model"
+                    hint="its name in the slide; empty: the default"
+                    value={settings.fem}
+                    placeholder="fem"
+                    onChange={(v) => onChange("fem", v)}
+                />
+            )}
             <NumberField
                 label="Maximum time (s)"
                 hint="0: that of the pool"
@@ -2502,8 +2575,8 @@ export const FemRunnerSettingsEditor: FC<{
                 Progress messages (output 1)
             </CheckLabel>
             <Note style={{ marginTop: 10 }}>
-                Outputs: 0 accepted (payload.jobId, or payload.error when it was refused), 1 progress, 2 end (state, CPU and, for solve and reduced,
-                payload.result), each with payload.fem_runner_type. A message with payload.cancel = true cancels the node's jobs.
+                Outputs: 0 accepted (payload.jobId, or payload.error when it was refused), 1 progress, 2 end (state, CPU and, for solve, reduced and
+                flood, payload.result), each with payload.fem_runner_type. A message with payload.cancel = true cancels the node's jobs.
             </Note>
         </>
     );

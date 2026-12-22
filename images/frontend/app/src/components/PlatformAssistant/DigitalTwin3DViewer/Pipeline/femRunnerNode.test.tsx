@@ -78,4 +78,31 @@ describe("FEM Runner node", () => {
         expect(screen.getByText(/Minimum interval/)).toBeTruthy();
         expect(screen.getByText(/Write the model in the FEM JSON tab/)).toBeTruthy();
     });
+
+    it("simulates a flood on the terrain of its slide", () => {
+        expect(femRunnerProblems({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "flood" })[0]).toMatch(/needs the slide/);
+        expect(femRunnerProblems({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "flood", slide: "slide-2" })).toEqual([]);
+        expect(femRunnerProblems({ kind: "flood", slide: "slide-2:f1" })[0]).toMatch(/needs the slide/);
+        expect(femRunnerProblems({ kind: "flood", slide: "slide-2", fem: "beam" })[0]).toMatch(/geo sets, not a FEM model/);
+        expect(femRunnerProblems({ kind: "flood", slide: "slide-2", manning: 2 })[0]).toMatch(/Manning/);
+        expect(femRunnerProblems({ kind: "flood", slide: "slide-2", floodSet: "a".repeat(37) })[0]).toMatch(/36 at most/);
+        expect(femRunnerProblems({ kind: "flood", slide: "slide-2", outputMinutes: 0.5 })[0]).toMatch(/every minute/);
+        expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Flood")).toBe(true);
+        const Harness = () => {
+            const [s, setS] = useState<Record<string, any>>({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, slide: "slide-2" });
+            return (
+                <>
+                    <SignalNodeSettings type="FemRunner" formData={s} onChange={(k, v) => setS((p) => ({ ...p, [k]: v }))} topicRefs={[]} />
+                    <span data-testid="edges">{s.edges}</span>
+                </>
+            );
+        };
+        render(<Harness />);
+        expect(screen.queryByLabelText("Edges")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Type"), { target: { value: "flood" } });
+        fireEvent.change(screen.getByLabelText("Edges"), { target: { value: "closed" } });
+        expect(screen.getByTestId("edges").textContent).toBe("closed");
+        expect(screen.queryByLabelText("FEM model")).toBeNull();
+        expect(screen.queryByLabelText("Model")).toBeNull();
+    });
 });
