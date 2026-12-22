@@ -41,7 +41,7 @@ func TestWeatherConfig(t *testing.T) {
 func TestWeatherURLs(t *testing.T) {
 	c, _ := parseWeatherConfig(map[string]any{"cells": 11.0, "variables": "temperature_2m"})
 	g, _ := geo.Around(-0.376, 39.47, 10000, 11, 11)
-	urls := c.weatherURLs(g)
+	urls := c.weatherURLs(g, "")
 	// 121 points: 100 and 21
 	if len(urls) != 2 {
 		t.Fatalf("%d requests", len(urls))
@@ -50,6 +50,11 @@ func TestWeatherURLs(t *testing.T) {
 	q := u.Query()
 	if n := len(strings.Split(q.Get("latitude"), ",")); n != 21 || q.Get("timezone") != "GMT" || q.Get("wind_speed_unit") != "ms" || q.Get("forecast_hours") != "48" {
 		t.Errorf("%d points, %v", n, q)
+	}
+	// with the commercial key of the organization
+	keyed, _ := url.Parse(c.weatherURLs(g, "k3y")[0])
+	if keyed.Host != "customer-api.open-meteo.com" || keyed.Query().Get("apikey") != "k3y" {
+		t.Error(keyed)
 	}
 }
 

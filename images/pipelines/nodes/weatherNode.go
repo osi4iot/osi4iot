@@ -99,38 +99,68 @@ func (n *WeatherNode) ask(from common.Message, log *logger.Logger) error {
 	return nil
 }
 
+// get asks a provider: the status and the body (at most aemetMaxBytes)
+func (n *WeatherNode) get(ctx context.Context, url string, header map[string]string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	res, err := n.Fm.GetFunctionHttpClient().Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, aemetMaxBytes))
+	return res.StatusCode, data, err
+}
+
+// the key of the organization for a provider; required: an error without it
+func (n *WeatherNode) key(ctx context.Context, provider string, required bool) (string, error) {
+	key, err := n.Fm.GetGeoProviderKey(ctx, n.GetOrgId(), provider)
+	if err != nil {
+		return "", err
+	}
+	if key == "" && required {
+		return "", fmt.Errorf("the organization has no key of %s: its administrator adds it in Organization admin › Data providers", provider)
+	}
+	return key, nil
+}
+
 // forecast asks, saves the set and gives the payload of the message.
 func (n *WeatherNode) forecast(ctx context.Context) (map[string]any, error) {
 	lon, lat, err := n.centre()
 	if err != nil {
 		return nil, err
 	}
+	switch n.cfg.Source {
+	case sourceObservation:
+		return n.observation(ctx, lon, lat)
+	case sourceWarnings:
+		return n.warnings(ctx, lon, lat)
+	}
 	grid, err := geo.Around(lon, lat, n.cfg.RadiusKm*1000, n.cfg.Cells, n.cfg.Cells)
 	if err != nil {
 		return nil, err
 	}
-	client := n.Fm.GetFunctionHttpClient()
+	key, err := n.key(ctx, "openmeteo", false)
+	if err != nil {
+		return nil, err
+	}
 	var points []openMeteoPoint
-	for _, u := range n.cfg.weatherURLs(grid) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-		if err != nil {
-			return nil, err
-		}
-		res, err := client.Do(req)
+	for _, u := range n.cfg.weatherURLs(grid, key) {
+		status, data, err := n.get(ctx, u, nil)
 		if err != nil {
 			return nil, fmt.Errorf("Open-Meteo did not answer: %w", err)
-		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-		res.Body.Close()
-		if err != nil {
-			return nil, err
 		}
 		batch, err := parseOpenMeteo(data)
 		if err != nil {
 			return nil, err
 		}
-		if res.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("Open-Meteo answered %d", res.StatusCode)
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("Open-Meteo answered %d", status)
 		}
 		points = append(points, batch...)
 	}
@@ -142,15 +172,90 @@ func (n *WeatherNode) forecast(ctx context.Context) (map[string]any, error) {
 		"source": set.Source, "issued": set.Issued.Format(time.RFC3339), "lon": lon, "lat": lat,
 		"series": weatherSeries(set, lon, lat), "attribution": set.Attribution,
 	}
-	if n.cfg.Slide != "" {
-		version, reason, err := function_library.SaveGeoSet(ctx, n, n.Fm, set, n.cfg.Slide)
-		if err != nil {
-			return nil, fmt.Errorf("the forecast could not be saved in the slide %s: %w", n.cfg.Slide, err)
-		}
-		payload["slide"], payload["set"], payload["version"], payload["saved"] = n.cfg.Slide, set.Name, version, reason == ""
-		if reason != "" {
-			payload["reason"] = reason
-		}
+	return payload, n.saveSet(ctx, set, payload)
+}
+
+// saveSet saves the set in the node's slide (when it has one) and says how in the payload
+func (n *WeatherNode) saveSet(ctx context.Context, set *geo.Set, payload map[string]any) error {
+	if n.cfg.Slide == "" {
+		return nil
 	}
+	version, reason, err := function_library.SaveGeoSet(ctx, n, n.Fm, set, n.cfg.Slide)
+	if err != nil {
+		return fmt.Errorf("the set could not be saved in the slide %s: %w", n.cfg.Slide, err)
+	}
+	payload["slide"], payload["set"], payload["version"], payload["saved"] = n.cfg.Slide, set.Name, version, reason == ""
+	if reason != "" {
+		payload["reason"] = reason
+	}
+	return nil
+}
+
+// aemet asks AEMET for one of its products: the envelope, and then its data
+func (n *WeatherNode) aemet(ctx context.Context, path string) ([]byte, error) {
+	key, err := n.key(ctx, "aemet", true)
+	if err != nil {
+		return nil, err
+	}
+	header := map[string]string{"api_key": key, "Accept": "application/json"}
+	status, data, err := n.get(ctx, aemetBase+path, header)
+	if err != nil {
+		return nil, fmt.Errorf("AEMET did not answer: %w", err)
+	}
+	address, err := aemetEnvelope(status, data)
+	if err != nil {
+		return nil, err
+	}
+	status, data, err = n.get(ctx, address, nil)
+	if err != nil {
+		return nil, fmt.Errorf("AEMET did not give its data: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("AEMET answered %d for its data", status)
+	}
+	return data, nil
+}
+
+func (n *WeatherNode) observation(ctx context.Context, lon, lat float64) (map[string]any, error) {
+	data, err := n.aemet(ctx, "/observacion/convencional/todas")
+	if err != nil {
+		return nil, err
+	}
+	records, err := parseAemetObservation(data)
+	if err != nil {
+		return nil, err
+	}
+	radius := n.cfg.RadiusKm * 1000
+	stations := aemetStations(records, lon, lat, radius)
+	payload := map[string]any{"source": "aemet:observation", "issued": time.Now().UTC().Format(time.RFC3339), "lon": lon, "lat": lat,
+		"stations": aemetStationsPayload(stations, n.cfg.aemetVariables()), "attribution": "© AEMET"}
+	grid, err := geo.Around(lon, lat, radius, n.cfg.Cells, n.cfg.Cells)
+	if err != nil {
+		return nil, err
+	}
+	set, reason, err := n.cfg.aemetObservationSet(grid, stations, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if set == nil {
+		payload["saved"], payload["reason"] = false, reason
+		return payload, nil
+	}
+	payload["series"] = weatherSeries(set, lon, lat)
+	return payload, n.saveSet(ctx, set, payload)
+}
+
+func (n *WeatherNode) warnings(ctx context.Context, lon, lat float64) (map[string]any, error) {
+	data, err := n.aemet(ctx, "/avisos_cap/ultimoelaborado/area/"+n.cfg.Area)
+	if err != nil {
+		return nil, err
+	}
+	files, err := capFiles(data)
+	if err != nil {
+		return nil, err
+	}
+	payload := warningsPayload(parseAemetWarnings(files, lon, lat, time.Now()))
+	payload["source"], payload["area"], payload["lon"], payload["lat"] = "aemet:warnings", n.cfg.Area, lon, lat
+	payload["issued"], payload["attribution"] = time.Now().UTC().Format(time.RFC3339), "© AEMET"
 	return payload, nil
 }

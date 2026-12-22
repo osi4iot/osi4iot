@@ -22,6 +22,8 @@ import (
 
 const (
 	openMeteoForecast = "https://api.open-meteo.com/v1/forecast"
+	// with the commercial key of the organization
+	openMeteoCustomer = "https://customer-api.open-meteo.com/v1/forecast"
 	// points a request, and in all (nx × nx)
 	weatherBatch     = 100
 	weatherMaxSide   = 20
@@ -62,7 +64,17 @@ var (
 	weatherSlide = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 )
 
+// the sources of the node
+const (
+	sourceOpenMeteo   = "open-meteo"
+	sourceObservation = "aemet-observation"
+	sourceWarnings    = "aemet-warnings"
+)
+
 type weatherConfig struct {
+	Source string
+	// the area of the warnings of AEMET
+	Area      string
 	Model     string
 	Variables []weatherVariable
 	// the asset of the digital twin, or a point
@@ -80,6 +92,8 @@ type weatherConfig struct {
 
 func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 	c := &weatherConfig{
+		Source:    settingString(settings, "source", sourceOpenMeteo),
+		Area:      settingString(settings, "area", "esp"),
 		Model:     settingString(settings, "model", "best_match"),
 		Center:    settingString(settings, "center", "asset"),
 		Lon:       settingNumber(settings, "lon", math.NaN()),
@@ -92,6 +106,12 @@ func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 		Slide:     settingString(settings, "slide", ""),
 		Set:       settingString(settings, "set", "weather"),
 	}
+	if c.Source != sourceOpenMeteo && c.Source != sourceObservation && c.Source != sourceWarnings {
+		return nil, fmt.Errorf("the source %q is not open-meteo, aemet-observation or aemet-warnings", c.Source)
+	}
+	if c.Source == sourceWarnings && !slices.Contains(aemetAreas, c.Area) {
+		return nil, fmt.Errorf("the area %q of the warnings is not one of AEMET (esp, 61…79)", c.Area)
+	}
 	if !weatherModel.MatchString(c.Model) {
 		return nil, fmt.Errorf("the model %q is not one of Open-Meteo (best_match, ecmwf_ifs025, icon_d2…)", c.Model)
 	}
@@ -101,6 +121,18 @@ func parseWeatherConfig(settings map[string]any) (*weatherConfig, error) {
 	}
 	for _, name := range names {
 		i := slices.IndexFunc(weatherVariables, func(v weatherVariable) bool { return v.name == name })
+		if c.Source == sourceObservation {
+			// the variables of the stations: their own list (pressure and snow depth are only there)
+			j := slices.IndexFunc(aemetVariables, func(v aemetVariable) bool { return v.name == name })
+			if j < 0 {
+				return nil, fmt.Errorf("the stations of AEMET do not give the variable %q", name)
+			}
+			a := aemetVariables[j]
+			if !slices.ContainsFunc(c.Variables, func(v weatherVariable) bool { return v.name == name }) {
+				c.Variables = append(c.Variables, weatherVariable{name: a.name, units: a.units, vector: a.vector})
+			}
+			continue
+		}
 		if i < 0 {
 			return nil, fmt.Errorf("the variable %q is not one the node asks for", name)
 		}
@@ -150,8 +182,9 @@ func (c *weatherConfig) hourly() []string {
 	return out
 }
 
-// weatherURLs are the requests for the centres of the cells of a grid, weatherBatch points each.
-func (c *weatherConfig) weatherURLs(g geo.Grid) []string {
+// weatherURLs are the requests for the centres of the cells of a grid, weatherBatch points each; with a key, those of
+// the commercial service.
+func (c *weatherConfig) weatherURLs(g geo.Grid, key string) []string {
 	var lons, lats []string
 	for j := range g.Ny {
 		for i := range g.Nx {
@@ -174,6 +207,11 @@ func (c *weatherConfig) weatherURLs(g geo.Grid) []string {
 		}
 		q.Set("timezone", "GMT")
 		q.Set("wind_speed_unit", "ms")
+		if key != "" {
+			q.Set("apikey", key)
+			out = append(out, openMeteoCustomer+"?"+q.Encode())
+			continue
+		}
 		out = append(out, openMeteoForecast+"?"+q.Encode())
 	}
 	return out

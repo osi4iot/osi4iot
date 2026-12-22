@@ -13,6 +13,7 @@ import (
 	"pipelines/logger"
 	"pipelines/utils"
 
+	"strings"
 	"sync"
 	"time"
 )
@@ -859,4 +860,27 @@ func (a *Admin) FemJobRequest(ctx context.Context, method, path string, body any
 	defer resp.Body.Close()
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	return resp.StatusCode, answer, err
+}
+
+// GetGeoProviderKey is the encrypted key of a data provider of the maps of an organization (admin_api
+// geoProviderKey.ts); "" when it has none.
+func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId int, provider string) (string, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/geo_provider_key_secret/%d/%s", a.baseUrl, orgId, neturl.PathEscape(provider))
+	response, err := utils.HttpGetWithJwt(ctx, url, token)
+	if err != nil {
+		if strings.Contains(err.Error(), "status code: 404") {
+			return "", nil
+		}
+		return "", err
+	}
+	var answer struct {
+		EncryptedKey string `json:"encryptedKey"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return "", fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.EncryptedKey, nil
 }

@@ -166,6 +166,9 @@ type Manager interface {
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)
 	// SaveSlideGeoSet saves a geo set in a slide of the digital twin's Viewer (geo.SaveToSlide, the Weather node;
 	// admin_api geoSets.ts): dir holds its manifest.json and the folder of its Parquet files; false: it already had it.
+	// GetGeoProviderKey is the key of a data provider of the maps (aemet, openmeteo, meteofrance, cds) of an
+	// organization, decrypted; "" when it has none.
+	GetGeoProviderKey(ctx context.Context, orgId int, provider string) (string, error)
 	SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name, version, dir string) (bool, error)
 	// RemoveSlideGeoSet removes a geo set of a slide (geo.RemoveFromSlide); false: it had none of that name.
 	RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name string) (bool, error)

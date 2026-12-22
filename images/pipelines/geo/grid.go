@@ -184,3 +184,8 @@ func Around(lon, lat, radius float64, nx, ny int) (Grid, error) {
 	g.Origin = [2]float64{lon - dLon*float64(nx-1)/2, lat - dLat*float64(ny-1)/2}
 	return g, g.Validate()
 }
+
+// Distance is the distance in metres between two points (on a sphere, enough for a site of some km).
+func Distance(lon1, lat1, lon2, lat2 float64) float64 {
+	return metres(lon1, lat1, lon2, lat2)
+}
