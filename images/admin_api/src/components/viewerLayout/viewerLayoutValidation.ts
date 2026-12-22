@@ -27,7 +27,8 @@
 // after how long without a change the state is shown as old), "health" and "pipelineLogs" (a group's control room)
 // and "orgOverview" (the indicators of the organization, organizationOverview.ts: unavailableStatuses, the statuses
 // that are not available, "Alarm" when none; period, the one it opens with) and "simulator" (the digital twin's
-// simulator; one per slide; format: its own parameters, those of its slide; without it, the digital twin's format).
+// simulator; one per slide; format: its own parameters, those of its slide; without it, the digital twin's format)
+// and "map" (a base map of the platform with layers over it: map, see mapPanelValidation.ts).
 //
 // On a slide with a canvas, frame is the frame of the drawing a panel is in (the frontend keeps it as the panel is
 // placed). There each frame can have its own 3D model and its own simulator: the scope "<slide>:<frame>"
@@ -122,6 +123,8 @@ export const VIEWER_LAYOUT_MAX_BYTES = 10_000_000; // as the viewer configuratio
 // the settings of a chart (options, fieldConfig): JSON objects, at most this size and depth
 export const CHART_SETTINGS_MAX_BYTES = 20000;
 export const CHART_SETTINGS_MAX_DEPTH = 8;
+import { IViewerMap, validateMap } from "./mapPanelValidation";
+
 export const CHART_VIZ = ["timeseries", "barchart", "stat", "gauge", "bargauge", "table", "piechart", "statetimeline", "histogram"] as const;
 // links (data links, panel links): web addresses or paths of this platform only (no javascript:, data:…)
 const SAFE_URL = /^(https?:\/\/|\/(?!\/))/i;
@@ -146,6 +149,8 @@ export const VIEWER_PANEL_TYPES = [
 	"orgOverview",
 	// the digital twin's simulator (one per slide; docked or floating)
 	"simulator",
+	// a Map: a base map of the platform and layers over it (mapPanelValidation.ts)
+	"map",
 	// a Data chart: the data of one JSON (the last message of a topic, the asset's state or a formula) as a 2D chart,
 	// a heat map, a 3D surface or 3D points (data). The 3D Surface panels ("surface") are Data charts of kind
 	// "surface" now: still accepted, the frontend turns them into Data charts.
@@ -680,6 +685,7 @@ export interface IViewerPanel {
 	playbackSpeed?: number;
 	surface?: IViewerSurface;
 	data?: IDataChart;
+	map?: IViewerMap;
 	series?: IChartSeries[];
 	range?: (typeof CHART_RANGES)[number];
 	viz?: (typeof CHART_VIZ)[number];
@@ -1102,6 +1108,12 @@ const validatePanels = (
 			const data = validateDataChart(p.data);
 			if (typeof data === "string") return `${where}: ${data}`;
 			panel.data = data;
+		}
+		// a new Map panel has no map until its editor applies one
+		if (p.type === "map" && p.map !== undefined) {
+			const map = validateMap(p.map);
+			if (typeof map === "string") return `${where}: ${map}`;
+			panel.map = map;
 		}
 		if (p.type === "chart") {
 			const series = validateChartSeries(p.series);

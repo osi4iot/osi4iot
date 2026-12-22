@@ -24,6 +24,7 @@ import { migrateDigitalTwinsPipelineTopics } from "./components/digitalTwin/digi
 import { migrateAssetDeviceTopicRefs } from "./components/asset/assetTopicRefs";
 import S3FolderController from "./components/s3_folder/s3_folder.controller";
 import GroupKnowledgeController from "./components/group/groupKnowledge.controller";
+import BaseMapController from "./components/baseMap/baseMap.controller";
 import LlmModelsController from "./components/organization/llmModels.controller";
 import AlarmHistoryController from "./components/alarmHistory/alarmHistory.controller";
 import ApprovalHistoryController from "./components/approvalHistory/approvalHistory.controller";
@@ -194,6 +195,7 @@ const main = async (): Promise<void> => {
 			new BuildingController(),
 			new GroupController(),
 			new GroupKnowledgeController(),
+			new BaseMapController(),
 			new LlmModelsController(),
 			new LlmUsageController(),
 			new AlarmHistoryController(),
