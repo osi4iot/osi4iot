@@ -718,3 +718,7 @@ wires conserva su índice; el editor de los Function conoce las opciones de `fem
 
 admin_api 2.0.8 y frontend 2.0.9 (CLI 2.0.36): el panel Map (entrega M1 de `docs/mapas.md`), con los mapas base de
 `osi4iot maps` en `org_data/maps/` del bucket (`GET /base_maps/:groupId`); fem_runner y pipelines no cambian.
+
+pipelines 2.0.16, admin_api 2.0.9 y frontend 2.0.10 (CLI 2.0.37): los campos meteorológicos del panel Map (entrega M2
+de `docs/mapas.md`): los conjuntos geo de una diapositiva, `go.geo` y `geo.SaveToSlide`, el nodo Weather con
+Open-Meteo y las capas de campo y de partículas con la barra de tiempo; fem_runner no cambia.
