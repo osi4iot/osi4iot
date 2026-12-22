@@ -52,6 +52,9 @@ export const femJobVersion = (jobId: string, part = ""): string =>
 		.digest("hex")
 		.slice(0, 16);
 
+// the name of the geo sets of a flood (its _max adds 4): as a geo set's (geoSetValidation.ts GEO_SET_NAME)
+export const FLOOD_SET_NAME = /^[A-Za-z0-9_-]{1,36}$/;
+
 export interface IFemJobRequest {
 	kind: FemJobKind;
 	model?: Record<string, unknown>; // viewer, solve
@@ -59,6 +62,8 @@ export interface IFemJobRequest {
 	points?: unknown[];
 	cases?: unknown[]; // reduced
 	viewer?: Record<string, unknown>;
+	flood?: Record<string, unknown>; // flood: the model of hydro (fem_go_lib)
+	geo?: Record<string, unknown>; // flood: the name, grid and start of its geo sets
 	digitalTwinId: number | null;
 	slide: string; // "": the results stay in the folder of the job
 	fem: string;
@@ -84,6 +89,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"points",
 		"cases",
 		"viewer",
+		"flood",
+		"geo",
 		"digitalTwinId",
 		"slide",
 		"fem",
@@ -98,7 +105,16 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	const kind = body.kind as FemJobKind;
 	if (!FEM_JOB_KINDS.includes(kind)) return `kind must be one of ${FEM_JOB_KINDS.join(", ")}`;
 	const study = kind === "parametric" || kind === "reduced";
-	if (study) {
+	if (kind === "flood") {
+		if (!isObject(body.flood) || !isObject(body.geo))
+			return "A flood needs flood (its model: the grid, elevation, roughness, inflows, rain, edges and times) and geo (the name, grid and start of its geo sets)";
+		if (["model", "study", "points", "cases", "viewer", "fem"].some((k) => body[k] !== undefined))
+			return "A flood has only flood and geo: its results are geo sets, not a FEM model";
+		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
+			return "geo.name is the name of the geo sets of the flood: letters, digits, _ and -, at most 36";
+	} else if (body.flood !== undefined || body.geo !== undefined) {
+		return "flood and geo are for the kind flood";
+	} else if (study) {
 		if (body.model !== undefined) return `A job ${kind} has no model: each of its points has its own`;
 		if (kind === "parametric" && (!isObject(body.study) || !Array.isArray(body.points) || body.points.length === 0))
 			return "A parametric model needs study (its variables and families) and points ([{parameters, model, label}], fem.Points gives them)";
@@ -127,6 +143,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 			return "slide must be the id of a slide, or <slide id>:<frame id>";
 		if (digitalTwinId === null) return "slide needs the digitalTwinId of its digital twin";
 		if (kind === "solve") return "The results of the kind solve do not go to a slide: they are numbers";
+		if (kind === "flood" && body.slide.includes(":"))
+			return "The geo sets of a flood go to a slide, not to a frame";
 		slide = body.slide;
 	}
 	let fem = "";
@@ -136,7 +154,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (!slide) return "fem is the FEM model of the slide: it needs slide";
 		fem = body.fem;
 	}
-	if (slide && !fem) fem = DEFAULT_FEM_MODEL;
+	// the results of a flood are geo sets of the slide, not a FEM model
+	if (slide && !fem && kind !== "flood") fem = DEFAULT_FEM_MODEL;
 	let maxSeconds = 0;
 	if (body.maxSeconds !== undefined) {
 		if (
@@ -175,6 +194,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		points: body.points as unknown[] | undefined,
 		cases: body.cases as unknown[] | undefined,
 		viewer: body.viewer as Record<string, unknown> | undefined,
+		flood: body.flood as Record<string, unknown> | undefined,
+		geo: body.geo as Record<string, unknown> | undefined,
 		digitalTwinId,
 		slide,
 		fem,
@@ -236,6 +257,8 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			points: request.points,
 			cases: request.cases,
 			viewer: request.viewer,
+			flood: request.flood,
+			geo: request.geo,
 			partials: request.kind === "parametric" && request.slide !== "" ? true : undefined,
 		})
 	);

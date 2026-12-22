@@ -82,12 +82,30 @@ export const saveGeoSet = async (
 	slideId: string,
 	name: string,
 	save: IGeoSetSave
-): Promise<boolean> => {
-	const folder = `${twinKeyBase(digitalTwin)}/${INCOMING_FOLDER}/${save.incoming}`;
+): Promise<boolean> =>
+	(await saveGeoSetFrom(
+		digitalTwin,
+		slideId,
+		name,
+		`${twinKeyBase(digitalTwin)}/${INCOMING_FOLDER}/${save.incoming}`,
+		save.version
+	)) !== null;
+
+// Saves the set of a folder of the bucket (its manifest.json and set_<version>/, as a FEM job flood leaves them) as the
+// set `name` of the slide: its version, or null when the slide already had it. version: the one it must have (any, when
+// omitted).
+export const saveGeoSetFrom = async (
+	digitalTwin: Twin,
+	slideId: string,
+	name: string,
+	folder: string,
+	version?: string
+): Promise<string | null> => {
 	const manifest = validateGeoManifest(await readJson(`${folder}/${MANIFEST_FILE}`));
 	if (typeof manifest === "string") throw new GeoSetError(manifest);
 	if (manifest.name !== name) throw new GeoSetError(`the set is ${manifest.name}, not ${name}`);
-	if (manifest.path !== `set_${save.version}`) throw new GeoSetError("the version is not that of its files");
+	if (version !== undefined && manifest.path !== `set_${version}`)
+		throw new GeoSetError("the version is not that of its files");
 	const sizes = new Map((await listObjects(folder)).map((o) => [o.key.slice(folder.length + 1), o.size]));
 	const missing = manifest.files.filter((f) => !sizes.has(`${manifest.path}/${f.file}`)).map((f) => f.file);
 	if (missing.length > 0) throw new GeoSetError(`its files are not in the bucket (${missing.join(", ")})`);
@@ -100,7 +118,7 @@ export const saveGeoSet = async (
 	const base = `${geoKeyBase(digitalTwin, slideId)}/${name}`;
 	const current = validateGeoManifest(await readJson(`${base}/${MANIFEST_FILE}`));
 	const before = typeof current === "string" ? undefined : current.path;
-	if (before === manifest.path) return false;
+	if (before === manifest.path) return null;
 	if (before === undefined) {
 		const others = (await setNames(digitalTwin, slideId)).filter((n) => n !== name);
 		if (others.length >= GEO_MAX_SETS)
@@ -124,7 +142,7 @@ export const saveGeoSet = async (
 		if (inside !== undefined && first !== manifest.path && first !== before) old.add(first);
 	}
 	for (const path of old) await removePrefix(`${base}/${path}`);
-	return true;
+	return manifest.path.slice("set_".length);
 };
 
 // false: the slide had no set of that name

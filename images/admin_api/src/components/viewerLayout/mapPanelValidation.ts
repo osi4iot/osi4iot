@@ -8,11 +8,13 @@
 //     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... },
 //     { id, type: "field", set, variable, colormap, opacity, min?, max?, contours?, contourLevels?, ... },
 //     { id, type: "vectors", set, variable, color, opacity, particles, speed, ... },
-//     { id, type: "radar", opacity, smooth?, snow?, ... } ],
+//     { id, type: "radar", opacity, smooth?, snow?, ... },
+//     { id, type: "flood", set, show: "depth" | "max_depth" | "arrival", opacity, minDepth (0–10 m), max?, contours?, ... } ],
 //   time?: { follow: "live" | "bar" },
 //   terrain?: { set, variable, exaggeration (0.1–10), hillshade? } }
 //
-// field and vectors draw a variable of a geo set of the slide (digitalTwin/geoSets.ts) at the time of the panel's bar.
+// field and vectors draw a variable of a geo set of the slide (digitalTwin/geoSets.ts) at the time of the panel's bar;
+// flood draws the depth of a set, or the greatest depth or the arrival of its <set>_max (a flood simulated by fem_runner).
 //
 // A new panel has no map until its editor applies one.
 export const MAP_THEMES = ["light", "dark"] as const;
@@ -29,7 +31,8 @@ const GEO_SET = /^[A-Za-z0-9_-]{1,40}$/;
 const GEO_VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
 export const MAP_TIME_FOLLOW = ["live", "bar"] as const;
-const LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar"] as const;
+const LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar", "flood"] as const;
+export const FLOOD_SHOW = ["depth", "max_depth", "arrival"] as const;
 
 export interface IMapView {
 	center: [number, number];
@@ -64,6 +67,8 @@ export interface IMapLayer {
 	colormap?: (typeof MAP_COLORMAPS)[number];
 	contours?: boolean;
 	contourLevels?: number;
+	show?: (typeof FLOOD_SHOW)[number];
+	minDepth?: number;
 	particles?: number;
 	speed?: number;
 	smooth?: boolean;
@@ -130,7 +135,7 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		if (typeof raw.hidden !== "boolean") return `${raw.id}: hidden must be true or false`;
 		if (raw.hidden) layer.hidden = true;
 	}
-	if (raw.color !== undefined || (type !== "raster" && type !== "field" && type !== "radar")) {
+	if (raw.color !== undefined || (type !== "raster" && type !== "field" && type !== "radar" && type !== "flood")) {
 		if (typeof raw.color !== "string" || !COLOR.test(raw.color)) return `${raw.id}: the color must be #rrggbb`;
 		layer.color = raw.color;
 	}
@@ -140,7 +145,8 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		type === "raster" ||
 		type === "field" ||
 		type === "vectors" ||
-		type === "radar"
+		type === "radar" ||
+		type === "flood"
 	) {
 		if (!isNumber(raw.opacity, 0, 1)) return `${raw.id}: the opacity must be from 0 to 1`;
 		layer.opacity = raw.opacity;
@@ -242,6 +248,23 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 			if (raw[key] === undefined) continue;
 			if (typeof raw[key] !== "boolean") return `${raw.id}: ${key} must be true or false`;
 			if (raw[key]) layer[key] = true;
+		}
+	}
+	if (type === "flood") {
+		if (typeof raw.set !== "string" || !GEO_SET.test(raw.set)) return `${raw.id}: the geo set is needed`;
+		layer.set = raw.set;
+		if (!FLOOD_SHOW.includes(raw.show as (typeof FLOOD_SHOW)[number]))
+			return `${raw.id}: show must be ${FLOOD_SHOW.join(", ")}`;
+		layer.show = raw.show as (typeof FLOOD_SHOW)[number];
+		if (!isNumber(raw.minDepth, 0, 10)) return `${raw.id}: minDepth must be from 0 to 10 m`;
+		layer.minDepth = raw.minDepth;
+		if (raw.max !== undefined) {
+			if (!isNumber(raw.max, 0.01, 1000)) return `${raw.id}: the top of the scale must be from 0.01 to 1000 m`;
+			layer.max = raw.max;
+		}
+		if (raw.contours !== undefined) {
+			if (typeof raw.contours !== "boolean") return `${raw.id}: contours must be true or false`;
+			if (raw.contours) layer.contours = true;
 		}
 	}
 	if (type === "vectors") {

@@ -15,6 +15,7 @@ import {
 	SlideFemModelError,
 } from "../digitalTwin/slideFemModel";
 import { listObjects, removePrefix } from "../digitalTwin/slideModels";
+import { GeoSetError, geoSlideProblem, saveGeoSetFrom } from "../digitalTwin/geoSets";
 import { topicNatsSubject } from "../mesurement/measurementDAL";
 import natsClient from "../../config/natsConfig";
 import pool from "../../config/dbconfig";
@@ -86,12 +87,60 @@ const notifyViewers = async (job: IFemJobRow, version: string): Promise<void> =>
 	natsClient.publish(topicNatsSubject("dtm2sim", topic.groupUid, topic.topicUid), JSON.stringify(message));
 };
 
+// Tells the viewers that show the slide that a geo set changed (as pipelines does after geo.SaveToSlide)
+const notifyGeoSet = async (job: IFemJobRow, name: string, version: string): Promise<void> => {
+	const result = await pool.query(
+		`SELECT t.topic_uid AS "topicUid", g.group_uid AS "groupUid" FROM grafanadb.digital_twin_topic dtt
+		INNER JOIN grafanadb.topic t ON t.id = dtt.topic_id INNER JOIN grafanadb.group g ON g.id = t.group_id
+		WHERE dtt.digital_twin_id = $1 AND dtt.topic_ref = 'dtm2sim'`,
+		[job.digitalTwinId]
+	);
+	const topic = result.rows[0];
+	if (!topic) return;
+	const message = { newGeoSet: { slide: job.slide, name, version } };
+	natsClient.publish(topicNatsSubject("dtm2sim", topic.groupUid, topic.topicUid), JSON.stringify(message));
+};
+
+// Saves the geo sets of a flood (out/geo/<name>/) in its slide; the reason when it could not
+const saveFloodToSlide = async (
+	job: IFemJobRow,
+	digitalTwin: { orgId: number; groupId: number; id: number }
+): Promise<string> => {
+	const layout = (await getViewerLayout(job.groupId, digitalTwin.id))?.layout ?? null;
+	const refused = geoSlideProblem(layout, job.slide);
+	if (refused) return refused;
+	const base = `${femJobFolder(job.orgId, job.groupId, job.id)}/out/geo`;
+	const names = new Set<string>();
+	for (const o of await listObjects(base)) {
+		const [name, file] = o.key.slice(base.length + 1).split("/");
+		if (file === "manifest.json") names.add(name);
+	}
+	if (names.size === 0) return "The flood left no geo sets";
+	for (const name of [...names].sort()) {
+		let version: string | null;
+		try {
+			version = await saveGeoSetFrom(digitalTwin, job.slide, name, `${base}/${name}`);
+		} catch (error) {
+			if (error instanceof GeoSetError) return `The geo set ${name}: ${error.message}`;
+			throw error;
+		}
+		if (version !== null) await notifyGeoSet(job, name, version);
+	}
+	return "";
+};
+
 // Saves results of a job in its slide (part: a partial set, partial/<n>, with its status: running unless status says
 // how the job ended); the reason when it could not
 const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: string): Promise<string> => {
 	const digitalTwin = await getDigitalTwinByProp("id", job.digitalTwinId);
 	if (!digitalTwin || Number(digitalTwin.groupId) !== job.groupId)
 		return "The digital twin of the job no longer exists";
+	if (job.kind === "flood")
+		return saveFloodToSlide(job, {
+			orgId: Number(digitalTwin.orgId),
+			groupId: Number(digitalTwin.groupId),
+			id: Number(digitalTwin.id),
+		});
 	const group = await getGroupByProp("id", job.groupId);
 	const layout = (await getViewerLayout(job.groupId, digitalTwin.id))?.layout ?? null;
 	const refused = pipelineModelProblem(layout, job.slide, job.byEditor);
