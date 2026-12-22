@@ -4,9 +4,11 @@ package nodes
 // admin_api, follows its events and tells when it ends. A Function node prepares the job (fem.Points, a model…) and
 // does not wait for it: the calculation may take hours. This file is the logic without NATS or admin_api.
 //
-// Input: payload {kind, model} (viewer, solve), {kind: "parametric", study, points} or {kind: "reduced", cases}, with
-// viewer (the options of the export) optional; kind may come from the settings. payload.cancel = true cancels the
-// node's jobs that have not ended.
+// Input: payload {fem_runner_type, model} (viewer, solve), {fem_runner_type: "parametric", study, points} or
+// {fem_runner_type: "reduced", cases}, with viewer (the options of the export) optional; the type may come from the
+// settings (payload.kind is its older name). With the model in the node (modelSource "node", viewer and solve), the
+// model is the FEM JSON of the settings, its placeholders filled with the last values of their topics
+// (femRunnerTemplate.go), and any message sends it. payload.cancel = true cancels the node's jobs that have not ended.
 //
 // Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
 // solve and reduced, the result).
@@ -39,26 +41,52 @@ var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced"}
 // femRunnerEndStates are the states that end a job (admin_api FEM_JOB_END_STATES).
 var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelled": true, "timeout": true}
 
+const (
+	femRunnerModelMessage = "message" // payload.model
+	femRunnerModelNode    = "node"    // the FEM JSON of the settings
+)
+
 type femRunnerConfig struct {
-	Kind       string // when the payload does not say it
+	Kind       string // the type, when the payload does not say it
 	Slide      string // "" : the results stay in the job's folder
 	Fem        string // the FEM model of the slide ("": admin_api's default)
 	MaxSeconds int    // 0: that of the pool
 	OnNew      string
 	Progress   bool
+	// the model written in the node
+	ModelSource  string
+	FemJson      string
+	MinInterval  time.Duration // between two jobs of the FEM JSON: the last values wait for it
+	OnlyOnChange bool          // a FEM JSON whose values are those of the last job sends nothing
 }
 
 func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 	cfg := &femRunnerConfig{
-		Kind:       settingString(settings, "kind", "viewer"),
-		Slide:      settingString(settings, "slide", ""),
-		Fem:        settingString(settings, "fem", ""),
-		MaxSeconds: int(settingNumber(settings, "maxSeconds", 0)),
-		OnNew:      settingString(settings, "onNew", femRunnerOnNewCancel),
-		Progress:   settingBool(settings, "progress", false),
+		Kind:         settingString(settings, "kind", "viewer"),
+		Slide:        settingString(settings, "slide", ""),
+		Fem:          settingString(settings, "fem", ""),
+		MaxSeconds:   int(settingNumber(settings, "maxSeconds", 0)),
+		OnNew:        settingString(settings, "onNew", femRunnerOnNewCancel),
+		Progress:     settingBool(settings, "progress", false),
+		ModelSource:  settingString(settings, "modelSource", femRunnerModelMessage),
+		FemJson:      settingString(settings, "femJson", ""),
+		MinInterval:  time.Duration(settingNumber(settings, "minInterval", 0) * float64(time.Second)),
+		OnlyOnChange: settingBool(settings, "onlyOnChange", true),
 	}
 	if !femRunnerKind(cfg.Kind) {
-		return nil, fmt.Errorf("kind must be one of %s", strings.Join(femRunnerKinds, ", "))
+		return nil, fmt.Errorf("the type must be one of %s", strings.Join(femRunnerKinds, ", "))
+	}
+	switch cfg.ModelSource {
+	case femRunnerModelMessage:
+	case femRunnerModelNode:
+		if cfg.Kind != "viewer" && cfg.Kind != "solve" {
+			return nil, fmt.Errorf("a FEM JSON in the node is a model: the type must be viewer or solve")
+		}
+	default:
+		return nil, fmt.Errorf("modelSource must be %q or %q", femRunnerModelMessage, femRunnerModelNode)
+	}
+	if cfg.MinInterval < 0 {
+		return nil, fmt.Errorf("minInterval must be 0 or more seconds")
 	}
 	if cfg.OnNew != femRunnerOnNewCancel && cfg.OnNew != femRunnerOnNewQueue {
 		return nil, fmt.Errorf("onNew must be %q or %q", femRunnerOnNewCancel, femRunnerOnNewQueue)
@@ -104,14 +132,26 @@ func jsonPayload(payload map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-// femJobBody is what admin_api takes to submit the job of a message (POST /fem_job/<groupId>), or what is wrong in it.
-func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int, nodeUid string) (map[string]any, error) {
+// femRunnerType is the type of the job of a payload: payload.fem_runner_type (payload.kind, its older name), else that
+// of the settings.
+func (cfg *femRunnerConfig) femRunnerType(payload map[string]any) (string, error) {
 	kind := cfg.Kind
-	if k, ok := payload["kind"].(string); ok && k != "" {
-		kind = k
+	for _, key := range []string{"kind", "fem_runner_type"} {
+		if k, ok := payload[key].(string); ok && k != "" {
+			kind = k
+		}
 	}
 	if !femRunnerKind(kind) {
-		return nil, fmt.Errorf("payload.kind must be one of %s", strings.Join(femRunnerKinds, ", "))
+		return "", fmt.Errorf("payload.fem_runner_type must be one of %s", strings.Join(femRunnerKinds, ", "))
+	}
+	return kind, nil
+}
+
+// femJobBody is what admin_api takes to submit the job of a message (POST /fem_job/<groupId>), or what is wrong in it.
+func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int, nodeUid string) (map[string]any, error) {
+	kind, err := cfg.femRunnerType(payload)
+	if err != nil {
+		return nil, err
 	}
 	body := map[string]any{"kind": kind, "digitalTwinId": digitalTwinId, "source": "pipeline", "nodeUid": nodeUid}
 	switch kind {
@@ -220,7 +260,7 @@ func acceptedPayload(status int, answer []byte) map[string]any {
 	var job femJobAnswer
 	_ = json.Unmarshal(answer, &job)
 	if status == 201 && job.Id != "" {
-		return map[string]any{"accepted": true, "jobId": job.Id, "kind": job.Kind, "state": job.State}
+		return map[string]any{"accepted": true, "jobId": job.Id, "fem_runner_type": job.Kind, "state": job.State}
 	}
 	reason := job.Message
 	if reason == "" {
@@ -234,7 +274,7 @@ func acceptedPayload(status int, answer []byte) map[string]any {
 
 // progressPayload is the message of output 1 for an event that does not end a job.
 func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
-	p := map[string]any{"jobId": job.JobId, "kind": job.Kind, "state": e.State, "attempt": e.Attempt,
+	p := map[string]any{"jobId": job.JobId, "fem_runner_type": job.Kind, "state": e.State, "attempt": e.Attempt,
 		"cpuSeconds": e.CpuSeconds, "wallSeconds": e.WallSeconds}
 	if e.Total > 0 {
 		p["done"], p["total"] = e.Done, e.Total
@@ -247,7 +287,7 @@ func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
 
 // endPayload is the message of output 2: the job as admin_api keeps it, and the result when there is one.
 func endPayload(job *femRunnerJob, a femJobAnswer, result any) map[string]any {
-	p := map[string]any{"jobId": job.JobId, "kind": job.Kind, "state": a.State, "attempts": a.Attempt,
+	p := map[string]any{"jobId": job.JobId, "fem_runner_type": job.Kind, "state": a.State, "attempts": a.Attempt,
 		"cpuSeconds": a.CpuSeconds, "wallSeconds": a.WallSeconds, "peakMemoryMB": a.PeakMemoryMb}
 	if a.Error != "" {
 		p["error"] = a.Error
@@ -295,4 +335,44 @@ func resultFile(kind, state string, files []string) string {
 // femJobFolder is the folder of a job in the bucket (admin_api femJobService.ts femJobFolder).
 func femJobFolder(orgId, groupId int, jobId string) string {
 	return fmt.Sprintf("org_data/org_%d/group_%d/femJobs/%s", orgId, groupId, jobId)
+}
+
+// femRunnerTemplateState is what the node keeps for its FEM JSON, in the digital twin's KV: the last payload of each
+// source, the message of the last values (its topic and state go on in the outputs), and the last job sent.
+type femRunnerTemplateState struct {
+	Values   map[string]any `json:"values"`
+	Topic    string         `json:"topic"`
+	State    map[string]any `json:"state,omitempty"`
+	LastSent string         `json:"lastSent,omitempty"`
+	LastHash string         `json:"lastHash,omitempty"`
+	Dirty    bool           `json:"dirty,omitempty"` // values that wait for the minimum interval
+}
+
+const (
+	femTemplateSend = "send"
+	femTemplateSkip = "skip" // the values of the last job
+	femTemplateWait = "wait" // within the minimum interval: the clock sends them after it
+)
+
+// decide says what to do with a model of the FEM JSON (hash: that of its JSON), and keeps it as sent when it is sent.
+func (st *femRunnerTemplateState) decide(hash string, now time.Time, onlyOnChange bool, interval time.Duration) string {
+	if onlyOnChange && hash == st.LastHash {
+		st.Dirty = false
+		return femTemplateSkip
+	}
+	if last, err := time.Parse(time.RFC3339Nano, st.LastSent); err == nil && interval > 0 && now.Sub(last) < interval {
+		st.Dirty = true
+		return femTemplateWait
+	}
+	st.LastSent, st.LastHash, st.Dirty = now.UTC().Format(time.RFC3339Nano), hash, false
+	return femTemplateSend
+}
+
+// due says whether the clock must send the values that waited.
+func (st *femRunnerTemplateState) due(now time.Time, interval time.Duration) bool {
+	if !st.Dirty {
+		return false
+	}
+	last, err := time.Parse(time.RFC3339Nano, st.LastSent)
+	return err != nil || now.Sub(last) >= interval
 }

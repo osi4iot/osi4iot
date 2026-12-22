@@ -1524,7 +1524,12 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         details:
             "A Function node has 10 s and must not wait for a calculation that may take hours: it prepares the job (a FEM model, or the study and its points with fem.Points, or the cases of a reduced model) and sends it in a message to a FEM Runner node. The node submits it to admin_api, which keeps it until it fits in the limits of the organization (the jobs calculated at once by the organization and by the group) and gives it to a replica of fem_runner. The replica calculates it with all its CPUs and leaves the results in the bucket; when the node names a slide, admin_api saves them there and the open viewers load them, also the points of a parametric study as they converge. The node follows the events of its jobs and sends a message when one ends. The jobs that have not ended are kept in the digital twin's key-value store, so that any pipelines replica follows them; every minute the leader asks for those whose end was not heard.",
         params: [
-            { name: "Kind", description: "viewer (a model and its results for the viewer), solve (only the numbers, in output 2), parametric (payload.study and payload.points) or reduced (payload.cases); payload.kind overrides it." },
+            { name: "Type", description: "viewer (a model and its results for the viewer), solve (only the numbers, in output 2), parametric (payload.study and payload.points) or reduced (payload.cases); payload.fem_runner_type overrides it (payload.kind, its older name, too)." },
+            { name: "Model", description: "From the message (payload.model, or payload.study or payload.cases), or the FEM JSON written in the node, in its FEM JSON tab (viewer and solve). Its values may come from the messages: {{dev2pdb_1.cyclesPerHour|0}} is the field cyclesPerHour of the last message of the topic dev2pdb_1, or 0 while it has sent none. Any topic reference of the digital twin (dev2pdb_1, dtm2pdb_2, sim2dtm…), or payload: the message that has just come. Any message that comes sends the model, with the last values of each topic." },
+            { name: "The path of a value", description: "As the measurements of a sensor name a field: dots between levels (.battery.voltage), numbers for the items of an array (.sensors.0.t), * for all of them (.sensors.*.t gives the list of the t of every item), or a JSON Pointer (/power/dc.v/x, for a name with dots; ~1 is / and ~0 is ~). Without a path, the whole payload. After |, the default: JSON (0, [1, 2], true) or else a text. Without a default, a value that is missing refuses the job (output 0)." },
+            { name: "Where a value goes", description: "A placeholder that is the whole of a text (\"{{dev2pdb_1.load|0}}\") or goes without quotes ({{dev2pdb_1.load|0}}) is replaced by the value itself: a number stays a number, a list a list. Inside a longer text (\"case {{payload.id}}\") it is written in the text." },
+            { name: "Minimum interval between jobs (s)", description: "With the FEM JSON in the node: the values that come sooner after a job wait, and the last ones are sent when the interval has passed (by the leader replica, every second). 0: each message sends at once." },
+            { name: "Only when a value changes", description: "With the FEM JSON in the node: a model equal to that of the last job (the same values) sends nothing. Off: every message sends one." },
             { name: "Slide and FEM model", description: "Where the results are shown, as fem.SaveToSlide does (the 3D Model panel of the slide must take the models of the pipeline); empty: they stay in the job's folder in the bucket." },
             { name: "Maximum time (s)", description: "The longest the job may take; 0: that of the pool (1 h in the shared pool). A job that reaches it ends with the state timeout." },
             { name: "A new message while a job runs", description: "Cancels the previous jobs of the node (a simulator: only the last state matters), or lets them go on and the new one waits for its turn (studies). At most 100 jobs of a node wait at a time." },
@@ -1533,17 +1538,33 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         inputExamples: [
             {
                 label: "A model for the viewer",
-                code: JSON.stringify({ payload: { kind: "viewer", model: { nodes: "...", elements: "...", loads: "..." } } }, null, 2),
+                code: JSON.stringify({ payload: { fem_runner_type: "viewer", model: { nodes: "...", elements: "...", loads: "..." } } }, null, 2),
             },
             {
                 label: "A parametric study (from fem.Points in a Function node)",
-                code: JSON.stringify({ payload: { kind: "parametric", study: { variables: "..." }, points: ["..."] } }, null, 2),
+                code: JSON.stringify({ payload: { fem_runner_type: "parametric", study: { variables: "..." }, points: ["..."] } }, null, 2),
+            },
+            {
+                label: "The FEM JSON of the node (its tab): the load of a sensor, the material of the simulator",
+                code: JSON.stringify(
+                    {
+                        problem: "structural",
+                        mesh: { brick: { lx: 0.2, ly: 0.2, lz: 2, nx: 2, ny: 2, nz: 10, elemType: "HEXA8" } },
+                        materials: { steel: { E: "{{sim2dtm.E|2.1e11}}", nu: 0.3 } },
+                        properties: [{ elements: "all", material: "steel" }],
+                        supports: [{ nodes: "bottom", fix: "fixed" }],
+                        loads: [{ nodes: "top", fx: "{{dev2pdb_1.loads.0.fx|1000}}" }],
+                        analysis: { type: "static" },
+                    },
+                    null,
+                    2,
+                ),
             },
         ],
         outputExamples: [
             {
                 label: "Accepted (output 0)",
-                code: JSON.stringify({ payload: { accepted: true, jobId: "fj_Q2xP9mT4vB7nL0aZ3cD8eF1g", kind: "viewer", state: "queued" } }, null, 2),
+                code: JSON.stringify({ payload: { accepted: true, jobId: "fj_Q2xP9mT4vB7nL0aZ3cD8eF1g", fem_runner_type: "viewer", state: "queued" } }, null, 2),
             },
             {
                 label: "End (output 2)",
@@ -1551,7 +1572,7 @@ Use this node whenever a pipeline must react to live data published on NATS or M
                     {
                         payload: {
                             jobId: "fj_Q2xP9mT4vB7nL0aZ3cD8eF1g",
-                            kind: "parametric",
+                            fem_runner_type: "parametric",
                             state: "done",
                             attempts: 1,
                             cpuSeconds: 812.4,
@@ -1572,7 +1593,8 @@ Use this node whenever a pipeline must react to live data published on NATS or M
             "Outputs: 0 accepted (payload.accepted, payload.jobId; or payload.error when admin_api refused it: the CPU quota of the month, no FEM runner in the platform...), 1 progress, 2 end (payload.state: done, failed, cancelled or timeout; with payload.error when it did not end well).",
             "For solve, payload.result of the end message is the whole result of fem.Solve; for reduced, the reduced model (rom.json). Up to 8 MB; larger ones stay in the job's folder (payload.files).",
             "A message with payload.cancel = true cancels the node's jobs that have not ended.",
-            "The topic and the state of the message that sent the job go on in its progress and end messages.",
+            "The topic and the state of the message that sent the job go on in its progress and end messages; for the values of a FEM JSON that waited for the interval, those of the last message.",
+            "The last payload of each topic that the FEM JSON reads, and the time of its last job, are kept in the digital twin's key-value store, so that any pipelines replica sends it.",
             "The jobs, their CPU and their end are also in the FEM jobs of the group (admin_api), with the quota of CPU seconds of the organization.",
         ],
     },

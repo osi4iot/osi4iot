@@ -20,7 +20,7 @@ import LlmModelSelect from "./LlmModelSelect";
 import AiAgentToolsSelect from "./AiAgentToolsSelect";
 import AiToolParametersEditor from "./AiToolParametersEditor";
 import { SignalNodeSettings } from "./SignalNodesSettings";
-import { isSignalNode } from "./signalNodes";
+import { FEM_JSON_EXAMPLE, femJsonProblems, isSignalNode } from "./signalNodes";
 import { AI_TOOL_MAX_TIMEOUT, AI_TOOL_PREFIX, aiToolProblems, pipelineAiTools } from "./aiTool";
 import { TimeSelector } from "./Utils/TimeSelector";
 import { timezoneOptions } from "./Utils/timezones";
@@ -1698,6 +1698,9 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
             return renderAssetStateTabs();
         }
 
+        // the FEM JSON of a FEM Runner node whose model is written in it
+        const femJsonTab = nodeType === "FemRunner" && formData.modelSource === "node";
+
         // Para otros tipos de nodos, mostrar contenido simple
         return (
             <>
@@ -1705,6 +1708,11 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                     <Tab isActive={activeTab === "settings"} onClick={() => setActiveTab("settings")}>
                         Settings
                     </Tab>
+                    {femJsonTab && (
+                        <Tab isActive={activeTab === "femJson"} onClick={() => setActiveTab("femJson")}>
+                            FEM JSON
+                        </Tab>
+                    )}
                     <Tab isActive={activeTab === "help"} onClick={() => setActiveTab("help")}>
                         Help
                     </Tab>
@@ -1728,9 +1736,71 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                 {renderNodeSpecificFields()}
                             </>
                         )}
+                        {activeTab === "femJson" && femJsonTab && renderFemJson()}
                         {activeTab === "help" && <HelpTab nodeType={nodeType} />}
                     </TabContent>
                 </PanelContent>
+            </>
+        );
+    };
+
+    // the topic references of the digital twin that a signal node may name
+    const signalTopicRefs = () =>
+        Array.from(new Set([...dev2pdbTopicsRef, ...dtm2pdbTopicsRef, ...dev2dtmTopicsRef, ...dtm2devTopicsRef, ...listenTopicsRef]));
+
+    const renderFemJson = () => {
+        const text: string = formData.femJson ?? "";
+        const problems = femJsonProblems(text, signalTopicRefs());
+        return (
+            <>
+                <div style={{ color: "#9a9a9a", fontSize: 12, marginBottom: 8, lineHeight: 1.45 }}>
+                    A FEM model, as fem.Solve takes it. A value may come from the messages: <code>{"{{dev2pdb_1.cyclesPerHour|0}}"}</code> is the
+                    field cyclesPerHour of the last message of the topic dev2pdb_1, or 0 while it has sent none. Any topic reference of the digital
+                    twin, or <code>payload</code> (the message that came). The path as in the measurements of a sensor: <code>.a.b</code>,{" "}
+                    <code>.sensors.0.t</code>, <code>.sensors.*.t</code> (the list of all) or <code>/power/dc.v</code> (JSON Pointer, for names with
+                    dots). The whole of a text (<code>{'"{{…}}"'}</code>) or without quotes, it is the value itself; inside a text, it is written in
+                    it. Any message sends the model with the last values.
+                </div>
+                {problems.length > 0 && (
+                    <div role="alert" style={{ color: "#e5a54b", fontSize: 12, marginBottom: 8 }}>
+                        {problems.map((p) => (
+                            <div key={p}>{p}</div>
+                        ))}
+                    </div>
+                )}
+                <FormGroup>
+                    <CodeMirrorWrapper>
+                        <CodeMirror
+                            value={text}
+                            placeholder={FEM_JSON_EXAMPLE}
+                            height="auto"
+                            minHeight="350px"
+                            extensions={[
+                                json(),
+                                indentUnit.of("    "),
+                                indentOnInput(),
+                                keymap.of([...completionKeymap, indentWithTab, ReIndentCommand]),
+                            ]}
+                            theme={oneDark}
+                            onChange={(value) => handleInputChange("femJson", value)}
+                            basicSetup={{
+                                lineNumbers: true,
+                                foldGutter: true,
+                                bracketMatching: true,
+                                closeBrackets: true,
+                                syntaxHighlighting: true,
+                                autocompletion: true,
+                                tabSize: 4,
+                                searchKeymap: true,
+                            }}
+                        />
+                    </CodeMirrorWrapper>
+                </FormGroup>
+                {text.trim() === "" && (
+                    <Button type="button" variant="secondary" onClick={() => handleInputChange("femJson", FEM_JSON_EXAMPLE)}>
+                        Start from an example
+                    </Button>
+                )}
             </>
         );
     };
@@ -1742,14 +1812,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
         if (isSignalNode(nodeType)) {
             return (
-                <SignalNodeSettings
-                    type={nodeType}
-                    formData={formData}
-                    onChange={handleInputChange}
-                    topicRefs={Array.from(
-                        new Set([...dev2pdbTopicsRef, ...dtm2pdbTopicsRef, ...dev2dtmTopicsRef, ...dtm2devTopicsRef, ...listenTopicsRef]),
-                    )}
-                />
+                <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()} />
             );
         }
 

@@ -622,13 +622,110 @@ export const degradationProblems = (s: DegradationSettings): string[] => {
 // ---- FEM Runner ----
 
 export interface FemRunnerSettings {
+    // the type of the job, when payload.fem_runner_type does not say it
     kind?: "viewer" | "solve" | "parametric" | "reduced";
     slide?: string;
     fem?: string;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
+    // where the model comes from: payload.model, or the FEM JSON written in the node (its FEM JSON tab)
+    modelSource?: "message" | "node";
+    femJson?: string;
+    minInterval?: number;
+    onlyOnChange?: boolean;
 }
+
+export const FEM_JSON_EXAMPLE = `{
+    "problem": "structural",
+    "mesh": { "brick": { "lx": 0.2, "ly": 0.2, "lz": 2, "nx": 2, "ny": 2, "nz": 10, "elemType": "HEXA8" } },
+    "materials": { "steel": { "E": 2.1e11, "nu": 0.3, "rho": 7850 } },
+    "properties": [{ "elements": "all", "material": "steel" }],
+    "supports": [{ "nodes": "bottom", "fix": "fixed" }],
+    "loads": [{ "nodes": "top", "fx": "{{dev2pdb_1.force|1000}}" }],
+    "analysis": { "type": "static" }
+}`;
+
+// A placeholder of a FEM JSON: {{<source><path>|<default>}} (images/pipelines/nodes/femRunnerTemplate.go)
+export interface FemPlaceholder {
+    text: string;
+    source: string;
+    path: string;
+    hasDefault: boolean;
+    defaultValue?: unknown;
+}
+
+const FEM_SOURCE = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+export const parseFemPlaceholders = (template: string): { placeholders: FemPlaceholder[]; error?: string } => {
+    const placeholders: FemPlaceholder[] = [];
+    let rest = template;
+    for (;;) {
+        const start = rest.indexOf("{{");
+        if (start < 0) return { placeholders };
+        const end = rest.indexOf("}}", start + 2);
+        if (end < 0) return { placeholders, error: "A {{ without its }}." };
+        const text = rest.slice(start + 2, end);
+        const bar = text.indexOf("|");
+        const spec = (bar >= 0 ? text.slice(0, bar) : text).trim();
+        const cut = spec.search(/[./]/);
+        const source = cut >= 0 ? spec.slice(0, cut) : spec;
+        const path = cut >= 0 ? spec.slice(cut) : "";
+        if (!FEM_SOURCE.test(source))
+            return {
+                placeholders,
+                error: `{{${text}}}: it must start with payload or a topic reference of the digital twin.`,
+            };
+        if (
+            path.startsWith(".") &&
+            path
+                .slice(1)
+                .split(".")
+                .some((level) => level === "")
+        )
+            return {
+                placeholders,
+                error: `{{${text}}}: an empty level in the path.`,
+            };
+        let defaultValue: unknown;
+        if (bar >= 0) {
+            const raw = text.slice(bar + 1).trim();
+            try {
+                defaultValue = JSON.parse(raw);
+            } catch {
+                defaultValue = raw;
+            }
+        }
+        placeholders.push({
+            text,
+            source,
+            path,
+            hasDefault: bar >= 0,
+            defaultValue,
+        });
+        rest = rest.slice(end + 2);
+    }
+};
+
+// femJsonProblems: what is wrong in a FEM JSON, as the node will see it when it starts. topicRefs: those of the twin.
+export const femJsonProblems = (template: string, topicRefs: string[]): string[] => {
+    if (template.trim() === "") return ["The FEM JSON is empty: write the model in its tab."];
+    const { placeholders, error } = parseFemPlaceholders(template);
+    if (error) return [error];
+    const problems: string[] = [];
+    for (const p of placeholders)
+        if (p.source !== "payload" && !topicRefs.includes(p.source))
+            problems.push(`{{${p.text}}}: ${p.source} is not a topic reference of the digital twin.`);
+    // any value will do to see that it is JSON: each placeholder becomes 0 (the whole of a text: 0 without its quotes)
+    const probe = template.replace(/"\{\{[^}]*\}\}"/g, "0").replace(/\{\{[^}]*\}\}/g, "0");
+    try {
+        const value = JSON.parse(probe);
+        if (value === null || typeof value !== "object" || Array.isArray(value)) problems.push("The FEM JSON must be a JSON object: a FEM model.");
+    } catch (e) {
+        problems.push("The FEM JSON is not JSON: " + (e instanceof Error ? e.message : String(e)));
+    }
+    return problems;
+};
 
 export const FEM_RUNNER_NUM_OUTPUTS = 3;
 
@@ -640,6 +737,11 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
     if ((s.maxSeconds ?? 0) < 0) problems.push("The maximum time cannot be negative.");
     if ((s.kind ?? "viewer") === "solve" && (s.slide ?? "").trim() !== "")
         problems.push("The results of solve are numbers (output 2): they do not go to a slide.");
+    if ((s.modelSource ?? "message") === "node") {
+        if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
+        if ((s.femJson ?? "").trim() === "") problems.push("Write the model in the FEM JSON tab.");
+    }
+    if ((s.minInterval ?? 0) < 0) problems.push("The minimum interval cannot be negative.");
     return problems;
 };
 
@@ -940,6 +1042,10 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         maxSeconds: 0,
         onNew: "cancel",
         progress: false,
+        modelSource: "message",
+        femJson: "",
+        minInterval: 0,
+        onlyOnChange: true,
     },
     Approval: {
         channel: "viewer",

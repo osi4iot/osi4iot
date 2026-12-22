@@ -313,6 +313,26 @@ eventos y avisa al terminar.
 - Un estudio enorme que no quepa en un mensaje entre nodos: el Function lo deja en el bucket y pasa la referencia
   (por comprobar al implementarlo).
 
+**Tipo y modelo en el nodo (2026-12-22).** El tipo se llama *Type* en el panel y `payload.fem_runner_type` en los
+mensajes (`payload.kind` sigue valiendo, como nombre antiguo; las salidas llevan `fem_runner_type`). *Model*: el del
+mensaje, o **FEM JSON in the node**, un modelo escrito en una pestaña del nodo (tipos `viewer` y `solve`) cuyos valores
+salen de los mensajes con marcadores `{{<origen><ruta>|<defecto>}}`:
+
+- origen: `payload` (el mensaje que llega) o cualquier referencia de tópico del gemelo (`dev2pdb_1`, `sim2dtm`…): el
+  último payload llegado por ese tópico. Una referencia desconocida rechaza el nodo al desplegarlo.
+- ruta, la de las medidas de un sensor (`utils/measurements`): puntos entre niveles, números para los elementos de un
+  array, `*` para todos (da la lista), o un JSON Pointer (`/power/dc.v`, para claves con punto).
+- defecto tras `|`: JSON o, si no lo es, texto. Sin él, un valor que falta rechaza el trabajo (salida 0).
+- un marcador que es todo un texto, o va sin comillas, se sustituye por el valor (un número sigue siendo número); dentro
+  de un texto se escribe en él.
+
+Cualquier mensaje envía el modelo con los últimos valores. *Minimum interval between jobs*: los que llegan antes esperan
+y el reloj del líder envía los últimos al cumplirse; *Only when a value changes*: un modelo igual al del último trabajo
+no se envía. Los últimos payloads de cada tópico, la hora y el hash del último trabajo van al KV del gemelo, con su propio
+prefijo (`…femrunner_<uid>_template`). Código: `images/pipelines/nodes/femjson` (sin dependencias: lo usan también los
+runners de los ejemplos) y `femRunnerNode.go`. El gemelo `digital_twin_examples/fem_solvers` tiene una diapositiva de
+cada tipo y una con el modelo en el nodo.
+
 ### 9.2 Agentes del chat
 
 - `fem_solver__submit`: lo mismo que `fem.Submit` para un modelo del agente. `fem_solver__solve` lo sugiere cuando

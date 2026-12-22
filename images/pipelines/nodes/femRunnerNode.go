@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"pipelines/common"
 	"pipelines/logger"
 	"pipelines/message"
+	"pipelines/nodes/femjson"
 	"pipelines/utils"
 
 	"github.com/nats-io/nats.go"
@@ -25,7 +28,17 @@ type FemRunnerNode struct {
 	cfg     *femRunnerConfig
 	state   *signalState
 	subject string
+	// the FEM JSON in the node: the topic reference of each subject it reads, and the state of its values (its own
+	// prefix: state.keys lists the jobs alone)
+	sources  map[string]string
+	template *signalState
 }
+
+// the KV key of the values of the FEM JSON, and how often the leader looks for values that waited
+const (
+	femRunnerTemplateKey   = "last"
+	femRunnerTemplateClock = time.Second
+)
 
 // how often the leader looks for jobs whose end was not heard, and how old they must be
 const (
@@ -44,8 +57,21 @@ func CreateFemRunnerNode(node common.NodeData, fm common.Manager, p common.Pipel
 		return nil, fmt.Errorf("FEM Runner node: the group %d is not known", p.GetGroupId())
 	}
 	n := &FemRunnerNode{BaseNode: newSignalBase(node, fm, p, "FemRunner"), cfg: cfg,
-		subject: "femjob.Group_" + group.GroupUID + ".>"}
+		subject: "femjob.Group_" + group.GroupUID + ".>", sources: map[string]string{}}
 	n.state = newSignalState(&n.BaseNode)
+	if cfg.ModelSource == femRunnerModelNode {
+		resolve := topicResolverFor(fm, p)
+		refs, err := femjson.Check(cfg.FemJson, func(ref string) error { _, err := resolve(ref); return err })
+		if err != nil {
+			fm.Log().Errorf("FemRunnerNode %s: %v", node.NodeUid, err)
+			return nil, fmt.Errorf("FEM Runner node, FEM JSON: %w", err)
+		}
+		for _, ref := range refs {
+			subject, _ := resolve(ref)
+			n.sources[subject] = ref
+		}
+		n.template = &signalState{node: &n.BaseNode, prefix: n.state.prefix + "_template"}
+	}
 	return n, nil
 }
 
@@ -56,46 +82,73 @@ func (n *FemRunnerNode) Start(ctx context.Context, log *logger.Logger, needReini
 	n.wg.Add(1)
 	go n.handleNatsSubscription(log, n.subject, n.processEvent)
 	n.runLeaderClock(femRunnerReconcile, func(now time.Time) { n.reconcile(now, log) })
+	if n.template != nil && n.cfg.MinInterval > 0 {
+		n.runLeaderClock(femRunnerTemplateClock, func(now time.Time) { n.sendWaiting(now, log) })
+	}
 }
 
-// processMessage submits the job of a message (or cancels the node's jobs).
+// processMessage submits the job of a message (or cancels the node's jobs). With the FEM JSON in the node, any message
+// sends it, with the last values of its sources.
 func (n *FemRunnerNode) processMessage(msg common.Message, log *logger.Logger) error {
 	payload := msg.GetPayload()
-	refuse := func(err error) error {
-		out := map[string]any{"accepted": false, "error": err.Error()}
-		n.sendToOutput(emitMessage(msg, msg.GetTopic(), out), femRunnerOutputAccepted, log)
-		return err
-	}
-	pending, err := n.jobs()
-	if err != nil {
-		return refuse(fmt.Errorf("the jobs of the node: %w", err))
-	}
 	if femRunnerCancelRequest(payload) {
+		pending, err := n.jobs()
+		if err != nil {
+			return n.refuse(msg, "", nil, fmt.Errorf("the jobs of the node: %w", err), log)
+		}
 		n.cancelJobs(pending, log)
 		n.HandleInfo(fmt.Sprintf("%d FEM jobs asked to cancel", len(pending)))
 		return nil
 	}
-	payload, err = jsonPayload(payload)
+	payload, err := jsonPayload(payload)
 	if err != nil {
-		return refuse(err)
+		return n.refuse(msg, "", nil, err, log)
+	}
+	if n.template != nil {
+		return n.processTemplate(msg, payload, log)
+	}
+	_, err = n.submit(msg, msg.GetTopic(), msg.GetState(), payload, log)
+	return err
+}
+
+// refuse tells on output 0 why a message sent no job.
+func (n *FemRunnerNode) refuse(from common.Message, topic string, state map[string]any, err error, log *logger.Logger) error {
+	n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "error": err.Error()}), femRunnerOutputAccepted, log)
+	return err
+}
+
+// reply is a message of the outputs: after the one that came, or with the topic and state of the values that waited.
+func (n *FemRunnerNode) reply(from common.Message, topic string, state map[string]any, payload map[string]any) common.Message {
+	if from != nil {
+		return emitMessage(from, from.GetTopic(), payload)
+	}
+	return message.NewMessage(topic, payload, stateOrEmpty(state), "", nil)
+}
+
+// submit sends a job to admin_api and follows it, and says whether admin_api accepted it. from: the message that sent
+// it (nil: the values that waited).
+func (n *FemRunnerNode) submit(from common.Message, topic string, state map[string]any, payload map[string]any, log *logger.Logger) (bool, error) {
+	pending, err := n.jobs()
+	if err != nil {
+		return false, n.refuse(from, topic, state, fmt.Errorf("the jobs of the node: %w", err), log)
 	}
 	body, err := n.cfg.femJobBody(payload, n.GetDigitalTwinId(), n.NodeUid)
 	if err != nil {
-		return refuse(err)
+		return false, n.refuse(from, topic, state, err, log)
 	}
 	if n.cfg.OnNew == femRunnerOnNewCancel {
 		n.cancelJobs(pending, log)
 	} else if len(pending) >= femRunnerMaxPending {
-		return refuse(fmt.Errorf("the node already has %d FEM jobs that have not ended", len(pending)))
+		return false, n.refuse(from, topic, state, fmt.Errorf("the node already has %d FEM jobs that have not ended", len(pending)), log)
 	}
 	status, answer, err := n.Fm.FemJobRequest(n.Ctx, http.MethodPost, fmt.Sprintf("/fem_job/%d", n.GetGroupId()), body)
 	if err != nil {
-		return refuse(fmt.Errorf("the FEM job could not be sent: %w", err))
+		return false, n.refuse(from, topic, state, fmt.Errorf("the FEM job could not be sent: %w", err), log)
 	}
 	out := acceptedPayload(status, answer)
 	if out["accepted"] == true {
-		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["kind"]), Topic: msg.GetTopic(),
-			State: msg.GetState(), Submitted: time.Now().UTC().Format(time.RFC3339Nano)}
+		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
+			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano)}
 		if err := modifyState(n.Ctx, n.state, n.state.key(job.JobId), func(*femRunnerJob) (*femRunnerJob, error) {
 			return job, nil
 		}); err != nil {
@@ -104,8 +157,86 @@ func (n *FemRunnerNode) processMessage(msg common.Message, log *logger.Logger) e
 	} else {
 		n.HandleWarn(fmt.Sprintf("FEM job refused: %v", out["error"]))
 	}
-	n.sendToOutput(emitMessage(msg, msg.GetTopic(), out), femRunnerOutputAccepted, log)
+	n.sendToOutput(n.reply(from, topic, state, out), femRunnerOutputAccepted, log)
+	return out["accepted"] == true, nil
+}
+
+// processTemplate keeps the values of a message (the payload, and that of its topic when the FEM JSON reads it) and
+// sends the FEM JSON with the last values.
+func (n *FemRunnerNode) processTemplate(msg common.Message, payload map[string]any, log *logger.Logger) error {
+	var values femRunnerTemplateState
+	err := modifyState(n.Ctx, n.template, n.template.key(femRunnerTemplateKey), func(current *femRunnerTemplateState) (*femRunnerTemplateState, error) {
+		if current == nil {
+			current = &femRunnerTemplateState{}
+		}
+		if current.Values == nil {
+			current.Values = map[string]any{}
+		}
+		if ref, ok := n.sources[msg.GetTopic()]; ok {
+			current.Values[ref] = payload
+		}
+		current.Values["payload"] = payload
+		current.Topic, current.State = msg.GetTopic(), msg.GetState()
+		values = *current
+		return current, nil
+	})
+	if err != nil {
+		return n.refuse(msg, "", nil, fmt.Errorf("the values of the FEM JSON: %w", err), log)
+	}
+	return n.sendTemplate(msg, values, time.Now(), log)
+}
+
+// sendTemplate sends the FEM JSON with some values, unless they are those of the last job or the minimum interval has
+// not passed since it (then the clock sends them).
+func (n *FemRunnerNode) sendTemplate(from common.Message, values femRunnerTemplateState, now time.Time, log *logger.Logger) error {
+	model, err := femjson.Render(n.cfg.FemJson, values.Values)
+	if err != nil {
+		return n.refuse(from, values.Topic, values.State, err, log)
+	}
+	data, _ := json.Marshal(model)
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	decision := ""
+	err = modifyState(n.Ctx, n.template, n.template.key(femRunnerTemplateKey), func(current *femRunnerTemplateState) (*femRunnerTemplateState, error) {
+		if current == nil {
+			current = &values
+		}
+		decision = current.decide(hash, now, n.cfg.OnlyOnChange, n.cfg.MinInterval)
+		return current, nil
+	})
+	if err != nil {
+		return n.refuse(from, values.Topic, values.State, fmt.Errorf("the values of the FEM JSON: %w", err), log)
+	}
+	if decision != femTemplateSend {
+		return nil
+	}
+	accepted, err := n.submit(from, values.Topic, values.State, map[string]any{"fem_runner_type": n.cfg.Kind, "model": model}, log)
+	if !accepted {
+		// not sent: the same values may be sent again
+		_ = modifyState(n.Ctx, n.template, n.template.key(femRunnerTemplateKey), func(current *femRunnerTemplateState) (*femRunnerTemplateState, error) {
+			if current != nil && current.LastHash == hash {
+				current.LastHash = ""
+			}
+			return current, nil
+		})
+		return err
+	}
 	return nil
+}
+
+// sendWaiting is the leader's clock of a FEM JSON with a minimum interval: the values that waited for it are sent.
+func (n *FemRunnerNode) sendWaiting(now time.Time, log *logger.Logger) {
+	var values femRunnerTemplateState
+	due := false
+	if err := modifyState(n.Ctx, n.template, n.template.key(femRunnerTemplateKey), func(current *femRunnerTemplateState) (*femRunnerTemplateState, error) {
+		if current != nil {
+			values, due = *current, current.due(now, n.cfg.MinInterval)
+		}
+		return current, nil
+	}); err != nil || !due {
+		return
+	}
+	_ = n.sendTemplate(nil, values, now, log)
 }
 
 // jobs are the node's jobs that have not ended, oldest first.

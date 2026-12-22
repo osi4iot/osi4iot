@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { SignalNodeSettings } from "./SignalNodesSettings";
-import { SIGNAL_DEFAULT_SETTINGS, femRunnerProblems, isSignalNode, signalProblems } from "./signalNodes";
+import { SIGNAL_DEFAULT_SETTINGS, FEM_JSON_EXAMPLE, femJsonProblems, femRunnerProblems, isSignalNode, parseFemPlaceholders, signalProblems } from "./signalNodes";
 import { NODE_HELP } from "./nodeHelp";
 
 describe("FEM Runner node", () => {
@@ -34,5 +34,48 @@ describe("FEM Runner node", () => {
         expect(screen.getByTestId("onNew").textContent).toBe("queue");
         fireEvent.change(screen.getByLabelText("FEM model"), { target: { value: "beam" } });
         expect(screen.getByRole("alert").textContent).toMatch(/needs the slide/);
+    });
+
+    it("reads the placeholders of a FEM JSON", () => {
+        const { placeholders, error } = parseFemPlaceholders('{"a": {{dev2pdb_1.cyclesPerHour|0}}, "b": "{{payload.sensors.*.t}}", "c": "{{dtm2pdb_2/power/dc.v|[1, 2]}}", "d": "{{sim2dtm|steel}}"}');
+        expect(error).toBeUndefined();
+        expect(placeholders.map((p) => [p.source, p.path, p.hasDefault, p.defaultValue])).toEqual([
+            ["dev2pdb_1", ".cyclesPerHour", true, 0],
+            ["payload", ".sensors.*.t", false, undefined],
+            ["dtm2pdb_2", "/power/dc.v", true, [1, 2]],
+            ["sim2dtm", "", true, "steel"],
+        ]);
+        expect(parseFemPlaceholders('{"a": {{1x.y}}}').error).toMatch(/must start with payload/);
+        expect(parseFemPlaceholders('{"a": {{dev2pdb_1.y}').error).toMatch(/without its/);
+    });
+
+    it("checks a FEM JSON as pipelines does", () => {
+        expect(femJsonProblems(FEM_JSON_EXAMPLE, ["dev2pdb_1"])).toEqual([]);
+        expect(femJsonProblems(FEM_JSON_EXAMPLE, [])[0]).toMatch(/dev2pdb_1 is not a topic reference/);
+        expect(femJsonProblems('{"name": "case {{payload.id}}", "q": {{payload.q}}}', [])).toEqual([]);
+        expect(femJsonProblems('{"q": {{payload.q}}', [])[0]).toMatch(/not JSON/);
+        expect(femJsonProblems("[1]", [])[0]).toMatch(/JSON object/);
+        expect(femJsonProblems("  ", [])[0]).toMatch(/empty/);
+        expect(femRunnerProblems({ modelSource: "node", kind: "parametric", femJson: "{}" })[0]).toMatch(/viewer or solve/);
+        expect(femRunnerProblems({ modelSource: "node", kind: "solve", femJson: "" })[0]).toMatch(/FEM JSON tab/);
+    });
+
+    it("chooses the FEM JSON in the node, with its interval", () => {
+        const Harness = () => {
+            const [s, setS] = useState<Record<string, any>>({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "parametric" });
+            return (
+                <>
+                    <SignalNodeSettings type="FemRunner" formData={s} onChange={(k, v) => setS((p) => ({ ...p, [k]: v }))} topicRefs={[]} />
+                    <span data-testid="kind">{s.kind}</span>
+                </>
+            );
+        };
+        render(<Harness />);
+        expect(screen.getByText(/when payload.fem_runner_type does not say it/)).toBeTruthy();
+        expect(screen.queryByText(/Minimum interval/)).toBeNull();
+        fireEvent.change(screen.getByLabelText("Model"), { target: { value: "node" } });
+        expect(screen.getByTestId("kind").textContent).toBe("viewer");
+        expect(screen.getByText(/Minimum interval/)).toBeTruthy();
+        expect(screen.getByText(/Write the model in the FEM JSON tab/)).toBeTruthy();
     });
 });
