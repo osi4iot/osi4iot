@@ -11,6 +11,9 @@ RUN pnpm install --frozen-lockfile
 RUN apk add --no-cache curl
 COPY ./app/fetch_vosk_models.sh ./
 RUN sh fetch_vosk_models.sh
+# the fonts and icons of the base maps of the Map panel, also in their own layer
+COPY ./app/fetch_map_assets.sh ./
+RUN sh fetch_map_assets.sh
 COPY ./app/. .
 RUN pnpm build
 

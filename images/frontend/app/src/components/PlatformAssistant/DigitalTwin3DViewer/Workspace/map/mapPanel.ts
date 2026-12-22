@@ -1,0 +1,318 @@
+// A Map panel (docs/mapas.md, §6): a base map of the platform (a PMTiles archive in the bucket, osi4iot maps add) and
+// over it layers, from bottom to top:
+//   - assets: the assets of the digital twin, or of its group, where they are
+//   - points: points of a message ({{topicRef}}: a list of items with their longitude, latitude and a value), as they
+//     arrive, coloured by their value when a scale is given
+//   - geojson: polygons, lines and points, written in the panel or carried by a message
+//   - raster: tiles of a service (XYZ or WMS: an orthophoto, the flood zones, the radar…)
+// admin_api checks the same in viewerLayoutValidation.ts (validateMap).
+import type { FeatureCollection, Geometry, Feature } from "geojson";
+
+export const MAP_THEMES = ["light", "dark"] as const;
+export type MapTheme = (typeof MAP_THEMES)[number];
+export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster"] as const;
+export type MapLayerType = (typeof MAP_LAYER_TYPES)[number];
+export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
+    assets: "Assets",
+    points: "Points of a message",
+    geojson: "GeoJSON",
+    raster: "Tiles of a service (XYZ, WMS)",
+};
+
+export const MAP_MAX_LAYERS = 20;
+export const MAP_GEOJSON_MAX_LENGTH = 500_000;
+export const MAP_TEXT_MAX = 80;
+export const MAP_URL_MAX = 2000;
+export const MAP_ZOOM: [number, number] = [0, 22];
+export const MAP_PITCH_MAX = 85;
+const LAYER_ID = /^[A-Za-z0-9_-]{1,40}$/;
+export const BASE_MAP_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const TOPIC_REF = /^[A-Za-z0-9_.-]{1,60}$/;
+// a dotted path in a message ("" is the message itself): stations.0.value
+export const MAP_PATH = /^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*$/;
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+// tiles of a service: https, with {z}/{x}/{y} (XYZ) or {bbox-epsg-3857} (WMS)
+export const RASTER_URL = /^https:\/\/[^\s"'<>]+$/;
+export const rasterUrlProblem = (url: string): string | null =>
+    !RASTER_URL.test(url) || url.length > MAP_URL_MAX
+        ? "The address of the tiles must begin with https:// (at most 2000 characters)"
+        : !/\{z\}/.test(url) && !/\{bbox-epsg-3857\}/.test(url)
+          ? "The address needs {z}, {x} and {y} (XYZ tiles) or {bbox-epsg-3857} (a WMS GetMap)"
+          : null;
+
+export interface MapView {
+    center: [number, number]; // longitude, latitude
+    zoom: number;
+    bearing: number;
+    pitch: number;
+}
+
+interface MapLayerBase {
+    id: string;
+    title?: string;
+    hidden?: boolean;
+}
+export interface MapAssetsLayer extends MapLayerBase {
+    type: "assets";
+    // the digital twin's asset, or every asset of its group
+    scope: "twin" | "group";
+    color: string;
+}
+export interface MapPointsLayer extends MapLayerBase {
+    type: "points";
+    topicRef: string;
+    // where the items are in the message ("" or none: the message is one item)
+    path?: string;
+    // the fields of each item
+    lon: string;
+    lat: string;
+    value?: string;
+    label?: string;
+    units?: string;
+    color: string;
+    // a scale of colours for the value (none: every point of color)
+    min?: number;
+    max?: number;
+}
+export interface MapGeoJsonLayer extends MapLayerBase {
+    type: "geojson";
+    // written in the panel (GeoJSON text) or carried by a message
+    geojson?: string;
+    topicRef?: string;
+    path?: string;
+    color: string;
+    opacity: number;
+    // a property of the features shown as their label
+    label?: string;
+}
+export interface MapRasterLayer extends MapLayerBase {
+    type: "raster";
+    url: string;
+    tileSize: 256 | 512;
+    opacity: number;
+    attribution?: string;
+}
+export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer;
+
+export interface MapOptions {
+    // a base map of the platform ("" or none: no base map, only the layers)
+    basemap?: string;
+    theme: MapTheme;
+    view: MapView;
+    layers: MapLayer[];
+}
+
+export const DEFAULT_MAP_VIEW: MapView = { center: [-3.7, 40.4], zoom: 5, bearing: 0, pitch: 0 };
+export const LAYER_COLORS = ["#2f7cf6", "#e8590c", "#2b8a3e", "#ae3ec9", "#f59f00", "#0c8599"];
+
+export const defaultMap = (basemap?: string): MapOptions => ({
+    basemap,
+    theme: "light",
+    view: { ...DEFAULT_MAP_VIEW, center: [...DEFAULT_MAP_VIEW.center] },
+    layers: [{ id: "assets", type: "assets", scope: "group", color: LAYER_COLORS[0] }],
+});
+
+export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "dtm2sim"): MapLayer => {
+    let n = 1;
+    while (layers.some((l) => l.id === `${type}-${n}`)) n++;
+    const id = `${type}-${n}`;
+    const color = LAYER_COLORS[layers.length % LAYER_COLORS.length];
+    switch (type) {
+        case "assets":
+            return { id, type, scope: "group", color };
+        case "points":
+            return { id, type, topicRef, path: "points", lon: "lon", lat: "lat", value: "value", color };
+        case "geojson":
+            return { id, type, geojson: '{"type": "FeatureCollection", "features": []}', color, opacity: 0.4 };
+        case "raster":
+            return { id, type, url: "", tileSize: 256, opacity: 0.8 };
+    }
+};
+
+export const mapLayerTitle = (layer: MapLayer): string => layer.title || MAP_LAYER_LABELS[layer.type];
+
+const num = (v: unknown, low: number, high: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= low && v <= high;
+const text = (v: unknown, max = MAP_TEXT_MAX): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+const path = (v: unknown): string | undefined => (typeof v === "string" && MAP_PATH.test(v) && v.length <= 200 ? v : undefined);
+const color = (v: unknown, fallback: string): string => (typeof v === "string" && COLOR.test(v) ? v : fallback);
+
+// the GeoJSON of a text: a FeatureCollection, a Feature or a geometry, as a FeatureCollection; null otherwise
+export const featuresOf = (value: unknown): FeatureCollection | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const v = value as { type?: unknown; features?: unknown; geometry?: unknown; coordinates?: unknown; geometries?: unknown };
+    if (v.type === "FeatureCollection" && Array.isArray(v.features)) {
+        const features = v.features.filter((f): f is Feature => !!f && typeof f === "object" && (f as Feature).type === "Feature");
+        return { type: "FeatureCollection", features };
+    }
+    if (v.type === "Feature") return { type: "FeatureCollection", features: [value as Feature] };
+    if (typeof v.type === "string" && (Array.isArray(v.coordinates) || Array.isArray(v.geometries))) {
+        return { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: value as Geometry }] };
+    }
+    return null;
+};
+
+export const parseGeoJson = (geojson: string): FeatureCollection | { error: string } => {
+    let value: unknown;
+    try {
+        value = JSON.parse(geojson);
+    } catch (error) {
+        return { error: `It is not JSON: ${error instanceof Error ? error.message : String(error)}` };
+    }
+    return featuresOf(value) ?? { error: "It is not GeoJSON: a FeatureCollection, a Feature or a geometry" };
+};
+
+const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const l = raw as Record<string, unknown>;
+    if (typeof l.id !== "string" || !LAYER_ID.test(l.id) || used.has(l.id)) return null;
+    const base: MapLayerBase = { id: l.id };
+    const title = text(l.title);
+    if (title) base.title = title;
+    if (l.hidden === true) base.hidden = true;
+    switch (l.type) {
+        case "assets":
+            return { ...base, type: "assets", scope: l.scope === "twin" ? "twin" : "group", color: color(l.color, LAYER_COLORS[0]) };
+        case "points": {
+            if (typeof l.topicRef !== "string" || !TOPIC_REF.test(l.topicRef)) return null;
+            const lon = path(l.lon);
+            const lat = path(l.lat);
+            if (!lon || !lat) return null;
+            const layer: MapPointsLayer = { ...base, type: "points", topicRef: l.topicRef, lon, lat, color: color(l.color, LAYER_COLORS[1]) };
+            const at = path(l.path);
+            if (at) layer.path = at;
+            const value = path(l.value);
+            if (value) layer.value = value;
+            const label = path(l.label);
+            if (label) layer.label = label;
+            const units = text(l.units, 20);
+            if (units) layer.units = units;
+            if (num(l.min, -1e15, 1e15) && num(l.max, -1e15, 1e15) && l.min < l.max) {
+                layer.min = l.min;
+                layer.max = l.max;
+            }
+            return layer;
+        }
+        case "geojson": {
+            const layer: MapGeoJsonLayer = {
+                ...base,
+                type: "geojson",
+                color: color(l.color, LAYER_COLORS[2]),
+                opacity: num(l.opacity, 0, 1) ? l.opacity : 0.4,
+            };
+            if (typeof l.topicRef === "string" && TOPIC_REF.test(l.topicRef)) {
+                layer.topicRef = l.topicRef;
+                const at = path(l.path);
+                if (at) layer.path = at;
+            } else if (typeof l.geojson === "string" && l.geojson.length <= MAP_GEOJSON_MAX_LENGTH) {
+                layer.geojson = l.geojson;
+            } else return null;
+            const label = text(l.label);
+            if (label) layer.label = label;
+            return layer;
+        }
+        case "raster": {
+            if (typeof l.url !== "string" || rasterUrlProblem(l.url)) return null;
+            const layer: MapRasterLayer = {
+                ...base,
+                type: "raster",
+                url: l.url,
+                tileSize: l.tileSize === 512 ? 512 : 256,
+                opacity: num(l.opacity, 0, 1) ? l.opacity : 0.8,
+            };
+            const attribution = text(l.attribution, 300);
+            if (attribution) layer.attribution = attribution;
+            return layer;
+        }
+        default:
+            return null;
+    }
+};
+
+export const sanitizeMapView = (raw: unknown): MapView => {
+    const v = raw as Partial<Record<keyof MapView, unknown>> | null;
+    if (!v || typeof v !== "object") return { ...DEFAULT_MAP_VIEW };
+    const center = Array.isArray(v.center) && v.center.length === 2 && num(v.center[0], -180, 180) && num(v.center[1], -85.06, 85.06);
+    return {
+        center: center ? [(v.center as number[])[0], (v.center as number[])[1]] : [...DEFAULT_MAP_VIEW.center],
+        zoom: num(v.zoom, MAP_ZOOM[0], MAP_ZOOM[1]) ? v.zoom : DEFAULT_MAP_VIEW.zoom,
+        bearing: num(v.bearing, -360, 360) ? v.bearing : 0,
+        pitch: num(v.pitch, 0, MAP_PITCH_MAX) ? v.pitch : 0,
+    };
+};
+
+export const sanitizeMap = (raw: unknown): MapOptions | undefined => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const m = raw as Record<string, unknown>;
+    const used = new Set<string>();
+    const layers: MapLayer[] = [];
+    for (const item of Array.isArray(m.layers) ? m.layers.slice(0, MAP_MAX_LAYERS) : []) {
+        const layer = sanitizeLayer(item, used);
+        if (!layer) continue;
+        used.add(layer.id);
+        layers.push(layer);
+    }
+    const map: MapOptions = {
+        theme: MAP_THEMES.includes(m.theme as MapTheme) ? (m.theme as MapTheme) : "light",
+        view: sanitizeMapView(m.view),
+        layers,
+    };
+    if (typeof m.basemap === "string" && BASE_MAP_NAME.test(m.basemap)) map.basemap = m.basemap;
+    return map;
+};
+
+// the topics a map shows (its points and GeoJSON of messages)
+export const mapTopics = (map: MapOptions | undefined): string[] =>
+    Array.from(new Set((map?.layers ?? []).flatMap((l) => (l.type === "points" || (l.type === "geojson" && l.topicRef) ? [l.topicRef as string] : []))));
+
+// --- Values of the messages ----------------------------------------------------------------------------------------
+
+export const valueAt = (data: unknown, at: string | undefined): unknown => {
+    if (!at) return data;
+    let v: unknown = data;
+    for (const key of at.split(".")) {
+        if (v === null || typeof v !== "object") return undefined;
+        v = (v as Record<string, unknown>)[key];
+    }
+    return v;
+};
+
+const asNumber = (v: unknown): number | undefined => {
+    const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+    return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+
+export interface MapPoint {
+    lon: number;
+    lat: number;
+    value?: number;
+    label?: string;
+}
+
+// the points of a message: the items at path (a list, or one object) that have a longitude and a latitude
+export const MAP_MAX_POINTS = 10000;
+export const pointsOf = (payload: unknown, layer: Pick<MapPointsLayer, "path" | "lon" | "lat" | "value" | "label">): MapPoint[] => {
+    const at = valueAt(payload, layer.path);
+    const items = Array.isArray(at) ? at : at && typeof at === "object" ? [at] : [];
+    const points: MapPoint[] = [];
+    for (const item of items.slice(0, MAP_MAX_POINTS)) {
+        const lon = asNumber(valueAt(item, layer.lon));
+        const lat = asNumber(valueAt(item, layer.lat));
+        if (lon === undefined || lat === undefined || Math.abs(lon) > 180 || Math.abs(lat) > 90) continue;
+        const point: MapPoint = { lon, lat };
+        const value = layer.value ? asNumber(valueAt(item, layer.value)) : undefined;
+        if (value !== undefined) point.value = value;
+        const label = layer.label ? valueAt(item, layer.label) : undefined;
+        if (typeof label === "string" || typeof label === "number") point.label = String(label);
+        points.push(point);
+    }
+    return points;
+};
+
+// the text shown beside a point: its label and its value with the units
+export const pointText = (point: MapPoint, units?: string): string => {
+    const value = point.value === undefined ? "" : `${Number(point.value.toPrecision(4))}${units ? ` ${units}` : ""}`;
+    return [point.label, value].filter(Boolean).join(" · ");
+};
+
+// the colours of a scale of values (low → high), as MapLibre interpolates them
+export const VALUE_SCALE = ["#3b4cc0", "#6f92f3", "#aac7fd", "#dddddd", "#f7b89c", "#e7745b", "#b40426"];

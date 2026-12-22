@@ -1,0 +1,164 @@
+// The layers of a Map panel as sources and layers of MapLibre, over those of the base map (mapStyle.ts). Pure: the
+// data of each layer (the assets, the points and the GeoJSON of the messages) comes from outside, and the panel
+// (MapView.tsx) changes it in its sources as messages arrive, without building the style again.
+import type { FeatureCollection } from "geojson";
+import type { LayerSpecification, SourceSpecification, StyleSpecification } from "maplibre-gl";
+import { LABEL_FONT } from "./mapStyle";
+import { MapLayer, MapOptions, MapPoint, VALUE_SCALE, parseGeoJson, pointText } from "./mapPanel";
+
+export interface MapAsset {
+    name: string;
+    lon: number;
+    lat: number;
+    // the digital twin's own asset
+    twin: boolean;
+}
+
+export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+export const sourceId = (layer: MapLayer) => `layer-${layer.id}`;
+const PREFIX = "layer-";
+export const isOverlay = (id: string) => id.startsWith(PREFIX);
+
+export const assetsData = (assets: MapAsset[], layer: Extract<MapLayer, { type: "assets" }>): FeatureCollection => ({
+    type: "FeatureCollection",
+    features: assets
+        .filter((a) => layer.scope === "group" || a.twin)
+        .filter((a) => Number.isFinite(a.lon) && Number.isFinite(a.lat) && !(a.lon === 0 && a.lat === 0))
+        .map((a) => ({ type: "Feature", properties: { text: a.name, twin: a.twin }, geometry: { type: "Point", coordinates: [a.lon, a.lat] } })),
+});
+
+export const pointsData = (points: MapPoint[], units?: string): FeatureCollection => ({
+    type: "FeatureCollection",
+    features: points.map((p) => ({
+        type: "Feature",
+        properties: { ...(p.value !== undefined ? { value: p.value } : {}), text: pointText(p, units) },
+        geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+    })),
+});
+
+// the data a layer starts with: the assets, the GeoJSON written in the panel; the messages' come later
+export const initialData = (layer: MapLayer, assets: MapAsset[]): FeatureCollection => {
+    if (layer.type === "assets") return assetsData(assets, layer);
+    if (layer.type === "geojson" && !layer.topicRef && layer.geojson) {
+        const parsed = parseGeoJson(layer.geojson);
+        return "error" in parsed ? EMPTY : parsed;
+    }
+    return EMPTY;
+};
+
+// the colour of a point by its value: the scale from min to max, or the layer's colour
+const pointColor = (layer: Extract<MapLayer, { type: "points" }>): unknown => {
+    if (layer.min === undefined || layer.max === undefined) return layer.color;
+    const stops = VALUE_SCALE.flatMap((c, i) => [layer.min! + ((layer.max! - layer.min!) * i) / (VALUE_SCALE.length - 1), c]);
+    return ["case", ["has", "value"], ["interpolate", ["linear"], ["get", "value"], ...stops], layer.color];
+};
+
+const label = (id: string, source: string, field: unknown, dark: boolean, visibility: "visible" | "none", offset = 1.1): LayerSpecification => ({
+    id,
+    type: "symbol",
+    source,
+    layout: {
+        visibility,
+        "text-field": field as never,
+        "text-font": LABEL_FONT,
+        "text-size": 12,
+        "text-offset": [0, offset],
+        "text-anchor": "top",
+        "text-optional": true,
+    },
+    paint: {
+        "text-color": dark ? "#e9ecef" : "#212529",
+        "text-halo-color": dark ? "#1f2328" : "#ffffff",
+        "text-halo-width": 1.4,
+    },
+});
+
+const isType = (...types: string[]) => ["match", ["geometry-type"], types, true, false];
+
+// the sources and layers of the panel's layers, in their order (the first, the lowest)
+export const overlayStyle = (
+    options: MapOptions,
+    dataOf: (layer: MapLayer) => FeatureCollection,
+): { sources: Record<string, SourceSpecification>; layers: LayerSpecification[] } => {
+    const sources: Record<string, SourceSpecification> = {};
+    const layers: LayerSpecification[] = [];
+    const dark = options.theme === "dark";
+    for (const layer of options.layers) {
+        const source = sourceId(layer);
+        const visibility = layer.hidden ? "none" : "visible";
+        if (layer.type === "raster") {
+            sources[source] = {
+                type: "raster",
+                tiles: [layer.url],
+                tileSize: layer.tileSize,
+                ...(layer.attribution ? { attribution: layer.attribution } : {}),
+            };
+            layers.push({ id: `${source}-raster`, type: "raster", source, layout: { visibility }, paint: { "raster-opacity": layer.opacity } });
+            continue;
+        }
+        sources[source] = { type: "geojson", data: dataOf(layer) };
+        if (layer.type === "assets") {
+            layers.push({
+                id: `${source}-circle`,
+                type: "circle",
+                source,
+                layout: { visibility },
+                paint: {
+                    "circle-radius": ["case", ["get", "twin"], 8, 6],
+                    "circle-color": layer.color,
+                    "circle-stroke-color": "#ffffff",
+                    "circle-stroke-width": ["case", ["get", "twin"], 2.5, 1.5],
+                },
+            });
+            layers.push(label(`${source}-label`, source, ["get", "text"], dark, visibility));
+        } else if (layer.type === "points") {
+            layers.push({
+                id: `${source}-circle`,
+                type: "circle",
+                source,
+                layout: { visibility },
+                paint: {
+                    "circle-radius": 6,
+                    "circle-color": pointColor(layer) as never,
+                    "circle-stroke-color": dark ? "#1f2328" : "#ffffff",
+                    "circle-stroke-width": 1.2,
+                },
+            });
+            layers.push(label(`${source}-label`, source, ["get", "text"], dark, visibility));
+        } else {
+            layers.push({
+                id: `${source}-fill`,
+                type: "fill",
+                source,
+                filter: isType("Polygon", "MultiPolygon") as never,
+                layout: { visibility },
+                paint: { "fill-color": layer.color, "fill-opacity": layer.opacity },
+            });
+            layers.push({
+                id: `${source}-line`,
+                type: "line",
+                source,
+                filter: isType("LineString", "MultiLineString", "Polygon", "MultiPolygon") as never,
+                layout: { visibility, "line-join": "round", "line-cap": "round" },
+                paint: { "line-color": layer.color, "line-width": 2 },
+            });
+            layers.push({
+                id: `${source}-circle`,
+                type: "circle",
+                source,
+                filter: isType("Point", "MultiPoint") as never,
+                layout: { visibility },
+                paint: { "circle-radius": 5, "circle-color": layer.color, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.2 },
+            });
+            if (layer.label) layers.push(label(`${source}-label`, source, ["to-string", ["get", layer.label]], dark, visibility, 0.8));
+        }
+    }
+    return { sources, layers };
+};
+
+// the whole style: the base map's and, over it, the panel's layers
+export const withOverlays = (base: StyleSpecification, overlays: ReturnType<typeof overlayStyle>): StyleSpecification => ({
+    ...base,
+    sources: { ...base.sources, ...overlays.sources },
+    layers: [...base.layers, ...overlays.layers],
+});

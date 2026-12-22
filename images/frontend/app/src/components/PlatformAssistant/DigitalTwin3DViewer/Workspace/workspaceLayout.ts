@@ -15,6 +15,7 @@ import { isPlaybackSpeed } from "./playbackClock";
 import { REFRESH_INTERVALS } from "./charts/timeRange";
 import { SurfaceOptions, defaultSurface, sanitizeSurface, surfaceTopics } from "./surface/surfacePanel";
 import { DataChartOptions, dataChartOfSurface, dataChartTopics, defaultDataChart, sanitizeDataChart } from "./dataChart/dataChart";
+import { MapOptions, mapTopics, sanitizeMap } from "./map/mapPanel";
 import { AssetStateField, sanitizeAssetStateSettings } from "./assetStatePanel";
 import { OrgOverviewPeriod, sanitizeOrgOverviewSettings } from "./orgOverview";
 
@@ -50,7 +51,8 @@ export type PanelType =
     | "pipelineLogs"
     | "femRunnerLogs"
     | "orgOverview"
-    | "simulator";
+    | "simulator"
+    | "map";
 // the text of a Text panel (markdown, LaTeX and {{topicRef.path}} values): at most these characters
 export const MARKDOWN_MAX_LENGTH = 200000;
 // how an Image panel shows the frames of its source: as a video (live, with pause) or as a photo (the last
@@ -174,6 +176,8 @@ export interface WorkspacePanel {
     // dataChart: the data of one JSON (a message, the asset's state or a formula) as a 2D chart, a heat map, a 3D
     // surface or 3D points (dataChart/dataChart.ts)
     data?: DataChartOptions;
+    // map: a base map of the platform and layers over it (map/mapPanel.ts); none: a new panel, before its editor
+    map?: MapOptions;
     // assetState: the fields of the state shown, the colour of each status, after how many minutes it is old
     stateFields?: AssetStateField[];
     statusColors?: Record<string, string>;
@@ -353,6 +357,7 @@ const NEW_PANEL_SIZE: Record<PanelType, { w: number; h: number }> = {
     femRunnerLogs: { w: 6, h: 6 },
     orgOverview: { w: 12, h: 12 },
     simulator: { w: 4, h: 8 },
+    map: { w: 6, h: 7 },
 };
 const MIN_SIZE: Record<PanelType, { w: number; h: number }> = {
     model: { w: 3, h: 3 },
@@ -370,6 +375,7 @@ const MIN_SIZE: Record<PanelType, { w: number; h: number }> = {
     femRunnerLogs: { w: 3, h: 3 },
     orgOverview: { w: 6, h: 6 },
     simulator: { w: 3, h: 4 },
+    map: { w: 3, h: 3 },
 };
 
 export const minSizeOf = (type: PanelType) => MIN_SIZE[type];
@@ -390,6 +396,7 @@ const PANEL_TYPES: PanelType[] = [
     "femRunnerLogs",
     "orgOverview",
     "simulator",
+    "map",
 ];
 export const PICTURE_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\.(png|jpe?g|webp|gif|svg)$/i;
 const PANEL_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -617,6 +624,8 @@ export const showsSimulation = (panel: WorkspacePanel): boolean => {
             return surfaceTopics(panel.surface).some((t) => SIMULATION_TOPICS.includes(t));
         case "dataChart":
             return dataChartTopics(panel.data).some((t) => SIMULATION_TOPICS.includes(t));
+        case "map":
+            return mapTopics(panel.map).some((t) => SIMULATION_TOPICS.includes(t));
         case "chart":
             return (panel.series ?? []).some((s) => SIMULATION_TOPICS.includes(liveTopicOfSeries(s.sensor) ?? ""));
         case "image":
@@ -786,6 +795,10 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
             const data = sanitizeDataChart(p.data);
             if (!data) continue;
             panel.data = data;
+        }
+        if (p.type === "map") {
+            const map = sanitizeMap(p.map);
+            if (map) panel.map = map;
         }
         if (p.type === "chart") {
             const series = sanitizeChartSeries(p.series);
@@ -1155,6 +1168,7 @@ export const panelTitle = (panel: WorkspacePanel): string => {
     if (panel.type === "picture") return panel.file ? panel.file.replace(/\.[^.]+$/, "") : "Picture";
     if (panel.type === "surface") return "3D Surface";
     if (panel.type === "dataChart") return "Data chart";
+    if (panel.type === "map") return "Map";
     if (panel.type === "assetState") return "Asset state";
     if (panel.type === "health") return "Health";
     if (panel.type === "pipelineLogs") return "Pipeline logs";

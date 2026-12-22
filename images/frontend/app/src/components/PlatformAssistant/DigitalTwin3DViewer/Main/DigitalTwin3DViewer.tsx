@@ -273,6 +273,11 @@ import {
 import ModelSlot, { createModelHost } from "../Workspace/ModelSlot";
 import { DataChartView } from "../Workspace/dataChart/DataChartPanel";
 import { DataChartEditor } from "../Workspace/dataChart/DataChartEditor";
+import { MapView } from "../Workspace/map/MapView";
+import { MapEditor } from "../Workspace/map/MapEditor";
+import { useBaseMaps } from "../Workspace/map/baseMapsApi";
+import { defaultMap, mapTopics } from "../Workspace/map/mapPanel";
+import type { MapAsset } from "../Workspace/map/mapOverlays";
 import { ASSET_STATE_SOURCE, dataChartSources, dataChartTopics } from "../Workspace/dataChart/dataChart";
 import { useWithAssetState, withAssetStateOf } from "../Workspace/dataChart/assetStateSource";
 import { OtherFrameNotice } from "../Workspace/OtherFrameNotice";
@@ -2767,15 +2772,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const shownLiveTopics = useMemo(() => {
         const sounds = soundTopics(viewerSound.enabled, twinLiveTopics);
         // drawing a canvas: every topic, so that its live texts show their values once presented
-        if (canvasEditing || editingPanel?.type === "markdown" || editingPanel?.type === "picture" || editingPanel?.type === "dataChart" || editingPanel?.type === "chart") {
+        if (canvasEditing || editingPanel?.type === "markdown" || editingPanel?.type === "picture" || editingPanel?.type === "dataChart" || editingPanel?.type === "chart" || editingPanel?.type === "map") {
             return Array.from(new Set([...twinLiveTopics, ...chartLiveTopics(workspaceLayout)])).sort();
         }
         const panels = workspaceLayout.slides.flatMap((slide) => slide.panels);
         const texts = panels.filter((p) => p.type === "markdown").map((p) => p.text ?? "");
         const animated = panels.flatMap((p) => (p.type === "picture" ? (p.bindings ?? []).map((b) => b.topicRef) : []));
         const surfaces = panels.flatMap((p) => (p.type === "dataChart" ? dataChartTopics(p.data) : []));
+        const maps = panels.flatMap((p) => (p.type === "map" ? mapTopics(p.map) : []));
         // the live series of the charts of every slide: kept from the opening of the viewer
-        return Array.from(new Set([...topicRefsOf(texts), ...animated, ...surfaces, ...sounds, ...chartLiveTopics(workspaceLayout), ...canvasTopics])).sort();
+        return Array.from(new Set([...topicRefsOf(texts), ...animated, ...surfaces, ...maps, ...sounds, ...chartLiveTopics(workspaceLayout), ...canvasTopics])).sort();
     }, [editingPanel?.type, twinLiveTopics, workspaceLayout, viewerSound.enabled, canvasTopics, canvasEditing]);
     // the state of the twin's asset as a source of the Data charts ("@assetState"): read while the slide shown has
     // one that uses it, or one is being edited
@@ -2794,6 +2800,22 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         assetStateLive,
     );
     const dataChartStore = useWithAssetState(slideLiveStore, chartAssetState.view);
+    // the Map panels: the base maps of the platform (read while the layout has a map), and the assets of the twin's
+    // group where they are
+    const hasMapPanels = editingPanel?.type === "map" || workspaceLayout.slides.some((slide) => slide.panels.some((p) => p.type === "map"));
+    const baseMaps = useBaseMaps(hasMapPanels && digitalTwinSelected ? digitalTwinSelected.groupId : undefined, layoutAuth);
+    const mapAssets = useMemo<MapAsset[]>(
+        () =>
+            (assetsForScope ?? [])
+                .filter((a) => digitalTwinSelected && a.groupId === digitalTwinSelected.groupId && (a.context ?? "asset") === "asset")
+                .map((a) => ({
+                    name: a.description || a.assetUid,
+                    lon: Number(a.longitude),
+                    lat: Number(a.latitude),
+                    twin: a.id === digitalTwinSelected?.assetId,
+                })),
+        [assetsForScope, digitalTwinSelected],
+    );
     // the panels of a frame of a canvas see the messages of that frame ("$slide": "<slide>:<frame>") too
     const frameStores = useMemo(() => new Map<string, { live: LiveValueStore; data: LiveValueStore }>(), [liveStore, dataChartStore]);
     const storesOfPanel = (panel: WorkspacePanel): { live: LiveValueStore; data: LiveValueStore } => {
@@ -3801,6 +3823,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             />
                         ) : panel.type === "markdown" ? (
                             <MarkdownView text={panel.text ?? ""} store={storesOfPanel(panel).live} name={currentSlide.title} />
+                        ) : panel.type === "map" ? (
+                            <MapView
+                                options={panel.map ?? defaultMap()}
+                                baseMaps={baseMaps.maps}
+                                baseMapsLoaded={baseMaps.loaded}
+                                store={storesOfPanel(panel).live}
+                                assets={mapAssets}
+                                label={panel.title ?? "Map"}
+                            />
                         ) : panel.type === "dataChart" ? (
                             <DataChartView
                                 data={panel.data}
@@ -4053,6 +4084,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         store={slideLiveStore}
                         topics={liveTopics}
                         files={pictureFiles}
+                        onApply={applyPanel}
+                        onDiscard={() => setEditingPanelId(null)}
+                    />
+                )}
+                {editingPanel?.type === "map" && (
+                    <MapEditor
+                        panel={editingPanel}
+                        store={slideLiveStore}
+                        topics={liveTopics}
+                        baseMaps={baseMaps.maps}
+                        baseMapsLoaded={baseMaps.loaded}
+                        baseMapsError={baseMaps.error}
+                        assets={mapAssets}
                         onApply={applyPanel}
                         onDiscard={() => setEditingPanelId(null)}
                     />

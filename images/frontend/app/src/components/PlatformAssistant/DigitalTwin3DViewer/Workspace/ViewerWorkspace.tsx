@@ -13,7 +13,7 @@ import styled, { css } from "styled-components";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import GridLayout, { getCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Blend, Presentation, Activity, Building2, HeartPulse, PictureInPicture2, SlidersHorizontal, ScrollText, ChartScatter, BellRing, Box, ChartBar, FileImage, FileText, Image as ImageIcon, Video, ChartColumn, ChartColumnBig, ChartGantt, ChartLine, ChartPie, ClipboardCheck, Gauge, Hash, Table2, GripVertical, Info, Maximize, Maximize2, Minimize, Minimize2, Pencil, Plus, Upload, X } from "lucide-react";
+import { Blend, Presentation, Activity, Building2, HeartPulse, PictureInPicture2, SlidersHorizontal, ScrollText, ChartScatter, Map as MapIcon, BellRing, Box, ChartBar, FileImage, FileText, Image as ImageIcon, Video, ChartColumn, ChartColumnBig, ChartGantt, ChartLine, ChartPie, ClipboardCheck, Gauge, Hash, Table2, GripVertical, Info, Maximize, Maximize2, Minimize, Minimize2, Pencil, Plus, Upload, X } from "lucide-react";
 import { ChartSeriesOption, defaultChartTitle } from "./chartSeries";
 import { PanelLinks } from "./charts/Links";
 import ImageSourceField from "./ImageSourceField";
@@ -772,6 +772,7 @@ type DialogType =
     | "chart"
     | "markdown"
     | "dataChart"
+    | "map"
     | "alarms"
     | "approvals"
     | "assetState"
@@ -832,6 +833,13 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
             label: "Data chart",
             hint: "The data of a message or of the asset state: 2D series, heat maps, 3D surfaces or points",
             icon: <ChartScatter />,
+            disabled: false,
+        },
+        {
+            value: "map" as const,
+            label: "Map",
+            hint: "A base map of the platform with the assets, points and areas of the messages, and tiles of other services",
+            icon: <MapIcon />,
             disabled: false,
         },
         {
@@ -919,7 +927,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
             ? canAddModel
             : type === "chart"
               ? chosen.length > 0
-              : type === "markdown" || type === "picture" || type === "dataChart"
+              : type === "markdown" || type === "picture" || type === "dataChart" || type === "map"
                 ? true
                 : type === "alarms"
                 ? canAddAlarms
@@ -957,6 +965,8 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                   ? "Picture"
                   : type === "dataChart"
                   ? "Data chart"
+                  : type === "map"
+                  ? "Map"
                   : type === "alarms"
                   ? "Alarms"
                   : type === "assetState"
@@ -1047,6 +1057,12 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                     <Hint>
                         The Data chart opens in its editor: lists of numbers of the last message of a topic (dtm2sim…) or of the asset state — a spectrum freq[] / amplitude[] — as lines, points, bars or areas;
                         or a grid or a formula z = f(x, y) as a heat map or a 3D surface; or 3D points. For values in time, the Time series chart.
+                    </Hint>
+                )}
+                {type === "map" && (
+                    <Hint>
+                        The map opens in its editor: a base map of the platform (osi4iot maps add), and over it the assets, the points of a message (stations, sensors, vehicles…)
+                        coloured by their value, areas in GeoJSON, and the tiles of a service (orthophotos, flood zones, radar).
                     </Hint>
                 )}
                 {type === "markdown" && <Hint>The text opens in its editor: markdown, LaTeX formulas ($…$) and values of the NATS messages as they arrive ({"{{dtm2sim.rotorRpm}}"}).</Hint>}
@@ -1230,6 +1246,8 @@ const panelIcon = (panel: WorkspacePanel) =>
         <FileImage aria-hidden="true" />
     ) : panel.type === "surface" || panel.type === "dataChart" ? (
         <ChartScatter aria-hidden="true" />
+    ) : panel.type === "map" ? (
+        <MapIcon aria-hidden="true" />
     ) : panel.type === "chart" ? (
         panel.viz === "stat" ? (
             <Hash aria-hidden="true" />
@@ -1486,7 +1504,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
         onFullscreenChange?.(fullscreenShown);
     }, [fullscreenShown, onFullscreenChange]);
     const editOf = (panel: WorkspacePanel) =>
-        (panel.type === "chart" || panel.type === "markdown" || panel.type === "picture" || panel.type === "dataChart" || panel.type === "assetState" || panel.type === "orgOverview") && onEditPanel && !phone
+        (panel.type === "chart" || panel.type === "markdown" || panel.type === "picture" || panel.type === "dataChart" || panel.type === "map" || panel.type === "assetState" || panel.type === "orgOverview") && onEditPanel && !phone
             ? () => onEditPanel(panel.id)
             : undefined;
     // a panel drawn in the canvas: its bar and its content (no full page nor full screen: the slide has them)
@@ -1643,7 +1661,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
         const next = addPanel(layout, { ...spec, frame: insertFrame });
         onLayoutChange(next);
         // a new chart goes straight to the panel editor
-        if ((spec.type === "chart" || spec.type === "markdown" || spec.type === "picture" || spec.type === "dataChart") && next !== layout) onEditPanel?.(next.panels[next.panels.length - 1].id);
+        if ((spec.type === "chart" || spec.type === "markdown" || spec.type === "picture" || spec.type === "dataChart" || spec.type === "map") && next !== layout) onEditPanel?.(next.panels[next.panels.length - 1].id);
     };
 
     const openAdd = () => {
