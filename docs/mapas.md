@@ -1,0 +1,380 @@
+# Mapas y resultados sobre mapas: viento, lluvia, temperatura, inundaciones (diseño, 2026-12-22)
+
+Un panel **Map** del visor que muestra un emplazamiento de unos km sobre un mapa base propio, con los assets y sensores
+del gemelo, y encima campos que cambian en el tiempo: los de previsiones y observaciones meteorológicas de servicios
+externos, los interpolados de los sensores de la plataforma, y los de inundaciones, importadas o calculadas por la
+plataforma.
+
+Estado: diseño, sin implementar.
+
+## 1. Decisiones tomadas (2026-12-22)
+
+| Tema | Decisión |
+|---|---|
+| Escala | Un emplazamiento local de unos km (una planta, un puerto, un polígono, un cauce urbano), con su entorno regional como contexto |
+| Mapa base | **PMTiles en el bucket** de la plataforma: un único fichero de teselas vectoriales, leído por rangos con URLs prefirmadas, sin servidores ni claves de terceros |
+| Motor del mapa | **MapLibre GL JS** (BSD, WebGL, sin token) para el panel nuevo, con las capas de campos escritas por nosotros en WebGL; Leaflet sigue en las páginas de geolocalización actuales |
+| Fuentes | **Todas**: abiertas sin clave y con clave (la de cada organización, cifrada en admin_api, nunca en el navegador) |
+| Inundaciones | **Importadas** de servicios externos **y simuladas** por la plataforma (un solver 2D en fem_go_lib, calculado en `fem_runner`) |
+| Viento simulado | Dos niveles (§9): **masa consistente** propio en fem_go_lib sobre el relieve, y **CFD con OpenFOAM** como solver externo de `fem_runner` para los edificios, con sus presiones como cargas de los modelos FEM |
+
+## 2. Lo que ya existe
+
+- `frontend/src/components/PlatformAssistant/Geolocation/`: Leaflet (`react-leaflet`) con teselas de openstreetmap.org
+  para situar grupos, assets y sensores (`Map.tsx`, `GeoDigitalTwin.tsx`…). Las teselas de openstreetmap.org no admiten
+  un uso intensivo en producción: el panel nuevo no las usa, y esas páginas pueden pasar después al mapa base propio.
+- La posición de assets y sensores (`geolocation` del estado del asset, que mantiene el nodo AssetState con *Update
+  geolocation of current asset*).
+- La lectura de conjuntos Parquet desde el navegador con URLs prefirmadas por ventanas de tiempo
+  (`admin_api/src/components/digitalTwin/femResultsAccess.ts`, `frontend/.../Objects/femParquet.ts`): el patrón que siguen
+  el mapa base y los campos.
+- Las claves cifradas por organización (la del proveedor de LLM en `organizationDAL.ts`, con
+  `utils/encryptAndDecrypt`): el patrón de las claves de los proveedores.
+- `fem_runner` para cálculos largos (`docs/fem_runner.md`): la simulación de inundaciones es un tipo de trabajo más.
+
+## 3. Lo que da cada escala: una advertencia
+
+Los modelos meteorológicos tienen celdas de **1 a 10 km** (AROME 1,3 km, ICON-D2 2,2 km, HARMONIE de AEMET 2,5 km, ECMWF
+IFS 9 km, GFS 25 km). En un emplazamiento de unos km caen **una o pocas celdas**: dan una serie temporal fiable del
+lugar, y su campo solo tiene forma a escala regional. El detalle dentro del emplazamiento sale de:
+
+- el **radar** de lluvia (1 km, cada 5–10 min);
+- los **sensores propios** (estaciones, pluviómetros, anemómetros, niveles), interpolados;
+- el **terreno** (MDT de 2–30 m), que manda en las inundaciones y en el viento local;
+- las **simulaciones** de la plataforma: inundación 2D sobre el MDT (§8) y viento ajustado al relieve y a los edificios (§9).
+
+Por eso el panel combina dos escalas: el campo del modelo con el zoom regional (decenas de km, para ver llegar el
+frente o la borrasca) y los campos locales finos al acercarse.
+
+## 4. El mapa base: PMTiles en el bucket
+
+- **Fichero**: un extracto de los builds diarios de Protomaps (OpenStreetMap, esquema de Protomaps) con
+  `pmtiles extract <planeta> <salida> --bbox=…`: España entera ocupa del orden de 1–2 GB hasta zoom 15; la región de un
+  emplazamiento, decenas de MB. Más uno de alta resolución del emplazamiento si se quiere (zoom 16–17).
+- **Dónde**: `platform_data/maps/<nombre>.pmtiles` del bucket, con el estilo (`style.json` de los temas de Protomaps,
+  claro y oscuro), las fuentes (`glyphs/`) y los iconos (`sprites/`). Son de toda la plataforma, no de una organización.
+- **Lectura**: MapLibre con el protocolo `pmtiles://` (librería `pmtiles`), que pide rangos HTTP del fichero. admin_api
+  da una URL prefirmada por ventanas, como `femResultsAccess.ts` (la misma URL dentro de una ventana: el navegador
+  reutiliza su caché). El bucket ya acepta `Range` y CORS para los Parquet FEM; hay que comprobarlo con Garage y AWS.
+- **Instalación**: `osi4iot maps add <nombre> --bbox lon1,lat1,lon2,lat2 [--maxzoom 15]` en la CLI descarga el extracto
+  y lo sube; `osi4iot maps list | remove`. El estilo, las fuentes y los iconos van en la CLI o se descargan una vez.
+- **Ortofoto** (opcional, capa ráster en vez de mapa base vectorial): PNOA del IGN por WMTS (libre con atribución) o
+  Sentinel-2 cloudless de EOX; se trata como una capa WMS/WMTS (§6) y depende de internet.
+- **Atribución**: el panel muestra la de cada capa (© OpenStreetMap contributors, Protomaps, © AEMET, Copernicus,
+  Open-Meteo CC BY 4.0…), como exigen sus licencias.
+
+## 5. Fuentes de datos
+
+Las de clave usan la de la organización (§10.3). Las descargas las hace pipelines (con sus réplicas y su leader), que
+recorta, convierte y guarda en el bucket (§7): el navegador nunca llama a un proveedor con clave.
+
+### 5.1 Meteorología: previsiones y reanálisis
+
+| Fuente | Clave | Qué da | Formato | Uso |
+|---|---|---|---|---|
+| **Open-Meteo** | No (comercial: sí) | Previsión de muchos modelos (ECMWF, ICON, ICON-D2, AROME, HARMONIE, GFS…), histórico (ERA5), conjuntos, marina, calidad del aire | JSON por puntos (varios a la vez) | **La primera**: decodifica por nosotros los GRIB de los modelos; una rejilla de puntos sobre la región basta para el contexto |
+| **AEMET OpenData** | Sí (gratis) | Predicción por municipio, observación de estaciones, avisos, imágenes de radar | JSON, imágenes | España: observación oficial y avisos |
+| **ECMWF Open Data** | No | IFS y AIFS a 0,25°, cada 6 h | GRIB2 | Campos globales sin intermediario |
+| **DWD Open Data** | No | ICON-D2 2,2 km (centro de Europa), ICON-EU 7 km | GRIB2 | Campos de alta resolución |
+| **Météo-France** | Sí (gratis) | AROME 1,3 km (Francia y entorno) | GRIB2 | Pirineos y sur de Francia |
+| **NOAA GFS / HRRR** | No | GFS 0,25° global; HRRR 3 km en EE. UU. | GRIB2 | Fuera de Europa |
+| **Copernicus CDS** | Sí (gratis) | ERA5, ERA5-Land 9 km: reanálisis horario desde 1940 | NetCDF, GRIB | Estadística del lugar, periodos de retorno, calibración |
+
+### 5.2 Observación
+
+| Fuente | Clave | Qué da |
+|---|---|---|
+| **Sensores de la plataforma** | — | Estaciones, pluviómetros, anemómetros, niveles y caudales (dev2pdb con posición): valores en vivo e interpolados (§7.3) |
+| **Radar** | Según fuente | Lluvia cada 5–10 min a 1 km: AEMET (España), RainViewer (teselas; comprobar las condiciones actuales de su API, que han cambiado), OPERA de EUMETNET |
+| **Estaciones externas** | Según fuente | AEMET, redes autonómicas (Meteocat, Euskalmet…), Netatmo (con clave) |
+
+### 5.3 Inundaciones importadas
+
+| Fuente | Clave | Qué da | Formato |
+|---|---|---|---|
+| **GloFAS** (Copernicus) por la Flood API de Open-Meteo | No | Caudal diario previsto y retrospectivo de los ríos (5 km), con su conjunto | JSON por punto |
+| **EFAS** (Copernicus, Europa) | Acceso solicitado | Caudales y avisos de inundación de Europa | NetCDF, WMS |
+| **SNCZI** (MITECO, España) | No | Zonas inundables de periodo de retorno 10, 100 y 500 años, calados | WMS, descargas |
+| **Mapas de peligrosidad del JRC** | No | Extensión y calado por periodo de retorno, Europa (100 m) y mundo | GeoTIFF |
+| **Copernicus EMS Rapid Mapping** | No | Extensión de una inundación ocurrida (activaciones) | GeoJSON, shapefile |
+| **GFM** (Global Flood Monitoring, CEMS) | No | Extensión de agua observada por Sentinel-1, casi diaria | GeoTIFF, WMS |
+
+### 5.4 Terreno
+
+| Fuente | Resolución | Formato |
+|---|---|---|
+| **IGN MDT02 / MDT05** (España) | 2 m / 5 m | GeoTIFF por hojas |
+| **Copernicus DEM GLO-30** | 30 m, mundo | COG (AWS Open Data) |
+| LiDAR propio del emplazamiento | < 1 m | GeoTIFF, LAZ (rasterizado) |
+
+El MDT sirve para el relieve 3D del panel, para la simulación de inundaciones y para muestrear la cota en un punto.
+
+## 6. El panel Map
+
+Un tipo de panel `map` (`Workspace/workspaceLayout.ts` y, en admin_api, `viewerLayoutValidation.ts`: hay que añadirlo en
+los dos). Varios por diapositiva.
+
+```ts
+interface MapPanel {
+    type: "map";
+    view: { center: [number, number]; zoom: number; bearing?: number; pitch?: number }; // lon, lat
+    basemap: string;          // un PMTiles de platform_data/maps ("" = sin mapa base)
+    theme?: "light" | "dark";
+    terrain?: string;         // un MDT de la diapositiva (§7): relieve 3D
+    layers: MapLayer[];       // de abajo arriba
+    time?: { follow: "live" | "bar" }; // los campos siguen la hora actual o la barra de tiempo del panel
+}
+```
+
+### 6.1 Capas
+
+| Tipo | Qué dibuja | De dónde |
+|---|---|---|
+| `assets` | Assets y sensores del gemelo con su valor en vivo (un campo de la medida), su estado y sus alarmas | Estado de los assets y NATS, como el mapa actual |
+| `points` | Puntos con valores: `{lon, lat, value…}` | Un campo de dtm2sim (`{{dtm2sim.<slide>.<campo>}}`) o un topic |
+| `field` | Un campo escalar como ráster coloreado (escala, rango, opacidad) con isolíneas opcionales | Un conjunto geo de la diapositiva (§7) |
+| `vectors` | Un campo vectorial (u, v): partículas animadas, flechas o barbas | Un conjunto geo |
+| `flood` | Calado (y velocidad) con su escala de azules, la extensión, la llegada del agua | Un conjunto geo (importado o simulado) |
+| `geojson` | Polígonos, líneas y puntos con estilo por propiedad | Un fichero de la diapositiva (zonas inundables, cauces, perímetros) o un campo de dtm2sim |
+| `wms` / `xyz` | Teselas ráster de un servicio | URL (SNCZI, PNOA, radar, GFM) |
+
+- **Campos en WebGL**: una capa personalizada de MapLibre (`CustomLayerInterface`) que sube la rejilla a una textura
+  float y aplica la escala de color en el shader; con interpolación bilineal y máscara de valores nulos. Las isolíneas,
+  por marching squares en un worker, como GeoJSON. Las partículas de viento, con el método habitual de texturas de
+  estado en WebGL (el de las librerías de tipo *webgl-wind*), escrito por nosotros.
+- **Escala local**: para unos km la proyección de una rejilla en lon/lat o en UTM sobre Web Mercator se resuelve con sus
+  cuatro esquinas; el error es despreciable a esa escala. Las rejillas regionales en lon/lat se reproyectan por filas.
+- **Barra de tiempo**: los instantes de los conjuntos de las capas (previsión, radar, simulación), con reproducción,
+  como la animación FEM; *live* sigue la hora actual. Un mensaje dtm2sim puede moverla (`mapTime`), como `femAnimation`.
+- **Consulta**: al pasar el puntero, el valor de cada campo en ese punto e instante; al hacer clic, la serie temporal
+  del punto en un gráfico.
+- **Permisos**: Viewer mira; Editor configura las capas (como los demás paneles); las claves de los proveedores son del
+  Admin de la organización (§10.3).
+
+## 7. Los conjuntos geo
+
+### 7.1 Formato
+
+Como el formato 3 de los resultados FEM (`docs/formato_resultados_fem.md`): un `manifest.json` y ficheros Parquet,
+leídos por partes desde el navegador con URLs prefirmadas.
+
+```json
+{
+  "format": "osi4iot-geo", "version": 1,
+  "name": "wind_forecast", "source": "open-meteo:icon_d2", "issued": "2026-12-22T06:00:00Z",
+  "grid": { "crs": "EPSG:4326", "origin": [-0.52, 39.31], "dx": 0.02, "dy": 0.02, "nx": 60, "ny": 40 },
+  "times": ["2026-12-22T07:00:00Z", "…"],
+  "variables": [
+    { "name": "temperature_2m", "units": "°C", "kind": "scalar" },
+    { "name": "wind_10m", "units": "m/s", "kind": "vector", "components": ["u", "v"] },
+    { "name": "precipitation", "units": "mm/h", "kind": "scalar" }
+  ],
+  "files": [{ "times": [0, 23], "file": "steps_000.parquet" }],
+  "attribution": "Open-Meteo (CC BY 4.0), DWD ICON-D2"
+}
+```
+
+- `crs`: `EPSG:4326` (rejillas regulares en lon/lat, las de los modelos) o una UTM ETRS89 (`EPSG:25830`…, las del MDT y
+  las simulaciones). La conversión UTM ↔ lon/lat se escribe en Go y en TypeScript (fórmulas de Krüger; sin PROJ).
+- Un fichero por grupo de instantes, una columna float32 por variable y componente, una fila por celda (fila mayor),
+  con zstd. Una rejilla local de 300 × 300 con 4 variables y 72 instantes ocupa decenas de MB comprimida: por eso se lee
+  por instantes, como los steps FEM.
+- Las series de puntos (estaciones, GloFAS) van en un Parquet aparte: `points.parquet` con `id, lon, lat, time, …`.
+
+### 7.2 Dónde
+
+En la diapositiva, como los modelos FEM: `…/slides/<slide>/geo/<nombre>/` del bucket. admin_api firma los ficheros que
+nombra el `manifest.json` (como `femResultsAccess.ts`) y avisa a los visores abiertos al cambiar. Un conjunto se
+reemplaza entero (la previsión nueva) o crece por instantes (el radar, una simulación que avanza).
+
+### 7.3 Desde pipelines
+
+- **Nodo Weather** (uno nuevo; `weatherNode.go` y `weatherLogic.go`, y en el frontend su paleta, ajustes y ayuda):
+  proveedor, modelo, variables, región (el asset y un radio en km, o un bbox), resolución de la rejilla, horizonte y
+  cada cuánto. El leader descarga con su reloj (`runLeaderClock`), guarda el conjunto en la diapositiva y emite un
+  mensaje con la serie del punto del asset (para alarmas, gráficos y el agente). Lo descargado se guarda en el bucket y
+  en el KV; nada en disco local.
+- **Librería `geo` de los Function**: `geo.Grid(spec, values)`, `geo.Sample(set, lon, lat, time)`,
+  `geo.Interpolate(points, {method: "idw" | "kriging", grid})` (los sensores propios en un campo),
+  `geo.Contours(field, levels)`, `geo.ToUTM` / `geo.FromUTM`, y `geo.SaveToSlide(set, {slide, name})` como
+  `fem.SaveToSlide`. Con sus tipos en `osi4iot.d.ts` para el editor.
+- **GRIB2 y NetCDF**: Open-Meteo los evita al principio. Para leerlos directamente (ECMWF, DWD, Météo-France, CDS) hay
+  dos opciones: ecCodes por CGO en la imagen de pipelines (completo, unos 30 MB más) o un decodificador en Go de los
+  empaquetados habituales (simple y JPEG2000/CCSDS: este último pide librerías C). Por decidir (§14); se recomienda
+  ecCodes, ya que pipelines ya usa CGO.
+- **GeoTIFF / COG** (MDT, JRC, GFM): lectura por rangos en Go (cabecera TIFF y teselas deflate/LZW), recortando la
+  región del emplazamiento.
+
+## 8. Inundaciones
+
+### 8.1 Importadas
+
+- **Caudal previsto** de GloFAS (Flood API de Open-Meteo) en el punto del río más cercano, con su conjunto: un gráfico,
+  y alarmas cuando supera el umbral del periodo de retorno.
+- **Zonas inundables** (SNCZI, JRC): capa `wms`, o el GeoTIFF de calados recortado como conjunto geo para consultar el
+  calado en un punto y ponerlo en el estado del asset.
+- **Extensión observada** (Copernicus EMS, GFM): GeoJSON o ráster con su fecha.
+
+### 8.2 Simuladas: un solver 2D en fem_go_lib
+
+- **Modelo**: aguas someras en 2D con la formulación **inercial local** sobre la rejilla del MDT (Bates, Horritt y
+  Fewtrell 2010; de Almeida et al. 2012, la de LISFLOOD-FP): explícita, robusta con mojado y secado, y rápida; Manning
+  por celda (de los usos del suelo o un valor), paso de tiempo por la condición de Courant.
+- **Entradas**: el MDT del emplazamiento, la rugosidad, las condiciones de contorno (hidrograma de entrada de GloFAS o
+  de un sensor de caudal, nivel en un contorno, lluvia de la previsión o del radar sobre las celdas) y obstáculos
+  (edificios como celdas altas, o su huella en GeoJSON).
+- **Salidas**: calado y velocidad en cada instante guardado, calado máximo, hora de llegada; un conjunto geo (§7).
+- **Dónde**: un paquete nuevo de fem_go_lib (`hydro`) y un tipo de trabajo `flood` de `fem_runner`, con su nodo FEM
+  Runner, su `payload.fem_runner_type: "flood"`, su progreso y su punto de control (el estado de la rejilla cada cierto
+  tiempo simulado, para reanudar). Un dominio de 2 × 2 km a 5 m son 160 000 celdas: minutos de CPU para un evento de
+  horas.
+- **Validación**: los ensayos de referencia de la Environment Agency del Reino Unido (Néelz y Pender 2013, tests 1–8:
+  remanso, llenado de depresiones, rotura de presa…), como los ejemplos de go.fem.
+- **Con FEM**: el calado y la velocidad en una fachada o un muro dan sus cargas hidrostáticas e hidrodinámicas para un
+  modelo FEM del mismo gemelo.
+
+## 9. Simulaciones de viento
+
+### 9.1 Los modelos posibles
+
+| Modelo | Qué resuelve | Coste | Para qué |
+|---|---|---|---|
+| **Masa consistente** (como WindNinja) | Ajusta el viento del modelo meteorológico al relieve conservando la masa: un problema de Poisson | Segundos o minutos | Aceleración en crestas y canalización en valles, en todo el emplazamiento y con cada previsión |
+| Linealizado (Jackson-Hunt, tipo WAsP) | Perturbación del flujo sobre relieve suave | Segundos | Recurso eólico; falla en relieve abrupto y no ve edificios |
+| **CFD RANS** (k-ε / k-ω SST, OpenFOAM `simpleFoam`) | Flujo turbulento medio con edificios y relieve | Minutos a horas por dirección | Confort de peatones, aceleraciones entre naves, estelas, presiones en fachadas y cubiertas |
+| LES / Lattice Boltzmann en GPU | Flujo transitorio: ráfagas, desprendimiento de vórtices | Horas (GPU) | Cargas dinámicas y picos de presión; más adelante |
+| Mesoescala (WRF) | Meteorología completa a 0,3–1 km | HPC | Fuera del alcance de la plataforma |
+
+Se eligen dos: masa consistente (§9.2) y CFD RANS con OpenFOAM (§9.3).
+
+### 9.2 Masa consistente: paquete `wind` de fem_go_lib
+
+- **Entradas**:
+  - el MDT del emplazamiento (§5.4);
+  - el viento de referencia: el del nodo Weather (el modelo meteorológico en el punto o la región) o el de los
+    anemómetros propios (uno o varios, interpolados);
+  - el perfil vertical (logarítmico, con la rugosidad del terreno) y la estabilidad atmosférica (neutra para empezar).
+- **Método**:
+  - una malla hexaédrica que sigue al terreno (capas que se estiran con la altura hasta unos cientos de metros);
+  - el campo inicial interpolado se corrige con el gradiente de un multiplicador de Lagrange, solución de una ecuación
+    de Poisson con pesos distintos en horizontal y en vertical (Sherman 1978);
+  - el sistema se resuelve con los solvers iterativos de fem_go_lib (AMGCL): un dominio de 4 × 4 km con celdas de 25 m
+    y 20 capas tiene unas 500 000 incógnitas y se resuelve en segundos.
+- **Salidas**: velocidad y dirección a 10 m y en otras alturas, por cada instante de la previsión; un conjunto geo con
+  niveles (§9.4).
+- **En la plataforma**: un tipo de trabajo `wind` de `fem_runner`, lanzado por el nodo FEM Runner cuando llega una
+  previsión nueva del nodo Weather (con su intervalo mínimo y «solo si cambia»), o por la serie del punto de un asset
+  para las alarmas: «racha local prevista en la nave 3 > 20 m/s».
+- **Validación**: las campañas de Askervein (Taylor y Teunissen 1987) y Bolund (Bechmann et al. 2011), como los
+  ejemplos de go.fem.
+- **Límites**: no ve estelas ni recirculaciones (no tiene ecuación de cantidad de movimiento); los edificios, solo como
+  obstáculos que desvían el flujo. Para ellos, §9.3.
+
+### 9.3 CFD con OpenFOAM: edificios y cargas de viento
+
+- **Solver**: OpenFOAM (`simpleFoam`, RANS k-ω SST o k-ε realizable) ejecutado como proceso aparte (GPL: sin
+  enlazarlo) en una imagen propia de `fem_runner`, `fem_runner_cfd`, de alrededor de 1 GB; un tipo de trabajo `cfd_wind`.
+  Un solver RANS propio sería mucho trabajo para lo que añade.
+- **Geometría**:
+  - la del emplazamiento, de tres fuentes: el glb de la escena del gemelo (el mismo que idealiza `fem.FromScene`), las
+    huellas GeoJSON con altura, o los edificios de OSM;
+  - el relieve, del MDT;
+  - la malla, con `blockMesh` y `snappyHexMesh`, refinada cerca de los edificios.
+- **Casos**: uno por dirección (8–16 sectores), con el perfil de capa límite de entrada (logarítmico, con la rugosidad
+  del entorno). En RANS el flujo escala con la velocidad de referencia: cada dirección sirve para cualquier velocidad, y
+  la previsión se convierte en un campo local sin recalcular (interpolando entre direcciones).
+- **Salidas**:
+  - el campo de velocidad en cortes horizontales (a la altura de peatón, 1,75 m, y otras) y vertical;
+  - el **confort de peatones** con su probabilidad anual, de la rosa de vientos del lugar (ERA5, §5.1) y los criterios
+    de Lawson o NEN 8100;
+  - los **coeficientes de presión** en fachadas y cubiertas, sobre las caras de la geometría.
+- **Cargas FEM**: los Cp de cada dirección, con la velocidad prevista o la de cálculo, dan las presiones sobre las caras
+  de un modelo FEM del gemelo (por ejemplo, la nave hinchable), en vez de los Cp de la norma; un estudio parametrizado
+  por dirección y velocidad, como los de `fem_runner`.
+- **Validación**: los casos de referencia del AIJ (edificio aislado, grupo de edificios) y de CEDVAL.
+- **Recursos**: minutos a una hora por dirección para unos millones de celdas; los trabajos van a los workers FEM con
+  sus cuotas y su consumo (`docs/fem_runner.md` §6).
+
+### 9.4 Lo que añade al resto del diseño
+
+- **Campos en 3D**: el `manifest.json` de un conjunto geo admite niveles (`"levels": [2, 10, 50, 100]`, metros sobre el
+  terreno) y caras de una geometría (los Cp); el panel muestra un nivel a elegir, y con el relieve 3D, líneas de
+  corriente.
+- **Dispersión**: sobre el campo de viento resuelto, una pluma gaussiana o un modelo lagrangiano de partículas para una
+  fuga o un humo de una planta (más adelante).
+- **Agentes**: `geo_data` da el viento local de un punto y una hora, y el confort de una zona.
+
+## 10. Lo que cambia en cada servicio
+
+### 10.1 frontend
+- Dependencias `maplibre-gl` y `pmtiles`.
+- `Workspace/MapPanel.tsx` con sus capas (`Workspace/map/…`), sus ajustes, la barra de tiempo y la consulta.
+- `workspaceLayout.ts` (tipo, tamaños, validación) y la ayuda.
+- Los tipos de `geo` en `osi4iot.d.ts`; la paleta, los ajustes y la ayuda del nodo Weather.
+
+### 10.2 pipelines
+- El nodo Weather, la librería `geo`, los lectores (JSON de los proveedores, GeoTIFF, GRIB2/NetCDF según §14) y
+  `geo.SaveToSlide`.
+- El tipo `flood` en el nodo FEM Runner.
+
+### 10.3 admin_api
+- **Validación**: el panel `map` en `viewerLayoutValidation.ts`.
+- **URLs prefirmadas**: las del mapa base (`GET /maps`, `GET /map_url/:name`) y las de los conjuntos geo de una
+  diapositiva, como `femResultsAccess.ts`.
+- **Claves de proveedores**: `grafanadb.geo_provider_key (org_id, provider, encrypted_key)`, cifradas como la del LLM.
+  `PUT/DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización); pipelines las pide con su cuenta de
+  servicio.
+- **Migración**: la tabla, con su `ensure…` en `index.ts`.
+
+### 10.4 fem_go_lib y fem_runner
+- Los paquetes `hydro` y `wind`, sus ejemplos y su documentación.
+- Los tipos de trabajo `flood`, `wind` y `cfd_wind`; la imagen `fem_runner_cfd` con OpenFOAM.
+
+### 10.5 CLI
+- `osi4iot maps add | list | remove`: el mapa base en el bucket.
+
+### 10.6 Agentes
+Un servidor MCP `geo_data` (como `fem_results`) con herramientas para:
+- listar los conjuntos de la diapositiva;
+- dar el valor o la serie de un punto ("¿qué viento habrá en el hangar mañana a las 15?", "¿qué calado máximo alcanza la
+  nave 3?");
+- resumir una previsión.
+
+Y una skill de uso.
+
+## 11. Alarmas y relación con el resto
+
+- El mensaje del nodo Weather con la serie del punto entra en los nodos Alarm, Window y Switch como cualquier medida:
+  "racha prevista > 20 m/s en las próximas 12 h", "caudal previsto > Q10".
+- Las previsiones de viento y de calado pueden convertirse en las cargas de un modelo FEM del gemelo (la nave hinchable
+  con el viento previsto, un muro con el calado simulado), y lanzar un trabajo de `fem_runner` cuando cambian.
+
+## 12. Entregas
+
+| Entrega | Contenido |
+|---|---|
+| **M1. El panel y el mapa base** | `osi4iot maps`; las URLs del mapa base en admin_api; el panel `map` con MapLibre y PMTiles (temas claro y oscuro), las capas `assets`, `points`, `geojson` y `wms`/`xyz`, y la validación en admin_api |
+| **M2. Campos meteorológicos** | El formato geo y su firma en admin_api; `geo.*` y `geo.SaveToSlide`; el nodo Weather con Open-Meteo; las capas `field` (escala de color, isolíneas) y `vectors` (partículas); la barra de tiempo y la consulta por punto |
+| **M3. Más fuentes** | Las claves por organización; AEMET (observación, avisos, radar); radar en teselas; los GRIB2 de ECMWF, DWD y Météo-France (§14); Copernicus CDS (ERA5); la interpolación de los sensores propios |
+| **M4. Inundaciones importadas y terreno** | GloFAS con alarmas por periodo de retorno; SNCZI, JRC, EMS y GFM; el lector de GeoTIFF/COG; el MDT (IGN, Copernicus DEM) como conjunto y el relieve 3D del panel |
+| **M5. Inundaciones simuladas** | `hydro` en fem_go_lib con los ensayos de la Environment Agency; el trabajo `flood` de `fem_runner`; la capa `flood` con calado máximo y llegada |
+| **M5b. Viento sobre el relieve** | `wind` en fem_go_lib (masa consistente) con Askervein y Bolund; el trabajo `wind`; los niveles en los conjuntos geo; el viento local tras cada previsión y sus alarmas |
+| **M6. Agentes y acoplamientos** | El MCP `geo_data` y su skill; las cargas de viento y agua en modelos FEM; un gemelo de ejemplo (un emplazamiento con previsión, sensores, zonas inundables y una simulación) |
+| **M7. CFD de viento con edificios** | La imagen `fem_runner_cfd` con OpenFOAM; la geometría desde la escena, GeoJSON u OSM; casos por dirección con los ensayos del AIJ; confort de peatones; Cp en fachadas y cubiertas como cargas de modelos FEM |
+
+## 13. Más adelante
+
+- **Viento transitorio**: LES o Lattice Boltzmann en GPU para ráfagas y cargas dinámicas.
+- **Estabilidad atmosférica** en el modelo de masa consistente (pesos según la clase de Pasquill).
+- **Las páginas de geolocalización** actuales sobre el mapa base propio.
+- **Mapas base sin conexión** para plataformas sin internet: ya lo son con PMTiles; las capas externas, no.
+
+## 14. Por decidir
+
+- **GRIB2**: ecCodes por CGO en pipelines (recomendado) o un decodificador propio parcial.
+- **Interpolación de sensores**: IDW basta para empezar; kriging con variograma ajustado, más adelante.
+- **Caché y cuotas de los proveedores**: cada cuánto puede descargar una organización, y qué se comparte entre
+  organizaciones (los datos abiertos de una misma región y hora podrían compartirse en `platform_data`).
+- **Rugosidad**: un valor por tipo de uso del suelo (CORINE Land Cover, SIOSE) o editada por el usuario.
+- **CFD**: k-ω SST o k-ε realizable por defecto; número de direcciones; tamaño máximo de malla por organización.
+- **Tamaño máximo** de un conjunto geo por diapositiva (como los 2 GB de los modelos FEM).
