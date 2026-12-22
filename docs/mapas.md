@@ -5,7 +5,7 @@ del gemelo, y encima campos que cambian en el tiempo: los de previsiones y obser
 externos, los interpolados de los sensores de la plataforma, y los de inundaciones, importadas o calculadas por la
 plataforma.
 
-Estado: diseño, sin implementar.
+Estado: entrega M1 escrita (2026-12-22, sin probar en una plataforma; §15). El resto, diseño.
 
 ## 1. Decisiones tomadas (2026-12-22)
 
@@ -51,13 +51,16 @@ frente o la borrasca) y los campos locales finos al acercarse.
 - **Fichero**: un extracto de los builds diarios de Protomaps (OpenStreetMap, esquema de Protomaps) con
   `pmtiles extract <planeta> <salida> --bbox=…`: España entera ocupa del orden de 1–2 GB hasta zoom 15; la región de un
   emplazamiento, decenas de MB. Más uno de alta resolución del emplazamiento si se quiere (zoom 16–17).
-- **Dónde**: `platform_data/maps/<nombre>.pmtiles` del bucket, con el estilo (`style.json` de los temas de Protomaps,
-  claro y oscuro), las fuentes (`glyphs/`) y los iconos (`sprites/`). Son de toda la plataforma, no de una organización.
+- **Dónde** (decidido el 2026-12-22): `org_data/maps/<nombre>.pmtiles` del bucket, con `<nombre>.json` que lo describe.
+  `org_data/` es la parte del bucket que los navegadores leen con URLs prefirmadas (la ruta pública de Garage), así que
+  no hace falta otra; los mapas entran también en las copias (`backup snapshot`). Son de toda la plataforma, no de una
+  organización. El estilo sale de `@protomaps/basemaps` en el frontend, y las fuentes y los iconos los sirve el frontend
+  (`public/map`, `fetch_map_assets.sh`).
 - **Lectura**: MapLibre con el protocolo `pmtiles://` (librería `pmtiles`), que pide rangos HTTP del fichero. admin_api
   da una URL prefirmada por ventanas, como `femResultsAccess.ts` (la misma URL dentro de una ventana: el navegador
   reutiliza su caché). El bucket ya acepta `Range` y CORS para los Parquet FEM; hay que comprobarlo con Garage y AWS.
 - **Instalación**: `osi4iot maps add <nombre> --bbox lon1,lat1,lon2,lat2 [--maxzoom 15]` en la CLI descarga el extracto
-  y lo sube; `osi4iot maps list | remove`. El estilo, las fuentes y los iconos van en la CLI o se descargan una vez.
+  y lo sube; `osi4iot maps` los lista y `osi4iot maps remove <nombre>` lo quita.
 - **Ortofoto** (opcional, capa ráster en vez de mapa base vectorial): PNOA del IGN por WMTS (libre con atribución) o
   Sentinel-2 cloudless de EOX; se trata como una capa WMS/WMTS (§6) y depende de internet.
 - **Atribución**: el panel muestra la de cada capa (© OpenStreetMap contributors, Protomaps, © AEMET, Copernicus,
@@ -378,3 +381,40 @@ Y una skill de uso.
 - **Rugosidad**: un valor por tipo de uso del suelo (CORINE Land Cover, SIOSE) o editada por el usuario.
 - **CFD**: k-ω SST o k-ε realizable por defecto; número de direcciones; tamaño máximo de malla por organización.
 - **Tamaño máximo** de un conjunto geo por diapositiva (como los 2 GB de los modelos FEM).
+
+## 15. Estado
+
+### 15.1 Entrega M1: el panel y el mapa base (2026-12-22, sin probar en una plataforma)
+
+- **CLI** (`osi4iot maps`, `cmd/maps_commands.go`):
+  - `add NAME --bbox W,S,E,N [--maxzoom 15] [--source S]` recorta la caja del build diario más reciente de Protomaps
+    (`build-metadata.protomaps.dev/builds.json`) o de otro PMTiles v3, y lo sube a `org_data/maps/NAME.pmtiles` con
+    `NAME.json` (caja, centro, zooms, teselas, atribución, bytes, origen, fecha);
+  - `add NAME --file F` sube un PMTiles tal cual; `remove NAME` lo quita; sin argumentos, los lista;
+  - límites: 30 millones de teselas por extracto y 5 GB por fichero (un PutObject de AWS).
+- **Extractor PMTiles propio** (`internals/maps`): solo librería estándar (go-pmtiles traería los clientes de todas las
+  nubes, decenas de MB más en la CLI). Lee la cabecera y baja por los directorios hasta las teselas de la caja, pide los
+  datos por rangos agrupados (8 a la vez) y escribe un archivo agrupado (clustered) con sus directorios. Validado contra
+  go-pmtiles con el build del 2026-12-20: la caja de Valencia hasta zoom 15 da las mismas 198 teselas, byte a byte, y el
+  mismo tamaño (11,3 MB).
+- **Bucket desde la CLI**: `Delete` en AWS y en Garage (rclone `deletefile`).
+- **admin_api**: `GET /base_maps/:groupId` (Viewer del grupo) lista los mapas con la URL prefirmada de cada archivo
+  (por ventanas, como los Parquet FEM; la lista se lee del bucket como mucho una vez por minuto); el panel `map` en
+  `viewerLayoutValidation.ts` (`mapPanelValidation.ts`).
+- **frontend** (`Workspace/map/`):
+  - `MapView.tsx`: MapLibre GL 5, cargado la primera vez que se ve un mapa (un trozo aparte de 1 MB); el archivo se lee
+    con el protocolo `pmtiles://` y una fuente por mapa cuya clave no cambia al renovarse la URL;
+  - estilo de Protomaps (temas claro y oscuro) con las fuentes Noto Sans (latino, griego, cirílico) y los iconos
+    servidos por el frontend;
+  - capas: `assets` (el del gemelo o los del grupo, por su posición), `points` (de un mensaje, coloreados por su valor
+    con una escala, con etiqueta y unidades), `geojson` (escrito en el panel o de un mensaje) y `raster` (XYZ o WMS por
+    https); los datos de los mensajes se cambian en sus fuentes 4 veces por segundo como mucho;
+  - `MapEditor.tsx`: mapa base y tema, capas (añadir, ordenar, ocultar, quitar) y la vista, que es la de la
+    previsualización; un panel nuevo toma el primer mapa base y se encuadra en él.
+  - Probado en Chrome sin interfaz con el extracto de Valencia: mapa base con etiquetas e iconos, assets, puntos
+    coloreados por un mensaje y un polígono, en los dos temas.
+- **Lo que difiere del diseño**:
+  - los mapas van en `org_data/maps/` (no en `platform_data/maps/`);
+  - la capa `assets` muestra la posición y el nombre de cada asset; su valor en vivo, su estado y sus alarmas quedan
+    para más adelante;
+  - la barra de tiempo (`time`) llega con los campos (M2).
