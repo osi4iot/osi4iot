@@ -550,3 +550,59 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   - vitest: el radar y los ajustes de los nodos.
 - **Sin probar**: ERA5 contra CDS con una clave real, el radar en el navegador y todo en una plataforma.
 
+### 15.5 Entrega M4: inundaciones importadas y terreno (2026-12-22, sin probar en una plataforma)
+
+- **Paquete `geotiff`** (pipelines, Go puro, sin GDAL):
+  - TIFF clásico y BigTIFF, en teselas o tiras;
+  - sin compresión, LZW (`x/image/tiff/lzw`), Deflate, PackBits y ZSTD;
+  - predictores 2 y 3;
+  - enteros de 8 a 64 bits y flotantes;
+  - el valor sin dato de GDAL (tag 42113);
+  - posición por ModelPixelScale + ModelTiepoint o ModelTransformation, sin rotación, con PixelIsPoint;
+  - CRS EPSG:4326, 4258 (como 4326), 3857, 326zz, 327zz, 258zz y 4083 (Canarias, zona 28).
+  
+  `Resample(grid)` elige la overview cuyos píxeles no son mayores que las celdas, lee solo la ventana bajo la rejilla e
+  interpola bilinealmente. Donde falta un píxel usa el más cercano; fuera del fichero da NaN. `RangeReader` lee por
+  rangos HTTP: bloques de 64 kB guardados para la cabecera y los IFD, y las teselas tal cual. Si el servidor no da
+  rangos, descarga el fichero entero hasta el límite.
+- **Nodo Raster** (`nodes/rasterLogic.go`, `rasterNode.go`): rejilla de celdas cuadradas en la zona UTM (WGS84) del
+  centro, hasta 1000 por lado. Fuentes:
+  - `copernicus-dem`: teselas COG de 1° de AWS Open Data, como mucho 4; el mar, sin teselas, vale 0;
+  - `ign-mdt`: WCS `servicios.idee.es/wcs-inspire/mdt`, cobertura `Elevacion25830_{5,25,200,500}` o `Elevacion4083_*`
+    en Canarias, con la caja en UTM 30 y como mucho 5000 píxeles por lado;
+  - `url`: cualquier GeoTIFF o COG por https, hasta 256 MB leídos.
+  
+  Un solo instante. Lee al arrancar el líder (`atStart`), con cada mensaje y cada `everyHours`. El mensaje lleva
+  mínimo, máximo, media, la parte sin dato y el valor en el centro.
+- **Nodo Weather, `glofas`** (`nodes/weatherGlofas.go`): Flood API de Open-Meteo, con `ensemble=true` (control y 50
+  miembros); `forecastDays` 1–210 y `pastDays` 0–92.
+  - Umbrales: Gumbel por momentos sobre los máximos anuales de los años con al menos 300 días, del reanálisis desde
+    1984 hasta el año anterior; se guardan 30 días en la réplica; con menos de 10 años, la serie sin umbrales.
+  - Probabilidad: la parte de los miembros cuyo pico desde hoy supera cada umbral.
+  - Nivel: el del pico de la mediana; 1 desde 2 años, 2 desde 5, 3 desde 20, como EFAS.
+- **Relieve del panel Map** (`Workspace/map/terrain.ts`): `terrain: {set, variable, exaggeration, hillshade?}` en el
+  panel, validado también en admin_api.
+  - El protocolo `osi4iot-dem://` de MapLibre hace en el navegador teselas Terrarium de 256 px muestreando la rejilla
+    (bilineal); fuera de la rejilla usa el valor del borde más cercano, y los huecos, el mínimo.
+  - Zoom máximo de la fuente según el tamaño de celda.
+  - Dos fuentes raster-dem, la del terreno y la del sombreado, como pide MapLibre.
+- **Servicios de teselas predefinidos** en la capa de teselas (WMS en EPSG:3857 con CORS abierto, comprobados el
+  2026-12-22): ortofoto PNOA y relieve del MDT del IGN; extensión inundada y de agua observada de GFM.
+- **Lo que difiere del diseño**:
+  - el WMS de zonas inundables del SNCZI (`wms.mapama.gob.es/sig/Agua/ZI_LaminasQ*/wms.aspx`) respondía con una
+    excepción a todas las peticiones el 2026-12-22, así que no se ofrece; se puede añadir a mano como dirección;
+  - los mapas de calados del JRC y las activaciones de EMS no tienen fuente propia: un GeoTIFF por `url` y un GeoJSON;
+  - la capa `flood` queda para la M5.
+- **Comprobado**:
+  - tests de Go: TIFF escritos en el test en ambos órdenes de bytes, tiras y teselas, Deflate, predictores 2 y 3,
+    int16 y float32, overview, sin dato, UTM y lon/lat, y rangos HTTP con y sin soporte; GloFAS con series inventadas;
+  - contra datos reales:
+    - un GeoTIFF del WCS del IGN;
+    - una tesela COG de Copernicus por rangos (1–2 MB de 36);
+    - el nodo Raster con las dos fuentes en Valencia (IGN 16 m en el centro y Copernicus 26 m, que incluye los
+      edificios);
+    - GloFAS en el Ebro en Zaragoza (29 años de reanálisis; la celda más cercana dio un Q2 de 141 m³/s, menor de lo
+      esperable del Ebro: conviene revisar la celda);
+  - vitest: Terrarium, estilo del relieve, saneado, servicios predefinidos y ajustes de los nodos.
+- **Sin probar**: el relieve en el navegador (el protocolo con OffscreenCanvas) y todo en una plataforma.
+
