@@ -27,7 +27,7 @@ const GEO_SET = /^[A-Za-z0-9_-]{1,40}$/;
 const GEO_VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
 export const MAP_TIME_FOLLOW = ["live", "bar"] as const;
-const LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors"] as const;
+const LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors", "radar"] as const;
 
 export interface IMapView {
 	center: [number, number];
@@ -64,6 +64,8 @@ export interface IMapLayer {
 	contourLevels?: number;
 	particles?: number;
 	speed?: number;
+	smooth?: boolean;
+	snow?: boolean;
 }
 
 export interface IViewerMap {
@@ -125,7 +127,7 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		if (typeof raw.hidden !== "boolean") return `${raw.id}: hidden must be true or false`;
 		if (raw.hidden) layer.hidden = true;
 	}
-	if (raw.color !== undefined || (type !== "raster" && type !== "field")) {
+	if (raw.color !== undefined || (type !== "raster" && type !== "field" && type !== "radar")) {
 		if (typeof raw.color !== "string" || !COLOR.test(raw.color)) return `${raw.id}: the color must be #rrggbb`;
 		layer.color = raw.color;
 	}
@@ -134,7 +136,8 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		type === "geojson" ||
 		type === "raster" ||
 		type === "field" ||
-		type === "vectors"
+		type === "vectors" ||
+		type === "radar"
 	) {
 		if (!isNumber(raw.opacity, 0, 1)) return `${raw.id}: the opacity must be from 0 to 1`;
 		layer.opacity = raw.opacity;
@@ -230,6 +233,13 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		}
 		const u = optionalText(raw, "units", 20, layer);
 		if (u) return `${raw.id}: ${u}`;
+	}
+	if (type === "radar") {
+		for (const key of ["smooth", "snow"] as const) {
+			if (raw[key] === undefined) continue;
+			if (typeof raw[key] !== "boolean") return `${raw.id}: ${key} must be true or false`;
+			if (raw[key]) layer[key] = true;
+		}
 	}
 	if (type === "vectors") {
 		if (!Number.isInteger(raw.particles) || !isNumber(raw.particles, 100, 10000))
