@@ -46,6 +46,8 @@ import { ensureRefreshTokenPreviousColumn } from "./components/Authentication/au
 import ChatAttachmentController from "./components/chatAttachment/chatAttachment.controller";
 import FemJobController from "./components/femJob/femJob.controller";
 import { ensureFemJobTables } from "./components/femJob/femJobDAL";
+import { ensureGeoProviderKeyTable } from "./components/geoProviderKey/geoProviderKey";
+import GeoProviderKeyController from "./components/geoProviderKey/geoProviderKey.controller";
 import { startFemJobEvents } from "./components/femJob/femJobEvents";
 import {
 	ensureGroupChatAttachmentsColumn,
@@ -111,6 +113,13 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The fem_job table could not be created: %s", message);
+		}
+		// the keys of the data providers of the maps (every replica, before serving)
+		try {
+			await ensureGeoProviderKeyTable();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The geo_provider_key table could not be created: %s", message);
 		}
 		// esquemas de mensaje calculados (sensores, simulación, fijos): por si ha cambiado algo de lo que dependen
 		await refreshAllComputedMessageSchemas();
@@ -203,6 +212,7 @@ const main = async (): Promise<void> => {
 			new ViewerLayoutController(),
 			new ChatAttachmentController(),
 			new FemJobController(),
+			new GeoProviderKeyController(),
 			new TimeSeriesController(),
 			new SkillController(),
 			new AssetController(),
