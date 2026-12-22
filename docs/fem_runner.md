@@ -722,3 +722,7 @@ admin_api 2.0.8 y frontend 2.0.9 (CLI 2.0.36): el panel Map (entrega M1 de `docs
 pipelines 2.0.16, admin_api 2.0.9 y frontend 2.0.10 (CLI 2.0.37): los campos meteorológicos del panel Map (entrega M2
 de `docs/mapas.md`): los conjuntos geo de una diapositiva, `go.geo` y `geo.SaveToSlide`, el nodo Weather con
 Open-Meteo y las capas de campo y de partículas con la barra de tiempo; fem_runner no cambia.
+
+pipelines 2.0.17, admin_api 2.0.10 y frontend 2.0.11 (CLI 2.0.38): las claves de los proveedores de datos por
+organización (Organization admin › Data providers) y AEMET en el nodo Weather (observación de las estaciones y avisos),
+primera parte de la entrega M3 de `docs/mapas.md`; fem_runner no cambia.
