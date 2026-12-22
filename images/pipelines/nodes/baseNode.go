@@ -105,6 +105,8 @@ func CreateNode(
 		newNode, err = CreateApprovalNode(node, fm, p)
 	case "FemRunner":
 		newNode, err = CreateFemRunnerNode(node, fm, p)
+	case "Weather":
+		newNode, err = CreateWeatherNode(node, fm, p)
 	default:
 		log.Errorf("Unknown node type: %s", node.Type)
 		newNode, err = nil, fmt.Errorf("unknown node type: %s", node.Type)

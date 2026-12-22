@@ -70,6 +70,10 @@ func (g *Golang) Fem() *Fem {
 	return NewFem(g.node, g.fm)
 }
 
+func (g *Golang) Geo() *Geo {
+	return NewGeo(g.node, g.fm)
+}
+
 func (g *Golang) All() map[string]interface{} {
 	utils := NewUtils(g.node, g.fm)
 	log := newLogger(g.node)
@@ -81,6 +85,7 @@ func (g *Golang) All() map[string]interface{} {
 	yolo := NewYolo(g.node, g.log)
 	fem := NewFem(g.node, g.fm)
 	color := NewColor(g.node)
+	geo := NewGeo(g.node, g.fm)
 	instanceMap := map[string]interface{}{
 		"log":     log,
 		"utils":   utils,
@@ -92,6 +97,7 @@ func (g *Golang) All() map[string]interface{} {
 		"yolo":    yolo,
 		"fem":     fem,
 		"color":   color,
+		"geo":     geo,
 	}
 	return instanceMap
 }

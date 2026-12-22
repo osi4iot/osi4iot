@@ -153,6 +153,7 @@ COPY dsp/ ./dsp/
 COPY duckdb/ ./duckdb/
 COPY flows_manager/ ./flows_manager/
 COPY function_library/ ./function_library/
+COPY geo/ ./geo/
 COPY geometry/ ./geometry/
 COPY leader_election/ ./leader_election/
 COPY llmagent/ ./llmagent/

@@ -164,6 +164,11 @@ type Manager interface {
 	// RemoveSlideFemModel removes a FEM model and its FEM results from a slide (fem.RemoveFromSlide); false: it had
 	// none of that name.
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error)
+	// SaveSlideGeoSet saves a geo set in a slide of the digital twin's Viewer (geo.SaveToSlide, the Weather node;
+	// admin_api geoSets.ts): dir holds its manifest.json and the folder of its Parquet files; false: it already had it.
+	SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name, version, dir string) (bool, error)
+	// RemoveSlideGeoSet removes a geo set of a slide (geo.RemoveFromSlide); false: it had none of that name.
+	RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name string) (bool, error)
 	// FemJobRequest calls admin_api's FEM jobs (docs/fem_runner.md; the FEM Runner nodes): method and path after its
 	// base URL, such as "/fem_job/<groupId>". The status and body of the answer, also when admin_api refuses.
 	FemJobRequest(ctx context.Context, method, path string, body any) (int, []byte, error)

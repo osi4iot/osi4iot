@@ -34,7 +34,7 @@ require (
 	gopkg.in/gomail.v2 v2.0.0-20160411212932-81ebce5c23df
 )
 
-require github.com/apache/arrow/go/v14 v14.0.2 // indirect
+require github.com/apache/arrow/go/v14 v14.0.2
 
 require (
 	cloud.google.com/go v0.123.0 // indirect

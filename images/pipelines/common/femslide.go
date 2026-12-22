@@ -21,6 +21,12 @@ func FemSlideKey(orgHash, digitalTwinUid, scope, fem string) string {
 	return key
 }
 
+// GeoSlideKey is the key, in the KV of a digital twin, of what geo.SaveToSlide (and the Weather node) keeps of a geo set
+// of a slide: the version saved last and the saves left.
+func GeoSlideKey(orgHash, digitalTwinUid, slide, name string) string {
+	return fmt.Sprintf("org_%s.dt_%s.geoslide.%s.%s", orgHash, digitalTwinUid, slide, name)
+}
+
 // DefaultFemModel is the FEM model of a slide that fem.SaveToSlide writes without a name (admin_api slideModels.ts
 // DEFAULT_FEM_MODEL).
 const DefaultFemModel = "fem"

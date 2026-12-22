@@ -729,6 +729,45 @@ func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwi
 	return answer.Removed, nil
 }
 
+// SaveSlideGeoSet saves the geo set that waits in the folder incoming of the digital twin in the bucket in a slide
+// (admin_api geoSets.ts); false: it already had that version.
+func (a *Admin) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name, version, incoming string) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_geo/%d/%d?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
+	response, err := utils.HttpPutWithJwt(ctx, url, map[string]any{"version": version, "incoming": incoming}, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Saved bool `json:"saved"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Saved, nil
+}
+
+// RemoveSlideGeoSet removes a geo set of a slide; false: there was none of that name.
+func (a *Admin) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name string) (bool, error) {
+	a.mutex.RLock()
+	token := a.accessToken
+	a.mutex.RUnlock()
+	url := fmt.Sprintf("%s/digital_twin_slide_geo/%d/%d?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
+	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
+	if err != nil {
+		return false, err
+	}
+	var answer struct {
+		Removed bool `json:"removed"`
+	}
+	if err := json.Unmarshal(response, &answer); err != nil {
+		return false, fmt.Errorf("unexpected answer of admin_api: %w", err)
+	}
+	return answer.Removed, nil
+}
+
 // GetSlideModels lists the slides of a digital twin's Viewer that have a
 // 3D model or FEM results, in the order of its layout.
 func (a *Admin) GetSlideModels(ctx context.Context, groupId int, digitalTwinId int) ([]common.SlideModel, error) {
