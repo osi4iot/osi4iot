@@ -7,8 +7,10 @@
 //     { id, type: "geojson", geojson? (text) | topicRef + path?, color, opacity, label?, ... },
 //     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... },
 //     { id, type: "field", set, variable, colormap, opacity, min?, max?, contours?, contourLevels?, ... },
-//     { id, type: "vectors", set, variable, color, opacity, particles, speed, ... } ],
-//   time?: { follow: "live" | "bar" } }
+//     { id, type: "vectors", set, variable, color, opacity, particles, speed, ... },
+//     { id, type: "radar", opacity, smooth?, snow?, ... } ],
+//   time?: { follow: "live" | "bar" },
+//   terrain?: { set, variable, exaggeration (0.1–10), hillshade? } }
 //
 // field and vectors draw a variable of a geo set of the slide (digitalTwin/geoSets.ts) at the time of the panel's bar.
 //
@@ -74,6 +76,7 @@ export interface IViewerMap {
 	view: IMapView;
 	layers: IMapLayer[];
 	time?: { follow: (typeof MAP_TIME_FOLLOW)[number] };
+	terrain?: { set: string; variable: string; exaggeration: number; hillshade?: boolean };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -268,6 +271,18 @@ export const validateMap = (raw: unknown): IViewerMap | string => {
 		if (!MAP_TIME_FOLLOW.includes(follow as (typeof MAP_TIME_FOLLOW)[number]))
 			return `time.follow must be ${MAP_TIME_FOLLOW.join(" or ")}`;
 		map.time = { follow: follow as (typeof MAP_TIME_FOLLOW)[number] };
+	}
+	if (raw.terrain !== undefined) {
+		// the relief: an elevation of a geo set of the slide
+		const t = raw.terrain;
+		if (!isObject(t) || typeof t.set !== "string" || !GEO_SET.test(t.set))
+			return "terrain.set is a geo set of the slide";
+		if (typeof t.variable !== "string" || !GEO_VARIABLE.test(t.variable)) return "terrain.variable is needed";
+		if (!isNumber(t.exaggeration, 0.1, 10)) return "terrain.exaggeration must be from 0.1 to 10";
+		if (t.hillshade !== undefined && typeof t.hillshade !== "boolean")
+			return "terrain.hillshade must be true or false";
+		map.terrain = { set: t.set, variable: t.variable, exaggeration: t.exaggeration };
+		if (t.hillshade) map.terrain.hillshade = true;
 	}
 	if (!Array.isArray(raw.layers)) return "layers must be a list";
 	if (raw.layers.length > MAP_MAX_LAYERS) return `at most ${MAP_MAX_LAYERS} layers`;
