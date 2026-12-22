@@ -189,6 +189,145 @@ def slide():
     return {"id": s, "title": "Skyline, MUMPS and iterative", "tag": "Solvers", "panels": panels}
 
 
+PROFILES = ["IPE 200", "IPE 240", "IPE 300", "IPE 360", "IPE 400", "IPE 450", "IPE 500"]
+
+BEAM_SIMULATOR = {
+    "L": {"label": "Span", "units": "m", "minValue": 2, "maxValue": 16, "defaultValue": 8, "step": 0.5},
+    "profile": {"type": "list", "label": "Profile", "units": "", "options": PROFILES, "defaultValue": "IPE 300"},
+    "q": {"label": "Uniform load", "units": "kN/m", "minValue": 0, "maxValue": 40, "defaultValue": 10, "step": 1},
+    "calc": {"type": "button", "label": "Calculate on the server"},
+}
+
+BEAM_ABOUT = """**Only the numbers: type `solve`.** A simply supported steel beam (S275, an IPE profile) under a uniform load.
+**Calculate on the server** sends the model to the FEM Runner node with `fem_runner_type: "solve"`: `fem_runner` solves it
+and its end message brings back the whole result of `fem.Solve` in `payload.result` (up to 8 MB; larger ones stay in the
+job's folder). Nothing goes to the 3D viewer.
+
+The Function reads the deflection, the bending moments and the reactions from that result and checks them against the
+beam theory: 5·q·L⁴/(384·E·I), q·L²/8 and q·L/2. This is what an agent, a report or a check of a design wants: the numbers
+of a model too large for a Function node, without its drawing.
+
+### The pipeline
+
+```
+Listen sim2dtm → Function "Beam (solve)" ─┬─ output 1 → Publish dtm2sim
+       ▲                                  └─ output 2 → FEM Runner (Type solve)
+       └──────── accepted, progress, end (payload.result) ───┘
+```"""
+
+HALL_SIMULATOR = {
+    "p": {"label": "Inner pressure", "units": "Pa", "minValue": 250, "maxValue": 500, "defaultValue": 300, "step": 25},
+    "dir": {"type": "list", "label": "Wind", "units": "", "options": ["none", "front", "side"], "defaultValue": "none"},
+    "w": {"label": "Wind pressure", "units": "Pa", "minValue": 0, "maxValue": 150, "defaultValue": 75, "step": 25},
+    "calc": {"type": "button", "label": "Calculate on the server"},
+    "live": {"type": "button", "label": "Back to the live analysis"},
+}
+
+HALL_ABOUT = """**A parametric study: type `parametric`.** An inflated hall, half a cylinder of 10 m radius closed by two
+quarter spheres, a membrane of fabric under its inner pressure and the wind: each state is a nonlinear analysis that
+does not add up with the others.
+
+1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node.
+2. **Calculate on the server** sends the study, `{fem_runner_type: "parametric", study, points}`: 143 analyses (the
+   pressure every 25 Pa, and each wind every 25 Pa) on a mesh twice as fine, made with `fem.Points(study)`. The panel tells
+   how many are done.
+3. When it ends, the study is in the slide: a slider then only sends `femResultsParameters: {p_int, w_front, w_side}` and
+   the viewer interpolates between the analyses, without solving. **Back to the live analysis** forgets it.
+
+The FEM Runner node has *Type* `parametric`, *Slide* `hall` (where the results go) and a new message **cancels** the
+previous job."""
+
+STRIP_SIMULATOR = {
+    "k": {"label": "Load at the end, P·L²/EI", "units": "", "minValue": 0, "maxValue": 5, "defaultValue": 3.2, "step": 0.05},
+    "T": {"label": "Torque at the end", "units": "N·m", "minValue": 0, "maxValue": 6, "defaultValue": 2.2, "step": 0.1},
+    "calc": {"type": "button", "label": "Calculate on the server"},
+    "live": {"type": "button", "label": "Back to the live analysis"},
+}
+
+STRIP_ABOUT = """**A reduced order model: type `reduced`.** An aluminium strip of 500 × 50 × 2 mm, held at one end, with a load
+and a torque at the other. It bends by up to 70 % of its length and twists: a nonlinear analysis, whose results of the
+load and of the torque do not add up.
+
+1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node (about 0.4 s).
+2. **Calculate on the server** sends 25 cases (5 loads × 5 torques), `{fem_runner_type: "reduced", cases}`. `fem_runner`
+   solves them and keeps the few fields that, added up, give all of them (proper orthogonal decomposition), saved in
+   the slide. Its end message brings the `rom` in `payload.result`; the Function keeps it in the twin's store.
+3. From then on a slider only sends the coefficients of those fields, `fem.ReducedCoefficients(rom, {k, T})`, as
+   `femResultsModalValues`, and the viewer adds them up: nothing is solved, and the message has some 200 bytes.
+
+The table tells how good it is: the error of the fields kept, and that of the interpolation, leaving out each case in
+turn. Try k = 2 with T = 0, the elastica, whose deflection is 0.4935·L."""
+
+CANTILEVER_SIMULATOR = {
+    "span": {"label": "Span", "units": "m", "minValue": 1, "maxValue": 6, "defaultValue": 3, "step": 0.5},
+    "profile": {"type": "list", "label": "Profile", "units": "", "options": PROFILES, "defaultValue": "IPE 300"},
+    "F": {"label": "Load at the tip", "units": "kN", "minValue": 0, "maxValue": 50, "defaultValue": 10, "step": 1},
+    "angle": {"label": "Angle of the load from the vertical", "units": "°", "minValue": -90, "maxValue": 90,
+              "defaultValue": 0, "step": 5},
+}
+
+
+def cantilever_about(template):
+    return f"""**The model written in the node: FEM JSON.** A steel cantilever with a load at its tip, whose values come from the
+messages of a device. Here the Function *Load cell (simulated)* plays the device: it turns the sliders into the message a
+load cell would send, with nested fields, an array and a key with a dot (the panel shows it). The **FEM Runner** node has
+*Model* **FEM JSON in the node** and this model in its **FEM JSON** tab:
+
+```json
+{template.strip()}
+```
+
+- `{{{{sim2dtm.loads.0.fz|-10000}}}}`: the field `fz` of the first item of `loads` of the last message of the topic
+  `sim2dtm`, or −10000 while it has sent none. Any topic reference of the twin (`dev2pdb_1`, `dtm2pdb_2`…) or `payload`.
+- `{{{{sim2dtm/beam/span.m|3}}}}`: a JSON Pointer, for the key `span.m`, which has a dot.
+- `"IPE {{{{sim2dtm.beam.profile|300}}}}"`: inside a text it is written in it; alone, it is the value itself (a number
+  stays a number).
+- `.items.*.x` would give the list of the `x` of every item.
+
+Move the sliders: the node sends a job (type `viewer`, slide `cantilever`) **at most every 2 s** (*Minimum interval*),
+with the last values, and **only when one of the values used changes**: `device.seq` changes with every message but is
+not in the FEM JSON."""
+
+
+def beam_slide():
+    s = "beam"
+    panels = [
+        {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
+         "format": BEAM_SIMULATOR},
+        {"id": f"{s}-res", "type": "markdown", "title": "The result of fem.Solve, from the server", "x": 3, "y": 0, "w": 6, "h": 5,
+         "text": f"{{{{dtm2sim.{s}.server}}}}\n\n{{{{dtm2sim.{s}.result}}}}"},
+        {"id": f"{s}-w", "type": "dataChart", "x": 3, "y": 5, "w": 3, "h": 7, "title": "Deflection",
+         "data": {"kind": "xy", "series": [{"source": "dtm2sim", "x": f"{s}.x", "y": f"{s}.w", "name": "deflection (mm)",
+                                            "color": "#5794f2"}],
+                  "xLabel": "x (m)", "yLabel": "mm", "legend": False, "rescale": True}},
+        {"id": f"{s}-m", "type": "dataChart", "x": 6, "y": 5, "w": 3, "h": 7, "title": "Bending moment",
+         "data": {"kind": "xy", "series": [{"source": "dtm2sim", "x": f"{s}.mx", "y": f"{s}.m", "name": "|Mz| (kN·m)",
+                                            "color": "#ff9830"}],
+                  "xLabel": "x (m)", "yLabel": "kN·m", "legend": False, "rescale": True}},
+        {"id": f"{s}-about", "type": "markdown", "title": "About this slide", "x": 9, "y": 0, "w": 3, "h": 7, "text": BEAM_ABOUT},
+        {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 9, "y": 7, "w": 3, "h": 5},
+    ]
+    return {"id": s, "title": "Only the numbers: solve", "tag": "Solve", "panels": panels}
+
+
+def model_slide(s, title, tag, simulator, about, texts):
+    panels = [
+        {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
+         "format": simulator},
+        {"id": f"{s}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 8, "title": "3D model", "modelFromPipeline": True},
+        {"id": f"{s}-res", "type": "markdown", "title": "The server", "x": 3, "y": 8, "w": 6, "h": 4,
+         "text": "\n\n".join(f"{{{{dtm2sim.{s}.{t}}}}}" for t in texts)},
+        {"id": f"{s}-about", "type": "markdown", "title": "About this slide", "x": 9, "y": 0, "w": 3, "h": 7, "text": about},
+        {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 9, "y": 7, "w": 3, "h": 5},
+    ]
+    return {"id": s, "title": title, "tag": tag, "panels": panels}
+
+
+def cantilever_template():
+    with open(os.path.join(HERE, "nodes", "cantilever.fem.json"), encoding="utf-8") as fh:
+        return fh.read()
+
+
 def pipeline():
     def node(name, type_, x, y, settings, wires=None, outputs=1):
         return {"name": name, "nodeUid": uid(), "type": type_, "x": x, "y": y, "numOutputs": outputs, "debug": "off",
@@ -214,21 +353,51 @@ def pipeline():
         "kind": "viewer", "slide": SHELLS, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True},
         wires=[[shells_status["nodeUid"]]] * 3, outputs=3)
     shells["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": shells_runner["nodeUid"]}]]
+    # the other types: the Function of the slide gets back the messages of its FEM Runner node
+    def typed(name, script, y, runner_name, settings):
+        fn = node(name, "Function", 320, y, {"onMessageScript": Literal(node_script(script))}, outputs=2)
+        fr = node(runner_name, "FemRunner", 480, y + 160, dict({"fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
+                                                               "modelSource": "message"}, **settings),
+                  wires=[[fn["nodeUid"]]] * 3, outputs=3)
+        fn["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": fr["nodeUid"]}]]
+        return fn, fr
+    beam, beam_runner = typed("Beam (solve)", "beam.js", 880, "FEM Runner: solve", {"kind": "solve", "slide": ""})
+    hall, hall_runner = typed("Hall (parametric)", "hall.js", 1240, "FEM Runner: parametric", {"kind": "parametric", "slide": "hall"})
+    strip, strip_runner = typed("Strip (reduced)", "strip.js", 1600, "FEM Runner: reduced", {"kind": "reduced", "slide": "strip"})
+    # the FEM JSON in the node: the Function plays a load cell, and the FEM Runner node has the model
+    with open(os.path.join(HERE, "nodes", "cantilever.fem.json"), encoding="utf-8") as fh:
+        template = fh.read()
+    gauge = node("Load cell (simulated)", "Function", 320, 1960, {"onMessageScript": Literal(node_script("gauge.js"))},
+                 outputs=2)
+    cant_status = node("Server status (cantilever)", "Function", 720, 2120, {
+        "onMessageScript": Literal(node_script("server_status.js", "cantilever"))},
+        wires=[[publish["nodeUid"]], []], outputs=2)
+    cant_runner = node("FEM Runner: FEM JSON", "FemRunner", 480, 2120, {
+        "kind": "viewer", "slide": "cantilever", "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
+        "modelSource": "node", "femJson": Literal(template), "minInterval": 2, "onlyOnChange": True},
+        wires=[[cant_status["nodeUid"]]] * 3, outputs=3)
+    gauge["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": cant_runner["nodeUid"]}]]
     listen = node("Listen sim2dtm (simulator)", "Listen", 40, 160, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                  wires=[[bench["nodeUid"], shells["nodeUid"]]])
+                  wires=[[bench["nodeUid"], shells["nodeUid"], beam["nodeUid"], hall["nodeUid"], strip["nodeUid"],
+                          gauge["nodeUid"]]])
     intro = node(TITLE, "Comment", 40, 40, {"comment": (
-        "The simulator publishes n, the element and the solver on sim2dtm. 'Solver benchmark' tells the size of the "
-        "mesh and, with the button, sends it to the FEM Runner node (its second output), which has fem_runner solve it "
-        "and save its results in the slide. 'Server status' tells what the node says and adds each run to the table "
-        "(the twin's store, key solver_runs). The slide of the shells has the same nodes below."), "commentWidth": 640}, outputs=0)
-    return {"nodes": [intro, listen, bench, runner, status, publish, shells, shells_runner, shells_status]}
+        "The simulator publishes its values on sim2dtm; each slide has its Function, which ignores the messages of the "
+        "others. 'Solver benchmark' tells the size of the mesh and, with the button, sends it to the FEM Runner node "
+        "(its second output), which has fem_runner solve it and save its results in the slide. 'Server status' tells "
+        "what the node says and adds each run to the table (the twin's store, key solver_runs). Below, the slide of the "
+        "shells has the same nodes; then one slide for each other type of the FEM Runner node: solve, parametric and "
+        "reduced (their Function gets back the messages of the node), and a model written in the node (FEM JSON), whose "
+        "values come from the messages of a load cell."), "commentWidth": 640}, outputs=0)
+    return {"nodes": [intro, listen, bench, runner, status, publish, shells, shells_runner, shells_status,
+                      beam, beam_runner, hall, hall_runner, strip, strip_runner, gauge, cant_runner, cant_status]}
 
 
 def main():
     with tempfile.TemporaryDirectory() as out:
         run_nodes(out)
         models = {}
-        for name, prefix in ((SLIDE, ""), (SHELLS, "shells_")):
+        for name, prefix in ((SLIDE, ""), (SHELLS, "shells_"), ("hall", "hall_"), ("strip", "strip_"),
+                             ("cantilever", "cantilever_")):
             with open(os.path.join(out, prefix + "model.glb"), "rb") as fh:
                 glb = fh.read()
             with open(os.path.join(out, prefix + "results.json"), "rb") as fh:
@@ -240,7 +409,14 @@ def main():
         "exportedAt": "2026-12-17T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-15m", "to": "now", "refresh": "5s"}, "simulatorPlaced": True,
-                   "slides": [slide(), shells_slide()]},
+                   "slides": [slide(), shells_slide(), beam_slide(),
+                              model_slide("hall", "A parametric study: parametric", "Parametric", HALL_SIMULATOR,
+                                          HALL_ABOUT, ["server"]),
+                              model_slide("strip", "A reduced order model: reduced", "Reduced", STRIP_SIMULATOR,
+                                          STRIP_ABOUT, ["server", "rom"]),
+                              model_slide("cantilever", "The model written in the node: FEM JSON", "FEM JSON",
+                                          CANTILEVER_SIMULATOR, cantilever_about(cantilever_template()),
+                                          ["reading", "server"])]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)

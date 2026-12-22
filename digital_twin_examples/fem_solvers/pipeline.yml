@@ -1,20 +1,22 @@
 nodes:
 - name: FEM solvers
-  nodeUid: EZ4zstKs4RTNlDp7tgMe
+  nodeUid: y7aspxNQIziWFoqylbod
   type: Comment
   x: 40
   y: 40
   numOutputs: 0
   debug: 'off'
   settings:
-    comment: The simulator publishes n, the element and the solver on sim2dtm. 'Solver benchmark' tells the size of the mesh
-      and, with the button, sends it to the FEM Runner node (its second output), which has fem_runner solve it and save its
-      results in the slide. 'Server status' tells what the node says and adds each run to the table (the twin's store, key
-      solver_runs). The slide of the shells has the same nodes below.
+    comment: 'The simulator publishes its values on sim2dtm; each slide has its Function, which ignores the messages of the
+      others. ''Solver benchmark'' tells the size of the mesh and, with the button, sends it to the FEM Runner node (its second
+      output), which has fem_runner solve it and save its results in the slide. ''Server status'' tells what the node says
+      and adds each run to the table (the twin''s store, key solver_runs). Below, the slide of the shells has the same nodes;
+      then one slide for each other type of the FEM Runner node: solve, parametric and reduced (their Function gets back the
+      messages of the node), and a model written in the node (FEM JSON), whose values come from the messages of a load cell.'
     commentWidth: 640
   wires: []
 - name: Listen sim2dtm (simulator)
-  nodeUid: TJz0yrPzlI4lKurUthFB
+  nodeUid: PnMsGIVxcXTpMktNGI8X
   type: Listen
   x: 40
   y: 160
@@ -26,6 +28,10 @@ nodes:
   wires:
   - - nodeEndUid: FyGIrGYpTUhZzCaq6pml
     - nodeEndUid: GdBzFBX75YYNLcEmzTxH
+    - nodeEndUid: TJz0yrPzlI4lKurUthFB
+    - nodeEndUid: GslhOs1eS8hfA8qJVPfI
+    - nodeEndUid: SyvuulAtcHWdJkpYbBLh
+    - nodeEndUid: Ih1oux2JpzjDtviQAUlX
 - name: Solver benchmark
   nodeUid: FyGIrGYpTUhZzCaq6pml
   type: Function
@@ -41,7 +47,7 @@ nodes:
       // element and the solver; this node tells the size of
       // the model (fem.Estimate, without solving it) and:
       //   - "Calculate on the server": sends the model to the FEM Runner node (output 2), which has fem_runner solve it with
-      //     the solver chosen and save its results in the slide (kind viewer). The Function "Server status" tells the end and
+      //     the solver chosen and save its results in the slide (fem_runner_type viewer). The Function "Server status" tells the end and
       //     adds the run to the table.
       //   - "Solve in the pipeline": small meshes only (a Function has 10 s); solved here by the skyline and saved in 3D.
       //   - "Clear the table": forgets the runs.
@@ -177,7 +183,7 @@ nodes:
               const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
               if (p.calc === 1) {
                   kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
-                  job = { kind: "viewer", model: blockModel(n, elemType, asked, shape) };
+                  job = { fem_runner_type: "viewer", model: blockModel(n, elemType, asked, shape) };
                   panel.server = "🚀 **Sent to the FEM Runner node:** " + elemType + " " + shape + " n=" + n + ", " + solver + ". Below, what the server says.";
               } else if (p.local === 1) {
                   if (!e || e.operations > LOCAL_MAX_WORK) {
@@ -465,7 +471,7 @@ nodes:
               if (p.calc === 1) {
                   kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
                   model.analysis.solver = asked;
-                  job = { kind: "viewer", model: model };
+                  job = { fem_runner_type: "viewer", model: model };
                   panel.server = "🚀 **Sent to the FEM Runner node:** n = " + n + ", " + solver + ". Below, what the server says.";
               } else if (p.local === 1) {
                   if (e.operations > LOCAL_MAX_WORK) {
@@ -602,3 +608,669 @@ nodes:
   wires:
   - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
   - - nodeEndUid: GdBzFBX75YYNLcEmzTxH
+- name: Beam (solve)
+  nodeUid: TJz0yrPzlI4lKurUthFB
+  type: Function
+  x: 320
+  y: 880
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== FEM solvers: only the numbers (fem_runner_type "solve") =====
+      // A steel beam of an IPE profile, simply supported, with a uniform load. The simulator chooses the span, the profile and
+      // the load; "Calculate on the server" sends the model to the FEM Runner node (output 2) with fem_runner_type "solve":
+      // fem_runner solves it and sends back only the numbers, the whole result of fem.Solve, in payload.result of its end
+      // message (output 2 of the FEM Runner node, which comes back to this node). Nothing goes to the 3D viewer: this is what
+      // an agent, a report or a check wants. The node reads the deflection, the moments and the reactions from that result and
+      // checks them against the beam theory.
+      // The outputs of the FEM Runner node come back here: accepted (payload.accepted), progress and end (payload.attempts).
+      const SLIDE = "beam";
+      const NEXT_KEY = "beam_next"; // the beam just sent, until the FEM Runner node accepts it
+      const JOB_KEY = "beam_job_"; // + the id of a job: its beam, until it ends
+      const LAST_KEY = "beam_last"; // the last result, to draw it again
+      const N = 12; // elements along the span: the middle is node N / 2
+      const E = 2.1e11; // S275
+      // the strong axis inertia of the profiles of the simulator (cm⁴, those of the catalogue of go.fem), for the beam theory
+      const IZ = { "IPE 200": 1943, "IPE 240": 3892, "IPE 300": 8356, "IPE 360": 16270, "IPE 400": 23130, "IPE 450": 33740, "IPE 500": 48200 };
+
+      const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
+
+      function beamModel(L, profile, q) {
+          return {
+              problem: "structural",
+              mesh: { beam: { L: L, n: N, elemType: "FRAME3D" } },
+              materials: { steel: "S275" },
+              sections: { beam: { shape: { profile: profile } } },
+              properties: [{ elements: "all", material: "steel", section: "beam" }],
+              supports: [
+                  { nodes: "start", fix: ["ux", "uy", "uz", "rx"] },
+                  { nodes: "end", fix: ["uy", "uz"] },
+              ],
+              loads: [{ elements: "all", qz: -q * 1000 }],
+              analysis: { type: "static" },
+          };
+      }
+
+      function read(kv, key) {
+          try {
+              const v = kv.GetStringValue(key);
+              return v ? JSON.parse(v) : null;
+          } catch (e) {
+              return null;
+          }
+      }
+
+      // what the result of fem.Solve says of the beam, against the beam theory
+      function report(beam, result) {
+          const L = beam.L, q = beam.q * 1000;
+          const uz = result.nodes.uz;
+          const xs = uz.map((_, i) => (L * i) / N);
+          const mid = -uz[N / 2];
+          let mMax = 0;
+          const mx = [], m = [];
+          (result.elements.Mz || []).forEach((stations, e) => {
+              stations.forEach((v, s) => {
+                  mx.push((L * (e + s / (stations.length - 1))) / N);
+                  m.push(Math.abs(v) / 1000);
+                  mMax = Math.max(mMax, Math.abs(v));
+              });
+          });
+          const rz = Object.values(result.reactions.fz || {}).map((v) => v / 1000);
+          const theory = IZ[beam.profile] ? (5 * q * Math.pow(L, 4)) / (384 * E * IZ[beam.profile] * 1e-8) : NaN;
+          const rows = [
+              "| | FEM (fem_runner) | Beam theory |",
+              "|---|---|---|",
+              "| Deflection at mid-span | **" + (1000 * mid).toFixed(2) + " mm** (L/" + Math.round(L / mid) + ") | 5·q·L⁴/(384·E·I) = " + (1000 * theory).toFixed(2) + " mm |",
+              "| Largest moment | **" + (mMax / 1000).toFixed(1) + " kN·m** | q·L²/8 = " + ((q * L * L) / 8 / 1000).toFixed(1) + " kN·m |",
+              "| Reactions | **" + rz.map((v) => v.toFixed(1)).join(" and ") + " kN** | q·L/2 = " + ((q * L) / 2 / 1000).toFixed(1) + " kN each |",
+          ];
+          return {
+              mid: mid,
+              theory: theory,
+              mMax: mMax,
+              table: rows.join("\n") + "\n\n" + (L / mid >= 250 ? "✅ Within L/250." : "⚠️ Beyond L/250: a deeper profile, or a shorter span."),
+              x: xs,
+              w: uz.map((v) => -1000 * v),
+              mx: mx,
+              m: m,
+          };
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const kv = Go().KvStore();
+          const out = { $slide: SLIDE };
+          const panel = {};
+          out[SLIDE] = panel;
+          if ("accepted" in p) {
+              if (p.accepted) {
+                  const beam = read(kv, NEXT_KEY);
+                  if (beam) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(beam));
+                  panel.server = "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner.";
+              } else {
+                  panel.server = "❌ **Refused by the server:** " + p.error;
+              }
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if ("attempts" in p) {
+              const beam = read(kv, JOB_KEY + p.jobId);
+              kv.DeleteEntry(JOB_KEY + p.jobId);
+              if (p.state !== "done" || !p.result || !beam) {
+                  panel.server = "❌ **The job " + p.state + "**" + (p.error ? ": " + p.error : p.result ? "" : ": no result in the message (larger than 8 MB?)");
+                  return [{ topic: msg.topic, payload: out }, null];
+              }
+              const r = report(beam, p.result);
+              kv.SetValue(LAST_KEY, JSON.stringify({ beam: beam, r: r }));
+              panel.server = "✅ **Solved on the server:** " + beam.profile + ", L = " + beam.L + " m, q = " + beam.q + " kN/m. CPU " + fmtSeconds(p.cpuSeconds || 0) +
+                  "; the result of fem.Solve came in the message (" + p.result.freeDofs + " equations, solver " + p.result.solver + ").";
+              Object.assign(panel, { result: r.table, x: r.x, w: r.w, mx: r.mx, m: r.m });
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if ("jobId" in p) {
+              panel.server = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0);
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const beam = { L: Number(p.L || 8), profile: p.profile || "IPE 300", q: Number(p.q === undefined ? 10 : p.q) };
+          if (p.calc === 1) {
+              kv.SetValue(NEXT_KEY, JSON.stringify(beam));
+              panel.server = "🚀 **Sent to the FEM Runner node:** " + beam.profile + ", L = " + beam.L + " m, q = " + beam.q + " kN/m, type `solve`.";
+              return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { fem_runner_type: "solve", model: beamModel(beam.L, beam.profile, beam.q) } }];
+          }
+          const last = read(kv, LAST_KEY);
+          panel.server = "📐 **" + beam.profile + ", L = " + beam.L + " m, q = " + beam.q + " kN/m.** Press **Calculate on the server**." +
+              (last ? " The table is that of the last beam solved: " + last.beam.profile + ", L = " + last.beam.L + " m, q = " + last.beam.q + " kN/m." : "");
+          if (last) Object.assign(panel, { result: last.r.table, x: last.r.x, w: last.r.w, mx: last.r.mx, m: last.r.m });
+          else panel.result = "_No beam solved yet._";
+          return [{ topic: msg.topic, payload: out }, null];
+      }
+  wires:
+  - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
+  - - nodeEndUid: EZ4zstKs4RTNlDp7tgMe
+- name: 'FEM Runner: solve'
+  nodeUid: EZ4zstKs4RTNlDp7tgMe
+  type: FemRunner
+  x: 480
+  y: 1040
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    kind: solve
+    slide: ''
+  wires:
+  - - nodeEndUid: TJz0yrPzlI4lKurUthFB
+  - - nodeEndUid: TJz0yrPzlI4lKurUthFB
+  - - nodeEndUid: TJz0yrPzlI4lKurUthFB
+- name: Hall (parametric)
+  nodeUid: GslhOs1eS8hfA8qJVPfI
+  type: Function
+  x: 320
+  y: 1240
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== FEM solvers: a parametric study (fem_runner_type "parametric") =====
+      // An inflated hall (half a cylinder closed by two quarter spheres, a membrane of fabric) under its inner pressure and
+      // the wind, a nonlinear analysis each. The sliders are solved live here, one analysis at a time; "Calculate on the
+      // server" sends the whole study, 143 analyses on a mesh twice as fine, to the FEM Runner node (output 2), which has
+      // fem_runner solve them and save them in the slide. From then on a slider only sends femResultsParameters and the viewer
+      // interpolates between the analyses, without solving.
+      // The outputs of the FEM Runner node come back here: accepted (payload.accepted), progress and end (payload.attempts).
+      const SLIDE = "hall";
+      const SERVER_KEY = "hall_job"; // the job whose study is in the slide, "" if none
+      const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
+      const FINE = 2; // the mesh of the server's study
+
+      const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
+
+      // half a cylinder closed by two quarter spheres, the normals outwards; fine: how many times finer
+      function hallMesh(fine) {
+          const nt = NT * fine, nx = NX * fine, nphi = NPHI * fine;
+          const nodes = [], elements = [], ring = [];
+          for (let i = 0; i <= nx; i++) {
+              ring.push([]);
+              for (let k = 0; k <= nt; k++) {
+                  const th = (Math.PI * k) / nt;
+                  ring[i].push(nodes.length);
+                  nodes.push([(Lc * i) / nx, R * Math.cos(th), R * Math.sin(th)]);
+              }
+          }
+          const quad = (a, b, c, d) => elements.push([a, b, c], [a, c, d]);
+          for (let i = 0; i < nx; i++) for (let k = 0; k < nt; k++) quad(ring[i][k], ring[i + 1][k], ring[i + 1][k + 1], ring[i][k + 1]);
+          const cap = (x0, dir, seam) => {
+              let prev = seam;
+              for (let j = 1; j <= nphi; j++) {
+                  const phi = ((Math.PI / 2) * j) / (nphi + 1), now = [];
+                  for (let k = 0; k <= nt; k++) {
+                      const th = (Math.PI * k) / nt;
+                      now.push(nodes.length);
+                      nodes.push([x0 + dir * R * Math.sin(phi), R * Math.cos(phi) * Math.cos(th), R * Math.cos(phi) * Math.sin(th)]);
+                  }
+                  for (let k = 0; k < nt; k++) quad(prev[k], now[k], now[k + 1], prev[k + 1]);
+                  prev = now;
+              }
+              const pole = nodes.length;
+              nodes.push([x0 + dir * R, 0, 0]);
+              for (let k = 0; k < nt; k++) elements.push([prev[k], pole, prev[k + 1]]);
+          };
+          cap(Lc, 1, ring[nx]);
+          cap(0, -1, ring[0]);
+          for (const e of elements) {
+              const [a, b, c] = e.map((k) => nodes[k]), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+              const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+              const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+              const o = [Math.min(Lc, Math.max(0, m[0])), 0, 0];
+              if (nrm[0] * (m[0] - o[0]) + nrm[1] * (m[1] - o[1]) + nrm[2] * (m[2] - o[2]) < 0) {
+                  const t = e[1];
+                  e[1] = e[2];
+                  e[2] = t;
+              }
+          }
+          const centre = (e) => e.reduce((s, k) => [s[0] + nodes[k][0] / 3, s[1] + nodes[k][1] / 3], [0, 0]);
+          const ids = elements.map((e, i) => i);
+          return {
+              nodes: nodes, elements: elements, crown: ring[nx / 2][nt / 2],
+              front: ids.filter((i) => centre(elements[i])[0] < 0), // the cap that faces the wind
+              side: ids.filter((i) => centre(elements[i])[1] > 0), // the half that faces the wind
+          };
+      }
+
+      // the model at a point of the study: the winds push inwards, on their part of the fabric
+      function hall(at, mesh) {
+          const loads = [];
+          if (at.w_front) loads.push({ elements: mesh.front, p: -at.w_front });
+          if (at.w_side) loads.push({ elements: mesh.side, p: -at.w_side });
+          return {
+              problem: "structural", elemType: "MEMBRANE3", nodes: mesh.nodes, elements: mesh.elements,
+              materials: { fabric: { E: 1e6, nu: 0.3 } }, sections: { fabric: { t: 1 } },
+              supports: [{ nodes: { z: 0 }, fix: ["ux", "uy", "uz"] }],
+              chambers: [{ name: "hall", elements: "all", p: at.p_int }],
+              loads: loads,
+              analysis: { type: "membrane" },
+          };
+      }
+
+      function steps(from, to, by) {
+          const out = [];
+          for (let v = from; v <= to + 1e-9; v += by) out.push(v);
+          return out;
+      }
+
+      // the study of the server: every 25 Pa of pressure and of each wind (fem.Points gives 143 points)
+      const STUDY = {
+          name: "hall", label: "Inner pressure and wind", play: "p_int",
+          parameters: [
+              { name: "p_int", label: "Inner pressure", units: "Pa", default: 300 },
+              { name: "w_front", label: "Front wind", units: "Pa" },
+              { name: "w_side", label: "Side wind", units: "Pa" },
+          ],
+          families: [
+              { name: "inflation", label: "Without wind", grid: { p_int: steps(250, 500, 25) } },
+              { name: "front", label: "Front wind", grid: { p_int: steps(250, 500, 25), w_front: steps(0, 150, 25) }, order: ["p_int", "w_front"] },
+              { name: "side", label: "Side wind", grid: { p_int: steps(250, 500, 25), w_side: steps(0, 150, 25) }, order: ["p_int", "w_side"] },
+          ],
+      };
+
+      // the values of the sliders, as the variables of the study
+      function pointOf(p) {
+          const w = Number(p.w || 0);
+          return { p_int: Number(p.p || 300), w_front: p.dir === "front" ? w : 0, w_side: p.dir === "side" ? w : 0 };
+      }
+
+      function panel(fields) {
+          const out = { $slide: SLIDE };
+          out[SLIDE] = fields;
+          return out;
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const { fem } = Go().All();
+          const kv = Go().KvStore();
+          if ("accepted" in p) {
+              return [{ topic: msg.topic, payload: panel({ server: p.accepted
+                  ? "🖥️ **Accepted by the server** (job `" + p.jobId + "`): " + fem.Points(STUDY).length + " analyses wait for a replica of fem_runner."
+                  : "❌ **Refused by the server:** " + p.error }) }, null];
+          }
+          if ("attempts" in p) {
+              if (p.state === "done" && p.savedToSlide) kv.SetValue(SERVER_KEY, p.jobId);
+              const text = p.state === "done"
+                  ? "✅ **The study is in the slide:** " + (p.done || 0) + " of " + (p.total || 0) + " analyses, CPU " + fmtSeconds(p.cpuSeconds || 0) + ", " +
+                      fmtSeconds(p.wallSeconds || 0) + (p.savedToSlide ? ". Move the sliders: the viewer interpolates." : ". ⚠️ Not saved in the slide" + (p.saveError ? ": " + p.saveError : "") + ".")
+                  : "❌ **The job " + p.state + "**" + (p.error ? ": " + p.error : "");
+              return [{ topic: msg.topic, payload: panel({ server: text }) }, null];
+          }
+          if ("jobId" in p) {
+              return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
+                  (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
+          }
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const at = pointOf(p);
+          if (p.live === 1) kv.SetValue(SERVER_KEY, ""); // back to the live analysis
+          const job = kv.GetStringValue(SERVER_KEY) || "";
+          const out = panel({});
+          let send = null;
+          try {
+              if (p.calc === 1) {
+                  const fine = hallMesh(FINE);
+                  const points = fem.Points(STUDY);
+                  send = { topic: msg.topic, payload: { fem_runner_type: "parametric", study: STUDY, points: points.map((pt) => ({ parameters: pt, model: hall(pt, fine) })) } };
+                  out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + points.length + " analyses, type `parametric`. Below, what the server says.";
+              } else if (job) {
+                  // the study of the server is in the slide: the viewer interpolates between its analyses
+                  const sent = { p_int: at.p_int };
+                  if (at.w_front) sent.w_front = at.w_front;
+                  if (at.w_side) sent.w_side = at.w_side;
+                  out.femResultsParameters = sent;
+                  out[SLIDE].server = "📦 The study of the server (job `" + job + "`) is in the slide: the viewer interpolates between its analyses.";
+              } else {
+                  const mesh = hallMesh(1);
+                  out.femModelUpdate = fem.ViewerUpdate(hall(at, mesh));
+                  out[SLIDE].server = "👁️ **Live analysis**, here in the pipeline. Press **Calculate on the server** for the whole study.";
+              }
+          } catch (err) {
+              out[SLIDE].server = "❌ " + ((err && err.message) || String(err));
+          }
+          return [{ topic: msg.topic, payload: out }, send];
+      }
+  wires:
+  - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
+  - - nodeEndUid: DqwRQXNiduzUfBzB8j1M
+- name: 'FEM Runner: parametric'
+  nodeUid: DqwRQXNiduzUfBzB8j1M
+  type: FemRunner
+  x: 480
+  y: 1400
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    kind: parametric
+    slide: hall
+  wires:
+  - - nodeEndUid: GslhOs1eS8hfA8qJVPfI
+  - - nodeEndUid: GslhOs1eS8hfA8qJVPfI
+  - - nodeEndUid: GslhOs1eS8hfA8qJVPfI
+- name: Strip (reduced)
+  nodeUid: SyvuulAtcHWdJkpYbBLh
+  type: Function
+  x: 320
+  y: 1600
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== FEM solvers: a reduced order model (fem_runner_type "reduced") =====
+      // An aluminium strip of 500 × 50 × 2 mm held at one end, with a load and a torque at the other: it bends by up to 70 %
+      // of its length and twists, a nonlinear analysis. The sliders are solved live here, one analysis at a time;
+      // "Calculate on the server" sends 25 analyses (5 loads × 5 torques) to the FEM Runner node (output 2), which has
+      // fem_runner make of them a reduced model: the few fields that, added up, give all of them, saved in the slide. Its end
+      // message brings the rom (payload.result), kept in the twin's store; from then on a slider only sends the coefficients
+      // of those fields, fem.ReducedCoefficients(rom, {k, T}), and the viewer adds them up, without solving.
+      // The outputs of the FEM Runner node come back here: accepted (payload.accepted), progress and end (payload.attempts).
+      const SLIDE = "strip";
+      const ROM_KEY = "strip_rom"; // the rom of the reduced model in the slide, "" if none
+      const L = 0.5, B = 0.05, T_ = 0.002, E = 70e9, NX = 24, NY = 4;
+      const KS = [0, 1.25, 2.5, 3.75, 5], TS = [0, 1.5, 3, 4.5, 6]; // the cases of the server
+
+      const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
+
+      // the strip with the load k = P·L²/EI and the torque T (N·m) at its free end
+      function strip(k, T) {
+          const P = (k * E * B * T_ * T_ * T_) / 12 / (L * L);
+          const loads = [];
+          for (let j = 0; j <= NY; j++) {
+              const part = j === 0 || j === NY ? 0.5 / NY : 1 / NY; // of the end
+              loads.push({ nodes: [j * (NX + 1) + NX], fz: -P * part, mx: T * part });
+          }
+          return {
+              problem: "structural",
+              mesh: { rect: { lx: L, ly: B, nx: NX, ny: NY, elemType: "SHELL3D" } },
+              materials: { aluminium: { E: E, nu: 0 } }, // without Poisson effect: the elastica of a beam
+              sections: { s: { t: T_ } },
+              properties: [{ elements: "all", material: "aluminium", section: "s" }],
+              supports: [{ nodes: "left", fix: "fixed" }],
+              loads: loads,
+              analysis: { type: "static", geometry: "nonlinear" },
+          };
+      }
+
+      function cases() {
+          const out = [];
+          for (const k of KS) for (const T of TS) out.push({ parameters: { k: k, T: T }, model: strip(k, T) });
+          return out;
+      }
+
+      function readRom(kv) {
+          try {
+              const v = kv.GetStringValue(ROM_KEY);
+              return v ? JSON.parse(v) : null;
+          } catch (e) {
+              return null;
+          }
+      }
+
+      function panel(fields) {
+          const out = { $slide: SLIDE };
+          out[SLIDE] = fields;
+          return out;
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const { fem } = Go().All();
+          const kv = Go().KvStore();
+          if ("accepted" in p) {
+              return [{ topic: msg.topic, payload: panel({ server: p.accepted
+                  ? "🖥️ **Accepted by the server** (job `" + p.jobId + "`): " + KS.length * TS.length + " nonlinear analyses wait for a replica of fem_runner."
+                  : "❌ **Refused by the server:** " + p.error }) }, null];
+          }
+          if ("attempts" in p) {
+              if (p.state !== "done") return [{ topic: msg.topic, payload: panel({ server: "❌ **The job " + p.state + "**" + (p.error ? ": " + p.error : "") }) }, null];
+              const rom = p.result;
+              if (!rom || !rom.states) return [{ topic: msg.topic, payload: panel({ server: "⚠️ **Done, but the message has no rom** (larger than 8 MB?)." }) }, null];
+              if (p.savedToSlide) kv.SetValue(ROM_KEY, JSON.stringify(rom));
+              return [{ topic: msg.topic, payload: panel({
+                  server: "✅ **The reduced model is in the slide:** CPU " + fmtSeconds(p.cpuSeconds || 0) + ", " + fmtSeconds(p.wallSeconds || 0) +
+                      (p.savedToSlide ? ". Move the sliders: only the coefficients of its fields are sent." : ". ⚠️ Not saved in the slide" + (p.saveError ? ": " + p.saveError : "") + "."),
+                  rom: romText(rom),
+              }) }, null];
+          }
+          if ("jobId" in p) {
+              return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
+                  (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
+          }
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          if (p.live === 1) kv.SetValue(ROM_KEY, ""); // back to the live analysis
+          const k = Number(p.k === undefined ? 3.2 : p.k), T = Number(p.T === undefined ? 2.2 : p.T);
+          const rom = readRom(kv);
+          const out = panel({});
+          let send = null;
+          try {
+              if (p.calc === 1) {
+                  send = { topic: msg.topic, payload: { fem_runner_type: "reduced", cases: cases() } };
+                  out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + KS.length * TS.length + " cases, type `reduced`. Below, what the server says.";
+              } else if (rom) {
+                  const begin = Date.now();
+                  out.femResultsModalValues = fem.ReducedCoefficients(rom, { k: k, T: T });
+                  out[SLIDE].server = "📦 **The reduced model of the server:** the coefficients of its " + rom.states.length + " fields in " +
+                      (Date.now() - begin) + " ms, without solving.";
+                  out[SLIDE].rom = romText(rom);
+              } else {
+                  const begin = Date.now();
+                  const model = strip(k, T);
+                  out.femModelUpdate = fem.ViewerUpdate(model);
+                  out[SLIDE].server = "👁️ **Live analysis**, here in the pipeline (" + (Date.now() - begin) + " ms). Press **Calculate on the server** for the reduced model.";
+                  out[SLIDE].rom = "_No reduced model yet._";
+              }
+          } catch (err) {
+              out[SLIDE].server = "❌ " + ((err && err.message) || String(err));
+          }
+          return [{ topic: msg.topic, payload: out }, send];
+      }
+
+      function romText(rom) {
+          return "| | |\n|---|---|\n" +
+              "| Fields kept | **" + rom.states.length + "** of " + KS.length * TS.length + " analyses |\n" +
+              "| Error of the fields kept, worst case | " + (100 * rom.error).toFixed(3) + " % |\n" +
+              "| Error of the interpolation, leaving out each case | " + (100 * rom.leaveOneOut).toFixed(2) + " % |";
+      }
+  wires:
+  - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
+  - - nodeEndUid: HMsnTDHombC5FLKP1Hhd
+- name: 'FEM Runner: reduced'
+  nodeUid: HMsnTDHombC5FLKP1Hhd
+  type: FemRunner
+  x: 480
+  y: 1760
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    kind: reduced
+    slide: strip
+  wires:
+  - - nodeEndUid: SyvuulAtcHWdJkpYbBLh
+  - - nodeEndUid: SyvuulAtcHWdJkpYbBLh
+  - - nodeEndUid: SyvuulAtcHWdJkpYbBLh
+- name: Load cell (simulated)
+  nodeUid: Ih1oux2JpzjDtviQAUlX
+  type: Function
+  x: 320
+  y: 1960
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== FEM solvers: the FEM JSON in the node (FEM Runner, Model "FEM JSON in the node") =====
+      // A steel cantilever of an IPE profile with a load at its tip. In a real twin its values would come from a device
+      // (dev2pdb_1…): here this node plays the device. It turns the sliders into the message a load cell would send, with
+      // nested fields, an array and a key with a dot, and passes it on (output 2) to a FEM Runner node whose model is written
+      // in the node, in its FEM JSON tab:
+      //   "L": "{{sim2dtm/beam/span.m|3}}"          a JSON Pointer: the key "span.m" has a dot
+      //   "profile": "IPE {{sim2dtm.beam.profile|300}}"   inside a text: written in it
+      //   "fz": {{sim2dtm.loads.0.fz|-10000}}       the first item of the array loads
+      // The FEM Runner node sends the model with the last values at most every 2 s, and only when one of them changes: seq,
+      // which changes with every message, is not in the FEM JSON, so a message that only changes it sends nothing.
+      const SLIDE = "cantilever";
+      const SEQ_KEY = "cantilever_seq";
+
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // a message of another slide
+          const kv = Go().KvStore();
+          const seq = Number(kv.GetStringValue(SEQ_KEY) || "0") + 1;
+          kv.SetValue(SEQ_KEY, String(seq));
+          const angle = (Number(p.angle || 0) * Math.PI) / 180;
+          const F = Number(p.F === undefined ? 10 : p.F) * 1000;
+          // the message of the device: as a load cell would send it
+          const reading = {
+              $slide: SLIDE,
+              device: { id: "LC-01", seq: seq },
+              beam: { "span.m": Number(p.span || 3), profile: String(p.profile || "IPE 300").replace("IPE ", "") },
+              loads: [{ at: "tip", fy: Math.round(F * Math.sin(angle)), fz: -Math.round(F * Math.cos(angle)) }],
+          };
+          const out = { $slide: SLIDE };
+          out[SLIDE] = {
+              reading: "The message of the device, which the FEM Runner node reads:\n\n```json\n" + JSON.stringify(reading, null, 2) + "\n```",
+          };
+          return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: reading }];
+      }
+  wires:
+  - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
+  - - nodeEndUid: mYdXrUYxuXTZ25RgFzM1
+- name: 'FEM Runner: FEM JSON'
+  nodeUid: mYdXrUYxuXTZ25RgFzM1
+  type: FemRunner
+  x: 480
+  y: 2120
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: viewer
+    slide: cantilever
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: false
+    modelSource: node
+    femJson: |
+      {
+          "problem": "structural",
+          "mesh": { "beam": { "L": "{{sim2dtm/beam/span.m|3}}", "n": 12, "elemType": "FRAME3D" } },
+          "materials": { "steel": "S275" },
+          "sections": { "beam": { "shape": { "profile": "IPE {{sim2dtm.beam.profile|300}}" } } },
+          "properties": [{ "elements": "all", "material": "steel", "section": "beam" }],
+          "supports": [{ "nodes": "start", "fix": "fixed" }],
+          "loads": [{ "nodes": "end", "fy": {{sim2dtm.loads.0.fy|0}}, "fz": {{sim2dtm.loads.0.fz|-10000}} }],
+          "analysis": { "type": "static" }
+      }
+    minInterval: 2
+    onlyOnChange: true
+  wires:
+  - - nodeEndUid: XFrA392aEEvyqloR1Stg
+  - - nodeEndUid: XFrA392aEEvyqloR1Stg
+  - - nodeEndUid: XFrA392aEEvyqloR1Stg
+- name: Server status (cantilever)
+  nodeUid: XFrA392aEEvyqloR1Stg
+  type: Function
+  x: 720
+  y: 2120
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== FEM solvers: what the FEM Runner node says =====
+      // Its three outputs come here: accepted (the job has an id: the run just sent is kept under it), progress, and the end,
+      // which adds the run to the table with its CPU, time and memory (those of fem_runner's whole job: reading the model,
+      // solving it and writing its results for the viewer, which are saved in the slide).
+      // Each slide has its own copy of this node: build.py puts its name here.
+      const SLIDE = "cantilever";
+      const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as the node of the slide has them
+      const RUNS_KEY = KEYS + "_runs";
+      const NEXT_KEY = KEYS + "_next";
+      const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
+
+      const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
+
+      function read(kv, key, empty) {
+          try {
+              const v = kv.GetStringValue(key);
+              return v ? JSON.parse(v) : empty;
+          } catch (e) {
+              return empty;
+          }
+      }
+
+      // the solver that the log of a job names: "solver: MUMPS (direct), chosen by auto: …", "solved in 2 s by the solver iterative"
+      function solverIn(log) {
+          const after = /iterative, then direct \((\w+)\)/.exec(String(log || "")); // the iterative one gave up
+          if (after) return after[1];
+          const found = /(?:^|\s)solver:? (iterative|MUMPS|skyline)\b/.exec(String(log || ""));
+          return found ? found[1] : "";
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const kv = Go().KvStore();
+          let text;
+          if ("accepted" in p) {
+              if (p.accepted) {
+                  const run = read(kv, NEXT_KEY, null);
+                  if (run) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(run));
+                  text = "🖥️ **Accepted by the server** (job `" + p.jobId + "`): it waits for a replica of fem_runner.";
+              } else {
+                  text = "❌ **Refused by the server:** " + p.error;
+              }
+          } else if ("attempts" in p) {
+              const run = read(kv, JOB_KEY + p.jobId, null);
+              kv.DeleteEntry(JOB_KEY + p.jobId);
+              if (run) {
+                  const runs = read(kv, RUNS_KEY, []);
+                  runs.push(Object.assign(run, { jobId: p.jobId, state: p.state, error: p.error || "", cpu: p.cpuSeconds, wall: p.wallSeconds,
+                      memoryMB: p.peakMemoryMB }));
+                  kv.SetValue(RUNS_KEY, JSON.stringify(runs));
+              }
+              const what = run ? run.elemType + " " + (run.shape || "column") + " n=" + run.n + " by " + run.solver : "the job";
+              if (p.state === "done") {
+                  text = "✅ **Done on the server:** " + what + ", CPU " + fmtSeconds(p.cpuSeconds) + ", " + fmtSeconds(p.wallSeconds) + ", " +
+                      Math.round(p.peakMemoryMB || 0) + " MB" + (p.savedToSlide ? ". Its results are in the 3D panel." :
+                          ". ⚠️ Not saved in the slide" + (p.saveError ? ": " + p.saveError : "") + ".");
+              } else {
+                  text = "❌ **The job " + p.state + "** (" + what + ", CPU " + fmtSeconds(p.cpuSeconds || 0) + ")" + (p.error ? ": " + p.error : "");
+              }
+              // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
+              return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
+          } else {
+              const named = solverIn(p.log);
+              const run = named ? read(kv, JOB_KEY + p.jobId, null) : null;
+              if (run && run.solver !== named) kv.SetValue(JOB_KEY + p.jobId, JSON.stringify(Object.assign(run, { solver: named })));
+              text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
+                  (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
+          }
+          return [{ topic: msg.topic, payload: panel(text) }, null];
+      }
+
+      function panel(text) {
+          const out = { $slide: SLIDE };
+          out[SLIDE] = { server: text };
+          return out;
+      }
+  wires:
+  - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
+  - []

@@ -4,7 +4,7 @@
 // element and the solver; this node tells the size of
 // the model (fem.Estimate, without solving it) and:
 //   - "Calculate on the server": sends the model to the FEM Runner node (output 2), which has fem_runner solve it with
-//     the solver chosen and save its results in the slide (kind viewer). The Function "Server status" tells the end and
+//     the solver chosen and save its results in the slide (fem_runner_type viewer). The Function "Server status" tells the end and
 //     adds the run to the table.
 //   - "Solve in the pipeline": small meshes only (a Function has 10 s); solved here by the skyline and saved in 3D.
 //   - "Clear the table": forgets the runs.
@@ -140,7 +140,7 @@ function process(msg) {
         const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
         if (p.calc === 1) {
             kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
-            job = { kind: "viewer", model: blockModel(n, elemType, asked, shape) };
+            job = { fem_runner_type: "viewer", model: blockModel(n, elemType, asked, shape) };
             panel.server = "🚀 **Sent to the FEM Runner node:** " + elemType + " " + shape + " n=" + n + ", " + solver + ". Below, what the server says.";
         } else if (p.local === 1) {
             if (!e || e.operations > LOCAL_MAX_WORK) {

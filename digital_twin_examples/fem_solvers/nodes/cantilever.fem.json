@@ -1,0 +1,10 @@
+{
+    "problem": "structural",
+    "mesh": { "beam": { "L": "{{sim2dtm/beam/span.m|3}}", "n": 12, "elemType": "FRAME3D" } },
+    "materials": { "steel": "S275" },
+    "sections": { "beam": { "shape": { "profile": "IPE {{sim2dtm.beam.profile|300}}" } } },
+    "properties": [{ "elements": "all", "material": "steel", "section": "beam" }],
+    "supports": [{ "nodes": "start", "fix": "fixed" }],
+    "loads": [{ "nodes": "end", "fy": {{sim2dtm.loads.0.fy|0}}, "fz": {{sim2dtm.loads.0.fz|-10000}} }],
+    "analysis": { "type": "static" }
+}

@@ -73,8 +73,8 @@ func shells(r runtime, nodes, out string) {
 		fail("%v", err)
 	}
 	for _, m := range []map[string]any{
-		{"accepted": true, "jobId": "fj_shells", "kind": "viewer", "state": "queued"},
-		{"jobId": "fj_shells", "kind": "viewer", "state": "done", "attempts": 1, "cpuSeconds": 9.2, "wallSeconds": 7.4, "peakMemoryMB": 2010, "slide": "shells", "savedToSlide": true},
+		{"accepted": true, "jobId": "fj_shells", "fem_runner_type": "viewer", "state": "queued"},
+		{"jobId": "fj_shells", "fem_runner_type": "viewer", "state": "done", "attempts": 1, "cpuSeconds": 9.2, "wallSeconds": 7.4, "peakMemoryMB": 2010, "slide": "shells", "savedToSlide": true},
 	} {
 		msgs, _ = r.call(status, map[string]any{"topic": "dtm2sim", "payload": m})
 		panelOf(msgs)

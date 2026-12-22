@@ -131,7 +131,7 @@ function process(msg) {
         if (p.calc === 1) {
             kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
             model.analysis.solver = asked;
-            job = { kind: "viewer", model: model };
+            job = { fem_runner_type: "viewer", model: model };
             panel.server = "🚀 **Sent to the FEM Runner node:** n = " + n + ", " + solver + ". Below, what the server says.";
         } else if (p.local === 1) {
             if (e.operations > LOCAL_MAX_WORK) {

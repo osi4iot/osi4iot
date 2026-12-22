@@ -323,6 +323,407 @@
             "h": 5
           }
         ]
+      },
+      {
+        "id": "beam",
+        "title": "Only the numbers: solve",
+        "tag": "Solve",
+        "panels": [
+          {
+            "id": "beam-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "L": {
+                "label": "Span",
+                "units": "m",
+                "minValue": 2,
+                "maxValue": 16,
+                "defaultValue": 8,
+                "step": 0.5
+              },
+              "profile": {
+                "type": "list",
+                "label": "Profile",
+                "units": "",
+                "options": [
+                  "IPE 200",
+                  "IPE 240",
+                  "IPE 300",
+                  "IPE 360",
+                  "IPE 400",
+                  "IPE 450",
+                  "IPE 500"
+                ],
+                "defaultValue": "IPE 300"
+              },
+              "q": {
+                "label": "Uniform load",
+                "units": "kN/m",
+                "minValue": 0,
+                "maxValue": 40,
+                "defaultValue": 10,
+                "step": 1
+              },
+              "calc": {
+                "type": "button",
+                "label": "Calculate on the server"
+              }
+            }
+          },
+          {
+            "id": "beam-res",
+            "type": "markdown",
+            "title": "The result of fem.Solve, from the server",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 5,
+            "text": "{{dtm2sim.beam.server}}\n\n{{dtm2sim.beam.result}}"
+          },
+          {
+            "id": "beam-w",
+            "type": "dataChart",
+            "x": 3,
+            "y": 5,
+            "w": 3,
+            "h": 7,
+            "title": "Deflection",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "beam.x",
+                  "y": "beam.w",
+                  "name": "deflection (mm)",
+                  "color": "#5794f2"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "mm",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "beam-m",
+            "type": "dataChart",
+            "x": 6,
+            "y": 5,
+            "w": 3,
+            "h": 7,
+            "title": "Bending moment",
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "beam.mx",
+                  "y": "beam.m",
+                  "name": "|Mz| (kN·m)",
+                  "color": "#ff9830"
+                }
+              ],
+              "xLabel": "x (m)",
+              "yLabel": "kN·m",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "beam-about",
+            "type": "markdown",
+            "title": "About this slide",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 7,
+            "text": "**Only the numbers: type `solve`.** A simply supported steel beam (S275, an IPE profile) under a uniform load.\n**Calculate on the server** sends the model to the FEM Runner node with `fem_runner_type: \"solve\"`: `fem_runner` solves it\nand its end message brings back the whole result of `fem.Solve` in `payload.result` (up to 8 MB; larger ones stay in the\njob's folder). Nothing goes to the 3D viewer.\n\nThe Function reads the deflection, the bending moments and the reactions from that result and checks them against the\nbeam theory: 5·q·L⁴/(384·E·I), q·L²/8 and q·L/2. This is what an agent, a report or a check of a design wants: the numbers\nof a model too large for a Function node, without its drawing.\n\n### The pipeline\n\n```\nListen sim2dtm → Function \"Beam (solve)\" ─┬─ output 1 → Publish dtm2sim\n       ▲                                  └─ output 2 → FEM Runner (Type solve)\n       └──────── accepted, progress, end (payload.result) ───┘\n```"
+          },
+          {
+            "id": "beam-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
+          }
+        ]
+      },
+      {
+        "id": "hall",
+        "title": "A parametric study: parametric",
+        "tag": "Parametric",
+        "panels": [
+          {
+            "id": "hall-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "p": {
+                "label": "Inner pressure",
+                "units": "Pa",
+                "minValue": 250,
+                "maxValue": 500,
+                "defaultValue": 300,
+                "step": 25
+              },
+              "dir": {
+                "type": "list",
+                "label": "Wind",
+                "units": "",
+                "options": [
+                  "none",
+                  "front",
+                  "side"
+                ],
+                "defaultValue": "none"
+              },
+              "w": {
+                "label": "Wind pressure",
+                "units": "Pa",
+                "minValue": 0,
+                "maxValue": 150,
+                "defaultValue": 75,
+                "step": 25
+              },
+              "calc": {
+                "type": "button",
+                "label": "Calculate on the server"
+              },
+              "live": {
+                "type": "button",
+                "label": "Back to the live analysis"
+              }
+            }
+          },
+          {
+            "id": "hall-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "hall-res",
+            "type": "markdown",
+            "title": "The server",
+            "x": 3,
+            "y": 8,
+            "w": 6,
+            "h": 4,
+            "text": "{{dtm2sim.hall.server}}"
+          },
+          {
+            "id": "hall-about",
+            "type": "markdown",
+            "title": "About this slide",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 7,
+            "text": "**A parametric study: type `parametric`.** An inflated hall, half a cylinder of 10 m radius closed by two\nquarter spheres, a membrane of fabric under its inner pressure and the wind: each state is a nonlinear analysis that\ndoes not add up with the others.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node.\n2. **Calculate on the server** sends the study, `{fem_runner_type: \"parametric\", study, points}`: 143 analyses (the\n   pressure every 25 Pa, and each wind every 25 Pa) on a mesh twice as fine, made with `fem.Points(study)`. The panel tells\n   how many are done.\n3. When it ends, the study is in the slide: a slider then only sends `femResultsParameters: {p_int, w_front, w_side}` and\n   the viewer interpolates between the analyses, without solving. **Back to the live analysis** forgets it.\n\nThe FEM Runner node has *Type* `parametric`, *Slide* `hall` (where the results go) and a new message **cancels** the\nprevious job."
+          },
+          {
+            "id": "hall-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
+          }
+        ]
+      },
+      {
+        "id": "strip",
+        "title": "A reduced order model: reduced",
+        "tag": "Reduced",
+        "panels": [
+          {
+            "id": "strip-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "k": {
+                "label": "Load at the end, P·L²/EI",
+                "units": "",
+                "minValue": 0,
+                "maxValue": 5,
+                "defaultValue": 3.2,
+                "step": 0.05
+              },
+              "T": {
+                "label": "Torque at the end",
+                "units": "N·m",
+                "minValue": 0,
+                "maxValue": 6,
+                "defaultValue": 2.2,
+                "step": 0.1
+              },
+              "calc": {
+                "type": "button",
+                "label": "Calculate on the server"
+              },
+              "live": {
+                "type": "button",
+                "label": "Back to the live analysis"
+              }
+            }
+          },
+          {
+            "id": "strip-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "strip-res",
+            "type": "markdown",
+            "title": "The server",
+            "x": 3,
+            "y": 8,
+            "w": 6,
+            "h": 4,
+            "text": "{{dtm2sim.strip.server}}\n\n{{dtm2sim.strip.rom}}"
+          },
+          {
+            "id": "strip-about",
+            "type": "markdown",
+            "title": "About this slide",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 7,
+            "text": "**A reduced order model: type `reduced`.** An aluminium strip of 500 × 50 × 2 mm, held at one end, with a load\nand a torque at the other. It bends by up to 70 % of its length and twists: a nonlinear analysis, whose results of the\nload and of the torque do not add up.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node (about 0.4 s).\n2. **Calculate on the server** sends 25 cases (5 loads × 5 torques), `{fem_runner_type: \"reduced\", cases}`. `fem_runner`\n   solves them and keeps the few fields that, added up, give all of them (proper orthogonal decomposition), saved in\n   the slide. Its end message brings the `rom` in `payload.result`; the Function keeps it in the twin's store.\n3. From then on a slider only sends the coefficients of those fields, `fem.ReducedCoefficients(rom, {k, T})`, as\n   `femResultsModalValues`, and the viewer adds them up: nothing is solved, and the message has some 200 bytes.\n\nThe table tells how good it is: the error of the fields kept, and that of the interpolation, leaving out each case in\nturn. Try k = 2 with T = 0, the elastica, whose deflection is 0.4935·L."
+          },
+          {
+            "id": "strip-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
+          }
+        ]
+      },
+      {
+        "id": "cantilever",
+        "title": "The model written in the node: FEM JSON",
+        "tag": "FEM JSON",
+        "panels": [
+          {
+            "id": "cantilever-sim",
+            "type": "simulator",
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 12,
+            "title": "Simulator: press Start simulation",
+            "format": {
+              "span": {
+                "label": "Span",
+                "units": "m",
+                "minValue": 1,
+                "maxValue": 6,
+                "defaultValue": 3,
+                "step": 0.5
+              },
+              "profile": {
+                "type": "list",
+                "label": "Profile",
+                "units": "",
+                "options": [
+                  "IPE 200",
+                  "IPE 240",
+                  "IPE 300",
+                  "IPE 360",
+                  "IPE 400",
+                  "IPE 450",
+                  "IPE 500"
+                ],
+                "defaultValue": "IPE 300"
+              },
+              "F": {
+                "label": "Load at the tip",
+                "units": "kN",
+                "minValue": 0,
+                "maxValue": 50,
+                "defaultValue": 10,
+                "step": 1
+              },
+              "angle": {
+                "label": "Angle of the load from the vertical",
+                "units": "°",
+                "minValue": -90,
+                "maxValue": 90,
+                "defaultValue": 0,
+                "step": 5
+              }
+            }
+          },
+          {
+            "id": "cantilever-3d",
+            "type": "model",
+            "x": 3,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "title": "3D model",
+            "modelFromPipeline": true
+          },
+          {
+            "id": "cantilever-res",
+            "type": "markdown",
+            "title": "The server",
+            "x": 3,
+            "y": 8,
+            "w": 6,
+            "h": 4,
+            "text": "{{dtm2sim.cantilever.reading}}\n\n{{dtm2sim.cantilever.server}}"
+          },
+          {
+            "id": "cantilever-about",
+            "type": "markdown",
+            "title": "About this slide",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 7,
+            "text": "**The model written in the node: FEM JSON.** A steel cantilever with a load at its tip, whose values come from the\nmessages of a device. Here the Function *Load cell (simulated)* plays the device: it turns the sliders into the message a\nload cell would send, with nested fields, an array and a key with a dot (the panel shows it). The **FEM Runner** node has\n*Model* **FEM JSON in the node** and this model in its **FEM JSON** tab:\n\n```json\n{\n    \"problem\": \"structural\",\n    \"mesh\": { \"beam\": { \"L\": \"{{sim2dtm/beam/span.m|3}}\", \"n\": 12, \"elemType\": \"FRAME3D\" } },\n    \"materials\": { \"steel\": \"S275\" },\n    \"sections\": { \"beam\": { \"shape\": { \"profile\": \"IPE {{sim2dtm.beam.profile|300}}\" } } },\n    \"properties\": [{ \"elements\": \"all\", \"material\": \"steel\", \"section\": \"beam\" }],\n    \"supports\": [{ \"nodes\": \"start\", \"fix\": \"fixed\" }],\n    \"loads\": [{ \"nodes\": \"end\", \"fy\": {{sim2dtm.loads.0.fy|0}}, \"fz\": {{sim2dtm.loads.0.fz|-10000}} }],\n    \"analysis\": { \"type\": \"static\" }\n}\n```\n\n- `{{sim2dtm.loads.0.fz|-10000}}`: the field `fz` of the first item of `loads` of the last message of the topic\n  `sim2dtm`, or −10000 while it has sent none. Any topic reference of the twin (`dev2pdb_1`, `dtm2pdb_2`…) or `payload`.\n- `{{sim2dtm/beam/span.m|3}}`: a JSON Pointer, for the key `span.m`, which has a dot.\n- `\"IPE {{sim2dtm.beam.profile|300}}\"`: inside a text it is written in it; alone, it is the value itself (a number\n  stays a number).\n- `.items.*.x` would give the list of the `x` of every item.\n\nMove the sliders: the node sends a job (type `viewer`, slide `cantilever`) **at most every 2 s** (*Minimum interval*),\nwith the last values, and **only when one of the values used changes**: `device.seq` changes with every message but is\nnot in the FEM JSON."
+          },
+          {
+            "id": "cantilever-logs",
+            "type": "femRunnerLogs",
+            "title": "FEM runner logs",
+            "x": 9,
+            "y": 7,
+            "w": 3,
+            "h": 5
+          }
+        ]
       }
     ]
   }

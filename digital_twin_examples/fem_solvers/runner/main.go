@@ -98,6 +98,13 @@ func main() {
 	}
 	r := runtime{vm}
 	shells(r, nodes, out)
+	for slide, m := range types(r, nodes) {
+		for name, data := range map[string][]byte{slide + "_model.glb": m.glb, slide + "_results.json": m.results} {
+			if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
+				fail("%v", err)
+			}
+		}
+	}
 	if _, err := vm.RunString("SAVED = null;"); err != nil {
 		fail("%v", err)
 	}
@@ -197,13 +204,13 @@ func main() {
 	job, _ := msgs[1]["payload"].(map[string]any)
 	model, _ := job["model"].(map[string]any)
 	analysis, _ := model["analysis"].(map[string]any)
-	check(job["kind"] == "viewer" && analysis["solver"] == "auto", "calc: job %v", job)
+	check(job["fem_runner_type"] == "viewer" && analysis["solver"] == "auto", "calc: job %v", job)
 	jobBytes, _ := json.Marshal(job)
 	steps = append(steps, step{Name: "calculate on the server", Ms: ms, Panel: panelOf(msgs), Job: job, JobBytes: len(jobBytes)})
 	for _, m := range []map[string]any{
-		{"accepted": true, "jobId": "fj_test", "kind": "viewer", "state": "queued"},
-		{"jobId": "fj_test", "kind": "viewer", "state": "running", "attempt": 1, "cpuSeconds": 3.5, "log": "solver: MUMPS (direct) goes on, the iterative one gives up: the iterations do not converge"},
-		{"jobId": "fj_test", "kind": "viewer", "state": "done", "attempts": 1, "cpuSeconds": 9.2, "wallSeconds": 7.4, "peakMemoryMB": 1210, "slide": "solvers", "savedToSlide": true},
+		{"accepted": true, "jobId": "fj_test", "fem_runner_type": "viewer", "state": "queued"},
+		{"jobId": "fj_test", "fem_runner_type": "viewer", "state": "running", "attempt": 1, "cpuSeconds": 3.5, "log": "solver: MUMPS (direct) goes on, the iterative one gives up: the iterations do not converge"},
+		{"jobId": "fj_test", "fem_runner_type": "viewer", "state": "done", "attempts": 1, "cpuSeconds": 9.2, "wallSeconds": 7.4, "peakMemoryMB": 1210, "slide": "solvers", "savedToSlide": true},
 	} {
 		msgs, ms = r.call(status, map[string]any{"topic": "dtm2sim", "payload": m})
 		text := fmt.Sprint(panelOf(msgs)["server"])
