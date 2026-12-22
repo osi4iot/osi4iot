@@ -457,3 +457,31 @@ Y una skill de uso.
   - `geo.Interpolate` solo con IDW (kriging, §14);
   - los conjuntos se reemplazan enteros: crecer por instantes (el radar) queda para M3;
   - las series de puntos (`points.parquet`) no están aún.
+
+### 15.3 Entrega M3, primera parte: claves por organización y AEMET (2026-12-22, sin probar en una plataforma)
+
+Decisiones del usuario (2026-12-22): GRIB2 con ecCodes por CGO en pipelines (§14); el orden de la M3: primero las
+claves y AEMET, luego la interpolación de los sensores propios, el radar en teselas, GRIB2 y ERA5.
+
+- **Claves** (`admin_api/src/components/geoProviderKey/`): tabla `grafanadb.geo_provider_key (org_id, provider,
+  encrypted_key, key_end, updated_by, updated_at)` con su `ensure…` en cada réplica; proveedores `aemet`, `openmeteo`,
+  `meteofrance`, `cds`; cifradas con AES-256-GCM y el contexto `org:<id>:geo:<provider>`;
+  `GET /geo_provider_keys/:orgId`, `PUT`/`DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización) y
+  `GET /geo_provider_key_secret/:orgId/:provider` (cuenta de servicio, el valor cifrado). Frontend: **Organization admin
+  › Data providers**. pipelines: `GetGeoProviderKey` del manager, descifrada y guardada 5 minutos en memoria.
+- **Open-Meteo con clave**: con la clave `openmeteo` de la organización, el nodo usa `customer-api.open-meteo.com`.
+- **Nodo Weather, `source`** (`nodes/weatherAemet.go`):
+  - `aemet-observation`: `/observacion/convencional/todas` (las últimas 12 horas de todas las estaciones); las
+    estaciones a menos del radio más 25 km, las 40 más cercanas; un campo por hora con IDW (potencia 2) cuando hay 3 o
+    más; variables `ta`, `tpr`, `hr`, `prec`, `pres`, `pres_nmar`, `vv`/`dv` (vector), `vmax`, `nieve`;
+  - `aemet-warnings`: `/avisos_cap/ultimoelaborado/area/{area}` (esp o 61–79): un tar (o tar.gz) de CAP 1.2; el texto
+    en español; fuera los caducados, los cancelados y el nivel verde; el nivel de Meteoalerta (amarillo, naranja, rojo)
+    o, sin él, la severidad de CAP; los polígonos (`lat,lon`) a GeoJSON con el color del nivel, y el nivel en el centro;
+  - las dos peticiones de AEMET (el sobre con `datos` y los datos); los datos en ISO-8859-15 se pasan a UTF-8; `fint`
+    se lee como UTC con o sin zona (las fuentes consultadas no documentan su formato: comprobar con una clave real).
+- **Capa GeoJSON**: un elemento con `properties.color` se pinta con ese color (los avisos).
+- **Lo que difiere del diseño**:
+  - el radar de AEMET no se usa: la API da imágenes GIF sin georreferenciar; el radar irá en teselas (siguiente parte);
+  - la estadística de periodos de retorno y los avisos por municipio, más adelante.
+- **Comprobado**: tests de Go con datos inventados (sobre de AEMET, ISO-8859-15, estaciones, campo, tar.gz de CAP,
+  niveles, polígonos) y de vitest (ajustes del nodo, sección Data providers). **Sin probar** contra AEMET con una clave.
