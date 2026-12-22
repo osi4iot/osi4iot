@@ -17,6 +17,7 @@ import { MapEditor, mapProblems } from "./MapEditor";
 import { defaultMap } from "./mapPanel";
 import { WorkspacePanel } from "../workspaceLayout";
 import { BaseMap } from "./baseMapsApi";
+import type { GeoSetAccess } from "./geoSets";
 
 const valencia: BaseMap = {
     name: "valencia",
@@ -96,5 +97,65 @@ describe("mapProblems", () => {
         expect(problems.some((p) => /longitude/.test(p))).toBe(true);
         expect(problems.some((p) => /minimum below its maximum/.test(p))).toBe(true);
         expect(problems.some((p) => /not JSON/.test(p))).toBe(true);
+    });
+});
+
+const weather: GeoSetAccess = {
+    manifest: {
+        format: "osi4iot-geo",
+        version: 1,
+        name: "weather",
+        source: "open-meteo:best_match",
+        grid: { crs: "EPSG:4326", origin: [-0.4, 39.4], dx: 0.01, dy: 0.01, nx: 4, ny: 3 },
+        bounds: [-0.405, 39.395, -0.365, 39.425],
+        corners: [],
+        times: ["2026-12-22T06:00:00Z", "2026-12-22T07:00:00Z"],
+        variables: [
+            { name: "t2m", units: "°C", kind: "scalar" },
+            { name: "wind", units: "m/s", kind: "vector", components: ["u", "v"] },
+        ],
+        path: "set_0123456789abcdef",
+        files: [{ times: [0, 1], file: "steps_0000-0001.parquet", bytes: 1000 }],
+        ranges: { t2m: [0, 20], "wind.u": [-3, 4], "wind.v": [-3, 0] },
+    },
+    urls: { "steps_0000-0001.parquet": "https://bucket/a?sig" },
+};
+
+describe("MapEditor with geo sets", () => {
+    it("adds a field and particles on the sets of the slide, and the time they open at", () => {
+        const onApply = editor({ panel: { ...panel, map: defaultMap("valencia") }, geoSets: [weather] });
+        fireEvent.change(screen.getByLabelText("Type of the new layer"), { target: { value: "field" } });
+        fireEvent.click(screen.getByText("Add layer"));
+        fireEvent.change(screen.getByLabelText("Type of the new layer"), { target: { value: "vectors" } });
+        fireEvent.click(screen.getByText("Add layer"));
+        expect((screen.getByLabelText("Variable of layer 2") as HTMLSelectElement).value).toBe("t2m");
+        // particles only of vectors
+        const variables = screen.getByLabelText("Variable of layer 3") as HTMLSelectElement;
+        expect(variables.value).toBe("wind");
+        expect(Array.from(variables.options).map((o) => o.value)).toEqual(["wind"]);
+        fireEvent.change(screen.getByLabelText("Colour scale of layer 2"), { target: { value: "coolwarm" } });
+        fireEvent.change(screen.getByLabelText("Variable of layer 2"), { target: { value: "wind" } });
+        fireEvent.change(screen.getByLabelText("Time of the fields"), { target: { value: "bar" } });
+        expect(screen.getByTestId("map-preview").textContent).toContain("assets,field,vectors");
+        fireEvent.click(screen.getByText("Apply"));
+        const map = (onApply.mock.calls[0][0] as WorkspacePanel).map!;
+        expect(map.time).toEqual({ follow: "bar" });
+        expect(map.layers[1]).toMatchObject({ type: "field", set: "weather", variable: "wind", colormap: "coolwarm" });
+        expect(map.layers[2]).toMatchObject({ type: "vectors", set: "weather", variable: "wind", particles: 2000 });
+    });
+
+    it("does not apply a geo layer without a set, nor a scale upside down", () => {
+        const onApply = editor({ panel: { ...panel, map: defaultMap("valencia") } });
+        fireEvent.change(screen.getByLabelText("Type of the new layer"), { target: { value: "field" } });
+        fireEvent.click(screen.getByText("Add layer"));
+        expect(screen.getByText(/no geo sets yet/)).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toMatch(/choose a geo set/);
+        fireEvent.click(screen.getByText("Apply"));
+        expect(onApply).not.toHaveBeenCalled();
+        const problems = mapProblems({
+            ...defaultMap(),
+            layers: [{ id: "f", type: "field", set: "weather", variable: "t2m", colormap: "turbo", opacity: 1, min: 3, max: 1 }],
+        });
+        expect(problems).toEqual([expect.stringMatching(/minimum below its maximum/)]);
     });
 });

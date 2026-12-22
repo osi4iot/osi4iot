@@ -2561,6 +2561,157 @@ interface FemAmplification {
     phase: number;
 }
 
+/** A regular grid of cells: origin is the centre of the south-west cell, cell (i, j) is i columns east and j rows north. Degrees in EPSG:4326, metres in UTM (EPSG:326zz, EPSG:327zz, EPSG:258zz) */
+interface GeoGrid {
+    crs: string;
+    origin: [number, number];
+    dx: number;
+    dy: number;
+    nx: number;
+    ny: number;
+    /** west, south, east, north of its outer edges, in longitude and latitude (given by geo.Grid and geo.Around) */
+    bounds?: [number, number, number, number];
+    /** its outer corners in longitude and latitude: north-west, north-east, south-east, south-west */
+    corners?: [number, number][];
+}
+
+interface GeoAroundOptions {
+    lon: number;
+    lat: number;
+    /** to each side of the point */
+    radiusKm: number;
+    nx: number;
+    /** nx by default */
+    ny?: number;
+}
+
+interface GeoVariable {
+    /** letters, digits and _, starting with a letter */
+    name: string;
+    units?: string;
+    /** "scalar" by default; a vector has two components, east and north (u, v) */
+    kind?: "scalar" | "vector";
+    components?: [string, string];
+}
+
+/** A geo set: fields on a grid at some times. values: by variable, for each time the value of each cell (row by row from the south; null: none); a vector {u: [...], v: [...]} */
+interface GeoSet {
+    /** letters, digits, _ and -, at most 40: the set of a slide with this name is replaced */
+    name: string;
+    /** where the data come from ("open-meteo:icon_d2", "sensors"…) */
+    source?: string;
+    /** when it was issued (ISO 8601) */
+    issued?: string;
+    /** shown on the map, as the licence of the data asks */
+    attribution?: string;
+    grid: GeoGrid;
+    /** ISO 8601, going forward */
+    times: string[];
+    variables: GeoVariable[];
+    values: Record<string, (number | null)[][] | Record<string, (number | null)[][]>>;
+}
+
+interface GeoLonLat {
+    lon: number;
+    lat: number;
+}
+
+interface GeoPointValue {
+    lon: number;
+    lat: number;
+    value: number;
+}
+
+interface GeoSampleOptions {
+    lon: number;
+    lat: number;
+    /** ISO 8601: the nearest time of the set (the first by default) */
+    time?: string;
+}
+
+interface GeoVectorSample {
+    u: number | null;
+    v: number | null;
+    speed: number | null;
+    /** where it comes from, in degrees from the north (as the wind is given) */
+    direction: number | null;
+    [component: string]: number | null;
+}
+
+interface GeoSample {
+    time: string;
+    values: Record<string, number | null | GeoVectorSample>;
+}
+
+interface GeoInterpolateOptions {
+    grid: GeoGrid;
+    /** 2 by default */
+    power?: number;
+    /** the points farther than this are left out; a cell without any has none (null) */
+    radiusKm?: number;
+}
+
+interface GeoContourFeature {
+    type: "Feature";
+    properties: { level: number };
+    geometry: { type: "MultiLineString"; coordinates: [number, number][][] };
+}
+
+interface GeoContours {
+    type: "FeatureCollection";
+    features: GeoContourFeature[];
+}
+
+interface GeoUTMPoint {
+    x: number;
+    y: number;
+    zone: number;
+    south: boolean;
+    /** EPSG:326zz or EPSG:327zz */
+    crs: string;
+}
+
+interface GeoSlideOptions {
+    /** the id of the slide whose Map panels show it */
+    slide: string;
+}
+
+interface GeoSlideSave {
+    saved: boolean;
+    version: string;
+    /** why it was not saved: "unchanged" (that version is there) or "too soon" (about a save a minute, in bursts of 10) */
+    reason?: string;
+}
+
+interface GeoRemoveOptions {
+    slide: string;
+    name: string;
+}
+
+/** Geo sets for the Map panels (fields on a grid at some times) and what to do with points and grids */
+interface Geo {
+    /** Checks a grid and gives it with its bounds and corners in longitude and latitude */
+    Grid(grid: GeoGrid): GeoGrid;
+    /** A grid in longitude and latitude centred on a point, its cells about square on the ground */
+    Around(options: GeoAroundOptions): GeoGrid;
+    /** The centres of the cells, row by row from the south */
+    Cells(grid: GeoGrid): GeoLonLat[];
+    /** The value of each variable at a point and time, bilinear between the cells; null outside the grid */
+    Sample(set: GeoSet, options: GeoSampleOptions): GeoSample | null;
+    /** The value of each cell from those of some points (IDW): sensors or stations as a field */
+    Interpolate(points: GeoPointValue[], options: GeoInterpolateOptions): (number | null)[];
+    /** The isolines of a field at some levels, as GeoJSON */
+    Contours(grid: GeoGrid, values: (number | null)[], levels: number[]): GeoContours;
+    /** A point in its UTM zone */
+    ToUTM(lon: number, lat: number): GeoUTMPoint;
+    /** A point of a UTM zone in longitude and latitude */
+    FromUTM(x: number, y: number, crs: string): GeoLonLat;
+    /** Saves a geo set in a slide of this digital twin, where its Map panels show it (a field or vectors layer); it replaces the set of the same name */
+    SaveToSlide(set: GeoSet, options: GeoSlideOptions): GeoSlideSave;
+    /** Removes a geo set from a slide */
+    RemoveFromSlide(options: GeoRemoveOptions): { removed: boolean };
+}
+
 /** Destructuring result of go.All() */
 interface GoAllResult {
     color: ColorPackage;
@@ -2573,6 +2724,7 @@ interface GoAllResult {
     yolo: Yolo;
     dsp: DSP;
     fem: Fem;
+    geo: Geo;
 }
 
 /** Root Go() instance */
@@ -2609,6 +2761,9 @@ interface GoRoot {
 
     /** Instance to give access to the finite element package */
     Fem(): Fem;
+
+    /** Instance to give access to the geo package: the fields of the Map panels */
+    Geo(): Geo;
 }
 
 /** Creates the root Go instance */

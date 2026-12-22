@@ -1599,6 +1599,57 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         ],
     },
 
+    Weather: {
+        description:
+            "Asks Open-Meteo for a weather forecast on a grid around the asset (or a point), saves it as a geo set of a slide for its Map panels and sends its series at the centre.",
+        details:
+            "Open-Meteo gives the forecasts of the weather models (ECMWF, ICON, AROME, GFS...) for any point; the node asks for the centres of the cells of a grid of N × N points, a radius around the asset of the digital twin (or the point it is given), and makes of them a geo set: the hourly values of each variable on the grid, the wind as a vector (towards the east and the north). With a slide, the set is saved in it as geo.SaveToSlide does, and the Map panels of the slide draw it as a field with its colour scale and isolines, or as particles that move with the wind; the time bar of the panel moves through the hours. The leader replica asks every period; a message makes it ask at once (at most once a minute). Open-Meteo is free for non-commercial use, without a key; its data are CC BY 4.0 (Weather data by Open-Meteo.com).",
+        params: [
+            { name: "Model", description: "best_match (the best models for the place) or one model of Open-Meteo: ecmwf_ifs025, icon_d2 (2 km, central Europe), meteofrance_arome_france_hd (1.5 km)..." },
+            { name: "Variables", description: "Temperature, humidity, precipitation, rain, snow, clouds, pressure, solar radiation, gusts; the wind at 10 m and 100 m is a vector (u east, v north, m/s)." },
+            { name: "Centre", description: "The asset of the digital twin (its longitude and latitude), or a point." },
+            { name: "Radius and points a side", description: "The grid goes from the centre to the radius on each side, with 1 to 20 points a side (400 at most, a request each 100). The models have cells of 1 to 25 km: more points than the model's cells only interpolate." },
+            { name: "Forecast and past", description: "The hours from now (up to 384, 16 days, depending on the model) and before it (up to 92 days)." },
+            { name: "Every (min)", description: "How often the leader asks (15 min to a week). The models are updated every 1 to 6 hours." },
+            { name: "Slide and geo set", description: "Where it is saved and its name in the slide (weather by default); empty slide: only the message. The slide keeps up to 20 sets; a set is saved at most 10 times in a row and then once a minute." },
+        ],
+        inputExamples: [{ label: "Any message asks again", code: JSON.stringify({ payload: {} }, null, 2) }],
+        outputExamples: [
+            {
+                label: "The forecast at the centre",
+                code: JSON.stringify(
+                    {
+                        payload: {
+                            source: "open-meteo:best_match",
+                            issued: "2026-12-22T07:00:12Z",
+                            lon: -0.376,
+                            lat: 39.47,
+                            series: {
+                                time: ["2026-12-22T07:00:00Z", "2026-12-22T08:00:00Z"],
+                                temperature_2m: [9.8, 11.2],
+                                precipitation: [0, 0.2],
+                                wind_10m_speed: [4.1, 5.3],
+                                wind_10m_direction: [290, 300],
+                            },
+                            slide: "site",
+                            set: "weather",
+                            version: "3f0c9a51b2d84e17",
+                            saved: true,
+                            attribution: "Weather data by Open-Meteo.com (CC BY 4.0)",
+                        },
+                    },
+                    null,
+                    2,
+                ),
+            },
+        ],
+        notes: [
+            "A vector is in the series as its speed (_speed) and the direction it comes from (_direction, degrees from the north), as the weather services give it.",
+            "When it could not ask or save, the node logs the error and sends nothing; payload.saved = false with payload.reason when the set was not saved because it was too soon (the limit of saves).",
+            "A Function node makes its own sets with geo.Grid, geo.Interpolate (inverse distance from scattered sensors) and geo.SaveToSlide.",
+        ],
+    },
+
     Transcriptor: {
         description: "Transcribes incoming audio files into text using the OpenAI Whisper API.",
         details:

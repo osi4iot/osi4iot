@@ -1,14 +1,21 @@
 // The map of a Map panel (mapPanel.ts): MapLibre (loaded when a map is first shown) with a base map of the platform and
 // the panel's layers over it (mapOverlays.ts). The points and the GeoJSON of the messages are changed in their sources
-// as the messages arrive, a few times a second at most.
+// as the messages arrive, a few times a second at most. The field and vectors layers draw the geo sets of the slide at the
+// time of the panel's bar (geoLayers.ts): a field as a picture with isolines, vectors as particles over the map; the
+// pointer shows their values, and a click the series of that point.
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import type { FeatureCollection } from "geojson";
-import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import type { GeoJSONSource, ImageSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import type { LiveValueStore } from "../liveValues";
 import type { BaseMap } from "./baseMapsApi";
-import { MapAsset, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
-import { MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt } from "./mapPanel";
+import { EMPTY, FieldShown, MapAsset, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
+import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt } from "./mapPanel";
+import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
+import { GeoSetAccess, bilinear, indexOf, readGeoTime } from "./geoSets";
+import { EMPTY_IMAGE } from "./geoField";
+import { ParticleOverlay } from "./particles";
+import { FieldLegends, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
 import { BACKGROUND, baseMapSourceUrl, mapStyle, pmtilesProtocol } from "./mapStyle";
 
 type MapLibre = typeof import("maplibre-gl");
@@ -96,9 +103,31 @@ export interface MapViewProps {
     label?: string;
     // the base maps are still being read: the panel waits for them before drawing without its base map
     baseMapsLoaded?: boolean;
+    // the geo sets of the slide (geoSets.ts)
+    geoSets?: GeoSetAccess[];
 }
 
-export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, onViewChange, goTo, label = "Map", baseMapsLoaded = true }) => {
+// the values of the geo layers at a point, as text
+export const valueLines = (states: GeoLayerState[], lon: number, lat: number): string[] =>
+    states.flatMap((s) => {
+        if (s.layer.hidden || !s.values) return [];
+        const at = indexOf(s.access.manifest.grid, lon, lat);
+        if (!at) return [];
+        const [first, second] = s.values.map((v) => bilinear(s.access.manifest.grid, v, at[0], at[1]));
+        if (!Number.isFinite(first)) return [];
+        const name = s.layer.title || s.variable.name;
+        const units = (s.layer.type === "field" && s.layer.units) || s.variable.units || "";
+        const n = (v: number) => Number(v.toPrecision(3));
+        if (second === undefined) return [`${name}: ${n(first)}${units ? ` ${units}` : ""}`];
+        if (!Number.isFinite(second)) return [];
+        // where it comes from, from the north (the wind)
+        const from = Math.round(((Math.atan2(-first, -second) * 180) / Math.PI + 360) % 360);
+        return [`${name}: ${n(Math.hypot(first, second))}${units ? ` ${units}` : ""} from ${from}°`];
+    });
+
+const NO_SETS: GeoSetAccess[] = [];
+
+export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, onViewChange, goTo, label = "Map", baseMapsLoaded = true, geoSets = NO_SETS }) => {
     const container = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const [lib, setLib] = useState<MapLibre | null>(null);
@@ -114,6 +143,25 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
     const base = baseMaps.find((m) => m.name === options.basemap);
     const missingBase = !!options.basemap && baseMapsLoaded && !base;
 
+    // the geo layers: their time and what they show now
+    const geoList = useMemo(() => geoLayersOf(options, geoSets), [options, geoSets]);
+    const time = useGeoTime(geoList, options.time?.follow);
+    const shownTime = time.timeline[time.index];
+    const geoStates = useGeoLayerStates(options, geoSets, shownTime);
+    const geoStatesRef = useRef(geoStates);
+    geoStatesRef.current = geoStates;
+    // what each field shows, for when the style is built again
+    const latestField = useRef(new Map<string, FieldShown>());
+    const fieldKey = geoList.map(({ layer, access }) => `${layer.id}@${access.manifest.path}`).join("|");
+    const fieldOf = (layer: MapGeoLayer): FieldShown | null => {
+        const access = geoList.find((g) => g.layer.id === layer.id)?.access;
+        if (!access) return null;
+        const latest = latestField.current.get(layer.id);
+        return { corners: access.manifest.corners, image: latest?.image ?? EMPTY_IMAGE, contours: latest?.contours ?? EMPTY };
+    };
+    const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
+    const [series, setSeries] = useState<PointSeries | null>(null);
+
     useEffect(() => {
         let live = true;
         loadMapLibre()
@@ -125,11 +173,12 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
     }, []);
 
     const style = useMemo<StyleSpecification>(() => {
-        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets));
+        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets), fieldOf);
         return withOverlays(mapStyle(base, options.theme), overlays);
-        // the URL of the base map is not part of its style (mapStyle.ts): a new one does not change it
+        // the URL of the base map is not part of its style (mapStyle.ts): a new one does not change it; the pictures of
+        // the fields change in their sources (below)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options.layers, options.theme, base?.name, assets]);
+    }, [options.layers, options.theme, base?.name, assets, fieldKey]);
 
     // a new presigned URL of the base map (every few minutes): its source reads with it from now on
     useEffect(() => {
@@ -221,9 +270,123 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [store, topics, options.layers, loaded]);
 
+    // the fields: their pictures and isolines change in their sources
+    useEffect(() => {
+        const map = mapRef.current;
+        for (const state of geoStates) {
+            if (state.layer.type !== "field" || !state.shown) continue;
+            const shown = state.shown;
+            if (latestField.current.get(state.layer.id) === shown) continue;
+            latestField.current.set(state.layer.id, shown);
+            if (!map || !loaded) continue;
+            (map.getSource(sourceId(state.layer)) as ImageSource | undefined)?.updateImage({ url: shown.image, coordinates: shown.corners as never });
+            (map.getSource(contoursSourceId(state.layer)) as GeoJSONSource | undefined)?.setData(shown.contours);
+        }
+    }, [geoStates, loaded]);
+
+    // the vectors: particles on a canvas of their own over the map
+    const particleCanvases = useRef(new Map<string, HTMLCanvasElement>());
+    const overlays = useRef(new Map<string, ParticleOverlay>());
+    const vectorLayers = options.layers.filter((l) => l.type === "vectors" && !l.hidden && geoList.some((g) => g.layer.id === l.id));
+    useEffect(() => {
+        const map = mapRef.current;
+        const wanted = new Set(vectorLayers.map((l) => l.id));
+        for (const [id, overlay] of overlays.current) {
+            if (!wanted.has(id) || !map) {
+                overlay.remove();
+                overlays.current.delete(id);
+            }
+        }
+        if (!map || !loaded) return;
+        for (const state of geoStates) {
+            const layer = state.layer;
+            if (layer.type !== "vectors" || !wanted.has(layer.id)) continue;
+            const style = { color: layer.color, opacity: layer.opacity, count: layer.particles, speed: layer.speed };
+            let overlay = overlays.current.get(layer.id);
+            const canvas = particleCanvases.current.get(layer.id);
+            if (!overlay && canvas) {
+                overlay = new ParticleOverlay(map, canvas, style);
+                overlays.current.set(layer.id, overlay);
+            }
+            overlay?.setStyle(style);
+            overlay?.setField(state.values && state.values.length === 2 ? { grid: state.access.manifest.grid, u: state.values[0], v: state.values[1] } : null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [geoStates, loaded, vectorLayers.map((l) => JSON.stringify(l)).join("|")]);
+    useEffect(
+        () => () => {
+            overlays.current.forEach((o) => o.remove());
+            overlays.current.clear();
+        },
+        [],
+    );
+
+    // the pointer: the values of the geo layers under it; a click: the series of that point of the first one
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !loaded || geoList.length === 0) return;
+        const move = (e: { point: { x: number; y: number }; lngLat: { lng: number; lat: number } }) => {
+            const lines = valueLines(geoStatesRef.current, e.lngLat.lng, e.lngLat.lat);
+            setTip(lines.length ? { x: e.point.x, y: e.point.y, lines } : null);
+        };
+        const leave = () => setTip(null);
+        const click = (e: { lngLat: { lng: number; lat: number } }) => {
+            const { lng, lat } = e.lngLat;
+            const state = geoStatesRef.current.find((s) => !s.layer.hidden && indexOf(s.access.manifest.grid, lng, lat));
+            if (!state) return;
+            const at = indexOf(state.access.manifest.grid, lng, lat)!;
+            const times = state.access.manifest.times.slice(0, 500);
+            Promise.all(times.map((_, t) => readGeoTime(state.access, state.variable, t)))
+                .then((all) =>
+                    setSeries({
+                        lon: lng,
+                        lat,
+                        title: state.layer.title || state.variable.name,
+                        units: (state.layer.type === "field" && state.layer.units) || state.variable.units,
+                        times: times.map((t) => Date.parse(t)),
+                        values: all.map((values) => bilinear(state.access.manifest.grid, magnitude(values), at[0], at[1])),
+                    }),
+                )
+                .catch((error: unknown) => console.warn("Map panel: the series could not be read:", error));
+        };
+        map.on("mousemove", move);
+        map.on("mouseout", leave);
+        map.on("click", click);
+        return () => {
+            map.off("mousemove", move);
+            map.off("mouseout", leave);
+            map.off("click", click);
+        };
+    }, [loaded, geoList.length]);
+
     return (
         <Wrap $background={BACKGROUND[options.theme]} role="region" aria-label={label}>
             <div ref={container} style={{ position: "absolute", inset: 0 }} data-testid="map-canvas" />
+            {vectorLayers.map((l) => (
+                <canvas
+                    key={l.id}
+                    ref={(c) => {
+                        if (c) particleCanvases.current.set(l.id, c);
+                        else particleCanvases.current.delete(l.id);
+                    }}
+                    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+                    aria-hidden
+                />
+            ))}
+            <FieldLegends states={geoStates} />
+            {tip && <ValueTip at={tip} lines={tip.lines} />}
+            {series && <SeriesView series={{ ...series, now: shownTime }} onClose={() => setSeries(null)} />}
+            {time.timeline.length > 0 && (
+                <TimeBar
+                    timeline={time.timeline}
+                    index={time.index}
+                    follow={time.follow}
+                    playing={time.playing}
+                    onIndex={time.setIndex}
+                    onFollow={time.setFollow}
+                    onPlaying={time.setPlaying}
+                />
+            )}
             {failed ? (
                 <Notice role="alert">The map could not be drawn: {failed}</Notice>
             ) : !lib ? (

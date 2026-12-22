@@ -22,6 +22,7 @@ import { natsInboxPrefix, natsUserInboxSubject, USER_PRIVATE_TOPIC_REFS } from "
 import { sendCameraCommand } from "../Utils/cameraControl";
 import { scopeReaches } from "../Workspace/liveValues";
 import { type NewSlideModel, newSlideModelOf } from "../Workspace/pipelineModel";
+import { announceGeoSet, newGeoSetOf } from "../Workspace/map/geoSets";
 
 const sc = StringCodec();
 
@@ -242,6 +243,12 @@ const useNatsSubscription = (
                         message: sc.decode(msg.data),
                     };
 
+                    // a geo set saved or removed in a slide: its Map panels read the sets again (map/geoSets.ts)
+                    const geoNotice = typeof receivedMessage.message === "string" ? newGeoSetOf(receivedMessage.message) : null;
+                    if (geoNotice && live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))) {
+                        announceGeoSet(geoNotice);
+                        continue;
+                    }
                     const newModel = typeof receivedMessage.message === "string" ? newSlideModelOf(receivedMessage.message) : null;
                     if (newModel && live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))) {
                         live.current.onNewSlideModel?.(newModel, femModelUpdateOf(receivedMessage.message as string));

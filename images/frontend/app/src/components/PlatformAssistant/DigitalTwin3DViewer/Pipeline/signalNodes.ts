@@ -18,6 +18,7 @@ export const SIGNAL_NODE_TYPES = [
     "Degradation",
     "Approval",
     "FemRunner",
+    "Weather",
 ] as const;
 export type SignalNodeType = (typeof SIGNAL_NODE_TYPES)[number];
 
@@ -745,6 +746,80 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
     return problems;
 };
 
+// ---- Weather ----
+
+// the variables the Weather node asks Open-Meteo for (pipelines nodes/weatherLogic.go)
+export const WEATHER_VARIABLES: { name: string; label: string }[] = [
+    { name: "temperature_2m", label: "Temperature (°C)" },
+    { name: "apparent_temperature", label: "Apparent temperature (°C)" },
+    { name: "dew_point_2m", label: "Dew point (°C)" },
+    { name: "relative_humidity_2m", label: "Relative humidity (%)" },
+    { name: "precipitation", label: "Precipitation (mm/h)" },
+    { name: "rain", label: "Rain (mm/h)" },
+    { name: "snowfall", label: "Snowfall (cm/h)" },
+    { name: "precipitation_probability", label: "Probability of precipitation (%)" },
+    { name: "cloud_cover", label: "Cloud cover (%)" },
+    { name: "pressure_msl", label: "Pressure at sea level (hPa)" },
+    { name: "shortwave_radiation", label: "Solar radiation (W/m²)" },
+    { name: "wind_10m", label: "Wind at 10 m (vector, m/s)" },
+    { name: "wind_100m", label: "Wind at 100 m (vector, m/s)" },
+    { name: "wind_gusts_10m", label: "Gusts at 10 m (m/s)" },
+];
+
+// some models of Open-Meteo (any of its names is taken)
+export const WEATHER_MODELS: { name: string; label: string }[] = [
+    { name: "best_match", label: "Best match (the best models for the place)" },
+    { name: "ecmwf_ifs025", label: "ECMWF IFS 0.25° (global)" },
+    { name: "ecmwf_aifs025_single", label: "ECMWF AIFS 0.25° (global, AI)" },
+    { name: "icon_seamless", label: "DWD ICON seamless" },
+    { name: "icon_d2", label: "DWD ICON-D2 2 km (central Europe)" },
+    { name: "icon_eu", label: "DWD ICON-EU 7 km (Europe)" },
+    { name: "meteofrance_seamless", label: "Météo-France seamless (AROME, ARPEGE)" },
+    { name: "meteofrance_arome_france_hd", label: "Météo-France AROME HD 1.5 km (France)" },
+    { name: "gfs_seamless", label: "NOAA GFS seamless (global)" },
+    { name: "ukmo_seamless", label: "UK Met Office seamless" },
+];
+
+export interface WeatherSettings {
+    model?: string;
+    variables?: string[];
+    center?: "asset" | "point";
+    lon?: number;
+    lat?: number;
+    radiusKm?: number;
+    cells?: number;
+    hours?: number;
+    pastHours?: number;
+    everyMinutes?: number;
+    slide?: string;
+    set?: string;
+}
+
+export const weatherProblems = (s: WeatherSettings): string[] => {
+    const problems: string[] = [];
+    if (!/^[a-z0-9_]{1,40}$/.test(s.model ?? "best_match")) problems.push("The model is a name of Open-Meteo (best_match, icon_d2…).");
+    const variables = s.variables ?? [];
+    if (variables.length === 0) problems.push("Choose at least one variable.");
+    if (variables.some((v) => !WEATHER_VARIABLES.some((w) => w.name === v))) problems.push("A variable is not one the node asks for.");
+    if ((s.center ?? "asset") === "point") {
+        if (!Number.isFinite(s.lon) || Math.abs(s.lon!) > 180 || !Number.isFinite(s.lat) || Math.abs(s.lat!) > 85) problems.push("The point needs its longitude and latitude.");
+    }
+    const radius = s.radiusKm ?? 10;
+    if (!(radius >= 0.5 && radius <= 500)) problems.push("The radius is from 0.5 to 500 km.");
+    const cells = s.cells ?? 5;
+    if (!Number.isInteger(cells) || cells < 1 || cells > 20) problems.push("The grid has from 1 to 20 points a side.");
+    const hours = s.hours ?? 48;
+    if (!Number.isInteger(hours) || hours < 1 || hours > 384) problems.push("The forecast is of 1 to 384 hours.");
+    const past = s.pastHours ?? 0;
+    if (!Number.isInteger(past) || past < 0 || past > 2208) problems.push("The past is of 0 to 2208 hours (92 days).");
+    const every = s.everyMinutes ?? 60;
+    if (!(every >= 15 && every <= 10080)) problems.push("It asks every 15 minutes at least, and every week at most.");
+    const slide = (s.slide ?? "").trim();
+    if (slide !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(slide)) problems.push("The slide is the id of a slide of the Viewer.");
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(s.set ?? "weather")) problems.push("The name of the set has letters, digits, _ and - (40 at most).");
+    return problems;
+};
+
 // ---- Approval ----
 
 export interface ApprovalSettings {
@@ -1047,6 +1122,18 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         minInterval: 0,
         onlyOnChange: true,
     },
+    Weather: {
+        model: "best_match",
+        variables: ["temperature_2m", "precipitation", "wind_10m"],
+        center: "asset",
+        radiusKm: 10,
+        cells: 5,
+        hours: 48,
+        pastHours: 0,
+        everyMinutes: 60,
+        slide: "",
+        set: "weather",
+    },
     Approval: {
         channel: "viewer",
         title: "Approval request",
@@ -1185,6 +1272,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return approvalProblems(settings);
         case "FemRunner":
             return femRunnerProblems(settings);
+        case "Weather":
+            return weatherProblems(settings);
     }
 };
 

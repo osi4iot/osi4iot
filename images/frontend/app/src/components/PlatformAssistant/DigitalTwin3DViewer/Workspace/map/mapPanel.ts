@@ -5,19 +5,30 @@
 //     arrive, coloured by their value when a scale is given
 //   - geojson: polygons, lines and points, written in the panel or carried by a message
 //   - raster: tiles of a service (XYZ or WMS: an orthophoto, the flood zones, the radar…)
+//   - field: a variable of a geo set of the slide (a forecast, a simulation) as colours, with isolines
+//   - vectors: a vector variable of a geo set (the wind) as moving particles
+// The fields and vectors follow the time of the panel's bar (live: the time nearest to now).
 // admin_api checks the same in viewerLayoutValidation.ts (validateMap).
 import type { FeatureCollection, Geometry, Feature } from "geojson";
 
 export const MAP_THEMES = ["light", "dark"] as const;
 export type MapTheme = (typeof MAP_THEMES)[number];
-export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster"] as const;
+export const MAP_LAYER_TYPES = ["assets", "points", "geojson", "raster", "field", "vectors"] as const;
 export type MapLayerType = (typeof MAP_LAYER_TYPES)[number];
 export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     assets: "Assets",
     points: "Points of a message",
     geojson: "GeoJSON",
     raster: "Tiles of a service (XYZ, WMS)",
+    field: "Field of a geo set",
+    vectors: "Vectors of a geo set (particles)",
 };
+export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
+export type MapColormap = (typeof MAP_COLORMAPS)[number];
+export const MAP_TIME_FOLLOW = ["live", "bar"] as const;
+export type MapTimeFollow = (typeof MAP_TIME_FOLLOW)[number];
+const GEO_SET = /^[A-Za-z0-9_-]{1,40}$/;
+const GEO_VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 export const MAP_MAX_LAYERS = 20;
 export const MAP_GEOJSON_MAX_LENGTH = 500_000;
@@ -92,7 +103,34 @@ export interface MapRasterLayer extends MapLayerBase {
     opacity: number;
     attribution?: string;
 }
-export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer;
+export interface MapFieldLayer extends MapLayerBase {
+    type: "field";
+    // a geo set of the slide and one of its variables (a vector: its speed)
+    set: string;
+    variable: string;
+    colormap: MapColormap;
+    opacity: number;
+    // the scale (none: the range of the set)
+    min?: number;
+    max?: number;
+    // isolines, about this many levels
+    contours?: boolean;
+    contourLevels?: number;
+    units?: string;
+}
+export interface MapVectorsLayer extends MapLayerBase {
+    type: "vectors";
+    set: string;
+    variable: string;
+    color: string;
+    opacity: number;
+    // how many particles, and how fast they go (1: the fastest crosses a cell in some 20 frames)
+    particles: number;
+    speed: number;
+}
+export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRasterLayer | MapFieldLayer | MapVectorsLayer;
+export type MapGeoLayer = MapFieldLayer | MapVectorsLayer;
+export const isGeoLayer = (layer: MapLayer): layer is MapGeoLayer => layer.type === "field" || layer.type === "vectors";
 
 export interface MapOptions {
     // a base map of the platform ("" or none: no base map, only the layers)
@@ -100,6 +138,8 @@ export interface MapOptions {
     theme: MapTheme;
     view: MapView;
     layers: MapLayer[];
+    // the time of the fields: live follows the clock, bar stays where it is left (it starts at the time nearest to now)
+    time?: { follow: MapTimeFollow };
 }
 
 export const DEFAULT_MAP_VIEW: MapView = { center: [-3.7, 40.4], zoom: 5, bearing: 0, pitch: 0 };
@@ -112,7 +152,7 @@ export const defaultMap = (basemap?: string): MapOptions => ({
     layers: [{ id: "assets", type: "assets", scope: "group", color: LAYER_COLORS[0] }],
 });
 
-export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "dtm2sim"): MapLayer => {
+export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "dtm2sim", geo?: { set: string; variable: string }): MapLayer => {
     let n = 1;
     while (layers.some((l) => l.id === `${type}-${n}`)) n++;
     const id = `${type}-${n}`;
@@ -126,6 +166,10 @@ export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "
             return { id, type, geojson: '{"type": "FeatureCollection", "features": []}', color, opacity: 0.4 };
         case "raster":
             return { id, type, url: "", tileSize: 256, opacity: 0.8 };
+        case "field":
+            return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", colormap: "turbo", opacity: 0.7, contours: true, contourLevels: 10 };
+        case "vectors":
+            return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", color: "#ffffff", opacity: 0.9, particles: 2000, speed: 1 };
     }
 };
 
@@ -223,6 +267,39 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
             if (attribution) layer.attribution = attribution;
             return layer;
         }
+        case "field": {
+            if (typeof l.set !== "string" || !GEO_SET.test(l.set) || typeof l.variable !== "string" || !GEO_VARIABLE.test(l.variable)) return null;
+            const layer: MapFieldLayer = {
+                ...base,
+                type: "field",
+                set: l.set,
+                variable: l.variable,
+                colormap: MAP_COLORMAPS.includes(l.colormap as MapColormap) ? (l.colormap as MapColormap) : "turbo",
+                opacity: num(l.opacity, 0, 1) ? l.opacity : 0.7,
+            };
+            if (num(l.min, -1e15, 1e15) && num(l.max, -1e15, 1e15) && l.min < l.max) {
+                layer.min = l.min;
+                layer.max = l.max;
+            }
+            if (l.contours === true) layer.contours = true;
+            if (num(l.contourLevels, 2, 30) && Number.isInteger(l.contourLevels)) layer.contourLevels = l.contourLevels;
+            const units = text(l.units, 20);
+            if (units) layer.units = units;
+            return layer;
+        }
+        case "vectors": {
+            if (typeof l.set !== "string" || !GEO_SET.test(l.set) || typeof l.variable !== "string" || !GEO_VARIABLE.test(l.variable)) return null;
+            return {
+                ...base,
+                type: "vectors",
+                set: l.set,
+                variable: l.variable,
+                color: color(l.color, "#ffffff"),
+                opacity: num(l.opacity, 0, 1) ? l.opacity : 0.9,
+                particles: num(l.particles, 100, 10000) ? Math.round(l.particles) : 2000,
+                speed: num(l.speed, 0.1, 10) ? l.speed : 1,
+            };
+        }
         default:
             return null;
     }
@@ -257,6 +334,8 @@ export const sanitizeMap = (raw: unknown): MapOptions | undefined => {
         layers,
     };
     if (typeof m.basemap === "string" && BASE_MAP_NAME.test(m.basemap)) map.basemap = m.basemap;
+    const follow = (m.time as { follow?: unknown } | undefined)?.follow;
+    if (MAP_TIME_FOLLOW.includes(follow as MapTimeFollow)) map.time = { follow: follow as MapTimeFollow };
     return map;
 };
 

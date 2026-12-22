@@ -9,8 +9,11 @@ import { LiveTopic, LiveValueStore } from "../liveValues";
 import { WorkspacePanel } from "../workspaceLayout";
 import type { BaseMap } from "./baseMapsApi";
 import type { MapAsset } from "./mapOverlays";
+import type { GeoSetAccess } from "./geoSets";
+import { colormapGradient } from "./geoField";
 import { MapView } from "./MapView";
 import {
+    MAP_COLORMAPS,
     MAP_GEOJSON_MAX_LENGTH,
     MAP_LAYER_LABELS,
     MAP_LAYER_TYPES,
@@ -20,6 +23,7 @@ import {
     MapLayer,
     MapLayerType,
     MapOptions,
+    MapTimeFollow,
     MapView as MapViewSettings,
     defaultMap,
     mapLayerTitle,
@@ -147,6 +151,15 @@ const SmallButton = styled.button`
     }
 `;
 
+const COLORMAP_LABELS: Record<(typeof MAP_COLORMAPS)[number], string> = {
+    turbo: "Turbo (rainbow)",
+    viridis: "Viridis",
+    magma: "Magma",
+    coolwarm: "Cool to warm",
+    blues: "Blues",
+    rain: "Rain (none at the bottom)",
+};
+
 // what keeps a map from being applied
 export const mapProblems = (options: MapOptions): string[] => {
     const problems: string[] = [];
@@ -185,6 +198,12 @@ export const mapProblems = (options: MapOptions): string[] => {
             const problem = rasterUrlProblem(layer.url);
             if (problem) problems.push(`${name}: ${problem}`);
         }
+        if (layer.type === "field" || layer.type === "vectors") {
+            if (!layer.set || !layer.variable) problems.push(`${name}: choose a geo set of the slide and its variable`);
+        }
+        if (layer.type === "field" && ((layer.min === undefined) !== (layer.max === undefined) || (layer.min !== undefined && layer.max !== undefined && layer.min >= layer.max))) {
+            problems.push(`${name}: the scale needs a minimum below its maximum (or neither: the range of the set)`);
+        }
     });
     return problems;
 };
@@ -200,11 +219,15 @@ export interface MapEditorProps {
     baseMapsLoaded: boolean;
     baseMapsError?: string | null;
     assets: MapAsset[];
+    // the geo sets of the slide (the field and vectors layers)
+    geoSets?: GeoSetAccess[];
     onApply: (panel: WorkspacePanel) => void;
     onDiscard: () => void;
 }
 
-export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, baseMapsLoaded, baseMapsError, assets, onApply, onDiscard }) => {
+const NO_SETS: GeoSetAccess[] = [];
+
+export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, baseMapsLoaded, baseMapsError, assets, geoSets = NO_SETS, onApply, onDiscard }) => {
     const titleId = useId();
     const [title, setTitle] = useState(panel.title ?? "");
     const [options, setOptions] = useState<MapOptions>(() => panel.map ?? defaultMap(baseMaps[0]?.name));
@@ -258,9 +281,209 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
         </select>
     );
 
+    // the set and variable of a geo layer: the sets of the slide (and the one it names, if it is not there now)
+    const geoChoice = (layer: Extract<MapLayer, { type: "field" | "vectors" }>, i: number) => {
+        const n = i + 1;
+        const access = geoSets.find((g) => g.manifest.name === layer.set);
+        const variables = (access?.manifest.variables ?? []).filter((v) => layer.type === "field" || v.kind === "vector");
+        return (
+            <>
+                <div className="row">
+                    <label>
+                        <span>Geo set</span>
+                        <select
+                            aria-label={`Geo set of layer ${n}`}
+                            value={layer.set}
+                            onChange={(e) => {
+                                const next = geoSets.find((g) => g.manifest.name === e.target.value);
+                                const first = next?.manifest.variables.find((v) => layer.type === "field" || v.kind === "vector");
+                                setLayer(i, { ...layer, set: e.target.value, variable: first?.name ?? "" });
+                            }}
+                        >
+                            {!layer.set && <option value="">Choose a set</option>}
+                            {layer.set && !access && <option value={layer.set}>{layer.set} (not in the slide now)</option>}
+                            {geoSets.map((g) => (
+                                <option key={g.manifest.name} value={g.manifest.name}>
+                                    {g.manifest.name}
+                                    {g.manifest.source ? ` · ${g.manifest.source}` : ""}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Variable</span>
+                        <select aria-label={`Variable of layer ${n}`} value={layer.variable} onChange={(e) => setLayer(i, { ...layer, variable: e.target.value })}>
+                            {!variables.some((v) => v.name === layer.variable) && <option value={layer.variable}>{layer.variable || "Choose a variable"}</option>}
+                            {variables.map((v) => (
+                                <option key={v.name} value={v.name}>
+                                    {v.name}
+                                    {v.units ? ` (${v.units})` : ""}
+                                    {v.kind === "vector" ? " · vector" : ""}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                </div>
+                {access && (
+                    <p className="hint">
+                        {access.manifest.times.length} times, from {new Date(access.manifest.times[0]).toLocaleString()} to{" "}
+                        {new Date(access.manifest.times[access.manifest.times.length - 1]).toLocaleString()}; a grid of {access.manifest.grid.nx} ×{" "}
+                        {access.manifest.grid.ny} cells.
+                    </p>
+                )}
+                {geoSets.length === 0 && (
+                    <p className="hint">
+                        The slide has no geo sets yet: a pipeline saves them, a Weather node or a Function with geo.SaveToSlide(set, {"{"}slide{"}"}).
+                    </p>
+                )}
+            </>
+        );
+    };
+
     const layerFields = (layer: MapLayer, i: number) => {
         const n = i + 1;
         switch (layer.type) {
+            case "field":
+                return (
+                    <>
+                        {geoChoice(layer, i)}
+                        <div className="row">
+                            <label>
+                                <span>Colour scale</span>
+                                <select
+                                    aria-label={`Colour scale of layer ${n}`}
+                                    value={layer.colormap}
+                                    onChange={(e) => setLayer(i, { ...layer, colormap: e.target.value as (typeof MAP_COLORMAPS)[number] })}
+                                >
+                                    {MAP_COLORMAPS.map((c) => (
+                                        <option key={c} value={c}>
+                                            {COLORMAP_LABELS[c]}
+                                        </option>
+                                    ))}
+                                </select>
+                                <div style={{ height: 6, marginTop: 4, borderRadius: 2, background: colormapGradient(layer.colormap) }} />
+                            </label>
+                            <label>
+                                <span>Scale from</span>
+                                <input
+                                    aria-label={`Scale minimum of layer ${n}`}
+                                    type="number"
+                                    step="any"
+                                    placeholder="(the set's)"
+                                    defaultValue={layer.min ?? ""}
+                                    onChange={(e) => setLayer(i, { ...layer, min: numberOrUndefined(e.target.value) })}
+                                />
+                            </label>
+                            <label>
+                                <span>to</span>
+                                <input
+                                    aria-label={`Scale maximum of layer ${n}`}
+                                    type="number"
+                                    step="any"
+                                    placeholder="(the set's)"
+                                    defaultValue={layer.max ?? ""}
+                                    onChange={(e) => setLayer(i, { ...layer, max: numberOrUndefined(e.target.value) })}
+                                />
+                            </label>
+                        </div>
+                        <div className="row">
+                            <label>
+                                <span>Opacity</span>
+                                <input
+                                    aria-label={`Opacity of layer ${n}`}
+                                    type="range"
+                                    min={0}
+                                    max={1}
+                                    step={0.05}
+                                    value={layer.opacity}
+                                    onChange={(e) => setLayer(i, { ...layer, opacity: Number(e.target.value) })}
+                                />
+                            </label>
+                            <label style={{ flex: "0 0 auto", display: "flex", gap: 6, alignItems: "center" }}>
+                                <input
+                                    aria-label={`Isolines of layer ${n}`}
+                                    type="checkbox"
+                                    style={{ width: "auto" }}
+                                    checked={!!layer.contours}
+                                    onChange={(e) => setLayer(i, { ...layer, contours: e.target.checked || undefined })}
+                                />
+                                Isolines
+                            </label>
+                            <label>
+                                <span>Levels</span>
+                                <input
+                                    aria-label={`Levels of layer ${n}`}
+                                    type="number"
+                                    min={2}
+                                    max={30}
+                                    disabled={!layer.contours}
+                                    value={layer.contourLevels ?? 10}
+                                    onChange={(e) => setLayer(i, { ...layer, contourLevels: Math.min(30, Math.max(2, Math.round(Number(e.target.value) || 10))) })}
+                                />
+                            </label>
+                            <label>
+                                <span>Units</span>
+                                <input
+                                    aria-label={`Units of layer ${n}`}
+                                    value={layer.units ?? ""}
+                                    maxLength={20}
+                                    placeholder="(the set's)"
+                                    onChange={(e) => setLayer(i, { ...layer, units: optional(e.target.value) })}
+                                />
+                            </label>
+                        </div>
+                        <p className="hint">A vector variable is drawn by its magnitude (the speed of the wind). The bar at the bottom of the map chooses the time.</p>
+                    </>
+                );
+            case "vectors":
+                return (
+                    <>
+                        {geoChoice(layer, i)}
+                        <div className="row">
+                            <label>
+                                <span>Particles</span>
+                                <input
+                                    aria-label={`Particles of layer ${n}`}
+                                    type="number"
+                                    min={100}
+                                    max={10000}
+                                    step={100}
+                                    value={layer.particles}
+                                    onChange={(e) => setLayer(i, { ...layer, particles: Math.min(10000, Math.max(100, Math.round(Number(e.target.value) || 2000))) })}
+                                />
+                            </label>
+                            <label>
+                                <span>Speed</span>
+                                <input
+                                    aria-label={`Speed of layer ${n}`}
+                                    type="range"
+                                    min={0.1}
+                                    max={5}
+                                    step={0.1}
+                                    value={layer.speed}
+                                    onChange={(e) => setLayer(i, { ...layer, speed: Number(e.target.value) })}
+                                />
+                            </label>
+                            <label>
+                                <span>Opacity</span>
+                                <input
+                                    aria-label={`Opacity of layer ${n}`}
+                                    type="range"
+                                    min={0}
+                                    max={1}
+                                    step={0.05}
+                                    value={layer.opacity}
+                                    onChange={(e) => setLayer(i, { ...layer, opacity: Number(e.target.value) })}
+                                />
+                            </label>
+                            <label style={{ flex: "0 0 70px" }}>
+                                <span>Colour</span>
+                                <input aria-label={`Colour of layer ${n}`} type="color" value={layer.color} onChange={(e) => setLayer(i, { ...layer, color: e.target.value })} />
+                            </label>
+                        </div>
+                        <p className="hint">Particles that move with the vectors (east and north components) and leave a trail; the fastest crosses a cell in some 20 frames at speed 1.</p>
+                    </>
+                );
             case "assets":
                 return (
                     <div className="row">
@@ -562,6 +785,22 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 </p>
                             ) : null}
                         </fieldset>
+                        {options.layers.some((l) => l.type === "field" || l.type === "vectors") && (
+                            <fieldset>
+                                <legend>Time of the fields</legend>
+                                <label>
+                                    <span>The panel opens</span>
+                                    <select
+                                        aria-label="Time of the fields"
+                                        value={options.time?.follow ?? "live"}
+                                        onChange={(e) => set({ time: { follow: e.target.value as MapTimeFollow } })}
+                                    >
+                                        <option value="live">Following the clock (live)</option>
+                                        <option value="bar">At the time nearest to now, without moving</option>
+                                    </select>
+                                </label>
+                            </fieldset>
+                        )}
                         {options.layers.map((layer, i) => (
                             <fieldset key={layer.id}>
                                 <legend>
@@ -606,7 +845,14 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 </select>
                                 <SmallButton
                                     type="button"
-                                    onClick={() => set({ layers: [...options.layers, newMapLayer(adding, options.layers, topics.find((t) => t.ref === "dtm2sim")?.ref ?? topics[0]?.ref)] })}
+                                    onClick={() => {
+                                        // a geo layer starts on the first set (and vector, for particles) of the slide
+                                        const withVector = geoSets.find((g) => g.manifest.variables.some((v) => v.kind === "vector"));
+                                        const first = adding === "vectors" ? withVector : geoSets[0];
+                                        const variable = first?.manifest.variables.find((v) => adding !== "vectors" || v.kind === "vector");
+                                        const geo = first && variable ? { set: first.manifest.name, variable: variable.name } : undefined;
+                                        set({ layers: [...options.layers, newMapLayer(adding, options.layers, topics.find((t) => t.ref === "dtm2sim")?.ref ?? topics[0]?.ref, geo)] });
+                                    }}
                                 >
                                     <Plus aria-hidden="true" />
                                     Add layer
@@ -627,6 +873,7 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 onViewChange={setView}
                                 goTo={goTo}
                                 label="Preview of the map"
+                                geoSets={geoSets}
                             />
                         </Preview>
                         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>

@@ -100,3 +100,42 @@ describe("the Map panel in the layout", () => {
         expect(saved?.slides[0].panels[0].map?.basemap).toBe("valencia");
     });
 });
+
+describe("the field and vectors layers", () => {
+    it("keeps what is valid and gives the defaults to the rest", () => {
+        const map = sanitizeMap({
+            theme: "light",
+            view: { center: [-0.4, 39.47], zoom: 12, bearing: 0, pitch: 0 },
+            time: { follow: "bar" },
+            layers: [
+                { id: "f", type: "field", set: "weather", variable: "t2m", colormap: "magma", opacity: 0.5, min: 0, max: 30, contours: true, contourLevels: 12, units: "°C" },
+                { id: "g", type: "field", set: "weather", variable: "t2m", colormap: "rainbow", opacity: 7, min: 5, max: 1, contourLevels: 99 },
+                { id: "v", type: "vectors", set: "weather", variable: "wind", color: "#ff0000", opacity: 0.8, particles: 500, speed: 2 },
+                { id: "w", type: "vectors", set: "weather", variable: "wind", particles: 1e6, speed: 50 },
+                { id: "x", type: "field", set: "../weather", variable: "t2m" },
+                { id: "y", type: "vectors", set: "weather" },
+            ],
+        })!;
+        expect(map.time).toEqual({ follow: "bar" });
+        expect(map.layers.map((l) => l.id)).toEqual(["f", "g", "v", "w"]);
+        expect(map.layers[0]).toMatchObject({ colormap: "magma", opacity: 0.5, min: 0, max: 30, contours: true, contourLevels: 12, units: "°C" });
+        expect(map.layers[1]).toMatchObject({ colormap: "turbo", opacity: 0.7 });
+        expect(map.layers[1]).not.toHaveProperty("min");
+        expect(map.layers[1]).not.toHaveProperty("contours");
+        expect(map.layers[2]).toMatchObject({ color: "#ff0000", opacity: 0.8, particles: 500, speed: 2 });
+        expect(map.layers[3]).toMatchObject({ color: "#ffffff", particles: 2000, speed: 1 });
+        expect(sanitizeMap({ layers: [], time: { follow: "never" } })?.time).toBeUndefined();
+    });
+
+    it("starts a new layer on the set it is given", () => {
+        expect(newMapLayer("field", [], "dtm2sim", { set: "weather", variable: "t2m" })).toMatchObject({
+            type: "field",
+            set: "weather",
+            variable: "t2m",
+            colormap: "turbo",
+            contours: true,
+            contourLevels: 10,
+        });
+        expect(newMapLayer("vectors", [])).toMatchObject({ type: "vectors", set: "", variable: "", particles: 2000, speed: 1 });
+    });
+});

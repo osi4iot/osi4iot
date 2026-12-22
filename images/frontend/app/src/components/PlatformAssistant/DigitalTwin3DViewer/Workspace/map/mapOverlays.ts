@@ -4,7 +4,14 @@
 import type { FeatureCollection } from "geojson";
 import type { LayerSpecification, SourceSpecification, StyleSpecification } from "maplibre-gl";
 import { LABEL_FONT } from "./mapStyle";
-import { MapLayer, MapOptions, MapPoint, VALUE_SCALE, parseGeoJson, pointText } from "./mapPanel";
+import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, parseGeoJson, pointText } from "./mapPanel";
+
+// what a field layer shows now: the corners of its grid, its picture and its isolines (MapView.tsx)
+export interface FieldShown {
+    corners: [number, number][];
+    image: string;
+    contours: FeatureCollection;
+}
 
 export interface MapAsset {
     name: string;
@@ -75,10 +82,14 @@ const label = (id: string, source: string, field: unknown, dark: boolean, visibi
 
 const isType = (...types: string[]) => ["match", ["geometry-type"], types, true, false];
 
-// the sources and layers of the panel's layers, in their order (the first, the lowest)
+export const contoursSourceId = (layer: MapLayer) => `layer-${layer.id}-contours`;
+
+// the sources and layers of the panel's layers, in their order (the first, the lowest). fieldOf: what a field layer
+// shows (null: its set is not there; the layer is left out). The vectors layers are drawn over the map (particles.ts).
 export const overlayStyle = (
     options: MapOptions,
     dataOf: (layer: MapLayer) => FeatureCollection,
+    fieldOf: (layer: MapGeoLayer) => FieldShown | null = () => null,
 ): { sources: Record<string, SourceSpecification>; layers: LayerSpecification[] } => {
     const sources: Record<string, SourceSpecification> = {};
     const layers: LayerSpecification[] = [];
@@ -94,6 +105,45 @@ export const overlayStyle = (
                 ...(layer.attribution ? { attribution: layer.attribution } : {}),
             };
             layers.push({ id: `${source}-raster`, type: "raster", source, layout: { visibility }, paint: { "raster-opacity": layer.opacity } });
+            continue;
+        }
+        if (layer.type === "vectors") continue;
+        if (layer.type === "field") {
+            const shown = fieldOf(layer);
+            if (!shown) continue;
+            sources[source] = { type: "image", url: shown.image, coordinates: shown.corners as never };
+            layers.push({
+                id: `${source}-raster`,
+                type: "raster",
+                source,
+                layout: { visibility },
+                paint: { "raster-opacity": layer.opacity, "raster-resampling": "linear", "raster-fade-duration": 0 },
+            });
+            if (layer.contours) {
+                const contours = contoursSourceId(layer);
+                sources[contours] = { type: "geojson", data: shown.contours };
+                layers.push({
+                    id: `${contours}-line`,
+                    type: "line",
+                    source: contours,
+                    layout: { visibility, "line-join": "round" },
+                    paint: { "line-color": dark ? "#f1f3f5" : "#212529", "line-opacity": 0.55, "line-width": 1 },
+                });
+                layers.push({
+                    id: `${contours}-label`,
+                    type: "symbol",
+                    source: contours,
+                    layout: {
+                        visibility,
+                        "symbol-placement": "line",
+                        "text-field": ["get", "text"],
+                        "text-font": LABEL_FONT,
+                        "text-size": 10,
+                        "symbol-spacing": 220,
+                    },
+                    paint: { "text-color": dark ? "#f1f3f5" : "#212529", "text-halo-color": dark ? "#1f2328" : "#ffffff", "text-halo-width": 1.2 },
+                });
+            }
             continue;
         }
         sources[source] = { type: "geojson", data: dataOf(layer) };

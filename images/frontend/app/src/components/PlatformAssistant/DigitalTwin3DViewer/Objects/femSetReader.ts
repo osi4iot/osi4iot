@@ -47,6 +47,9 @@ const inWorker: ReadFile = (request) =>
         worker.postMessage({ ...request, id });
     });
 
+// a Parquet file read by ranges in the shared worker (also the geo sets of the Map panels: map/geoSets.ts)
+export const readParquet: ReadFile = (request) => inWorker(request);
+
 const bytesOf = (manifest: FemManifest): Map<string, number> => {
     const { mesh, points, states, stepIndex, steps, histories } = manifest.files;
     const files = [mesh, points, stepIndex, ...[...states, ...steps].flatMap((f) => [f.nodal, f.elem]), ...histories];

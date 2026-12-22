@@ -7,6 +7,9 @@ import { Button, CheckboxInput, FormGroup, Input, Label, Select, TextArea } from
 import {
     ApprovalSettings,
     FemRunnerSettings,
+    WEATHER_MODELS,
+    WEATHER_VARIABLES,
+    WeatherSettings,
     DegradationSettings,
     OeeSettings,
     TotalizerItem,
@@ -2034,6 +2037,81 @@ export const ApprovalSettingsEditor: FC<{ settings: ApprovalSettings; onChange: 
     );
 };
 
+// ---- Weather ----
+
+export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: OnChange }> = ({ settings, onChange }) => {
+    const variables = settings.variables ?? [];
+    const center = settings.center ?? "asset";
+    const model = settings.model ?? "best_match";
+    return (
+        <>
+            <FormGroup>
+                <Label>
+                    Model <Hint>(of Open-Meteo: free for non-commercial use)</Hint>
+                </Label>
+                <Select aria-label="Model" value={model} onChange={(e: { target: { value: string } }) => onChange("model", e.target.value)}>
+                    {!WEATHER_MODELS.some((m) => m.name === model) && <option value={model}>{model}</option>}
+                    {WEATHER_MODELS.map((m) => (
+                        <option key={m.name} value={m.name}>
+                            {m.label}
+                        </option>
+                    ))}
+                </Select>
+            </FormGroup>
+            <FormGroup>
+                <Label>Variables</Label>
+                <Checks>
+                    {WEATHER_VARIABLES.map((v) => (
+                        <CheckLabel key={v.name}>
+                            <CheckboxInput
+                                type="checkbox"
+                                aria-label={v.label}
+                                checked={variables.includes(v.name)}
+                                onChange={(e: { target: { checked: boolean } }) =>
+                                    onChange("variables", e.target.checked ? [...variables, v.name] : variables.filter((x) => x !== v.name))
+                                }
+                            />
+                            {v.label}
+                        </CheckLabel>
+                    ))}
+                </Checks>
+            </FormGroup>
+            <FormGroup>
+                <Label>Centre</Label>
+                <Select aria-label="Centre" value={center} onChange={(e: { target: { value: string } }) => onChange("center", e.target.value)}>
+                    <option value="asset">the asset of the digital twin</option>
+                    <option value="point">a point</option>
+                </Select>
+            </FormGroup>
+            {center === "point" && (
+                <Row>
+                    <NumberField label="Longitude" value={settings.lon} fallback={0} min={-180} onChange={(v) => onChange("lon", v)} />
+                    <NumberField label="Latitude" value={settings.lat} fallback={0} min={-85} onChange={(v) => onChange("lat", v)} />
+                </Row>
+            )}
+            <Row>
+                <NumberField label="Radius (km)" hint="to each side" value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
+                <NumberField label="Points a side" hint="1–20" value={settings.cells} fallback={5} min={1} onChange={(v) => onChange("cells", Math.round(v))} />
+            </Row>
+            <Row>
+                <NumberField label="Forecast (h)" value={settings.hours} fallback={48} min={1} onChange={(v) => onChange("hours", Math.round(v))} />
+                <NumberField label="Past (h)" hint="before now" value={settings.pastHours} fallback={0} onChange={(v) => onChange("pastHours", Math.round(v))} />
+                <NumberField label="Every (min)" value={settings.everyMinutes} fallback={60} min={15} onChange={(v) => onChange("everyMinutes", v)} />
+            </Row>
+            <Row>
+                <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
+                <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="weather" onChange={(v) => onChange("set", v)} />
+            </Row>
+            <Note style={{ marginTop: 10 }}>
+                The leader replica asks Open-Meteo every period, and any message asks again (at most once a minute). The forecast on the grid is saved
+                as a geo set of the slide (its Map panels draw it as a field or as particles) and the output sends its series at the centre:
+                payload.series.time, a list for each variable (a vector as its _speed and _direction, where it comes from). Weather data by
+                Open-Meteo.com (CC BY 4.0).
+            </Note>
+        </>
+    );
+};
+
 // ---- FEM Runner ----
 
 export const FemRunnerSettingsEditor: FC<{
@@ -2179,8 +2257,9 @@ export const SignalNodeSettings: FC<{
             {type === "Degradation" && <DegradationSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} />}
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
             {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             <Note style={{ marginTop: 14 }}>
-                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

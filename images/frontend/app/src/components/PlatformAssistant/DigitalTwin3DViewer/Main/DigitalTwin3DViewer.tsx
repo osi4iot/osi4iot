@@ -276,6 +276,7 @@ import { DataChartEditor } from "../Workspace/dataChart/DataChartEditor";
 import { MapView } from "../Workspace/map/MapView";
 import { MapEditor } from "../Workspace/map/MapEditor";
 import { useBaseMaps } from "../Workspace/map/baseMapsApi";
+import { useGeoSets } from "../Workspace/map/geoSets";
 import { defaultMap, mapTopics } from "../Workspace/map/mapPanel";
 import type { MapAsset } from "../Workspace/map/mapOverlays";
 import { ASSET_STATE_SOURCE, dataChartSources, dataChartTopics } from "../Workspace/dataChart/dataChart";
@@ -2804,6 +2805,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // group where they are
     const hasMapPanels = editingPanel?.type === "map" || workspaceLayout.slides.some((slide) => slide.panels.some((p) => p.type === "map"));
     const baseMaps = useBaseMaps(hasMapPanels && digitalTwinSelected ? digitalTwinSelected.groupId : undefined, layoutAuth);
+    // and the geo sets of the slide shown (its field and vectors layers)
+    const slideHasMap = editingPanel?.type === "map" || currentSlide.panels.some((p) => p.type === "map");
+    const geoSets = useGeoSets(
+        slideHasMap && digitalTwinSelected ? { groupId: digitalTwinSelected.groupId, digitalTwinId: digitalTwinSelected.id, slide: currentSlide.id } : undefined,
+        layoutAuth,
+    );
     const mapAssets = useMemo<MapAsset[]>(
         () =>
             (assetsForScope ?? [])
@@ -3831,6 +3838,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 store={storesOfPanel(panel).live}
                                 assets={mapAssets}
                                 label={panel.title ?? "Map"}
+                                geoSets={geoSets.sets}
                             />
                         ) : panel.type === "dataChart" ? (
                             <DataChartView
@@ -4097,6 +4105,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         baseMapsLoaded={baseMaps.loaded}
                         baseMapsError={baseMaps.error}
                         assets={mapAssets}
+                        geoSets={geoSets.sets}
                         onApply={applyPanel}
                         onDiscard={() => setEditingPanelId(null)}
                     />

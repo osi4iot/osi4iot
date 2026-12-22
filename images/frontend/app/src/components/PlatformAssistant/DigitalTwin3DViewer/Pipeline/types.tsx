@@ -261,6 +261,8 @@ export const NodeTypeIndicator = styled.span<{ nodeType: string }>`
                 return "#8a6d3b";
             case "FemRunner":
                 return "#7a5a8c";
+            case "Weather":
+                return "#3f7ea6";
             case "IoTDb":
                 return "#5B85A7";
             case "S3Storage":

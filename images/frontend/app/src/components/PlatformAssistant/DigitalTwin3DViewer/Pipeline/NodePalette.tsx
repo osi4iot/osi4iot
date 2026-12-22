@@ -32,6 +32,7 @@ import {
     TrendingDown,
     UserCheck,
     ServerCog,
+    CloudSun,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
 import { FaTelegramPlane } from "react-icons/fa";
@@ -787,6 +788,16 @@ const nodeTypes = [
         numOutputs: 3,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.FemRunner,
+    },
+    {
+        type: "Weather",
+        label: "Weather",
+        bgColor: "#3f7ea6",
+        hoverColor: "#5596bf",
+        icon: <CloudSun size="30px" color="#e7e3df" />,
+        numOutputs: 1,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.Weather,
     },
     {
         type: "IoTDb",
