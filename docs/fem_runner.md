@@ -683,3 +683,7 @@ fem_go_lib v0.27.2 (fem_runner 2.0.22, pipelines 2.0.12): el método explícito 
 rápido con los mismos resultados (la inversión de 5 × 5 de la ley de Hill sin reservar memoria, el estado plástico
 intercambiado y no copiado en cada subpaso, todas las CPU y no 16 como mucho); el registro dice cuándo se calcula el
 pandeo de la imperfección y escribe bien los tiempos al redondear ("4 min 0 s", no "3 min 60 s").
+
+fem_go_lib v0.28.0 (fem_runner 2.0.23, pipelines 2.0.13): un material usual puede llevar su propia densidad o su fy,
+`{"usual": "6061-T6", "rho": 270000, "fy": 240e6}` (una masa escalada para el método explícito, por ejemplo); el resto
+es el de la tabla. En el problemtype de GiD los materiales muestran solo lo que usan.
