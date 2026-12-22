@@ -8,6 +8,8 @@ const KEYS = SLIDE === "solvers" ? "solver" : SLIDE; // of the twin's store, as 
 const RUNS_KEY = KEYS + "_runs";
 const NEXT_KEY = KEYS + "_next";
 const JOB_KEY = KEYS + "_job_"; // + the id of a job: its run, until it ends
+// a slide without a table to draw again (the FEM JSON in the node) has a node of one output
+const REFRESH = SLIDE !== "cantilever";
 
 const fmtSeconds = (s) => (s < 10 ? s.toFixed(2) + " s" : s < 90 ? s.toFixed(1) + " s" : (s / 60).toFixed(1) + " min");
 
@@ -58,6 +60,7 @@ function process(msg) {
             text = "❌ **The job " + p.state + "** (" + what + ", CPU " + fmtSeconds(p.cpuSeconds || 0) + ")" + (p.error ? ": " + p.error : "");
         }
         // the table is drawn again by the node of the slide: it is asked to, as if the simulator had sent its values
+        if (!REFRESH) return { topic: msg.topic, payload: panel(text) };
         return [{ topic: msg.topic, payload: panel(text) }, { topic: "sim2dtm", payload: { $slide: SLIDE, $refresh: true } }];
     } else {
         const named = solverIn(p.log);
@@ -66,7 +69,7 @@ function process(msg) {
         text = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0) +
             (p.attempt > 1 ? " (attempt " + p.attempt + ")" : "") + (p.log ? "\n\n*The solver says:* " + String(p.log).slice(0, 160).replace(/[*_`]/g, " ") : "");
     }
-    return [{ topic: msg.topic, payload: panel(text) }, null];
+    return REFRESH ? [{ topic: msg.topic, payload: panel(text) }, null] : { topic: msg.topic, payload: panel(text) };
 }
 
 function panel(text) {

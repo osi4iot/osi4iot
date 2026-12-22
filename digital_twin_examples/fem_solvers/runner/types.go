@@ -254,6 +254,16 @@ func types(r runtime, dir string) map[string]slideModel {
 	check(math.Abs(tip-wantTip) < 0.01*wantTip, "cantilever: the tip %.5f against %.5f", tip, wantTip)
 	fmt.Printf("cantilever (FEM JSON): the tip %.2f mm, P·L³/3EI %.2f mm\n", 1000*tip, 1000*wantTip)
 	models["cantilever"] = toViewer(r, cantilever)
+	// its "Server status" has one output: its slide has no table to draw again
+	status := r.load(filepath.Join(dir, "server_status.js"), "cantilever")
+	for _, m := range []map[string]any{{"accepted": true, "jobId": "fj_c", "state": "queued"},
+		{"jobId": "fj_c", "state": "running", "attempt": 1, "cpuSeconds": 0.5},
+		{"jobId": "fj_c", "state": "done", "attempts": 1, "cpuSeconds": 1, "wallSeconds": 1, "peakMemoryMB": 80, "slide": "cantilever", "savedToSlide": true}} {
+		v, err := status(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "dtm2sim", "payload": m}))
+		check(err == nil, "cantilever status: %v", err)
+		one, ok := v.Export().(map[string]any)
+		check(ok && one["payload"] != nil, "cantilever status: not one message: %v", v.Export())
+	}
 	return models
 }
 

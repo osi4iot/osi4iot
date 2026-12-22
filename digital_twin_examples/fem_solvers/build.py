@@ -371,7 +371,7 @@ def pipeline():
                  outputs=2)
     cant_status = node("Server status (cantilever)", "Function", 720, 2120, {
         "onMessageScript": Literal(node_script("server_status.js", "cantilever"))},
-        wires=[[publish["nodeUid"]], []], outputs=2)
+        wires=[[publish["nodeUid"]]], outputs=1)
     cant_runner = node("FEM Runner: FEM JSON", "FemRunner", 480, 2120, {
         "kind": "viewer", "slide": "cantilever", "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
         "modelSource": "node", "femJson": Literal(template), "minInterval": 2, "onlyOnChange": True},
