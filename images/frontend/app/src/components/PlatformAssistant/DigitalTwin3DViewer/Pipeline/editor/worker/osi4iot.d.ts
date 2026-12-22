@@ -1794,7 +1794,7 @@ declare class ColorPalette {
 /** Finite elements. The models and results are described in fem/FORMAT.md of fem_go_lib (github.com/osi4iot/fem_go_lib) */
 interface Fem {
     /** Analyses a model (static, modal, harmonic, transient, thermal transient or thermomechanical). Throws an error with its mistakes in "errors" */
-    Solve(model: FemModel): FemResult;
+    Solve(model: FemModel, options?: FemSolveOptions): FemResult;
 
     /** Analyses a model and writes its files for the 3D viewer */
     ToViewer(model: FemModel, options?: FemViewerOptions): FemViewerExport;
@@ -1977,9 +1977,25 @@ interface FemMeshGenerator {
     frame?: FemFrameOptions;
 }
 
+interface FemSolveOptions {
+    /** The parts of the result the script reads, by their keys joined by dots: ["nodes.uz", "reactions", "elements.extremes"]. Only those come (with problem, analysis, the sizes, timeMs and warnings): faster than the whole result */
+    results?: string[];
+    /** Seconds: lowers the time limit of this call, to share the time of a script among several */
+    timeLimit?: number;
+}
+
 interface FemResult {
     problem: string;
     analysis: string;
+    elemType?: string;
+    /** Degrees of freedom, and those not fixed (the equations) */
+    dofs?: number;
+    freeDofs?: number;
+    /** The solver that solved it: skyline, MUMPS or iterative */
+    solver?: string;
+    /** The profile of the skyline, when it solved it */
+    profile?: number;
+    timeMs?: number;
     /** Maxima, balance of forces, table of modes or peaks of the histories */
     summary: any;
     warnings: string[];
