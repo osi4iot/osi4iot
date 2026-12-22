@@ -418,3 +418,42 @@ Y una skill de uso.
   - la capa `assets` muestra la posición y el nombre de cada asset; su valor en vivo, su estado y sus alarmas quedan
     para más adelante;
   - la barra de tiempo (`time`) llega con los campos (M2).
+
+### 15.2 Entrega M2: campos meteorológicos (2026-12-22, sin probar en una plataforma)
+
+- **Formato `osi4iot-geo` 1** (§7.1, con lo que fijó la implementación):
+  - `manifest.json`: `format`, `version`, `name`, `source`, `issued`, `attribution`, `grid` (`crs`, `origin` = centro
+    de la celda SO, `dx`, `dy`, `nx`, `ny`), `bounds`, `corners` (NO, NE, SE, SO en lon/lat, el orden de una imagen de
+    MapLibre), `times`, `variables`, `path` (`set_<16 hex>`, la versión: sha256 del contenido), `files`, `ranges`
+    (mínimo y máximo de cada columna) y `saved` (lo pone admin_api);
+  - Parquet: una columna float32 nullable por variable (`<var>`) o componente (`<var>.<comp>`); filas por tiempo y, en
+    cada tiempo, fila a fila desde el sur; un row group por tiempo; unos 4 millones de valores por fichero, zstd;
+  - límites: 1 millón de celdas, 4000 por lado, 2000 tiempos, 16 variables, 50 millones de valores, 1 GB por conjunto,
+    20 conjuntos por diapositiva; CRS `EPSG:4326` o UTM `EPSG:326zz`, `327zz`, `258zz`;
+  - los conjuntos son de la diapositiva, no de los marcos (frames).
+- **pipelines**:
+  - paquete `geo`: UTM (series de Krüger de 4.º orden; la Puerta del Sol a menos de 2 m del valor del IGN), rejillas,
+    conjuntos y su escritura en Parquet, IDW e isolíneas (marching squares);
+  - `go.geo` de los Function (`function_library/geo.go`, tipos en `osi4iot.d.ts`);
+  - `SaveSlideGeoSet` / `RemoveSlideGeoSet` del flows manager, como el FEM: sube a `geoIncoming/`, admin_api lo pone en
+    su sitio; límite de guardados en el KV `slideModelState` (`geoslide`), aviso por `dtm2sim`;
+  - nodo **Weather** (`weatherNode.go`, `weatherLogic.go`): Open-Meteo (`/v1/forecast`, 100 puntos por petición, GMT,
+    m/s); el viento (velocidad y dirección de procedencia) pasa a u, v; el leader pregunta cada periodo (15 min a una
+    semana) y un mensaje pregunta ya (como mucho una vez por minuto); la salida lleva la serie del centro (los vectores
+    como `_speed` y `_direction`).
+- **admin_api** (`digitalTwin/geoSets.ts`, `geoSetValidation.ts`): `PUT`/`DELETE /digital_twin_slide_geo/…` (cuenta
+  de servicio) y `GET /digital_twin_slide_geo_access/…` (Viewer); al duplicar una diapositiva se copian sus conjuntos y
+  al quitarla del layout se borran; las capas `field` y `vectors` y `map.time` en `mapPanelValidation.ts`.
+- **frontend** (`Workspace/map/`): `geoSets.ts` (acceso, renovación de URLs, avisos, lectura de un tiempo en el worker
+  de los Parquet FEM con caché), `utm.ts`, `geoField.ts` (imagen coloreada con interpolación bilineal, isolíneas),
+  `particles.ts` (partículas en un canvas sobre el mapa), `geoLayers.ts` y `GeoControls.tsx` (barra de tiempo,
+  leyendas, valores bajo el puntero, serie de un punto); el editor elige conjunto, variable, escala, isolíneas, partículas
+  y cómo abre el tiempo (`live` o `bar`); el nodo Weather en la paleta del editor de pipelines con su ayuda.
+- **Comprobado**: tests de Go (`geo`, `function_library`, `nodes`) y de vitest; una petición real a Open-Meteo para fijar
+  la forma de la respuesta. **Sin probar** en un navegador con un conjunto real (el campo y las partículas) ni en una
+  plataforma.
+- **Lo que difiere del diseño**:
+  - Open-Meteo sin clave (uso no comercial); las claves por organización quedan para M3;
+  - `geo.Interpolate` solo con IDW (kriging, §14);
+  - los conjuntos se reemplazan enteros: crecer por instantes (el radar) queda para M3;
+  - las series de puntos (`points.parquet`) no están aún.
