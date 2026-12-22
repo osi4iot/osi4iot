@@ -14,12 +14,14 @@ import { colormapGradient } from "./geoField";
 import { MapView } from "./MapView";
 import {
     MAP_COLORMAPS,
+    MAP_EXAGGERATION,
     MAP_GEOJSON_MAX_LENGTH,
     MAP_LAYER_LABELS,
     MAP_LAYER_TYPES,
     MAP_MAX_LAYERS,
     MAP_PATH,
     MAP_THEMES,
+    RASTER_PRESETS,
     MapLayer,
     MapLayerType,
     MapOptions,
@@ -696,8 +698,27 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
             }
             case "raster": {
                 const problem = rasterUrlProblem(layer.url);
+                const preset = RASTER_PRESETS.find((p) => p.url === layer.url);
                 return (
                     <>
+                        <label>
+                            <span>Service</span>
+                            <select
+                                aria-label={`Service of layer ${n}`}
+                                value={preset?.name ?? ""}
+                                onChange={(e) => {
+                                    const p = RASTER_PRESETS.find((x) => x.name === e.target.value);
+                                    if (p) setLayer(i, { ...layer, url: p.url, attribution: p.attribution, opacity: p.opacity, tileSize: 256 });
+                                }}
+                            >
+                                <option value="">Another (its address below)</option>
+                                {RASTER_PRESETS.map((p) => (
+                                    <option key={p.name} value={p.name}>
+                                        {p.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
                         <label>
                             <span>Address of the tiles</span>
                             <input
@@ -828,6 +849,97 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                     {base.bounds[3].toFixed(3)}.
                                 </p>
                             ) : null}
+                        </fieldset>
+                        <fieldset>
+                            <legend>Relief</legend>
+                            {(() => {
+                                // the sets with an elevation: a scalar variable
+                                const withScalar = geoSets.filter((g) => g.manifest.variables.some((v) => v.kind === "scalar"));
+                                const terrain = options.terrain;
+                                const access = terrain ? geoSets.find((g) => g.manifest.name === terrain.set) : undefined;
+                                const scalars = (access?.manifest.variables ?? []).filter((v) => v.kind === "scalar");
+                                return (
+                                    <>
+                                        <div className="row">
+                                            <label>
+                                                <span>Terrain</span>
+                                                <select
+                                                    aria-label="Terrain"
+                                                    value={terrain?.set ?? ""}
+                                                    onChange={(e) => {
+                                                        const next = geoSets.find((g) => g.manifest.name === e.target.value);
+                                                        const variable =
+                                                            next?.manifest.variables.find((v) => v.kind === "scalar" && /elev|height|alt|dem|mdt|z$/i.test(v.name)) ??
+                                                            next?.manifest.variables.find((v) => v.kind === "scalar");
+                                                        set({
+                                                            terrain:
+                                                                next && variable
+                                                                    ? { set: next.manifest.name, variable: variable.name, exaggeration: terrain?.exaggeration ?? 1, hillshade: terrain?.hillshade ?? true }
+                                                                    : undefined,
+                                                        });
+                                                    }}
+                                                >
+                                                    <option value="">Flat (no relief)</option>
+                                                    {terrain && !access && <option value={terrain.set}>{terrain.set} (not in the slide)</option>}
+                                                    {withScalar.map((g) => (
+                                                        <option key={g.manifest.name} value={g.manifest.name}>
+                                                            {g.manifest.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            {terrain && (
+                                                <label>
+                                                    <span>Elevation</span>
+                                                    <select aria-label="Elevation" value={terrain.variable} onChange={(e) => set({ terrain: { ...terrain, variable: e.target.value } })}>
+                                                        {!scalars.some((v) => v.name === terrain.variable) && <option value={terrain.variable}>{terrain.variable}</option>}
+                                                        {scalars.map((v) => (
+                                                            <option key={v.name} value={v.name}>
+                                                                {v.name}
+                                                                {v.units ? ` (${v.units})` : ""}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </label>
+                                            )}
+                                        </div>
+                                        {terrain && (
+                                            <div className="row">
+                                                <label>
+                                                    <span>Exaggeration</span>
+                                                    <input
+                                                        aria-label="Exaggeration"
+                                                        type="number"
+                                                        min={MAP_EXAGGERATION[0]}
+                                                        max={MAP_EXAGGERATION[1]}
+                                                        step={0.1}
+                                                        value={terrain.exaggeration}
+                                                        onChange={(e) => {
+                                                            const v = Number(e.target.value);
+                                                            if (Number.isFinite(v)) set({ terrain: { ...terrain, exaggeration: Math.min(MAP_EXAGGERATION[1], Math.max(MAP_EXAGGERATION[0], v)) } });
+                                                        }}
+                                                    />
+                                                </label>
+                                                <label style={{ flex: "0 0 auto", display: "flex", gap: 6, alignItems: "center" }}>
+                                                    <input
+                                                        aria-label="Shading of the slopes"
+                                                        type="checkbox"
+                                                        style={{ width: "auto" }}
+                                                        checked={!!terrain.hillshade}
+                                                        onChange={(e) => set({ terrain: { ...terrain, hillshade: e.target.checked || undefined } })}
+                                                    />
+                                                    Shading
+                                                </label>
+                                            </div>
+                                        )}
+                                        <p className="hint">
+                                            {withScalar.length === 0
+                                                ? "A Raster node saves a terrain in the slide (Copernicus DEM, the MDT of the IGN, an own GeoTIFF): then it can be the relief of the map."
+                                                : "The elevation of a set of the slide (in metres), drawn in 3D: tilt the view (pitch) to see it. Outside its grid the map is flat at the height of its edge."}
+                                        </p>
+                                    </>
+                                );
+                            })()}
                         </fieldset>
                         {options.layers.some((l) => l.type === "field" || l.type === "vectors") && (
                             <fieldset>

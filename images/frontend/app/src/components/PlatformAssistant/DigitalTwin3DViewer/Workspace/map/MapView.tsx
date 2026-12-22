@@ -13,7 +13,8 @@ import { EMPTY, FieldShown, MapAsset, contoursSourceId, initialData, overlayStyl
 import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt } from "./mapPanel";
 import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
 import { radarFrameAt, radarTileUrl, useRadarFrames } from "./radar";
-import { GeoSetAccess, bilinear, indexOf, readGeoTime } from "./geoSets";
+import { DEM_PROTOCOL, DemSource, demMaxZoom, demProtocol, registerDem, withTerrain } from "./terrain";
+import { GeoSetAccess, bilinear, indexOf, readGeoTime, variableOf } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
 import { FieldLegends, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
@@ -28,6 +29,7 @@ export const loadMapLibre = (): Promise<MapLibre> => {
         loading = Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl.css")]).then(([module]) => {
             const lib = ((module as unknown as { default?: MapLibre }).default ?? module) as MapLibre;
             lib.addProtocol("pmtiles", pmtilesProtocol().tile);
+            lib.addProtocol(DEM_PROTOCOL, demProtocol);
             return lib;
         });
         loading.catch(() => {
@@ -168,6 +170,34 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
     const radarRef = useRef(radarTiles);
     radarRef.current = radarTiles;
     const radarReady = !!radarFrame;
+    // the relief: the values of its set made into tiles (terrain.ts), once per version of the set
+    const terrain = options.terrain;
+    const terrainAccess = terrain ? geoSets.find((g) => g.manifest.name === terrain.set) : undefined;
+    const terrainVersion =
+        terrain && terrainAccess ? `${terrainAccess.manifest.path}|${terrainAccess.manifest.saved ?? terrainAccess.manifest.issued ?? ""}|${terrain.variable}` : "";
+    const [dem, setDem] = useState<DemSource | null>(null);
+    useEffect(() => {
+        const variable = terrain && terrainAccess ? variableOf(terrainAccess.manifest, terrain.variable) : undefined;
+        if (!terrainAccess || !variable || variable.kind !== "scalar") {
+            setDem(null);
+            return;
+        }
+        let live = true;
+        const { grid, bounds } = terrainAccess.manifest;
+        readGeoTime(terrainAccess, variable, 0)
+            .then(([values]) => {
+                if (!live) return;
+                const tiles = registerDem(terrainVersion, grid, values);
+                setDem({ key: terrainVersion, tiles, maxzoom: demMaxZoom(grid, (bounds[1] + bounds[3]) / 2) });
+            })
+            .catch((error: unknown) => console.warn("Map panel: the terrain could not be read:", error));
+        return () => {
+            live = false;
+        };
+        // the version of the set, not its URLs (renewed every few minutes)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [terrainVersion]);
+    const terrainKey = dem && terrain ? `${dem.key}|${terrain.exaggeration}|${terrain.hillshade ? 1 : 0}` : "";
     const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
     const [series, setSeries] = useState<PointSeries | null>(null);
 
@@ -183,11 +213,12 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
 
     const style = useMemo<StyleSpecification>(() => {
         const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets), fieldOf, (layer) => radarRef.current(layer));
-        return withOverlays(mapStyle(base, options.theme), overlays);
+        const baseStyle = mapStyle(base, options.theme);
+        return withOverlays(dem && terrain ? withTerrain(baseStyle, dem, terrain, options.theme) : baseStyle, overlays);
         // the URL of the base map is not part of its style (mapStyle.ts): a new one does not change it; the pictures of
         // the fields change in their sources (below)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options.layers, options.theme, base?.name, assets, fieldKey, radarReady]);
+    }, [options.layers, options.theme, base?.name, assets, fieldKey, radarReady, terrainKey]);
 
     // a new presigned URL of the base map (every few minutes): its source reads with it from now on
     useEffect(() => {
@@ -235,7 +266,11 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
 
     // the style changes: only what changed (diff)
     useEffect(() => {
-        mapRef.current?.setStyle(style, { diff: true });
+        const map = mapRef.current;
+        if (!map) return;
+        map.setStyle(style, { diff: true });
+        // the relief, also when the diff of the style leaves it out
+        if (map.isStyleLoaded()) map.setTerrain(style.terrain ?? null);
     }, [style]);
 
     // the saved view changes (the editor applied, another layout): the map goes there

@@ -1599,6 +1599,36 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         ],
     },
 
+    Raster: {
+        description:
+            "Reads a raster of a GeoTIFF or COG on a grid in metres around the asset (or a point): the model of the terrain (Copernicus DEM, the MDT of the IGN) or any GeoTIFF over https (the depths of a flood map, an own LiDAR), saved as a geo set of a slide for its Map panels.",
+        details:
+            "The node makes a grid of square cells of the resolution in the UTM zone of the centre, a radius to each side (at most 1000 cells a side), and gives each cell the value of the raster at its centre (bilinear between the pixels). Copernicus DEM GLO-30 (the world at 30 m; a model of the surface, with buildings and trees) is read from its tiles of 1° in AWS Open Data; the MDT of the IGN (Spain, the bare ground from LiDAR, 5 m) from its WCS service; a GeoTIFF of an address, by byte ranges when it is a Cloud Optimized GeoTIFF (only its overview that fits the grid and the tiles under it). The leader replica reads it at the start and every period (if it has one); a message makes it read at once. With a slide, the set is saved in it as geo.SaveToSlide does: a Field layer of a Map panel colours it with isolines, and the panel can show it as the relief of its terrain.",
+        params: [
+            { name: "Source", description: "copernicus-dem (world, 30 m, the surface), ign-mdt (Spain, 5 to 500 m, the ground) or url (a GeoTIFF or COG of one band over https, in EPSG:4326, 4258, 3857 or a UTM zone; uncompressed, LZW, Deflate, PackBits or ZSTD; integers or floats)." },
+            { name: "Address and attribution", description: "For url: where the file is, and its source and licence (shown with the set)." },
+            { name: "Centre, radius and resolution", description: "The asset of the digital twin or a point; the radius to each side and the size of a cell, in metres (finer than the source's adds no detail)." },
+            { name: "Variable and units", description: "The name of the values in the set (elevation, depth…) and their units." },
+            { name: "Read at the start, every", description: "Whether the leader reads it when the pipeline starts, and every how many hours (0: only at the start and with messages: a terrain does not change)." },
+            { name: "Slide and geo set", description: "Where it is saved, and its name; empty slide: only the message." },
+        ],
+        inputExamples: [{ label: "Read again", code: JSON.stringify({ payload: {} }, null, 2) }],
+        outputExamples: [
+            {
+                label: "A terrain",
+                code: JSON.stringify(
+                    { payload: { source: "ign-mdt", lon: -0.3753, lat: 39.4755, crs: "EPSG:32630", cells: 160000, resolution: 5, variable: "elevation", units: "m", atCenter: 16, min: 5, max: 21, mean: 13.2, missing: 0, slide: "site", set: "terrain", version: "9c41e0b27a5d13f8", saved: true } },
+                    null,
+                    2,
+                ),
+            },
+        ],
+        notes: [
+            "The no-data pixels of the file are left without a value (the sea of a COG, the outside of a flood map); the sea of Copernicus DEM, where there are no tiles, is 0.",
+            "Copernicus DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. MDT: © Instituto Geográfico Nacional (CC BY 4.0).",
+        ],
+    },
+
     SensorField: {
         description:
             "Makes a field of the platform's own sensors: the last value of each measured point, interpolated on a grid by inverse distance at every snapshot, saved as a geo set of a slide for its Map panels.",
@@ -1639,7 +1669,7 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         details:
             "Open-Meteo gives the forecasts of the weather models (ECMWF, ICON, AROME, GFS...) for any point; the node asks for the centres of the cells of a grid of N × N points, a radius around the asset of the digital twin (or the point it is given), and makes of them a geo set: the hourly values of each variable on the grid, the wind as a vector (towards the east and the north). With a slide, the set is saved in it as geo.SaveToSlide does, and the Map panels of the slide draw it as a field with its colour scale and isolines, or as particles that move with the wind; the time bar of the panel moves through the hours. The leader replica asks every period; a message makes it ask at once (at most once a minute). Open-Meteo is free for non-commercial use, without a key; its data are CC BY 4.0 (Weather data by Open-Meteo.com).",
         params: [
-            { name: "Source", description: "open-meteo: the forecast on a grid (free for non-commercial use; with the key of Open-Meteo of the organization, its commercial service). ecmwf-opendata: the last run of the IFS model of ECMWF at 0.25° from its open data (CC BY 4.0, no key), its GRIB fields read in pipelines with ecCodes and interpolated on the grid, every 3 hours to 144 h and every 6 h to 360 h; precipitation, snowfall and radiation are those of the step before each time, the gusts its maximum. era5: the hourly reanalysis ERA5 of Copernicus (from 1940 to some 5 days ago) of the days From–To (at most 31) or, without them, of the last Hours up to 5 days ago, every Step hours; it needs the key of CDS of the organization (whose user has accepted the licence of ERA5 on single levels in CDS), and a request queued in CDS for more than 10 minutes is asked again at the next period. aemet-observation: the last 12 hours of the AEMET stations near the centre (Spain), interpolated on the grid by inverse distance when there are 3 or more. aemet-warnings: the warnings of adverse weather of an area of AEMET in force, with the level at the centre. AEMET needs the key of the organization (Organization admin › Data providers, free at opendata.aemet.es)." },
+            { name: "Source", description: "open-meteo: the forecast on a grid (free for non-commercial use; with the key of Open-Meteo of the organization, its commercial service). ecmwf-opendata: the last run of the IFS model of ECMWF at 0.25° from its open data (CC BY 4.0, no key), its GRIB fields read in pipelines with ecCodes and interpolated on the grid, every 3 hours to 144 h and every 6 h to 360 h; precipitation, snowfall and radiation are those of the step before each time, the gusts its maximum. glofas: the daily river discharge of GloFAS (Copernicus) at the cell of the river nearest the centre, by the Flood API of Open-Meteo: its ensemble of 50 members, the discharges of the return periods fitted to its reanalysis since 1984 and the probability that each is exceeded (no grid nor set). era5: the hourly reanalysis ERA5 of Copernicus (from 1940 to some 5 days ago) of the days From–To (at most 31) or, without them, of the last Hours up to 5 days ago, every Step hours; it needs the key of CDS of the organization (whose user has accepted the licence of ERA5 on single levels in CDS), and a request queued in CDS for more than 10 minutes is asked again at the next period. aemet-observation: the last 12 hours of the AEMET stations near the centre (Spain), interpolated on the grid by inverse distance when there are 3 or more. aemet-warnings: the warnings of adverse weather of an area of AEMET in force, with the level at the centre. AEMET needs the key of the organization (Organization admin › Data providers, free at opendata.aemet.es)." },
             { name: "Area", description: "Of the warnings: Spain or an autonomous community (the codes 61 to 79 of AEMET)." },
             { name: "Model", description: "Of the forecast: best_match (the best models for the place) or one model of Open-Meteo: ecmwf_ifs025, icon_d2 (2 km, central Europe), meteofrance_arome_france_hd (1.5 km)..." },
             { name: "Variables", description: "Temperature, humidity, precipitation, rain, snow, clouds, pressure, solar radiation, gusts; the wind at 10 m and 100 m is a vector (u east, v north, m/s)." },
@@ -1682,6 +1712,7 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         notes: [
             "A vector is in the series as its speed (_speed) and the direction it comes from (_direction, degrees from the north), as the weather services give it.",
             "When it could not ask or save, the node logs the error and sends nothing; payload.saved = false with payload.reason when the set was not saved because it was too soon (the limit of saves).",
+            "glofas sends payload.series (time, median, p25, p75, min, max and control: the discharge in m³/s day by day), payload.lon and payload.lat of the cell of the river, payload.thresholds (the discharge of the return periods 2, 5, 10, 20, 50 and 100 years) with payload.years, payload.probability (the part of the 50 members whose peak from today on exceeds each), payload.peak (the day and the median of the peak), payload.returnPeriod of that peak and payload.level / payload.levelNumber (none 0, yellow 1 from 2 years, orange 2 from 5, red 3 from 20) for an Alarm node. Without enough years of reanalysis, the series alone and payload.reason.",
             "aemet-observation sends payload.stations (id, name, lon, lat, alt, distanceKm, time and the variables of its last hour; a vector as _speed and _direction) and, with a field, payload.series at the centre; with fewer than 3 stations, payload.saved = false and payload.reason.",
             "aemet-warnings sends payload.warnings (event, level yellow/orange/red, levelNumber 1–3, onset, expires, headline, description, area, zone, atCenter), payload.atCenter, payload.level and payload.levelNumber at the centre (0 without warnings: for an Alarm node) and payload.geojson, the zones of the warnings with the colour of their level (properties.color), for a GeoJSON layer of a Map panel (path geojson). The expired ones and the green level are left out.",
             "The keys of the providers are read from admin_api and kept 5 minutes: a key changed by the administrator is used at most 5 minutes later.",

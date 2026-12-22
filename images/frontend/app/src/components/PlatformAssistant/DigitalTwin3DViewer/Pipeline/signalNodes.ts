@@ -20,6 +20,7 @@ export const SIGNAL_NODE_TYPES = [
     "FemRunner",
     "Weather",
     "SensorField",
+    "Raster",
 ] as const;
 export type SignalNodeType = (typeof SIGNAL_NODE_TYPES)[number];
 
@@ -800,6 +801,7 @@ export const WEATHER_SOURCES: { name: string; label: string }[] = [
     { name: "open-meteo", label: "Forecast of Open-Meteo" },
     { name: "ecmwf-opendata", label: "Forecast of ECMWF, open data (GRIB)" },
     { name: "era5", label: "Reanalysis ERA5 of Copernicus (past, GRIB)" },
+    { name: "glofas", label: "River discharge of GloFAS (forecast, return periods)" },
     { name: "aemet-observation", label: "Observation of the AEMET stations (Spain)" },
     { name: "aemet-warnings", label: "Warnings of AEMET (Spain)" },
 ];
@@ -869,6 +871,9 @@ export interface WeatherSettings {
     everyMinutes?: number;
     slide?: string;
     set?: string;
+    // GloFAS: the days of the forecast and before today
+    forecastDays?: number;
+    pastDays?: number;
     // ERA5: its days (yyyy-mm-dd) and every how many hours
     from?: string;
     to?: string;
@@ -901,7 +906,7 @@ export const weatherProblems = (s: WeatherSettings): string[] => {
     if (source === "aemet-warnings" && !AEMET_AREAS.some((a) => a.code === (s.area ?? "esp"))) problems.push("The area is not one of AEMET.");
     if (!/^[a-z0-9_]{1,40}$/.test(s.model ?? "best_match")) problems.push("The model is a name of Open-Meteo (best_match, icon_d2…).");
     const variables = s.variables ?? [];
-    if (source !== "aemet-warnings") {
+    if (source !== "aemet-warnings" && source !== "glofas") {
         if (variables.length === 0) problems.push("Choose at least one variable.");
         const known = weatherVariablesOf(source);
         if (variables.some((v) => !known.some((w) => w.name === v))) problems.push("A variable is not one the source gives.");
@@ -919,6 +924,12 @@ export const weatherProblems = (s: WeatherSettings): string[] => {
     const past = s.pastHours ?? 0;
     if (!Number.isInteger(past) || past < 0 || past > 2208) problems.push("The past is of 0 to 2208 hours (92 days).");
     if (source === "era5") problems.push(...era5Problems(s));
+    if (source === "glofas") {
+        const days = s.forecastDays ?? 30;
+        const past = s.pastDays ?? 7;
+        if (!Number.isInteger(days) || days < 1 || days > 210 || !Number.isInteger(past) || past < 0 || past > 92)
+            problems.push("The forecast of GloFAS is of 1 to 210 days, and the past of 0 to 92.");
+    }
     const every = s.everyMinutes ?? 60;
     if (!(every >= 15 && every <= 10080)) problems.push("It asks every 15 minutes at least, and every week at most.");
     const slide = (s.slide ?? "").trim();
@@ -955,6 +966,53 @@ export interface SensorFieldSettings {
     slide?: string;
     set?: string;
 }
+
+// ---- Raster ----
+
+export const RASTER_SOURCES: { name: string; label: string; resolution: number }[] = [
+    { name: "copernicus-dem", label: "Copernicus DEM GLO-30 (world, 30 m, surface)", resolution: 30 },
+    { name: "ign-mdt", label: "MDT of the IGN (Spain, from 5 m, ground)", resolution: 5 },
+    { name: "url", label: "A GeoTIFF or COG over https", resolution: 10 },
+];
+
+export interface RasterSettings {
+    source?: string;
+    url?: string;
+    center?: "asset" | "point";
+    lon?: number;
+    lat?: number;
+    radiusKm?: number;
+    resolutionM?: number;
+    variable?: string;
+    units?: string;
+    attribution?: string;
+    atStart?: boolean;
+    everyHours?: number;
+    slide?: string;
+    set?: string;
+}
+
+// the checks of pipelines (nodes/rasterLogic.go)
+export const rasterProblems = (s: RasterSettings): string[] => {
+    const problems: string[] = [];
+    const source = s.source ?? "copernicus-dem";
+    if (!RASTER_SOURCES.some((r) => r.name === source)) problems.push("The source is not one of the node.");
+    if (source === "url" && !/^https:\/\/[^\s/]+\/\S*$/.test((s.url ?? "").trim())) problems.push("The address of the GeoTIFF begins with https://.");
+    if ((s.center ?? "asset") === "point" && (!Number.isFinite(s.lon) || Math.abs(s.lon!) > 180 || !Number.isFinite(s.lat) || Math.abs(s.lat!) > 84))
+        problems.push("The point needs its longitude and latitude.");
+    const radius = s.radiusKm ?? 1;
+    const resolution = s.resolutionM ?? RASTER_SOURCES.find((r) => r.name === source)?.resolution ?? 30;
+    if (!(radius >= 0.05 && radius <= 100)) problems.push("The radius is from 0.05 to 100 km.");
+    if (!(resolution >= 0.5 && resolution <= 5000)) problems.push("The resolution is from 0.5 to 5000 m.");
+    else if (Math.round((2 * radius * 1000) / resolution) > 1000) problems.push("The grid would have more than 1000 cells a side: a coarser resolution or a smaller radius.");
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(s.variable ?? "elevation")) problems.push("The variable is a name of letters, digits and _.");
+    const every = s.everyHours ?? 0;
+    if (!(every === 0 || (every >= 1 && every <= 8760))) problems.push("It reads every hour at least (0: only at the start and with messages).");
+    const slide = (s.slide ?? "").trim();
+    if (slide !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(slide)) problems.push("The slide is the id of a slide of the Viewer.");
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(s.set ?? "terrain")) problems.push("The name of the set has letters, digits, _ and - (40 at most).");
+    return problems;
+};
 
 // the checks of pipelines (nodes/sensorFieldLogic.go)
 export const sensorFieldProblems = (s: SensorFieldSettings): string[] => {
@@ -1305,6 +1363,19 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         slide: "",
         set: "weather",
     },
+    Raster: {
+        source: "copernicus-dem",
+        url: "",
+        center: "asset",
+        radiusKm: 1,
+        resolutionM: 30,
+        variable: "elevation",
+        units: "m",
+        atStart: true,
+        everyHours: 0,
+        slide: "",
+        set: "terrain",
+    },
     SensorField: {
         listPath: "",
         idPath: "id",
@@ -1464,6 +1535,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return weatherProblems(settings);
         case "SensorField":
             return sensorFieldProblems(settings);
+        case "Raster":
+            return rasterProblems(settings);
     }
 };
 

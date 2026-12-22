@@ -10,6 +10,8 @@ import {
     AEMET_AREAS,
     SensorFieldSettings,
     SensorFieldVariable,
+    RASTER_SOURCES,
+    RasterSettings,
     WEATHER_MODELS,
     WEATHER_SOURCES,
     WeatherSettings,
@@ -2052,7 +2054,10 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
     const forecast = source === "open-meteo";
     const ecmwf = source === "ecmwf-opendata";
     const era5 = source === "era5";
-    const sourceHint = forecast
+    const glofas = source === "glofas";
+    // the sources of a point: no grid nor variables
+    const pointOnly = warnings || glofas;
+    const sourceHint = forecast || source === "glofas"
         ? "(free for non-commercial use; with the organization's key, commercial)"
         : ecmwf
           ? "(CC BY 4.0, without a key)"
@@ -2107,7 +2112,7 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     </Select>
                 </FormGroup>
             )}
-            {!warnings && (
+            {!pointOnly && (
             <FormGroup>
                 <Label>Variables</Label>
                 <Checks>
@@ -2140,7 +2145,7 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     <NumberField label="Latitude" value={settings.lat} fallback={0} min={-85} onChange={(v) => onChange("lat", v)} />
                 </Row>
             )}
-            {!warnings && (
+            {!pointOnly && (
                 <Row>
                     <NumberField label="Radius (km)" hint={source === "aemet-observation" ? "to each side; the stations up to 25 km further" : "to each side"} value={settings.radiusKm} fallback={10} min={0.5} onChange={(v) => onChange("radiusKm", v)} />
                     <NumberField label="Points a side" hint="1–20" value={settings.cells} fallback={5} min={1} onChange={(v) => onChange("cells", Math.round(v))} />
@@ -2154,10 +2159,12 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                 {era5 && (
                     <NumberField label="Hours" hint="without dates: up to 5 days ago" value={settings.pastHours} fallback={48} min={1} onChange={(v) => onChange("pastHours", Math.round(v))} />
                 )}
+                {glofas && <NumberField label="Forecast (days)" hint="1–210" value={settings.forecastDays} fallback={30} min={1} onChange={(v) => onChange("forecastDays", Math.round(v))} />}
+                {glofas && <NumberField label="Past (days)" hint="0–92" value={settings.pastDays} fallback={7} onChange={(v) => onChange("pastDays", Math.round(v))} />}
                 {era5 && <NumberField label="Step (h)" hint="1, 2, 3, 6, 12, 24" value={settings.stepHours} fallback={1} min={1} onChange={(v) => onChange("stepHours", Math.round(v))} />}
                 <NumberField label="Every (min)" value={settings.everyMinutes} fallback={60} min={15} onChange={(v) => onChange("everyMinutes", v)} />
             </Row>
-            {!warnings && (
+            {!pointOnly && (
                 <Row>
                     <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
                     <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="weather" onChange={(v) => onChange("set", v)} />
@@ -2168,6 +2175,14 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
                     <PathField label="From" hint="yyyy-mm-dd (from 1940); empty: the last hours" value={settings.from} placeholder="2024-10-28" onChange={(v) => onChange("from", v)} />
                     <PathField label="To" hint="yyyy-mm-dd, at most 31 days" value={settings.to} placeholder="2024-10-31" onChange={(v) => onChange("to", v)} />
                 </Row>
+            )}
+            {glofas && (
+                <Note style={{ marginTop: 10 }}>
+                    The daily river discharge of GloFAS (Copernicus) at the cell of the river nearest the centre (some 5 km: check that payload.lon and
+                    payload.lat fall on the river and that its discharge is of its size), by the Flood API of Open-Meteo: the median, quartiles and extremes of
+                    its 50 members, the discharges of the return periods of 2 to 100 years fitted to the reanalysis since 1984, the probability that each is
+                    exceeded, and payload.levelNumber (1 from 2 years, 2 from 5, 3 from 20) for an Alarm node.
+                </Note>
             )}
             {era5 && (
                 <Note style={{ marginTop: 10 }}>
@@ -2211,6 +2226,87 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
 };
 
 // ---- Sensor field ----
+
+// ---- Raster ----
+
+export const RasterSettingsEditor: FC<{ settings: RasterSettings; onChange: OnChange }> = ({ settings, onChange }) => {
+    const source = settings.source ?? "copernicus-dem";
+    const center = settings.center ?? "asset";
+    const fallback = RASTER_SOURCES.find((r) => r.name === source)?.resolution ?? 30;
+    const cells = Math.round((2 * (settings.radiusKm ?? 1) * 1000) / (settings.resolutionM ?? fallback));
+    return (
+        <>
+            <FormGroup>
+                <Label>Source</Label>
+                <Select
+                    aria-label="Source"
+                    value={source}
+                    onChange={(e: { target: { value: string } }) => {
+                        onChange("source", e.target.value);
+                        onChange("resolutionM", RASTER_SOURCES.find((r) => r.name === e.target.value)?.resolution ?? 30);
+                    }}
+                >
+                    {RASTER_SOURCES.map((r) => (
+                        <option key={r.name} value={r.name}>
+                            {r.label}
+                        </option>
+                    ))}
+                </Select>
+            </FormGroup>
+            {source === "url" && (
+                <>
+                    <PathField label="Address" hint="a GeoTIFF or COG over https; byte ranges read only what is needed" value={settings.url} placeholder="https://…/depth_T100.tif" onChange={(v) => onChange("url", v)} />
+                    <Row>
+                        <PathField label="Attribution" hint="its source and licence" value={settings.attribution} placeholder="© …" onChange={(v) => onChange("attribution", v)} />
+                    </Row>
+                </>
+            )}
+            <FormGroup>
+                <Label>Centre</Label>
+                <Select aria-label="Centre" value={center} onChange={(e: { target: { value: string } }) => onChange("center", e.target.value)}>
+                    <option value="asset">the asset of the digital twin</option>
+                    <option value="point">a point</option>
+                </Select>
+            </FormGroup>
+            {center === "point" && (
+                <Row>
+                    <NumberField label="Longitude" value={settings.lon} fallback={0} min={-180} onChange={(v) => onChange("lon", v)} />
+                    <NumberField label="Latitude" value={settings.lat} fallback={0} min={-84} onChange={(v) => onChange("lat", v)} />
+                </Row>
+            )}
+            <Row>
+                <NumberField label="Radius (km)" hint="to each side" value={settings.radiusKm} fallback={1} min={0.05} onChange={(v) => onChange("radiusKm", v)} />
+                <NumberField label="Resolution (m)" hint={`${cells} × ${cells} cells, at most 1000`} value={settings.resolutionM} fallback={fallback} min={0.5} onChange={(v) => onChange("resolutionM", v)} />
+            </Row>
+            <Row>
+                <PathField label="Variable" hint="its name in the set" value={settings.variable} placeholder="elevation" onChange={(v) => onChange("variable", v)} />
+                <PathField label="Units" hint="of its values" value={settings.units} placeholder="m" onChange={(v) => onChange("units", v)} />
+            </Row>
+            <Row>
+                <FormGroup>
+                    <Label>
+                        <CheckboxInput type="checkbox" aria-label="Read at the start" checked={settings.atStart ?? true} onChange={(e: { target: { checked: boolean } }) => onChange("atStart", e.target.checked)} />{" "}
+                        Read at the start
+                    </Label>
+                </FormGroup>
+                <NumberField label="Every (h)" hint="0: only at the start and with messages" value={settings.everyHours} fallback={0} onChange={(v) => onChange("everyHours", v)} />
+            </Row>
+            <Row>
+                <PathField label="Slide" hint="its id: where the Map panels show it; empty: only the message" value={settings.slide} placeholder="slide-1" onChange={(v) => onChange("slide", v)} />
+                <PathField label="Geo set" hint="its name in the slide" value={settings.set} placeholder="terrain" onChange={(v) => onChange("set", v)} />
+            </Row>
+            <Note style={{ marginTop: 10 }}>
+                {source === "copernicus-dem" &&
+                    "Copernicus DEM GLO-30 is a model of the surface: it has the buildings and the trees (some metres over the ground in a city). Its 1° tiles are read by ranges from AWS Open Data; the sea, where there are none, is 0."}
+                {source === "ign-mdt" &&
+                    "The MDT of the IGN is the bare ground of Spain (Canary Islands included), from LiDAR: 5 m, or 25, 200 and 500 m for coarser grids, from its WCS service."}
+                {source === "url" &&
+                    "Any GeoTIFF of one band in EPSG:4326, 4258, 3857 or a UTM zone (a flood map of depths of the JRC or SNCZI, an own LiDAR): only the overview and the tiles under the grid are read when it is a COG and the server gives byte ranges; otherwise the whole file, up to 256 MB."}{" "}
+                The grid is in metres (the UTM zone of the centre). A Map panel shows the set with a Field layer, or as the relief of its terrain.
+            </Note>
+        </>
+    );
+};
 
 export const SensorFieldSettingsEditor: FC<{ settings: SensorFieldSettings; onChange: OnChange }> = ({ settings, onChange }) => {
     const variables = settings.variables ?? [];
@@ -2449,8 +2545,9 @@ export const SignalNodeSettings: FC<{
             {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "Raster" && <RasterSettingsEditor settings={formData} onChange={onChange} />}
             <Note style={{ marginTop: 14 }}>
-                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

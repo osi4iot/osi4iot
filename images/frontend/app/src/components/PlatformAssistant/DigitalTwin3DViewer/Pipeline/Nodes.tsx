@@ -27,6 +27,7 @@ import {
     ServerCog,
     CloudSun,
     Grid3x3,
+    Mountain,
 } from "lucide-react";
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
 import styled from "styled-components";
@@ -875,6 +876,7 @@ export { ApprovalNode } from "./ApprovalNodeView";
 export const FemRunnerNode = makeSignalNode(ServerCog, "FEM Runner", "#7a5a8c", "#9270a6");
 export const WeatherNode = makeSignalNode(CloudSun, "Weather", "#3f7ea6", "#5596bf");
 export const SensorFieldNode = makeSignalNode(Grid3x3, "Sensor field", "#3f7ea6", "#5596bf");
+export const RasterNode = makeSignalNode(Mountain, "Raster", "#3f7ea6", "#5596bf");
 // the Alarm node has its own view: a button to acknowledge and shelve its alarms
 export { AlarmNode } from "./AlarmNodeView";
 

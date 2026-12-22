@@ -34,6 +34,7 @@ import {
     ServerCog,
     CloudSun,
     Grid3x3,
+    Mountain,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
 import { FaTelegramPlane } from "react-icons/fa";
@@ -809,6 +810,16 @@ const nodeTypes = [
         numOutputs: 1,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.SensorField,
+    },
+    {
+        type: "Raster",
+        label: "Raster",
+        bgColor: "#3f7ea6",
+        hoverColor: "#5596bf",
+        icon: <Mountain size="30px" color="#e7e3df" />,
+        numOutputs: 1,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.Raster,
     },
     {
         type: "IoTDb",

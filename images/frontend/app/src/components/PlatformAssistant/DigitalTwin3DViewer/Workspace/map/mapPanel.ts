@@ -140,6 +140,40 @@ export type MapLayer = MapAssetsLayer | MapPointsLayer | MapGeoJsonLayer | MapRa
 export type MapGeoLayer = MapFieldLayer | MapVectorsLayer;
 export const isGeoLayer = (layer: MapLayer): layer is MapGeoLayer => layer.type === "field" || layer.type === "vectors";
 
+// services of tiles to choose in the editor (WMS in EPSG:3857, open to any origin; checked 2026-12-22)
+const wms = (base: string, layer: string, format: string, transparent: boolean) =>
+    `${base}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layer}&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=${format}${transparent ? "&TRANSPARENT=true" : ""}`;
+export const RASTER_PRESETS: { name: string; label: string; url: string; attribution: string; opacity: number }[] = [
+    {
+        name: "pnoa",
+        label: "Orthophoto PNOA (Spain, IGN)",
+        url: wms("https://www.ign.es/wms-inspire/pnoa-ma", "OI.OrthoimageCoverage", "image/jpeg", false),
+        attribution: "PNOA © Instituto Geográfico Nacional (CC BY 4.0)",
+        opacity: 1,
+    },
+    {
+        name: "ign-mdt",
+        label: "Relief of the MDT (Spain, IGN)",
+        url: wms("https://servicios.idee.es/wms-inspire/mdt", "EL.ElevationGridCoverage", "image/png", true),
+        attribution: "MDT © Instituto Geográfico Nacional (CC BY 4.0)",
+        opacity: 0.6,
+    },
+    {
+        name: "gfm-flood",
+        label: "Observed flood extent, GFM (Copernicus, Sentinel-1)",
+        url: wms("https://geoserver.gfm.eodc.eu/geoserver/gfm/wms", "observed_flood_extent_group_layer", "image/png", true),
+        attribution: "Global Flood Monitoring, Copernicus Emergency Management Service",
+        opacity: 0.8,
+    },
+    {
+        name: "gfm-water",
+        label: "Observed water extent, GFM (Copernicus, Sentinel-1)",
+        url: wms("https://geoserver.gfm.eodc.eu/geoserver/gfm/wms", "observed_water_extent_group_layer", "image/png", true),
+        attribution: "Global Flood Monitoring, Copernicus Emergency Management Service",
+        opacity: 0.8,
+    },
+];
+
 export interface MapOptions {
     // a base map of the platform ("" or none: no base map, only the layers)
     basemap?: string;
@@ -148,7 +182,20 @@ export interface MapOptions {
     layers: MapLayer[];
     // the time of the fields: live follows the clock, bar stays where it is left (it starts at the time nearest to now)
     time?: { follow: MapTimeFollow };
+    // the relief: a variable of a geo set of the slide with the elevation in metres (terrain.ts)
+    terrain?: MapTerrain;
 }
+
+export interface MapTerrain {
+    set: string;
+    variable: string;
+    // how many times higher it is drawn (1: as it is)
+    exaggeration: number;
+    // the shading of the slopes
+    hillshade?: boolean;
+}
+
+export const MAP_EXAGGERATION: [number, number] = [0.1, 10];
 
 export const DEFAULT_MAP_VIEW: MapView = { center: [-3.7, 40.4], zoom: 5, bearing: 0, pitch: 0 };
 export const LAYER_COLORS = ["#2f7cf6", "#e8590c", "#2b8a3e", "#ae3ec9", "#f59f00", "#0c8599"];
@@ -352,6 +399,11 @@ export const sanitizeMap = (raw: unknown): MapOptions | undefined => {
     if (typeof m.basemap === "string" && BASE_MAP_NAME.test(m.basemap)) map.basemap = m.basemap;
     const follow = (m.time as { follow?: unknown } | undefined)?.follow;
     if (MAP_TIME_FOLLOW.includes(follow as MapTimeFollow)) map.time = { follow: follow as MapTimeFollow };
+    const t = m.terrain as Record<string, unknown> | undefined;
+    if (t && typeof t === "object" && typeof t.set === "string" && GEO_SET.test(t.set) && typeof t.variable === "string" && GEO_VARIABLE.test(t.variable)) {
+        map.terrain = { set: t.set, variable: t.variable, exaggeration: num(t.exaggeration, MAP_EXAGGERATION[0], MAP_EXAGGERATION[1]) ? t.exaggeration : 1 };
+        if (t.hillshade === true) map.terrain.hillshade = true;
+    }
     return map;
 };
 
