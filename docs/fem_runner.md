@@ -711,3 +711,7 @@ es el de la tabla. En el problemtype de GiD los materiales muestran solo lo que 
 pipelines 2.0.14 y frontend 2.0.7 (CLI 2.0.34): el nodo FEM Runner con *Type* y `payload.fem_runner_type`, y el modelo
 escrito en el nodo (FEM JSON con valores de los tópicos, intervalo mínimo y solo cuando cambia un valor); fem_runner no
 cambia.
+
+pipelines 2.0.15 y frontend 2.0.8 (CLI 2.0.35): un Function de varias salidas cuyas últimas no tienen wire responde
+con un mensaje por salida (antes fallaba con "processed data is not of type Message") y una salida que se queda sin
+wires conserva su índice; el editor de los Function conoce las opciones de `fem.Solve` y los campos de su resultado.
