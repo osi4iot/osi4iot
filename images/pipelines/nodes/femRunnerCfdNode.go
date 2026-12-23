@@ -214,6 +214,7 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 				warnings = append(warnings, stale)
 			}
 			r.osm = true
+			r.buildings = withExtra(r.buildings, r.extra)
 		case cfdSourceScene:
 			slide := c.SceneSlide
 			if slide == "" {
@@ -226,6 +227,7 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 			zone, south := utmOf(c.Lon, c.Lat)
 			var left int
 			r.surfaces, left = sceneSurfaces(objects, c, func(lon, lat float64) (float64, float64) { return lonLatToUTM(lon, lat, zone, south) })
+			r.buildings = r.extra
 			if left > 0 {
 				warnings = append(warnings, fmt.Sprintf("%d objects of the scene left out (flat, or marked ignore)", left))
 			}

@@ -80,6 +80,21 @@ func TestCfdJobFromForecast(t *testing.T) {
 		math.Abs(job.Cfd.Probes[0].X-x) > 1e-6 || geoSet["source"] != "osi4iot:cfd_wind" {
 		t.Fatalf("grid %+v, probe %+v", c.Grid, job.Cfd.Probes)
 	}
+	// the pressures are kept on the building at the centre; or on those named, which must be there
+	if c.Pressures == nil || len(c.Pressures.Buildings) != 1 || c.Pressures.Buildings[0] != "Nave" || c.Pressures.CRS != "EPSG:32630" ||
+		c.Buildings[1].Name != "building_2" {
+		t.Fatalf("pressures %+v, buildings %+v", c.Pressures, c.Buildings)
+	}
+	settings["cfdLoadBuildings"] = " building_2, Nave "
+	if named, _, _, err := cfdJobFor(t, settings, payload); err != nil ||
+		len(named["cases"].(map[string]any)["pressures"].(map[string]any)["buildings"].([]string)) != 2 {
+		t.Fatal(err, named["cases"])
+	}
+	settings["cfdLoadBuildings"] = "Nave, nope"
+	if _, _, _, err := cfdJobFor(t, settings, payload); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+		t.Fatal(err)
+	}
+	delete(settings, "cfdLoadBuildings")
 	// the same job, the same hash; other directions, another
 	again, geo2, _, _ := cfdJobFor(t, settings, payload)
 	settings["cfdDirections"] = 12.0
@@ -311,6 +326,75 @@ func TestCfdComfortJob(t *testing.T) {
 	} {
 		if _, err := readCfdRequest(c, map[string]any{"cfd": p}, windTestNow); err == nil {
 			t.Fatal(name)
+		}
+	}
+}
+
+// The GeoJSON of the settings goes with the buildings of OpenStreetMap, over those it covers
+func TestCfdExtraBuildings(t *testing.T) {
+	square := func(name string, x, y, side float64) cfdBuilding {
+		return cfdBuilding{Name: name, Footprint: [][2]float64{{x, y}, {x + side, y}, {x + side, y + side}, {x, y + side}}, Height: 6}
+	}
+	osm := []cfdBuilding{square("way/1", 0, 0, 10), square("way/2", 20, 0, 10), square("way/3", 0, 20, 2)}
+	got := withExtra(osm, []cfdBuilding{square("warehouse", 5, 5, 4), square("shed", -1, 19, 5)})
+	var names []string
+	for _, b := range got {
+		names = append(names, b.Name)
+	}
+	if strings.Join(names, ",") != "way/2,warehouse,shed" {
+		t.Fatal(names)
+	}
+	if len(withExtra(osm, nil)) != 3 {
+		t.Fatal("without extra")
+	}
+	c, err := parseCfdConfig(map[string]any{"cfdSource": "osm", "cfdGeojson": cfdTestGeojson, "cfdLon": -0.39, "cfdLat": 39.47})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := readCfdRequest(c, weatherMessage(12), windTestNow)
+	if err != nil || r.buildings != nil || len(r.extra) != 3 {
+		t.Fatal(err, r.buildings, r.extra)
+	}
+}
+
+func TestCfdLoadConfig(t *testing.T) {
+	if c, err := parseCfdLoadConfig(map[string]any{}); err != nil || c.On {
+		t.Fatal(err, c)
+	}
+	settings := map[string]any{"cfdLoads": true, "cfdLoadLon": -0.4185, "cfdLoadLat": 39.4268, "cfdLoadBearing": 30.0,
+		"cfdLoadGust": 1.5, "cfdLoadInternal": -0.3, "cfdLoadElements": "walls"}
+	c, err := parseCfdLoadConfig(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := c.options(map[string]any{"windLoad": map[string]any{"speed": 20.0, "direction": 250.0, "gust": 1.2}})
+	if err != nil || o.Wind.Speed != 20 || o.Wind.Gust != 1.2 || o.Wind.Internal != -0.3 || o.Bearing != 30 || o.Lat != 39.4268 ||
+		o.Elements != "walls" || o.Key != "" {
+		t.Fatalf("%v %+v", err, o)
+	}
+	for _, payload := range []map[string]any{{}, {"windLoad": map[string]any{"speed": 20.0}},
+		{"windLoad": map[string]any{"speed": 20.0, "direction": 1.0, "height": 3.0}}} {
+		if _, err := c.options(payload); err == nil {
+			t.Errorf("%v: no error", payload)
+		}
+	}
+	settings["cfdLoadElements"] = `{"z": [7, 9]}`
+	if c, err := parseCfdLoadConfig(settings); err != nil || c.Elements == "" {
+		t.Fatal(err)
+	} else if e, _ := c.elements(); e.(map[string]any)["z"] == nil {
+		t.Fatal(e)
+	}
+	for k, v := range map[string]any{"cfdLoadLon": 0.0, "cfdLoadGust": 9.0, "cfdLoadInternal": 3.0, "cfdLoadKey": "abc", "cfdLoadElements": "[1,"} {
+		bad := map[string]any{}
+		for kk, vv := range settings {
+			bad[kk] = vv
+		}
+		bad[k] = v
+		if k == "cfdLoadLon" {
+			bad["cfdLoadLat"] = 0.0
+		}
+		if _, err := parseCfdLoadConfig(bad); err == nil {
+			t.Errorf("%s %v: no error", k, v)
 		}
 	}
 }

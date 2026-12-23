@@ -99,3 +99,12 @@ func FromUTM(x, y float64, zone int, south bool) (lon, lat float64) {
 	lambda := math.Atan2(math.Sinh(eta1), math.Cos(xi1))
 	return centralMeridian(zone) + lambda*180/math.Pi, phi * 180 / math.Pi
 }
+
+// GridBearing turns a bearing from the true north at a point (degrees, clockwise: as on a map) into one from the north
+// of a grid in metres (toGrid: its x, y of a longitude and latitude). In a UTM zone they differ by the convergence of the
+// meridians, about (λ − λ₀)·sin φ: 1.6° at 2.6° from the central meridian at 39° N.
+func GridBearing(lon, lat, bearing float64, toGrid func(lon, lat float64) (float64, float64)) float64 {
+	x0, y0 := toGrid(lon, lat)
+	x1, y1 := toGrid(lon, lat+0.001)
+	return bearing + math.Atan2(x1-x0, y1-y0)*180/math.Pi
+}

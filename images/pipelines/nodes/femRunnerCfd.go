@@ -85,6 +85,9 @@ type cfdConfig struct {
 	ComfortYears     int
 	ComfortRoughness float64
 	ComfortSet       string
+	// the buildings whose walls and roofs keep their pressures, for the loads of FEM models (none: the one at the
+	// centre, or the nearest)
+	LoadBuildings []string
 }
 
 func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
@@ -112,6 +115,11 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		ComfortYears:     int(settingNumber(settings, "cfdComfortYears", 10)),
 		ComfortRoughness: settingNumber(settings, "cfdComfortRoughness", 0.03),
 		ComfortSet:       settingString(settings, "cfdComfortSet", "cfd_comfort"),
+	}
+	for _, name := range strings.Split(settingString(settings, "cfdLoadBuildings", ""), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			c.LoadBuildings = append(c.LoadBuildings, name)
+		}
 	}
 	heights, err := parseWindHeights(settingString(settings, "cfdHeights", "1.75, 10"))
 	if err != nil {
@@ -210,6 +218,7 @@ type cfdRequest struct {
 	times     []cfdWindTime
 	probes    []windProbe
 	buildings []cfdBuilding // from payload.cfd.buildings, or the settings' GeoJSON; the node adds those of OSM
+	extra     []cfdBuilding // the GeoJSON of the settings with OSM or the scene: added, over the buildings it covers
 	surfaces  []cfdSurface  // the node adds those of the scene
 	osm       bool          // the buildings came from OpenStreetMap: its attribution
 }
@@ -371,6 +380,15 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		if r.buildings, err = readGeojsonBuildings(v); err != nil {
 			return nil, fmt.Errorf("the GeoJSON of the buildings: %w", err)
 		}
+	case strings.TrimSpace(c.Geojson) != "":
+		// added to those of OpenStreetMap or the scene
+		var v any
+		if err := json.Unmarshal([]byte(c.Geojson), &v); err != nil {
+			return nil, fmt.Errorf("the GeoJSON of the buildings: %w", err)
+		}
+		if r.extra, err = readGeojsonBuildings(v); err != nil {
+			return nil, fmt.Errorf("the GeoJSON of the buildings: %w", err)
+		}
 	}
 	return r, nil
 }
@@ -463,6 +481,9 @@ func readGeojsonBuildings(v any) ([]cfdBuilding, error) {
 			return errors.New("a polygon has 3 points at least")
 		}
 		name, _ := props["name"].(string)
+		if name == "" {
+			name = fmt.Sprintf("building_%d", len(out)+1)
+		}
 		out = append(out, cfdBuilding{Name: name, Footprint: fp, Height: buildingHeight(props)})
 		return nil
 	}
@@ -564,7 +585,8 @@ type sceneObject struct {
 // in the metres x, y of the zone of the job (toUTM). Flat objects (the ground) and those marked ignore are left out.
 func sceneSurfaces(objects []sceneObject, c cfdConfig, toUTM func(lon, lat float64) (float64, float64)) ([]cfdSurface, int) {
 	ox, oy := toUTM(c.SceneLon, c.SceneLat)
-	t := c.SceneBearing * math.Pi / 180
+	// the bearing is from the true north, as on the map; the grid of the zone turns with the meridians
+	t := geo.GridBearing(c.SceneLon, c.SceneLat, c.SceneBearing, toUTM) * math.Pi / 180
 	cos, sin := math.Cos(t), math.Sin(t)
 	var out []cfdSurface
 	left := 0
@@ -621,10 +643,7 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 		return nil, nil, nil, fmt.Errorf("the comfort at %d heights on %d cells does not fit in a geo set: fewer heights or cells", len(c.Heights), n*n)
 	}
 	// the buildings whose centre is within the area and a margin of their own height
-	type near struct {
-		b    map[string]any
-		dist float64
-	}
+	type near = cfdNear
 	var kept []near
 	for _, b := range r.buildings {
 		var fp [][]float64
@@ -662,6 +681,10 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if len(buildings)+len(surfaces) == 0 {
 		return nil, nil, nil, errors.New("there are no buildings in the area of the wind")
 	}
+	pressures, err := loadBuildings(c.LoadBuildings, kept, cx, cy)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	cases := map[string]any{"grid": map[string]any{"x0": g.Origin[0], "y0": g.Origin[1], "dx": g.Dx, "nx": g.Nx, "ny": g.Ny},
 		"directions": c.Directions, "roughness": c.Roughness, "heights": c.Heights, "cellSize": c.CellSize,
 		"maxCells": c.MaxCells, "iterations": c.Iterations}
@@ -670,6 +693,9 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	}
 	if len(surfaces) > 0 {
 		cases["surfaces"] = surfaces
+	}
+	if len(pressures) > 0 {
+		cases["pressures"] = map[string]any{"buildings": pressures, "crs": crs}
 	}
 	var start time.Time
 	times := []map[string]any{}
@@ -705,6 +731,94 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	geoSet = map[string]any{"name": set, "grid": g, "bounds": g.Bounds(), "corners": g.Corners(),
 		"start": start.Format(time.RFC3339), "source": source, "attribution": attribution}
 	return model, geoSet, warnings, nil
+}
+
+// cfdNear is a building of the area as the job takes it, and how far its centre is from that of the area
+type cfdNear struct {
+	b    map[string]any
+	dist float64
+}
+
+// loadBuildings is the names of the buildings whose pressures are kept: those named (each must be in the area), or the
+// one whose footprint holds the centre, or else the nearest to it
+func loadBuildings(names []string, kept []cfdNear, cx, cy float64) ([]string, error) {
+	if len(names) > 100 {
+		return nil, errors.New("the pressures are kept on 100 buildings at most")
+	}
+	for _, name := range names {
+		found := false
+		for _, b := range kept {
+			found = found || b.b["name"] == name
+		}
+		if !found {
+			return nil, fmt.Errorf("the building %q of the loads is not in the area of the wind", name)
+		}
+	}
+	if len(names) > 0 || len(kept) == 0 {
+		return names, nil
+	}
+	best := -1
+	for k, b := range kept {
+		fp, _ := b.b["footprint"].([][]float64)
+		poly := make([][2]float64, len(fp))
+		for i, p := range fp {
+			poly[i] = [2]float64{p[0], p[1]}
+		}
+		if inPolygon(poly, cx, cy) {
+			best = k
+			break
+		}
+		if best < 0 || b.dist < kept[best].dist {
+			best = k
+		}
+	}
+	name, _ := kept[best].b["name"].(string)
+	if name == "" {
+		return nil, nil
+	}
+	return []string{name}, nil
+}
+
+func inPolygon(p [][2]float64, x, y float64) bool {
+	in := false
+	for i, j := 0, len(p)-1; i < len(p); j, i = i, i+1 {
+		if (p[i][1] > y) != (p[j][1] > y) && x < (p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0] {
+			in = !in
+		}
+	}
+	return in
+}
+
+// withExtra is the buildings of OpenStreetMap or the scene with those of the GeoJSON of the settings, which take the
+// place of those they overlap
+func withExtra(buildings, extra []cfdBuilding) []cfdBuilding {
+	if len(extra) == 0 {
+		return buildings
+	}
+	overlap := func(a, b cfdBuilding) bool {
+		for _, p := range a.Footprint {
+			if inPolygon(b.Footprint, p[0], p[1]) {
+				return true
+			}
+		}
+		for _, p := range b.Footprint {
+			if inPolygon(a.Footprint, p[0], p[1]) {
+				return true
+			}
+		}
+		return false
+	}
+	var out []cfdBuilding
+	for _, b := range buildings {
+		covered := false
+		for _, e := range extra {
+			covered = covered || overlap(b, e)
+		}
+		if !covered {
+			out = append(out, b)
+		}
+	}
+	return append(out, extra...)
 }
 
 // utmOf is the UTM zone of a point, and whether it is in the south

@@ -72,6 +72,8 @@ type femRunnerConfig struct {
 	Wind windConfig
 	// a wind around buildings (femRunnerCfd.go)
 	Cfd cfdConfig
+	// the loads of its pressures on the model of a job viewer or solve (femRunnerCfdLoads.go)
+	CfdLoads cfdLoadConfig
 }
 
 func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
@@ -101,6 +103,9 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 	}
 	cfg.Wind = wind
 	if cfg.Cfd, err = parseCfdConfig(settings); err != nil {
+		return nil, err
+	}
+	if cfg.CfdLoads, err = parseCfdLoadConfig(settings); err != nil {
 		return nil, err
 	}
 	if femRunnerGeoKind(cfg.Kind) && cfg.Slide == "" {

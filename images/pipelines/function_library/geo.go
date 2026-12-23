@@ -34,6 +34,9 @@ type Geo struct {
 	notify func(slide, name, version string) error
 	// reads an object of the digital twin's folder in the bucket (ReadFromSlide)
 	readObject func(ctx context.Context, key string) ([]byte, bool, error)
+	// lists the keys under a prefix, and the newest of them (CfdPressureLoads)
+	list   func(ctx context.Context, prefix string) ([]string, error)
+	newest func(ctx context.Context, prefix string) (string, error)
 }
 
 // a geo set is saved in a slide, not in a frame of its canvas: every Map panel of the slide may show it
@@ -42,7 +45,7 @@ var geoSlide = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 func NewGeo(node common.Node, fm common.Manager) *Geo {
 	g := &Geo{node: node, fm: fm, timeout: 20 * time.Second}
 	g.slideState, g.putSet, g.removeSet, g.notify = g.modifyState, g.putSlideSet, g.removeSlideSet, g.notifySet
-	g.readObject = g.readBucket
+	g.readObject, g.list, g.newest = g.readBucket, g.listBucket, g.newestInBucket
 	if fm != nil {
 		if t := time.Duration(fm.GetFunctionsTimeout()) * time.Millisecond; t > 0 && t < g.timeout {
 			g.timeout = t

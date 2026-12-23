@@ -145,7 +145,16 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	if err != nil {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the jobs of the node: %w", err), log)
 	}
-	if kind, err := n.cfg.femRunnerType(payload); err == nil && kind == "flood" {
+	var windLoad map[string]any
+	if kind, err := n.cfg.femRunnerType(payload); err == nil && n.cfg.CfdLoads.On && (kind == "viewer" || kind == "solve") {
+		var notes []string
+		if payload, windLoad, notes, err = n.addCfdLoads(payload); err != nil {
+			return false, n.refuse(from, topic, state, err, log)
+		}
+		for _, w := range notes {
+			n.HandleWarn("Loads of the wind: " + w)
+		}
+	} else if err == nil && kind == "flood" {
 		if payload, err = n.floodPayload(payload); err != nil {
 			return false, n.refuse(from, topic, state, err, log)
 		}
@@ -186,6 +195,9 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		return false, n.refuse(from, topic, state, fmt.Errorf("the FEM job could not be sent: %w", err), log)
 	}
 	out := acceptedPayload(status, answer)
+	if windLoad != nil {
+		out["windLoad"] = windLoad
+	}
 	if out["accepted"] == true {
 		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
 			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano)}

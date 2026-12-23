@@ -1318,7 +1318,14 @@ set at a point (by default the digital twin's asset) over its times, a vector as
 10 m by the logarithmic profile of the roughness. A face takes q times its pressure coefficient (`p`, or `qx`, `qy`,
 `qz` on a bar: q times the coefficient times the width); a water level takes `hydrostatic: {level}` on the faces under
 it. Run the model for the worst time of the forecast, or for each, and send the result with `fem.ToViewer` or a FEM
-Runner node when the forecast changes. A mast of 12 m in the greatest gust of a forecast:
+Runner node when the forecast changes. Where OpenFOAM calculated the wind around the buildings (a FEM Runner node of
+type cfd_wind that named the buildings of its pressures, `cfdLoadBuildings`), the pressure coefficients of their walls
+and roofs load a 3D model placed on one of them: `geo.CfdPressureLoads(model, {speed, direction, gust?, internal?,
+origin: {lon, lat, bearing?, z?}, elements?})` gives `{loads, faces, loaded, q, minPressure, maxPressure, force,
+warnings}`; add `loads` to those of the model (shells and membranes take q·(Cp − internal), free faces of solids q·Cp).
+The model is in metres with z up, its (0, 0, 0) at `origin` and its y axis towards `bearing` (degrees from the north).
+A FEM Runner node of type viewer or solve does the same by itself with *Loads of the wind of OpenFOAM* and
+`payload.windLoad`. A mast of 12 m in the greatest gust of a forecast:
 
 ```js
 const { fem } = Go().All();
