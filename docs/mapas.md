@@ -769,4 +769,7 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
 - **riverside_estate**: la diapositiva *buildings*, con el viento alrededor de la nave y una alarma en su puerta.
 - **M7b, primera parte (confort)**: `payload.cfd.comfort` mezcla los mismos casos con el clima de ERA5 del lugar
   (Open-Meteo) y deja el conjunto `cfd_comfort` con las clases de Lawson o NEN 8100 (`docs/cfd_viento.md` §12).
-- **Queda para M7b**: los Cp en fachadas como cargas FEM, el relieve y los ensayos del AIJ.
+- **M7b, segunda parte (Cp como cargas)**: los edificios de `cfdLoadBuildings` guardan con sus casos el Cp de sus
+  muros y cubiertas; el nodo FEM Runner (viewer o solve, *Loads of the wind of OpenFOAM*) y `geo.CfdPressureLoads`
+  cargan con ellos un modelo FEM situado por su origen y rumbo (`docs/cfd_viento.md` §13).
+- **Queda para M7b**: el relieve y los ensayos del AIJ.

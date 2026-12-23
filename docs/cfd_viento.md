@@ -236,3 +236,60 @@ OpenFOAM.
   informe con la parte del área en cada clase y la clase en la puerta.
 - Necesita fem_go_lib **v0.33.0** (fem_runner y fem_runner_cfd) y pipelines con ella en `go.mod` (sus pruebas leen el
   modelo con `cfd.Model`).
+
+## 13. M7b: los Cp en muros y cubiertas como cargas FEM (2026-12-23)
+
+Decidido con Daniel: los edificios **nombrados** (`cfdLoadBuildings`; vacío, el que contiene el centro o el más
+cercano) y las cargas **automáticas sobre un modelo** (el nodo FEM Runner), con la función de script además.
+
+- **Los puntos** (fem_go_lib, `cfd/pressure.go`): `cases.pressures = {buildings, spacing?, crs}`.
+  - En cada lado de la huella (en sentido antihorario, normal hacia fuera) y en la cubierta plana, puntos a unos
+    `spacing` (2 · CellSize por defecto; más separados si pasan de 50 000), cada uno con su normal, su área, el edificio y
+    la cara (`facet`: los lados en orden y la cubierta al final).
+  - Se muestrean a 0,75 · CellSize fuera de la superficie, en la primera celda que snappyHexMesh deja fuera del edificio.
+  - Una función `sets` más, `facetSample`, de tipo `cloud` con `fields (p)` y los puntos en `system/facetPoints`; el
+    último es la referencia, aguas arriba (2 · h0 dentro del dominio, a media anchura, a 10 m).
+  - `Cp = 2 (p − p_ref)` (p cinemática, 1 m/s a 10 m). Los puntos que caen en una celda que no hay quedan NaN.
+- **El fichero de un caso** pasa a "OSI4CFD3": tras u, v y k, cuando hay presiones, su cabecera (JSON en `caseData`),
+  el Cp de cada punto y el bloque de puntos (x, y, z, normal, área, edificio, cara). Se siguen leyendo "OSI4CFD1" y
+  "OSI4CFD2". La clave de la caché incluye `pressures`: otros edificios, otros casos.
+- **Comprobado en docker** con el cubo de 20 m de `TestOpenFOAM` (`CFD_DOCKER=1`, 320 puntos, ninguno perdido), viento
+  del oeste: barlovento +0,76, sotavento −0,46, laterales −0,73 y −0,74, cubierta −0,80. Del orden de los ensayos de un
+  cubo (barlovento +0,7 a +0,8, cubierta −0,7 a −1,0, sotavento −0,2 a −0,5). OpenFOAM escribe
+  `postProcessing/facetSample/<t>/facets_p.xy`.
+- **Las cargas** (fem_go_lib, `cfd/loads.go`, y `fem/pressure_faces.go`): `cfd.PressureLoads(model, set, wind,
+  placement, elements)`.
+  - `fem.PressureFaces` da las caras cargables de un modelo 3D: los SHELL3D y membranas (sus tres primeros nodos) y
+    las caras libres de los sólidos vistas desde fuera, con centro, normal y área.
+  - El modelo se sitúa con `E = X + x cos β + y sin β`, `N = Y − x sin β + y cos β`, z + Z.
+  - Cada cara toma la media de los Cp de los puntos cercanos (a menos de max(1,5 · spacing, 0,6 · √área), con normales
+    que difieren menos de unos 45°, pesados por área / (d + 0,1 · spacing)); el Cp de una dirección es la mezcla de las
+    dos vecinas, como el viento.
+  - `q = ½ ρ (G · U10)²`. Láminas: `{"elements": [k], "p"}` con `p = ±q (Cp − Cpi)`, el signo según mire su normal
+    (+z local) hacia fuera o hacia dentro del edificio. Caras de sólidos: `{"boundary": nodos, "p": q · Cp}` (positiva
+    hacia el elemento); las que miran hacia dentro no se cargan.
+  - El resultado da las cargas, cuántas caras se cargaron, q, la presión mínima y máxima, la fuerza total y avisos. Si
+    no se carga ninguna, error ("place the model on the building").
+- **pipelines**:
+  - `cfdLoadBuildings` del nodo `cfd_wind` → `cases.pressures` (los nombres deben estar en el área).
+  - El GeoJSON del nodo se **añade** a los edificios de OSM o de la escena cuando la fuente no es `geojson`, y quita
+    los de OSM que solapa: un edificio tal como será, con nombre para sus cargas. Los polígonos sin nombre se llaman
+    `building_<n>`.
+  - `geo.CfdPressureLoads(model, {speed, direction, gust?, internal?, rho?, origin: {lon, lat, bearing?, z?},
+    elements?, key?})` (`function_library/geo_cfd.go`): lee los `case_*.bin` de `cfd_cache/<key>/` del gemelo (por
+    defecto la clave del caso más reciente; si no tiene presiones, la primera que las tenga).
+  - El nodo FEM Runner de tipo viewer o solve con `cfdLoads` (*Loads of the wind of OpenFOAM*; `cfdLoadLon`, `Lat`,
+    `Bearing`, `Z`, `Gust`, `Internal`, `Elements`, `Key`) añade las cargas a `payload.model` con el viento de
+    `payload.windLoad = {speed, direction, gust?, internal?}` (o `windLoad` dentro del FEM JSON del nodo, con sus
+    valores `{{…}}`). El mensaje de aceptado lleva `windLoad`: el resumen de las cargas.
+  - El rumbo del modelo (y el de la escena de `cfd_wind`) es desde el **norte verdadero**: se corrige la convergencia
+    de meridianos de la zona UTM (`geo.GridBearing`; 1,6° en Paiporta).
+- **frontend**: los ajustes `cfdLoadBuildings` y `cfdLoad*`, su ayuda y comprobaciones; el GeoJSON del nodo se ve con
+  cualquier fuente; `geo.CfdPressureLoads` declarado en el editor.
+- **riverside_estate**: la nave de 20 × 42 × 9 m en el GeoJSON del nodo `cfd_wind` (con `cfdLoadBuildings` =
+  Warehouse) y la diapositiva *loads*: un simulador (viento, dirección, factor de ráfaga) envía una caja de láminas de
+  la nave al nodo *FEM Runner: the warehouse under OpenFOAM* (viewer, Cpi = +0,2), que la carga y la dibuja; el informe
+  da q, el rango de presiones y la fuerza.
+- Necesita fem_go_lib **v0.34.0** (fem_runner_cfd escribe las presiones; pipelines lee los casos y carga los modelos).
+- **Sin hacer**: las cubiertas inclinadas (la huella se extruye: cubierta plana), los edificios de la escena glb (sus
+  superficies no tienen nombre; se cargan los del GeoJSON) y el resultado de `femgo` con un resumen de los Cp.
