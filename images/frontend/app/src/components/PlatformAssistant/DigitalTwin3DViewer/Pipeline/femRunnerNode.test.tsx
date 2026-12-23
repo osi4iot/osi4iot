@@ -145,11 +145,15 @@ describe("FEM Runner node", () => {
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdRadius: 5000, cfdResolution: 1 })[0]).toMatch(/million cells/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdDirections: 40 })[0]).toMatch(/directions/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdHeights: "10, 1.75" })[0]).toMatch(/growing/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdComfortYears: 50 })[0]).toMatch(/years of ERA5/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdComfortSet: "a b" })[0]).toMatch(/geo set of the comfort/);
         expect(cfdHeightsOf("1.75, 10")).toEqual([1.75, 10]);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind around buildings")).toBe(true);
+        expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Comfort of the pedestrians")).toBe(true);
         render(<SignalNodeSettings type="FemRunner" formData={{ ...cfd, slide: "map", cfdSource: "scene" }} onChange={() => {}} topicRefs={[]} />);
         expect(screen.getByText("Bearing of the y axis of the scene (°)")).toBeTruthy();
         expect(screen.getByText("Only when the buildings or the winds change")).toBeTruthy();
+        expect(screen.getByLabelText("Comfort criteria")).toBeTruthy();
         expect(screen.queryByLabelText("Terrain")).toBeNull();
         expect(screen.queryByLabelText("Model")).toBeNull();
     });

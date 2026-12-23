@@ -164,6 +164,7 @@ const COLORMAP_LABELS: Record<(typeof MAP_COLORMAPS)[number], string> = {
     coolwarm: "Cool to warm",
     blues: "Blues",
     rain: "Rain (none at the bottom)",
+    comfort: "Comfort classes (1 to 5)",
 };
 
 // what keeps a map from being applied

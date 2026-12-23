@@ -17,6 +17,9 @@ export const COLORMAPS: Record<MapColormap, Rgba[]> = {
     blues: ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b"].map((c) => hex(c)),
     // rain: nothing at the bottom of the scale, then light blue to purple and red
     rain: [hex("#a0d2ff", 0), hex("#a0d2ff"), hex("#4a90e2"), hex("#1c5fd1"), hex("#7b3fe4"), hex("#d23ad8"), hex("#ff3b3b")],
+    // comfort: five classes from 1 to 5 (the comfort of the wind around buildings: sitting, standing, strolling, walking,
+    // uncomfortable; A to E of NEN 8100), with min 1 and max 5 each class is a stop
+    comfort: ["#2b83ba", "#7fc97f", "#ffd84d", "#fd8d3c", "#d7191c"].map((c) => hex(c)),
 };
 
 export const colorAt = (colormap: MapColormap, t: number): Rgba => {

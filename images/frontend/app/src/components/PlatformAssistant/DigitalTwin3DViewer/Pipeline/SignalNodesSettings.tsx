@@ -2720,6 +2720,40 @@ export const FemRunnerSettingsEditor: FC<{
                         fallback={48}
                         onChange={(v) => onChange("cfdHours", v)}
                     />
+                    <FormGroup>
+                        <Label>
+                            Comfort criteria <Hint>(a message with payload.cfd.comfort: the wind climate of ERA5 instead of a forecast)</Hint>
+                        </Label>
+                        <Select
+                            aria-label="Comfort criteria"
+                            value={settings.cfdComfortCriteria ?? "lawson"}
+                            onChange={(e: { target: { value: string } }) => onChange("cfdComfortCriteria", e.target.value)}
+                        >
+                            <option value="lawson">Lawson (LDDC): sitting, standing, strolling, walking, uncomfortable; with the gusts</option>
+                            <option value="nen8100">NEN 8100: A to E by the time above 5 m/s</option>
+                        </Select>
+                    </FormGroup>
+                    <NumberField
+                        label="Years of the climate"
+                        hint="the last whole years of ERA5 at the centre (Open-Meteo), kept in the twin's store"
+                        value={settings.cfdComfortYears}
+                        fallback={10}
+                        onChange={(v) => onChange("cfdComfortYears", Math.round(v))}
+                    />
+                    <NumberField
+                        label="Roughness of the climate z0 (m)"
+                        hint="the ground under ERA5's winds: 0.03 open land; they are taken to the roughness of the site"
+                        value={settings.cfdComfortRoughness}
+                        fallback={0.03}
+                        onChange={(v) => onChange("cfdComfortRoughness", v)}
+                    />
+                    <PathField
+                        label="Geo set of the comfort"
+                        hint="comfort_<h>m (class 1–5), safety_<h>m (0–2), speed5_<h>m and over5_<h>m for each height"
+                        value={settings.cfdComfortSet}
+                        placeholder="cfd_comfort"
+                        onChange={(v) => onChange("cfdComfortSet", v)}
+                    />
                     <NumberField
                         label="Minimum interval between jobs (s)"
                         hint="a forecast that comes sooner is not sent; 0: each one"

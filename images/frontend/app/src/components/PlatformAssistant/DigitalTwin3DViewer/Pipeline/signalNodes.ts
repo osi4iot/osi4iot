@@ -695,6 +695,12 @@ export interface FemRunnerSettings {
     cfdIterations?: number;
     cfdSet?: string;
     cfdHours?: number;
+    // the comfort of the pedestrians (payload.cfd.comfort; femRunnerCfdComfort.go): the criteria, the years of ERA5,
+    // the roughness length of the ground of its winds and the geo set of the classes
+    cfdComfortCriteria?: "lawson" | "nen8100";
+    cfdComfortYears?: number;
+    cfdComfortRoughness?: number;
+    cfdComfortSet?: string;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -846,6 +852,12 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.cfdSet ?? "cfd_wind")) problems.push("The name of the geo set of the wind has letters, digits, _ and - (36 at most).");
     const hours = s.cfdHours ?? 48;
     if (!(hours >= 1 && hours <= 384)) problems.push("The hours of a forecast are from 1 to 384.");
+    if (!["lawson", "nen8100"].includes(s.cfdComfortCriteria ?? "lawson")) problems.push("The criteria of comfort are lawson or nen8100.");
+    const years = s.cfdComfortYears ?? 10;
+    if (!(Number.isInteger(years) && years >= 1 && years <= 30)) problems.push("The climate of the comfort takes from 1 to 30 years of ERA5.");
+    const z0c = s.cfdComfortRoughness ?? 0.03;
+    if (!(z0c > 0 && z0c <= 5)) problems.push("The roughness length of the ground of ERA5's winds is from 0 to 5 m (0.03 open land).");
+    if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.cfdComfortSet ?? "cfd_comfort")) problems.push("The name of the geo set of the comfort has letters, digits, _ and - (36 at most).");
     if ((s.modelSource ?? "message") === "node") problems.push("A wind around buildings takes its winds from the message: the model is not a FEM JSON.");
     return problems;
 };
@@ -1533,6 +1545,10 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdIterations: 1500,
         cfdSet: "cfd_wind",
         cfdHours: 48,
+        cfdComfortCriteria: "lawson",
+        cfdComfortYears: 10,
+        cfdComfortRoughness: 0.03,
+        cfdComfortSet: "cfd_comfort",
     },
     Weather: {
         source: "open-meteo",

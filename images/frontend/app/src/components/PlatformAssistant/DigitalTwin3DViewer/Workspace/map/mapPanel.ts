@@ -27,7 +27,7 @@ export const MAP_LAYER_LABELS: Record<MapLayerType, string> = {
     radar: "Weather radar (RainViewer)",
     flood: "Flood (a simulation or a map of depths)",
 };
-export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain"] as const;
+export const MAP_COLORMAPS = ["turbo", "viridis", "magma", "coolwarm", "blues", "rain", "comfort"] as const;
 export type MapColormap = (typeof MAP_COLORMAPS)[number];
 export const MAP_TIME_FOLLOW = ["live", "bar"] as const;
 export type MapTimeFollow = (typeof MAP_TIME_FOLLOW)[number];
