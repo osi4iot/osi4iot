@@ -6,14 +6,15 @@ package nodes
 //
 // Input: payload {fem_runner_type, model} (viewer, solve), {fem_runner_type: "parametric", study, points},
 // {fem_runner_type: "reduced", cases}, {fem_runner_type: "flood", flood} (femRunnerFlood.go: the node reads the
-// terrain of its slide and builds the model) or {fem_runner_type: "wind"} with the message of a Weather node or
-// payload.wind (femRunnerWind.go), with viewer (the options of the export) optional; the type may come from the
+// terrain of its slide and builds the model), {fem_runner_type: "wind"} with the message of a Weather node or
+// payload.wind (femRunnerWind.go) or {fem_runner_type: "cfd_wind"} likewise with payload.cfd (femRunnerCfd.go: the
+// wind around buildings with OpenFOAM), with viewer (the options of the export) optional; the type may come from the
 // settings (payload.kind is its older name). With the model in the node (modelSource "node", viewer and solve), the
 // model is the FEM JSON of the settings, its placeholders filled with the last values of their topics
 // (femRunnerTemplate.go), and any message sends it. payload.cancel = true cancels the node's jobs that have not ended.
 //
 // Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
-// solve, reduced, flood and wind, the result).
+// solve, reduced, flood, wind and cfd_wind, the result).
 
 import (
 	"encoding/json"
@@ -38,10 +39,10 @@ const (
 	femRunnerMaxResultBytes = 8 << 20
 )
 
-var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced", "flood", "wind"}
+var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced", "flood", "wind", "cfd_wind"}
 
-// femRunnerGeoKind: a kind whose results are geo sets of the slide (flood, wind), built by the node on its terrain
-func femRunnerGeoKind(kind string) bool { return kind == "flood" || kind == "wind" }
+// femRunnerGeoKind: a kind whose results are geo sets of the slide (flood, wind, cfd_wind), built by the node
+func femRunnerGeoKind(kind string) bool { return kind == "flood" || kind == "wind" || kind == "cfd_wind" }
 
 // femRunnerEndStates are the states that end a job (admin_api FEM_JOB_END_STATES).
 var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelled": true, "timeout": true}
@@ -67,6 +68,8 @@ type femRunnerConfig struct {
 	Flood floodConfig
 	// a wind: likewise
 	Wind windConfig
+	// a wind around buildings (femRunnerCfd.go)
+	Cfd cfdConfig
 }
 
 func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
@@ -95,8 +98,11 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		return nil, err
 	}
 	cfg.Wind = wind
+	if cfg.Cfd, err = parseCfdConfig(settings); err != nil {
+		return nil, err
+	}
 	if femRunnerGeoKind(cfg.Kind) && cfg.Slide == "" {
-		return nil, fmt.Errorf("a %s needs the slide: its terrain is a geo set there, and its results go there", cfg.Kind)
+		return nil, fmt.Errorf("a %s needs the slide: its results are geo sets there", cfg.Kind)
 	}
 	switch cfg.ModelSource {
 	case femRunnerModelMessage:
@@ -218,6 +224,17 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int
 			return nil, fmt.Errorf("a wind needs the slide of the node: its terrain is a geo set there, and its results go there")
 		}
 		body["wind"], body["geo"] = wind, geoSet
+	case "cfd_wind":
+		// built by the node from its buildings (cfdJob)
+		model, ok := payload["cfd"].(map[string]any)
+		geoSet, okGeo := payload["geo"].(map[string]any)
+		if !ok || !okGeo {
+			return nil, fmt.Errorf("a cfd_wind job needs its model and its geo set")
+		}
+		if cfg.Slide == "" {
+			return nil, fmt.Errorf("a wind around buildings needs the slide of the node: its results go there")
+		}
+		body["cfd"], body["geo"] = model, geoSet
 	}
 	if viewer, ok := payload["viewer"].(map[string]any); ok && kind != "solve" && !femRunnerGeoKind(kind) {
 		body["viewer"] = viewer
@@ -367,7 +384,8 @@ func resultFile(kind, state string, files []string) string {
 	if state != "done" {
 		return ""
 	}
-	want := map[string]string{"solve": "result.json", "reduced": "rom.json", "flood": "result.json", "wind": "result.json"}[kind]
+	want := map[string]string{"solve": "result.json", "reduced": "rom.json", "flood": "result.json", "wind": "result.json",
+		"cfd_wind": "result.json"}[kind]
 	for _, f := range files {
 		if want != "" && f == want {
 			return f

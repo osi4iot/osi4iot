@@ -38,6 +38,11 @@ type FemRunnerNode struct {
 	windMu   sync.Mutex
 	windLast time.Time
 	windHash string
+	// a wind around buildings: the last one sent, and the buildings of OpenStreetMap fetched (femRunnerCfdNode.go)
+	cfdMu   sync.Mutex
+	cfdLast time.Time
+	cfdHash string
+	osm     map[string]osmBuildings
 }
 
 // the KV key of the values of the FEM JSON, and how often the leader looks for values that waited
@@ -146,6 +151,19 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		var skip string
 		if payload, skip, err = n.windPayload(payload); err != nil {
 			return false, n.refuse(from, topic, state, err, log)
+		}
+		if skip != "" {
+			n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "reason": skip}), femRunnerOutputAccepted, log)
+			return false, nil
+		}
+	} else if err == nil && kind == "cfd_wind" {
+		var skip string
+		var warnings []string
+		if payload, skip, warnings, err = n.cfdPayload(payload); err != nil {
+			return false, n.refuse(from, topic, state, err, log)
+		}
+		for _, w := range warnings {
+			n.HandleWarn("Wind around buildings: " + w)
 		}
 		if skip != "" {
 			n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "reason": skip}), femRunnerOutputAccepted, log)

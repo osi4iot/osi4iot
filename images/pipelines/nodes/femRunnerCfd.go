@@ -1,0 +1,631 @@
+package nodes
+
+// The type cfd_wind of the FEM Runner node (docs/cfd_viento.md): the wind around the buildings of the site with
+// OpenFOAM (package cfd of fem_go_lib, the replicas of fem_runner_cfd), at some heights over a square area, for each
+// time of a forecast. The node gathers the buildings, puts them and the area in metres of the UTM zone of its centre
+// and sends the job; fem_runner leaves the geo set <set> in the slide, a vector wind_<h>m for each height, that the
+// field and vectors layers of the Map panel show; the end message carries the cases and the wind at the probes.
+//
+// The buildings come from (cfdSource):
+//   - geojson: the GeoJSON of the settings (cfdGeojson), or that of payload.cfd.buildings: polygons in longitude and
+//     latitude with their height in properties.height (m), or building:levels / levels (3 m each); 9 m if none;
+//   - osm: the buildings of OpenStreetMap around the centre (Overpass, way["building"]), their heights as above;
+//   - scene: the 3D scene of a slide (cfdSceneSlide), in metres with z up, its (0, 0) at cfdSceneLon, cfdSceneLat and its
+//     y axis towards cfdSceneBearing (degrees from the north, clockwise). Objects flatter than 0.3 m (the ground) and
+//     those marked fem_role or cfd = ignore are left out; the others should be closed.
+//
+// The winds come from the message of a Weather node (wind_10m, as the type wind) or payload.cfd.times: [{time, speed,
+// direction}] (m/s at 10 m, the direction it comes from in degrees).
+//
+// payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
+// cellSize, set}
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"pipelines/geo"
+)
+
+const (
+	// as cfd.MaxDirections, MaxHeights, MaxTimes, MaxBuildings, MaxTriangles, MaxGridCells and geoset.MaxValues of
+	// fem_go_lib, checked before the job is sent
+	cfdMaxDirections = 36
+	cfdMaxHeights    = 8
+	cfdMaxTimes      = 500
+	cfdMaxBuildings  = 2000
+	cfdMaxTriangles  = 1_000_000
+	cfdMaxGridCells  = 1_000_000
+	cfdMaxCases      = 10_000_000
+	cfdMaxValues     = 50_000_000
+	cfdMaxProbes     = 100
+	// a building without height in its data
+	cfdDefaultHeight = 9.0
+	cfdLevelHeight   = 3.0
+
+	cfdSourceGeojson = "geojson"
+	cfdSourceOsm     = "osm"
+	cfdSourceScene   = "scene"
+)
+
+type cfdConfig struct {
+	Source  string
+	Geojson string // the buildings of the settings (geojson)
+	// osm: the radius around the centre where the buildings are taken, m
+	OsmRadius float64
+	// scene: its slide, and where its origin is and where its y axis looks
+	SceneSlide                       string
+	SceneLon, SceneLat, SceneBearing float64
+	// the area of the results: its centre (0, 0: that of the Weather message), its half side and its cells, m
+	Lon, Lat, Radius, Resolution float64
+	Directions                   int
+	Heights                      []float64
+	Roughness                    float64 // z0 of the ground around (m)
+	CellSize                     float64 // the cells on the buildings (m)
+	MaxCells                     int     // of a case
+	Iterations                   int
+	Set                          string
+	Hours                        float64 // of a forecast, those from the hour before now
+}
+
+func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
+	c := cfdConfig{
+		Source:       settingString(settings, "cfdSource", cfdSourceOsm),
+		Geojson:      settingString(settings, "cfdGeojson", ""),
+		OsmRadius:    settingNumber(settings, "cfdOsmRadius", 300),
+		SceneSlide:   settingString(settings, "cfdSceneSlide", ""),
+		SceneLon:     settingNumber(settings, "cfdSceneLon", 0),
+		SceneLat:     settingNumber(settings, "cfdSceneLat", 0),
+		SceneBearing: settingNumber(settings, "cfdSceneBearing", 0),
+		Lon:          settingNumber(settings, "cfdLon", 0),
+		Lat:          settingNumber(settings, "cfdLat", 0),
+		Radius:       settingNumber(settings, "cfdRadius", 200),
+		Resolution:   settingNumber(settings, "cfdResolution", 5),
+		Directions:   int(settingNumber(settings, "cfdDirections", 12)),
+		Roughness:    settingNumber(settings, "cfdRoughness", 0.3),
+		CellSize:     settingNumber(settings, "cfdCellSize", 1),
+		MaxCells:     int(settingNumber(settings, "cfdMaxCells", 3_000_000)),
+		Iterations:   int(settingNumber(settings, "cfdIterations", 1500)),
+		Set:          settingString(settings, "cfdSet", "cfd_wind"),
+		Hours:        settingNumber(settings, "cfdHours", 48),
+	}
+	heights, err := parseWindHeights(settingString(settings, "cfdHeights", "1.75, 10"))
+	if err != nil {
+		return c, err
+	}
+	c.Heights = heights
+	return c, c.check()
+}
+
+func (c cfdConfig) check() error {
+	switch {
+	case c.Source != cfdSourceGeojson && c.Source != cfdSourceOsm && c.Source != cfdSourceScene:
+		return fmt.Errorf("the buildings come from %q, %q or %q", cfdSourceGeojson, cfdSourceOsm, cfdSourceScene)
+	case !(c.OsmRadius >= 20 && c.OsmRadius <= 2000):
+		return errors.New("the buildings of OpenStreetMap are taken from 20 to 2000 m around the centre")
+	case !(c.SceneLon >= -180 && c.SceneLon <= 180 && c.SceneLat >= -85 && c.SceneLat <= 85) || !finite(c.SceneBearing):
+		return errors.New("the origin of the scene is a longitude and a latitude, and its bearing a number of degrees")
+	case !(c.Lon >= -180 && c.Lon <= 180 && c.Lat >= -85 && c.Lat <= 85):
+		return errors.New("the centre of the area is a longitude and a latitude")
+	case !(c.Radius >= 10 && c.Radius <= 5000):
+		return errors.New("the half side of the area is from 10 to 5000 m")
+	case !(c.Resolution >= 0.5 && c.Resolution <= 100):
+		return errors.New("the cells of the results are from 0.5 to 100 m")
+	case c.Directions < 1 || c.Directions > cfdMaxDirections:
+		return fmt.Errorf("from 1 to %d directions of the wind", cfdMaxDirections)
+	case !(c.Roughness > 0 && c.Roughness <= 5):
+		return errors.New("the roughness length z0 of the ground around is from 0 to 5 m (0.03 open land, 0.3 suburbs, 1 city)")
+	case !(c.CellSize >= 0.1 && c.CellSize <= 50):
+		return errors.New("the cells on the buildings are from 0.1 to 50 m")
+	case c.MaxCells < 10_000 || c.MaxCells > cfdMaxCases:
+		return fmt.Errorf("a case has from 10 000 to %d cells", cfdMaxCases)
+	case c.Iterations < 10 || c.Iterations > 20_000:
+		return errors.New("from 10 to 20 000 iterations")
+	case !floodSetName(c.Set):
+		return errors.New("the geo set of the wind has a name of letters, digits, _ and -, at most 36")
+	case !(c.Hours >= 1 && c.Hours <= 24*16):
+		return errors.New("the hours of a forecast are from 1 to 384")
+	case len(c.Heights) == 0 || len(c.Heights) > cfdMaxHeights:
+		return fmt.Errorf("from 1 to %d heights of the wind", cfdMaxHeights)
+	}
+	for k, h := range c.Heights {
+		if !(h > 0 && h <= 500) || (k > 0 && h <= c.Heights[k-1]) {
+			return errors.New("the heights of the wind are from 0 to 500 m above the ground, growing")
+		}
+	}
+	n := int(math.Ceil(2 * c.Radius / c.Resolution))
+	if n*n > cfdMaxGridCells {
+		return fmt.Errorf("an area of %.0f m with cells of %g m has %d cells: at most %d (larger cells or a smaller area)", 2*c.Radius, c.Resolution, n*n, cfdMaxGridCells)
+	}
+	return nil
+}
+
+func finite(v ...float64) bool {
+	for _, x := range v {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// cfdBuilding is a footprint in longitude and latitude with its height
+type cfdBuilding struct {
+	Name      string
+	Footprint [][2]float64
+	Height    float64
+}
+
+// cfdSurface is a closed surface in metres of the UTM zone of the job, z up from the ground
+type cfdSurface struct {
+	Name      string
+	Points    [][3]float64
+	Triangles [][3]int
+}
+
+// cfdWindTime is a wind of the forecast at 10 m
+type cfdWindTime struct {
+	At               time.Time
+	Speed, Direction float64
+}
+
+// cfdRequest is what a message asks of a wind around buildings, over the settings
+type cfdRequest struct {
+	c         cfdConfig
+	times     []cfdWindTime
+	probes    []windProbe
+	buildings []cfdBuilding // from payload.cfd.buildings, or the settings' GeoJSON; the node adds those of OSM
+	surfaces  []cfdSurface  // the node adds those of the scene
+	osm       bool          // the buildings came from OpenStreetMap: its attribution
+}
+
+func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdRequest, error) {
+	req := map[string]any{}
+	if v, ok := payload["cfd"]; ok {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil, errors.New("payload.cfd is an object: {times, probes, buildings, hours, directions, heights…}")
+		}
+		req = m
+	}
+	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "cellSize", "set"}
+	for k := range req {
+		if !slices.Contains(known, k) {
+			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
+		}
+	}
+	for key, dst := range map[string]*float64{"hours": &c.Hours, "roughness": &c.Roughness, "cellSize": &c.CellSize} {
+		if v, ok := req[key]; ok {
+			n, ok := number(v)
+			if !ok {
+				return nil, fmt.Errorf("payload.cfd.%s is a number", key)
+			}
+			*dst = n
+		}
+	}
+	if v, ok := req["directions"]; ok {
+		n, ok := number(v)
+		if !ok || n != math.Trunc(n) {
+			return nil, errors.New("payload.cfd.directions is a whole number")
+		}
+		c.Directions = int(n)
+	}
+	if v, ok := req["set"]; ok {
+		s, ok := v.(string)
+		if !ok {
+			return nil, errors.New("payload.cfd.set is a text")
+		}
+		c.Set = s
+	}
+	if v, ok := req["heights"]; ok {
+		list, ok := v.([]any)
+		if !ok {
+			return nil, errors.New("payload.cfd.heights is a list of heights in metres")
+		}
+		c.Heights = nil
+		for _, x := range list {
+			h, ok := number(x)
+			if !ok {
+				return nil, errors.New("payload.cfd.heights is a list of heights in metres")
+			}
+			c.Heights = append(c.Heights, h)
+		}
+	}
+	// the centre of the area: the settings', else that of the Weather message
+	if c.Lon == 0 && c.Lat == 0 {
+		lon, okLon := number(payload["lon"])
+		lat, okLat := number(payload["lat"])
+		if !okLon || !okLat {
+			return nil, errors.New("the area of the wind needs its centre: in the settings (cfdLon, cfdLat) or the lon and lat of the Weather message")
+		}
+		c.Lon, c.Lat = lon, lat
+	}
+	if err := c.check(); err != nil {
+		return nil, err
+	}
+	r := &cfdRequest{c: c}
+	var err error
+	if v, ok := req["times"]; ok {
+		r.times, err = readCfdTimes(v)
+	} else {
+		var forecast []windTime
+		if forecast, err = windForecast(payload, now, c.Hours); err == nil {
+			for _, t := range forecast {
+				r.times = append(r.times, cfdWindTime{At: t.At, Speed: t.Stations[0].Speed, Direction: t.Stations[0].Direction})
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if v, ok := req["probes"]; ok {
+		list, ok := v.([]any)
+		if !ok || len(list) > cfdMaxProbes {
+			return nil, fmt.Errorf("payload.cfd.probes is a list of at most %d: [{name, lon, lat}]", cfdMaxProbes)
+		}
+		for k, item := range list {
+			p, _ := item.(map[string]any)
+			lon, okLon := number(p["lon"])
+			lat, okLat := number(p["lat"])
+			if !okLon || !okLat {
+				return nil, fmt.Errorf("the probe %d needs lon and lat", k+1)
+			}
+			name, _ := p["name"].(string)
+			if name == "" {
+				name = fmt.Sprintf("probe_%d", k+1)
+			}
+			r.probes = append(r.probes, windProbe{Name: name, Lon: lon, Lat: lat})
+		}
+	}
+	switch {
+	case req["buildings"] != nil:
+		if r.buildings, err = readGeojsonBuildings(req["buildings"]); err != nil {
+			return nil, fmt.Errorf("payload.cfd.buildings: %w", err)
+		}
+	case c.Source == cfdSourceGeojson:
+		if strings.TrimSpace(c.Geojson) == "" {
+			return nil, errors.New("the buildings come from the GeoJSON of the node, which is empty")
+		}
+		var v any
+		if err := json.Unmarshal([]byte(c.Geojson), &v); err != nil {
+			return nil, fmt.Errorf("the GeoJSON of the buildings: %w", err)
+		}
+		if r.buildings, err = readGeojsonBuildings(v); err != nil {
+			return nil, fmt.Errorf("the GeoJSON of the buildings: %w", err)
+		}
+	}
+	return r, nil
+}
+
+// readCfdTimes reads payload.cfd.times
+func readCfdTimes(v any) ([]cfdWindTime, error) {
+	list, ok := v.([]any)
+	if !ok || len(list) == 0 || len(list) > cfdMaxTimes {
+		return nil, fmt.Errorf("payload.cfd.times is a list of 1 to %d times: [{time, speed, direction}]", cfdMaxTimes)
+	}
+	var out []cfdWindTime
+	for k, item := range list {
+		m, _ := item.(map[string]any)
+		text, _ := m["time"].(string)
+		at, err := time.Parse(time.RFC3339, text)
+		if err != nil {
+			return nil, fmt.Errorf("the time %d of the wind has no time (RFC 3339)", k+1)
+		}
+		speed, okSpeed := number(m["speed"])
+		dir, okDir := number(m["direction"])
+		if !okSpeed || !okDir || speed < 0 || speed > 100 {
+			return nil, fmt.Errorf("the time %d of the wind needs speed (m/s at 10 m, up to 100) and direction (degrees it comes from)", k+1)
+		}
+		out = append(out, cfdWindTime{At: at.UTC(), Speed: speed, Direction: dir})
+	}
+	slices.SortFunc(out, func(a, b cfdWindTime) int { return a.At.Compare(b.At) })
+	for k := 1; k < len(out); k++ {
+		if !out[k].At.After(out[k-1].At) {
+			return nil, fmt.Errorf("two times of the wind are the same: %s", out[k].At.Format(time.RFC3339))
+		}
+	}
+	return out, nil
+}
+
+// buildingHeight is the height of a building from its tags or properties: height (m, "12 m" too), else its levels
+func buildingHeight(tags map[string]any) float64 {
+	for _, key := range []string{"height", "building:height"} {
+		if h, ok := heightOf(tags[key]); ok {
+			return h
+		}
+	}
+	for _, key := range []string{"building:levels", "levels"} {
+		if n, ok := heightOf(tags[key]); ok && n >= 1 {
+			return n * cfdLevelHeight
+		}
+	}
+	return cfdDefaultHeight
+}
+
+func heightOf(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, x > 0 && x <= 1000
+	case string:
+		fields := strings.Fields(strings.ReplaceAll(x, ",", "."))
+		if len(fields) == 0 {
+			return 0, false
+		}
+		n, err := strconv.ParseFloat(strings.TrimSuffix(fields[0], "m"), 64)
+		return n, err == nil && n > 0 && n <= 1000
+	}
+	return 0, false
+}
+
+// readGeojsonBuildings reads the polygons of a GeoJSON (a FeatureCollection, a Feature or a geometry) as buildings: the
+// outer ring of each, its height from its properties
+func readGeojsonBuildings(v any) ([]cfdBuilding, error) {
+	var out []cfdBuilding
+	var walk func(v any, props map[string]any) error
+	ring := func(coords any, props map[string]any) error {
+		rings, _ := coords.([]any)
+		if len(rings) == 0 {
+			return errors.New("a polygon without rings")
+		}
+		points, _ := rings[0].([]any)
+		var fp [][2]float64
+		for _, p := range points {
+			xy, _ := p.([]any)
+			if len(xy) < 2 {
+				return errors.New("a point of a polygon is [lon, lat]")
+			}
+			lon, ok1 := number(xy[0])
+			lat, ok2 := number(xy[1])
+			if !ok1 || !ok2 || lon < -180 || lon > 180 || lat < -90 || lat > 90 {
+				return errors.New("a point of a polygon is [lon, lat]")
+			}
+			fp = append(fp, [2]float64{lon, lat})
+		}
+		if len(fp) < 4 {
+			return errors.New("a polygon has 3 points at least")
+		}
+		name, _ := props["name"].(string)
+		out = append(out, cfdBuilding{Name: name, Footprint: fp, Height: buildingHeight(props)})
+		return nil
+	}
+	walk = func(v any, props map[string]any) error {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return errors.New("it is not GeoJSON")
+		}
+		switch m["type"] {
+		case "FeatureCollection":
+			features, _ := m["features"].([]any)
+			for _, f := range features {
+				if err := walk(f, nil); err != nil {
+					return err
+				}
+			}
+		case "Feature":
+			p, _ := m["properties"].(map[string]any)
+			if m["geometry"] == nil {
+				return nil
+			}
+			return walk(m["geometry"], p)
+		case "Polygon":
+			return ring(m["coordinates"], props)
+		case "MultiPolygon":
+			polys, _ := m["coordinates"].([]any)
+			for _, p := range polys {
+				if err := ring(p, props); err != nil {
+					return err
+				}
+			}
+		case "GeometryCollection":
+			geoms, _ := m["geometries"].([]any)
+			for _, g := range geoms {
+				if err := walk(g, props); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(v, nil); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it has no polygons")
+	}
+	return out, nil
+}
+
+// readOsmBuildings reads the answer of Overpass to way["building"] … out geom tags
+func readOsmBuildings(data []byte) ([]cfdBuilding, error) {
+	var answer struct {
+		Elements []struct {
+			Type     string         `json:"type"`
+			Id       int64          `json:"id"`
+			Tags     map[string]any `json:"tags"`
+			Geometry []struct {
+				Lat float64 `json:"lat"`
+				Lon float64 `json:"lon"`
+			} `json:"geometry"`
+		} `json:"elements"`
+	}
+	if err := json.Unmarshal(data, &answer); err != nil {
+		return nil, fmt.Errorf("the answer of OpenStreetMap: %w", err)
+	}
+	var out []cfdBuilding
+	for _, e := range answer.Elements {
+		if e.Type != "way" || len(e.Geometry) < 4 {
+			continue
+		}
+		fp := make([][2]float64, len(e.Geometry))
+		for k, p := range e.Geometry {
+			fp[k] = [2]float64{p.Lon, p.Lat}
+		}
+		name, _ := e.Tags["name"].(string)
+		if name == "" {
+			name = fmt.Sprintf("way/%d", e.Id)
+		}
+		out = append(out, cfdBuilding{Name: name, Footprint: fp, Height: buildingHeight(e.Tags)})
+	}
+	return out, nil
+}
+
+// overpassQuery is the query of the buildings around a point
+func overpassQuery(lon, lat, radius float64) string {
+	return fmt.Sprintf(`[out:json][timeout:60];way["building"](around:%.0f,%.7f,%.7f);out geom tags;`, radius, lat, lon)
+}
+
+// sceneObject is an object of a scene glb in its own metres, z up (fem.ReadSceneMeshes)
+type sceneObject struct {
+	Name      string
+	Extras    map[string]any
+	Points    [][3]float64
+	Triangles [][3]int
+}
+
+// sceneSurfaces places the objects of a scene: its (0, 0) at the scene's origin and its y axis towards the bearing,
+// in the metres x, y of the zone of the job (toUTM). Flat objects (the ground) and those marked ignore are left out.
+func sceneSurfaces(objects []sceneObject, c cfdConfig, toUTM func(lon, lat float64) (float64, float64)) ([]cfdSurface, int) {
+	ox, oy := toUTM(c.SceneLon, c.SceneLat)
+	t := c.SceneBearing * math.Pi / 180
+	cos, sin := math.Cos(t), math.Sin(t)
+	var out []cfdSurface
+	left := 0
+	for _, o := range objects {
+		role, _ := o.Extras["fem_role"].(string)
+		cfdRole, _ := o.Extras["cfd"].(string)
+		if strings.EqualFold(role, "ignore") || strings.EqualFold(cfdRole, "ignore") || len(o.Triangles) == 0 {
+			left++
+			continue
+		}
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, p := range o.Points {
+			lo, hi = math.Min(lo, p[2]), math.Max(hi, p[2])
+		}
+		if hi-lo < 0.3 || hi <= 0 {
+			left++
+			continue
+		}
+		s := cfdSurface{Name: o.Name, Triangles: o.Triangles, Points: make([][3]float64, len(o.Points))}
+		for k, p := range o.Points {
+			s.Points[k] = [3]float64{ox + p[0]*cos + p[1]*sin, oy - p[0]*sin + p[1]*cos, p[2]}
+		}
+		out = append(out, s)
+	}
+	return out, left
+}
+
+// cfdJob is the model and the geo set of a job (POST /fem_job: cfd, geo): the area around its centre in the UTM zone
+// of it, the buildings that reach it, and the winds
+func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, err error) {
+	c := r.c
+	if len(r.times) == 0 {
+		return nil, nil, nil, errors.New("there are no winds")
+	}
+	if len(r.times) > cfdMaxTimes {
+		r.times = r.times[:cfdMaxTimes]
+	}
+	crs := geo.UTMCRS(c.Lon, c.Lat)
+	zone, south := utmOf(c.Lon, c.Lat)
+	toUTM := func(lon, lat float64) (float64, float64) { return lonLatToUTM(lon, lat, zone, south) }
+	cx, cy := toUTM(c.Lon, c.Lat)
+	n := int(math.Ceil(2 * c.Radius / c.Resolution))
+	half := float64(n-1) / 2 * c.Resolution
+	// whole centimetres: the same area gives the same cases
+	origin := [2]float64{math.Round((cx-half)*100) / 100, math.Round((cy-half)*100) / 100}
+	g := geo.Grid{CRS: crs, Origin: origin, Dx: c.Resolution, Dy: c.Resolution, Nx: n, Ny: n}
+	if values := 2 * len(c.Heights) * len(r.times) * n * n; values > cfdMaxValues {
+		return nil, nil, nil, fmt.Errorf("%d times of %d heights on %d cells do not fit in a geo set: fewer hours, heights or cells", len(r.times), len(c.Heights), n*n)
+	}
+	// the buildings whose centre is within the area and a margin of their own height
+	type near struct {
+		b    map[string]any
+		dist float64
+	}
+	var kept []near
+	for _, b := range r.buildings {
+		var fp [][]float64
+		sx, sy := 0.0, 0.0
+		for _, p := range b.Footprint {
+			x, y := toUTM(p[0], p[1])
+			fp = append(fp, []float64{math.Round(x*100) / 100, math.Round(y*100) / 100})
+			sx, sy = sx+x, sy+y
+		}
+		mx, my := sx/float64(len(fp)), sy/float64(len(fp))
+		margin := c.Radius + 3*b.Height
+		if math.Abs(mx-cx) > margin || math.Abs(my-cy) > margin {
+			continue
+		}
+		kept = append(kept, near{map[string]any{"name": b.Name, "footprint": fp, "height": b.Height}, math.Hypot(mx-cx, my-cy)})
+	}
+	if len(kept) > cfdMaxBuildings {
+		slices.SortFunc(kept, func(a, b near) int { return int(math.Copysign(1, a.dist-b.dist)) })
+		warnings = append(warnings, fmt.Sprintf("%d buildings: the %d nearest to the centre are taken", len(kept), cfdMaxBuildings))
+		kept = kept[:cfdMaxBuildings]
+	}
+	buildings := make([]map[string]any, len(kept))
+	for k, b := range kept {
+		buildings[k] = b.b
+	}
+	triangles := 0
+	var surfaces []map[string]any
+	for _, s := range r.surfaces {
+		triangles += len(s.Triangles)
+		surfaces = append(surfaces, map[string]any{"name": s.Name, "points": s.Points, "triangles": s.Triangles})
+	}
+	if triangles > cfdMaxTriangles {
+		return nil, nil, nil, fmt.Errorf("the scene has %d triangles: at most %d", triangles, cfdMaxTriangles)
+	}
+	if len(buildings)+len(surfaces) == 0 {
+		return nil, nil, nil, errors.New("there are no buildings in the area of the wind")
+	}
+	cases := map[string]any{"grid": map[string]any{"x0": g.Origin[0], "y0": g.Origin[1], "dx": g.Dx, "nx": g.Nx, "ny": g.Ny},
+		"directions": c.Directions, "roughness": c.Roughness, "heights": c.Heights, "cellSize": c.CellSize,
+		"maxCells": c.MaxCells, "iterations": c.Iterations}
+	if len(buildings) > 0 {
+		cases["buildings"] = buildings
+	}
+	if len(surfaces) > 0 {
+		cases["surfaces"] = surfaces
+	}
+	start := r.times[0].At
+	var times []map[string]any
+	for _, t := range r.times {
+		times = append(times, map[string]any{"t": t.At.Sub(start).Seconds(), "speed": t.Speed, "direction": t.Direction})
+	}
+	model = map[string]any{"cases": cases, "times": times}
+	if len(r.probes) > 0 {
+		var probes []map[string]any
+		for _, p := range r.probes {
+			x, y := toUTM(p.Lon, p.Lat)
+			probes = append(probes, map[string]any{"name": p.Name, "x": x, "y": y})
+		}
+		model["probes"] = probes
+	}
+	attribution := "Wind around the buildings by OSI4IOT with OpenFOAM"
+	if r.osm {
+		attribution += "; buildings © OpenStreetMap contributors (ODbL)"
+	}
+	geoSet = map[string]any{"name": c.Set, "grid": g, "bounds": g.Bounds(), "corners": g.Corners(),
+		"start": start.Format(time.RFC3339), "source": "osi4iot:cfd_wind", "attribution": attribution}
+	return model, geoSet, warnings, nil
+}
+
+// utmOf is the UTM zone of a point, and whether it is in the south
+func utmOf(lon, lat float64) (int, bool) { return geo.UTMZone(lon), lat < 0 }
+
+func lonLatToUTM(lon, lat float64, zone int, south bool) (float64, float64) { return geo.ToUTM(lon, lat, zone, south) }
+
+// cfdHash identifies a job, so that a forecast that does not change sends nothing
+func cfdHash(model, geoSet map[string]any) string {
+	data, _ := json.Marshal(map[string]any{"model": model, "start": geoSet["start"], "set": geoSet["name"]})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}

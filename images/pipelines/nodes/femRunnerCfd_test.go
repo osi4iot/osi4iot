@@ -1,0 +1,169 @@
+package nodes
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/osi4iot/fem_go_lib/cfd"
+	"github.com/osi4iot/fem_go_lib/geoset"
+
+	"pipelines/geo"
+)
+
+// two buildings near the centre of the Weather message (-0.39, 39.47): one with its height, one with its levels, and
+// one far away
+const cfdTestGeojson = `{"type": "FeatureCollection", "features": [
+ {"type": "Feature", "properties": {"name": "Nave", "height": "12 m"}, "geometry": {"type": "Polygon", "coordinates":
+   [[[-0.3902, 39.4699], [-0.3898, 39.4699], [-0.3898, 39.4702], [-0.3902, 39.4702], [-0.3902, 39.4699]]]}},
+ {"type": "Feature", "properties": {"building:levels": "4"}, "geometry": {"type": "MultiPolygon", "coordinates":
+   [[[[-0.3895, 39.4695], [-0.3893, 39.4695], [-0.3893, 39.4697], [-0.3895, 39.4695]]]]}},
+ {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates":
+   [[[-0.30, 39.47], [-0.299, 39.47], [-0.299, 39.471], [-0.30, 39.47]]]}}]}`
+
+func cfdJobFor(t *testing.T, settings, payload map[string]any) (map[string]any, map[string]any, []string, error) {
+	t.Helper()
+	c, err := parseCfdConfig(settings)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	r, err := readCfdRequest(c, payload, windTestNow)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return r.cfdJob()
+}
+
+// What the node sends is what fem_go_lib takes: the model and the geo set pass its checks
+func TestCfdJobFromForecast(t *testing.T) {
+	settings := map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdHours": 4.0, "cfdRadius": 100.0,
+		"cfdResolution": 4.0, "cfdDirections": 8.0}
+	payload := weatherMessage(12)
+	payload["cfd"] = map[string]any{"probes": []any{map[string]any{"name": "door", "lon": -0.39, "lat": 39.47}}}
+	model, geoSet, warnings, err := cfdJobFor(t, settings, payload)
+	if err != nil || len(warnings) != 0 {
+		t.Fatal(err, warnings)
+	}
+	data, _ := json.Marshal(map[string]any{"cfd": model, "geo": geoSet})
+	var job struct {
+		Cfd cfd.Model  `json:"cfd"`
+		Geo geoset.Geo `json:"geo"`
+	}
+	if err := json.Unmarshal(data, &job); err != nil {
+		t.Fatal(err)
+	}
+	job.Cfd.Cases.Defaults()
+	if err := job.Cfd.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfd.CheckGeo(&job.Geo, &job.Cfd); err != nil {
+		t.Fatal(err)
+	}
+	c := job.Cfd.Cases
+	if len(c.Buildings) != 2 || c.Buildings[0].Height != 12 || c.Buildings[1].Height != 12 || c.Directions != 8 || c.Roughness != 0.3 ||
+		c.Grid.Nx != 50 || c.Grid.Dx != 4 || len(c.Heights) != 2 || c.Heights[0] != 1.75 {
+		t.Fatalf("cases %+v", c)
+	}
+	// from 09:20 to 14:20, 11:00 without direction
+	if len(job.Cfd.Times) != 4 || job.Cfd.Times[1].T != 7200 || job.Cfd.Times[0].Speed != 7 || job.Cfd.Times[0].Direction != 270 {
+		t.Fatalf("times %+v", job.Cfd.Times)
+	}
+	// the centre of the grid is the centre asked, in its UTM zone
+	g := geoSet["grid"].(geo.Grid)
+	x, y := geo.ToUTM(-0.39, 39.47, 30, false)
+	if g.CRS != "EPSG:32630" || math.Abs(c.Grid.X0+24.5*4-x) > 0.01 || math.Abs(c.Grid.Y0+24.5*4-y) > 0.01 ||
+		math.Abs(job.Cfd.Probes[0].X-x) > 1e-6 || geoSet["source"] != "osi4iot:cfd_wind" {
+		t.Fatalf("grid %+v, probe %+v", c.Grid, job.Cfd.Probes)
+	}
+	// the same job, the same hash; other directions, another
+	again, geo2, _, _ := cfdJobFor(t, settings, payload)
+	settings["cfdDirections"] = 12.0
+	other, geo3, _, _ := cfdJobFor(t, settings, payload)
+	if cfdHash(model, geoSet) != cfdHash(again, geo2) || cfdHash(model, geoSet) == cfdHash(other, geo3) {
+		t.Fatal("the hash of the jobs")
+	}
+	// the body for admin_api
+	body, err := (&femRunnerConfig{Kind: "cfd_wind", Slide: "map"}).femJobBody(map[string]any{"cfd": model, "geo": geoSet}, 7, "n1")
+	if err != nil || body["kind"] != "cfd_wind" || body["slide"] != "map" || body["cfd"] == nil || body["fem"] != nil {
+		t.Fatalf("%v %v", err, body)
+	}
+}
+
+func TestCfdTimesAndBuildingsOfTheMessage(t *testing.T) {
+	payload := map[string]any{"cfd": map[string]any{
+		"times": []any{
+			map[string]any{"time": "2026-12-23T12:00:00Z", "speed": 3.0, "direction": 90.0},
+			map[string]any{"time": "2026-12-23T11:00:00Z", "speed": 4.0, "direction": 80.0},
+		},
+		"buildings": map[string]any{"type": "Polygon", "coordinates": []any{[]any{
+			[]any{1.0001, 41.0001}, []any{1.0003, 41.0001}, []any{1.0003, 41.0003}, []any{1.0001, 41.0001}}}},
+		"heights": []any{2.0}, "set": "around"}}
+	model, geoSet, _, err := cfdJobFor(t, map[string]any{"cfdLon": 1.0002, "cfdLat": 41.0002, "cfdRadius": 50.0}, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	times := model["times"].([]map[string]any)
+	cases := model["cases"].(map[string]any)
+	if len(times) != 2 || times[0]["speed"] != 4.0 || times[1]["t"] != 3600.0 || geoSet["name"] != "around" ||
+		len(cases["buildings"].([]map[string]any)) != 1 || cases["buildings"].([]map[string]any)[0]["height"] != 9.0 {
+		t.Fatalf("%v %v", model, geoSet)
+	}
+	if strings.Contains(geoSet["attribution"].(string), "OpenStreetMap") {
+		t.Fatal("not from OpenStreetMap")
+	}
+}
+
+func TestCfdRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings map[string]any
+		payload  string
+	}{
+		"source":       {map[string]any{"cfdSource": "lidar"}, `{}`},
+		"no centre":    {map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson}, `{"cfd": {"times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
+		"empty":        {map[string]any{"cfdSource": "geojson", "cfdLon": 1.0, "cfdLat": 41.0}, `{"cfd": {"times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
+		"too many":     {map[string]any{"cfdRadius": 5000.0, "cfdResolution": 1.0}, `{}`},
+		"unknown":      {nil, `{"cfd": {"speed": 3}}`},
+		"no buildings": {map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdLon": 10.0, "cfdLat": 50.0}, `{"cfd": {"times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
+		"same time":    {map[string]any{"cfdLon": 1.0, "cfdLat": 41.0}, `{"cfd": {"buildings": {"type": "Polygon", "coordinates": [[[1, 41], [1.001, 41], [1.001, 41.001], [1, 41]]]}, "times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}, {"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
+	} {
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(c.payload), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := cfdJobFor(t, c.settings, payload); err == nil {
+			t.Errorf("%s: not refused", name)
+		}
+	}
+}
+
+func TestOsmBuildings(t *testing.T) {
+	data := []byte(`{"elements": [
+	  {"type": "way", "id": 7, "tags": {"building": "yes", "height": "15.5"}, "geometry": [{"lat": 39.47, "lon": -0.39}, {"lat": 39.47, "lon": -0.3898}, {"lat": 39.4702, "lon": -0.3898}, {"lat": 39.47, "lon": -0.39}]},
+	  {"type": "way", "id": 8, "tags": {"building": "house", "building:levels": "2", "name": "Casa"}, "geometry": [{"lat": 39.47, "lon": -0.39}, {"lat": 39.47, "lon": -0.3899}, {"lat": 39.4701, "lon": -0.3899}, {"lat": 39.47, "lon": -0.39}]},
+	  {"type": "way", "id": 9, "tags": {"building": "yes"}, "geometry": [{"lat": 39.47, "lon": -0.39}]}]}`)
+	b, err := readOsmBuildings(data)
+	if err != nil || len(b) != 2 || b[0].Height != 15.5 || b[0].Name != "way/7" || b[1].Height != 6 || b[1].Name != "Casa" {
+		t.Fatalf("%v %+v", err, b)
+	}
+	if q := overpassQuery(-0.39, 39.47, 300); !strings.Contains(q, `way["building"](around:300,39.4700000,-0.3900000)`) {
+		t.Fatal(q)
+	}
+}
+
+// The scene: its y axis to the east (bearing 90), the ground and an object marked ignore left out
+func TestSceneSurfaces(t *testing.T) {
+	box := sceneObject{Name: "Tank", Points: [][3]float64{{0, 10, 0}, {1, 10, 0}, {0, 10, 5}}, Triangles: [][3]int{{0, 1, 2}}}
+	ground := sceneObject{Name: "Ground", Points: [][3]float64{{-50, -50, 0}, {50, -50, 0}, {0, 50, 0.1}}, Triangles: [][3]int{{0, 1, 2}}}
+	hidden := sceneObject{Name: "Car", Extras: map[string]any{"cfd": "ignore"}, Points: box.Points, Triangles: box.Triangles}
+	c := cfdConfig{SceneLon: 0, SceneLat: 0, SceneBearing: 90}
+	surfaces, left := sceneSurfaces([]sceneObject{box, ground, hidden}, c, func(lon, lat float64) (float64, float64) { return 1000, 2000 })
+	if len(surfaces) != 1 || left != 2 {
+		t.Fatalf("%d %d", len(surfaces), left)
+	}
+	// (0, 10) of the scene is 10 m to the east; (1, 10) is also 1 m to the south
+	p := surfaces[0].Points
+	if math.Abs(p[0][0]-1010) > 1e-9 || math.Abs(p[0][1]-2000) > 1e-9 || math.Abs(p[1][1]-1999) > 1e-9 || p[2][2] != 5 {
+		t.Fatalf("%v", p)
+	}
+}
