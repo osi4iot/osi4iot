@@ -162,7 +162,11 @@ muestran `wind_1_75m` y `wind_10m`.
   `cfdIterations`, `cfdSet` (`cfd_wind`) y `cfdHours` (48).
   - La rejilla: UTM, centrada, origen redondeado al centímetro; los edificios a menos de `radio + 3 H` del centro, los
     2000 más cercanos.
-  - OSM: Overpass (`overpass-api.de`, POST), en memoria 24 h por centro y radio; la atribución de OSM va al conjunto.
+  - OSM: Overpass (POST) en cuatro servidores públicos por turno (`overpass-api.de`, `overpass.private.coffee`,
+    `overpass.kumi.systems`, `maps.mail.ru`): uno ocupado (429, 5xx, una página que no es JSON) pasa al siguiente, y
+    tras recorrerlos se espera 5 s y 20 s antes de otra vuelta; una consulta rechazada (4xx) es un error. Los edificios
+    se guardan 24 h por centro y radio en la memoria del nodo y en el KV del gemelo (cualquier réplica, y tras un
+    reinicio); si Overpass no responde, sirve una copia más vieja con un aviso. La atribución de OSM va al conjunto.
   - La escena: `E = ox + x·cos β + y·sin β`, `N = oy − x·sin β + y·cos β`; se dejan fuera los objetos de menos de
     0,3 m de alto (el suelo) y los que tienen `fem_role` o `cfd` = `ignore` en sus extras.
   - `payload.cfd`: `times`, `probes`, `buildings` (GeoJSON), `hours`, `directions`, `heights`, `roughness`,
@@ -175,3 +179,5 @@ muestran `wind_1_75m` y `wind_10m`.
 - **Lo que difiere del diseño**: la caché está en `cfd_cache/<clave>/` del gemelo (no en la del trabajo); el progreso
   son los casos (`done`, `total`); el ajuste del centro y el radio del área es un cuadrado, no un círculo.
 - **Sin probar**: en una plataforma (Overpass real, el cubo, el reparto), en arm64 y en un caso grande (3 M celdas).
+- **Tras probarla (2026-12-23)**: `overpass-api.de` respondía 502 (todos sus procesos ocupados) y el nodo rechazaba el
+  trabajo. Ahora prueba los otros servidores públicos, reintenta y guarda los edificios en el KV del gemelo (arriba).

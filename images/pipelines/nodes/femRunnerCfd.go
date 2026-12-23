@@ -621,7 +621,9 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 // utmOf is the UTM zone of a point, and whether it is in the south
 func utmOf(lon, lat float64) (int, bool) { return geo.UTMZone(lon), lat < 0 }
 
-func lonLatToUTM(lon, lat float64, zone int, south bool) (float64, float64) { return geo.ToUTM(lon, lat, zone, south) }
+func lonLatToUTM(lon, lat float64, zone int, south bool) (float64, float64) {
+	return geo.ToUTM(lon, lat, zone, south)
+}
 
 // cfdHash identifies a job, so that a forecast that does not change sends nothing
 func cfdHash(model, geoSet map[string]any) string {

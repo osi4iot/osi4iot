@@ -1,10 +1,14 @@
 package nodes
 
 import (
+	"context"
 	"encoding/json"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/osi4iot/fem_go_lib/cfd"
 	"github.com/osi4iot/fem_go_lib/geoset"
@@ -165,5 +169,60 @@ func TestSceneSurfaces(t *testing.T) {
 	p := surfaces[0].Points
 	if math.Abs(p[0][0]-1010) > 1e-9 || math.Abs(p[0][1]-2000) > 1e-9 || math.Abs(p[1][1]-1999) > 1e-9 || p[2][2] != 5 {
 		t.Fatalf("%v", p)
+	}
+}
+
+// TestFetchOverpass: a server at capacity passes to the next, a refused query is an error at once, and the rounds
+// wait between them
+func TestFetchOverpass(t *testing.T) {
+	ctx := context.Background()
+	calls := map[string]int{}
+	server := func(name string, answer func(n int) (int, string)) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls[name]++
+			if r.Method != http.MethodPost || !strings.Contains(r.FormValue("data"), "building") {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			code, body := answer(calls[name])
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	busy := server("busy", func(int) (int, string) {
+		return http.StatusBadGateway, "This Overpass API server is currently at capacity"
+	})
+	html := server("html", func(int) (int, string) { return http.StatusOK, "<html>busy</html>" })
+	good := server("good", func(int) (int, string) { return http.StatusOK, `{"elements": []}` })
+	later := server("later", func(n int) (int, string) {
+		if n < 2 {
+			return http.StatusTooManyRequests, "slow down"
+		}
+		return http.StatusOK, `{"elements": []}`
+	})
+	refused := server("refused", func(int) (int, string) { return http.StatusBadRequest, "syntax error" })
+	query := overpassQuery(-0.4185, 39.4268, 250)
+	client := &http.Client{}
+
+	data, err := fetchOverpass(ctx, client, []string{busy, html, good}, nil, query)
+	if err != nil || string(data) != `{"elements": []}` || calls["busy"] != 1 || calls["html"] != 1 {
+		t.Fatalf("%s %v %v", data, err, calls)
+	}
+	if _, err := fetchOverpass(ctx, client, []string{later}, []time.Duration{time.Millisecond}, query); err != nil || calls["later"] != 2 {
+		t.Fatalf("a second round: %v %v", err, calls)
+	}
+	if _, err := fetchOverpass(ctx, client, []string{refused, good}, nil, query); err == nil || !strings.Contains(err.Error(), "400") || calls["good"] != 1 {
+		t.Fatalf("a refused query: %v %v", err, calls)
+	}
+	_, err = fetchOverpass(ctx, client, []string{busy}, []time.Duration{time.Millisecond}, query)
+	if err == nil || !strings.Contains(err.Error(), "no server") || !strings.Contains(err.Error(), "502") {
+		t.Fatalf("all busy: %v", err)
+	}
+	stop, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := fetchOverpass(stop, client, []string{busy}, []time.Duration{time.Hour}, query); err == nil || !strings.Contains(err.Error(), "in time") {
+		t.Fatalf("cancelled: %v", err)
 	}
 }

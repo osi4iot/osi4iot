@@ -2,6 +2,9 @@ package nodes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,62 +16,159 @@ import (
 	"github.com/osi4iot/fem_go_lib/fem"
 )
 
-// The buildings of a wind around buildings that the node fetches (femRunnerCfd.go): those of OpenStreetMap, kept in
-// memory for a day by centre and radius, and the scene of a slide.
+// The buildings of a wind around buildings that the node fetches (femRunnerCfd.go): those of OpenStreetMap and the
+// scene of a slide. The buildings of OpenStreetMap are kept for a day by centre and radius, in the memory of the node
+// and in the digital twin's KV (any replica, and after a restart); when Overpass cannot answer, an older copy serves.
 
 const (
-	overpassURL      = "https://overpass-api.de/api/interpreter"
 	overpassMaxBytes = 64 << 20
 	osmKeep          = 24 * time.Hour
+	// the most a copy in the KV may take (NATS takes messages of 1 MB)
+	osmKvMaxBytes = 900 << 10
+	// each request to a server of Overpass
+	overpassRequestTimeout = 45 * time.Second
 )
 
-type osmBuildings struct {
-	at        time.Time
-	buildings []cfdBuilding
+// the public servers of Overpass, tried in turn: the main one is often at capacity
+// (https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances)
+var overpassURLs = []string{
+	"https://overpass-api.de/api/interpreter",
+	"https://overpass.private.coffee/api/interpreter",
+	"https://overpass.kumi.systems/api/interpreter",
+	"https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 }
 
-// osmAround is the buildings of OpenStreetMap around a point, from the memory of the node or from Overpass
-func (n *FemRunnerNode) osmAround(ctx context.Context, lon, lat, radius float64) ([]cfdBuilding, error) {
+// the waits before each new round over the servers
+var overpassWaits = []time.Duration{5 * time.Second, 20 * time.Second}
+
+type osmBuildings struct {
+	At        time.Time     `json:"at"`
+	Buildings []cfdBuilding `json:"buildings"`
+}
+
+// osmKvKey is the KV key of the buildings of a centre and radius
+func (n *FemRunnerNode) osmKvKey(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return n.state.prefix + "_osm." + hex.EncodeToString(sum[:8])
+}
+
+// osmAround is the buildings of OpenStreetMap around a point: from the memory of the node, the digital twin's KV or
+// Overpass. When Overpass fails, an older copy serves with a warning.
+func (n *FemRunnerNode) osmAround(ctx context.Context, lon, lat, radius float64) ([]cfdBuilding, string, error) {
 	key := fmt.Sprintf("%.5f %.5f %.0f", lon, lat, radius)
 	n.cfdMu.Lock()
-	if got, ok := n.osm[key]; ok && time.Since(got.at) < osmKeep {
-		n.cfdMu.Unlock()
-		return got.buildings, nil
-	}
+	got, inMemory := n.osm[key]
 	n.cfdMu.Unlock()
-	form := url.Values{"data": {overpassQuery(lon, lat, radius)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, overpassURL, strings.NewReader(form.Encode()))
+	if inMemory && time.Since(got.At) < osmKeep {
+		return got.Buildings, "", nil
+	}
+	kv, kvErr := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
+	if kvErr == nil {
+		var stored osmBuildings
+		if err := kv.GetValue(ctx, n.osmKvKey(key), &stored); err == nil && stored.At.After(got.At) {
+			got, inMemory = stored, true
+			n.keepOsm(key, stored)
+			if time.Since(stored.At) < osmKeep {
+				return stored.Buildings, "", nil
+			}
+		}
+	}
+	data, err := fetchOverpass(ctx, n.Fm.GetFunctionHttpClient(), overpassURLs, overpassWaits, overpassQuery(lon, lat, radius))
 	if err != nil {
-		return nil, err
+		if inMemory {
+			return got.Buildings, fmt.Sprintf("%v; the buildings of %s are used", err, got.At.UTC().Format("2006-01-02 15:04 UTC")), nil
+		}
+		return nil, "", err
+	}
+	buildings, err := readOsmBuildings(data)
+	if err != nil {
+		return nil, "", err
+	}
+	fresh := osmBuildings{At: time.Now(), Buildings: buildings}
+	n.keepOsm(key, fresh)
+	if kvErr == nil {
+		if b, err := json.Marshal(fresh); err == nil && len(b) <= osmKvMaxBytes {
+			if err := kv.SetValue(ctx, n.osmKvKey(key), fresh); err != nil {
+				n.HandleWarn("Wind around buildings: the buildings of OpenStreetMap were not kept: " + err.Error())
+			}
+		}
+	}
+	return buildings, "", nil
+}
+
+func (n *FemRunnerNode) keepOsm(key string, b osmBuildings) {
+	n.cfdMu.Lock()
+	defer n.cfdMu.Unlock()
+	if n.osm == nil {
+		n.osm = map[string]osmBuildings{}
+	}
+	n.osm[key] = b
+}
+
+// fetchOverpass asks the servers of Overpass in turn, and again after each wait, until one answers. A server that
+// is busy (429, 5xx) or cannot be reached passes to the next; a query it refuses (4xx) is an error at once.
+func fetchOverpass(ctx context.Context, client *http.Client, urls []string, waits []time.Duration, query string) ([]byte, error) {
+	form := url.Values{"data": {query}}.Encode()
+	var last error
+	for round := 0; round <= len(waits); round++ {
+		if round > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, fmt.Errorf("OpenStreetMap (Overpass) did not answer in time: %w", last)
+			case <-time.After(waits[round-1]):
+			}
+		}
+		for _, u := range urls {
+			data, retry, err := askOverpass(ctx, client, u, form)
+			if err == nil {
+				return data, nil
+			}
+			if !retry {
+				return nil, err
+			}
+			last = err
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("OpenStreetMap (Overpass) did not answer in time: %w", last)
+			}
+		}
+	}
+	return nil, fmt.Errorf("no server of OpenStreetMap (Overpass) answered: %w", last)
+}
+
+// askOverpass asks one server; retry says whether another server or a later try may answer
+func askOverpass(ctx context.Context, client *http.Client, u, form string) ([]byte, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, overpassRequestTimeout)
+	defer cancel()
+	host := u
+	if p, err := url.Parse(u); err == nil {
+		host = p.Host
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(form))
+	if err != nil {
+		return nil, false, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "osi4iot-pipelines")
-	res, err := n.Fm.GetFunctionHttpClient().Do(req)
+	res, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("OpenStreetMap (Overpass) could not be reached: %w", err)
+		return nil, true, fmt.Errorf("%s could not be reached: %w", host, err)
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, overpassMaxBytes))
 	if err != nil {
-		return nil, err
+		return nil, true, fmt.Errorf("%s: %w", host, err)
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OpenStreetMap (Overpass) answered %d: %.200s", res.StatusCode, strings.TrimSpace(string(data)))
+		retry := res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500
+		return nil, retry, fmt.Errorf("%s answered %d: %.120s", host, res.StatusCode, strings.TrimSpace(string(data)))
 	}
-	buildings, err := readOsmBuildings(data)
-	if err != nil {
-		return nil, err
+	if !json.Valid(data) {
+		// a server at capacity may answer 200 with a page of HTML
+		return nil, true, fmt.Errorf("%s answered something that is not JSON: %.120s", host, strings.TrimSpace(string(data)))
 	}
-	n.cfdMu.Lock()
-	if n.osm == nil {
-		n.osm = map[string]osmBuildings{}
-	}
-	n.osm[key] = osmBuildings{at: time.Now(), buildings: buildings}
-	n.cfdMu.Unlock()
-	return buildings, nil
+	return data, false, nil
 }
 
-// sceneObjects reads the objects of the scene of a slide
 func (n *FemRunnerNode) sceneObjects(ctx context.Context, slide string) ([]sceneObject, error) {
 	file, data, err := n.Fm.SlideScene(ctx, n.GetGroupId(), n.GetDigitalTwinId(), slide)
 	switch {
@@ -106,8 +206,12 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 	if r.buildings == nil {
 		switch c.Source {
 		case cfdSourceOsm:
-			if r.buildings, err = n.osmAround(ctx, c.Lon, c.Lat, c.OsmRadius); err != nil {
+			var stale string
+			if r.buildings, stale, err = n.osmAround(ctx, c.Lon, c.Lat, c.OsmRadius); err != nil {
 				return nil, "", nil, err
+			}
+			if stale != "" {
+				warnings = append(warnings, stale)
 			}
 			r.osm = true
 		case cfdSourceScene:

@@ -42,7 +42,9 @@ const (
 var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced", "flood", "wind", "cfd_wind"}
 
 // femRunnerGeoKind: a kind whose results are geo sets of the slide (flood, wind, cfd_wind), built by the node
-func femRunnerGeoKind(kind string) bool { return kind == "flood" || kind == "wind" || kind == "cfd_wind" }
+func femRunnerGeoKind(kind string) bool {
+	return kind == "flood" || kind == "wind" || kind == "cfd_wind"
+}
 
 // femRunnerEndStates are the states that end a job (admin_api FEM_JOB_END_STATES).
 var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelled": true, "timeout": true}
