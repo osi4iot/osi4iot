@@ -754,3 +754,18 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   rejilla. Una capa cuyo conjunto no tiene valores en el instante de la barra (fuera de sus instantes más de un paso)
   ya no muestra el más cercano: no se dibuja y su leyenda lo dice. La barra muestra junto a la hora cuánto falta o
   cuánto hace («in 46 h»).
+
+### 15.9 Entrega M7a: viento entre edificios con OpenFOAM (2026-12-23, sin probar en una plataforma)
+
+El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
+
+- **fem_go_lib v0.32.0**: paquete `cfd` (un caso de OpenFOAM por dirección con 1 m/s a 10 m, guardado en una caché por
+  su hash; cada instante de la previsión mezcla las dos direcciones vecinas) y `femgo job` de tipo `cfd_wind`;
+  `fem.ReadSceneMeshes`.
+- **Imagen `fem_runner_cfd`** sobre `opencfd/openfoam-run:2606` y el servicio de la CLI `osi4iot service fem_cfd on`;
+  admin_api lo reparte por el pool `cfd`.
+- **Nodo FEM Runner de tipo `cfd_wind`**: edificios de OpenStreetMap, de un GeoJSON o de la escena glb de una
+  diapositiva; el conjunto `cfd_wind` con `wind_1_75m` y `wind_10m`, que muestran las capas Field y Vectors.
+- **riverside_estate**: la diapositiva *buildings*, con el viento alrededor de la nave y una alarma en su puerta.
+- **Queda para M7b**: el relieve, el confort con la rosa de vientos, los Cp en fachadas como cargas FEM y los ensayos
+  del AIJ.

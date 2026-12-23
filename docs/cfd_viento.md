@@ -1,0 +1,177 @@
+# CFD de viento con edificios (entrega M7 de `docs/mapas.md`)
+
+Diseño de la entrega M7a, del 2026-12-23. Desarrolla `docs/mapas.md` §9.3.
+
+## 1. Decisiones
+
+| # | Decisión |
+|---|---|
+| 1 | OpenFOAM de OpenCFD (openfoam.com), la versión más reciente con imagen oficial: **v2606**, `opencfd/openfoam-run:2606` (Ubuntu 26.04, amd64 y arm64, 778 MB). Se ejecuta como procesos aparte, sin enlazarlo (GPL). |
+| 2 | Una imagen propia, **`fem_runner_cfd`**: la de OpenFOAM con el `fem_runner` y el `femgo` de siempre. Un servicio aparte que se activa con la CLI y que solo toma los trabajos `cfd_wind`. |
+| 3 | Edificios de tres fuentes: **huellas GeoJSON** con altura (escritas en el nodo o llegadas en un mensaje), **OpenStreetMap** (Overpass, alrededor de un punto) y la **escena glb** de la diapositiva (colocada con un origen y un rumbo). |
+| 4 | **Suelo llano** en M7a; el relieve del MDT, en M7b. |
+| 5 | RANS estacionario, `simpleFoam` con **k-ω SST**, perfil de capa límite atmosférica neutra en la entrada (`atmBoundaryLayerInlet*`), ley de pared rugosa en el suelo (`atmNutkWallFunction`). |
+| 6 | **Un caso por dirección** (12 por defecto), con la malla girada para que el viento entre siempre por −x. Los casos se calculan con 1 m/s a 10 m; como RANS escala con la velocidad, cada instante de la previsión es la mezcla de las dos direcciones vecinas por su velocidad, **sin volver a calcular**. |
+| 7 | Los casos de una geometría se **guardan en el cubo** (su clave es el hash de lo que los determina): con la previsión siguiente el trabajo solo los combina, en segundos. |
+| 8 | M7a: imagen, reparto, trabajo `cfd_wind`, cortes horizontales como conjunto geo, nodo FEM Runner, ejemplo. **M7b**: confort de peatones con la rosa de vientos (ERA5), Cp en fachadas y cubiertas como cargas FEM, ensayos del AIJ, relieve. |
+
+## 2. Prototipo (2026-12-23)
+
+Un cubo de 20 m, dominio 300 × 200 × 100 m, celdas de 5 m refinadas a 0,6 m en el edificio, 133 000 celdas, un
+núcleo: malla en 9 s, `simpleFoam` converge en 239 iteraciones y 60 s. A 1,75 m: 4,5–5,3 m/s aguas arriba (5,4 del
+perfil logarítmico con 10 m/s a 10 m y z₀ = 0,3 m), 7,1–8,4 m/s en las esquinas (×1,6), 2,0 m/s en la estela a 15 m,
+2,2 m/s delante (estancamiento) y nada dentro del edificio.
+
+## 3. El trabajo `cfd_wind`
+
+Paquete **`cfd`** de fem_go_lib y `femgo job` de tipo `cfd_wind`.
+
+```json
+{
+  "kind": "cfd_wind",
+  "cfd": {
+    "cases": {
+      "buildings": [{"name": "Nave 3", "footprint": [[x, y], ...], "height": 12}],
+      "surfaces": [{"name": "Tank", "points": [[x, y, z], ...], "triangles": [[0, 1, 2], ...]}],
+      "directions": 12,
+      "roughness": 0.3,
+      "heights": [1.75, 10],
+      "cellSize": 1,
+      "maxCells": 3000000,
+      "iterations": 1500
+    },
+    "times": [{"t": 0, "speed": 8.2, "direction": 285}, ...]
+  },
+  "geo": {"name": "cfd_wind", "grid": {...}, "start": "2026-12-23T10:00:00Z"}
+}
+```
+
+- Coordenadas en metros en la rejilla UTM del conjunto (`geo.grid`), z hacia arriba desde el suelo.
+- `cases` es todo lo que determina los casos por dirección: su hash (SHA-256 del JSON con las claves ordenadas,
+  16 caracteres) es la clave de la caché.
+- `times`: la velocidad a 10 m y la dirección de la que viene, de cada instante (de un nodo Weather).
+- Para cada dirección θ el paquete:
+  - gira la geometría y los puntos de la rejilla para que el viento vaya según +x;
+  - el dominio: los edificios con 5 H delante y a los lados, 15 H detrás y 6 H de alto (Franke et al., COST 732),
+    y al menos la rejilla de salida;
+  - `blockMesh` con la celda de fondo mayor que quepa en `maxCells`, una caja refinada alrededor de los edificios y
+    `snappyHexMesh` hasta `cellSize` en sus caras y aristas (`surfaceFeatureExtract`);
+  - `simpleFoam` hasta `iterations` o los residuos;
+  - muestrea U en los centros de las celdas de la rejilla a cada altura (función `sets` de tipo `cloud`), y lo gira de
+    vuelta: el caso es u, v (este, norte) por celda y altura con 1 m/s a 10 m; dentro de un edificio, NaN.
+- Las direcciones corren a la vez, cada una en un proceso de un núcleo (sin MPI), tantas como CPU tenga el trabajo.
+- La combinación: en cada instante, las dos direcciones vecinas a la del viento, interpoladas linealmente en el ángulo
+  y multiplicadas por su velocidad.
+- Salida: el conjunto geo `<name>` con un vector `wind_<h>m` por altura y un instante por cada uno de `times`;
+  `result.json` con los casos (dirección, celdas, iteraciones, residuos, si convergió) y el viento en las sondas.
+- Límites: 36 direcciones, 8 alturas, 500 instantes, 10 M celdas por caso, 2000 edificios, 1 M triángulos.
+
+## 4. fem_runner y su imagen
+
+- `images/fem_runner_cfd/Dockerfile`: `FROM opencfd/openfoam-run:2606`, con el `fem_runner` y el `femgo` (sin MUMPS:
+  `cfd_wind` no los necesita) de las imágenes de siempre.
+- `FEM_RUNNER_KINDS=cfd_wind`: el runner solo toma esos trabajos (consume `femjobs.cfd.>`).
+- La caché: antes de lanzar `femgo`, el runner baja los casos de `…/digitalTwin_<dt>/cfd_cache/<hash>/` a la carpeta del
+  trabajo; al terminar sube los nuevos. Un trabajo con todos los casos en la caché solo combina.
+- Progreso: un caso terminado es una parte (como los puntos de un estudio).
+
+## 5. admin_api
+
+- `cfd_wind` es un tipo de trabajo geo (como `flood` y `wind`).
+- El repartidor lo publica en `femjobs.cfd.org_<org>`, con los límites del pool compartido. Sin servicio CFD, el
+  trabajo se rechaza al enviarlo: «la plataforma no tiene el servicio fem_runner_cfd».
+
+## 6. CLI
+
+`osi4iot service fem_cfd on|off`: el servicio `fem_runner_cfd` en los workers FEM (8 CPU y 16 GB por defecto, 4 h por
+trabajo), con la imagen `DefaultFemCfdImage`.
+
+## 7. pipelines: el nodo FEM Runner de tipo `cfd_wind`
+
+- Ajustes:
+  - los edificios: `geojson` (en el nodo), `osm` (alrededor del centro, en un radio), `scene` (la escena de la
+    diapositiva, con el origen lon/lat de su (0, 0) y el rumbo de su eje y); un mensaje puede traer
+    `payload.cfd.buildings` (GeoJSON);
+  - el área de salida: un centro y un radio, y la resolución;
+  - las direcciones, las alturas, la rugosidad, la celda más fina y el conjunto (`cfd_wind`).
+- Los vientos: el mensaje de un nodo Weather (como el tipo `wind`) o `payload.cfd.times`.
+- OSM: `way["building"]` de Overpass; la altura de `height`, de `building:levels` × 3 m o 9 m; se guarda en memoria
+  por centro y radio.
+
+## 8. frontend
+
+Los ajustes del tipo `cfd_wind` en el nodo FEM Runner, su ayuda y sus comprobaciones. Las capas Field y Vectors ya
+muestran `wind_1_75m` y `wind_10m`.
+
+## 9. Ejemplo
+
+`riverside_estate`: una diapositiva con la nave y los edificios de OSM de alrededor, el viento a 1,75 m con la previsión.
+
+## 10. M7b
+
+- El relieve del MDT como suelo (una superficie STL y `snappyHexMesh` sobre ella).
+- El confort de peatones (Lawson, NEN 8100) con la rosa de vientos de ERA5.
+- Los Cp en fachadas y cubiertas (función `surfaces` sobre los patches de los edificios) como cargas de un modelo FEM.
+- Los ensayos del AIJ (caso A, edificio aislado 1:1:2; caso C, grupo de edificios) y CEDVAL.
+
+## 11. Estado de M7a (2026-12-23, sin probar en una plataforma)
+
+- **fem_go_lib**: paquete `cfd` (`model.go`, `geometry.go`, `case.go`, `run.go`, `compose.go`) y `femgo job` de tipo
+  `cfd_wind` (`cmd/femgo/job_cfd.go`); `fem.ReadSceneMeshes` lee las mallas de una escena glb (nombre, material,
+  extras, puntos y triángulos en el sistema de la escena). Hace falta la etiqueta **v0.32.0**.
+  - Los valores por defecto: 12 direcciones, z₀ = 0,3 m, alturas 1,75 y 10 m, celda de 1 m en los edificios,
+    3 M celdas por caso, 1500 iteraciones.
+  - El dominio: 5 H delante y a los lados, 15 H detrás, alto max(6 H, 2 H + 20 m). La celda de fondo se elige para
+    que la malla quepa en un cuarto de `maxCells`; hasta 7 niveles de refinado, una caja cercana a los edificios y una
+    capa sobre la rejilla de salida, para que el muestreo no caiga en celdas gruesas.
+  - Las huellas se extruyen desde 1 m bajo el suelo; las tapas se triangulan por orejas. Las superficies de la escena
+    se giran como los edificios.
+  - El muestreo: una función `sets` de tipo `cloud` en `controlDict`, que escribe
+    `postProcessing/gridSample/<t>/grid_U.xy`; los puntos que caen dentro de un edificio faltan y se leen como NaN
+    (en `result.json`, `null`).
+  - Un caso guardado es `case_<dirección>.bin` ("OSI4CFD1", una cabecera JSON y u, v en float32 por altura).
+  - Cada caso usa un núcleo; corren a la vez `min(CPU, memoria / (maxCells · 2 kB + 200 MB))`. Un error cancela el
+    resto.
+  - `femgo job -key <dir>` dice la clave de la caché (el hash de `cases`) sin calcular; cada caso nuevo se anuncia
+    con el evento `{"event": "case", "file": "cache/case_…bin", "done", "total"}`.
+  - `result.json`: `hash`, `start`, `times` (segundos desde `start`), `heights`, `cases` (dirección, celdas,
+    iteraciones, si convergió, residuo, segundos, si venía de la caché, puntos que faltan), `probes`
+    (`speed[instante][altura]`, `direction`), `maxSpeed` por altura, `warnings` y `sets`.
+- **Validación** (`TestOpenFOAM`, con `CFD_DOCKER=1`, en la imagen `opencfd/openfoam-run:2606`): un cubo de 20 m,
+  4 direcciones de unas 103 000 celdas, convergen en 127–179 iteraciones, 97 s en total. Aguas arriba, 9,98 m/s a 10 m
+  con 10 m/s; a 1,75 m, entre 3,5 y 6; en la esquina, más de 1,5 veces el de aguas arriba; en la estela, flujo de
+  vuelta (u < 0), con el vórtice en herradura y la reinserción a unos 2,3 H; dentro del cubo, nada.
+- **fem_runner**: `FEM_RUNNER_KINDS=cfd_wind` hace de la réplica una de CFD (asunto `femjobs.cfd.>`, consumidor
+  `fem_runner_cfd`, pool `cfd`, 4 h por defecto); no puede tener pool propio. El mensaje del trabajo trae `cache`
+  (`…/digitalTwin_<dt>/cfd_cache/`, de la misma organización); el runner pregunta la clave a `femgo`, baja
+  `<clave>/case_*.bin` y sube cada caso nuevo en cuanto `femgo` lo anuncia, así que un trabajo cortado conserva los
+  casos hechos. Una réplica de siempre rechaza `cfd_wind`, y una de CFD los demás tipos.
+- **Imagen `fem_runner_cfd`** (`images/fem_runner_cfd/`): `femgo` sin CGO (`go install …/cmd/femgo@FEM_GO_LIB_VERSION`)
+  y el `fem_runner` de `images/fem_runner`, sobre `opencfd/openfoam-run:2606`, usuario 10001. Probada en local (amd64)
+  con un trabajo de dos edificios: 4 casos en 18 s y el canal entre ellos.
+- **admin_api**: `cfd_wind` es un tipo geo; va al pool `cfd` (`FEM_CFD_POOL`) con los límites del compartido;
+  `femPool` de una organización no puede ser `cfd`; sin una clave `cfd.*` en `FEM_RUNNERS` (mirado cada 60 s) el
+  trabajo se rechaza con 503 `NO_CFD`.
+- **CLI**: `osi4iot service fem_cfd on|off [--max-seconds N]`; el servicio `fem_runner_cfd` (secreto
+  `fem_cfd_config`, `FEM_CFD_ENABLED` y `FEM_CFD_MAX_SECONDS` en el estado) necesita `fem_runner` encendido, va donde
+  el pool `cfd` (`node add --fem-pool cfd`) o, si no hay workers de ese pool, donde el compartido.
+- **pipelines** (`nodes/femRunnerCfd.go`, `femRunnerCfdNode.go`): los ajustes `cfdSource` (`osm` por defecto,
+  `geojson`, `scene`), `cfdGeojson`, `cfdOsmRadius` (300 m), `cfdSceneSlide`, `cfdSceneLon`, `cfdSceneLat`,
+  `cfdSceneBearing`, `cfdLon`, `cfdLat` (0 y 0: el centro del mensaje del Weather), `cfdRadius` (200 m),
+  `cfdResolution` (5 m), `cfdDirections`, `cfdHeights` (`"1.75, 10"`), `cfdRoughness`, `cfdCellSize`, `cfdMaxCells`,
+  `cfdIterations`, `cfdSet` (`cfd_wind`) y `cfdHours` (48).
+  - La rejilla: UTM, centrada, origen redondeado al centímetro; los edificios a menos de `radio + 3 H` del centro, los
+    2000 más cercanos.
+  - OSM: Overpass (`overpass-api.de`, POST), en memoria 24 h por centro y radio; la atribución de OSM va al conjunto.
+  - La escena: `E = ox + x·cos β + y·sin β`, `N = oy − x·sin β + y·cos β`; se dejan fuera los objetos de menos de
+    0,3 m de alto (el suelo) y los que tienen `fem_role` o `cfd` = `ignore` en sus extras.
+  - `payload.cfd`: `times`, `probes`, `buildings` (GeoJSON), `hours`, `directions`, `heights`, `roughness`,
+    `cellSize`, `set`. «Solo si cambian» compara un hash de los edificios, los vientos y los ajustes.
+- **frontend**: el tipo `cfd_wind` en el editor del nodo FEM Runner, sus comprobaciones (las de pipelines), su ayuda y
+  sus pruebas; `cfd` no se puede escoger como pool exclusivo en *FEM usage*.
+- **Ejemplo**: `riverside_estate` tiene la diapositiva *buildings*: los edificios de OSM a 250 m de la nave, un cuadro
+  de 300 m en celdas de 3 m, el viento a 1,75 m (colores y partículas) y a 10 m, un informe y una alarma del viento en
+  la puerta de la nave.
+- **Lo que difiere del diseño**: la caché está en `cfd_cache/<clave>/` del gemelo (no en la del trabajo); el progreso
+  son los casos (`done`, `total`); el ajuste del centro y el radio del área es un cuadrado, no un círculo.
+- **Sin probar**: en una plataforma (Overpass real, el cubo, el reparto), en arm64 y en un caso grande (3 M celdas).
