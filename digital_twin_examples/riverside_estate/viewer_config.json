@@ -331,6 +331,18 @@
                   "hidden": true
                 },
                 {
+                  "id": "comfort",
+                  "type": "field",
+                  "title": "Comfort at 1.75 m (Lawson: 1 sitting … 5 uncomfortable)",
+                  "set": "cfd_comfort",
+                  "variable": "comfort_1_75m",
+                  "colormap": "comfort",
+                  "opacity": 0.6,
+                  "min": 1,
+                  "max": 5,
+                  "hidden": true
+                },
+                {
                   "id": "assets",
                   "type": "assets",
                   "title": "Assets",
@@ -384,6 +396,10 @@
               "forecast": {
                 "type": "button",
                 "label": "Calculate the forecast"
+              },
+              "comfort": {
+                "type": "button",
+                "label": "Calculate the comfort"
               }
             }
           },
@@ -405,7 +421,7 @@
             "y": 8,
             "w": 4,
             "h": 4,
-            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own, in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a comfort study. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
+            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own, in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\n*Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes the same directions with it: how often the wind at each cell passes each speed, with the gusts from the turbulence of OpenFOAM. The layer *Comfort at 1.75 m* shows the classes of Lawson: blue for sitting, green for standing, yellow for strolling, orange for walking, red uncomfortable.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
           }
         ]
       }

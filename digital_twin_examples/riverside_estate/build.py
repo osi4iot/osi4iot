@@ -234,6 +234,7 @@ WIND_SIMULATOR = {
                   "defaultValue": 270, "step": 10},
     "calculate": {"type": "button", "label": "Calculate this wind"},
     "forecast": {"type": "button", "label": "Calculate the forecast"},
+    "comfort": {"type": "button", "label": "Calculate the comfort"},
 }
 
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
@@ -247,9 +248,14 @@ OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the
 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each
 building, the speed-up at the corners and in the passages.
 
+*Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes
+the same directions with it: how often the wind at each cell passes each speed, with the gusts from the turbulence of
+OpenFOAM. The layer *Comfort at 1.75 m* shows the classes of Lawson: blue for sitting, green for standing, yellow for
+strolling, orange for walking, red uncomfortable.
+
 Lawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches
 the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then):
-a sketch of the flow, not a comfort study. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."""
+a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."""
 
 
 def map_options():
@@ -304,6 +310,10 @@ def buildings_map():
              "variable": "wind_1_75m", "color": "#ffffff", "opacity": 0.9, "particles": 2000, "speed": 1},
             {"id": "roofs", "type": "field", "title": "Wind at 10 m", "set": "cfd_wind", "variable": "wind_10m",
              "colormap": "turbo", "opacity": 0.55, "units": "m/s", "hidden": True},
+            # the classes of Lawson, 1 sitting to 5 uncomfortable (Calculate the comfort)
+            {"id": "comfort", "type": "field", "title": "Comfort at 1.75 m (Lawson: 1 sitting … 5 uncomfortable)",
+             "set": "cfd_comfort", "variable": "comfort_1_75m", "colormap": "comfort", "opacity": 0.6, "min": 1,
+             "max": 5, "hidden": True},
             {"id": "assets", "type": "assets", "title": "Assets", "scope": "twin", "color": "#e8590c"},
         ],
         "time": {"follow": "live"},

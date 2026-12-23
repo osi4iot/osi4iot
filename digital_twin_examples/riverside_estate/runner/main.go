@@ -204,6 +204,10 @@ func main() {
 	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
 	chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
 	check(len(chosen["times"].([]any)) == 25, "the forecast sent: %v", chosen)
+	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "comfort": 1})
+	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
+	chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
+	check(chosen["comfort"] == true && chosen["times"] == nil && len(chosen["probes"].([]any)) == 1, "the comfort asked: %v", chosen)
 
 	// the wind around the buildings
 	cfd := r.load(filepath.Join(dir, "cfd_report.js"))
@@ -219,6 +223,18 @@ func main() {
 	door := payloadOf(out, 1)
 	check(door["door"] == 4.1, "the wind at the door: %v", door)
 	check(strings.Contains(text(out, "buildings", "cfd"), "12-23 10:00 UTC"), "the hour of the strongest wind")
+	// the comfort: the share of the area in each class, and the door
+	out = r.call("cfd", cfd, map[string]any{"jobId": "j4", "state": "done", "attempts": 1, "cpuSeconds": 30, "result": map[string]any{
+		"times": []any{}, "heights": []any{1.75, 10.0}, "cases": []any{map[string]any{"direction": 0.0, "cached": true}},
+		"comfort": map[string]any{"criteria": "lawson", "factor": 0.867, "gusts": true, "heights": []any{1.75, 10.0},
+			"areas":       []any{[]any{0.42, 0.31, 0.17, 0.08, 0.02}, []any{0.1, 0.2, 0.3, 0.2, 0.2}},
+			"safetyAreas": []any{[]any{0.97, 0.02, 0.01}, []any{0.9, 0.05, 0.05}},
+			"probes": []any{map[string]any{"name": "door", "class": []any{2.0, 3.0}, "safety": []any{0.0, 0.0},
+				"speed5": []any{5.3, 7.1}, "over5": []any{6.2, 14.0}}}}}})
+	fmt.Println(text(out, "buildings", "cfd"))
+	comfort := text(out, "buildings", "cfd")
+	check((len(out) < 2 || out[1] == nil) && strings.Contains(comfort, "| 🟦 sitting | 42% |") && strings.Contains(comfort, "**At the door:** 🟩 standing; 5.3 m/s") &&
+		strings.Contains(comfort, "| ⚠️ unsafe for the frail and the cyclists or worse | 3% |"), "the comfort report: %s", comfort)
 
 	// a flood scenario, and its report
 	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))

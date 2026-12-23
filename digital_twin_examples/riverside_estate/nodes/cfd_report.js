@@ -4,6 +4,8 @@
 // time (minutes to an hour); then each forecast only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
 // set cfd_wind of the slide "buildings", and payload.result.probes has it at the door of the warehouse. This node writes
 // it for the slide (output 1, dtm2sim) and sends the strongest wind at the door to the Alarm node (output 2).
+// A job of comfort (the button Calculate the comfort) mixes the same cases with the wind climate of ERA5:
+// payload.result.comfort has the share of the area in each class and the class at the door.
 const SLIDE = "buildings";
 const PEDESTRIAN = 0; // the first height: 1.75 m
 
@@ -15,6 +17,42 @@ const timeOf = (start, t) => {
     const ms = Date.parse(start || "");
     return isNaN(ms) ? fmt(t / 3600, 0) + " h after the first hour" : new Date(ms + t * 1000).toISOString().slice(5, 16).replace("T", " ") + " UTC";
 };
+
+// the classes of the criteria (1 to 5) and the steps of safety (0 to 2)
+const CLASSES = {
+    lawson: ["🟦 sitting", "🟩 standing", "🟨 strolling", "🟧 walking", "🟥 uncomfortable"],
+    nen8100: ["🟦 A", "🟩 B", "🟨 C", "🟧 D", "🟥 E"],
+};
+const SAFETY = {
+    lawson: ["safe", "unsafe for the frail and the cyclists", "unsafe for everybody"],
+    nen8100: ["no danger", "limited risk", "dangerous"],
+};
+const pct = (x) => fmt(x * 100, 0) + "%";
+
+function comfortReport(p, r) {
+    const c = r.comfort;
+    const names = CLASSES[c.criteria] || CLASSES.lawson;
+    const safety = SAFETY[c.criteria] || SAFETY.lawson;
+    const areas = (c.areas || [])[PEDESTRIAN] || [];
+    const unsafe = (c.safetyAreas || [])[PEDESTRIAN] || [];
+    const lines = [
+        "**The comfort of the pedestrians at 1.75 m** (" + (c.criteria === "nen8100" ? "NEN 8100" : "Lawson") +
+            (c.gusts ? ", with the gusts" : "") + "; the climate of ERA5, × " + fmt(c.factor, 2) + " to the ground of the site)",
+        "",
+        "| Class | Area |",
+        "|---|---|",
+    ];
+    for (let k = 0; k < names.length; k++) lines.push("| " + names[k] + " | " + pct(areas[k]) + " |");
+    lines.push("| ⚠️ " + safety[1] + " or worse | " + pct((unsafe[1] || 0) + (unsafe[2] || 0)) + " |");
+    const door = (c.probes || [])[0];
+    if (door && door.class[PEDESTRIAN] !== null) {
+        const k = door.class[PEDESTRIAN];
+        lines.push("", "**At the door:** " + names[k - 1] + "; " + fmt(door.speed5[PEDESTRIAN], 1) + " m/s 5% of the time, above 5 m/s " +
+            fmt(door.over5[PEDESTRIAN], 1) + "% of the time; " + safety[door.safety[PEDESTRIAN]] + ".");
+    }
+    lines.push("", "_Turn on the layer **Comfort at 1.75 m** of the map._");
+    return lines.join("\n");
+}
 
 function process(msg) {
     const p = msg.payload || {};
@@ -43,6 +81,10 @@ function process(msg) {
         return [{ topic: msg.topic, payload: out }, null];
     }
     const r = p.result || {};
+    if (r.comfort) {
+        panel.cfd = comfortReport(p, r);
+        return [{ topic: msg.topic, payload: out }, null];
+    }
     const cases = r.cases || [];
     const cached = cases.filter((c) => c.cached).length;
     const converged = cases.filter((c) => c.converged || c.cached).length;
