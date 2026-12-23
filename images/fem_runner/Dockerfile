@@ -42,7 +42,7 @@ RUN set -e; t=$(cat /target); mkdir /src /out; cd /src; \
     cp -L libopenblas.so.0 /out/; $t-strip --strip-unneeded /out/libopenblas.so.0; cp LICENSE /out/OpenBLAS.txt; cd /; rm -rf /src
 
 FROM golang:1.26-bookworm AS femgo-builder
-ARG FEM_GO_LIB_VERSION=v0.30.0
+ARG FEM_GO_LIB_VERSION=v0.31.0
 RUN apt-get update && apt-get install -y --no-install-recommends libmumps-seq-dev libopenblas-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
