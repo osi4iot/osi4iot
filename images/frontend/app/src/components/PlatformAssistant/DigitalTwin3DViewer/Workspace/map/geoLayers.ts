@@ -73,6 +73,8 @@ export interface GeoTime {
     index: number;
     follow: MapTimeFollow;
     playing: boolean;
+    loop: boolean;
+    setLoop: (loop: boolean) => void;
     setIndex: (index: number) => void;
     setFollow: (follow: MapTimeFollow) => void;
     setPlaying: (playing: boolean) => void;
@@ -84,6 +86,8 @@ export const useGeoTime = (layers: { access: GeoSetAccess }[], initial: MapTimeF
     const [follow, setFollow] = useState<MapTimeFollow>(initial);
     const [chosen, setChosen] = useState<number | null>(null);
     const [playing, setPlaying] = useState(false);
+    // playing goes round to the first time after the last one, or stops there
+    const [loop, setLoop] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => setFollow(initial), [initial]);
     // live: the clock, every minute
@@ -94,17 +98,24 @@ export const useGeoTime = (layers: { access: GeoSetAccess }[], initial: MapTimeF
     }, [follow]);
     const live = liveIndex(timeline, now);
     const index = follow === "live" || chosen === null ? live : Math.min(chosen, Math.max(timeline.length - 1, 0));
-    // playing: a time each 700 ms, round
+    // playing: a time each 700 ms, round when it loops
     useEffect(() => {
         if (!playing || timeline.length < 2) return;
-        const timer = setInterval(() => setChosen((c) => ((c ?? live) + 1) % timeline.length), 700);
+        const timer = setInterval(() => setChosen((c) => Math.min((c ?? live) + 1, loop ? Infinity : timeline.length - 1) % timeline.length), 700);
         return () => clearInterval(timer);
-    }, [playing, timeline.length, live]);
+    }, [playing, timeline.length, live, loop]);
+    // without the loop it stops at the last time
+    const last = timeline.length - 1;
+    useEffect(() => {
+        if (playing && !loop && index >= last) setPlaying(false);
+    }, [playing, loop, index, last]);
     return {
         timeline,
         index,
         follow,
         playing,
+        loop,
+        setLoop,
         setIndex: (i) => {
             setChosen(i);
             setFollow("bar");
@@ -116,7 +127,8 @@ export const useGeoTime = (layers: { access: GeoSetAccess }[], initial: MapTimeF
         },
         setPlaying: (p) => {
             if (p) {
-                setChosen(index);
+                // from the start when it stopped at the end
+                setChosen(!loop && index >= last ? 0 : index);
                 setFollow("bar");
             }
             setPlaying(p);

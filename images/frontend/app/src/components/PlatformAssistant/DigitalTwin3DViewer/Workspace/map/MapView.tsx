@@ -10,14 +10,14 @@ import type { GeoJSONSource, ImageSource, Map as MapLibreMap, RasterTileSource, 
 import type { LiveValueStore } from "../liveValues";
 import type { BaseMap } from "./baseMapsApi";
 import { EMPTY, FieldShown, MapAsset, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
-import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt } from "./mapPanel";
+import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt, withShown } from "./mapPanel";
 import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
 import { radarFrameAt, radarTileUrl, useRadarFrames } from "./radar";
 import { DEM_PROTOCOL, DemSource, demMaxZoom, demProtocol, registerDem, withTerrain } from "./terrain";
 import { GeoSetAccess, bilinear, indexOf, readGeoTime, variableOf } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
-import { FieldLegends, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
+import { FieldLegends, LayerMenu, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
 import { BACKGROUND, baseMapSourceUrl, mapStyle, pmtilesProtocol } from "./mapStyle";
 
 type MapLibre = typeof import("maplibre-gl");
@@ -108,6 +108,8 @@ export interface MapViewProps {
     baseMapsLoaded?: boolean;
     // the geo sets of the slide (geoSets.ts)
     geoSets?: GeoSetAccess[];
+    // the menu to show and hide the layers while looking (the editor has its own list)
+    layerMenu?: boolean;
 }
 
 // the values of the geo layers at a point, as text
@@ -130,7 +132,20 @@ export const valueLines = (states: GeoLayerState[], lon: number, lat: number): s
 
 const NO_SETS: GeoSetAccess[] = [];
 
-export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, onViewChange, goTo, label = "Map", baseMapsLoaded = true, geoSets = NO_SETS }) => {
+export const MapView: FC<MapViewProps> = ({
+    options: panelOptions,
+    baseMaps,
+    store,
+    assets,
+    onViewChange,
+    goTo,
+    label = "Map",
+    baseMapsLoaded = true,
+    geoSets = NO_SETS,
+    layerMenu = true,
+}) => {
+    const [shown, setShown] = useState<Record<string, boolean>>({});
+    const options = useMemo(() => withShown(panelOptions, shown), [panelOptions, shown]);
     const container = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const [lib, setLib] = useState<MapLibre | null>(null);
@@ -429,6 +444,7 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
                 />
             ))}
             <FieldLegends states={geoStates} radar={options.layers.some((l) => l.type === "radar" && !l.hidden) ? radarFrame?.time : undefined} />
+            {layerMenu && <LayerMenu layers={options.layers} onShow={(id, on) => setShown((s) => ({ ...s, [id]: on }))} />}
             {tip && <ValueTip at={tip} lines={tip.lines} />}
             {series && <SeriesView series={{ ...series, now: shownTime }} onClose={() => setSeries(null)} />}
             {time.timeline.length > 0 && (
@@ -437,9 +453,11 @@ export const MapView: FC<MapViewProps> = ({ options, baseMaps, store, assets, on
                     index={time.index}
                     follow={time.follow}
                     playing={time.playing}
+                    loop={time.loop}
                     onIndex={time.setIndex}
                     onFollow={time.setFollow}
                     onPlaying={time.setPlaying}
+                    onLoop={time.setLoop}
                 />
             )}
             {failed ? (

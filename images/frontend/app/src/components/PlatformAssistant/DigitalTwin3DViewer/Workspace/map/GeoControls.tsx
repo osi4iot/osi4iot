@@ -1,9 +1,9 @@
-// What a Map panel shows of its geo layers besides the map: the bar of time (play, live), the scale of each field, the
-// values under the pointer and the series of a point that was clicked.
-import { FC } from "react";
+// What a Map panel shows of its geo layers besides the map: the bar of time (play, loop, live), the menu of the layers
+// shown, the scale of each field, the values under the pointer and the series of a point that was clicked.
+import { FC, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { Pause, Play, Radio, X } from "lucide-react";
-import type { MapTimeFollow } from "./mapPanel";
+import { Layers, Pause, Play, Radio, Repeat, X } from "lucide-react";
+import { MAP_LAYER_LABELS, MapLayer, MapTimeFollow } from "./mapPanel";
 import { colormapGradient } from "./geoField";
 import type { GeoLayerState } from "./geoLayers";
 
@@ -52,13 +52,25 @@ export const TimeBar: FC<{
     index: number;
     follow: MapTimeFollow;
     playing: boolean;
+    loop: boolean;
     onIndex: (index: number) => void;
     onFollow: (follow: MapTimeFollow) => void;
     onPlaying: (playing: boolean) => void;
-}> = ({ timeline, index, follow, playing, onIndex, onFollow, onPlaying }) => (
+    onLoop: (loop: boolean) => void;
+}> = ({ timeline, index, follow, playing, loop, onIndex, onFollow, onPlaying, onLoop }) => (
     <Bar role="group" aria-label="Time of the fields">
         <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => onPlaying(!playing)} disabled={timeline.length < 2}>
             {playing ? <Pause size={13} /> : <Play size={13} />}
+        </button>
+        <button
+            type="button"
+            aria-label="Loop"
+            aria-pressed={loop}
+            title={loop ? "Playing goes round (press to stop at the last time)" : "Playing stops at the last time (press to go round)"}
+            onClick={() => onLoop(!loop)}
+            disabled={timeline.length < 2}
+        >
+            <Repeat size={13} />
         </button>
         <input
             type="range"
@@ -74,6 +86,85 @@ export const TimeBar: FC<{
         </button>
     </Bar>
 );
+
+const Menu = styled.div`
+    position: absolute;
+    right: 50px;
+    top: 10px;
+    color: #e9ecef;
+    font-size: 12px;
+
+    > button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 8px;
+        border: none;
+        border-radius: 6px;
+        background: rgba(22, 25, 29, 0.82);
+        color: inherit;
+        cursor: pointer;
+        font-size: 12px;
+    }
+    ul {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        min-width: 220px;
+        max-height: 60vh;
+        overflow: auto;
+        margin: 0;
+        padding: 6px 0;
+        list-style: none;
+        border-radius: 8px;
+        background: rgba(22, 25, 29, 0.92);
+    }
+    label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    label:hover {
+        background: rgba(255, 255, 255, 0.08);
+    }
+`;
+
+// the layers of the panel, to show or hide while looking at it (not saved: the editor saves which are hidden)
+export const LayerMenu: FC<{ layers: MapLayer[]; onShow: (id: string, shown: boolean) => void }> = ({ layers, onShow }) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const away = (e: MouseEvent) => {
+            if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+        };
+        document.addEventListener("mousedown", away);
+        return () => document.removeEventListener("mousedown", away);
+    }, [open]);
+    if (layers.length < 2) return null;
+    return (
+        <Menu ref={box}>
+            <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+                <Layers size={13} /> Layers
+            </button>
+            {open && (
+                <ul aria-label="Layers of the map">
+                    {[...layers].reverse().map((l) => (
+                        <li key={l.id}>
+                            <label>
+                                <input type="checkbox" checked={!l.hidden} onChange={(e) => onShow(l.id, e.target.checked)} />
+                                {l.title || MAP_LAYER_LABELS[l.type]}
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Menu>
+    );
+};
 
 const Legends = styled.div`
     position: absolute;

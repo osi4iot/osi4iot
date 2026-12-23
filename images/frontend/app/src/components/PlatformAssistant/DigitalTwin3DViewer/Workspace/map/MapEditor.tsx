@@ -1141,6 +1141,7 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 goTo={goTo}
                                 label="Preview of the map"
                                 geoSets={geoSets}
+                                layerMenu={false}
                             />
                         </Preview>
                         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>

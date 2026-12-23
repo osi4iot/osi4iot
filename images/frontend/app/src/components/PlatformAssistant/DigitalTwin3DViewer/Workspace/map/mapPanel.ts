@@ -249,6 +249,12 @@ export interface MapTerrain {
     hillshade?: boolean;
 }
 
+// the layers shown and hidden in the menu of the view (not saved), over those of the panel
+export const withShown = (options: MapOptions, shown: Record<string, boolean>): MapOptions => {
+    if (!options.layers.some((l) => l.id in shown && shown[l.id] === !!l.hidden)) return options;
+    return { ...options, layers: options.layers.map((l) => (l.id in shown ? { ...l, hidden: !shown[l.id] } : l)) };
+};
+
 export const MAP_EXAGGERATION: [number, number] = [0.1, 10];
 
 export const DEFAULT_MAP_VIEW: MapView = { center: [-3.7, 40.4], zoom: 5, bearing: 0, pitch: 0 };
