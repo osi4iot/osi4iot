@@ -750,3 +750,7 @@ Imágenes (2026-12-23): fem_runner 2.0.25 con `FEM_GO_LIB_VERSION=v0.30.0` (el t
 Las sondas de las inundaciones (2026-12-23, entrega M6 de `docs/mapas.md`): fem_go_lib v0.31.0 (`hydro.Probes`; el
 `result.json` de un trabajo `flood` lleva el agua en cada sonda). Imágenes: fem_runner 2.0.26 con
 `FEM_GO_LIB_VERSION=v0.31.0`, pipelines 2.0.22, admin_api 2.0.15 y frontend 2.0.16; la CLI las despliega.
+
+El viento entre edificios con OpenFOAM (2026-12-23, entrega M7a de `docs/mapas.md`, `docs/cfd_viento.md`): fem_go_lib
+v0.32.0 (paquete `cfd`, trabajo `cfd_wind`). Imágenes: fem_runner 2.0.27 con `FEM_GO_LIB_VERSION=v0.32.0`, la nueva
+fem_runner_cfd 2.0.27 (OpenFOAM v2606), pipelines 2.0.23, admin_api 2.0.16 y frontend 2.0.19; la CLI las despliega.
