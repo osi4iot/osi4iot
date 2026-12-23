@@ -36,7 +36,7 @@ import {
 	setFemJobSaved,
 	withFemJobLock,
 } from "./femJobDAL";
-import { FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion } from "./femJobService";
+import { FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
 import { kickFemDispatcher, setFemJobEndHandler, startFemDispatcher } from "./femJobDispatcher";
 
 export const FEM_JOB_EVENTS_STREAM = "FEM_JOB_EVENTS";
@@ -101,8 +101,8 @@ const notifyGeoSet = async (job: IFemJobRow, name: string, version: string): Pro
 	natsClient.publish(topicNatsSubject("dtm2sim", topic.groupUid, topic.topicUid), JSON.stringify(message));
 };
 
-// Saves the geo sets of a flood (out/geo/<name>/) in its slide; the reason when it could not
-const saveFloodToSlide = async (
+// Saves the geo sets of a flood or a wind (out/geo/<name>/) in its slide; the reason when it could not
+const saveGeoSetsToSlide = async (
 	job: IFemJobRow,
 	digitalTwin: { orgId: number; groupId: number; id: number }
 ): Promise<string> => {
@@ -115,7 +115,7 @@ const saveFloodToSlide = async (
 		const [name, file] = o.key.slice(base.length + 1).split("/");
 		if (file === "manifest.json") names.add(name);
 	}
-	if (names.size === 0) return "The flood left no geo sets";
+	if (names.size === 0) return `The ${job.kind} left no geo sets`;
 	for (const name of [...names].sort()) {
 		let version: string | null;
 		try {
@@ -135,8 +135,8 @@ const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: strin
 	const digitalTwin = await getDigitalTwinByProp("id", job.digitalTwinId);
 	if (!digitalTwin || Number(digitalTwin.groupId) !== job.groupId)
 		return "The digital twin of the job no longer exists";
-	if (job.kind === "flood")
-		return saveFloodToSlide(job, {
+	if (isGeoJob(job.kind))
+		return saveGeoSetsToSlide(job, {
 			orgId: Number(digitalTwin.orgId),
 			groupId: Number(digitalTwin.groupId),
 			id: Number(digitalTwin.id),

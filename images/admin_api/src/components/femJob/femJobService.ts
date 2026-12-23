@@ -52,8 +52,12 @@ export const femJobVersion = (jobId: string, part = ""): string =>
 		.digest("hex")
 		.slice(0, 16);
 
-// the name of the geo sets of a flood (its _max adds 4): as a geo set's (geoSetValidation.ts GEO_SET_NAME)
+// the name of the geo sets of a flood (its _max adds 4) or of a wind: as a geo set's (geoSetValidation.ts GEO_SET_NAME)
 export const FLOOD_SET_NAME = /^[A-Za-z0-9_-]{1,36}$/;
+
+// the kinds of job whose results are geo sets of a slide, with the field of their model
+export const GEO_JOB_KINDS: Partial<Record<FemJobKind, "flood" | "wind">> = { flood: "flood", wind: "wind" };
+export const isGeoJob = (kind: FemJobKind): boolean => GEO_JOB_KINDS[kind] !== undefined;
 
 export interface IFemJobRequest {
 	kind: FemJobKind;
@@ -63,7 +67,8 @@ export interface IFemJobRequest {
 	cases?: unknown[]; // reduced
 	viewer?: Record<string, unknown>;
 	flood?: Record<string, unknown>; // flood: the model of hydro (fem_go_lib)
-	geo?: Record<string, unknown>; // flood: the name, grid and start of its geo sets
+	wind?: Record<string, unknown>; // wind: the model of the package wind (fem_go_lib)
+	geo?: Record<string, unknown>; // flood, wind: the name, grid and start of its geo sets
 	digitalTwinId: number | null;
 	slide: string; // "": the results stay in the folder of the job
 	fem: string;
@@ -90,6 +95,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"cases",
 		"viewer",
 		"flood",
+		"wind",
 		"geo",
 		"digitalTwinId",
 		"slide",
@@ -112,8 +118,16 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 			return "A flood has only flood and geo: its results are geo sets, not a FEM model";
 		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
 			return "geo.name is the name of the geo sets of the flood: letters, digits, _ and -, at most 36";
-	} else if (body.flood !== undefined || body.geo !== undefined) {
-		return "flood and geo are for the kind flood";
+		if (body.wind !== undefined) return "wind is for the kind wind";
+	} else if (kind === "wind") {
+		if (!isObject(body.wind) || !isObject(body.geo))
+			return "A wind needs wind (its model: the grid, elevation, roughness, layers, heights and the winds of its times) and geo (the name, grid and start of its geo set)";
+		if (["model", "study", "points", "cases", "viewer", "fem", "flood"].some((k) => body[k] !== undefined))
+			return "A wind has only wind and geo: its results are a geo set, not a FEM model";
+		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
+			return "geo.name is the name of the geo set of the wind: letters, digits, _ and -, at most 36";
+	} else if (body.flood !== undefined || body.wind !== undefined || body.geo !== undefined) {
+		return "flood, wind and geo are for the kinds flood and wind";
 	} else if (study) {
 		if (body.model !== undefined) return `A job ${kind} has no model: each of its points has its own`;
 		if (kind === "parametric" && (!isObject(body.study) || !Array.isArray(body.points) || body.points.length === 0))
@@ -143,8 +157,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 			return "slide must be the id of a slide, or <slide id>:<frame id>";
 		if (digitalTwinId === null) return "slide needs the digitalTwinId of its digital twin";
 		if (kind === "solve") return "The results of the kind solve do not go to a slide: they are numbers";
-		if (kind === "flood" && body.slide.includes(":"))
-			return "The geo sets of a flood go to a slide, not to a frame";
+		if (isGeoJob(kind) && body.slide.includes(":"))
+			return `The geo sets of a ${kind} go to a slide, not to a frame`;
 		slide = body.slide;
 	}
 	let fem = "";
@@ -154,8 +168,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (!slide) return "fem is the FEM model of the slide: it needs slide";
 		fem = body.fem;
 	}
-	// the results of a flood are geo sets of the slide, not a FEM model
-	if (slide && !fem && kind !== "flood") fem = DEFAULT_FEM_MODEL;
+	// the results of a flood or a wind are geo sets of the slide, not a FEM model
+	if (slide && !fem && !isGeoJob(kind)) fem = DEFAULT_FEM_MODEL;
 	let maxSeconds = 0;
 	if (body.maxSeconds !== undefined) {
 		if (
@@ -195,6 +209,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		cases: body.cases as unknown[] | undefined,
 		viewer: body.viewer as Record<string, unknown> | undefined,
 		flood: body.flood as Record<string, unknown> | undefined,
+		wind: body.wind as Record<string, unknown> | undefined,
 		geo: body.geo as Record<string, unknown> | undefined,
 		digitalTwinId,
 		slide,
@@ -258,6 +273,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			cases: request.cases,
 			viewer: request.viewer,
 			flood: request.flood,
+			wind: request.wind,
 			geo: request.geo,
 			partials: request.kind === "parametric" && request.slide !== "" ? true : undefined,
 		})

@@ -3,7 +3,8 @@
 //   POST /fem_job/:groupId
 //       { kind: "viewer" | "solve", model, viewer, digitalTwinId, slide, fem, maxSeconds } submits a job (an Editor of the
 //       group; the pipelines' service account adds source, nodeUid, userName and byEditor). A flood is { kind: "flood",
-//       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max). Answers 201 with the job, which
+//       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max);
+//       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide. Answers 201 with the job, which
 //       waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month, too many waiting), 403 (the slide does not take the models) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
 //       The latest jobs of the group, or of one of its digital twins (a Viewer).
@@ -48,7 +49,7 @@ import {
 	listFemJobs,
 	updateFemRunnerSettings,
 } from "./femJobDAL";
-import { cancelFemJob, FemJobRefused, readFemJobRequest, submitFemJob } from "./femJobService";
+import { cancelFemJob, FemJobRefused, isGeoJob, readFemJobRequest, submitFemJob } from "./femJobService";
 import { finishFemJob } from "./femJobEvents";
 import { getFemUsageSummary } from "./femJobUsage";
 import { usageRange } from "../llmUsage/llmUsage.controller";
@@ -94,10 +95,9 @@ class FemJobController implements IController {
 				assetId = twin.rows[0].assetId === null ? null : Number(twin.rows[0].assetId);
 				if (request.slide) {
 					const layout = (await getViewerLayout(Number(req.group.id), request.digitalTwinId))?.layout ?? null;
-					const refused =
-						request.kind === "flood"
-							? geoSlideProblem(layout, request.slide)
-							: pipelineModelProblem(layout, request.slide, request.byEditor);
+					const refused = isGeoJob(request.kind)
+						? geoSlideProblem(layout, request.slide)
+						: pipelineModelProblem(layout, request.slide, request.byEditor);
 					if (refused) throw new HttpException(req, res, 403, refused);
 				}
 			}

@@ -14,7 +14,7 @@
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
 
-export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood"] as const;
+export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood", "wind"] as const;
 export type FemJobKind = (typeof FEM_JOB_KINDS)[number];
 export const FEM_JOB_SOURCES = ["pipeline", "agent", "frontend"] as const;
 export type FemJobSource = (typeof FEM_JOB_SOURCES)[number];
