@@ -746,3 +746,6 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   `geo.ReadFromSlide`; los sensores del gemelo de ejemplo no están (no tiene dispositivos), solo previsiones y
   simulaciones.
 - **Sin probar**: en una plataforma.
+- **Tras probarla (2026-12-23)**: el menú *Layers* del panel muestra y oculta las capas al mirarlo (sin guardarlo; el
+  editor guarda las ocultas), y la barra de tiempo tiene un botón de bucle (por defecto se para en el último instante;
+  al pulsar ▶ en el último vuelve al primero). `riverside_estate` muestra el calado en el instante de la barra.
