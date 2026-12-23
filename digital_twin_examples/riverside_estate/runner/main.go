@@ -1,0 +1,210 @@
+// Runs the four Function nodes of the Riverside estate twin as the platform would, with the go.fem and geo of the
+// pipelines (only read: ../../../images/pipelines) and an in-memory store: go run . <nodes dir>
+//
+// The geo sets are not in a bucket here: geo.ReadFromSlide gives a local wind (the strongest at 15:00) and a terrain
+// that falls to the south-west, as the real ones would come. It goes through a session: a forecast of the Weather node,
+// the accepted, progress and end messages of the FEM Runner node of type wind, a flood scenario of the simulator and the
+// end of its job, and stops on what is wrong. It prints what each step answered.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/dop251/goja"
+	"pipelines/common"
+	fl "pipelines/function_library"
+)
+
+type node struct{ common.Node }
+
+func (node) GetNodeContext() context.Context { return context.Background() }
+
+func fail(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", a...)
+	os.Exit(1)
+}
+
+// the store of the twin, fem (SaveToSlide keeps what it is given) and geo (ReadFromSlide from the sets above)
+const shared = `var KV = {};
+var STORE = { GetStringValue: (k) => (k in KV ? KV[k] : ""), SetValue: (k, v) => { KV[k] = v; }, DeleteEntry: (k) => { delete KV[k]; } };
+var SAVED = null;
+var READS = [];
+var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
+	? (x, o) => { SAVED = { export: x, options: o }; return { saved: true, version: "local" }; }
+	: REAL_FEM[k] });
+var GEO = new Proxy({}, { get: (t, k) => k === "ReadFromSlide" ? (o) => { READS.push(o); return SETS(o); } : REAL_GEO[k] });
+function SETS(o) {
+	if (o.slide !== "site") return null;
+	if (o.set === "local_wind") {
+		const times = [], speed = [], direction = [], u = [], v = [];
+		for (let h = 0; h < 24; h++) {
+			times.push("2026-12-23T" + String(h).padStart(2, "0") + ":00:00Z");
+			const s = 6 + 12 * Math.exp(-Math.pow((h - 15) / 3, 2)); // 18 m/s at 15:00
+			speed.push(s); direction.push(285); // from the west-north-west
+			u.push(s * Math.sin(105 * Math.PI / 180)); v.push(s * Math.cos(105 * Math.PI / 180));
+		}
+		return { slide: o.slide, set: o.set, source: "wind", issued: "", lon: o.lon, lat: o.lat, times: times,
+			values: { wind_10m: { u: u, v: v, speed: speed, direction: direction } } };
+	}
+	if (o.set === "terrain") {
+		// it falls to the east and has a channel at 39.4300
+		const z = 30 + 2000 * (o.lon + 0.4170) + 800 * Math.abs(o.lat - 39.4300);
+		return { slide: o.slide, set: o.set, source: "ign-mdt", issued: "", lon: o.lon, lat: o.lat, times: ["2026-12-23T00:00:00Z"],
+			values: { elevation: [z] } };
+	}
+	return null;
+}
+function Go() { return { All: () => ({ fem: FEM, geo: GEO }), KvStore: () => STORE }; }`
+
+type runtime struct{ vm *goja.Runtime }
+
+func (r runtime) load(path string) goja.Callable {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		fail("%v", err)
+	}
+	v, err := r.vm.RunString("(function () {\n" + string(src) + "\nreturn process;\n})()")
+	if err != nil {
+		fail("%s: %v", path, err)
+	}
+	f, ok := goja.AssertFunction(v)
+	if !ok {
+		fail("%s has no process", path)
+	}
+	return f
+}
+
+// call gives the messages of the outputs of a node (one per output, nil where it sends none), through JSON as the
+// pipeline passes them on
+func (r runtime) call(name string, f goja.Callable, payload map[string]any) []map[string]any {
+	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": payload}))
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	data, err := json.Marshal(v.Export())
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	var out []map[string]any
+	if json.Unmarshal(data, &out) != nil {
+		fail("%s: the answer is not a list of outputs: %s", name, data)
+	}
+	return out
+}
+
+func check(ok bool, format string, a ...any) {
+	if !ok {
+		fail(format, a...)
+	}
+}
+
+// text is a field of the payload of a message to dtm2sim: <slide>.<field>
+func text(msgs []map[string]any, slide, field string) string {
+	check(len(msgs) > 0 && msgs[0] != nil, "no message to dtm2sim")
+	payload, _ := msgs[0]["payload"].(map[string]any)
+	panel, _ := payload[slide].(map[string]any)
+	s, _ := panel[field].(string)
+	check(s != "", "no %s.%s in %v", slide, field, payload)
+	return s
+}
+
+func payloadOf(msgs []map[string]any, k int) map[string]any {
+	check(len(msgs) > k && msgs[k] != nil, "no message at the output %d", k+1)
+	p, _ := msgs[k]["payload"].(map[string]any)
+	return p
+}
+
+func main() {
+	if len(os.Args) != 2 {
+		fail("go run . <nodes dir>")
+	}
+	dir := os.Args[1]
+	vm := goja.New()
+	_ = vm.Set("REAL_FEM", fl.NewFem(node{}, nil))
+	_ = vm.Set("REAL_GEO", fl.NewGeo(node{}, nil))
+	if _, err := vm.RunString(shared); err != nil {
+		fail("%v", err)
+	}
+	r := runtime{vm}
+
+	// the forecast: hourly from an hour ago, a gust of 22 m/s in 5 h and 8 mm of rain
+	forecast := r.load(filepath.Join(dir, "forecast.js"))
+	now := time.Now().UTC().Truncate(time.Hour)
+	series := map[string][]any{}
+	for h := -1; h < 47; h++ {
+		series["time"] = append(series["time"], now.Add(time.Duration(h)*time.Hour).Format(time.RFC3339))
+		gust := 8.0
+		if h == 5 {
+			gust = 22
+		}
+		rain := 0.0
+		if h >= 2 && h < 6 {
+			rain = 2
+		}
+		series["wind_gusts_10m"] = append(series["wind_gusts_10m"], gust)
+		series["wind_10m_speed"] = append(series["wind_10m_speed"], gust/1.6)
+		series["wind_10m_direction"] = append(series["wind_10m_direction"], 290.0)
+		series["precipitation"] = append(series["precipitation"], rain)
+		series["temperature_2m"] = append(series["temperature_2m"], 12+float64(h%24)/4)
+	}
+	out := r.call("forecast", forecast, map[string]any{"source": "open-meteo", "issued": now.Format(time.RFC3339),
+		"lon": -0.417, "lat": 39.428, "series": series})
+	fmt.Println("forecast:\n" + text(out, "site", "forecast"))
+	wind, alarms := payloadOf(out, 1), payloadOf(out, 2)
+	probes, _ := wind["wind"].(map[string]any)["probes"].([]any)
+	check(len(probes) == 1 && wind["series"] != nil, "the wind job: %v", wind)
+	check(alarms["gust"] == 22.0 && alarms["rain24"] == 8.0, "the alarms: %v", alarms)
+	check(r.call("forecast", forecast, map[string]any{"other": 1}) == nil, "a message that is not a forecast")
+
+	// the wind over the terrain, and the warehouse under it
+	warehouse := r.load(filepath.Join(dir, "warehouse_wind.js"))
+	fmt.Println("accepted: " + text(r.call("warehouse", warehouse, map[string]any{"accepted": true, "jobId": "j1"}), "site", "wind"))
+	fmt.Println("progress: " + text(r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "running", "cpuSeconds": 12}), "site", "wind"))
+	fmt.Println("failed: " + text(r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "failed", "attempts": 1, "error": "no terrain"}), "site", "wind"))
+	out = r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "done", "attempts": 1, "set": "local_wind",
+		"result": map[string]any{"probes": []any{}}})
+	fmt.Println("wind: " + text(out, "site", "wind"))
+	frame := text(out, "warehouse", "frame")
+	fmt.Println(frame)
+	pressure := payloadOf(out, 1)
+	q, _ := pressure["pressure"].(float64)
+	// 18 m/s at 10 m, to the ridge (10 m) with z0 = 0.3 and a gust of 1.7: ½·1.25·(1.7·18)² = 0.585 kN/m²
+	check(math.Abs(q-0.59) < 0.011, "the pressure %v", pressure)
+	saved := vm.Get("SAVED").Export()
+	check(saved != nil, "the frame was not saved")
+	opts := saved.(map[string]any)["options"].(map[string]any)
+	check(opts["slide"] == "warehouse", "saved in %v", opts)
+	check(strings.Contains(frame, "uplift"), "a suction of 0.9 on the roof lifts a light frame: %s", frame)
+
+	// a flood scenario, and its report
+	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))
+	check(r.call("scenario", scenario, map[string]any{"$slide": "warehouse", "simulate": 1}) == nil, "a message of another slide")
+	fmt.Println("scenario: " + text(r.call("scenario", scenario, map[string]any{"$slide": "site", "peak": 400}), "site", "flood"))
+	out = r.call("scenario", scenario, map[string]any{"$slide": "site", "peak": 600, "duration": 6, "rain": 40, "simulated": 8, "simulate": 1})
+	fmt.Println("scenario: " + text(out, "site", "flood"))
+	flood, _ := payloadOf(out, 1)["flood"].(map[string]any)
+	inflow := flood["inflows"].([]any)[0].(map[string]any)
+	check(math.Abs(inflow["lat"].(float64)-39.43) < 0.002, "the inlet is not in the channel: %v", inflow)
+	data, _ := json.Marshal(flood)
+	fmt.Println("the flood job: " + string(data))
+	reads := len(vm.Get("READS").Export().([]any))
+	r.call("scenario", scenario, map[string]any{"$slide": "site", "simulate": 1})
+	check(len(vm.Get("READS").Export().([]any)) == reads, "the inlet is read again")
+
+	report := r.load(filepath.Join(dir, "flood_report.js"))
+	fmt.Println("accepted: " + text(r.call("report", report, map[string]any{"accepted": true, "jobId": "j2"}), "site", "flood"))
+	out = r.call("report", report, map[string]any{"jobId": "j2", "state": "done", "attempts": 1, "cpuSeconds": 40,
+		"result": map[string]any{"floodedArea": 412000.0, "maxDepth": 2.31, "probes": []any{map[string]any{
+			"name": "warehouse", "i": 80, "j": 90, "maxDepth": 0.42, "maxSpeed": 0.8, "arrival": 5400.0}}}})
+	fmt.Println(text(out, "site", "flood"))
+	water := payloadOf(out, 1)
+	check(water["depth"] == 0.42 && water["arrivalHours"] == 1.5, "the water: %v", water)
+	fmt.Println("all the steps passed")
+}

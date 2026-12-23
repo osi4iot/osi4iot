@@ -1,0 +1,623 @@
+nodes:
+- name: Terrain (IGN MDT)
+  nodeUid: PtGce2F87H3GIcOsvWeT
+  type: Raster
+  x: 40
+  y: 40
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    source: ign-mdt
+    url: ''
+    center: point
+    lon: -0.417
+    lat: 39.428
+    radiusKm: 1.5
+    resolutionM: 15
+    variable: elevation
+    units: m
+    atStart: true
+    everyHours: 0
+    slide: site
+    set: terrain
+  wires: []
+- name: Forecast (Open-Meteo)
+  nodeUid: HoaJOCVGV7hMROqStlIk
+  type: Weather
+  x: 280
+  y: 160
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    source: open-meteo
+    area: esp
+    model: best_match
+    variables:
+    - temperature_2m
+    - precipitation
+    - wind_10m
+    - wind_gusts_10m
+    center: point
+    lon: -0.417
+    lat: 39.428
+    radiusKm: 10
+    cells: 5
+    hours: 48
+    pastHours: 0
+    everyMinutes: 60
+    slide: site
+    set: forecast
+  wires:
+  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+- name: Forecast
+  nodeUid: aCHB8F7Jk8eMFQkA5G2i
+  type: Function
+  x: 520
+  y: 160
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: the forecast =====
+      // The Weather node sends the forecast of Open-Meteo every hour (payload.series at the centre of its grid). This node
+      // writes what the next 24 hours bring in the slide "site" (output 1, dtm2sim), sends the forecast on to the FEM Runner
+      // node of type wind with the warehouse as a probe (output 2: the wind adjusted to the terrain), and the worst gust and
+      // the rain of the day to the Alarm nodes (output 3).
+      const SLIDE = "site";
+      const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+      const HOURS = 24;
+
+      const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+      const hourOf = (iso) => iso.slice(11, 16) + " UTC (" + iso.slice(5, 10) + ")";
+      const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const s = p.series;
+          if (!s || !Array.isArray(s.time)) return null; // not a forecast
+          const now = Date.now();
+          const until = now + HOURS * 3600 * 1000;
+          let rain = 0, rainMax = 0, rainAt = "", gust = 0, gustAt = "", gustFrom = 0, tMax = -1e9, tMin = 1e9;
+          for (let k = 0; k < s.time.length; k++) {
+              const t = Date.parse(s.time[k]);
+              if (t < now - 3600 * 1000 || t > until) continue;
+              const r = (s.precipitation || [])[k];
+              if (r !== null && r !== undefined) {
+                  rain += r;
+                  if (r > rainMax) { rainMax = r; rainAt = s.time[k]; }
+              }
+              const g = (s.wind_gusts_10m || [])[k];
+              const w = (s.wind_10m_speed || [])[k];
+              const peak = g !== null && g !== undefined ? g : w;
+              if (peak !== null && peak !== undefined && peak > gust) {
+                  gust = peak; gustAt = s.time[k]; gustFrom = (s.wind_10m_direction || [])[k] || 0;
+              }
+              const temp = (s.temperature_2m || [])[k];
+              if (temp !== null && temp !== undefined) { tMax = Math.max(tMax, temp); tMin = Math.min(tMin, temp); }
+          }
+          const lines = [
+              "**Next " + HOURS + " h** (Open-Meteo, issued " + (p.issued || "").slice(0, 16).replace("T", " ") + " UTC)",
+              "",
+              "| | |",
+              "|---|---|",
+              "| 🌧️ Rain | " + fmt(rain, 1) + " mm" + (rainMax > 0 ? ", the most " + fmt(rainMax, 1) + " mm/h at " + hourOf(rainAt) : "") + " |",
+              "| 💨 Worst gust | " + fmt(gust, 1) + " m/s (" + fmt(gust * 3.6, 0) + " km/h)" + (gustAt ? " from the " + compass(gustFrom) + " at " + hourOf(gustAt) : "") + " |",
+              "| 🌡️ Temperature | " + (tMax > -1e9 ? fmt(tMin, 0) + " to " + fmt(tMax, 0) + " °C" : "–") + " |",
+          ];
+          const panel = { forecast: lines.join("\n") };
+          const out = {}; // no $slide: every slide sees it, and the values of the other nodes stay
+          out[SLIDE] = panel;
+          const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] } }) };
+          const toAlarms = { topic: msg.topic, payload: { gust: Math.round(gust * 10) / 10, rain24: Math.round(rain * 10) / 10 } };
+          return [{ topic: msg.topic, payload: out }, toWind, toAlarms];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
+  - - nodeEndUid: UlqRBt9GbgPV3FeODabD
+    - nodeEndUid: nKwPAZsVOqgVdb4L9Utf
+- name: 'FEM Runner: the local wind'
+  nodeUid: jTeScUKjFk4pkGQS3uuz
+  type: FemRunner
+  x: 760
+  y: 80
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: wind
+    slide: site
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    femJson: ''
+    minInterval: 0
+    onlyOnChange: true
+    terrainSet: terrain
+    terrainVariable: elevation
+    windSet: local_wind
+    roughness: 0.3
+    windHeights: 10, 30
+    layers: 15
+    verticalWeight: 1
+    windHours: 24
+  wires:
+  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
+  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
+  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
+- name: Warehouse under the wind
+  nodeUid: ksqNYEPk0BuJaRqB3odC
+  type: Function
+  x: 980
+  y: 80
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: the warehouse under the wind =====
+      // The three outputs of the FEM Runner node of type wind come here: accepted, progress and the end. At the end the wind
+      // adjusted to the terrain is in the geo set local_wind of the slide "site"; this node reads it at the warehouse
+      // (geo.ReadFromSlide), takes its strongest hour, turns it into a peak pressure (geo.WindPressure: the logarithmic profile
+      // up to the eaves and a gust factor) and solves a portal frame of the warehouse under it with go.fem. The frame and its
+      // bending moments are saved in the slide "warehouse"; the texts go to dtm2sim (output 1) and the pressure and the drift
+      // to the Alarm node (output 2).
+      //
+      // The coefficients are those of EN 1991-1-4 for a duopitch roof at about 10°, rounded: walls +0.8 windward and -0.5
+      // leeward, roof -0.9 windward and -0.5 leeward. A sketch to see the order of the effects, not a design.
+      const SITE = "site";
+      const SLIDE = "warehouse";
+      const WAREHOUSE = { lon: -0.4185, lat: 39.4268 };
+      const SPAN = 20, EAVES = 8, RIDGE = 10, SPACING = 6; // m
+      const DEAD = 0.3; // kN/m² of the roof (sheeting and purlins)
+      const GUST = 1.7; // peak over the mean hourly speed
+      const Z0 = 0.3; // m: an industrial estate
+
+      const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+
+      function frame(q, fromEast) {
+          // q in kN/m²; the wind blows along +x (from the west) or -x (from the east); loads in N/m
+          const k = q * 1000 * SPACING;
+          const sign = fromEast ? -1 : 1;
+          const windward = fromEast ? 3 : 0, leeward = fromEast ? 0 : 3; // the columns: elements 0 and 3
+          const roofWindward = fromEast ? 2 : 1, roofLeeward = fromEast ? 1 : 2;
+          return {
+              problem: "structural", elemType: "FRAME2D",
+              nodes: [[0, 0], [0, EAVES], [SPAN / 2, RIDGE], [SPAN, EAVES], [SPAN, 0]],
+              elements: [[0, 1], [1, 2], [2, 3], [3, 4]],
+              materials: { S275: { E: 2.1e11, nu: 0.3 } },
+              sections: { column: { shape: { profile: "IPE 400" } }, rafter: { shape: { profile: "IPE 360" } } },
+              properties: [{ elements: [0, 3], material: "S275", section: "column" }, { elements: [1, 2], material: "S275", section: "rafter" }],
+              supports: [{ nodes: [0, 4], fix: "pinned" }],
+              loads: [
+                  { elements: [1, 2], qy: -DEAD * 1000 * SPACING },
+                  { elements: windward, qx: sign * 0.8 * k },
+                  { elements: leeward, qx: sign * 0.5 * k },
+                  // suction on the roof: along +y local, out of the roof
+                  { elements: roofWindward, qy: 0.9 * k, axes: "local" },
+                  { elements: roofLeeward, qy: 0.5 * k, axes: "local" },
+              ],
+          };
+      }
+
+      function strongest(series) {
+          const w = series.values.wind_10m;
+          let best = -1;
+          for (let k = 0; k < series.times.length; k++) {
+              if (w.speed[k] !== null && (best < 0 || w.speed[k] > w.speed[best])) best = k;
+          }
+          return best < 0 ? null : { time: series.times[best], speed: w.speed[best], direction: w.direction[best] };
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const out = {}; // no $slide: both slides see it
+          const panel = {};
+          out[SITE] = panel;
+          if ("accepted" in p) {
+              panel.wind = p.accepted ? "⏳ The wind over the terrain is being calculated (job `" + p.jobId + "`)." : "❌ The wind was refused: " + p.error;
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (!("attempts" in p)) {
+              if ("jobId" in p) panel.wind = "⏳ Calculating the wind over the terrain: " + p.state + ", CPU " + fmt(p.cpuSeconds || 0, 0) + " s";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (p.state !== "done") {
+              panel.wind = "❌ The wind over the terrain " + p.state + (p.error ? ": " + p.error : "");
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const { geo, fem } = Go().All();
+          const series = geo.ReadFromSlide({ slide: SITE, set: p.set || "local_wind", lon: WAREHOUSE.lon, lat: WAREHOUSE.lat, variables: ["wind_10m"] });
+          const worst = series ? strongest(series) : null;
+          if (!worst) {
+              panel.wind = "⚠️ The local wind has no value at the warehouse.";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const peak = geo.WindPressure({ speed: worst.speed, height: RIDGE, z0: Z0, gust: GUST });
+          const q = peak.q / 1000; // kN/m²
+          const fromEast = worst.direction > 0 && worst.direction < 180;
+          const model = frame(q, fromEast);
+          const r = fem.Solve(model);
+          let mMax = 0;
+          for (const e of r.elements.Mz) for (const m of e) mMax = Math.max(mMax, Math.abs(m));
+          const drift = Math.max(Math.abs(r.nodes.ux[1]), Math.abs(r.nodes.ux[3])) * 1000; // mm
+          const uplift = Math.min(r.reactions.fy["0"], r.reactions.fy["4"]) / 1000; // kN, negative: it pulls
+          const saved = fem.SaveToSlide(fem.ToViewer(model, { diagrams: ["Mz", "N"] }), { slide: SLIDE });
+          panel.wind = "✅ **Local wind at the warehouse**: the strongest hour is " + worst.time.slice(5, 16).replace("T", " ") + " UTC, " +
+              fmt(worst.speed, 1) + " m/s at 10 m from " + fmt(worst.direction, 0) + "°. Peak pressure at the ridge " + fmt(q, 2) + " kN/m² (gust ×" + GUST + ").";
+          const table = [
+              "**A portal frame under the peak wind** (" + (fromEast ? "from the east" : "from the west") + ", q = " + fmt(q, 2) + " kN/m², frames every " + SPACING + " m)",
+              "",
+              "| | |",
+              "|---|---|",
+              "| Greatest bending moment | " + fmt(mMax / 1000, 1) + " kN·m |",
+              "| Drift at the eaves | " + fmt(drift, 1) + " mm (h/150 = " + fmt(EAVES * 1000 / 150, 1) + " mm) |",
+              "| Least vertical reaction | " + fmt(uplift, 1) + " kN" + (uplift < 0 ? " ⚠️ uplift: the anchors pull" : "") + " |",
+              "",
+              saved.saved ? "_The frame is drawn in the 3D panel._" : "_The 3D panel keeps the frame (" + (saved.reason || "not saved") + ")._",
+          ].join("\n");
+          out[SLIDE] = { frame: table, wind: panel.wind };
+          return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { pressure: Math.round(q * 100) / 100, drift: Math.round(drift * 10) / 10 } }];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: 3HWKh8KMiRCzEYJpyXyz
+- name: Gust in the forecast
+  nodeUid: UlqRBt9GbgPV3FeODabD
+  type: Alarm
+  x: 760
+  y: 160
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    property: payload.gust
+    condition: high
+    warning: 17
+    alarm: 25
+    hysteresis: 0
+    onDelaySeconds: 0
+    offDelaySeconds: 0
+    units: m/s
+    description: The worst gust of the next 24 h (Open-Meteo)
+    keyPath: ''
+    statusOutput: false
+    updateAssetStatus: true
+    latched: false
+  wires: []
+- name: Rain in the forecast
+  nodeUid: nKwPAZsVOqgVdb4L9Utf
+  type: Alarm
+  x: 760
+  y: 240
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    property: payload.rain24
+    condition: high
+    warning: 40
+    alarm: 90
+    hysteresis: 0
+    onDelaySeconds: 0
+    offDelaySeconds: 0
+    units: mm
+    description: The rain of the next 24 h (Open-Meteo)
+    keyPath: ''
+    statusOutput: false
+    updateAssetStatus: true
+    latched: false
+  wires: []
+- name: Wind on the warehouse
+  nodeUid: 3HWKh8KMiRCzEYJpyXyz
+  type: Alarm
+  x: 1200
+  y: 160
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    property: payload.pressure
+    condition: high
+    warning: 0.6
+    alarm: 0.9
+    hysteresis: 0
+    onDelaySeconds: 0
+    offDelaySeconds: 0
+    units: kN/m²
+    description: The peak pressure of the local wind at the ridge
+    keyPath: ''
+    statusOutput: false
+    updateAssetStatus: true
+    latched: false
+  wires: []
+- name: Listen sim2dtm (simulator)
+  nodeUid: iDngspffIr1opJztKmKS
+  type: Listen
+  x: 280
+  y: 440
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    listenTo: Topic reference
+    topic: sim2dtm
+  wires:
+  - - nodeEndUid: vSDXyjOlwJkq9TiTgtBA
+- name: Flood scenario
+  nodeUid: vSDXyjOlwJkq9TiTgtBA
+  type: Function
+  x: 520
+  y: 440
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: a flood scenario =====
+      // The simulator of the slide "site" sends here its values (sim2dtm): the peak discharge of the ravine, how long the
+      // flood lasts, the rain over the estate and the hours to simulate. "Simulate the flood" sends the FEM Runner node of
+      // type flood a triangular hydrograph where the ravine enters the terrain (output 2), with the warehouse as a probe;
+      // the texts go to dtm2sim (output 1).
+      //
+      // Where the ravine enters: the lowest cell of the west edge of the terrain (the Barranco del Poyo comes from the west),
+      // read once from the geo set terrain of the slide and kept in the twin's store.
+      const SLIDE = "site";
+      const CENTER = { lon: -0.4170, lat: 39.4280 }; // that of the Raster node
+      const RADIUS = 1500; // m, that of the Raster node
+      const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+      const INLET_KEY = "riverside_inlet";
+
+      function inlet(geo, kv) {
+          try {
+              const kept = kv.GetStringValue(INLET_KEY);
+              if (kept) return JSON.parse(kept);
+          } catch (e) { /* not kept yet */ }
+          const dLat = RADIUS / 111320;
+          const dLon = RADIUS / (111320 * Math.cos(CENTER.lat * Math.PI / 180));
+          const lon = CENTER.lon - 0.97 * dLon; // a cell inside the west edge
+          let best = null;
+          for (let k = 0; k <= 40; k++) {
+              const lat = CENTER.lat - 0.95 * dLat + (1.9 * dLat * k) / 40;
+              const r = geo.ReadFromSlide({ slide: SLIDE, set: "terrain", lon: lon, lat: lat, variables: ["elevation"] });
+              const z = r && r.values.elevation ? r.values.elevation[0] : null;
+              if (z !== null && z !== undefined && (!best || z < best.z)) best = { lon: lon, lat: lat, z: z };
+          }
+          if (best) kv.SetValue(INLET_KEY, JSON.stringify(best));
+          return best;
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // the simulator of another slide
+          const peak = Number(p.peak === undefined ? 400 : p.peak);
+          const hours = Number(p.duration === undefined ? 6 : p.duration);
+          const rain = Number(p.rain === undefined ? 30 : p.rain);
+          const simulate = Number(p.simulated === undefined ? 8 : p.simulated);
+          const out = {};
+          const panel = {};
+          out[SLIDE] = panel;
+          if (p.simulate !== 1) {
+              panel.flood = "🌊 **Scenario:** a peak of " + peak + " m³/s in the ravine, " + hours + " h of flood and " + rain +
+                  " mm/h of rain over the estate. Press **Simulate the flood**.";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const { geo } = Go().All();
+          const kv = Go().KvStore();
+          const entry = inlet(geo, kv);
+          if (!entry) {
+              panel.flood = "⚠️ There is no terrain in the slide yet: the Raster node reads it when the pipeline starts (some seconds).";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          // a triangular hydrograph: the peak at a third of the flood, a base flow of 5 % before and after
+          const base = 0.05 * peak;
+          const t = hours * 3600;
+          const discharge = [{ t: 0, v: base }, { t: t / 3, v: peak }, { t: t, v: base }];
+          const flood = {
+              durationHours: simulate,
+              outputMinutes: 15,
+              inflows: [{ name: "Barranco del Poyo", lon: entry.lon, lat: entry.lat, discharge: discharge }],
+              rain: [{ t: 0, v: rain }, { t: t, v: rain }, { t: t + 1, v: 0 }],
+              probes: [WAREHOUSE],
+          };
+          kv.SetValue("riverside_flood_next", JSON.stringify({ peak: peak, hours: hours, rain: rain, simulate: simulate }));
+          panel.flood = "🚀 **Sent:** " + peak + " m³/s at the inlet (" + entry.z.toFixed(1) + " m), " + rain + " mm/h, " + simulate + " h simulated.";
+          return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { flood: flood } }];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: axzLJgNtVioSlk9jmvML
+- name: 'FEM Runner: the flood'
+  nodeUid: axzLJgNtVioSlk9jmvML
+  type: FemRunner
+  x: 760
+  y: 440
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: flood
+    slide: site
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    femJson: ''
+    minInterval: 0
+    onlyOnChange: false
+    terrainSet: terrain
+    terrainVariable: elevation
+    floodSet: flood
+    manning: 0.05
+    durationHours: 8
+    outputMinutes: 15
+    edges: free
+  wires:
+  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+- name: Flood report
+  nodeUid: qbsbQpun1cX4DywcTARP
+  type: Function
+  x: 980
+  y: 440
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: what the flood did at the warehouse =====
+      // The three outputs of the FEM Runner node of type flood come here. At the end, result.probes has the water at the
+      // warehouse (the probe of the scenario): its greatest depth and speed and when the water arrived. The texts go to
+      // dtm2sim (output 1) and the depth and the hours to the arrival to the Alarm node (output 2). The Map panel shows the
+      // whole flood (the geo sets flood and flood_max of the slide).
+      const SLIDE = "site";
+
+      const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const out = {};
+          const panel = {};
+          out[SLIDE] = panel;
+          if ("accepted" in p) {
+              panel.flood = p.accepted ? "⏳ The flood is being simulated (job `" + p.jobId + "`)." : "❌ The flood was refused: " + p.error;
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (!("attempts" in p)) {
+              if ("jobId" in p) panel.flood = "⏳ Simulating the flood: " + p.state + ", CPU " + fmt(p.cpuSeconds || 0, 0) + " s";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (p.state !== "done" || !p.result) {
+              panel.flood = "❌ The flood " + p.state + (p.error ? ": " + p.error : "");
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const r = p.result;
+          let scenario = null;
+          try {
+              scenario = JSON.parse(Go().KvStore().GetStringValue("riverside_flood_next"));
+          } catch (e) { /* none */ }
+          const at = (r.probes || []).find((x) => x.name === "warehouse");
+          const lines = [
+              "✅ **Flood simulated**" + (scenario ? " (" + scenario.peak + " m³/s, " + scenario.rain + " mm/h)" : "") + ": " +
+                  fmt(r.floodedArea / 10000, 1) + " ha under water, " + fmt(r.maxDepth, 2) + " m at the deepest, CPU " + fmt(p.cpuSeconds || 0, 0) + " s.",
+              "",
+          ];
+          let depth = 0, arrival = -1;
+          if (at) {
+              depth = at.maxDepth;
+              arrival = at.arrival;
+              lines.push("| At the warehouse | |", "|---|---|",
+                  "| Greatest depth | " + fmt(at.maxDepth, 2) + " m |",
+                  "| Greatest speed | " + fmt(at.maxSpeed, 2) + " m/s |",
+                  "| The water arrives | " + (at.arrival < 0 ? "it does not" : "after " + fmt(at.arrival / 3600, 1) + " h") + " |");
+              if (at.maxDepth >= 0.3) lines.push("", "⚠️ **Over 0.3 m:** goods on the floor and the electrical boards at risk; close the doors with barriers.");
+          } else {
+              lines.push("_The result has no probe at the warehouse._");
+          }
+          panel.flood = lines.join("\n");
+          return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { depth: depth, arrivalHours: arrival < 0 ? -1 : Math.round(arrival / 360) / 10 } }];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+- name: Water at the warehouse
+  nodeUid: OacXd62C37ueTiT3rWf6
+  type: Alarm
+  x: 1200
+  y: 520
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    property: payload.depth
+    condition: high
+    warning: 0.1
+    alarm: 0.3
+    hysteresis: 0
+    onDelaySeconds: 0
+    offDelaySeconds: 0
+    units: m
+    description: The greatest depth at the warehouse in the last flood simulated
+    keyPath: ''
+    statusOutput: false
+    updateAssetStatus: true
+    latched: false
+  wires: []
+- name: Publish dtm2sim
+  nodeUid: QJGQeJUYgghkJPrGbTvc
+  type: Publish
+  x: 1200
+  y: 300
+  numOutputs: 0
+  debug: 'off'
+  settings:
+    publishTo: Topic reference
+    topic: dtm2sim
+  wires: []
+- name: Listen sim2llm (chat)
+  nodeUid: NZeMiWqReM7XtVbkha8G
+  type: Listen
+  x: 280
+  y: 680
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    listenTo: Topic reference
+    topic: sim2llm
+  wires:
+  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
+- name: Riverside assistant
+  nodeUid: qWcBnCQ0dXmA1ev8qvSh
+  type: AiAgent
+  x: 520
+  y: 680
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    systemPrompt: |
+      # OSI, the assistant of the Riverside estate
+
+      You are OSI, the assistant of the digital twin of an industrial estate beside the Barranco del Poyo (Paiporta,
+      Valencia), for its facility managers and engineers. Always answer in the user's language, briefly, with units.
+
+      ## What the twin has
+      - The slide site: a Map panel with the terrain (geo set terrain, IGN MDT at 15 m), the forecast of Open-Meteo (geo set
+        forecast: temperature_2m, precipitation, wind_10m, wind_gusts_10m), the wind adjusted to the terrain (geo set
+        local_wind: wind_10m and wind_30m) and the last flood simulated (geo sets flood: depth and velocity in time;
+        flood_max: max_depth, max_speed, arrival in hours). Its simulator sets a flood scenario (peak discharge of the
+        ravine, duration, rain) and runs it.
+      - The slide warehouse: a portal frame of the warehouse solved under the peak of the local wind.
+      - The asset of the twin is the warehouse.
+
+      ## How to answer
+      - Load the skill geo-data for any question about the weather, the wind, the terrain or the flood, and answer from the
+        geo sets with the tools geo_data__list-geo-sets, geo_data__point-values and geo_data__area-summary. Never invent a
+        value: if a set is missing, say which node makes it (the Weather node, the Raster node, the FEM Runner nodes).
+      - "Will the warehouse flood?", "how deep at the warehouse?": point-values of flood_max at the asset.
+      - "When is the worst wind?": point-values of local_wind (wind_10m) or forecast (wind_gusts_10m) at the asset.
+      - "How much of the estate is under water?": area-summary of flood_max, max_depth over a threshold.
+      - The current state and the alarms of the asset: asset_state; the history of the readings: sensor_history.
+      - The flood and the wind are simulations on a coarse terrain, and the frame is a sketch: do not certify anything.
+    llmModel: eu.anthropic.claude-haiku-5-5
+    llmTemperature: 0.2
+    llmTopK: 40
+    llmTopP: 0.95
+    mcpServers:
+    - geo_data
+    - asset_state
+    - sensor_history
+    - calculate_expression1
+    flowTools: []
+    skills:
+    - platform:geo-data
+    - platform:viewer-ui-options
+    - platform:answer-format
+    imageModel: eu.anthropic.claude-haiku-5-5
+  wires:
+  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+- name: Publish llm2sim
+  nodeUid: OOhpx5Jnr8tcfSCYbbNv
+  type: Publish
+  x: 760
+  y: 680
+  numOutputs: 0
+  debug: 'off'
+  settings:
+    publishTo: Topic reference
+    topic: llm2sim
+  wires: []

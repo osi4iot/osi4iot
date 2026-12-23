@@ -1,0 +1,32 @@
+# Riverside estate
+
+A warehouse in an industrial estate of Paiporta (Valencia), beside the Barranco del Poyo: the example of the Map panel
+(docs/mapas.md, delivery M6). The place is approximate (`CENTER` and `WAREHOUSE` in `build.py`, and the same constants
+in the nodes): check it on the map before showing it.
+
+Load `viewer_data.zip` in a digital twin (**Viewer data › Load files…**). Its asset is the warehouse: give it its
+position (−0.4185, 39.4268) so that the chat and the Assets layer find it.
+
+## What it does
+
+| Slide | Panels | Nodes |
+|---|---|---|
+| **site** | Map (orthophoto PNOA, relief of the terrain, the flood's greatest depth and arrival, the rain of the forecast, the local wind as colours and particles, the warehouse), flood simulator, forecast, local wind, the flood at the warehouse | Raster (IGN MDT, 1.5 km around, 15 m) → set `terrain`; Weather (Open-Meteo, hourly) → set `forecast` → *Forecast* → FEM Runner wind → set `local_wind` (10 and 30 m); simulator → *Flood scenario* → FEM Runner flood → sets `flood`, `flood_max` → *Flood report* |
+| **warehouse** | 3D model: a portal frame of the warehouse with its bending moments; how it is loaded | *Warehouse under the wind*: the strongest hour of the local wind at the warehouse (`geo.ReadFromSlide`), its peak pressure (`geo.WindPressure`) and the frame solved by go.fem (`fem.SaveToSlide`) |
+
+Four Alarm nodes update the status of the asset: the gust and the rain of the next 24 h, the peak pressure on the
+warehouse and the water at the warehouse in the last flood simulated.
+
+The chat (an AI Agent node with the MCP servers `geo_data`, `asset_state`, `sensor_history` and the skill `geo-data`)
+answers from the geo sets: "will the warehouse flood?", "when is the strongest wind?", "how much of the estate is under
+more than half a metre of water?".
+
+## Files
+
+- `nodes/*.js`: the Function nodes.
+- `runner/`: runs them through a session with the go.fem and geo of `images/pipelines` (the geo sets of the bucket
+  are simulated), and stops on what is wrong.
+- `build.py`: runs `runner/`, then writes `pipeline.yml`, `viewer_config.json` and `viewer_data.zip`. Run
+  `python3 build.py` after changing a node.
+
+A demonstration on a coarse terrain: not a flood study, and the frame is a sketch, not a design.
