@@ -232,28 +232,80 @@ func processMemoryMB(pid int) int {
 	return int(pages * int64(os.Getpagesize()) >> 20)
 }
 
-// processCPU is the CPU that a process has taken so far, in seconds (Linux: /proc/<pid>/stat); 0 if it is not known.
+// processCPU is the CPU that a process and its descendants have taken so far, in seconds (Linux: /proc/<pid>/stat);
+// 0 if it is not known. femgo may calculate in processes of its own (OpenFOAM in a job cfd_wind): each process counts
+// its time, that of its children that ended (cutime, cstime) and those still running.
 func processCPU(pid int) float64 {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	stats := procStats()
+	if _, ok := stats[pid]; !ok {
+		return 0
+	}
+	children := map[int][]int{}
+	for p, st := range stats {
+		children[st.ppid] = append(children[st.ppid], p)
+	}
+	total := 0.0
+	seen := map[int]bool{}
+	var walk func(p int)
+	walk = func(p int) {
+		if seen[p] {
+			return
+		}
+		seen[p] = true
+		total += stats[p].ticks
+		for _, c := range children[p] {
+			walk(c)
+		}
+	}
+	walk(pid)
+	return total / clockTicks
+}
+
+type procStat struct {
+	ppid  int
+	ticks float64
+}
+
+// procStats reads the parent and the CPU ticks (its own and those of its children that ended) of every process
+func procStats() map[int]procStat {
+	stats := map[int]procStat{}
+	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return 0
+		return stats
 	}
-	// the name, in parentheses, may have spaces
-	i := bytes.LastIndexByte(data, ')')
-	if i < 0 {
-		return 0
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		data, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		// the name, in parentheses, may have spaces
+		i := bytes.LastIndexByte(data, ')')
+		if i < 0 {
+			continue
+		}
+		// after the name: state is the field 3 of stat, ppid the 4th, utime the 14th, stime the 15th, cutime the
+		// 16th and cstime the 17th
+		fields := strings.Fields(string(data[i+1:]))
+		if len(fields) < 15 {
+			continue
+		}
+		ppid, err := strconv.Atoi(fields[1])
+		if err != nil {
+			continue
+		}
+		ticks := 0.0
+		for _, f := range fields[11:15] {
+			if v, err := strconv.ParseFloat(f, 64); err == nil {
+				ticks += v
+			}
+		}
+		stats[pid] = procStat{ppid: ppid, ticks: ticks}
 	}
-	fields := strings.Fields(string(data[i+1:]))
-	// after the name: state is the field 3 of stat, utime the 14th and stime the 15th
-	if len(fields) < 13 {
-		return 0
-	}
-	utime, err1 := strconv.ParseFloat(fields[11], 64)
-	stime, err2 := strconv.ParseFloat(fields[12], 64)
-	if err1 != nil || err2 != nil {
-		return 0
-	}
-	return (utime + stime) / clockTicks
+	return stats
 }
 
 // the clock ticks of /proc (USER_HZ): 100 on Linux

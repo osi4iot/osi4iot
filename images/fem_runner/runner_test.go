@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -611,6 +612,21 @@ func TestProcessCPU(t *testing.T) {
 	}
 	if processCPU(1<<30) != 0 {
 		t.Fatal("a process that does not exist")
+	}
+	// a child that calculates (as OpenFOAM under femgo) counts in its parent
+	before := processCPU(os.Getpid())
+	child := exec.Command("sh", "-c", "i=0; while true; do i=$((i+1)); done")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for processCPU(child.Process.Pid) < 0.3 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	own := processCPU(child.Process.Pid)
+	if all := processCPU(os.Getpid()); own < 0.3 || all < before+own-0.05 {
+		t.Fatalf("the child %v, this process %v before and %v with it", own, before, all)
 	}
 }
 
