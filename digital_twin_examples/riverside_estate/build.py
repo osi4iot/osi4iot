@@ -164,8 +164,12 @@ def pipeline():
         wires=[[report["nodeUid"]]] * 3, outputs=3)
     scenario = node("Flood scenario", "Function", 520, 440, {"onMessageScript": Literal(node_script("flood_scenario.js"))},
                     wires=[[publish["nodeUid"]], [flood["nodeUid"]]], outputs=2)
+    # the buttons of the slide buildings: a wind chosen, or the last forecast, around the buildings
+    wind_scenario = node("Wind scenario", "Function", 520, 340,
+                         {"onMessageScript": Literal(node_script("wind_scenario.js"))},
+                         wires=[[publish["nodeUid"]], [cfd["nodeUid"]]], outputs=2)
     listen_sim = node("Listen sim2dtm (simulator)", "Listen", 280, 440, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                      wires=[[scenario["nodeUid"]]])
+                      wires=[[scenario["nodeUid"], wind_scenario["nodeUid"]]])
     # the chat
     publish_llm = node("Publish llm2sim", "Publish", 760, 680, {"publishTo": "Topic reference", "topic": "llm2sim"},
                        outputs=0)
@@ -177,7 +181,7 @@ def pipeline():
     listen_llm = node("Listen sim2llm (chat)", "Listen", 280, 680, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])
     nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
-             door_alarm, listen_sim, scenario,
+             door_alarm, listen_sim, scenario, wind_scenario,
              flood, report, water_alarm, publish, listen_llm, agent, publish_llm]
     return {"nodes": nodes}
 
@@ -223,11 +227,20 @@ over 0.3 kN/m² of dead load. The frame and its bending moments are drawn here.
 A sketch to see the order of the effects, not a design."""
 
 
+WIND_SIMULATOR = {
+    "speed": {"label": "Wind at 10 m", "units": "m/s", "minValue": 2, "maxValue": 35, "defaultValue": 12, "step": 1},
+    "direction": {"label": "From (0 north, 90 east, 270 west)", "units": "°", "minValue": 0, "maxValue": 350,
+                  "defaultValue": 270, "step": 10},
+    "calculate": {"type": "button", "label": "Calculate this wind"},
+    "forecast": {"type": "button", "label": "Calculate the forecast"},
+}
+
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
 OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with
 OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job
 takes from some minutes to an hour a direction, three at once; the next forecasts only mix the two directions next to each hour's own, in
-seconds. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the
+seconds. Each forecast of Open-Meteo sends a job by itself; the simulator sends one when asked: a wind chosen, or
+the last forecast again. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the
 time of the bar: the wake behind each building, the speed-up at the corners and in the passages.
 
 Lawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches
@@ -298,9 +311,11 @@ def buildings_slide():
     return {"id": s, "title": "The wind around the buildings", "tag": "Buildings", "panels": [
         {"id": f"{s}-map", "type": "map", "title": "Wind around the warehouse (OpenFOAM)", "x": 0, "y": 0, "w": 8,
          "h": 12, "map": buildings_map()},
-        {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 0, "w": 4, "h": 6,
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind to calculate",
+         "format": WIND_SIMULATOR},
+        {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 4, "w": 4, "h": 4,
          "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
-        {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 6, "w": 4, "h": 6,
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 8, "w": 4, "h": 4,
          "text": prose(BUILDINGS_ABOUT)},
     ]}
 

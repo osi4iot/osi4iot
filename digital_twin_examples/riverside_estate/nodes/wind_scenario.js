@@ -1,0 +1,45 @@
+// ===== Riverside estate: a wind around the buildings, on demand =====
+// The simulator of the slide "buildings" sends here its values (sim2dtm): a wind at 10 m (speed and where it comes
+// from) and two buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+// "Calculate the forecast" sends the winds of the last forecast, which the node Forecast keeps in the twin's store.
+// The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
+// (output 1).
+const SLIDE = "buildings";
+const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // as in the node Forecast
+const FORECAST_KEY = "riverside_cfd_forecast";
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+
+function process(msg) {
+    const p = msg.payload || {};
+    if (p.$slide !== SLIDE) return null; // the simulator of another slide
+    const speed = Number(p.speed === undefined ? 10 : p.speed);
+    const direction = Number(p.direction === undefined ? 270 : p.direction);
+    const out = {};
+    const panel = {};
+    out[SLIDE] = panel;
+    if (p.calculate === 1) {
+        // now, to the second: a new job each time the button is pressed
+        const now = new Date();
+        now.setMilliseconds(0);
+        const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
+        panel.cfd = "🚀 **Sent:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
+        return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
+    }
+    if (p.forecast === 1) {
+        let times = null;
+        try {
+            const kept = Go().KvStore().GetStringValue(FORECAST_KEY);
+            if (kept) times = JSON.parse(kept);
+        } catch (e) { /* none yet */ }
+        if (!times || times.length === 0) {
+            panel.cfd = "⚠️ There is no forecast yet: the Weather node reads it every hour, and when the pipeline starts.";
+            return [{ topic: msg.topic, payload: out }, null];
+        }
+        panel.cfd = "🚀 **Sent:** the " + times.length + " hours of the last forecast.";
+        return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
+    }
+    panel.cfd = "💨 **Scenario:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction +
+        "°). Press **Calculate this wind**, or **Calculate the forecast** for the next hours.";
+    return [{ topic: msg.topic, payload: out }, null];
+}

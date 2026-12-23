@@ -185,6 +185,26 @@ func main() {
 	check(opts["slide"] == "warehouse", "saved in %v", opts)
 	check(strings.Contains(frame, "uplift"), "a suction of 0.9 on the roof lifts a light frame: %s", frame)
 
+	// the buttons of the slide buildings: a wind chosen, and the forecast kept by the node Forecast
+	var kept []map[string]any
+	check(json.Unmarshal([]byte(vm.Get("KV").ToObject(vm).Get("riverside_cfd_forecast").String()), &kept) == nil && len(kept) == 25,
+		"the forecast kept for the buildings: %v", vm.Get("KV").ToObject(vm).Get("riverside_cfd_forecast"))
+	scenarioWind := r.load(filepath.Join(dir, "wind_scenario.js"))
+	check(r.call("wind scenario", scenarioWind, map[string]any{"$slide": "site", "calculate": 1}) == nil, "a message of another slide")
+	fmt.Println("wind scenario: " + text(r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "speed": 15}), "buildings", "cfd"))
+	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "speed": 15, "direction": 300, "calculate": 1})
+	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
+	chosen, _ := payloadOf(out, 1)["cfd"].(map[string]any)
+	times, _ := chosen["times"].([]any)
+	check(len(times) == 1 && times[0].(map[string]any)["speed"] == 15.0 && times[0].(map[string]any)["direction"] == 300.0 &&
+		len(chosen["probes"].([]any)) == 1, "the wind chosen: %v", chosen)
+	_, err := time.Parse(time.RFC3339, times[0].(map[string]any)["time"].(string))
+	check(err == nil, "the time of the wind chosen: %v", times[0])
+	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "forecast": 1})
+	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
+	chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
+	check(len(chosen["times"].([]any)) == 25, "the forecast sent: %v", chosen)
+
 	// the wind around the buildings
 	cfd := r.load(filepath.Join(dir, "cfd_report.js"))
 	check(r.call("cfd", cfd, map[string]any{"accepted": false, "skipped": true}) == nil, "a skipped forecast")

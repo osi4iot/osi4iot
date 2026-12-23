@@ -344,13 +344,48 @@
             }
           },
           {
+            "id": "buildings-sim",
+            "type": "simulator",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 4,
+            "title": "A wind to calculate",
+            "format": {
+              "speed": {
+                "label": "Wind at 10 m",
+                "units": "m/s",
+                "minValue": 2,
+                "maxValue": 35,
+                "defaultValue": 12,
+                "step": 1
+              },
+              "direction": {
+                "label": "From (0 north, 90 east, 270 west)",
+                "units": "°",
+                "minValue": 0,
+                "maxValue": 350,
+                "defaultValue": 270,
+                "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate this wind"
+              },
+              "forecast": {
+                "type": "button",
+                "label": "Calculate the forecast"
+              }
+            }
+          },
+          {
             "id": "buildings-cfd",
             "type": "markdown",
             "title": "The wind at the door",
             "x": 8,
-            "y": 0,
+            "y": 4,
             "w": 4,
-            "h": 6,
+            "h": 4,
             "text": "{{dtm2sim.buildings.cfd}}"
           },
           {
@@ -358,10 +393,10 @@
             "type": "markdown",
             "title": "How it is calculated",
             "x": 8,
-            "y": 6,
+            "y": 8,
             "w": 4,
-            "h": 6,
-            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job takes from some minutes to an hour a direction, three at once; the next forecasts only mix the two directions next to each hour's own, in seconds. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a comfort study. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
+            "h": 4,
+            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job takes from some minutes to an hour a direction, three at once; the next forecasts only mix the two directions next to each hour's own, in seconds. Each forecast of Open-Meteo sends a job by itself; the simulator sends one when asked: a wind chosen, or the last forecast again. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a comfort study. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
           }
         ]
       }
