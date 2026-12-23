@@ -757,3 +757,7 @@ fem_runner_cfd 2.0.27 (OpenFOAM v2606), pipelines 2.0.23, admin_api 2.0.16 y fro
 
 La CPU de un trabajo en curso cuenta los procesos hijos de `femgo` (OpenFOAM en `cfd_wind`: el progreso decía CPU 0).
 Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.28; la CLI las despliega.
+
+El confort de peatones (`cfd.comfort`, docs/cfd_viento.md §12) y la k en los casos de `cfd_wind`: fem_go_lib v0.33.0.
+Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.29 con `FEM_GO_LIB_VERSION=v0.33.0`, pipelines 2.0.25,
+admin_api 2.0.17 y frontend 2.0.20; la CLI las despliega.
