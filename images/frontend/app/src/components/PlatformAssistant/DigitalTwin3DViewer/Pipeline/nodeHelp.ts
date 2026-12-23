@@ -1520,13 +1520,15 @@ Use this node whenever a pipeline must react to live data published on NATS or M
 
     FemRunner: {
         description:
-            "Sends a long FEM calculation to the FEM runner (fem_runner): a model, a parametric study, a reduced order model or a flood, and tells its progress and its end.",
+            "Sends a long FEM calculation to the FEM runner (fem_runner): a model, a parametric study, a reduced order model, a flood or the wind over a terrain, and tells its progress and its end.",
         details:
             "A Function node has 10 s and must not wait for a calculation that may take hours: it prepares the job (a FEM model, or the study and its points with fem.Points, or the cases of a reduced model) and sends it in a message to a FEM Runner node. The node submits it to admin_api, which keeps it until it fits in the limits of the organization (the jobs calculated at once by the organization and by the group) and gives it to a replica of fem_runner. The replica calculates it with all its CPUs and leaves the results in the bucket; when the node names a slide, admin_api saves them there and the open viewers load them, also the points of a parametric study as they converge. The node follows the events of its jobs and sends a message when one ends. The jobs that have not ended are kept in the digital twin's key-value store, so that any pipelines replica follows them; every minute the leader asks for those whose end was not heard.",
         params: [
-            { name: "Type", description: "viewer (a model and its results for the viewer), solve (only the numbers, in output 2), parametric (payload.study and payload.points), reduced (payload.cases) or flood (payload.flood: a flood on the terrain of the slide); payload.fem_runner_type overrides it (payload.kind, its older name, too)." },
+            { name: "Type", description: "viewer (a model and its results for the viewer), solve (only the numbers, in output 2), parametric (payload.study and payload.points), reduced (payload.cases), flood (payload.flood: a flood on the terrain of the slide) or wind (the wind of a forecast adjusted to the terrain of the slide); payload.fem_runner_type overrides it (payload.kind, its older name, too)." },
             { name: "Flood", description: "The water of a flood in two dimensions (the local inertial shallow water equations, as LISFLOOD-FP) over the terrain of a geo set of the node's slide, which a Raster node saves (the MDT of the IGN, Copernicus DEM, a GeoTIFF). The message brings the water, payload.flood: inflows [{lon, lat, name, discharge}], rain over the cells, boundaries [{side: west | east | south | north, kind: free | level, from, to, slope, level}], the start (RFC 3339; by default now), durationHours, outputMinutes, manning, initialLevel. A discharge (m³/s), the rain (mm/h) and a level (m) are a number, [{t, v}] in seconds from the start, or a series [{time, value}]: the series of the Weather node's glofas fits as it is (its median is the value). The node reads the terrain, places each inflow on its cell and sends the job; fem_runner leaves in the slide the geo set <name> (depth and velocity at each state kept) and <name>_max (greatest depth and speed, arrival of the water in hours), which a Flood layer of the Map panel shows. The end message has payload.result: the greatest depth and speed, the area reached, the first arrival and the balance of the volumes. The cells are those of the terrain: 1000 × 1000 cells of 5 m and 6 h take some minutes." },
             { name: "Terrain, geo sets, Manning, duration, states and edges", description: "With the type flood: the geo set of the terrain and its variable, the name of the sets of the results, Manning's n of all the cells (0.015 a street, 0.03 a field, 0.05 a wood), the time simulated, a state kept every so many minutes (a set holds at most 50 million values: fewer states for large terrains) and the edges, free (the water leaves down the slope) or closed. payload.flood may say each of them." },
+            { name: "Wind", description: "The wind of a forecast, or of own anemometers, adjusted to the terrain of a geo set of the node's slide (a Raster node saves it) by a mass-consistent model, as WindNinja: the wind spread with the logarithmic profile of the roughness and corrected as little as possible to conserve the mass over the relief. It sees the speed-up over the crests and the channelling in the valleys, not the wakes nor the recirculation behind a hill or a building. Connect a Weather node with the variable wind_10m: its message (payload.series at payload.lon, payload.lat) gives the wind at 10 m at each time, from the hour before now for the hours of the settings. Or payload.wind.times = [{time, stations: [{lon, lat, height, speed, direction}]}] (m/s, degrees it comes from, metres above the ground; 10 by default), spread by the inverse of the square of the distance. payload.wind may also say probes [{name, lon, lat}], hours, roughness, heights, layers, verticalWeight and windSet. fem_runner leaves in the slide the geo set <name> with a vector wind_<h>m for each height, which the Field and Vectors layers of the Map panel show; the end message has payload.result: the wind at each probe, time and height (probes[k].speed[time][height], direction), the greatest speed and speed-up at each height. A Threshold or Function node after it raises the alarms. The terrain and its layers make the mesh: cells × (layers + 1) at most 3 million; 160 × 160 cells of 25 m and 20 layers take a second a time." },
+            { name: "Roughness, heights, layers, vertical weight and hours", description: "With the type wind: the roughness length z0 of the terrain (0.0002 water, 0.03 open land, 0.1 crops, 0.5 a town, 1 a forest), the heights above the ground of the results (\"10, 50\"), the layers of the mesh (thin near the ground, up to some times the relief), the weight of the vertical correction (1 neutral air; 2 to 5 a stable air, that goes round the hills) and the hours of a forecast that are kept. The minimum interval and Only when the winds change keep a forecast that comes again from sending a job." },
             { name: "Model", description: "From the message (payload.model, or payload.study or payload.cases), or the FEM JSON written in the node, in its FEM JSON tab (viewer and solve). Its values may come from the messages: {{dev2pdb_1.cyclesPerHour|0}} is the field cyclesPerHour of the last message of the topic dev2pdb_1, or 0 while it has sent none. Any topic reference of the digital twin (dev2pdb_1, dtm2pdb_2, sim2dtm…), or payload: the message that has just come. Any message that comes sends the model, with the last values of each topic." },
             { name: "The path of a value", description: "As the measurements of a sensor name a field: dots between levels (.battery.voltage), numbers for the items of an array (.sensors.0.t), * for all of them (.sensors.*.t gives the list of the t of every item), or a JSON Pointer (/power/dc.v/x, for a name with dots; ~1 is / and ~0 is ~). Without a path, the whole payload. After |, the default: JSON (0, [1, 2], true) or else a text. Without a default, a value that is missing refuses the job (output 0)." },
             { name: "Where a value goes", description: "A placeholder that is the whole of a text (\"{{dev2pdb_1.load|0}}\") or goes without quotes ({{dev2pdb_1.load|0}}) is replaced by the value itself: a number stays a number, a list a list. Inside a longer text (\"case {{payload.id}}\") it is written in the text." },
@@ -1552,6 +1554,31 @@ Use this node whenever a pipeline must react to live data published on NATS or M
                                 durationHours: 6,
                                 inflows: [{ lon: -0.4012, lat: 39.4705, name: "river", discharge: [{ t: 0, v: 20 }, { t: 10800, v: 350 }, { t: 21600, v: 60 }] }],
                                 rain: 15,
+                            },
+                        },
+                    },
+                    null,
+                    2,
+                ),
+            },
+            {
+                label: "A wind from two anemometers, with a probe for the alarms",
+                code: JSON.stringify(
+                    {
+                        payload: {
+                            fem_runner_type: "wind",
+                            wind: {
+                                heights: [10, 50],
+                                times: [
+                                    {
+                                        time: "2026-12-23T10:00:00Z",
+                                        stations: [
+                                            { lon: -0.4012, lat: 39.4705, height: 10, speed: 7.5, direction: 280 },
+                                            { lon: -0.385, lat: 39.48, height: 30, speed: 9, direction: 290 },
+                                        ],
+                                    },
+                                ],
+                                probes: [{ name: "crane", lon: -0.393, lat: 39.475 }],
                             },
                         },
                     },

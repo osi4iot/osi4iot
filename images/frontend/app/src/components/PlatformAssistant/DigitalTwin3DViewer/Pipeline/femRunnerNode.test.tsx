@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { SignalNodeSettings } from "./SignalNodesSettings";
-import { SIGNAL_DEFAULT_SETTINGS, FEM_JSON_EXAMPLE, femJsonProblems, femRunnerProblems, isSignalNode, parseFemPlaceholders, signalProblems } from "./signalNodes";
+import { SIGNAL_DEFAULT_SETTINGS, FEM_JSON_EXAMPLE, femJsonProblems, femRunnerProblems, isSignalNode, parseFemPlaceholders, signalProblems, windHeightsOf } from "./signalNodes";
 import { NODE_HELP } from "./nodeHelp";
 
 describe("FEM Runner node", () => {
@@ -104,5 +104,23 @@ describe("FEM Runner node", () => {
         expect(screen.getByTestId("edges").textContent).toBe("closed");
         expect(screen.queryByLabelText("FEM model")).toBeNull();
         expect(screen.queryByLabelText("Model")).toBeNull();
+    });
+
+    it("adjusts the wind of a forecast to the terrain of its slide", () => {
+        expect(femRunnerProblems({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "wind" })[0]).toMatch(/needs the slide/);
+        expect(femRunnerProblems({ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "wind", slide: "slide-2" })).toEqual([]);
+        expect(femRunnerProblems({ kind: "wind", slide: "slide-2", fem: "beam" })[0]).toMatch(/geo set, not a FEM model/);
+        expect(femRunnerProblems({ kind: "wind", slide: "slide-2", windHeights: "50, 10" })[0]).toMatch(/growing/);
+        expect(femRunnerProblems({ kind: "wind", slide: "slide-2", roughness: 5 })[0]).toMatch(/roughness/);
+        expect(femRunnerProblems({ kind: "wind", slide: "slide-2", layers: 2 })[0]).toMatch(/layers/);
+        expect(femRunnerProblems({ kind: "wind", slide: "slide-2", windHours: 0 })[0]).toMatch(/hours/);
+        expect(windHeightsOf("10, 50 ;100")).toEqual([10, 50, 100]);
+        expect(windHeightsOf("")).toBeNull();
+        expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind")).toBe(true);
+        render(<SignalNodeSettings type="FemRunner" formData={{ ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "wind", slide: "slide-2" }} onChange={() => {}} topicRefs={[]} />);
+        expect(screen.getByText("Roughness length z0 (m)")).toBeTruthy();
+        expect(screen.getByText("Only when the winds change")).toBeTruthy();
+        expect(screen.queryByLabelText("FEM model")).toBeNull();
+        expect(screen.queryByLabelText("Edges")).toBeNull();
     });
 });

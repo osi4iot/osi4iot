@@ -624,9 +624,21 @@ export const degradationProblems = (s: DegradationSettings): string[] => {
 
 // ---- FEM Runner ----
 
+// windHeightsOf reads the heights of a wind ("10, 50"), or null when they are not from 1 to 1000 m, growing, 8 at most
+export const windHeightsOf = (text: string): number[] | null => {
+    const parts = text.split(/[\s,;]+/).filter((p) => p !== "");
+    const heights = parts.map(Number);
+    if (heights.length === 0 || heights.length > 8) return null;
+    for (let k = 0; k < heights.length; k++) {
+        const h = heights[k];
+        if (!(h >= 1 && h <= 1000) || (k > 0 && h <= heights[k - 1])) return null;
+    }
+    return heights;
+};
+
 export interface FemRunnerSettings {
     // the type of the job, when payload.fem_runner_type does not say it
-    kind?: "viewer" | "solve" | "parametric" | "reduced" | "flood";
+    kind?: "viewer" | "solve" | "parametric" | "reduced" | "flood" | "wind";
     slide?: string;
     fem?: string;
     // a flood (images/pipelines/nodes/femRunnerFlood.go): the terrain, a geo set of the slide, the name of the geo sets
@@ -638,6 +650,15 @@ export interface FemRunnerSettings {
     durationHours?: number;
     outputMinutes?: number;
     edges?: "free" | "closed";
+    // a wind (images/pipelines/nodes/femRunnerWind.go): the same terrain, the name of the geo set of the results, the
+    // roughness length z0 (m), the heights above the ground ("10, 50"), the layers of the mesh, the vertical weight and
+    // the hours of a forecast
+    windSet?: string;
+    roughness?: number;
+    windHeights?: string;
+    layers?: number;
+    verticalWeight?: number;
+    windHours?: number;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -763,6 +784,25 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
         if (!(hours > 0 && hours <= 720)) problems.push("The flood lasts from a moment to 30 days.");
         if (!((s.outputMinutes ?? 30) >= 1)) problems.push("A state is kept every minute at least.");
         if ((s.modelSource ?? "message") === "node") problems.push("A flood takes its water from the message: the model is not a FEM JSON.");
+    }
+    if (s.kind === "wind") {
+        if ((s.slide ?? "").trim() === "" || (s.slide ?? "").includes(":"))
+            problems.push("A wind needs the slide: its terrain is a geo set there, and its results go there.");
+        if (fem !== "") problems.push("A wind leaves a geo set, not a FEM model: leave the FEM model empty.");
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(s.terrainSet ?? "terrain")) problems.push("The terrain is the name of a geo set of the slide.");
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(s.terrainVariable ?? "elevation")) problems.push("The variable of the terrain has letters, digits and _.");
+        if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.windSet ?? "wind")) problems.push("The name of the geo set of the wind has letters, digits, _ and - (36 at most).");
+        const z0 = s.roughness ?? 0.1;
+        if (!(z0 > 0 && z0 <= 3)) problems.push("The roughness length z0 is from 0 to 3 m (0.03 open land, 0.1 crops, 0.5 town, 1 forest).");
+        const heights = windHeightsOf(s.windHeights ?? "10");
+        if (heights === null) problems.push("The heights of the wind are from 1 to 1000 m above the ground, growing, 8 at most (\"10, 50\").");
+        const layers = s.layers ?? 20;
+        if (!(Number.isInteger(layers) && layers >= 4 && layers <= 60)) problems.push("The mesh of the wind has from 4 to 60 layers.");
+        const weight = s.verticalWeight ?? 1;
+        if (!(weight >= 0.1 && weight <= 10)) problems.push("The vertical weight is from 0.1 to 10 (1: neutral).");
+        const hours = s.windHours ?? 48;
+        if (!(hours >= 1 && hours <= 384)) problems.push("The hours of a forecast are from 1 to 384.");
+        if ((s.modelSource ?? "message") === "node") problems.push("A wind takes its winds from the message: the model is not a FEM JSON.");
     }
     if ((s.modelSource ?? "message") === "node") {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
@@ -1379,6 +1419,12 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         durationHours: 6,
         outputMinutes: 30,
         edges: "free",
+        windSet: "wind",
+        roughness: 0.1,
+        windHeights: "10",
+        layers: 20,
+        verticalWeight: 1,
+        windHours: 48,
     },
     Weather: {
         source: "open-meteo",

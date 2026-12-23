@@ -2406,6 +2406,8 @@ export const FemRunnerSettingsEditor: FC<{
 }> = ({ settings, onChange }) => {
     const inNode = (settings.modelSource ?? "message") === "node";
     const flood = settings.kind === "flood";
+    const wind = settings.kind === "wind";
+    const geoJob = flood || wind;
     return (
         <>
             <FormGroup>
@@ -2428,9 +2430,12 @@ export const FemRunnerSettingsEditor: FC<{
                     <option value="flood" disabled={inNode}>
                         flood: a flood on the terrain of the slide (payload.flood)
                     </option>
+                    <option value="wind" disabled={inNode}>
+                        wind: the wind of a forecast adjusted to the terrain of the slide
+                    </option>
                 </Select>
             </FormGroup>
-            {flood && (
+            {geoJob && (
                 <>
                     <PathField
                         label="Terrain"
@@ -2446,6 +2451,10 @@ export const FemRunnerSettingsEditor: FC<{
                         placeholder="elevation"
                         onChange={(v) => onChange("terrainVariable", v)}
                     />
+                </>
+            )}
+            {flood && (
+                <>
                     <PathField
                         label="Geo sets of the flood"
                         hint="the name of the results in the slide: <name> (depth, velocity) and <name>_max (greatest depth and speed, arrival)"
@@ -2495,7 +2504,75 @@ export const FemRunnerSettingsEditor: FC<{
                     </Note>
                 </>
             )}
-            {!flood && (
+            {wind && (
+                <>
+                    <PathField
+                        label="Geo set of the wind"
+                        hint="the name of the results in the slide: a vector wind_<h>m for each height"
+                        value={settings.windSet}
+                        placeholder="wind"
+                        onChange={(v) => onChange("windSet", v)}
+                    />
+                    <NumberField
+                        label="Roughness length z0 (m)"
+                        hint="0.0002 water, 0.03 open land, 0.1 crops, 0.5 a town, 1 a forest"
+                        value={settings.roughness}
+                        fallback={0.1}
+                        onChange={(v) => onChange("roughness", v)}
+                    />
+                    <PathField
+                        label="Heights above the ground (m)"
+                        hint="of the results, growing: 10, 50"
+                        value={settings.windHeights}
+                        placeholder="10"
+                        onChange={(v) => onChange("windHeights", v)}
+                    />
+                    <NumberField
+                        label="Layers of the mesh"
+                        hint="from 4 to 60, thin near the ground; cells × (layers + 1) at most 3 million"
+                        value={settings.layers}
+                        fallback={20}
+                        onChange={(v) => onChange("layers", v)}
+                    />
+                    <NumberField
+                        label="Vertical weight"
+                        hint="1: neutral air; more (2 to 5): a stable air, that goes round the hills more than over them"
+                        value={settings.verticalWeight}
+                        fallback={1}
+                        onChange={(v) => onChange("verticalWeight", v)}
+                    />
+                    <NumberField
+                        label="Hours of a forecast"
+                        hint="the times kept, from the hour before now"
+                        value={settings.windHours}
+                        fallback={48}
+                        onChange={(v) => onChange("windHours", v)}
+                    />
+                    <NumberField
+                        label="Minimum interval between jobs (s)"
+                        hint="a forecast that comes sooner is not sent; 0: each one"
+                        value={settings.minInterval}
+                        fallback={0}
+                        onChange={(v) => onChange("minInterval", v)}
+                    />
+                    <CheckLabel>
+                        <CheckboxInput
+                            type="checkbox"
+                            checked={settings.onlyOnChange ?? true}
+                            onChange={(e: { target: { checked: boolean } }) => onChange("onlyOnChange", e.target.checked)}
+                        />
+                        Only when the winds change
+                    </CheckLabel>
+                    <Note>
+                        Connect a Weather node with the variable wind_10m: the node takes its forecast at the centre (payload.series), reads the terrain of
+                        the slide and adjusts the wind to it (a mass-consistent model, as WindNinja: the speed-up over the crests and the channelling in
+                        the valleys, not the wakes). Own anemometers: payload.wind = {"{"}times: [{"{"}time, stations: [{"{"}lon, lat, height, speed,
+                        direction{"}"}]{"}"}]{"}"}. With payload.wind.probes = [{"{"}name, lon, lat{"}"}] the end message carries the wind at those points
+                        (payload.result.probes), for the alarms. The Map panel shows the set with a Field or Vectors layer.
+                    </Note>
+                </>
+            )}
+            {!geoJob && (
                 <FormGroup>
                     <Label>Model</Label>
                     <Select
@@ -2537,7 +2614,7 @@ export const FemRunnerSettingsEditor: FC<{
                 placeholder="slide_1"
                 onChange={(v) => onChange("slide", v)}
             />
-            {!flood && (
+            {!geoJob && (
                 <PathField
                     label="FEM model"
                     hint="its name in the slide; empty: the default"
@@ -2575,8 +2652,8 @@ export const FemRunnerSettingsEditor: FC<{
                 Progress messages (output 1)
             </CheckLabel>
             <Note style={{ marginTop: 10 }}>
-                Outputs: 0 accepted (payload.jobId, or payload.error when it was refused), 1 progress, 2 end (state, CPU and, for solve, reduced and
-                flood, payload.result), each with payload.fem_runner_type. A message with payload.cancel = true cancels the node's jobs.
+                Outputs: 0 accepted (payload.jobId, or payload.error when it was refused), 1 progress, 2 end (state, CPU and, for solve, reduced,
+                flood and wind, payload.result), each with payload.fem_runner_type. A message with payload.cancel = true cancels the node's jobs.
             </Note>
         </>
     );
