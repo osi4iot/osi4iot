@@ -4,8 +4,10 @@
 //       { kind: "viewer" | "solve", model, viewer, digitalTwinId, slide, fem, maxSeconds } submits a job (an Editor of the
 //       group; the pipelines' service account adds source, nodeUid, userName and byEditor). A flood is { kind: "flood",
 //       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max);
-//       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide. Answers 201 with the job, which
-//       waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month, too many waiting), 403 (the slide does not take the models) or 503 (no fem_runner).
+//       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide; a wind around buildings
+//       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated by the replicas of CFD (fem_runner_cfd).
+//       Answers 201 with the job, which waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month,
+//       too many waiting), 403 (the slide does not take the models) or 503 (no fem_runner, or no fem_runner_cfd).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
 //       The latest jobs of the group, or of one of its digital twins (a Viewer).
 //   GET /fem_job/:groupId/:jobId

@@ -2,6 +2,9 @@
 // without the database or NATS.
 
 export const SHARED_MAX_RUNNING_ORG = 2;
+// the pool of the replicas of CFD (fem_runner_cfd), which calculate the jobs cfd_wind of every organization with the
+// limits of the shared pool: not the name of an exclusive pool
+export const FEM_CFD_POOL = "cfd";
 export const SHARED_MAX_RUNNING_GROUP = 1;
 
 export interface IWaitingJob {
@@ -20,7 +23,8 @@ export interface IPoolSize {
 
 // The limits of an organization and of each of its groups in a pool
 export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { org: number; group: number } => {
-	if (job.pool === "shared") {
+	// the replicas of CFD (cfd_wind), with the limits of the shared pool
+	if (job.pool === "shared" || job.pool === FEM_CFD_POOL) {
 		return {
 			org: job.maxRunningOrg || SHARED_MAX_RUNNING_ORG,
 			group: job.maxRunningGroup || SHARED_MAX_RUNNING_GROUP,

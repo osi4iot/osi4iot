@@ -13,8 +13,9 @@
 //   organization, group, digital twin and asset, for the reports.
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
+import { FEM_CFD_POOL } from "./femJobTurns";
 
-export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood", "wind"] as const;
+export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood", "wind", "cfd_wind"] as const;
 export type FemJobKind = (typeof FEM_JOB_KINDS)[number];
 export const FEM_JOB_SOURCES = ["pipeline", "agent", "frontend"] as const;
 export type FemJobSource = (typeof FEM_JOB_SOURCES)[number];
@@ -180,8 +181,12 @@ export const femRunnerSettingsProblem = (s: Partial<IFemRunnerSettings>): string
 		return "femMaxRunningOrg must be a whole number from 0 (that of its pool) to 1000";
 	if (!whole(s.maxRunningGroup, 1000))
 		return "femMaxRunningGroup must be a whole number from 0 (that of its pool) to 1000";
-	if (s.pool !== undefined && s.pool !== "" && !(typeof s.pool === "string" && FEM_POOL_NAME.test(s.pool))) {
-		return "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -, at most 40), or empty for the shared one";
+	if (
+		s.pool !== undefined &&
+		s.pool !== "" &&
+		!(typeof s.pool === "string" && FEM_POOL_NAME.test(s.pool) && s.pool !== FEM_CFD_POOL && s.pool !== "shared")
+	) {
+		return "femPool is the name of an exclusive pool (lowercase letters, digits, _ and -, at most 40; not shared nor cfd), or empty for the shared one";
 	}
 	return null;
 };
@@ -341,7 +346,13 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				)} FEM jobs waiting for their turn: at most ${FEM_MAX_WAITING_ORG}`
 			);
 		}
-		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
+		// the jobs cfd_wind go to the replicas of CFD, whatever the pool of the organization
+		const jobPool =
+			job.kind === "cfd_wind"
+				? FEM_CFD_POOL
+				: typeof s.fem_pool === "string" && s.fem_pool !== ""
+				? s.fem_pool
+				: "shared";
 		await client.query(
 			`INSERT INTO grafanadb.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
 			pool, slide, fem, by_editor, max_seconds, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'input')`,

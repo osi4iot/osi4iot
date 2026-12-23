@@ -16,7 +16,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { endFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
 import { FEM_JOBS_STREAM, femJobFolder, femJobMessage } from "./femJobService";
-import { IPoolSize, IWaitingJob, pickFemJobs } from "./femJobTurns";
+import { FEM_CFD_POOL, IPoolSize, IWaitingJob, pickFemJobs } from "./femJobTurns";
 
 // the KV stores of the pools: their definitions (the platform's, none yet) and the replicas that announce themselves
 // (images/fem_runner/announce.go)
@@ -39,6 +39,26 @@ export const LOST_ERROR =
 	"Lost: no replica of fem_runner has it and its end was not heard (admin_api was down or could not apply its events)";
 
 export const NOT_DEPLOYED = "The FEM runner is not deployed in this platform: long calculations cannot be queued";
+export const NO_CFD =
+	"The platform has no fem_runner_cfd service (OpenFOAM): the wind around buildings cannot be calculated. The platform administrator turns it on with osi4iot service fem_cfd on";
+
+// Whether a replica of CFD announces itself (keys cfd.<replica> in FEM_RUNNERS), looked at most once a minute
+let cfdSeenAt = 0;
+export const femCfdDeployed = async (): Promise<boolean> => {
+	if (Date.now() - cfdSeenAt < 60_000) return true;
+	try {
+		const kv = await natsClient.getJetStream().views.kv(FEM_RUNNERS_KV, { bindOnly: true });
+		for await (const key of await kv.keys()) {
+			if (key.startsWith(`${FEM_CFD_POOL}.`)) {
+				cfdSeenAt = Date.now();
+				return true;
+			}
+		}
+	} catch {
+		// none announced
+	}
+	return false;
+};
 
 // The most replicas of each exclusive pool and how many organizations use it
 const poolSizes = async (): Promise<Map<string, IPoolSize>> => {
@@ -146,7 +166,11 @@ const sendFemJob = async (jobId: string): Promise<void> => {
 	const group = await pool.query(`SELECT group_uid AS "groupUid" FROM grafanadb.group WHERE id = $1`, [job.groupId]);
 	const groupUid = String(group.rows[0]?.groupUid ?? "");
 	const subject =
-		job.pool === "shared" ? `femjobs.shared.org_${job.orgId}` : `femjobs.pool.${job.pool}.org_${job.orgId}`;
+		job.pool === "shared"
+			? `femjobs.shared.org_${job.orgId}`
+			: job.pool === FEM_CFD_POOL
+			? `femjobs.cfd.org_${job.orgId}`
+			: `femjobs.pool.${job.pool}.org_${job.orgId}`;
 	const message = femJobMessage(job, groupUid, femJobFolder(job.orgId, job.groupId, job.id));
 	try {
 		const ack = await natsClient
@@ -215,7 +239,9 @@ const pass = async (): Promise<void> => {
 		runningGroup.set(Number(r.groupId), (runningGroup.get(Number(r.groupId)) ?? 0) + n);
 	});
 	const jobs = waiting.rows.map(toWaiting);
-	const sizes = jobs.some((job) => job.pool !== "shared") ? await poolSizes() : new Map<string, IPoolSize>();
+	const sizes = jobs.some((job) => job.pool !== "shared" && job.pool !== FEM_CFD_POOL)
+		? await poolSizes()
+		: new Map<string, IPoolSize>();
 	for (const job of pickFemJobs(jobs, runningOrg, runningGroup, sizes)) {
 		if (await claimFemJobDispatch(job.id)) await sendFemJob(job.id);
 	}

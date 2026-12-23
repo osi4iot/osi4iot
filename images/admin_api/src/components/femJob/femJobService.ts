@@ -25,7 +25,7 @@ import {
 	requestFemJobCancel,
 	setFemJobWaiting,
 } from "./femJobDAL";
-import { femJobLost, kickFemDispatcher, NOT_DEPLOYED } from "./femJobDispatcher";
+import { femCfdDeployed, femJobLost, kickFemDispatcher, NO_CFD, NOT_DEPLOYED } from "./femJobDispatcher";
 
 // the names of fem_runner (images/fem_runner/config.go)
 export const FEM_JOBS_STREAM = "FEM_JOBS";
@@ -56,7 +56,11 @@ export const femJobVersion = (jobId: string, part = ""): string =>
 export const FLOOD_SET_NAME = /^[A-Za-z0-9_-]{1,36}$/;
 
 // the kinds of job whose results are geo sets of a slide, with the field of their model
-export const GEO_JOB_KINDS: Partial<Record<FemJobKind, "flood" | "wind">> = { flood: "flood", wind: "wind" };
+export const GEO_JOB_KINDS: Partial<Record<FemJobKind, "flood" | "wind" | "cfd">> = {
+	flood: "flood",
+	wind: "wind",
+	cfd_wind: "cfd",
+};
 export const isGeoJob = (kind: FemJobKind): boolean => GEO_JOB_KINDS[kind] !== undefined;
 
 export interface IFemJobRequest {
@@ -68,7 +72,8 @@ export interface IFemJobRequest {
 	viewer?: Record<string, unknown>;
 	flood?: Record<string, unknown>; // flood: the model of hydro (fem_go_lib)
 	wind?: Record<string, unknown>; // wind: the model of the package wind (fem_go_lib)
-	geo?: Record<string, unknown>; // flood, wind: the name, grid and start of its geo sets
+	cfd?: Record<string, unknown>; // cfd_wind: the model of the package cfd (fem_go_lib): its cases and times
+	geo?: Record<string, unknown>; // flood, wind, cfd_wind: the name, grid and start of its geo sets
 	digitalTwinId: number | null;
 	slide: string; // "": the results stay in the folder of the job
 	fem: string;
@@ -96,6 +101,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"viewer",
 		"flood",
 		"wind",
+		"cfd",
 		"geo",
 		"digitalTwinId",
 		"slide",
@@ -118,16 +124,23 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 			return "A flood has only flood and geo: its results are geo sets, not a FEM model";
 		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
 			return "geo.name is the name of the geo sets of the flood: letters, digits, _ and -, at most 36";
-		if (body.wind !== undefined) return "wind is for the kind wind";
+		if (body.wind !== undefined || body.cfd !== undefined) return "wind and cfd are for the kinds wind and cfd_wind";
+	} else if (kind === "cfd_wind") {
+		if (!isObject(body.cfd) || !isObject(body.cfd.cases) || !isObject(body.geo))
+			return "A wind around buildings needs cfd (its cases: the buildings, the grid, the directions and heights; and the winds of its times) and geo (the name, grid and start of its geo set)";
+		if (["model", "study", "points", "cases", "viewer", "fem", "flood", "wind"].some((k) => body[k] !== undefined))
+			return "A wind around buildings has only cfd and geo: its results are a geo set, not a FEM model";
+		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
+			return "geo.name is the name of the geo set of the wind: letters, digits, _ and -, at most 36";
 	} else if (kind === "wind") {
 		if (!isObject(body.wind) || !isObject(body.geo))
 			return "A wind needs wind (its model: the grid, elevation, roughness, layers, heights and the winds of its times) and geo (the name, grid and start of its geo set)";
-		if (["model", "study", "points", "cases", "viewer", "fem", "flood"].some((k) => body[k] !== undefined))
+		if (["model", "study", "points", "cases", "viewer", "fem", "flood", "cfd"].some((k) => body[k] !== undefined))
 			return "A wind has only wind and geo: its results are a geo set, not a FEM model";
 		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
 			return "geo.name is the name of the geo set of the wind: letters, digits, _ and -, at most 36";
-	} else if (body.flood !== undefined || body.wind !== undefined || body.geo !== undefined) {
-		return "flood, wind and geo are for the kinds flood and wind";
+	} else if (body.flood !== undefined || body.wind !== undefined || body.cfd !== undefined || body.geo !== undefined) {
+		return "flood, wind, cfd and geo are for the kinds flood, wind and cfd_wind";
 	} else if (study) {
 		if (body.model !== undefined) return `A job ${kind} has no model: each of its points has its own`;
 		if (kind === "parametric" && (!isObject(body.study) || !Array.isArray(body.points) || body.points.length === 0))
@@ -210,6 +223,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		viewer: body.viewer as Record<string, unknown> | undefined,
 		flood: body.flood as Record<string, unknown> | undefined,
 		wind: body.wind as Record<string, unknown> | undefined,
+		cfd: body.cfd as Record<string, unknown> | undefined,
 		geo: body.geo as Record<string, unknown> | undefined,
 		digitalTwinId,
 		slide,
@@ -228,6 +242,13 @@ export class FemJobRefused extends Error {
 	}
 }
 
+// The folder of the cases of CFD of a digital twin (or of a group, for a job without one), which the replicas of CFD
+// keep by the key of their buildings and grid: removed with the digital twin
+export const cfdCacheFolder = (orgId: number, groupId: number, digitalTwinId: number | null): string =>
+	digitalTwinId === null
+		? `org_data/org_${orgId}/group_${groupId}/cfd_cache/`
+		: `org_data/org_${orgId}/group_${groupId}/digitalTwin_${digitalTwinId}/cfd_cache/`;
+
 // The message of a job in FEM_JOBS (images/fem_runner/job.go, JobMessage)
 export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string): Record<string, unknown> => ({
 	jobId: job.id,
@@ -237,6 +258,7 @@ export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string)
 	output: `${folder}/out/`,
 	limits: { maxSeconds: job.maxSeconds },
 	submittedAt: new Date(job.createdAt).toISOString(),
+	cache: job.kind === "cfd_wind" ? cfdCacheFolder(job.orgId, job.groupId, job.digitalTwinId) : undefined,
 });
 
 // Whether fem_runner is deployed (its stream FEM_JOBS), looked at most once every 30 s
@@ -274,6 +296,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			viewer: request.viewer,
 			flood: request.flood,
 			wind: request.wind,
+			cfd: request.cfd,
 			geo: request.geo,
 			partials: request.kind === "parametric" && request.slide !== "" ? true : undefined,
 		})
@@ -302,6 +325,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		maxSeconds: request.maxSeconds,
 	};
 	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);
+	if (request.kind === "cfd_wind" && !(await femCfdDeployed())) throw new FemJobRefused(NO_CFD, 503);
 	const admission = await admitFemJob(job);
 	if ("refused" in admission) throw new FemJobRefused(admission.refused, 429);
 	const folder = femJobFolder(job.orgId, job.groupId, job.id);
