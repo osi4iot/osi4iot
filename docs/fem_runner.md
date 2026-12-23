@@ -754,3 +754,6 @@ Las sondas de las inundaciones (2026-12-23, entrega M6 de `docs/mapas.md`): fem_
 El viento entre edificios con OpenFOAM (2026-12-23, entrega M7a de `docs/mapas.md`, `docs/cfd_viento.md`): fem_go_lib
 v0.32.0 (paquete `cfd`, trabajo `cfd_wind`). Imágenes: fem_runner 2.0.27 con `FEM_GO_LIB_VERSION=v0.32.0`, la nueva
 fem_runner_cfd 2.0.27 (OpenFOAM v2606), pipelines 2.0.23, admin_api 2.0.16 y frontend 2.0.19; la CLI las despliega.
+
+La CPU de un trabajo en curso cuenta los procesos hijos de `femgo` (OpenFOAM en `cfd_wind`: el progreso decía CPU 0).
+Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.28; la CLI las despliega.
