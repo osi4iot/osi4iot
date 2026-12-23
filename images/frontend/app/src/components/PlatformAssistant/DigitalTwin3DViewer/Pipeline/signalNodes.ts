@@ -701,6 +701,18 @@ export interface FemRunnerSettings {
     cfdComfortYears?: number;
     cfdComfortRoughness?: number;
     cfdComfortSet?: string;
+    // the buildings whose pressures are kept (names or OSM ids, separated by commas; empty: the one at the centre)
+    cfdLoadBuildings?: string;
+    // the loads of those pressures on the model of a job viewer or solve (femRunnerCfdLoads.go)
+    cfdLoads?: boolean;
+    cfdLoadLon?: number;
+    cfdLoadLat?: number;
+    cfdLoadBearing?: number;
+    cfdLoadZ?: number;
+    cfdLoadGust?: number;
+    cfdLoadInternal?: number;
+    cfdLoadElements?: string;
+    cfdLoadKey?: string;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -811,17 +823,17 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
         problems.push("A wind around buildings needs the slide: its results go there.");
     if (fem !== "") problems.push("A wind around buildings leaves a geo set, not a FEM model: leave the FEM model empty.");
     const source = s.cfdSource ?? "osm";
-    if (source === "geojson") {
-        const text = (s.cfdGeojson ?? "").trim();
-        if (text === "") problems.push("Write the GeoJSON of the buildings, or take them from OpenStreetMap or the scene.");
-        else {
-            try {
-                JSON.parse(text);
-            } catch {
-                problems.push("The GeoJSON of the buildings is not JSON.");
-            }
+    const geojson = (s.cfdGeojson ?? "").trim();
+    if (source === "geojson" && geojson === "") problems.push("Write the GeoJSON of the buildings, or take them from OpenStreetMap or the scene.");
+    if (geojson !== "") {
+        try {
+            JSON.parse(geojson);
+        } catch {
+            problems.push("The GeoJSON of the buildings is not JSON.");
         }
     }
+    const loadBuildings = (s.cfdLoadBuildings ?? "").split(",").filter((b) => b.trim() !== "");
+    if (loadBuildings.length > 100) problems.push("The pressures are kept on 100 buildings at most.");
     const radiusOsm = s.cfdOsmRadius ?? 300;
     if (source === "osm" && !(radiusOsm >= 20 && radiusOsm <= 2000)) problems.push("The buildings of OpenStreetMap are taken from 20 to 2000 m around the centre.");
     if (source === "scene") {
@@ -859,6 +871,29 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (!(z0c > 0 && z0c <= 5)) problems.push("The roughness length of the ground of ERA5's winds is from 0 to 5 m (0.03 open land).");
     if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.cfdComfortSet ?? "cfd_comfort")) problems.push("The name of the geo set of the comfort has letters, digits, _ and - (36 at most).");
     if ((s.modelSource ?? "message") === "node") problems.push("A wind around buildings takes its winds from the message: the model is not a FEM JSON.");
+    return problems;
+};
+
+// The checks of the loads of the wind of OpenFOAM, as pipelines makes them (femRunnerCfdLoads.go, parseCfdLoadConfig)
+const cfdLoadProblems = (s: FemRunnerSettings): string[] => {
+    const problems: string[] = [];
+    const lon = s.cfdLoadLon ?? 0;
+    const lat = s.cfdLoadLat ?? 0;
+    if (!(lon >= -180 && lon <= 180 && lat >= -85 && lat <= 85) || (lon === 0 && lat === 0))
+        problems.push("The loads of the wind need the origin of the model: its longitude and latitude.");
+    const gust = s.cfdLoadGust ?? 1;
+    if (!(gust > 0 && gust <= 5)) problems.push("The gust factor of the loads is from 0 to 5.");
+    if (!(Math.abs(s.cfdLoadInternal ?? 0) <= 2)) problems.push("The Cp inside the building is from -2 to 2.");
+    const key = (s.cfdLoadKey ?? "").trim();
+    if (key !== "" && !/^[0-9a-f]{16}$/.test(key)) problems.push("The key of the cases is 16 hexadecimal characters (empty: the newest).");
+    const elements = (s.cfdLoadElements ?? "").trim();
+    if (elements !== "" && /^[[{0-9]/.test(elements)) {
+        try {
+            JSON.parse(elements);
+        } catch {
+            problems.push("The elements of the loads are a set or a selector in JSON.");
+        }
+    }
     return problems;
 };
 
@@ -905,6 +940,7 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
         if ((s.modelSource ?? "message") === "node") problems.push("A wind takes its winds from the message: the model is not a FEM JSON.");
     }
     if (s.kind === "cfd_wind") problems.push(...cfdWindProblems(s, fem));
+    if (s.cfdLoads && ["viewer", "solve"].includes(s.kind ?? "viewer")) problems.push(...cfdLoadProblems(s));
     if ((s.modelSource ?? "message") === "node") {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
         if ((s.femJson ?? "").trim() === "") problems.push("Write the model in the FEM JSON tab.");

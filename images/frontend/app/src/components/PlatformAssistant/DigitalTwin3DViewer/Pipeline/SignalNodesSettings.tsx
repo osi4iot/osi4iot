@@ -2603,15 +2603,17 @@ export const FemRunnerSettingsEditor: FC<{
                             onChange={(v) => onChange("cfdOsmRadius", v)}
                         />
                     )}
-                    {cfdSource === "geojson" && (
-                        <JsonField
-                            label="GeoJSON of the buildings"
-                            hint="a FeatureCollection of polygons in longitude and latitude, the height in metres in properties.height (or building:levels)"
-                            value={settings.cfdGeojson}
-                            placeholder={'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"height": 12}, "geometry": {"type": "Polygon", "coordinates": [[[lon, lat], ...]]}}]}'}
-                            onChange={(v) => onChange("cfdGeojson", v)}
-                        />
-                    )}
+                    <JsonField
+                        label={cfdSource === "geojson" ? "GeoJSON of the buildings" : "GeoJSON of more buildings"}
+                        hint={
+                            cfdSource === "geojson"
+                                ? "a FeatureCollection of polygons in longitude and latitude, the height in metres in properties.height (or building:levels)"
+                                : "optional: polygons with their heights added to the others; those of OpenStreetMap they overlap are left out (a building as it will be)"
+                        }
+                        value={settings.cfdGeojson}
+                        placeholder={'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"height": 12}, "geometry": {"type": "Polygon", "coordinates": [[[lon, lat], ...]]}}]}'}
+                        onChange={(v) => onChange("cfdGeojson", v)}
+                    />
                     {cfdSource === "scene" && (
                         <>
                             <PathField
@@ -2713,6 +2715,13 @@ export const FemRunnerSettingsEditor: FC<{
                         placeholder="cfd_wind"
                         onChange={(v) => onChange("cfdSet", v)}
                     />
+                    <PathField
+                        label="Buildings of the pressures"
+                        hint="names (properties.name) or ids of OpenStreetMap (way/123) separated by commas: their walls and roofs keep Cp for the loads of FEM models; empty: the building at the centre, or the nearest"
+                        value={settings.cfdLoadBuildings}
+                        placeholder="the building at the centre"
+                        onChange={(v) => onChange("cfdLoadBuildings", v)}
+                    />
                     <NumberField
                         label="Hours of a forecast"
                         hint="the times kept, from the hour before now"
@@ -2794,6 +2803,75 @@ export const FemRunnerSettingsEditor: FC<{
                         <option value="node">FEM JSON in the node (its own tab, with {"{{…}}"} values from the topics)</option>
                     </Select>
                 </FormGroup>
+            )}
+            {!geoJob && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
+                <CheckLabel>
+                    <CheckboxInput
+                        type="checkbox"
+                        checked={!!settings.cfdLoads}
+                        onChange={(e: { target: { checked: boolean } }) => onChange("cfdLoads", e.target.checked)}
+                    />
+                    Loads of the wind of OpenFOAM (the pressures of a cfd_wind node of the twin)
+                </CheckLabel>
+            )}
+            {!geoJob && settings.cfdLoads && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
+                <>
+                    <NumberField
+                        label="Longitude of the origin of the model"
+                        hint="where its (0, 0, 0) is; the model in metres with z up"
+                        value={settings.cfdLoadLon}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLoadLon", v)}
+                    />
+                    <NumberField
+                        label="Latitude of the origin of the model"
+                        value={settings.cfdLoadLat}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLoadLat", v)}
+                    />
+                    <NumberField
+                        label="Bearing of its y axis (°)"
+                        hint="degrees from the north, clockwise"
+                        value={settings.cfdLoadBearing}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLoadBearing", v)}
+                    />
+                    <NumberField
+                        label="Height of its origin (m)"
+                        hint="above the ground of the wind"
+                        value={settings.cfdLoadZ}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLoadZ", v)}
+                    />
+                    <NumberField
+                        label="Gust factor"
+                        hint="over the speed of payload.windLoad when it does not say it (1.5 to 1.8 for a peak)"
+                        value={settings.cfdLoadGust}
+                        fallback={1}
+                        onChange={(v) => onChange("cfdLoadGust", v)}
+                    />
+                    <NumberField
+                        label="Cp inside"
+                        hint="on the side of the shells towards the building (+0.2 or -0.3 by the codes)"
+                        value={settings.cfdLoadInternal}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLoadInternal", v)}
+                    />
+                    <PathField
+                        label="Elements loaded"
+                        hint="a set of the model, or a selector in JSON; empty: all the shells, membranes and faces of solids near the walls and roofs"
+                        value={settings.cfdLoadElements}
+                        placeholder="all"
+                        onChange={(v) => onChange("cfdLoadElements", v)}
+                    />
+                    <PathField
+                        label="Key of the cases"
+                        hint="16 hexadecimal characters of cfd_cache/; empty: the newest cases with pressures"
+                        value={settings.cfdLoadKey}
+                        placeholder="the newest"
+                        onChange={(v) => onChange("cfdLoadKey", v)}
+                    />
+                </>
             )}
             {inNode && (
                 <>

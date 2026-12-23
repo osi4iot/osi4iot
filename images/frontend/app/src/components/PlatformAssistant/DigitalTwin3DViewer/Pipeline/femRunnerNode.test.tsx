@@ -134,6 +134,22 @@ describe("FEM Runner node", () => {
         expect(screen.queryByLabelText("Edges")).toBeNull();
     });
 
+    it("loads a model with the pressures of OpenFOAM", () => {
+        const viewer = { ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "viewer" as const, cfdLoads: true };
+        expect(femRunnerProblems(viewer)[0]).toMatch(/origin of the model/);
+        const placed = { ...viewer, cfdLoadLon: -0.4185, cfdLoadLat: 39.4268 };
+        expect(femRunnerProblems(placed)).toEqual([]);
+        expect(femRunnerProblems({ ...placed, cfdLoadGust: 9 })[0]).toMatch(/gust factor/);
+        expect(femRunnerProblems({ ...placed, cfdLoadKey: "abc" })[0]).toMatch(/key of the cases/);
+        expect(femRunnerProblems({ ...placed, cfdLoadElements: "[1," })[0]).toMatch(/selector in JSON/);
+        expect(femRunnerProblems({ ...placed, cfdLoadElements: "walls" })).toEqual([]);
+        expect(femRunnerProblems({ ...viewer, kind: "parametric" })).toEqual([]);
+        expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Loads of the wind of OpenFOAM")).toBe(true);
+        render(<SignalNodeSettings type="FemRunner" formData={placed} onChange={() => {}} topicRefs={[]} />);
+        expect(screen.getByText("Bearing of its y axis (°)")).toBeTruthy();
+        expect(screen.getByText("Cp inside")).toBeTruthy();
+    });
+
     it("calculates the wind around buildings with OpenFOAM", () => {
         const cfd = { ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "cfd_wind" as const };
         expect(femRunnerProblems(cfd)[0]).toMatch(/needs the slide/);
@@ -153,6 +169,9 @@ describe("FEM Runner node", () => {
         render(<SignalNodeSettings type="FemRunner" formData={{ ...cfd, slide: "map", cfdSource: "scene" }} onChange={() => {}} topicRefs={[]} />);
         expect(screen.getByText("Bearing of the y axis of the scene (°)")).toBeTruthy();
         expect(screen.getByText("Only when the buildings or the winds change")).toBeTruthy();
+        expect(screen.getByText("GeoJSON of more buildings")).toBeTruthy();
+        expect(screen.getByText("Buildings of the pressures")).toBeTruthy();
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdGeojson: "{nope" })[0]).toMatch(/not JSON/);
         expect(screen.getByLabelText("Comfort criteria")).toBeTruthy();
         expect(screen.queryByLabelText("Terrain")).toBeNull();
         expect(screen.queryByLabelText("Model")).toBeNull();

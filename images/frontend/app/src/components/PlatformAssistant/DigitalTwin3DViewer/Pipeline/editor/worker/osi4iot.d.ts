@@ -2768,6 +2768,43 @@ interface Geo {
     ReadFromSlide(options: GeoReadOptions): GeoPointSeries | null;
     /** The pressure of a wind, q = ½·ρ·v² (Pa), at a height from its speed at another, by the logarithmic profile: q times a pressure coefficient is the p of a FEM load on a face */
     WindPressure(options: GeoWindPressureOptions): { speed: number; q: number };
+    /** The loads on a FEM model of a wind around the buildings calculated by OpenFOAM (a FEM Runner node of type cfd_wind that named the buildings of its pressures): its shells, membranes and free faces of solids near their walls and roofs take q · (Cp − internal), q = ½·ρ·(gust·speed)²; add `loads` to those of the model */
+    CfdPressureLoads(model: object, options: GeoCfdLoadOptions): GeoCfdLoadResult;
+}
+
+interface GeoCfdLoadOptions {
+    /** m/s at 10 m above the ground */
+    speed: number;
+    /** degrees from the north it comes from */
+    direction: number;
+    /** factor of the gust over the speed (1 by default) */
+    gust?: number;
+    /** Cp inside the building, on the side of the shells towards it (0 by default; +0.2 or -0.3 by the codes) */
+    internal?: number;
+    /** density of the air, kg/m³ (1.25 by default) */
+    rho?: number;
+    /** where the (0, 0, 0) of the model is (metres, z up), and where its y axis looks (degrees from the north) */
+    origin: { lon: number; lat: number; bearing?: number; z?: number };
+    /** the elements loaded: a set, a selector or a list (all by default) */
+    elements?: unknown;
+    /** the cases (16 hexadecimal characters of cfd_cache/); the newest with pressures by default */
+    key?: string;
+}
+
+interface GeoCfdLoadResult {
+    key: string;
+    buildings: string[];
+    /** FEM loads: {elements: [k], p} on shells and membranes, {boundary: nodes, p} on faces of solids */
+    loads: object[];
+    faces: number;
+    loaded: number;
+    /** Pa */
+    q: number;
+    maxPressure: number;
+    minPressure: number;
+    /** N, the force of the loads in the axes of the model */
+    force: [number, number, number];
+    warnings: string[];
 }
 
 /** Destructuring result of go.All() */
