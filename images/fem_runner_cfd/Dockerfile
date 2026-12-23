@@ -17,11 +17,12 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY *.go ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/fem_runner .
-# femgo with the go.mod of fem_go_lib (go install …@version, checked by sum.golang.org)
+# femgo with the go.mod of fem_go_lib (go install …@version, checked by sum.golang.org). go install does not take
+# GOBIN when it cross-compiles: the binary goes to /go/bin, or /go/bin/linux_<arch> for another architecture
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOBIN=/out/bin go install -ldflags="-s -w" \
+    CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go install -ldflags="-s -w" \
        github.com/osi4iot/fem_go_lib/cmd/femgo@${FEM_GO_LIB_VERSION} \
-    && f=$(find /out/bin /go/bin -name femgo -type f 2>/dev/null | head -1) && cp "$f" /out/femgo
+    && f=$(find /go/bin -name femgo -type f | head -1) && test -n "$f" && cp "$f" /out/femgo
 
 FROM opencfd/openfoam-run:2606 AS runtime
 RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin femrunner
