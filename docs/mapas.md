@@ -713,3 +713,36 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   - la rejilla UTM se toma alineada con el norte (la convergencia de meridianos, unos grados, no se corrige);
   - el viento en un punto de un activo para las alarmas va por sondas en el mensaje, no por la serie del panel.
 - **Sin probar**: en una plataforma; Askervein y Bolund.
+
+### 15.8 Entrega M6: agentes y acoplamientos (2026-12-23, sin probar en una plataforma)
+
+- **MCP `geo_data`** (`images/pipelines/mcp_servers/geo_data`, en el módulo de pipelines, como `sensor_history`):
+  - `list-geo-sets`: los conjuntos de las diapositivas del gemelo, con su fuente, emisión, variables, instantes, área
+    y rangos;
+  - `point-values`: los valores en un punto o en un activo (el del gemelo si no se da), en un instante (también
+    `now+6h`), en un intervalo o en todos (hasta 240, aclarados); un vector da su módulo y de dónde viene;
+  - `area-summary`: sobre el conjunto entero, una caja o un radio alrededor de un punto o activo, el mínimo, el máximo
+    (dónde y cuándo) y la media, en un instante o el máximo/mínimo/media en el tiempo, y el área sobre un umbral.
+  - Pregunta a `pipelines` (`/v1/agentdata/geo_sets|geo_point|geo_area`, con el token HMAC del gemelo), que lee el
+    manifiesto y los Parquet del cubo con una caché LRU de 512 MB (las versiones de un conjunto no cambian).
+  - En la lista de servidores del nodo AI Agent (pipelines y admin_api) y con la **skill `geo-data`** incorporada.
+- **`geo.ReadFromSlide`** y **`geo.WindPressure`** en los nodos Function: un conjunto en un punto (el activo del gemelo
+  por defecto) y la presión de pico de un viento (perfil logarítmico hasta la altura pedida, factor de ráfaga, ½ρv²).
+  `fem_guide.md` tiene una sección *Loads from the map* con un mástil bajo la peor racha.
+- **Sondas en las inundaciones**: `payload.flood.probes = [{name, lon, lat}]`; el mensaje de fin lleva en
+  `result.probes` el calado y la velocidad de cada estado, los máximos y la llegada de cada sonda (`hydro.Probes` y
+  `hydro.ProbeResults` de fem_go_lib: hace falta una etiqueta nueva y una imagen de `fem_runner` con ella; con la de
+  antes las sondas se ignoran).
+- **Corregido**: el nodo FEM Runner de tipo `flood` rechazaba los números enteros de un nodo Function (goja los da como
+  int64): `payload.flood` pasa ahora por JSON.
+- **Gemelo de ejemplo `digital_twin_examples/riverside_estate`**: una nave de un polígono de Paiporta junto al barranco
+  del Poyo (situación aproximada). El MDT del IGN a 15 m, la previsión de Open-Meteo con alarmas de racha y lluvia, el
+  viento local (FEM Runner `wind`, 10 y 30 m) y un pórtico de la nave resuelto con su hora más fuerte, un simulador de
+  avenidas (hidrograma triangular por el borde oeste más lluvia, FEM Runner `flood`) con un informe y una alarma del
+  agua en la nave, y un chat con `geo_data`. `runner/` ejecuta sus nodos Function con el go.fem y geo de pipelines
+  antes de escribir el zip.
+- **Lo que difiere del diseño**: no hay herramienta para «resumir una previsión» aparte (lo hacen `point-values` y
+  `area-summary` con la skill); las cargas de agua en modelos FEM son las que ya había (`hydrostatic`), con el calado de
+  `geo.ReadFromSlide`; los sensores del gemelo de ejemplo no están (no tiene dispositivos), solo previsiones y
+  simulaciones.
+- **Sin probar**: en una plataforma.
