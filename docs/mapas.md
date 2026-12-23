@@ -767,5 +767,6 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
 - **Nodo FEM Runner de tipo `cfd_wind`**: edificios de OpenStreetMap, de un GeoJSON o de la escena glb de una
   diapositiva; el conjunto `cfd_wind` con `wind_1_75m` y `wind_10m`, que muestran las capas Field y Vectors.
 - **riverside_estate**: la diapositiva *buildings*, con el viento alrededor de la nave y una alarma en su puerta.
-- **Queda para M7b**: el relieve, el confort con la rosa de vientos, los Cp en fachadas como cargas FEM y los ensayos
-  del AIJ.
+- **M7b, primera parte (confort)**: `payload.cfd.comfort` mezcla los mismos casos con el clima de ERA5 del lugar
+  (Open-Meteo) y deja el conjunto `cfd_comfort` con las clases de Lawson o NEN 8100 (`docs/cfd_viento.md` §12).
+- **Queda para M7b**: los Cp en fachadas como cargas FEM, el relieve y los ensayos del AIJ.

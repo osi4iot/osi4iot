@@ -185,3 +185,54 @@ muestran `wind_1_75m` y `wind_10m`.
   `residualControl` (1e-5 en U): 1500 iteraciones, cerca de 100 min. Y cada botón o previsión cancelaba el trabajo
   antes de que acabara una dirección, así que la caché seguía vacía. El ejemplo usa ahora 600 000 celdas, 500
   iteraciones y `onNew: queue`: un trabajo de `cfd_wind` no debe cancelarse mientras calcula sus direcciones.
+
+## 12. M7b: el confort de peatones (2026-12-23)
+
+El primero de M7b, antes que los Cp, porque solo combina los casos que ya hay: no hace falta otro cálculo de
+OpenFOAM.
+
+- **El clima** (pipelines, `nodes/femRunnerCfdComfort.go`): el viento horario a 10 m de ERA5 en el centro de los
+  últimos años completos (10 por defecto, `cfdComfortYears`), del archivo de Open-Meteo
+  (`archive-api.open-meteo.com/v1/archive`, `models=era5`; con la clave de Open-Meteo de la organización,
+  `customer-archive-api`). Diez años son 87 672 horas, 1,7 MB, menos de un segundo. Se cuentan en 36 sectores de 10°
+  (centrados en 0°, 10°…) y clases de 0,5 m/s hasta 30 m/s (la última se queda con las más rápidas). Se guarda en la
+  memoria del nodo y en el KV del gemelo (`…_climate.<hash>`) por centro y años: no cambia.
+- **La petición**: `payload.cfd.comfort` = `true` o `{criteria, years, roughness, set}`, sin `times`. Los ajustes son
+  `cfdComfortCriteria` (`lawson` o `nen8100`), `cfdComfortYears`, `cfdComfortRoughness` (0,03 m) y `cfdComfortSet`
+  (`cfd_comfort`). Los casos son los mismos que los de la previsión, con la misma clave en la caché: las direcciones ya
+  calculadas sirven, y las que faltan se calculan antes.
+- **El trabajo** (fem_go_lib, `cfd/comfort.go`): `cfd.comfort` = `{criteria, roughness, bin, hours[sector][clase],
+  source}` con `times` vacío.
+  - Los vientos de ERA5 están sobre un suelo abierto (z0c = 0,03 m). Se llevan al suelo de los casos (z0) con el perfil
+    logarítmico hasta 60 m, donde el viento ya no nota el suelo:
+    `f = ln(60/z0c)/ln(10/z0c) · ln(10/z0)/ln(60/z0)`, que da 0,87 para z0 = 0,3.
+  - En cada celda y sector, el viento de las dos direcciones vecinas se mezcla como en una previsión. La celda pasa la
+    velocidad V cuando el viento de ERA5 pasa `V / (f · e)`, con `e` la velocidad de la celda para 1 m/s. Con la cola
+    del histograma de cada sector (uniforme dentro de cada clase) se obtiene la parte del tiempo por encima de V.
+  - **Lawson (LDDC)**: e es el mayor de la media y del GEM = (U + 3σ)/1,85, con σ = √(2k/3) a partir de la k del caso.
+    La velocidad que se pasa el 5 % del tiempo da la clase:
+    1 sentado (≤ 4 m/s), 2 de pie (≤ 6), 3 paseo (≤ 8), 4 caminar (≤ 10), 5 incómodo.
+    La seguridad es 1 si se pasan 15 m/s más del 0,025 % del tiempo (personas frágiles y ciclistas) y 2 si se pasan
+    20 m/s (todos).
+  - **NEN 8100**: la parte del tiempo en que la media pasa 5 m/s da la clase:
+    A (1) < 2,5 %, B < 5 %, C < 10 %, D < 20 %, E (5).
+    El peligro es 1 si se pasan 15 m/s el 0,05 % del tiempo y 2 si se pasan el 0,3 %.
+  - Salida: el conjunto `<cfdComfortSet>`, de un instante (el del envío), con cuatro variables escalares por altura:
+    - `comfort_<h>m`: la clase;
+    - `safety_<h>m`: la seguridad;
+    - `speed5_<h>m`: la velocidad que se pasa el 5 % del tiempo (m/s);
+    - `over5_<h>m`: el % del tiempo por encima de 5 m/s.
+
+    `result.json` añade `comfort`: el criterio, el factor, si hubo ráfagas, la parte del área en cada clase y paso de
+    seguridad por altura (`areas`, `safetyAreas`) y las sondas.
+- **k en los casos**: la función `sets` muestrea `(U k)`, que OpenFOAM escribe en `grid_k_U.xy` (x y z k Ux Uy Uz).
+  - El fichero de un caso pasa a "OSI4CFD2" (u, v y k por altura).
+  - Los "OSI4CFD1" se siguen leyendo, sin k: con ellos Lawson usa la media y lo avisa.
+  - Comprobado en docker con el cubo de `TestOpenFOAM`: k ≈ 0,042 a 1,75 m con 1 m/s, una intensidad de turbulencia
+    de un 30 %.
+- **frontend**: los ajustes del confort en el nodo FEM Runner y su ayuda; la escala de colores `comfort` (cinco
+  clases: azul, verde, amarillo, naranja, rojo) para una capa Field con mín. 1 y máx. 5. admin_api la admite.
+- **riverside_estate**: el botón *Calculate the comfort* del simulador, la capa *Comfort at 1.75 m* (oculta) y el
+  informe con la parte del área en cada clase y la clase en la puerta.
+- Necesita fem_go_lib **v0.33.0** (fem_runner y fem_runner_cfd) y pipelines con ella en `go.mod` (sus pruebas leen el
+  modelo con `cfd.Model`).
