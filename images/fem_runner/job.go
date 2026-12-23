@@ -88,7 +88,7 @@ const (
 var (
 	jobIdPattern    = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true}
+	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true}
 	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
 	inputNames      = map[string]bool{"input.json": true, "input.json.zst": true}
 )
