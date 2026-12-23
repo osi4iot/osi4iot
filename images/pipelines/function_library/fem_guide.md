@@ -1309,6 +1309,40 @@ const E = 69e9 * (measured / frequency(69e9)) ** 2;
 check(E, 71e9, 1e-6);
 ```
 
+## Loads from the map
+
+The geo sets of the slides (the forecast of a Weather node, a flood or a wind over the terrain of a FEM Runner node) give
+the loads of a model at the asset: `geo.ReadFromSlide({slide, set, lon?, lat?, variables?, time?, from?, to?})` reads a
+set at a point (by default the digital twin's asset) over its times, a vector as `{speed, direction}`, and
+`geo.WindPressure({speed, height?, z0?, gust?})` gives the pressure of a wind at a height, q = ½·ρ·v², from its speed at
+10 m by the logarithmic profile of the roughness. A face takes q times its pressure coefficient (`p`, or `qx`, `qy`,
+`qz` on a bar: q times the coefficient times the width); a water level takes `hydrostatic: {level}` on the faces under
+it. Run the model for the worst time of the forecast, or for each, and send the result with `fem.ToViewer` or a FEM
+Runner node when the forecast changes. A mast of 12 m in the greatest gust of a forecast:
+
+```js
+const { fem } = Go().All();
+
+// const forecast = geo.ReadFromSlide({ slide: "site", set: "forecast", variables: ["wind_10m"], from: now, to: tomorrow });
+const forecast = { times: ["2026-12-24T12:00:00Z", "2026-12-24T15:00:00Z"], values: { wind_10m: { speed: [9, 14], direction: [250, 270] } } };
+const speeds = forecast.values.wind_10m.speed;
+const worst = speeds.indexOf(Math.max(...speeds));
+// geo.WindPressure({ speed: speeds[worst], height: 12, z0: 0.05, gust: 1.6 }).q, here written out:
+const v = speeds[worst] * (Math.log(12 / 0.05) / Math.log(10 / 0.05)) * 1.6;
+const q = 0.5 * 1.25 * v * v;
+const D = 0.3; // the diameter of the mast; a cylinder has a drag coefficient of about 0.7
+const w = q * 0.7 * D;
+const r = fem.Solve({
+    ...fem.Beam({ L: 12, n: 1 }),
+    problem: "structural",
+    materials: { steel: { E: 210e9 } },
+    sections: { tube: { shape: { tube: [D, 0.008] } } },
+    supports: [{ nodes: "start", fix: "fixed" }],
+    loads: [{ elements: 0, qy: -w }],
+});
+check(-r.nodes.uy[1], (w * 12 ** 4) / (8 * 210e9 * ((Math.PI / 64) * (D ** 4 - (D - 0.016) ** 4))), 1e-3);
+```
+
 ## Models of sopy_fem
 
 `fem.Solve` takes them as they are, and `fem.FromSopy` converts them, to change them.

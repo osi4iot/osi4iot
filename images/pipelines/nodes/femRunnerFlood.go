@@ -9,13 +9,18 @@ package nodes
 // payload.flood, all optional (the settings give the rest):
 //
 //	{start, durationHours, outputMinutes, manning, initialLevel, arrivalDepth, edges: "free" | "closed",
-//	 inflows: [{lon, lat, name, discharge}], rain, boundaries: [{side, kind, from, to, slope, level}]}
+//	 inflows: [{lon, lat, name, discharge}], rain, boundaries: [{side, kind, from, to, slope, level}],
+//	 probes: [{name, lon, lat}]}
+//
+// The probes are points whose water the end message tells (result.probes: the depth and speed at each state kept,
+// the greatest of each and the arrival in seconds), for the alarms of an asset.
 //
 // A discharge (m³/s), the rain (mm/h) and a level (m) are a number, [{t, v}] (seconds from the start) or a series
 // [{time, value}] (times RFC 3339; median or v also serve as the value, so that the series of the Weather node's
 // glofas fit).
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -34,6 +39,7 @@ const (
 	floodMinOutputMinutes = 1.0
 	floodMaxValues        = 50_000_000
 	floodMaxInflows       = 50
+	floodMaxProbes        = 100 // hydro.MaxProbes
 )
 
 // the name of a variable of a geo set (geo/set.go)
@@ -105,10 +111,14 @@ func readFloodRequest(fl floodConfig, payload map[string]any) (*floodRequest, er
 		if !ok {
 			return nil, errors.New("payload.flood is an object: {start, durationHours, inflows, rain, boundaries…}")
 		}
-		req = m
+		// through JSON: the numbers of a Function node come as int64 too, and here all are float64
+		data, err := json.Marshal(m)
+		if err != nil || json.Unmarshal(data, &req) != nil {
+			return nil, errors.New("payload.flood cannot be read as JSON")
+		}
 	}
 	known := []string{"start", "durationHours", "outputMinutes", "manning", "initialLevel", "arrivalDepth", "edges",
-		"inflows", "rain", "boundaries", "terrainSet", "terrainVariable", "floodSet"}
+		"inflows", "rain", "boundaries", "probes", "terrainSet", "terrainVariable", "floodSet"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.flood.%s is not known: %s", k, strings.Join(known, ", "))
@@ -311,6 +321,34 @@ func (fr *floodRequest) floodJob(terrain floodTerrain, now time.Time) (flood, ge
 	}
 	if !moves {
 		return nil, nil, errors.New("the flood has no water: payload.flood needs inflows, rain, a level boundary or an initial level")
+	}
+	if v, ok := req["probes"]; ok {
+		list, ok := v.([]any)
+		if !ok || len(list) > floodMaxProbes {
+			return nil, nil, fmt.Errorf("payload.flood.probes is a list of at most %d: [{name, lon, lat}]", floodMaxProbes)
+		}
+		var probes []map[string]any
+		for k, item := range list {
+			p, _ := item.(map[string]any)
+			lon, okLon := p["lon"].(float64)
+			lat, okLat := p["lat"].(float64)
+			if !okLon || !okLat {
+				return nil, nil, fmt.Errorf("the probe %d needs lon and lat", k+1)
+			}
+			fi, fj, inside := g.Index(lon, lat)
+			i, j := int(math.Round(fi)), int(math.Round(fj))
+			if !inside || i < 0 || j < 0 || i >= g.Nx || j >= g.Ny {
+				return nil, nil, fmt.Errorf("the probe %d (%.5f, %.5f) is outside the terrain", k+1, lon, lat)
+			}
+			name, _ := p["name"].(string)
+			if name == "" {
+				name = fmt.Sprintf("probe_%d", k+1)
+			}
+			probes = append(probes, map[string]any{"name": name, "i": i, "j": j})
+		}
+		if len(probes) > 0 {
+			flood["probes"] = probes
+		}
 	}
 	attribution := "Flood simulated by OSI4IOT (local inertial shallow water)"
 	if m.Attribution != "" {

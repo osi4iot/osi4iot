@@ -232,3 +232,25 @@ func NewestS3Object(ctx context.Context, c *s3.Client, bucket, prefix string) (s
 	}
 	return aws.ToString(newest.Key), nil
 }
+
+// ListS3Keys returns the keys under prefix, at most limit of them (0: all).
+func ListS3Keys(ctx context.Context, c *s3.Client, bucket, prefix string, limit int) ([]string, error) {
+	var keys []string
+	paginator := s3.NewListObjectsV2Paginator(c, &s3.ListObjectsV2Input{
+		Bucket: aws.String(bucket),
+		Prefix: aws.String(prefix),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("error listing s3://%s/%s: %w", bucket, prefix, err)
+		}
+		for _, obj := range page.Contents {
+			keys = append(keys, aws.ToString(obj.Key))
+			if limit > 0 && len(keys) >= limit {
+				return keys, nil
+			}
+		}
+	}
+	return keys, nil
+}

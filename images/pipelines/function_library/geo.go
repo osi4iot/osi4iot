@@ -32,6 +32,8 @@ type Geo struct {
 	removeSet  func(ctx context.Context, slide, name string) (bool, error)
 	// version "": the set was removed
 	notify func(slide, name, version string) error
+	// reads an object of the digital twin's folder in the bucket (ReadFromSlide)
+	readObject func(ctx context.Context, key string) ([]byte, bool, error)
 }
 
 // a geo set is saved in a slide, not in a frame of its canvas: every Map panel of the slide may show it
@@ -40,6 +42,7 @@ var geoSlide = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 func NewGeo(node common.Node, fm common.Manager) *Geo {
 	g := &Geo{node: node, fm: fm, timeout: 20 * time.Second}
 	g.slideState, g.putSet, g.removeSet, g.notify = g.modifyState, g.putSlideSet, g.removeSlideSet, g.notifySet
+	g.readObject = g.readBucket
 	if fm != nil {
 		if t := time.Duration(fm.GetFunctionsTimeout()) * time.Millisecond; t > 0 && t < g.timeout {
 			g.timeout = t
@@ -654,4 +657,202 @@ func (g *Geo) notifySet(slide, name, version string) error {
 		return err
 	}
 	return g.fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
+}
+
+func (g *Geo) readBucket(ctx context.Context, key string) ([]byte, bool, error) {
+	if g.fm == nil || g.fm.GetS3Client() == nil || g.fm.GetS3BucketName() == "" {
+		return nil, false, errors.New("the storage of the platform is not available")
+	}
+	return utils.GetS3Object(ctx, g.fm.GetS3Client(), g.fm.GetS3BucketName(), key)
+}
+
+// readMaxSeries is the most times ReadFromSlide gives
+const readMaxSeries = 1000
+
+// ReadFromSlide reads a geo set saved in a slide of this digital twin (a forecast of a Weather node, a flood or a wind of
+// a FEM Runner node, a set of SaveToSlide) at a point: geo.ReadFromSlide({slide, set, lon?, lat?, variables?, time?,
+// from?, to?}) gives {slide, set, source, issued, lon, lat, times, values}: each variable as a list over the times (a
+// vector as {u, v, speed, direction}, each a list), null where it has no value. The point is by default the digital
+// twin's asset; time takes the nearest time of the set, from and to a range, neither all of them. null when the point
+// is outside the set.
+func (g *Geo) ReadFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	o, err := options(geoArgument(call, vm, 0), "geo.ReadFromSlide", "slide", "set", "lon", "lat", "variables", "time", "from", "to")
+	if err != nil {
+		throwGeo(vm, err)
+	}
+	slide, _ := o["slide"].(string)
+	name, _ := o["set"].(string)
+	if !geoSlide.MatchString(slide) || !geo.SetName.MatchString(name) {
+		throwGeo(vm, errors.New(`geo.ReadFromSlide needs {slide: "<slide id>", set: "<name of the set>", lon?, lat?}`))
+	}
+	if g.node == nil {
+		throwGeo(vm, errors.New("geo.ReadFromSlide is only for the nodes of a digital twin"))
+	}
+	lon, okLon := number(o["lon"])
+	lat, okLat := number(o["lat"])
+	switch {
+	case okLon != okLat || (o["lon"] != nil && !okLon) || (o["lat"] != nil && !okLat):
+		throwGeo(vm, errors.New("geo.ReadFromSlide: give lon and lat together (numbers), or neither for the digital twin's asset"))
+	case !okLon:
+		var asset *common.Asset
+		if g.fm != nil {
+			asset = g.fm.GetAssetById(g.node.GetAssetId())
+		}
+		if asset == nil || (asset.Longitude == 0 && asset.Latitude == 0) {
+			throwGeo(vm, errors.New("geo.ReadFromSlide: the digital twin's asset has no location; give lon and lat"))
+		}
+		lon, lat = asset.Longitude, asset.Latitude
+	}
+	ctx, cancel := g.context()
+	defer cancel()
+	base := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/%s/geo/%s", g.node.GetOrgId(), g.node.GetGroupId(),
+		g.node.GetDigitalTwinId(), slide, name)
+	data, found, err := g.readObject(ctx, base+"/"+geo.ManifestFile)
+	if err != nil {
+		throwGeo(vm, fmt.Errorf("geo.ReadFromSlide: %w", err))
+	}
+	if !found {
+		throwGeo(vm, fmt.Errorf("geo.ReadFromSlide: the slide %s has no geo set %s", slide, name))
+	}
+	m, err := geo.ReadManifest(data)
+	if err != nil {
+		throwGeo(vm, err)
+	}
+	variables := m.Variables
+	if list, ok := o["variables"].([]any); ok {
+		variables = nil
+		for _, item := range list {
+			want, _ := item.(string)
+			v, ok := (&geo.Set{Variables: m.Variables}).Variable(want)
+			if !ok {
+				throwGeo(vm, fmt.Errorf("geo.ReadFromSlide: the geo set %s has no variable %q", name, want))
+			}
+			variables = append(variables, v)
+		}
+	} else if o["variables"] != nil {
+		throwGeo(vm, errors.New("geo.ReadFromSlide: variables is a list of names"))
+	}
+	fi, fj, inside := m.Grid.Index(lon, lat)
+	if !inside {
+		return goja.Null()
+	}
+	times := make([]time.Time, len(m.Times))
+	for k, text := range m.Times {
+		times[k], _ = time.Parse(time.RFC3339, text)
+	}
+	var idx []int
+	switch {
+	case o["time"] != nil:
+		at, err := readTime(o["time"], "time")
+		if err != nil {
+			throwGeo(vm, err)
+		}
+		best := 0
+		for k, t := range times {
+			if t.Sub(at).Abs() < times[best].Sub(at).Abs() {
+				best = k
+			}
+		}
+		idx = []int{best}
+	default:
+		from, to := times[0], times[len(times)-1]
+		if o["from"] != nil {
+			if from, err = readTime(o["from"], "from"); err != nil {
+				throwGeo(vm, err)
+			}
+		}
+		if o["to"] != nil {
+			if to, err = readTime(o["to"], "to"); err != nil {
+				throwGeo(vm, err)
+			}
+		}
+		for k, t := range times {
+			if !t.Before(from) && !t.After(to) {
+				idx = append(idx, k)
+			}
+		}
+		if len(idx) > readMaxSeries {
+			throwGeo(vm, fmt.Errorf("geo.ReadFromSlide: %d times; at most %d (give from and to)", len(idx), readMaxSeries))
+		}
+	}
+	files := map[string][]byte{}
+	read := func(column string, t int) float64 {
+		f, _ := m.FileOf(t)
+		data, ok := files[f.Name]
+		if !ok {
+			var found bool
+			data, found, err = g.readObject(ctx, base+"/"+m.Path+"/"+f.Name)
+			if err != nil || !found {
+				throwGeo(vm, fmt.Errorf("geo.ReadFromSlide: the file %s of the set cannot be read", f.Name))
+			}
+			files = map[string][]byte{f.Name: data} // the times go forward: one file at a time
+		}
+		field, err := m.ReadColumn(ctx, data, column, t)
+		if err != nil {
+			throwGeo(vm, err)
+		}
+		return m.Grid.Bilinear(field, fi, fj)
+	}
+	clean := func(x float64) any {
+		if math.IsNaN(x) {
+			return nil
+		}
+		return math.Round(x*1e4) / 1e4
+	}
+	values := map[string]any{}
+	outTimes := make([]string, len(idx))
+	for k, t := range idx {
+		outTimes[k] = times[t].UTC().Format(time.RFC3339)
+	}
+	for _, v := range variables {
+		c := v.Columns()
+		if v.Kind != geo.Vector {
+			list := make([]any, len(idx))
+			for k, t := range idx {
+				list[k] = clean(read(c[0], t))
+			}
+			values[v.Name] = list
+			continue
+		}
+		us, ws, speeds, dirs := make([]any, len(idx)), make([]any, len(idx)), make([]any, len(idx)), make([]any, len(idx))
+		for k, t := range idx {
+			u, w := read(c[0], t), read(c[1], t)
+			us[k], ws[k], speeds[k] = clean(u), clean(w), clean(math.Hypot(u, w))
+			dirs[k] = clean(math.Mod(math.Atan2(-u, -w)*180/math.Pi+360, 360))
+		}
+		values[v.Name] = map[string]any{v.Components[0]: us, v.Components[1]: ws, "speed": speeds, "direction": dirs}
+	}
+	return geoValue(vm, map[string]any{"slide": slide, "set": name, "source": m.Source, "issued": m.Issued, "lon": lon, "lat": lat,
+		"times": outTimes, "values": values})
+}
+
+// WindPressure is the pressure of a wind (Pa), q = ½·ρ·v², at a height above the ground from its speed at another (a
+// forecast gives it at 10 m), by the logarithmic profile of the roughness: geo.WindPressure({speed, height?, from?: 10,
+// z0?: 0.05, rho?: 1.25, gust?: 1}) gives {speed (at the height, times gust), q}. The pressure on a face is q times its
+// pressure coefficient (cp: +0.8 a wall to the wind, −0.5 the one behind it…), as the p of a FEM load.
+func (g *Geo) WindPressure(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
+	o, err := options(geoArgument(call, vm, 0), "geo.WindPressure", "speed", "height", "from", "z0", "rho", "gust")
+	if err != nil {
+		throwGeo(vm, err)
+	}
+	get := func(key string, def float64) float64 {
+		if o[key] == nil {
+			return def
+		}
+		x, ok := number(o[key])
+		if !ok {
+			throwGeo(vm, fmt.Errorf("geo.WindPressure: %s is a number", key))
+		}
+		return x
+	}
+	speed := get("speed", math.NaN())
+	height, from, z0, rho, gust := get("height", 10), get("from", 10), get("z0", 0.05), get("rho", 1.25), get("gust", 1)
+	switch {
+	case math.IsNaN(speed) || speed < 0:
+		throwGeo(vm, errors.New("geo.WindPressure needs {speed (m/s, ≥ 0), height?, from?, z0?, rho?, gust?}"))
+	case !(z0 > 0 && z0 <= 3), !(height > z0), !(from > z0), !(rho > 0), !(gust >= 1):
+		throwGeo(vm, errors.New("geo.WindPressure: z0 from 0 to 3 m, heights over z0, rho > 0 and gust ≥ 1"))
+	}
+	v := speed * math.Log(height/z0) / math.Log(from/z0) * gust
+	return geoValue(vm, map[string]any{"speed": v, "q": 0.5 * rho * v * v})
 }

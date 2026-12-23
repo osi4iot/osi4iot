@@ -42,7 +42,7 @@ func TestFloodJob(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"flood": {"durationHours": 2, "outputMinutes": 20,
 		"inflows": [{"lon": -0.39, "lat": 39.47, "name": "river",
 			"discharge": [{"time": "2026-12-22T10:07:00Z", "median": 5}, {"time": "2026-12-22T11:07:00Z", "value": 20}]}],
-		"rain": 12}}`), &payload); err != nil {
+		"rain": 12, "probes": [{"name": "warehouse", "lon": -0.3902, "lat": 39.4701}]}}`), &payload); err != nil {
 		t.Fatal(err)
 	}
 	flood, geoSets, err := floodJobFor(t, map[string]any{"floodSet": "riada"}, payload)
@@ -51,6 +51,9 @@ func TestFloodJob(t *testing.T) {
 	}
 	if flood["duration"] != 7200.0 || flood["outputEvery"] != 1200.0 || flood["manning"] != 0.04 || flood["nx"] != 30 {
 		t.Fatalf("flood %v", flood)
+	}
+	if probes, ok := flood["probes"].([]map[string]any); !ok || len(probes) != 1 || probes[0]["name"] != "warehouse" || probes[0]["i"].(int) != 13 || probes[0]["j"].(int) != 11 {
+		t.Fatalf("probes %v", flood["probes"])
 	}
 	in := flood["inflows"].([]map[string]any)[0]
 	// the point is at the centre: cell (14.5, 9.5) rounds to 15, 10 (or 14, 9)
@@ -113,6 +116,21 @@ func TestFloodJobRefused(t *testing.T) {
 	lonLat := floodTerrain{Manifest: &geo.Manifest{Grid: geo.Grid{CRS: geo.LonLat, Dx: 0.01, Dy: 0.01, Nx: 2, Ny: 1}}, Elevation: []float32{1, 2}}
 	if _, _, err := fr.floodJob(lonLat, time.Now()); err == nil {
 		t.Error("a terrain in degrees")
+	}
+}
+
+// The numbers of a Function node come as int64 (goja exports whole numbers so)
+func TestFloodJobWholeNumbers(t *testing.T) {
+	payload := map[string]any{"flood": map[string]any{"durationHours": int64(2), "outputMinutes": int64(30),
+		"inflows": []any{map[string]any{"lon": -0.39, "lat": 39.47, "name": "river",
+			"discharge": []any{map[string]any{"t": int64(0), "v": int64(0)}, map[string]any{"t": int64(1800), "v": int64(40)}}}},
+		"probes": []any{map[string]any{"name": "warehouse", "lon": -0.3902, "lat": 39.4701}}}}
+	flood, _, err := floodJobFor(t, nil, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flood["duration"] != 7200.0 || len(flood["probes"].([]map[string]any)) != 1 {
+		t.Fatalf("flood %v", flood)
 	}
 }
 

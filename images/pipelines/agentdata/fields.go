@@ -86,6 +86,9 @@ type AssetInfo struct {
 	Description   string `json:"description"`
 	Type          string `json:"type"`
 	OfDigitalTwin bool   `json:"of_digital_twin"` // the digital twin's own asset
+	// where it is (geo_data: the value of a geo set at an asset); 0, 0 when it was never placed
+	Lon float64 `json:"-"`
+	Lat float64 `json:"-"`
 }
 
 func (a AssetInfo) name() string {

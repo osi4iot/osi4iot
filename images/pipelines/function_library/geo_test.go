@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dop251/goja"
 
@@ -117,5 +118,77 @@ func TestGeoScript(t *testing.T) {
 	v, err = vm.RunString(`geo.RemoveFromSlide({slide: "site", name: "forecast"}).removed`)
 	if err != nil || !v.ToBoolean() || f.notices[len(f.notices)-1] != "site/forecast@" {
 		t.Errorf("remove: %v %v %v", v, err, f.notices)
+	}
+}
+
+// geoSlideNode is a node of the digital twin 3 of the group 2 of the organization 1
+type geoSlideNode struct{ libraryNode }
+
+func (geoSlideNode) GetOrgId() int         { return 1 }
+func (geoSlideNode) GetGroupId() int       { return 2 }
+func (geoSlideNode) GetDigitalTwinId() int { return 3 }
+func (geoSlideNode) GetAssetId() int       { return 4 }
+
+func TestGeoReadFromSlide(t *testing.T) {
+	dir := t.TempDir()
+	g := NewGeo(geoSlideNode{}, libraryManager{})
+	grid, err := geo.Around(-0.376, 39.47, 3000, 6, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &geo.Set{Name: "forecast", Source: "test", Grid: grid, Values: map[string][][]float32{},
+		Variables: []geo.Variable{{Name: "t2m", Units: "°C", Kind: geo.Scalar}, {Name: "wind", Units: "m/s", Kind: geo.Vector, Components: []string{"u", "v"}}}}
+	for k := range 3 {
+		set.Times = append(set.Times, time.Date(2026, 12, 22, 6+k, 0, 0, 0, time.UTC))
+		t2m, u, v := make([]float32, grid.Cells()), make([]float32, grid.Cells()), make([]float32, grid.Cells())
+		for c := range t2m {
+			t2m[c], u[c], v[c] = float32(10+k), float32(k), -1
+		}
+		set.Values["t2m"] = append(set.Values["t2m"], t2m)
+		set.Values["wind.u"] = append(set.Values["wind.u"], u)
+		set.Values["wind.v"] = append(set.Values["wind.v"], v)
+	}
+	base := filepath.Join(dir, "org_data/org_1/group_2/digitalTwin_3/slides/site/geo", set.Name)
+	m, err := set.Write(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(m)
+	if err := os.WriteFile(filepath.Join(base, geo.ManifestFile), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g.readObject = func(_ context.Context, key string) ([]byte, bool, error) {
+		data, err := os.ReadFile(filepath.Join(dir, key))
+		if os.IsNotExist(err) {
+			return nil, false, nil
+		}
+		return data, err == nil, err
+	}
+	vm := goja.New()
+	_ = vm.Set("geo", g)
+	v, err := vm.RunString(`
+const all = geo.ReadFromSlide({slide: "site", set: "forecast", lon: -0.376, lat: 39.47});
+const one = geo.ReadFromSlide({slide: "site", set: "forecast", lon: -0.376, lat: 39.47, variables: ["wind"], time: "2026-12-22T07:20:00Z"});
+const out = geo.ReadFromSlide({slide: "site", set: "forecast", lon: 5, lat: 39.47});
+const q = geo.WindPressure({speed: 20});
+const high = geo.WindPressure({speed: 20, height: 30, z0: 0.05});
+[all.times.length, all.values.t2m.length, all.values.wind.speed[2], one.times[0], one.values.wind.direction[0],
+ Object.keys(one.values).length, out, q.q, high.speed > 20].join("|")`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the wind of the time 2 is u = 2, v = −1; at 07:00, u = 1, v = −1: from the north-west (315°)
+	if got := v.String(); got != "3|3|2.2361|2026-12-22T07:00:00Z|315|1||250|true" {
+		t.Fatalf("got %s", got)
+	}
+	for _, script := range []string{
+		`geo.ReadFromSlide({slide: "site", set: "none", lon: 0, lat: 0})`,
+		`geo.ReadFromSlide({slide: "site", set: "forecast", lon: 0})`,
+		`geo.ReadFromSlide({slide: "site", set: "forecast", lon: -0.376, lat: 39.47, variables: ["snow"]})`,
+		`geo.WindPressure({speed: -1})`,
+	} {
+		if _, err := vm.RunString(script); err == nil {
+			t.Errorf("%s: no error", script)
+		}
 	}
 }

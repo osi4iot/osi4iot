@@ -44,7 +44,7 @@ func (f *fakeSource) GetAssetsByGroupId(id int) []*common.Asset {
 		return nil
 	}
 	return []*common.Asset{
-		{Id: 1, GroupId: 7, AssetUid: "a1", Description: "Portal frame", AssetType: "Structure"},
+		{Id: 1, GroupId: 7, AssetUid: "a1", Description: "Portal frame", AssetType: "Structure", Longitude: -0.376, Latitude: 39.47},
 		{Id: 2, GroupId: 7, AssetUid: "a2", Description: "Pump", AssetType: "Pump"},
 		{Id: 3, GroupId: 7, AssetUid: "a3", Description: "Pump", AssetType: "Pump"},
 	}

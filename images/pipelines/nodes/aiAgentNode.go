@@ -114,7 +114,7 @@ const (
 // skill/skillFormat.ts has the same list, for the editor). The tools are
 // named <server>__<tool>: the system prompts use these names.
 var aiAgentMcpServers = []string{
-	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "chat_data",
+	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "geo_data", "chat_data",
 	femSolverServer, // in this process, and only for the nodes that choose it (aiAgentFem.go)
 	blenderServer,   // only for the nodes that choose it, and with the platform's Blender service (aiAgentBlender.go)
 }
@@ -313,7 +313,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 	}
 
 	// The sensors' history and the assets' states of the digital twin's
-	// group, read through pipelines' agent data endpoint with a token for
+	// group, and the geo sets of its slides (geo_data), read through pipelines' agent data endpoint with a token for
 	// this digital twin (package agentdata): the servers get no database
 	// credentials.
 	if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId()); ok {
@@ -323,7 +323,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			"--digital_twin_id", strconv.Itoa(p.GetDigitalTwinId()),
 		}
 		dataEnv := []string{"OSI4IOT_AGENTDATA_TOKEN=" + token}
-		for _, name := range []string{"sensor_history", "asset_state"} {
+		for _, name := range []string{"sensor_history", "asset_state", "geo_data"} {
 			bin := filepath.Join("/usr/local/bin", name)
 			if fm.GetMode() == "local" {
 				bin = filepath.Join(mcpServersPath, name, name)

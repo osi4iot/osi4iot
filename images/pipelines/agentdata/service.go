@@ -58,6 +58,10 @@ type Service struct {
 
 	// The charts drawn for the answers being written (chart.go).
 	charts chartStore
+
+	// The geo sets of the slides, in the bucket (geo.go); nil: no geo_data
+	geoStore GeoStore
+	geoFiles geoFileCache
 }
 
 type cachedSensors struct {
@@ -112,6 +116,9 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/agentdata/comparison", s.handleComparison)
 	mux.HandleFunc("POST /v1/agentdata/heatmap", s.handleHeatmap)
 	mux.HandleFunc("POST /v1/agentdata/table_chart", s.handleTableChart)
+	mux.HandleFunc("POST /v1/agentdata/geo_sets", s.handleGeoSets)
+	mux.HandleFunc("POST /v1/agentdata/geo_point", s.handleGeoPoint)
+	mux.HandleFunc("POST /v1/agentdata/geo_area", s.handleGeoArea)
 	return mux
 }
 
@@ -187,6 +194,20 @@ type Request struct {
 	Sensors   []string `json:"sensors,omitempty"`
 	Layout    string   `json:"layout,omitempty"`
 
+	// geo_data (geo.go): the geo set, its slide (empty: the only one that has it), the variable (empty: all), the point
+	// (lon and lat, or Asset), the time, the area (bbox west, south, east, north; or a radius in metres around the
+	// point), a threshold, and over: what the area takes of the times (empty: the time at; max, min or mean of all)
+	Set       string    `json:"set,omitempty"`
+	Slide     string    `json:"slide,omitempty"`
+	Variable  string    `json:"variable,omitempty"`
+	Lon       *float64  `json:"lon,omitempty"`
+	Lat       *float64  `json:"lat,omitempty"`
+	At        string    `json:"at,omitempty"`
+	Bbox      []float64 `json:"bbox,omitempty"`
+	Radius    float64   `json:"radius,omitempty"`
+	Threshold *float64  `json:"threshold,omitempty"`
+	Over      string    `json:"over,omitempty"`
+
 	// Correlation: the second variable (default: the same sensor).
 	YSensor string `json:"y_sensor,omitempty"`
 	YAsset  string `json:"y_asset,omitempty"`
@@ -247,7 +268,8 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 		}
 		own := a.Id == c.dtAssetID
 		hasOwn = hasOwn || own
-		out = append(out, AssetInfo{Uid: a.AssetUid, Description: a.Description, Type: a.AssetType, OfDigitalTwin: own})
+		out = append(out, AssetInfo{Uid: a.AssetUid, Description: a.Description, Type: a.AssetType, OfDigitalTwin: own,
+			Lon: a.Longitude, Lat: a.Latitude})
 	}
 	// The digital twin's asset missing from the flows manager's assets: its
 	// sensors (asked to admin_api) still say which it is.

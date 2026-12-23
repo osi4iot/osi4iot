@@ -181,13 +181,15 @@ COPY rag/ ./rag/
 # data endpoint, package agentdata). Part of the pipelines module, like
 # doc_info; they use only agentdata/client (standard library) and mcp-go.
 # sensor_history has several files (main.go, charts.go): all its .go.
+# geo_data (the geo sets of the slides, read by the same endpoint) too.
 COPY mcp_servers/doc_info/main.go ./mcp_servers/doc_info/
 COPY mcp_servers/sensor_history/*.go ./mcp_servers/sensor_history/
 COPY mcp_servers/asset_state/main.go ./mcp_servers/asset_state/
+COPY mcp_servers/geo_data/main.go ./mcp_servers/geo_data/
 RUN --mount=type=cache,id=pipelines-go-build,target=/root/.cache/go-build \
     mkdir -p /out \
     && CGO_ENABLED=1 CGO_LDFLAGS="-L/usr/local/lib/tokenizers" go build -ldflags="-s -w" -o /out/pipelines . \
-    && CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/ ./mcp_servers/doc_info ./mcp_servers/sensor_history ./mcp_servers/asset_state
+    && CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/ ./mcp_servers/doc_info ./mcp_servers/sensor_history ./mcp_servers/asset_state ./mcp_servers/geo_data
 
 ########################################
 # 1b) GPU libraries (only with ORT_FLAVOR=gpu)
@@ -385,7 +387,7 @@ COPY --chown=pipelines:pipelines_group --chmod=755 entrypoint.sh /usr/local/bin/
 
 # Go binaries, the one of pipelines last
 COPY --link --from=mcp-builder /out/ /usr/local/bin/
-COPY --link --from=builder /out/doc_info /out/sensor_history /out/asset_state /usr/local/bin/
+COPY --link --from=builder /out/doc_info /out/sensor_history /out/asset_state /out/geo_data /usr/local/bin/
 COPY --link --from=builder /out/pipelines /usr/local/bin/pipelines
 
 USER pipelines

@@ -6,9 +6,10 @@ import (
 
 	"pipelines/agentdata"
 	"pipelines/common"
+	"pipelines/utils"
 )
 
-// The agents' sensor_history and asset_state MCP servers read the IoT DB
+// The agents' sensor_history and asset_state MCP servers read the IoT DB (and geo_data the geo sets of the slides)
 // through pipelines (package agentdata): an endpoint on the loopback
 // interface, a token per digital twin. This file wires it to the flows
 // manager.
@@ -28,7 +29,21 @@ func (fm *FlowsManager) startAgentData(ctx context.Context, addr string) {
 		fm.log.Errorf("Agent data endpoint not started (no sensor history or asset states for the agents): %v", err)
 		return
 	}
+	if client, bucket := fm.GetS3Client(), fm.GetS3BucketName(); client != nil && bucket != "" {
+		service.SetGeoStore(geoStore{fm: fm})
+	}
 	fm.AgentData = service
+}
+
+// geoStore reads the geo sets of the slides from the bucket, for the agents' geo_data MCP server
+type geoStore struct{ fm *FlowsManager }
+
+func (g geoStore) GetObject(ctx context.Context, key string) ([]byte, bool, error) {
+	return utils.GetS3Object(ctx, g.fm.GetS3Client(), g.fm.GetS3BucketName(), key)
+}
+
+func (g geoStore) ListKeys(ctx context.Context, prefix string, limit int) ([]string, error) {
+	return utils.ListS3Keys(ctx, g.fm.GetS3Client(), g.fm.GetS3BucketName(), prefix, limit)
 }
 
 // SensorsInGroup asks admin_api for a group's sensors (agentdata.Source).
