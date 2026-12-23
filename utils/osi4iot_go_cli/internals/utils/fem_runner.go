@@ -13,7 +13,7 @@ import (
 // calculates one job at a time with all its CPUs: its resources are those of the largest job.
 const (
 	FemRunnerServiceName  = "fem_runner"
-	DefaultFemRunnerImage = "ghcr.io/osi4iot/fem_runner:2.0.29"
+	DefaultFemRunnerImage = "ghcr.io/osi4iot/fem_runner:2.0.30"
 	// the longest a job of the shared pool may take by default
 	DefaultFemRunnerMaxSeconds = 3600
 )
@@ -63,7 +63,7 @@ func EnsureFemRunner(pd *osi_types.PlatformData) (bool, error) {
 // once, one CPU each.
 const (
 	FemCfdServiceName       = "fem_runner_cfd"
-	DefaultFemCfdImage      = "ghcr.io/osi4iot/fem_runner_cfd:2.0.29"
+	DefaultFemCfdImage      = "ghcr.io/osi4iot/fem_runner_cfd:2.0.30"
 	DefaultFemCfdMaxSeconds = 14400
 	// the pool of its replicas, in admin_api and in the label fem_pool of its FEM workers
 	FemCfdPool = "cfd"

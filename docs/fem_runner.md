@@ -761,3 +761,7 @@ Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.28; la CLI las despliega
 El confort de peatones (`cfd.comfort`, docs/cfd_viento.md §12) y la k en los casos de `cfd_wind`: fem_go_lib v0.33.0.
 Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.29 con `FEM_GO_LIB_VERSION=v0.33.0`, pipelines 2.0.25,
 admin_api 2.0.17 y frontend 2.0.20; la CLI las despliega.
+
+Las presiones de OpenFOAM en muros y cubiertas como cargas de modelos FEM (`cases.pressures`, `cfd.PressureLoads`,
+docs/cfd_viento.md §13): fem_go_lib v0.34.0. Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.30 con
+`FEM_GO_LIB_VERSION=v0.34.0`, pipelines 2.0.26 y frontend 2.0.21; la CLI las despliega.
