@@ -1,0 +1,69 @@
+// ===== Riverside estate: the wind around the buildings =====
+// The three outputs of the FEM Runner node of type cfd_wind come here: accepted, progress and the end. fem_runner_cfd
+// calculates with OpenFOAM a case for each direction around the warehouse and the buildings of OpenStreetMap, the first
+// time (minutes to an hour); then each forecast only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
+// set cfd_wind of the slide "buildings", and payload.result.probes has it at the door of the warehouse. This node writes
+// it for the slide (output 1, dtm2sim) and sends the strongest wind at the door to the Alarm node (output 2).
+const SLIDE = "buildings";
+const PEDESTRIAN = 0; // the first height: 1.75 m
+
+const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+// the time of a state: its seconds from the start of the set
+const timeOf = (start, t) => {
+    const ms = Date.parse(start || "");
+    return isNaN(ms) ? fmt(t / 3600, 0) + " h after the first hour" : new Date(ms + t * 1000).toISOString().slice(5, 16).replace("T", " ") + " UTC";
+};
+
+function process(msg) {
+    const p = msg.payload || {};
+    const out = {}; // no $slide: the values of the other nodes stay
+    const panel = {};
+    out[SLIDE] = panel;
+    if ("accepted" in p) {
+        if (p.skipped) return null; // the same buildings and winds as the last job
+        panel.cfd = p.accepted ? "⏳ The wind around the buildings is being calculated (job `" + p.jobId + "`)." : "❌ The wind around the buildings was refused: " + p.error;
+        return [{ topic: msg.topic, payload: out }, null];
+    }
+    if (!("attempts" in p)) {
+        if ("jobId" in p) {
+            const cases = p.total ? ", directions " + p.done + " of " + p.total : "";
+            panel.cfd = "⏳ OpenFOAM is calculating: " + p.state + cases + ", CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
+        }
+        return [{ topic: msg.topic, payload: out }, null];
+    }
+    if (p.state !== "done") {
+        panel.cfd = "❌ The wind around the buildings " + p.state + (p.error ? ": " + p.error : "");
+        return [{ topic: msg.topic, payload: out }, null];
+    }
+    const r = p.result || {};
+    const cases = r.cases || [];
+    const cached = cases.filter((c) => c.cached).length;
+    const converged = cases.filter((c) => c.converged || c.cached).length;
+    const door = (r.probes || [])[0];
+    let worst = null;
+    if (door) {
+        for (let t = 0; t < (r.times || []).length; t++) {
+            const s = door.speed[t][PEDESTRIAN];
+            if (s !== null && !isNaN(s) && (!worst || s > worst.speed)) worst = { t: t, speed: s, from: door.direction[t][PEDESTRIAN] };
+        }
+    }
+    const lines = [
+        "**The wind around the buildings** (OpenFOAM, " + cases.length + " directions: " + cached + " already calculated, " +
+            converged + " converged; CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min)",
+        "",
+        "| | |",
+        "|---|---|",
+        "| Strongest at 1.75 m in the area | " + fmt((r.maxSpeed || [])[0], 1) + " m/s |",
+        "| Strongest at 10 m in the area | " + fmt((r.maxSpeed || [])[1], 1) + " m/s |",
+    ];
+    if (worst) {
+        lines.push("| At the door of the warehouse | " + fmt(worst.speed, 1) + " m/s from the " + compass(worst.from) + " (" +
+            fmt(worst.speed * 3.6, 0) + " km/h) at " + timeOf(r.start, r.times[worst.t]) + " |");
+    }
+    lines.push("", "_Lawson: above 5 m/s it is unpleasant to stand, above 10 m/s to walk; gusts are some 1.5 times more._");
+    panel.cfd = lines.join("\n");
+    const alarm = worst ? { topic: msg.topic, payload: { door: Math.round(worst.speed * 10) / 10 } } : null;
+    return [{ topic: msg.topic, payload: out }, alarm];
+}

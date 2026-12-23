@@ -1,10 +1,12 @@
 // ===== Riverside estate: the forecast =====
 // The Weather node sends the forecast of Open-Meteo every hour (payload.series at the centre of its grid). This node
 // writes what the next 24 hours bring in the slide "site" (output 1, dtm2sim), sends the forecast on to the FEM Runner
-// node of type wind with the warehouse as a probe (output 2: the wind adjusted to the terrain), and the worst gust and
-// the rain of the day to the Alarm nodes (output 3).
+// nodes of type wind and cfd_wind with the warehouse as a probe (output 2: the wind adjusted to the terrain, and around
+// the buildings, with the door of the warehouse), and the worst gust and the rain of the day to the Alarm nodes
+// (output 3).
 const SLIDE = "site";
 const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // a few metres south of the warehouse
 const HOURS = 24;
 
 const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
@@ -48,7 +50,7 @@ function process(msg) {
     const panel = { forecast: lines.join("\n") };
     const out = {}; // no $slide: every slide sees it, and the values of the other nodes stay
     out[SLIDE] = panel;
-    const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] } }) };
+    const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] }, cfd: { probes: [DOOR] } }) };
     const toAlarms = { topic: msg.topic, payload: { gust: Math.round(gust * 10) / 10, rain24: Math.round(rain * 10) / 10 } };
     return [{ topic: msg.topic, payload: out }, toWind, toAlarms];
 }

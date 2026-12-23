@@ -24,6 +24,7 @@ PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "Riverside estate"
 SITE = "site"
 WAREHOUSE_SLIDE = "warehouse"
+BUILDINGS_SLIDE = "buildings"
 # an industrial estate beside the Barranco del Poyo (Paiporta, Valencia); approximate, to check on the map
 CENTER = (-0.4170, 39.4280)
 WAREHOUSE = (-0.4185, 39.4268)
@@ -114,8 +115,24 @@ def pipeline():
         "terrainVariable": "elevation", "windSet": "local_wind", "roughness": 0.3, "windHeights": "10, 30",
         "layers": 15, "verticalWeight": 1, "windHours": 48},
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
+    # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner_cfd); a new forecast
+    # cancels the job, but the directions already calculated stay in the cache and the next one goes on from them
+    door_alarm = alarm("Wind at the door", 1200, 340, "payload.door", 8, 12, "m/s",
+                       "The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)")
+    cfd_report = node("Wind around the buildings", "Function", 980, 260,
+                      {"onMessageScript": Literal(node_script("cfd_report.js"))},
+                      wires=[[publish["nodeUid"]], [door_alarm["nodeUid"]]], outputs=2)
+    cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
+        "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
+        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdSource": "osm",
+        "cfdGeojson": "", "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
+        "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
+        "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 2000000,
+        "cfdIterations": 1500, "cfdSet": "cfd_wind", "cfdHours": 24},
+        wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
-                       wires=[[publish["nodeUid"]], [wind["nodeUid"]], [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
+                       wires=[[publish["nodeUid"]], [wind["nodeUid"], cfd["nodeUid"]],
+                              [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
                        outputs=3)
     weather = node("Forecast (Open-Meteo)", "Weather", 280, 160, {
         "source": "open-meteo", "area": "esp", "model": "best_match",
@@ -147,7 +164,8 @@ def pipeline():
         "imageModel": "eu.anthropic.claude-haiku-5-5"}, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 280, 680, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])
-    nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, listen_sim, scenario,
+    nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
+             door_alarm, listen_sim, scenario,
              flood, report, water_alarm, publish, listen_llm, agent, publish_llm]
     return {"nodes": nodes}
 
@@ -172,6 +190,8 @@ panel of the platform can do:
 - **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.
 - **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal
   frame of the warehouse solved under its strongest hour (slide **Warehouse**).
+- **Wind around the buildings**: the same forecast around the warehouse and the buildings of OpenStreetMap, with
+  OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes and the corners at 1.75 m, a pedestrian.
 - **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map
   shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it
   advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at
@@ -189,6 +209,18 @@ the frame with the coefficients of EN 1991-1-4 for a roof at about 10°, rounded
 over 0.3 kN/m² of dead load. The frame and its bending moments are drawn here.
 
 A sketch to see the order of the effects, not a design."""
+
+
+BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
+OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with
+OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job
+takes a while (some minutes a direction), the next forecasts only mix the two directions next to each hour's own, in
+seconds. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the
+time of the bar: the wake behind each building, the speed-up at the corners and in the passages.
+
+Lawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches
+the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then):
+a sketch of the flow, not a comfort study. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."""
 
 
 def map_options():
@@ -228,6 +260,39 @@ def map_options():
     }
 
 
+def buildings_map():
+    pnoa = ("https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage"
+            "&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg")
+    return {
+        "theme": "light",
+        "view": {"center": list(WAREHOUSE), "zoom": 16.5, "bearing": 0, "pitch": 30},
+        "layers": [
+            {"id": "orthophoto", "type": "raster", "title": "Orthophoto PNOA", "url": pnoa, "tileSize": 256,
+             "opacity": 1, "attribution": "PNOA © Instituto Geográfico Nacional (CC BY 4.0)"},
+            {"id": "pedestrian", "type": "field", "title": "Wind at 1.75 m (a pedestrian)", "set": "cfd_wind",
+             "variable": "wind_1_75m", "colormap": "turbo", "opacity": 0.55, "units": "m/s"},
+            {"id": "pedestrian_vectors", "type": "vectors", "title": "Wind at 1.75 m (particles)", "set": "cfd_wind",
+             "variable": "wind_1_75m", "color": "#ffffff", "opacity": 0.9, "particles": 2000, "speed": 1},
+            {"id": "roofs", "type": "field", "title": "Wind at 10 m", "set": "cfd_wind", "variable": "wind_10m",
+             "colormap": "turbo", "opacity": 0.55, "units": "m/s", "hidden": True},
+            {"id": "assets", "type": "assets", "title": "Assets", "scope": "twin", "color": "#e8590c"},
+        ],
+        "time": {"follow": "live"},
+    }
+
+
+def buildings_slide():
+    s = BUILDINGS_SLIDE
+    return {"id": s, "title": "The wind around the buildings", "tag": "Buildings", "panels": [
+        {"id": f"{s}-map", "type": "map", "title": "Wind around the warehouse (OpenFOAM)", "x": 0, "y": 0, "w": 8,
+         "h": 12, "map": buildings_map()},
+        {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 0, "w": 4, "h": 6,
+         "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 6, "w": 4, "h": 6,
+         "text": BUILDINGS_ABOUT},
+    ]}
+
+
 def site_slide():
     s = SITE
     return {"id": s, "title": "The estate: forecast, wind and flood", "tag": "Site", "panels": [
@@ -265,7 +330,7 @@ def main():
         "exportedAt": "2026-12-23T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-6h", "to": "now", "refresh": "1m"}, "simulatorPlaced": True,
-                   "slides": [site_slide(), warehouse_slide()]},
+                   "slides": [site_slide(), warehouse_slide(), buildings_slide()]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)

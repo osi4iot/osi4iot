@@ -22,7 +22,7 @@ nodes:
     set: terrain
   wires: []
 - name: Forecast (Open-Meteo)
-  nodeUid: HoaJOCVGV7hMROqStlIk
+  nodeUid: axzLJgNtVioSlk9jmvML
   type: Weather
   x: 280
   y: 160
@@ -48,9 +48,9 @@ nodes:
     slide: site
     set: forecast
   wires:
-  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+  - - nodeEndUid: qbsbQpun1cX4DywcTARP
 - name: Forecast
-  nodeUid: aCHB8F7Jk8eMFQkA5G2i
+  nodeUid: qbsbQpun1cX4DywcTARP
   type: Function
   x: 520
   y: 160
@@ -61,10 +61,12 @@ nodes:
       // ===== Riverside estate: the forecast =====
       // The Weather node sends the forecast of Open-Meteo every hour (payload.series at the centre of its grid). This node
       // writes what the next 24 hours bring in the slide "site" (output 1, dtm2sim), sends the forecast on to the FEM Runner
-      // node of type wind with the warehouse as a probe (output 2: the wind adjusted to the terrain), and the worst gust and
-      // the rain of the day to the Alarm nodes (output 3).
+      // nodes of type wind and cfd_wind with the warehouse as a probe (output 2: the wind adjusted to the terrain, and around
+      // the buildings, with the door of the warehouse), and the worst gust and the rain of the day to the Alarm nodes
+      // (output 3).
       const SLIDE = "site";
       const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+      const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // a few metres south of the warehouse
       const HOURS = 24;
 
       const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
@@ -108,13 +110,14 @@ nodes:
           const panel = { forecast: lines.join("\n") };
           const out = {}; // no $slide: every slide sees it, and the values of the other nodes stay
           out[SLIDE] = panel;
-          const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] } }) };
+          const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] }, cfd: { probes: [DOOR] } }) };
           const toAlarms = { topic: msg.topic, payload: { gust: Math.round(gust * 10) / 10, rain24: Math.round(rain * 10) / 10 } };
           return [{ topic: msg.topic, payload: out }, toWind, toAlarms];
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
   - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
+    - nodeEndUid: OacXd62C37ueTiT3rWf6
   - - nodeEndUid: UlqRBt9GbgPV3FeODabD
     - nodeEndUid: nKwPAZsVOqgVdb4L9Utf
 - name: 'FEM Runner: the local wind'
@@ -329,8 +332,152 @@ nodes:
     updateAssetStatus: true
     latched: false
   wires: []
+- name: 'FEM Runner: the wind around the buildings'
+  nodeUid: OacXd62C37ueTiT3rWf6
+  type: FemRunner
+  x: 760
+  y: 300
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: cfd_wind
+    slide: buildings
+    fem: ''
+    maxSeconds: 0
+    onNew: cancel
+    progress: true
+    modelSource: message
+    femJson: ''
+    minInterval: 0
+    onlyOnChange: true
+    cfdSource: osm
+    cfdGeojson: ''
+    cfdOsmRadius: 250
+    cfdSceneSlide: ''
+    cfdSceneLon: 0
+    cfdSceneLat: 0
+    cfdSceneBearing: 0
+    cfdLon: -0.4185
+    cfdLat: 39.4268
+    cfdRadius: 150
+    cfdResolution: 3
+    cfdDirections: 12
+    cfdHeights: 1.75, 10
+    cfdRoughness: 0.3
+    cfdCellSize: 1
+    cfdMaxCells: 2000000
+    cfdIterations: 1500
+    cfdSet: cfd_wind
+    cfdHours: 24
+  wires:
+  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
+  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
+  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
+- name: Wind around the buildings
+  nodeUid: HoaJOCVGV7hMROqStlIk
+  type: Function
+  x: 980
+  y: 260
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: the wind around the buildings =====
+      // The three outputs of the FEM Runner node of type cfd_wind come here: accepted, progress and the end. fem_runner_cfd
+      // calculates with OpenFOAM a case for each direction around the warehouse and the buildings of OpenStreetMap, the first
+      // time (minutes to an hour); then each forecast only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
+      // set cfd_wind of the slide "buildings", and payload.result.probes has it at the door of the warehouse. This node writes
+      // it for the slide (output 1, dtm2sim) and sends the strongest wind at the door to the Alarm node (output 2).
+      const SLIDE = "buildings";
+      const PEDESTRIAN = 0; // the first height: 1.75 m
+
+      const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+      const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+      // the time of a state: its seconds from the start of the set
+      const timeOf = (start, t) => {
+          const ms = Date.parse(start || "");
+          return isNaN(ms) ? fmt(t / 3600, 0) + " h after the first hour" : new Date(ms + t * 1000).toISOString().slice(5, 16).replace("T", " ") + " UTC";
+      };
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const out = {}; // no $slide: the values of the other nodes stay
+          const panel = {};
+          out[SLIDE] = panel;
+          if ("accepted" in p) {
+              if (p.skipped) return null; // the same buildings and winds as the last job
+              panel.cfd = p.accepted ? "⏳ The wind around the buildings is being calculated (job `" + p.jobId + "`)." : "❌ The wind around the buildings was refused: " + p.error;
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (!("attempts" in p)) {
+              if ("jobId" in p) {
+                  const cases = p.total ? ", directions " + p.done + " of " + p.total : "";
+                  panel.cfd = "⏳ OpenFOAM is calculating: " + p.state + cases + ", CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
+              }
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (p.state !== "done") {
+              panel.cfd = "❌ The wind around the buildings " + p.state + (p.error ? ": " + p.error : "");
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const r = p.result || {};
+          const cases = r.cases || [];
+          const cached = cases.filter((c) => c.cached).length;
+          const converged = cases.filter((c) => c.converged || c.cached).length;
+          const door = (r.probes || [])[0];
+          let worst = null;
+          if (door) {
+              for (let t = 0; t < (r.times || []).length; t++) {
+                  const s = door.speed[t][PEDESTRIAN];
+                  if (s !== null && !isNaN(s) && (!worst || s > worst.speed)) worst = { t: t, speed: s, from: door.direction[t][PEDESTRIAN] };
+              }
+          }
+          const lines = [
+              "**The wind around the buildings** (OpenFOAM, " + cases.length + " directions: " + cached + " already calculated, " +
+                  converged + " converged; CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min)",
+              "",
+              "| | |",
+              "|---|---|",
+              "| Strongest at 1.75 m in the area | " + fmt((r.maxSpeed || [])[0], 1) + " m/s |",
+              "| Strongest at 10 m in the area | " + fmt((r.maxSpeed || [])[1], 1) + " m/s |",
+          ];
+          if (worst) {
+              lines.push("| At the door of the warehouse | " + fmt(worst.speed, 1) + " m/s from the " + compass(worst.from) + " (" +
+                  fmt(worst.speed * 3.6, 0) + " km/h) at " + timeOf(r.start, r.times[worst.t]) + " |");
+          }
+          lines.push("", "_Lawson: above 5 m/s it is unpleasant to stand, above 10 m/s to walk; gusts are some 1.5 times more._");
+          panel.cfd = lines.join("\n");
+          const alarm = worst ? { topic: msg.topic, payload: { door: Math.round(worst.speed * 10) / 10 } } : null;
+          return [{ topic: msg.topic, payload: out }, alarm];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+- name: Wind at the door
+  nodeUid: aCHB8F7Jk8eMFQkA5G2i
+  type: Alarm
+  x: 1200
+  y: 340
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    property: payload.door
+    condition: high
+    warning: 8
+    alarm: 12
+    hysteresis: 0
+    onDelaySeconds: 0
+    offDelaySeconds: 0
+    units: m/s
+    description: The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)
+    keyPath: ''
+    statusOutput: false
+    updateAssetStatus: true
+    latched: false
+  wires: []
 - name: Listen sim2dtm (simulator)
-  nodeUid: iDngspffIr1opJztKmKS
+  nodeUid: NZeMiWqReM7XtVbkha8G
   type: Listen
   x: 280
   y: 440
@@ -340,9 +487,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2dtm
   wires:
-  - - nodeEndUid: vSDXyjOlwJkq9TiTgtBA
+  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
 - name: Flood scenario
-  nodeUid: vSDXyjOlwJkq9TiTgtBA
+  nodeUid: qWcBnCQ0dXmA1ev8qvSh
   type: Function
   x: 520
   y: 440
@@ -422,9 +569,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: axzLJgNtVioSlk9jmvML
+  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
 - name: 'FEM Runner: the flood'
-  nodeUid: axzLJgNtVioSlk9jmvML
+  nodeUid: OOhpx5Jnr8tcfSCYbbNv
   type: FemRunner
   x: 760
   y: 440
@@ -449,11 +596,11 @@ nodes:
     outputMinutes: 15
     edges: free
   wires:
-  - - nodeEndUid: qbsbQpun1cX4DywcTARP
-  - - nodeEndUid: qbsbQpun1cX4DywcTARP
-  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: iDngspffIr1opJztKmKS
+  - - nodeEndUid: iDngspffIr1opJztKmKS
+  - - nodeEndUid: iDngspffIr1opJztKmKS
 - name: Flood report
-  nodeUid: qbsbQpun1cX4DywcTARP
+  nodeUid: iDngspffIr1opJztKmKS
   type: Function
   x: 980
   y: 440
@@ -515,9 +662,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+  - - nodeEndUid: vSDXyjOlwJkq9TiTgtBA
 - name: Water at the warehouse
-  nodeUid: OacXd62C37ueTiT3rWf6
+  nodeUid: vSDXyjOlwJkq9TiTgtBA
   type: Alarm
   x: 1200
   y: 520
@@ -550,7 +697,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: NZeMiWqReM7XtVbkha8G
+  nodeUid: kaoMp4otcmEukwjkytg3
   type: Listen
   x: 280
   y: 680
@@ -560,9 +707,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
+  - - nodeEndUid: FkkDnJu2o3xCgrpxWNei
 - name: Riverside assistant
-  nodeUid: qWcBnCQ0dXmA1ev8qvSh
+  nodeUid: FkkDnJu2o3xCgrpxWNei
   type: AiAgent
   x: 520
   y: 680
@@ -609,9 +756,9 @@ nodes:
     - platform:answer-format
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+  - - nodeEndUid: solBfeqfJR80gR6B4t5H
 - name: Publish llm2sim
-  nodeUid: OOhpx5Jnr8tcfSCYbbNv
+  nodeUid: solBfeqfJR80gR6B4t5H
   type: Publish
   x: 760
   y: 680
