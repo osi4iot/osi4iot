@@ -58,3 +58,16 @@ func TestFemPoolConstraints(t *testing.T) {
 		}
 	}
 }
+
+// The services of fem_runner are updated stop-first: a new task beside the old one stayed pending for lack of resources
+func TestFemRunnerUpdateOrder(t *testing.T) {
+	for name, want := range map[string]bool{"fem_runner": true, "fem_runner_cfd": true, "fem_runner_acme": true,
+		"fem_runnerx": false, "pipelines": false, "frontend": false} {
+		if IsFemRunnerService(name) != want {
+			t.Errorf("%s: %v", name, !want)
+		}
+	}
+	if FemRunnerUpdateOrder != "stop-first" {
+		t.Fatal(FemRunnerUpdateOrder)
+	}
+}

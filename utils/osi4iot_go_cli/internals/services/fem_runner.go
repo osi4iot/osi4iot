@@ -1,6 +1,7 @@
 package services
 
 import (
+	"strings"
 	"time"
 
 	"github.com/docker/docker/api/types/swarm"
@@ -91,6 +92,17 @@ func FemPoolService(pd *pt.PlatformData, sd pt.SwarmData, p pt.FemPool) pt.Servi
 		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage), nil)
 }
 
+// FemRunnerUpdateOrder is "stop-first": a replica reserves all the CPUs and memory a job may use, so the new task of
+// an update rarely fits beside the old one, and with start-first it stayed pending while the old image went on (a
+// fem_runner_cfd of 8 CPUs and 16 GB on a node that has room for one). What the old task was calculating goes back to
+// the queue, and the directions of OpenFOAM already done stay in the twin's cache.
+const FemRunnerUpdateOrder = "stop-first"
+
+// IsFemRunnerService tells the services of fem_runner: fem_runner, fem_runner_cfd and those of the exclusive pools
+func IsFemRunnerService(name string) bool {
+	return name == utils.FemRunnerServiceName || strings.HasPrefix(name, utils.FemRunnerServiceName+"_")
+}
+
 func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey string, constraints []string,
 	svcResources resources.SvcResources, image string, env []string) pt.Service {
 	secretRefs := []*swarm.SecretReference{{
@@ -111,6 +123,7 @@ func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey stri
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithStopGracePeriod(time.Minute).
+		WithUpdateOrder(FemRunnerUpdateOrder).
 		WithNetworks([]swarm.NetworkAttachmentConfig{
 			{Target: sd.Networks["internal_net"].Name},
 			{Target: sd.Networks["nats_network"].Name},

@@ -155,6 +155,10 @@ func ServiceUpdate(
 	if serviceName == "pipelines" && isRollingUpdate {
 		options.UpdateOrder = services.PipelinesUpdateOrder
 	}
+	// nor fem_runner: a replica reserves the resources of a whole job, and the new task waited for the old one
+	if services.IsFemRunnerService(serviceName) && isRollingUpdate {
+		options.UpdateOrder = services.FemRunnerUpdateOrder
+	}
 
 	targetReplicas := uint64(0)
 	if service.Spec.Mode.Replicated != nil && service.Spec.Mode.Replicated.Replicas != nil {
