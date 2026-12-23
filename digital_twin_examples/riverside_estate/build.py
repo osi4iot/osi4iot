@@ -173,7 +173,9 @@ panel of the platform can do:
 - **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal
   frame of the warehouse solved under its strongest hour (slide **Warehouse**).
 - **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map
-  shows its greatest depth, and the report the water at the warehouse.
+  shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it
+  advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at
+  the warehouse.
 - **Chat**: ask about all of it ("will the warehouse flood?", "when is the strongest wind?"): the assistant reads the
   geo sets with the MCP server `geo_data`.
 
@@ -205,10 +207,12 @@ def map_options():
         "layers": [
             {"id": "orthophoto", "type": "raster", "title": "Orthophoto PNOA", "url": pnoa, "tileSize": 256,
              "opacity": 1, "attribution": "PNOA © Instituto Geográfico Nacional (CC BY 4.0)"},
-            {"id": "flood", "type": "flood", "title": "Flood: greatest depth", "set": "flood", "show": "max_depth",
-             "opacity": 0.8, "minDepth": 0.05},
+            {"id": "flood", "type": "flood", "title": "Flood: depth at the time of the bar", "set": "flood",
+             "show": "depth", "opacity": 0.8, "minDepth": 0.1},
+            {"id": "flood_max", "type": "flood", "title": "Flood: greatest depth", "set": "flood", "show": "max_depth",
+             "opacity": 0.8, "minDepth": 0.1, "hidden": True},
             {"id": "arrival", "type": "flood", "title": "Flood: arrival of the water", "set": "flood",
-             "show": "arrival", "opacity": 0.7, "minDepth": 0.05, "hidden": True},
+             "show": "arrival", "opacity": 0.7, "minDepth": 0.1, "hidden": True},
             {"id": "rain", "type": "field", "title": "Rain (forecast)", "set": "forecast", "variable": "precipitation",
              "colormap": "rain", "opacity": 0.5, "units": "mm", "hidden": True},
             {"id": "wind_speed", "type": "field", "title": "Local wind at 10 m", "set": "local_wind",

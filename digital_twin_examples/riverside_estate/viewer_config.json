@@ -108,11 +108,21 @@
                 {
                   "id": "flood",
                   "type": "flood",
+                  "title": "Flood: depth at the time of the bar",
+                  "set": "flood",
+                  "show": "depth",
+                  "opacity": 0.8,
+                  "minDepth": 0.1
+                },
+                {
+                  "id": "flood_max",
+                  "type": "flood",
                   "title": "Flood: greatest depth",
                   "set": "flood",
                   "show": "max_depth",
                   "opacity": 0.8,
-                  "minDepth": 0.05
+                  "minDepth": 0.1,
+                  "hidden": true
                 },
                 {
                   "id": "arrival",
@@ -121,7 +131,7 @@
                   "set": "flood",
                   "show": "arrival",
                   "opacity": 0.7,
-                  "minDepth": 0.05,
+                  "minDepth": 0.1,
                   "hidden": true
                 },
                 {
@@ -213,7 +223,7 @@
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "**An industrial estate beside a ravine.** A warehouse in an estate of Paiporta, beside the Barranco del Poyo,\nwhich flooded the towns south of Valencia in October 2024 (the place is approximate). The twin gathers what the map\npanel of the platform can do:\n\n- **Terrain**: the MDT of the IGN around the estate, read by a Raster node when the pipeline starts.\n- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.\n- **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal\n  frame of the warehouse solved under its strongest hour (slide **Warehouse**).\n- **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map\n  shows its greatest depth, and the report the water at the warehouse.\n- **Chat**: ask about all of it (\"will the warehouse flood?\", \"when is the strongest wind?\"): the assistant reads the\n  geo sets with the MCP server `geo_data`.\n\nA demonstration on a coarse terrain (15 m): not a flood study."
+            "text": "**An industrial estate beside a ravine.** A warehouse in an estate of Paiporta, beside the Barranco del Poyo,\nwhich flooded the towns south of Valencia in October 2024 (the place is approximate). The twin gathers what the map\npanel of the platform can do:\n\n- **Terrain**: the MDT of the IGN around the estate, read by a Raster node when the pipeline starts.\n- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.\n- **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal\n  frame of the warehouse solved under its strongest hour (slide **Warehouse**).\n- **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map\n  shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it\n  advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at\n  the warehouse.\n- **Chat**: ask about all of it (\"will the warehouse flood?\", \"when is the strongest wind?\"): the assistant reads the\n  geo sets with the MCP server `geo_data`.\n\nA demonstration on a coarse terrain (15 m): not a flood study."
           }
         ]
       },
