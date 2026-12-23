@@ -127,20 +127,21 @@ def pipeline():
         "terrainVariable": "elevation", "windSet": "local_wind", "roughness": 0.3, "windHeights": "10, 30",
         "layers": 15, "verticalWeight": 1, "windHours": 48},
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
-    # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner_cfd); a new forecast
-    # cancels the job, but the directions already calculated stay in the cache and the next one goes on from them
+    # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner_cfd). The jobs wait for
+    # their turn (queue): one cancelled loses the directions it had not ended, and the first one takes a while. Cases of
+    # 600 000 cells and 500 iterations: some 20 min a direction, as many at once as the CPUs and the memory allow
     door_alarm = alarm("Wind at the door", 1200, 340, "payload.door", 8, 12, "m/s",
                        "The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)")
     cfd_report = node("Wind around the buildings", "Function", 980, 260,
                       {"onMessageScript": Literal(node_script("cfd_report.js"))},
                       wires=[[publish["nodeUid"]], [door_alarm["nodeUid"]]], outputs=2)
     cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
-        "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
+        "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdSource": "osm",
         "cfdGeojson": "", "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
-        "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 2000000,
-        "cfdIterations": 1500, "cfdSet": "cfd_wind", "cfdHours": 24},
+        "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 600000,
+        "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24},
         wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
                        wires=[[publish["nodeUid"]], [wind["nodeUid"], cfd["nodeUid"]],
@@ -238,10 +239,13 @@ WIND_SIMULATOR = {
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
 OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with
 OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job
-takes from some minutes to an hour a direction, three at once; the next forecasts only mix the two directions next to each hour's own, in
-seconds. Each forecast of Open-Meteo sends a job by itself; the simulator sends one when asked: a wind chosen, or
-the last forecast again. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the
-time of the bar: the wake behind each building, the speed-up at the corners and in the passages.
+takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the
+service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
+in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the
+last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows
+OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at
+10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each
+building, the speed-up at the corners and in the passages.
 
 Lawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches
 the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then):
@@ -310,7 +314,9 @@ def buildings_slide():
     s = BUILDINGS_SLIDE
     return {"id": s, "title": "The wind around the buildings", "tag": "Buildings", "panels": [
         {"id": f"{s}-map", "type": "map", "title": "Wind around the warehouse (OpenFOAM)", "x": 0, "y": 0, "w": 8,
-         "h": 12, "map": buildings_map()},
+         "h": 8, "map": buildings_map()},
+        # OpenFOAM's log while it runs, the jobs waiting and Cancel for the Editors.
+        {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 0, "y": 8, "w": 8, "h": 4},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind to calculate",
          "format": WIND_SIMULATOR},
         {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 4, "w": 4, "h": 4,

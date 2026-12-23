@@ -181,3 +181,7 @@ muestran `wind_1_75m` y `wind_10m`.
 - **Sin probar**: en una plataforma (Overpass real, el cubo, el reparto), en arm64 y en un caso grande (3 M celdas).
 - **Tras probarla (2026-12-23)**: `overpass-api.de` respondía 502 (todos sus procesos ocupados) y el nodo rechazaba el
   trabajo. Ahora prueba los otros servidores públicos, reintenta y guarda los edificios en el KV del gemelo (arriba).
+- Con 2 M de celdas (1,2 M tras `snappyHexMesh`) cada dirección iteraba a unos 4 s y no llegaba a los residuos de
+  `residualControl` (1e-5 en U): 1500 iteraciones, cerca de 100 min. Y cada botón o previsión cancelaba el trabajo
+  antes de que acabara una dirección, así que la caché seguía vacía. El ejemplo usa ahora 600 000 celdas, 500
+  iteraciones y `onNew: queue`: un trabajo de `cfd_wind` no debe cancelarse mientras calcula sus direcciones.

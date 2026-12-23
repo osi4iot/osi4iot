@@ -349,7 +349,7 @@ nodes:
     slide: buildings
     fem: ''
     maxSeconds: 0
-    onNew: cancel
+    onNew: queue
     progress: true
     modelSource: message
     femJson: ''
@@ -370,8 +370,8 @@ nodes:
     cfdHeights: 1.75, 10
     cfdRoughness: 0.3
     cfdCellSize: 1
-    cfdMaxCells: 2000000
-    cfdIterations: 1500
+    cfdMaxCells: 600000
+    cfdIterations: 500
     cfdSet: cfd_wind
     cfdHours: 24
   wires:
@@ -412,7 +412,7 @@ nodes:
           out[SLIDE] = panel;
           if ("accepted" in p) {
               if (p.skipped) return null; // the same buildings and winds as the last job
-              panel.cfd = p.accepted ? "⏳ The wind around the buildings is being calculated (job `" + p.jobId + "`)." : "❌ The wind around the buildings was refused: " + p.error;
+              panel.cfd = p.accepted ? "⏳ The wind around the buildings is sent (job `" + p.jobId + "`): it is calculated when its turn comes." : "❌ The wind around the buildings was refused: " + p.error;
               return [{ topic: msg.topic, payload: out }, null];
           }
           if (!("attempts" in p)) {
@@ -421,6 +421,10 @@ nodes:
                   panel.cfd = "⏳ OpenFOAM is calculating" + (p.state === "running" ? " (started)" : "") + cases + ": " + fmt((p.wallSeconds || 0) / 60, 0) +
                       " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
               }
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          if (p.state === "cancelled") {
+              panel.cfd = "❌ The wind around the buildings was cancelled: the directions it had ended are kept, the next job goes on from them.";
               return [{ topic: msg.topic, payload: out }, null];
           }
           if (p.state !== "done") {

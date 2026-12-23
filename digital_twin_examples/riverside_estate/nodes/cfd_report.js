@@ -23,7 +23,7 @@ function process(msg) {
     out[SLIDE] = panel;
     if ("accepted" in p) {
         if (p.skipped) return null; // the same buildings and winds as the last job
-        panel.cfd = p.accepted ? "⏳ The wind around the buildings is being calculated (job `" + p.jobId + "`)." : "❌ The wind around the buildings was refused: " + p.error;
+        panel.cfd = p.accepted ? "⏳ The wind around the buildings is sent (job `" + p.jobId + "`): it is calculated when its turn comes." : "❌ The wind around the buildings was refused: " + p.error;
         return [{ topic: msg.topic, payload: out }, null];
     }
     if (!("attempts" in p)) {
@@ -32,6 +32,10 @@ function process(msg) {
             panel.cfd = "⏳ OpenFOAM is calculating" + (p.state === "running" ? " (started)" : "") + cases + ": " + fmt((p.wallSeconds || 0) / 60, 0) +
                 " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
         }
+        return [{ topic: msg.topic, payload: out }, null];
+    }
+    if (p.state === "cancelled") {
+        panel.cfd = "❌ The wind around the buildings was cancelled: the directions it had ended are kept, the next job goes on from them.";
         return [{ topic: msg.topic, payload: out }, null];
     }
     if (p.state !== "done") {
