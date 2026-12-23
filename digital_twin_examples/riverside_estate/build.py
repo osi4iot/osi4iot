@@ -81,6 +81,18 @@ Valencia), for its facility managers and engineers. Always answer in the user's 
 """
 
 
+def prose(text):
+    """The text of a Markdown panel without the line breaks of this file: the panel keeps each one, so a paragraph or
+    an item of a list goes in one line."""
+    out = []
+    for line in text.split("\n"):
+        if out and line.strip() and out[-1].strip() and not line.startswith("- "):
+            out[-1] += " " + line.strip()
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def pipeline():
     def node(name, type_, x, y, settings, wires=None, outputs=1):
         return {"name": name, "nodeUid": uid(), "type": type_, "x": x, "y": y, "numOutputs": outputs, "debug": "off",
@@ -214,7 +226,7 @@ A sketch to see the order of the effects, not a design."""
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
 OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with
 OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job
-takes a while (some minutes a direction), the next forecasts only mix the two directions next to each hour's own, in
+takes from some minutes to an hour a direction, three at once; the next forecasts only mix the two directions next to each hour's own, in
 seconds. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the
 time of the bar: the wake behind each building, the speed-up at the corners and in the passages.
 
@@ -289,7 +301,7 @@ def buildings_slide():
         {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 0, "w": 4, "h": 6,
          "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 6, "w": 4, "h": 6,
-         "text": BUILDINGS_ABOUT},
+         "text": prose(BUILDINGS_ABOUT)},
     ]}
 
 
@@ -306,7 +318,7 @@ def site_slide():
         {"id": f"{s}-wind", "type": "markdown", "title": "Local wind", "x": 9, "y": 4, "w": 3, "h": 3,
          "text": f"{{{{dtm2sim.{s}.wind}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "About this twin", "x": 9, "y": 7, "w": 3, "h": 5,
-         "text": ABOUT},
+         "text": prose(ABOUT)},
     ]}
 
 
@@ -318,7 +330,7 @@ def warehouse_slide():
         {"id": f"{s}-frame", "type": "markdown", "title": "The frame under the peak wind", "x": 8, "y": 0, "w": 4,
          "h": 6, "text": f"{{{{dtm2sim.{s}.wind}}}}\n\n{{{{dtm2sim.{s}.frame}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 6, "w": 4, "h": 6,
-         "text": WAREHOUSE_ABOUT},
+         "text": prose(WAREHOUSE_ABOUT)},
     ]}
 
 

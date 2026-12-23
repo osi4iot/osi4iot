@@ -29,7 +29,8 @@ function process(msg) {
     if (!("attempts" in p)) {
         if ("jobId" in p) {
             const cases = p.total ? ", directions " + p.done + " of " + p.total : "";
-            panel.cfd = "⏳ OpenFOAM is calculating: " + p.state + cases + ", CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
+            panel.cfd = "⏳ OpenFOAM is calculating" + (p.state === "running" ? " (started)" : "") + cases + ": " + fmt((p.wallSeconds || 0) / 60, 0) +
+                " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
         }
         return [{ topic: msg.topic, payload: out }, null];
     }

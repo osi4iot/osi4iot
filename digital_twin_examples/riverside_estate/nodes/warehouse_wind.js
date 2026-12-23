@@ -62,7 +62,7 @@ function process(msg) {
         return [{ topic: msg.topic, payload: out }, null];
     }
     if (!("attempts" in p)) {
-        if ("jobId" in p) panel.wind = "⏳ Calculating the wind over the terrain: " + p.state + ", CPU " + fmt(p.cpuSeconds || 0, 0) + " s";
+        if ("jobId" in p) panel.wind = "⏳ Calculating the wind over the terrain: " + fmt(p.wallSeconds || 0, 0) + " s, CPU " + fmt(p.cpuSeconds || 0, 0) + " s";
         return [{ topic: msg.topic, payload: out }, null];
     }
     if (p.state !== "done") {
