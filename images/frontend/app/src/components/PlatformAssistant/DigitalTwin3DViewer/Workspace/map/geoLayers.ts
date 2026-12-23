@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import { MapGeoLayer, MapOptions, MapTimeFollow, floodAsField } from "./mapPanel";
-import { GeoGrid, GeoSetAccess, GeoVariable, liveIndex, nearestTime, rangeOf, readGeoTime, timelineOf, variableOf } from "./geoSets";
+import { GeoGrid, GeoSetAccess, GeoVariable, coversTime, liveIndex, nearestTime, rangeOf, readGeoTime, timelineOf, variableOf } from "./geoSets";
 import { EMPTY_IMAGE, contourLines, fieldImageUrl, niceLevels } from "./geoField";
 import type { FieldShown } from "./mapOverlays";
+
+const NO_FEATURES: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 // what a geo layer has now
 export interface GeoLayerState {
@@ -20,6 +22,8 @@ export interface GeoLayerState {
     range?: [number, number];
     // a field: its picture and isolines
     shown?: FieldShown;
+    // its set has no values at the time of the bar: nothing is drawn
+    outside?: boolean;
     error?: string;
 }
 
@@ -143,20 +147,23 @@ export const useGeoLayerStates = (options: MapOptions, sets: GeoSetAccess[], tim
     const key = layers.map(({ layer, access }) => `${JSON.stringify(layer)}@${access.manifest.path}`).join("|");
     useEffect(() => {
         let live = true;
-        const base: GeoLayerState[] = layers.map(({ layer, access, variable }) => ({
-            layer,
-            access,
-            variable,
-            time: time === undefined ? 0 : nearestTime(access.manifest, time),
-        }));
+        const base: GeoLayerState[] = layers.map(({ layer, access, variable }) => {
+            const outside = time !== undefined && !coversTime(access.manifest, time);
+            const state: GeoLayerState = { layer, access, variable, time: time === undefined ? 0 : nearestTime(access.manifest, time) };
+            if (!outside) return state;
+            const empty = { corners: access.manifest.corners, image: EMPTY_IMAGE, contours: NO_FEATURES };
+            return { ...state, outside, shown: layer.type === "field" ? empty : undefined };
+        });
         // what each had stays until the new values are there
         setStates((before) =>
             base.map((s) => {
+                if (s.outside) return s;
                 const old = before.find((b) => b.layer.id === s.layer.id && b.access.manifest.path === s.access.manifest.path);
                 return old ? { ...s, values: old.values, range: old.range, shown: old.shown } : s;
             }),
         );
         base.forEach((state, k) => {
+            if (state.outside) return;
             readGeoTime(state.access, state.variable, state.time)
                 .then((values) => {
                     if (!live) return;

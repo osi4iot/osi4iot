@@ -279,6 +279,17 @@ export const nearestTime = (manifest: GeoManifest, t: number): number => {
     return best;
 };
 
+// whether a set has values at a time of the bar (ms): within its times and one step of them (the shortest between two);
+// a set of one time (the greatest depth of a flood, a terrain) has them at any time
+export const coversTime = (manifest: GeoManifest, t: number): boolean => {
+    const times = manifest.times.map((x) => Date.parse(x)).filter(Number.isFinite);
+    if (times.length < 2) return true;
+    let step = Infinity;
+    for (let k = 1; k < times.length; k++) step = Math.min(step, Math.abs(times[k] - times[k - 1]));
+    const [first, last] = [Math.min(...times), Math.max(...times)];
+    return t >= first - step && t <= last + step;
+};
+
 // the time of a timeline that live follows: the last one not after now (the first, when all are later)
 export const liveIndex = (timeline: number[], now: number): number => {
     let index = 0;

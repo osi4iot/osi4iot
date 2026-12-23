@@ -47,6 +47,16 @@ const Bar = styled.div`
 export const timeText = (ms: number): string =>
     new Date(ms).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+// how far a time of the bar is from now: "now", "in 5 h", "3 h ago", "in 2 d 4 h"
+export const fromNow = (ms: number, now: number): string => {
+    const minutes = Math.round((ms - now) / 60_000);
+    const size = Math.abs(minutes);
+    if (size < 30) return "now";
+    const hours = Math.round(size / 60);
+    const text = size < 90 ? `${size} min` : hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
+    return minutes > 0 ? `in ${text}` : `${text} ago`;
+};
+
 export const TimeBar: FC<{
     timeline: number[];
     index: number;
@@ -80,7 +90,9 @@ export const TimeBar: FC<{
             aria-label="Time"
             onChange={(e) => onIndex(Number(e.target.value))}
         />
-        <span style={{ whiteSpace: "nowrap" }}>{timeline.length > 0 ? timeText(timeline[index]) : ""}</span>
+        <span style={{ whiteSpace: "nowrap" }} title="The time of the data shown (your clock), and how far it is from now">
+            {timeline.length > 0 ? `${timeText(timeline[index])} · ${fromNow(timeline[index], Date.now())}` : ""}
+        </span>
         <button type="button" aria-pressed={follow === "live"} title="Follow the clock" onClick={() => onFollow(follow === "live" ? "bar" : "live")}>
             <Radio size={13} /> Live
         </button>
@@ -191,8 +203,9 @@ const unitsOf = (s: GeoLayerState): string | undefined => (s.layer.type === "fie
 
 // the legends of the fields, and the time of the radar's frame shown (radar: ms)
 export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ states, radar }) => {
-    const fields = states.filter((s) => s.layer.type === "field" && !s.layer.hidden && s.range);
-    if (fields.length === 0 && radar === undefined) return null;
+    const fields = states.filter((s) => s.layer.type === "field" && !s.layer.hidden && (s.range || s.outside));
+    const vectorsOut = states.filter((s) => s.layer.type === "vectors" && !s.layer.hidden && s.outside);
+    if (fields.length === 0 && vectorsOut.length === 0 && radar === undefined) return null;
     return (
         <Legends>
             {radar !== undefined && <Legend aria-label="Time of the radar">Radar · {timeText(radar)}</Legend>}
@@ -202,13 +215,30 @@ export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ 
                         {s.layer.title || s.variable.name}
                         {unitsOf(s) ? ` (${unitsOf(s)})` : ""}
                     </div>
-                    <div
-                        style={{ height: 8, margin: "3px 0", borderRadius: 2, background: s.layer.type === "field" ? colormapGradient(s.layer.colormap) : undefined }}
-                    />
-                    <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>{scaleNumber(s.range![0])}</span>
-                        <span>{scaleNumber(s.range![1])}</span>
-                    </div>
+                    {s.outside || !s.range ? (
+                        <div style={{ opacity: 0.75 }}>No data at this time</div>
+                    ) : (
+                        <>
+                            <div
+                                style={{
+                                    height: 8,
+                                    margin: "3px 0",
+                                    borderRadius: 2,
+                                    background: s.layer.type === "field" ? colormapGradient(s.layer.colormap) : undefined,
+                                }}
+                            />
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span>{scaleNumber(s.range[0])}</span>
+                                <span>{scaleNumber(s.range[1])}</span>
+                            </div>
+                        </>
+                    )}
+                </Legend>
+            ))}
+            {vectorsOut.map((s) => (
+                <Legend key={s.layer.id} aria-label={`Scale of ${s.layer.title || s.variable.name}`}>
+                    <div>{s.layer.title || s.variable.name}</div>
+                    <div style={{ opacity: 0.75 }}>No data at this time</div>
                 </Legend>
             ))}
         </Legends>

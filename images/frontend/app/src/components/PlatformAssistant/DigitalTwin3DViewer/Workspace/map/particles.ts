@@ -1,7 +1,7 @@
 // The particles of a vectors layer (the wind): points that move with the field (u east, v north) and leave a trail that
-// fades, drawn on a canvas over the map. They move in the grid's cells, so the field's units do not matter: the
-// fastest vector of the field crosses a cell in some 20 frames (times the layer's speed); each lives some 100 frames
-// and starts again somewhere else. The map is projected for each frame, so they follow when it moves (the trails are
+// fades, drawn on a canvas over the map. Their speed is on the screen, so neither the field's units nor the size of its
+// cells matter: the fastest vector of the field moves some 1.5 pixels a frame (times the layer's speed), as fast on a
+// forecast of 10 km cells as on a local wind of 15 m; each lives some 100 frames and starts again somewhere else. The map is projected for each frame, so they follow when it moves (the trails are
 // cleared then).
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { GeoGrid, bilinear, gridProjection } from "./geoSets";
@@ -20,7 +20,16 @@ export interface Particle {
 }
 
 const LIFE = 100;
-const CELLS_PER_FRAME = 0.05;
+const PIXELS_PER_FRAME = 1.5;
+// and never more than a cell a frame (a map far away: its cells are a few pixels)
+const MAX_CELLS_PER_FRAME = 1;
+
+// the step of the particles, in cells a frame per unit of the field: the fastest moves pixels a frame on the screen,
+// where a cell takes cellPixels
+export const particleScale = (most: number, cellPixels: number, speed: number): number => {
+    if (!(most > 0) || !(cellPixels > 0)) return 0;
+    return Math.min((PIXELS_PER_FRAME * speed) / cellPixels, MAX_CELLS_PER_FRAME) / most;
+};
 
 // the largest speed of a field
 export const maxSpeed = ({ u, v }: ParticleField): number => {
@@ -99,9 +108,20 @@ export class ParticleOverlay {
         if (!this.frame) this.frame = requestAnimationFrame(this.draw);
     }
 
+    private most = 0;
+
     private setScale() {
-        const most = this.field ? maxSpeed(this.field) : 0;
-        this.scale = most > 0 ? (CELLS_PER_FRAME * this.style.speed) / most : 0;
+        this.most = this.field ? maxSpeed(this.field) : 0;
+    }
+
+    // the pixels of a cell at the middle of the grid, as the map is now
+    private cellPixels(): number {
+        const grid = this.field!.grid;
+        const [i, j] = [(grid.nx - 1) / 2, (grid.ny - 1) / 2];
+        const a = this.map.project(this.lonLat(i, j));
+        const b = this.map.project(this.lonLat(i + 1, j));
+        const c = this.map.project(this.lonLat(i, j + 1));
+        return (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - a.x, c.y - a.y)) / 2;
     }
 
     private draw = () => {
@@ -119,6 +139,7 @@ export class ParticleOverlay {
         context.strokeStyle = this.style.color;
         context.globalAlpha = this.style.opacity;
         context.lineWidth = 1.5 * ratio;
+        this.scale = particleScale(this.most, this.cellPixels(), this.style.speed);
         context.beginPath();
         for (let k = 0; k < this.particles.length; k++) {
             const p = this.particles[k];
