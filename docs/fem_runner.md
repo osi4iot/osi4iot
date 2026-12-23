@@ -72,6 +72,7 @@ Los modelos pequeños se siguen calculando en el script o en el agente, como hoy
 | `reduced` | los casos de `fem.ReducedModel` | los campos del ROM y su `rom` |
 | `solve` | un modelo | el `Result` de `fem.Solve`, como JSON en S3, sin visor (para los agentes y los scripts que solo quieren números) |
 | `flood` | `flood` (el modelo de `hydro` de fem_go_lib: el terreno, la rugosidad, el agua y los contornos) y `geo` (el nombre, la rejilla y el inicio de sus conjuntos) | dos conjuntos geo en la diapositiva, `<nombre>` y `<nombre>_max`, y `result.json` (`docs/mapas.md` §8.2) |
+| `wind` | `wind` (el modelo del paquete `wind` de fem_go_lib: el terreno, la rugosidad, las capas, las alturas y los vientos de cada instante) y `geo` (el nombre, la rejilla y el inicio de su conjunto) | un conjunto geo en la diapositiva, `<nombre>`, con un vector `wind_<h>m` por altura, y `result.json` (el viento en las sondas, la velocidad y la aceleración mayores) |
 
 ### 4.2 El mensaje
 
@@ -739,3 +740,6 @@ el relieve del panel Map; fem_runner no cambia.
 pipelines 2.0.20, admin_api 2.0.13, frontend 2.0.14 y fem_runner 2.0.24 (CLI 2.0.41): la entrega M5 de `docs/mapas.md`,
 las inundaciones simuladas: el tipo de trabajo `flood` (fem_go_lib v0.29.0, paquete `hydro`), el nodo FEM Runner de tipo
 `flood` y la capa `flood` del panel Map.
+
+El viento sobre el relieve (2026-12-23, entrega M5b de `docs/mapas.md`): el tipo de trabajo `wind` (fem_go_lib
+v0.30.0, paquete `wind`, y el paquete `geoset` que comparte con `hydro`) y el nodo FEM Runner de tipo `wind`.

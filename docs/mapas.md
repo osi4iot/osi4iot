@@ -668,3 +668,48 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   - los edificios, como celdas sin cota o altas en el MDT, pero sin importar huellas GeoJSON.
 - **Sin probar**: en una plataforma; el dibujo de la capa en el navegador.
 
+### 15.7 Entrega M5b: viento sobre el relieve (2026-12-23, sin probar en una plataforma)
+
+- **Paquete `wind` de fem_go_lib**: el modelo de masa consistente de Sherman (1978), como WindNinja.
+  - El viento inicial: el de las estaciones a 10 m, repartido por el inverso del cuadrado de la distancia, con el perfil
+    logarítmico de la rugosidad `z0` hasta 300 m (por encima, constante). Una estación a otra altura se lleva a 10 m con
+    el mismo perfil.
+  - La corrección `u = u₀ + A∇λ`, con `∇·(A∇λ) = −∇·u₀`, `A = diag(1, 1, 1/w²)`; `λ = 0` en los lados y la tapa, sin
+    flujo por el suelo. `w` es el peso vertical (1 neutro; más, aire estable que rodea las colinas).
+  - Elementos finitos: hexaedros trilineales sobre una malla que sigue el terreno, las columnas son las celdas del MDT y
+    las capas crecen en progresión geométrica desde la primera (2 m) hasta una tapa a varias veces el relieve (300 m
+    como poco).
+  - **Sin AMGCL**: la matriz (27 diagonales) se resuelve con gradientes conjugados precondicionados por columnas (un
+    tridiagonal por columna, lo que la malla tiene de anisótropo), en Go puro y en paralelo; la solución de un instante
+    arranca de la del anterior. Así el paquete no necesita CGO ni la etiqueta `amgcl`.
+  - Límites: 1 M celdas, 3 M nodos (celdas × (capas + 1)), 60 capas, 8 alturas, 500 instantes.
+  - El resultado: u y v en cada altura pedida (la corrección interpolada entre capas, sobre el perfil exacto del viento
+    inicial), el viento en las sondas, y la velocidad y la aceleración (respecto al viento inicial) mayores por altura.
+- **Validación**: una colina gaussiana (H = 30 m, σ = 300 m) con viento uniforme y pesos iguales es el flujo potencial:
+  aceleración en la cresta del 6.10 % frente al 6.27 % de la teoría lineal (`√(π/8)·H/σ`), 454 k nodos, 213 iteraciones,
+  un segundo. Sobre terreno llano el viento no cambia. **Askervein y Bolund quedan pendientes**: hacen falta sus MDT y
+  las medidas de los mástiles.
+- **Paquete `geoset` de fem_go_lib**: el formato "osi4iot-geo" que escribía `hydro`, sacado a su propio paquete
+  (`Geo`, `Grid`, `Set.Write`); `hydro` lo usa con los nombres de antes.
+- **`femgo job` de tipo `wind`**: `{kind: "wind", wind: <modelo>, geo: {…}}`; escribe `out/result.json` y el conjunto
+  `geo/<name>/`. Comprueba la rejilla, los valores de un conjunto, instantes separados por segundos enteros y la memoria.
+- **Los niveles** no cambian el formato de los conjuntos: **cada altura es una variable vectorial**, `wind_10m`,
+  `wind_50m`, `wind_2_5m`. Las capas Field (por su módulo) y Vectors ya eligen la variable, así que el panel no cambia y
+  admin_api no valida un campo `levels`.
+- **fem_runner** acepta `wind`; **admin_api** acepta `{kind: "wind", wind, geo, slide}` como un `flood` (diapositiva
+  entera, sin `fem`) y guarda los conjuntos de `out/geo/` igual (`saveGeoSetsToSlide`).
+- **Nodo FEM Runner, tipo `wind`** (`nodes/femRunnerWind.go`).
+  - Ajustes: el terreno (como `flood`), el conjunto del resultado (`wind`), `z0`, las alturas (`"10, 50"`), las capas,
+    el peso vertical y las horas de una previsión (48).
+  - Los vientos: el mensaje de un nodo Weather con `wind_10m` (`payload.series` en `payload.lon`, `lat`), desde la hora
+    anterior a ahora; o `payload.wind.times` con estaciones propias.
+  - `payload.wind.probes = [{name, lon, lat}]`: el mensaje de fin lleva `result.probes[k].speed[instante][altura]` y la
+    dirección, para las alarmas con un nodo Threshold o Function detrás.
+  - El intervalo mínimo y «solo si cambian los vientos» (un hash de los vientos y del inicio, en memoria) evitan repetir
+    el trabajo con la misma previsión.
+- **Lo que difiere del diseño**:
+  - sin AMGCL (ver arriba);
+  - una sola rugosidad para todo el terreno (los usos del suelo, pendientes);
+  - la rejilla UTM se toma alineada con el norte (la convergencia de meridianos, unos grados, no se corrige);
+  - el viento en un punto de un activo para las alarmas va por sondas en el mensaje, no por la serie del panel.
+- **Sin probar**: en una plataforma; Askervein y Bolund.
