@@ -2688,6 +2688,60 @@ interface GeoRemoveOptions {
     name: string;
 }
 
+interface GeoReadOptions {
+    /** the id of the slide that has the set */
+    slide: string;
+    /** its name: that of the Weather node's forecast, of the flood or wind of a FEM Runner node, of a SaveToSlide */
+    set: string;
+    /** the point; by default the digital twin's asset */
+    lon?: number;
+    lat?: number;
+    /** some variables; by default all */
+    variables?: string[];
+    /** ISO 8601: the nearest time of the set */
+    time?: string;
+    /** ISO 8601: the times from… to… (by default all) */
+    from?: string;
+    to?: string;
+}
+
+interface GeoVectorSeries {
+    u: (number | null)[];
+    v: (number | null)[];
+    speed: (number | null)[];
+    /** where it comes from, in degrees from the north (as the wind is given) */
+    direction: (number | null)[];
+    [component: string]: (number | null)[];
+}
+
+interface GeoPointSeries {
+    slide: string;
+    set: string;
+    source: string;
+    issued: string;
+    lon: number;
+    lat: number;
+    /** ISO 8601 */
+    times: string[];
+    /** each variable over the times; null where it has no value */
+    values: Record<string, (number | null)[] | GeoVectorSeries>;
+}
+
+interface GeoWindPressureOptions {
+    /** m/s at the height from (a forecast gives it at 10 m) */
+    speed: number;
+    /** m above the ground where the pressure is wanted (10 by default) */
+    height?: number;
+    /** m above the ground of the speed (10 by default) */
+    from?: number;
+    /** roughness length of the terrain, m: 0.01 open sea, 0.05 open land (default), 0.3 a town, 1 a city centre */
+    z0?: number;
+    /** density of the air, kg/m³ (1.25 by default) */
+    rho?: number;
+    /** factor of the gust over the mean speed (1 by default; 1.5 to 1.8 for a peak) */
+    gust?: number;
+}
+
 /** Geo sets for the Map panels (fields on a grid at some times) and what to do with points and grids */
 interface Geo {
     /** Checks a grid and gives it with its bounds and corners in longitude and latitude */
@@ -2710,6 +2764,10 @@ interface Geo {
     SaveToSlide(set: GeoSet, options: GeoSlideOptions): GeoSlideSave;
     /** Removes a geo set from a slide */
     RemoveFromSlide(options: GeoRemoveOptions): { removed: boolean };
+    /** Reads a geo set saved in a slide of this digital twin (a forecast, a flood, a wind over the terrain) at a point, by default the digital twin's asset: its values over the times; null outside the set. For the loads of a FEM model */
+    ReadFromSlide(options: GeoReadOptions): GeoPointSeries | null;
+    /** The pressure of a wind, q = ½·ρ·v² (Pa), at a height from its speed at another, by the logarithmic profile: q times a pressure coefficient is the p of a FEM load on a face */
+    WindPressure(options: GeoWindPressureOptions): { speed: number; q: number };
 }
 
 /** Destructuring result of go.All() */

@@ -2498,7 +2498,7 @@ export const FemRunnerSettingsEditor: FC<{
                     </FormGroup>
                     <Note>
                         The message brings the water: payload.flood = {"{"}inflows: [{"{"}lon, lat, name, discharge{"}"}], rain, boundaries, start,
-                        durationHours…{"}"}. A discharge (m³/s), the rain (mm/h) and a level (m) are a number, [{"{"}t, v{"}"}] (seconds from the start) or a
+                        durationHours, probes: [{"{"}name, lon, lat{"}"}]…{"}"}; the end message tells the water at the probes. A discharge (m³/s), the rain (mm/h) and a level (m) are a number, [{"{"}t, v{"}"}] (seconds from the start) or a
                         series [{"{"}time, value{"}"}] (the series of the Weather node&apos;s glofas fits: its median is the value). The node reads the terrain
                         of the slide, puts the water on its cells and sends the job; the Map panel shows its sets with a Flood layer.
                     </Note>
