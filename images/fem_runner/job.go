@@ -32,6 +32,9 @@ type JobMessage struct {
 		MaxMemoryMB int `json:"maxMemoryMB,omitempty"` // 0: that of the replica; never more
 	} `json:"limits"`
 	SubmittedAt string `json:"submittedAt,omitempty"`
+	// cfd_wind: the folder of the cases already calculated of its digital twin (…/cfd_cache/), under which those of the
+	// job are at <key>/ (cfd.go)
+	Cache string `json:"cache,omitempty"`
 }
 
 // Event is what the replica tells of a job, in the stream FEM_JOB_EVENTS (subject femjob.Group_<uid>.Job_<id>): admin_api
@@ -113,8 +116,8 @@ func (j *JobMessage) check() error {
 	if !groupUidPattern.MatchString(j.GroupUid) {
 		return fmt.Errorf("groupUid %q is not valid", j.GroupUid)
 	}
-	if !jobKinds[j.Kind] {
-		return fmt.Errorf("the kind %q is not calculated by this replica", j.Kind)
+	if !jobKinds[j.Kind] && j.Kind != cfdKind {
+		return fmt.Errorf("the kind %q is not calculated by fem_runner", j.Kind)
 	}
 	// the files of a job are in its own folder, femJobs/<jobId>/, of an organization: nothing else is read or written
 	folder := "/femJobs/" + j.JobId + "/"
@@ -128,7 +131,22 @@ func (j *JobMessage) check() error {
 	if j.Limits.MaxSeconds < 0 || j.Limits.MaxMemoryMB < 0 {
 		return errors.New("the limits cannot be negative")
 	}
+	if j.Cache != "" {
+		// in the same organization, a folder cfd_cache/
+		org := strings.SplitAfterN(j.Output, "/", 3)
+		if j.Kind != cfdKind || !strings.HasPrefix(j.Cache, org[0]+org[1]) || !strings.HasSuffix(j.Cache, "/cfd_cache/") || strings.Contains(j.Cache, "..") || strings.Contains(j.Cache, "//") {
+			return fmt.Errorf("cache %q is not the folder of the cases of CFD of the organization", j.Cache)
+		}
+	}
 	return nil
+}
+
+// takes says whether this replica calculates a kind of job: those of CFD only the replicas of CFD
+func (c *Config) takes(kind string) bool {
+	if c.CFD {
+		return kind == cfdKind
+	}
+	return jobKinds[kind]
 }
 
 // storage is the bucket.
@@ -266,6 +284,9 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	var job JobMessage
 	if err := json.Unmarshal(msg.Data(), &job); err == nil {
 		err = job.check()
+		if err == nil && !r.cfg.takes(job.Kind) {
+			err = fmt.Errorf("the kind %q is not calculated by the replicas of the pool %s", job.Kind, r.cfg.poolLabel())
+		}
 		if err != nil {
 			r.log.Error("A job that is not valid is taken out of the queue", "error", err, "subject", msg.Subject())
 			if jobIdPattern.MatchString(job.JobId) && groupUidPattern.MatchString(job.GroupUid) {
@@ -431,6 +452,15 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 			return res
 		}
 		up = newUploader(r, job, attempt)
+		defer up.close()
+	}
+	if job.Kind == cfdKind && job.Cache != "" {
+		key, res, ok := r.bringCases(ctx, dir, job)
+		if !ok {
+			return res
+		}
+		up = newUploader(r, job, attempt)
+		up.cases = job.Cache + key + "/"
 		defer up.close()
 	}
 	maxMemoryMB := r.cfg.MaxMemoryMB

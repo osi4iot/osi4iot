@@ -73,7 +73,7 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 				Text   string `json:"text"`
 				Error  string `json:"error"`
 				Model  bool   `json:"model"`
-				File   string `json:"file"`   // point: its checkpoint
+				File   string `json:"file"`   // point: its checkpoint; case: the file of a case of CFD
 				Folder string `json:"folder"` // partial
 				Done   int    `json:"done"`
 				Total  int    `json:"total"`
@@ -87,7 +87,7 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 			case "log":
 				res.lastLog = e.Text
 				res.log.add(e.Text)
-			case "restored", "point":
+			case "restored", "point", "case":
 				res.points = pointCount{e.Done, e.Total}
 			case "done":
 				done := e.doneEvent
@@ -104,6 +104,8 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 				up.checkpoint(dir, e.File)
 			case "partial":
 				up.partial(dir, Partial{Folder: e.Folder, Set: e.Set, Done: e.Done, Total: e.Total}, e.Files)
+			case "case":
+				up.cfdCase(dir, e.File)
 			}
 		}
 	}()

@@ -95,6 +95,7 @@ type uploader struct {
 	tasks   chan func()
 	wg      sync.WaitGroup
 	once    sync.Once
+	cases   string // cfd_wind: where its cases go, …/cfd_cache/<key>/
 }
 
 func newUploader(r *Runner, job JobMessage, attempt int) *uploader {

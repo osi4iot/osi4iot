@@ -30,6 +30,10 @@ func TestMain(m *testing.M) {
 
 func fakeFemgo(args []string) int {
 	dir := args[len(args)-1]
+	if slices.Contains(args, "-key") {
+		fmt.Println(`{"event": "key", "key": "0123456789abcdef"}`)
+		return 0
+	}
 	data, err := os.ReadFile(filepath.Join(dir, "input.json"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -68,6 +72,8 @@ func fakeFemgo(args []string) int {
 		return 2
 	case "study":
 		return fakeStudy(dir, in.Model.Points, in.Model.CrashAfter, say, done)
+	case "cfd":
+		return fakeCfd(dir, in.Model.CrashAfter, say, done)
 	case "stuck":
 		os.MkdirAll(filepath.Join(dir, "points"), 0o755)
 		fmt.Fprintln(os.Stderr, "killed while solving the first point left")
@@ -132,6 +138,29 @@ func fakeStudy(dir string, total, crashAfter int, say func(map[string]any), done
 			say(map[string]any{"event": "partial", "folder": folder, "files": []string{"manifest.json", "set_p/steps.parquet"}, "set": "set_p", "done": n, "total": total})
 		}
 	}
+	return done()
+}
+
+// fakeCfd calculates the four cases of a job cfd_wind that are not in cache/, telling each, and breaks after crashAfter
+// cases (0 never)
+func fakeCfd(dir string, crashAfter int, say func(map[string]any), done func() int) int {
+	cache := filepath.Join(dir, "cache")
+	os.MkdirAll(cache, 0o755)
+	solved := 0
+	for k, d := range []string{"000.0", "090.0", "180.0", "270.0"} {
+		name := "case_" + d + ".bin"
+		if _, err := os.Stat(filepath.Join(cache, name)); err == nil {
+			continue
+		}
+		if crashAfter > 0 && solved == crashAfter {
+			fmt.Fprintln(os.Stderr, "the node went down")
+			return 2
+		}
+		os.WriteFile(filepath.Join(cache, name), []byte("case "+d), 0o644)
+		solved++
+		say(map[string]any{"event": "case", "file": "cache/" + name, "done": k + 1, "total": 4})
+	}
+	say(map[string]any{"event": "log", "text": fmt.Sprintf("%d cases calculated", solved)})
 	return done()
 }
 
@@ -268,10 +297,17 @@ func newTestBedWith(t *testing.T, runner *server.Permissions) *testBed {
 // runner starts a replica of the pool ("" shared); stop stops it and waits for it.
 func (b *testBed) runner(pool string) (stop func()) {
 	b.t.Helper()
+	return b.runnerOf(pool, false)
+}
+
+// runnerOf starts a replica of the pool, or one of CFD
+func (b *testBed) runnerOf(pool string, cfd bool) (stop func()) {
+	b.t.Helper()
 	cfg := &Config{
 		NATS:    NATSConfig{ServersUrl: []string{b.nc.ConnectedUrl()}},
 		AwsS3:   AwsS3Config{Bucket: "test"},
 		Pool:    pool,
+		CFD:     cfd,
 		WorkDir: b.t.TempDir(),
 		Femgo:   os.Args[0],
 		Replica: "replica-" + pool,
