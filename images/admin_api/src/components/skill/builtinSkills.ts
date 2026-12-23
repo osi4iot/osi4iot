@@ -1687,6 +1687,75 @@ out).
 - Say what was saved or opened (objects, size) and in which slide.
 `;
 
+const GEO_DATA_SKILL_MD = `---
+name: geo-data
+description: "Answer about the weather forecast, the terrain, floods and the wind over the terrain of the digital twin's site from the geo sets of its slides: the value at an asset or a point at a time or as a series, and summaries over an area (the greatest wind, the deepest water, the area flooded). Use it whenever the question is about the forecast wind, rain or temperature at the site, a flood (depth, arrival, area) or the local wind at a height."
+version: "1.0"
+tags: [geo, weather, flood, wind, maps]
+requires_mcp: [geo_data]
+---
+
+# Geo data: forecasts, terrain, floods and wind
+
+## 1. What there is
+
+A geo set is a gridded field over the map, kept in a slide: a time or
+many, and its variables. Call geo_data__list-geo-sets first: it gives
+each set's slide, name, source, issue time, times, variables with their
+units and the area it covers. Use the exact names it gives. The sets are
+usually:
+
+- forecasts of a Weather node (source open-meteo, ecmwf, aemet…): wind_10m
+  (a vector), temperature_2m, precipitation, gusts…;
+- a terrain of a Raster node: elevation (m), one time;
+- a flood simulated by the FEM runner: <name> with depth (m) and velocity
+  at each time, and <name>_max with max_depth, max_speed and arrival
+  (hours from the start of the simulation);
+- a wind over the terrain (source osi4iot:wind): wind_<h>m at h metres
+  above the ground, e.g. wind_10m, wind_50m.
+
+A vector is given as its speed and the direction it comes from (degrees
+from the north, clockwise: 0 north, 90 east, 180 south, 270 west). Say
+the direction also in words ("from the west-north-west").
+
+## 2. At an asset or a point
+
+geo_data__point-values with the set and the asset (its uid or
+description; empty: the digital twin's own asset) or lon and lat:
+
+- one time: at ("now", "now+6h", "now+1d/d+15h" is tomorrow at 15:00,
+  or a date and time in the user's zone); the nearest time of the set is
+  given: tell it;
+- a series: from and to (or neither, all the times); describe its trend,
+  its maximum and when, rather than copying every row.
+
+## 3. Over an area
+
+geo_data__area-summary with a variable and an area: the whole set, bbox
+[west, south, east, north], or radius (m) around an asset or a point.
+
+- At one time (at; default now), or over the times with over = max (the
+  greatest wind of the forecast, the greatest depth of a flood), min or
+  mean.
+- threshold counts the cells and the area at or above it: the area under
+  more than 0.3 m of water, where the wind passes 15 m/s.
+- It says where (lon, lat) and when the maximum is.
+
+## 4. Answering
+
+- Give the values with their units and times in the user's zone, and say
+  which set and source they come from and when it was issued: a forecast
+  is a forecast, not a measurement.
+- A forecast grid is coarse (kilometres): its value at a point is that of
+  the area. A wind over the terrain (osi4iot:wind) adds the effect of the
+  relief, not that of buildings, wakes or recirculation.
+- A flood is a simulation with the inflows and rain given: its depths
+  are as good as the terrain and the water assumed.
+- If there is no set for the question, say what would give it (a Weather
+  node for a forecast, a FEM Runner node of type flood or wind), and do
+  not invent values.
+`;
+
 export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "viewer-ui-options", files: { "SKILL.md": VIEWER_UI_OPTIONS_SKILL_MD } },
 	{
@@ -1699,10 +1768,15 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "data-analysis", files: { "SKILL.md": DATA_ANALYSIS_SKILL_MD } },
 	{
 		name: "materials",
-		files: { "SKILL.md": MATERIALS_SKILL_MD, "table.md": MATERIALS_TABLE_MD, "additional.md": MATERIALS_ADDITIONAL_MD },
+		files: {
+			"SKILL.md": MATERIALS_SKILL_MD,
+			"table.md": MATERIALS_TABLE_MD,
+			"additional.md": MATERIALS_ADDITIONAL_MD,
+		},
 	},
 	{ name: "fem-modelling", files: { "SKILL.md": FEM_MODELLING_SKILL_MD } },
 	{ name: "blender-scenes", files: { "SKILL.md": BLENDER_SCENES_SKILL_MD } },
+	{ name: "geo-data", files: { "SKILL.md": GEO_DATA_SKILL_MD } },
 ];
 
 export const BUILTIN_SKILL_NAMES = BUILTIN_SKILLS.map((s) => s.name);

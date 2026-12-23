@@ -72,6 +72,13 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		condition: "",
 	},
 	{
+		name: "geo_data",
+		label: "Geo data",
+		description:
+			"The geo sets of the digital twin's slides: weather forecasts, terrains, floods and winds over the terrain; the values at an asset or a point, their series, and summaries over an area (geo_data__list-geo-sets, geo_data__point-values, geo_data__area-summary). With the skill geo-data.",
+		condition: "Only when the slides have geo sets (Weather, Raster or FEM Runner nodes save them).",
+	},
+	{
 		name: "chat_data",
 		label: "Chat tables",
 		description:
@@ -91,7 +98,8 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		label: "Blender",
 		description:
 			"Builds and edits 3D models in Blender from the chat: Python code run in the platform's Blender, a summary of its scene and objects, and the documentation of its Python API and manual (blender__execute_blender_code, blender__get_objects_summary, blender__search_api_docs…). Each user's conversation has its own scene, kept between questions; blender__preview shows the user a picture of it; blender__save_scene_to_slide saves it as the scene of the slide the user is viewing (editors and administrators only). With the skill blender-scenes. Experimental.",
-		condition: "Only in the nodes that choose it, and when the platform has the Blender service (osi4iot service blender on).",
+		condition:
+			"Only in the nodes that choose it, and when the platform has the Blender service (osi4iot service blender on).",
 		optIn: true,
 	},
 ];
