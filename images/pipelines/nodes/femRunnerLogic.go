@@ -5,14 +5,15 @@ package nodes
 // does not wait for it: the calculation may take hours. This file is the logic without NATS or admin_api.
 //
 // Input: payload {fem_runner_type, model} (viewer, solve), {fem_runner_type: "parametric", study, points},
-// {fem_runner_type: "reduced", cases} or {fem_runner_type: "flood", flood} (femRunnerFlood.go: the node reads the
-// terrain of its slide and builds the model), with viewer (the options of the export) optional; the type may come from the
+// {fem_runner_type: "reduced", cases}, {fem_runner_type: "flood", flood} (femRunnerFlood.go: the node reads the
+// terrain of its slide and builds the model) or {fem_runner_type: "wind"} with the message of a Weather node or
+// payload.wind (femRunnerWind.go), with viewer (the options of the export) optional; the type may come from the
 // settings (payload.kind is its older name). With the model in the node (modelSource "node", viewer and solve), the
 // model is the FEM JSON of the settings, its placeholders filled with the last values of their topics
 // (femRunnerTemplate.go), and any message sends it. payload.cancel = true cancels the node's jobs that have not ended.
 //
 // Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
-// solve, reduced and flood, the result).
+// solve, reduced, flood and wind, the result).
 
 import (
 	"encoding/json"
@@ -37,7 +38,10 @@ const (
 	femRunnerMaxResultBytes = 8 << 20
 )
 
-var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced", "flood"}
+var femRunnerKinds = []string{"viewer", "solve", "parametric", "reduced", "flood", "wind"}
+
+// femRunnerGeoKind: a kind whose results are geo sets of the slide (flood, wind), built by the node on its terrain
+func femRunnerGeoKind(kind string) bool { return kind == "flood" || kind == "wind" }
 
 // femRunnerEndStates are the states that end a job (admin_api FEM_JOB_END_STATES).
 var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelled": true, "timeout": true}
@@ -61,6 +65,8 @@ type femRunnerConfig struct {
 	OnlyOnChange bool          // a FEM JSON whose values are those of the last job sends nothing
 	// a flood: its terrain, its geo sets and what the messages do not say
 	Flood floodConfig
+	// a wind: likewise
+	Wind windConfig
 }
 
 func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
@@ -84,8 +90,13 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		return nil, err
 	}
 	cfg.Flood = flood
-	if cfg.Kind == "flood" && cfg.Slide == "" {
-		return nil, fmt.Errorf("a flood needs the slide: its terrain is a geo set there, and its results go there")
+	wind, err := parseWindConfig(settings)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Wind = wind
+	if femRunnerGeoKind(cfg.Kind) && cfg.Slide == "" {
+		return nil, fmt.Errorf("a %s needs the slide: its terrain is a geo set there, and its results go there", cfg.Kind)
 	}
 	switch cfg.ModelSource {
 	case femRunnerModelMessage:
@@ -196,14 +207,25 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int
 			return nil, fmt.Errorf("a flood needs the slide of the node: its terrain is a geo set there, and its results go there")
 		}
 		body["flood"], body["geo"] = flood, geoSets
+	case "wind":
+		// built by the node from the terrain of the slide (windJob)
+		wind, ok := payload["wind"].(map[string]any)
+		geoSet, okGeo := payload["geo"].(map[string]any)
+		if !ok || !okGeo {
+			return nil, fmt.Errorf("a wind job needs its model and its geo set")
+		}
+		if cfg.Slide == "" {
+			return nil, fmt.Errorf("a wind needs the slide of the node: its terrain is a geo set there, and its results go there")
+		}
+		body["wind"], body["geo"] = wind, geoSet
 	}
-	if viewer, ok := payload["viewer"].(map[string]any); ok && kind != "solve" && kind != "flood" {
+	if viewer, ok := payload["viewer"].(map[string]any); ok && kind != "solve" && !femRunnerGeoKind(kind) {
 		body["viewer"] = viewer
 	}
 	// the results of solve are numbers: they come in the end message, not in a slide
 	if cfg.Slide != "" && kind != "solve" {
 		body["slide"] = cfg.Slide
-		if cfg.Fem != "" && kind != "flood" {
+		if cfg.Fem != "" && !femRunnerGeoKind(kind) {
 			body["fem"] = cfg.Fem
 		}
 	}
@@ -345,7 +367,7 @@ func resultFile(kind, state string, files []string) string {
 	if state != "done" {
 		return ""
 	}
-	want := map[string]string{"solve": "result.json", "reduced": "rom.json", "flood": "result.json"}[kind]
+	want := map[string]string{"solve": "result.json", "reduced": "rom.json", "flood": "result.json", "wind": "result.json"}[kind]
 	for _, f := range files {
 		if want != "" && f == want {
 			return f

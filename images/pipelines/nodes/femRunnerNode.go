@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"pipelines/common"
@@ -33,6 +34,10 @@ type FemRunnerNode struct {
 	// prefix: state.keys lists the jobs alone)
 	sources  map[string]string
 	template *signalState
+	// the last wind sent: when, and the hash of its winds (a forecast that does not change sends nothing)
+	windMu   sync.Mutex
+	windLast time.Time
+	windHash string
 }
 
 // the KV key of the values of the FEM JSON, and how often the leader looks for values that waited
@@ -137,6 +142,15 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		if payload, err = n.floodPayload(payload); err != nil {
 			return false, n.refuse(from, topic, state, err, log)
 		}
+	} else if err == nil && kind == "wind" {
+		var skip string
+		if payload, skip, err = n.windPayload(payload); err != nil {
+			return false, n.refuse(from, topic, state, err, log)
+		}
+		if skip != "" {
+			n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "reason": skip}), femRunnerOutputAccepted, log)
+			return false, nil
+		}
 	}
 	body, err := n.cfg.femJobBody(payload, n.GetDigitalTwinId(), n.NodeUid)
 	if err != nil {
@@ -186,7 +200,37 @@ func (n *FemRunnerNode) floodPayload(payload map[string]any) (map[string]any, er
 	return map[string]any{"fem_runner_type": "flood", "flood": flood, "geo": geoSets}, nil
 }
 
-// readTerrain reads a variable of a geo set of the node's slide at its last time (the terrain of a flood)
+// windPayload is the payload of a wind with its model and geo set: the message's winds on the terrain of the slide.
+// skip: why it is not sent (the same winds as the last job, or sooner than the minimum interval)
+func (n *FemRunnerNode) windPayload(payload map[string]any) (map[string]any, string, error) {
+	wr, err := readWindRequest(n.cfg.Wind, payload, time.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	ctx, cancel := context.WithTimeout(n.Ctx, 2*time.Minute)
+	defer cancel()
+	terrain, err := n.readTerrain(ctx, wr.w.TerrainSet, wr.w.TerrainVariable)
+	if err != nil {
+		return nil, "", err
+	}
+	model, geoSet, err := wr.windJob(terrain)
+	if err != nil {
+		return nil, "", err
+	}
+	hash := windHash(model, geoSet)
+	n.windMu.Lock()
+	defer n.windMu.Unlock()
+	switch {
+	case n.cfg.OnlyOnChange && hash == n.windHash:
+		return nil, "the same winds as the last job", nil
+	case n.cfg.MinInterval > 0 && time.Since(n.windLast) < n.cfg.MinInterval:
+		return nil, fmt.Sprintf("a wind was sent %s ago: the minimum interval is %s", time.Since(n.windLast).Round(time.Second), n.cfg.MinInterval), nil
+	}
+	n.windLast, n.windHash = time.Now(), hash
+	return map[string]any{"fem_runner_type": "wind", "wind": model, "geo": geoSet}, "", nil
+}
+
+// readTerrain reads a variable of a geo set of the node's slide at its last time (the terrain of a flood or a wind)
 func (n *FemRunnerNode) readTerrain(ctx context.Context, set, variable string) (floodTerrain, error) {
 	client, bucket := n.Fm.GetS3Client(), n.Fm.GetS3BucketName()
 	if client == nil || bucket == "" {
