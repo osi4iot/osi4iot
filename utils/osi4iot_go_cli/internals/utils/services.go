@@ -777,7 +777,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		"pipelines": {
 			ServiceName: "pipelines",
-			Image:       "ghcr.io/osi4iot/pipelines:2.0.23",
+			Image:       "ghcr.io/osi4iot/pipelines:2.0.24",
 			Replicas:    pi.DefaultNumPipelinesInstances,
 			Cpu:         pipelinesSvcCpus,
 			Memory:      pipelinesSvcMem,
