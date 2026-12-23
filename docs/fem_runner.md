@@ -743,3 +743,6 @@ las inundaciones simuladas: el tipo de trabajo `flood` (fem_go_lib v0.29.0, paqu
 
 El viento sobre el relieve (2026-12-23, entrega M5b de `docs/mapas.md`): el tipo de trabajo `wind` (fem_go_lib
 v0.30.0, paquete `wind`, y el paquete `geoset` que comparte con `hydro`) y el nodo FEM Runner de tipo `wind`.
+
+Imágenes (2026-12-23): fem_runner 2.0.25 con `FEM_GO_LIB_VERSION=v0.30.0` (el tipo `wind`), pipelines 2.0.21, admin_api
+2.0.14 y frontend 2.0.15; la CLI las despliega.
