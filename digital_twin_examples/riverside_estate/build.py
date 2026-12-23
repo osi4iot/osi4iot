@@ -10,6 +10,7 @@ images/pipelines).
 """
 
 import json
+import math
 import os
 import random
 import string
@@ -25,9 +26,30 @@ TITLE = "Riverside estate"
 SITE = "site"
 WAREHOUSE_SLIDE = "warehouse"
 BUILDINGS_SLIDE = "buildings"
+LOADS_SLIDE = "loads"
 # an industrial estate beside the Barranco del Poyo (Paiporta, Valencia); approximate, to check on the map
 CENTER = (-0.4170, 39.4280)
 WAREHOUSE = (-0.4185, 39.4268)
+# the warehouse as it is drawn and calculated: 20 m east to west (the span of the frame), 42 m south to north (7 bays of
+# 6 m), 9 m high on average (8 m to the eaves, 10 m to the ridge); its south-west corner is the origin of the box of the
+# slide loads
+SPAN, LENGTH, HEIGHT = 20, 42, 9
+_PHI = math.radians(WAREHOUSE[1])
+_M_LAT = 111132.92 - 559.82 * math.cos(2 * _PHI) + 1.175 * math.cos(4 * _PHI)
+_M_LON = 111412.84 * math.cos(_PHI) - 93.5 * math.cos(3 * _PHI)
+WAREHOUSE_SW = (round(WAREHOUSE[0] - SPAN / 2 / _M_LON, 7), round(WAREHOUSE[1] - LENGTH / 2 / _M_LAT, 7))
+
+
+def warehouse_footprint():
+    lon, lat = WAREHOUSE_SW
+    e, n = SPAN / _M_LON, LENGTH / _M_LAT
+    return [[lon, lat], [round(lon + e, 7), lat], [round(lon + e, 7), round(lat + n, 7)], [lon, round(lat + n, 7)], [lon, lat]]
+
+
+def warehouse_geojson():
+    return {"type": "FeatureCollection", "features": [{
+        "type": "Feature", "properties": {"name": "Warehouse", "height": HEIGHT},
+        "geometry": {"type": "Polygon", "coordinates": [warehouse_footprint()]}}]}
 random.seed(20261223)
 
 
@@ -138,10 +160,10 @@ def pipeline():
     cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
         "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdSource": "osm",
-        "cfdGeojson": "", "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
+        "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
         "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 600000,
-        "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24},
+        "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": "Warehouse"},
         wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
                        wires=[[publish["nodeUid"]], [wind["nodeUid"], cfd["nodeUid"]],
@@ -181,9 +203,23 @@ def pipeline():
         "imageModel": "eu.anthropic.claude-haiku-5-5"}, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 280, 680, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])
+    # the warehouse under the pressures of OpenFOAM: the simulator of the slide loads sends a box of shells and a wind
+    # to a FEM Runner node of type viewer that places it on the warehouse and loads it (cfdLoads)
+    loads_report = node("Warehouse loads report", "Function", 980, 560,
+                        {"onMessageScript": Literal(node_script("loads_report.js"))}, wires=[[publish["nodeUid"]]])
+    fem_loads = node("FEM Runner: the warehouse under OpenFOAM", "FemRunner", 760, 560, {
+        "kind": "viewer", "slide": LOADS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
+        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
+        "cfdLoadLon": WAREHOUSE_SW[0], "cfdLoadLat": WAREHOUSE_SW[1], "cfdLoadBearing": 0, "cfdLoadZ": 0,
+        "cfdLoadGust": 1.5, "cfdLoadInternal": 0.2, "cfdLoadElements": "", "cfdLoadKey": ""},
+        wires=[[loads_report["nodeUid"]]] * 3, outputs=3)
+    load_scenario = node("Warehouse loads scenario", "Function", 520, 560,
+                         {"onMessageScript": Literal(node_script("load_scenario.js"))},
+                         wires=[[publish["nodeUid"]], [fem_loads["nodeUid"]]], outputs=2)
+    listen_sim["wires"][0].append({"nodeEndUid": load_scenario["nodeUid"]})
     nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
              door_alarm, listen_sim, scenario, wind_scenario,
-             flood, report, water_alarm, publish, listen_llm, agent, publish_llm]
+             flood, report, water_alarm, publish, listen_llm, agent, publish_llm, load_scenario, fem_loads, loads_report]
     return {"nodes": nodes}
 
 
@@ -258,14 +294,30 @@ the mean wind at 1.75 m a few metres south of the warehouse. The heights of Open
 a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."""
 
 
+LOADS_SIMULATOR = {
+    "speed": {"label": "Wind at 10 m", "units": "m/s", "minValue": 5, "maxValue": 45, "defaultValue": 25, "step": 1},
+    "direction": {"label": "From (0 north, 90 east, 270 west)", "units": "°", "minValue": 0, "maxValue": 330,
+                  "defaultValue": 270, "step": 30},
+    "gust": {"label": "Gust factor", "units": "", "minValue": 1, "maxValue": 2, "defaultValue": 1.5, "step": 0.1},
+    "load": {"type": "button", "label": "Load the warehouse"},
+}
+
+LOADS_ABOUT = """**The warehouse under the wind of OpenFOAM.** The FEM Runner node of type `cfd_wind` of the slide
+**Buildings** takes the warehouse as a box of 20 × 42 × 9 m (its GeoJSON, in place of the buildings of OpenStreetMap
+under it) and keeps, with its cases, the pressure coefficient Cp at points about 2 m apart on its walls and roof, for
+each of the 12 directions (`cfdLoadBuildings`). *Load the warehouse* sends a box of shells of the same size (concrete
+25 cm thick, fixed at the ground) and the wind to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the
+box by the longitude and latitude of its south-west corner, mixes the two directions next to the wind's own, and loads
+each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is
+pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the
+pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
+
+It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some 45 minutes the first time).
+A sketch to see the order and the pattern of the loads, not a design."""
+
+
 def map_options():
-    lon, lat = WAREHOUSE
-    d = 0.00035
-    warehouse = {"type": "FeatureCollection", "features": [{
-        "type": "Feature", "properties": {"name": "Warehouse"},
-        "geometry": {"type": "Polygon", "coordinates": [[[lon - d, lat - d / 2], [lon + d, lat - d / 2],
-                                                         [lon + d, lat + d / 2], [lon - d, lat + d / 2],
-                                                         [lon - d, lat - d / 2]]]}}]}
+    warehouse = warehouse_geojson()
     pnoa = ("https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage"
             "&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg")
     return {
@@ -365,6 +417,20 @@ def warehouse_slide():
     ]}
 
 
+def loads_slide():
+    s = LOADS_SLIDE
+    return {"id": s, "title": "The warehouse under the wind of OpenFOAM", "tag": "Loads", "panels": [
+        {"id": f"{s}-3d", "type": "model", "title": "The warehouse as a box of shells", "x": 0, "y": 0, "w": 8,
+         "h": 12, "modelFromPipeline": True},
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind on the warehouse",
+         "format": LOADS_SIMULATOR},
+        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 4, "w": 4, "h": 4,
+         "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 8, "w": 4, "h": 4,
+         "text": prose(LOADS_ABOUT)},
+    ]}
+
+
 def main():
     run_nodes()
     config = {
@@ -373,7 +439,7 @@ def main():
         "exportedAt": "2026-12-23T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-6h", "to": "now", "refresh": "1m"}, "simulatorPlaced": True,
-                   "slides": [site_slide(), warehouse_slide(), buildings_slide()]},
+                   "slides": [site_slide(), warehouse_slide(), buildings_slide(), loads_slide()]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)

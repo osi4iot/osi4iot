@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/osi4iot/fem_go_lib/fem"
 	"pipelines/common"
 	fl "pipelines/function_library"
 )
@@ -259,5 +260,27 @@ func main() {
 	fmt.Println(text(out, "site", "flood"))
 	water := payloadOf(out, 1)
 	check(water["depth"] == 0.42 && water["arrivalHours"] == 1.5, "the water: %v", water)
+
+	// the warehouse under the wind of OpenFOAM: the box sent is a model of go.fem, and the report of its loads
+	loadScenario := r.load(filepath.Join(dir, "load_scenario.js"))
+	check(r.call("load scenario", loadScenario, map[string]any{"$slide": "buildings", "load": 1}) == nil, "a message of another slide")
+	fmt.Println("load scenario: " + text(r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30}), "loads", "state"))
+	out = r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30, "direction": 240, "gust": 1.4, "load": 1})
+	fmt.Println("load scenario: " + text(out, "loads", "state"))
+	sent := payloadOf(out, 1)
+	wl, _ := sent["windLoad"].(map[string]any)
+	check(wl["speed"] == 30.0 && wl["direction"] == 240.0 && wl["gust"] == 1.4, "the wind of the loads: %v", wl)
+	faces, err := fem.PressureFaces(sent["model"], nil)
+	check(err == nil && len(faces) > 1000, "the box of the warehouse: %v, %d faces", err, len(faces))
+	loads := r.load(filepath.Join(dir, "loads_report.js"))
+	fmt.Println(text(r.call("loads", loads, map[string]any{"accepted": false, "error": "the cases have no pressures"}), "loads", "state"))
+	out = r.call("loads", loads, map[string]any{"accepted": true, "jobId": "j5", "windLoad": map[string]any{
+		"speed": 30.0, "direction": 240.0, "key": "0123456789abcdef", "faces": 1800.0, "loaded": 1800.0, "q": 1102.5,
+		"minPressure": -1650.0, "maxPressure": 640.0, "force": []any{120000.0, 60000.0, 540000.0}, "warnings": []any{}}})
+	fmt.Println(text(out, "loads", "state"))
+	fmt.Println(text(out, "loads", "loads"))
+	check(strings.Contains(text(out, "loads", "loads"), "| Vertical force | 540 kN (uplift) |"), "the uplift")
+	check(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "running"}) == nil, "a progress message")
+	fmt.Println(text(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "done", "attempts": 1}), "loads", "state"))
 	fmt.Println("all the steps passed")
 }
