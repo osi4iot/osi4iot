@@ -83,3 +83,28 @@ func TestFemPoolConfig(t *testing.T) {
 		t.Errorf("secret %s", secret.Name)
 	}
 }
+
+// fem_runner_cfd: the shared configuration with its own longest job, and only while fem_runner is on
+func TestFemCfdConfig(t *testing.T) {
+	pd := &pt.PlatformData{}
+	pd.PlatformInfo.S3BucketName = "bucket"
+	text, err := FemCfdConfig(pd, 1)
+	if err != nil || !strings.Contains(text, "maxSeconds: 14400") || strings.Contains(text, "pool:") {
+		t.Fatalf("%v %s", err, text)
+	}
+	pd.PlatformInfo.FemCfdMaxSeconds = 600
+	if text, _ := FemCfdConfig(pd, 1); !strings.Contains(text, "maxSeconds: 600") {
+		t.Errorf("%s", text)
+	}
+	pd.PlatformInfo.FemCfdEnabled = true
+	if utils.FemCfdOn(pd.PlatformInfo) {
+		t.Error("fem_runner_cfd on without fem_runner")
+	}
+	pd.PlatformInfo.FemRunnerEnabled = true
+	if !utils.FemCfdOn(pd.PlatformInfo) || !strings.HasPrefix(CreateFemCfdConfigSecret(pd, 1).Name, FemCfdSecretKey+"_") {
+		t.Error("fem_runner_cfd")
+	}
+	if utils.ValidateFemPool(pt.FemPool{Name: "cfd", Replicas: 1, CPUs: 1, MemoryMB: 2048, MaxSeconds: 60}) == nil {
+		t.Error("an exclusive pool called cfd")
+	}
+}

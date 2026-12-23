@@ -64,7 +64,17 @@ func FemPoolConstraints(nodes []pt.NodeData, pool string) []string {
 // calculating when it stops goes back to the queue, which the stop grace period gives it time to tell.
 func FemRunnerService(pd *pt.PlatformData, sd pt.SwarmData, svcResources resources.SvcResources) pt.Service {
 	return femRunnerService(pd, sd, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey,
-		FemPoolConstraints(pd.PlatformInfo.NodesData, FemSharedPool), svcResources)
+		FemPoolConstraints(pd.PlatformInfo.NodesData, FemSharedPool), svcResources,
+		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage), nil)
+}
+
+// FemCfdService calculates the jobs cfd_wind (images/fem_runner_cfd, docs/cfd_viento.md): the replica of fem_runner on
+// the image of OpenFOAM, which takes only those jobs, from every organization. It runs on the FEM workers of the pool
+// cfd when there are, else where the shared pool runs.
+func FemCfdService(pd *pt.PlatformData, sd pt.SwarmData, svcResources resources.SvcResources) pt.Service {
+	return femRunnerService(pd, sd, utils.FemCfdServiceName, secrets.FemCfdSecretKey,
+		FemPoolConstraints(pd.PlatformInfo.NodesData, utils.FemCfdPool), svcResources,
+		utils.GetServiceImage(pd, utils.FemCfdServiceName, utils.DefaultFemCfdImage), []string{"FEM_RUNNER_KINDS=cfd_wind"})
 }
 
 // FemPoolService is the service of an exclusive pool, fem_runner_<pool>: the same image, its own configuration (the
@@ -77,11 +87,12 @@ func FemPoolService(pd *pt.PlatformData, sd pt.SwarmData, p pt.FemPool) pt.Servi
 		ReplicasPtr: &replicas,
 	}
 	return femRunnerService(pd, sd, utils.FemPoolServiceName(p.Name), secrets.FemPoolSecretKey(p.Name),
-		FemPoolConstraints(pd.PlatformInfo.NodesData, p.Name), res)
+		FemPoolConstraints(pd.PlatformInfo.NodesData, p.Name), res,
+		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage), nil)
 }
 
 func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey string, constraints []string,
-	svcResources resources.SvcResources) pt.Service {
+	svcResources resources.SvcResources, image string, env []string) pt.Service {
 	secretRefs := []*swarm.SecretReference{{
 		File: &swarm.SecretReferenceFileTarget{
 			Name: secrets.FemRunnerConfigFile,
@@ -92,10 +103,9 @@ func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey stri
 		SecretID:   sd.Secrets[secretKey].ID,
 		SecretName: sd.Secrets[secretKey].Name,
 	}}
-	image := utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage)
 	return NewService(name, pd, sd).
 		WithImage(image).
-		WithEnv([]string{"FEM_RUNNER_CONFIG=" + secrets.FemRunnerConfigFile}).
+		WithEnv(append([]string{"FEM_RUNNER_CONFIG=" + secrets.FemRunnerConfigFile}, env...)).
 		WithSecrets(secretRefs).
 		WithResources(svcResources.NanoCPUs, svcResources.MemoryBytes).
 		WithPlacement(constraints).

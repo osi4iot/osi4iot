@@ -103,6 +103,11 @@ type PlatformInfo struct {
 	// FemPools are the exclusive pools of fem_runner (docs/fem_runner.md, 6.4), each the service fem_runner_<name>,
 	// set by 'osi4iot service fem_pool'. Which organizations use one is set in admin_api (femPool).
 	FemPools []FemPool `json:"FEM_POOLS,omitempty"`
+	// FemCfdEnabled: the platform runs fem_runner_cfd (the wind around buildings with OpenFOAM, docs/cfd_viento.md),
+	// set by 'osi4iot service fem_cfd on|off', only while fem_runner is on. FemCfdMaxSeconds is the longest a job of it
+	// may take (0: 14400).
+	FemCfdEnabled    bool `json:"FEM_CFD_ENABLED,omitempty"`
+	FemCfdMaxSeconds int  `json:"FEM_CFD_MAX_SECONDS,omitempty"`
 
 	// Patroni cluster sizes — must be odd (1, 3 or 5) for Raft quorum.
 	// Set to 1 automatically for local deployments; default 3 for clusters.

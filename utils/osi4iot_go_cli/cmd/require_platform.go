@@ -39,6 +39,7 @@ var platformNeeds = map[string]struct {
 	"service gpu_mode":   {needStateFile, ""}, // stored in the state; applied if running
 	"service blender":    {needStateFile, ""}, // stored in the state; applied if running
 	"service fem_runner": {needStateFile, ""}, // stored in the state; applied if running
+	"service fem_cfd":    {needStateFile, ""}, // stored in the state; applied if running
 	"service fem_pool":   {needStateFile, ""}, // stored in the state; applied if running
 	"streams":            {needServices, "NATS streams"},
 	"custom_service":     {needServices, "custom services"},

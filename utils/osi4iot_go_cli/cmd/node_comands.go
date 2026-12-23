@@ -874,7 +874,7 @@ func init() {
 		"Manager, Platform worker, Pipelines worker (runs pipelines only; see 'osi4iot service gpu_mode'), "+
 			"FEM worker (runs fem_runner only)")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddFemPool, "fem-pool", "",
-		"With the role FEM worker: the exclusive pool whose replicas it runs ('osi4iot service fem_pool'); the shared one by default")
+		"With the role FEM worker: the exclusive pool whose replicas it runs ('osi4iot service fem_pool'), or cfd for those of fem_runner_cfd; the shared one by default")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddUser, "user", "", "SSH user on the machine (required)")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddLabel, "label", "", "Name for the node in the state file")
 	subCmdNodeAdd.Flags().StringVar(&nodeAddHostname, "hostname", "", "The machine's hostname")

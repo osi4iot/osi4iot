@@ -76,6 +76,7 @@ func NewSvcResourcesMap(pd *pt.PlatformData) map[string]SvcResources {
 		"keepalived",
 		"blender",
 		"fem_runner", // the shared pool; the exclusive ones take theirs from their definition
+		"fem_runner_cfd",
 	}
 
 	if pd.PlatformInfo.UsePatroniTool {

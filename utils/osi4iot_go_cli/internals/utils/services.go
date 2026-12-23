@@ -61,6 +61,9 @@ func GetScalableServices(pd *osi_types.PlatformData) []string {
 	if pd.PlatformInfo.FemRunnerEnabled {
 		scalableServices = append(scalableServices, FemRunnerServiceName)
 	}
+	if FemCfdOn(pd.PlatformInfo) {
+		scalableServices = append(scalableServices, FemCfdServiceName)
+	}
 	// Only a cluster: a local deployment's Garage has replication
 	// factor 1 and a single instance.
 	if IsGarage(pd.PlatformInfo) && GarageReplicationFactor(pd.PlatformInfo) > 1 {
@@ -681,6 +684,9 @@ func GetAllServiceNames(pd *osi_types.PlatformData) []string {
 	if !pi.FemRunnerEnabled {
 		excluded[FemRunnerServiceName] = struct{}{}
 	}
+	if !FemCfdOn(pi) {
+		excluded[FemCfdServiceName] = struct{}{}
+	}
 
 	serviceNames := make([]string, 0, len(pi.ServicesData))
 	for _, svcData := range pi.ServicesData {
@@ -792,6 +798,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		BlenderServiceName:   DefaultBlenderServiceData(),
 		FemRunnerServiceName: DefaultFemRunnerServiceData(),
+		FemCfdServiceName:    DefaultFemCfdServiceData(),
 		"pgadmin4": {
 			ServiceName: "pgadmin4",
 			Image:       "ghcr.io/osi4iot/pgadmin4:2026-07-30-1",

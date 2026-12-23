@@ -846,6 +846,79 @@ Examples:
 	},
 }
 
+var subCmdServiceFemCfd = &cobra.Command{
+	Use:   "fem_cfd [on|off]",
+	Short: "Show, turn on or turn off fem_runner_cfd, the wind around buildings with OpenFOAM",
+	Long: `Show, turn on or turn off fem_runner_cfd (ghcr.io/osi4iot/fem_runner_cfd): the
+replicas of fem_runner on the image of OpenFOAM that calculate the jobs cfd_wind, the
+wind around buildings of the Map panel (docs/cfd_viento.md), for every organization
+with the limits of the shared pool. Each replica takes one job at a time and calculates
+its directions at once, one CPU each; the cases are kept in the bucket, in the folder
+of the digital twin, so that a new forecast over the same buildings only mixes them.
+Without it admin_api refuses those jobs. It needs fem_runner on.
+
+One replica of 8 CPUs and 16 GB by default: 'osi4iot service scale fem_runner_cfd=N'
+for more jobs at once, 'osi4iot service resources fem_runner_cfd=CPU-MEM' for larger
+ones. It runs on the FEM workers of the pool cfd ('osi4iot node add --role "FEM
+worker" --fem-pool cfd') when there are, else where the shared pool runs.
+
+  on   creates the service
+  off  removes the service; the jobs queued wait for it (7 days at most)
+
+  --max-seconds N  the longest a job may take (14400 by default)
+
+Without an argument it shows whether it is on. With the platform stopped the choice
+is stored and used by the next 'osi4iot run'.
+
+Examples:
+  osi4iot service fem_cfd
+  osi4iot service fem_cfd on
+  osi4iot service fem_cfd on --max-seconds 28800
+`,
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: []string{"on", "off"},
+	Run: func(cmd *cobra.Command, args []string) {
+		pd := data.GetData()
+		maxSeconds, _ := cmd.Flags().GetInt("max-seconds")
+		pi := pd.PlatformInfo
+		if len(args) == 0 {
+			state := "off"
+			if utils.FemCfdOn(pi) {
+				state = "on"
+			} else if pi.FemCfdEnabled {
+				state = "on, but fem_runner is off"
+			}
+			fmt.Printf("fem_runner_cfd: %s\n", state)
+			if pi.FemCfdEnabled {
+				fmt.Printf("Image: %s\n", utils.GetServiceImage(pd, utils.FemCfdServiceName, utils.DefaultFemCfdImage))
+				fmt.Printf("Longest job: %d s\n", utils.FemCfdMaxSeconds(pi))
+			}
+			return
+		}
+		if args[0] != "on" && args[0] != "off" {
+			exitWithError(fmt.Sprintf("Unknown option '%s': use on or off", args[0]))
+		}
+		if maxSeconds < 0 || maxSeconds > 30*24*3600 {
+			exitWithError("--max-seconds must be from 1 to 2592000 (30 days)")
+		}
+		on := args[0] == "on"
+		if on == pi.FemCfdEnabled && (!on || maxSeconds == 0 || maxSeconds == utils.FemCfdMaxSeconds(pi)) && (!on || pi.FemRunnerEnabled) {
+			fmt.Printf("fem_runner_cfd is already %s\n", args[0])
+			return
+		}
+		dc, _ := docker.GetManagerDC() // nil with the platform stopped: only the state is updated
+		applied, err := docker.SetFemCfdService(pd, dc, on, maxSeconds)
+		if err != nil {
+			exitWithError(fmt.Sprintf("Error turning fem_runner_cfd %s: %v", args[0], err))
+		}
+		msg := fmt.Sprintf("fem_runner_cfd turned %s", args[0])
+		if !applied {
+			msg += "; it will be so the next time the platform runs"
+		}
+		fmt.Println(utils.StyleOKMsg.Render(msg))
+	},
+}
+
 var subCmdCertsCheck = &cobra.Command{
 	Use:   "check",
 	Short: "Check certificates expiration",
@@ -1217,6 +1290,8 @@ func init() {
 	cmdService.AddCommand(subCmdServiceGPUMode)
 	cmdService.AddCommand(subCmdServiceBlender)
 	cmdService.AddCommand(subCmdServiceFemRunner)
+	cmdService.AddCommand(subCmdServiceFemCfd)
+	subCmdServiceFemCfd.Flags().Int("max-seconds", 0, "the longest a job may take, in seconds (14400 by default)")
 	cmdService.AddCommand(subCmdServiceFemPool)
 	subCmdServiceFemRunner.Flags().Int("max-seconds", 0, "the longest a job may take, in seconds (3600 by default)")
 	rootCmd.AddCommand(cmdService)

@@ -511,6 +511,9 @@ func GenerateServices(pd *pt.PlatformData, sd pt.SwarmData) map[string]pt.Servic
 		for _, p := range pi.FemPools {
 			services[utils.FemPoolServiceName(p.Name)] = FemPoolService(pd, sd, p)
 		}
+		if utils.FemCfdOn(pi) {
+			services[utils.FemCfdServiceName] = FemCfdService(pd, sd, svcResourcesMap[utils.FemCfdServiceName])
+		}
 	}
 
 	// GPU nodes are kept for pipelines (see gpu_placement.go).

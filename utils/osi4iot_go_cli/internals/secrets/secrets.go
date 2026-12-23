@@ -120,6 +120,9 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 		for _, p := range pi.FemPools {
 			Secrets[FemPoolSecretKey(p.Name)] = CreateFemPoolConfigSecret(pd, numNatsReplicas, p)
 		}
+		if utils.FemCfdOn(pi) {
+			Secrets[FemCfdSecretKey] = CreateFemCfdConfigSecret(pd, numNatsReplicas)
+		}
 	}
 
 	timescalePassword := pi.TimescalePassword
@@ -501,6 +504,7 @@ func GetKnownSecretKeys(pd *pt.PlatformData) []string {
 		"timescale_data_ret_int",
 		"pipelines_config",
 		FemRunnerSecretKey,
+		FemCfdSecretKey,
 		// "garage" also matches "garage_provision_*".
 		"garage",
 		"pgadmin4",
