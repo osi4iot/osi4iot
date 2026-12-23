@@ -43,6 +43,8 @@ type FemRunnerNode struct {
 	cfdLast time.Time
 	cfdHash string
 	osm     map[string]osmBuildings
+	// the wind climates of the comfort fetched (femRunnerCfdComfort.go)
+	climates map[string]*cfdClimate
 }
 
 // the KV key of the values of the FEM JSON, and how often the leader looks for values that waited

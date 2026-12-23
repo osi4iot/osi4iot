@@ -226,3 +226,91 @@ func TestFetchOverpass(t *testing.T) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }
+
+// The comfort of the pedestrians: the climate of ERA5 counted by direction and speed, and the job that fem_go_lib takes
+func TestCfdComfortJob(t *testing.T) {
+	// 0 m/s from the north, 3.2 from 355° (the sector of 0°), 7 from 274° (270°), 40 m/s (the last class), and nulls
+	answer := `{"hourly": {"time": [1, 2, 3, 4, 5, 6], "wind_speed_10m": [0, 3.2, 7, 40, null, 2],
+		"wind_direction_10m": [0, 355, 274, 90, 10, null]}}`
+	climate, err := readClimate([]byte(answer), "2016-01-01", "2025-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if climate.Count != 4 || climate.Hours[0][0] != 1 || climate.Hours[0][6] != 1 || climate.Hours[27][14] != 1 || climate.Hours[9][climateClasses-1] != 1 {
+		t.Fatalf("%+v", climate)
+	}
+	if _, err := readClimate([]byte(`{"error": true, "reason": "Parameter 'start_date' is out of range"}`), "", ""); err == nil || !strings.Contains(err.Error(), "out of range") {
+		t.Fatal(err)
+	}
+	if from, to := climateYears(windTestNow, 10); from != "2016-01-01" || to != "2025-12-31" {
+		t.Fatal(from, to)
+	}
+	if u := climateURL(-0.39, 39.47, "2016-01-01", "2025-12-31", ""); !strings.HasPrefix(u, openMeteoArchive+"?") || !strings.Contains(u, "models=era5") ||
+		!strings.Contains(u, "wind_speed_unit=ms") || strings.Contains(u, "apikey") {
+		t.Fatal(u)
+	}
+	if u := climateURL(-0.39, 39.47, "2016-01-01", "2025-12-31", "k"); !strings.HasPrefix(u, openMeteoArchiveCustomer) || !strings.Contains(u, "apikey=k") {
+		t.Fatal(u)
+	}
+	settings := map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdRadius": 100.0, "cfdResolution": 4.0,
+		"cfdLon": -0.39, "cfdLat": 39.47, "cfdComfortCriteria": "nen8100"}
+	c, err := parseCfdConfig(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{"cfd": map[string]any{"comfort": map[string]any{"years": 5.0, "set": "comfort"},
+		"probes": []any{map[string]any{"name": "door", "lon": -0.39, "lat": 39.47}}}}
+	r, err := readCfdRequest(c, payload, windTestNow)
+	if err != nil || !r.comfort || r.c.ComfortYears != 5 || r.c.ComfortCriteria != "nen8100" {
+		t.Fatal(err, r)
+	}
+	if _, _, _, err := r.cfdJob(); err == nil {
+		t.Fatal("a comfort without its climate")
+	}
+	r.climate = climate
+	model, geoSet, _, err := r.cfdJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(map[string]any{"cfd": model, "geo": geoSet})
+	var job struct {
+		Cfd cfd.Model  `json:"cfd"`
+		Geo geoset.Geo `json:"geo"`
+	}
+	if err := json.Unmarshal(data, &job); err != nil {
+		t.Fatal(err)
+	}
+	job.Cfd.Cases.Defaults()
+	if err := job.Cfd.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfd.CheckGeo(&job.Geo, &job.Cfd); err != nil {
+		t.Fatal(err)
+	}
+	if job.Cfd.Comfort == nil || job.Cfd.Comfort.Criteria != "nen8100" || job.Cfd.Comfort.Roughness != 0.03 || len(job.Cfd.Comfort.Hours) != climateSectors ||
+		len(job.Cfd.Times) != 0 || job.Geo.Name != "comfort" || geoSet["source"] != "osi4iot:cfd_comfort" || !strings.Contains(geoSet["attribution"].(string), "ERA5") {
+		t.Fatalf("%s", data)
+	}
+	// the same cases as a forecast: the same key of the cache
+	forecast, _, _, err := cfdJobFor(t, settings, map[string]any{"cfd": map[string]any{"times": []any{
+		map[string]any{"time": "2026-12-23T12:00:00Z", "speed": 3.0, "direction": 90.0}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(model["cases"])
+	b, _ := json.Marshal(forecast["cases"])
+	if string(a) != string(b) {
+		t.Fatal("the cases of the comfort are not those of the forecast")
+	}
+	for name, p := range map[string]any{
+		"with times": map[string]any{"comfort": true, "times": []any{map[string]any{"time": "2026-12-23T12:00:00Z", "speed": 3.0, "direction": 90.0}}},
+		"criteria":   map[string]any{"comfort": map[string]any{"criteria": "beaufort"}},
+		"unknown":    map[string]any{"comfort": map[string]any{"hours": 3.0}},
+		"years":      map[string]any{"comfort": map[string]any{"years": 50.0}},
+		"not bool":   map[string]any{"comfort": "yes"},
+	} {
+		if _, err := readCfdRequest(c, map[string]any{"cfd": p}, windTestNow); err == nil {
+			t.Fatal(name)
+		}
+	}
+}

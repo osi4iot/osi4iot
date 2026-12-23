@@ -231,6 +231,11 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 			}
 		}
 	}
+	if r.comfort {
+		if r.climate, err = n.climateAt(ctx, c.Lon, c.Lat, c.ComfortYears); err != nil {
+			return nil, "", nil, err
+		}
+	}
 	model, geoSet, more, err := r.cfdJob()
 	if err != nil {
 		return nil, "", nil, err

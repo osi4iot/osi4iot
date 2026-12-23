@@ -18,7 +18,12 @@ package nodes
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// cellSize, set}
+// cellSize, set, comfort}
+//
+// payload.cfd.comfort (true, or {criteria, years, roughness, set}) asks for the comfort of the pedestrians instead of
+// the winds of a forecast (femRunnerCfdComfort.go): the same cases with the wind climate of the centre (ERA5 through
+// Open-Meteo, the hours of each direction and speed over some years), classes of Lawson or NEN 8100 in the geo set
+// <cfdComfortSet>.
 
 import (
 	"crypto/sha256"
@@ -74,6 +79,12 @@ type cfdConfig struct {
 	Iterations                   int
 	Set                          string
 	Hours                        float64 // of a forecast, those from the hour before now
+	// the comfort of the pedestrians: the criteria (lawson, nen8100), the years of ERA5, the roughness length of the
+	// ground of its winds (m) and the geo set
+	ComfortCriteria  string
+	ComfortYears     int
+	ComfortRoughness float64
+	ComfortSet       string
 }
 
 func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
@@ -96,6 +107,11 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		Iterations:   int(settingNumber(settings, "cfdIterations", 1500)),
 		Set:          settingString(settings, "cfdSet", "cfd_wind"),
 		Hours:        settingNumber(settings, "cfdHours", 48),
+
+		ComfortCriteria:  settingString(settings, "cfdComfortCriteria", cfdCriteriaLawson),
+		ComfortYears:     int(settingNumber(settings, "cfdComfortYears", 10)),
+		ComfortRoughness: settingNumber(settings, "cfdComfortRoughness", 0.03),
+		ComfortSet:       settingString(settings, "cfdComfortSet", "cfd_comfort"),
 	}
 	heights, err := parseWindHeights(settingString(settings, "cfdHeights", "1.75, 10"))
 	if err != nil {
@@ -133,6 +149,14 @@ func (c cfdConfig) check() error {
 		return errors.New("the geo set of the wind has a name of letters, digits, _ and -, at most 36")
 	case !(c.Hours >= 1 && c.Hours <= 24*16):
 		return errors.New("the hours of a forecast are from 1 to 384")
+	case c.ComfortCriteria != cfdCriteriaLawson && c.ComfortCriteria != cfdCriteriaNen8100:
+		return fmt.Errorf("the criteria of comfort are %s or %s", cfdCriteriaLawson, cfdCriteriaNen8100)
+	case c.ComfortYears < 1 || c.ComfortYears > cfdMaxComfortYears:
+		return fmt.Errorf("the climate of the comfort takes from 1 to %d years of ERA5", cfdMaxComfortYears)
+	case !(c.ComfortRoughness > 0 && c.ComfortRoughness <= 5):
+		return errors.New("the roughness length of the ground of ERA5's winds is from 0 to 5 m (0.03 open land)")
+	case !floodSetName(c.ComfortSet):
+		return errors.New("the geo set of the comfort has a name of letters, digits, _ and -, at most 36")
 	case len(c.Heights) == 0 || len(c.Heights) > cfdMaxHeights:
 		return fmt.Errorf("from 1 to %d heights of the wind", cfdMaxHeights)
 	}
@@ -180,6 +204,9 @@ type cfdWindTime struct {
 // cfdRequest is what a message asks of a wind around buildings, over the settings
 type cfdRequest struct {
 	c         cfdConfig
+	now       time.Time
+	comfort   bool        // the comfort of the pedestrians, not the winds of a forecast
+	climate   *cfdClimate // the comfort: the wind climate of the centre (the node fetches it)
 	times     []cfdWindTime
 	probes    []windProbe
 	buildings []cfdBuilding // from payload.cfd.buildings, or the settings' GeoJSON; the node adds those of OSM
@@ -192,11 +219,11 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 	if v, ok := payload["cfd"]; ok {
 		m, ok := v.(map[string]any)
 		if !ok {
-			return nil, errors.New("payload.cfd is an object: {times, probes, buildings, hours, directions, heights…}")
+			return nil, errors.New("payload.cfd is an object: {times, probes, buildings, hours, directions, heights, comfort…}")
 		}
 		req = m
 	}
-	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "cellSize", "set"}
+	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "cellSize", "set", "comfort"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
@@ -225,6 +252,45 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		}
 		c.Set = s
 	}
+	comfort := false
+	switch v := req["comfort"].(type) {
+	case nil:
+	case bool:
+		comfort = v
+	case map[string]any:
+		comfort = true
+		for k, x := range v {
+			switch k {
+			case "criteria", "set":
+				text, ok := x.(string)
+				if !ok {
+					return nil, fmt.Errorf("payload.cfd.comfort.%s is a text", k)
+				}
+				if k == "criteria" {
+					c.ComfortCriteria = text
+				} else {
+					c.ComfortSet = text
+				}
+			case "years", "roughness":
+				n, ok := number(x)
+				if !ok {
+					return nil, fmt.Errorf("payload.cfd.comfort.%s is a number", k)
+				}
+				if k == "years" {
+					if n != math.Trunc(n) {
+						return nil, errors.New("payload.cfd.comfort.years is a whole number")
+					}
+					c.ComfortYears = int(n)
+				} else {
+					c.ComfortRoughness = n
+				}
+			default:
+				return nil, fmt.Errorf("payload.cfd.comfort.%s is not known: criteria, years, roughness, set", k)
+			}
+		}
+	default:
+		return nil, errors.New("payload.cfd.comfort is true, or {criteria, years, roughness, set}")
+	}
 	if v, ok := req["heights"]; ok {
 		list, ok := v.([]any)
 		if !ok {
@@ -251,9 +317,13 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	r := &cfdRequest{c: c}
+	r := &cfdRequest{c: c, now: now, comfort: comfort}
 	var err error
-	if v, ok := req["times"]; ok {
+	if comfort {
+		if req["times"] != nil {
+			return nil, errors.New("payload.cfd.comfort takes the climate of the site: not with times")
+		}
+	} else if v, ok := req["times"]; ok {
 		r.times, err = readCfdTimes(v)
 	} else {
 		var forecast []windTime
@@ -526,7 +596,10 @@ func sceneSurfaces(objects []sceneObject, c cfdConfig, toUTM func(lon, lat float
 // of it, the buildings that reach it, and the winds
 func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, err error) {
 	c := r.c
-	if len(r.times) == 0 {
+	if r.comfort && r.climate == nil {
+		return nil, nil, nil, errors.New("the comfort needs the wind climate of the site")
+	}
+	if !r.comfort && len(r.times) == 0 {
 		return nil, nil, nil, errors.New("there are no winds")
 	}
 	if len(r.times) > cfdMaxTimes {
@@ -543,6 +616,9 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	g := geo.Grid{CRS: crs, Origin: origin, Dx: c.Resolution, Dy: c.Resolution, Nx: n, Ny: n}
 	if values := 2 * len(c.Heights) * len(r.times) * n * n; values > cfdMaxValues {
 		return nil, nil, nil, fmt.Errorf("%d times of %d heights on %d cells do not fit in a geo set: fewer hours, heights or cells", len(r.times), len(c.Heights), n*n)
+	}
+	if values := 4 * len(c.Heights) * n * n; r.comfort && values > cfdMaxValues {
+		return nil, nil, nil, fmt.Errorf("the comfort at %d heights on %d cells does not fit in a geo set: fewer heights or cells", len(c.Heights), n*n)
 	}
 	// the buildings whose centre is within the area and a margin of their own height
 	type near struct {
@@ -595,12 +671,22 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if len(surfaces) > 0 {
 		cases["surfaces"] = surfaces
 	}
-	start := r.times[0].At
-	var times []map[string]any
-	for _, t := range r.times {
-		times = append(times, map[string]any{"t": t.At.Sub(start).Seconds(), "speed": t.Speed, "direction": t.Direction})
+	var start time.Time
+	times := []map[string]any{}
+	set, source := c.Set, "osi4iot:cfd_wind"
+	if r.comfort {
+		start, set, source = r.now.UTC().Truncate(time.Second), c.ComfortSet, "osi4iot:cfd_comfort"
+	} else {
+		start = r.times[0].At
+		for _, t := range r.times {
+			times = append(times, map[string]any{"t": t.At.Sub(start).Seconds(), "speed": t.Speed, "direction": t.Direction})
+		}
 	}
 	model = map[string]any{"cases": cases, "times": times}
+	if r.comfort {
+		model["comfort"] = map[string]any{"criteria": c.ComfortCriteria, "roughness": c.ComfortRoughness, "bin": r.climate.Bin,
+			"hours": r.climate.Hours, "source": r.climate.Source}
+	}
 	if len(r.probes) > 0 {
 		var probes []map[string]any
 		for _, p := range r.probes {
@@ -613,8 +699,11 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if r.osm {
 		attribution += "; buildings © OpenStreetMap contributors (ODbL)"
 	}
-	geoSet = map[string]any{"name": c.Set, "grid": g, "bounds": g.Bounds(), "corners": g.Corners(),
-		"start": start.Format(time.RFC3339), "source": "osi4iot:cfd_wind", "attribution": attribution}
+	if r.comfort {
+		attribution += "; climate: " + r.climate.Source
+	}
+	geoSet = map[string]any{"name": set, "grid": g, "bounds": g.Bounds(), "corners": g.Corners(),
+		"start": start.Format(time.RFC3339), "source": source, "attribution": attribution}
 	return model, geoSet, warnings, nil
 }
 
