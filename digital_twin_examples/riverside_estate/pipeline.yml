@@ -142,7 +142,7 @@ nodes:
     windHeights: 10, 30
     layers: 15
     verticalWeight: 1
-    windHours: 24
+    windHours: 48
   wires:
   - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
   - - nodeEndUid: ksqNYEPk0BuJaRqB3odC

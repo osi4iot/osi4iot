@@ -112,7 +112,7 @@ def pipeline():
         "kind": "wind", "slide": SITE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "terrainSet": "terrain",
         "terrainVariable": "elevation", "windSet": "local_wind", "roughness": 0.3, "windHeights": "10, 30",
-        "layers": 15, "verticalWeight": 1, "windHours": 24},
+        "layers": 15, "verticalWeight": 1, "windHours": 48},
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
                        wires=[[publish["nodeUid"]], [wind["nodeUid"]], [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
