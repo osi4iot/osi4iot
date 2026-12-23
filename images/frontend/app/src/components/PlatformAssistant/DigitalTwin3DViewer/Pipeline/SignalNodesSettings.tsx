@@ -2407,7 +2407,10 @@ export const FemRunnerSettingsEditor: FC<{
     const inNode = (settings.modelSource ?? "message") === "node";
     const flood = settings.kind === "flood";
     const wind = settings.kind === "wind";
-    const geoJob = flood || wind;
+    const cfd = settings.kind === "cfd_wind";
+    const terrainJob = flood || wind;
+    const geoJob = terrainJob || cfd;
+    const cfdSource = settings.cfdSource ?? "osm";
     return (
         <>
             <FormGroup>
@@ -2433,9 +2436,12 @@ export const FemRunnerSettingsEditor: FC<{
                     <option value="wind" disabled={inNode}>
                         wind: the wind of a forecast adjusted to the terrain of the slide
                     </option>
+                    <option value="cfd_wind" disabled={inNode}>
+                        cfd_wind: the wind of a forecast around the buildings (OpenFOAM)
+                    </option>
                 </Select>
             </FormGroup>
-            {geoJob && (
+            {terrainJob && (
                 <>
                     <PathField
                         label="Terrain"
@@ -2569,6 +2575,173 @@ export const FemRunnerSettingsEditor: FC<{
                         the valleys, not the wakes). Own anemometers: payload.wind = {"{"}times: [{"{"}time, stations: [{"{"}lon, lat, height, speed,
                         direction{"}"}]{"}"}]{"}"}. With payload.wind.probes = [{"{"}name, lon, lat{"}"}] the end message carries the wind at those points
                         (payload.result.probes), for the alarms. The Map panel shows the set with a Field or Vectors layer.
+                    </Note>
+                </>
+            )}
+            {cfd && (
+                <>
+                    <FormGroup>
+                        <Label>
+                            Buildings <Hint>(payload.cfd.buildings, a GeoJSON, replaces them)</Hint>
+                        </Label>
+                        <Select
+                            aria-label="Buildings"
+                            value={cfdSource}
+                            onChange={(e: { target: { value: string } }) => onChange("cfdSource", e.target.value)}
+                        >
+                            <option value="osm">OpenStreetMap: the buildings around the centre</option>
+                            <option value="geojson">GeoJSON: polygons with their heights, written here</option>
+                            <option value="scene">Scene: the 3D scene of a slide, placed on the map</option>
+                        </Select>
+                    </FormGroup>
+                    {cfdSource === "osm" && (
+                        <NumberField
+                            label="Radius of the buildings (m)"
+                            hint="around the centre; their height from height, or building:levels × 3 m, or 9 m"
+                            value={settings.cfdOsmRadius}
+                            fallback={300}
+                            onChange={(v) => onChange("cfdOsmRadius", v)}
+                        />
+                    )}
+                    {cfdSource === "geojson" && (
+                        <JsonField
+                            label="GeoJSON of the buildings"
+                            hint="a FeatureCollection of polygons in longitude and latitude, the height in metres in properties.height (or building:levels)"
+                            value={settings.cfdGeojson}
+                            placeholder={'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"height": 12}, "geometry": {"type": "Polygon", "coordinates": [[[lon, lat], ...]]}}]}'}
+                            onChange={(v) => onChange("cfdGeojson", v)}
+                        />
+                    )}
+                    {cfdSource === "scene" && (
+                        <>
+                            <PathField
+                                label="Slide of the scene"
+                                hint="its 3D scene in metres with z up; empty: the node's slide. Flat objects and those with fem_role or cfd = ignore are left out"
+                                value={settings.cfdSceneSlide}
+                                placeholder="the node's slide"
+                                onChange={(v) => onChange("cfdSceneSlide", v)}
+                            />
+                            <NumberField
+                                label="Longitude of the origin of the scene"
+                                value={settings.cfdSceneLon}
+                                fallback={0}
+                                onChange={(v) => onChange("cfdSceneLon", v)}
+                            />
+                            <NumberField
+                                label="Latitude of the origin of the scene"
+                                value={settings.cfdSceneLat}
+                                fallback={0}
+                                onChange={(v) => onChange("cfdSceneLat", v)}
+                            />
+                            <NumberField
+                                label="Bearing of the y axis of the scene (°)"
+                                hint="from the north, clockwise: 0 the y axis to the north, 90 to the east"
+                                value={settings.cfdSceneBearing}
+                                fallback={0}
+                                onChange={(v) => onChange("cfdSceneBearing", v)}
+                            />
+                        </>
+                    )}
+                    <NumberField
+                        label="Longitude of the centre"
+                        hint="of the area of the results; 0 and 0: that of the Weather message"
+                        value={settings.cfdLon}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdLon", v)}
+                    />
+                    <NumberField label="Latitude of the centre" value={settings.cfdLat} fallback={0} onChange={(v) => onChange("cfdLat", v)} />
+                    <NumberField
+                        label="Half side of the area (m)"
+                        hint="the results cover a square twice as wide around the centre"
+                        value={settings.cfdRadius}
+                        fallback={200}
+                        onChange={(v) => onChange("cfdRadius", v)}
+                    />
+                    <NumberField
+                        label="Cells of the results (m)"
+                        hint="a million at most"
+                        value={settings.cfdResolution}
+                        fallback={5}
+                        onChange={(v) => onChange("cfdResolution", v)}
+                    />
+                    <PathField
+                        label="Heights above the ground (m)"
+                        hint="of the results, growing: 1.75 (a pedestrian), 10"
+                        value={settings.cfdHeights}
+                        placeholder="1.75, 10"
+                        onChange={(v) => onChange("cfdHeights", v)}
+                    />
+                    <NumberField
+                        label="Directions"
+                        hint="one case of OpenFOAM each, from the north every 360/n degrees; a forecast mixes the two next to its own"
+                        value={settings.cfdDirections}
+                        fallback={12}
+                        onChange={(v) => onChange("cfdDirections", Math.round(v))}
+                    />
+                    <NumberField
+                        label="Roughness length z0 (m)"
+                        hint="of the ground around, in the profile that comes: 0.03 open land, 0.3 suburbs, 1 a city"
+                        value={settings.cfdRoughness}
+                        fallback={0.3}
+                        onChange={(v) => onChange("cfdRoughness", v)}
+                    />
+                    <NumberField
+                        label="Cells on the buildings (m)"
+                        hint="the finest cells of the mesh, on their faces and edges"
+                        value={settings.cfdCellSize}
+                        fallback={1}
+                        onChange={(v) => onChange("cfdCellSize", v)}
+                    />
+                    <NumberField
+                        label="Most cells of a case"
+                        hint="the mesh of a direction; about 2 kB each in memory"
+                        value={settings.cfdMaxCells}
+                        fallback={3000000}
+                        onChange={(v) => onChange("cfdMaxCells", Math.round(v))}
+                    />
+                    <NumberField
+                        label="Iterations"
+                        hint="the most of simpleFoam; it stops before when it converges"
+                        value={settings.cfdIterations}
+                        fallback={1500}
+                        onChange={(v) => onChange("cfdIterations", Math.round(v))}
+                    />
+                    <PathField
+                        label="Geo set of the wind"
+                        hint="the name of the results in the slide: a vector wind_<h>m for each height"
+                        value={settings.cfdSet}
+                        placeholder="cfd_wind"
+                        onChange={(v) => onChange("cfdSet", v)}
+                    />
+                    <NumberField
+                        label="Hours of a forecast"
+                        hint="the times kept, from the hour before now"
+                        value={settings.cfdHours}
+                        fallback={48}
+                        onChange={(v) => onChange("cfdHours", v)}
+                    />
+                    <NumberField
+                        label="Minimum interval between jobs (s)"
+                        hint="a forecast that comes sooner is not sent; 0: each one"
+                        value={settings.minInterval}
+                        fallback={0}
+                        onChange={(v) => onChange("minInterval", v)}
+                    />
+                    <CheckLabel>
+                        <CheckboxInput
+                            type="checkbox"
+                            checked={settings.onlyOnChange ?? true}
+                            onChange={(e: { target: { checked: boolean } }) => onChange("onlyOnChange", e.target.checked)}
+                        />
+                        Only when the buildings or the winds change
+                    </CheckLabel>
+                    <Note>
+                        Connect a Weather node with the variable wind_10m, or send payload.cfd = {"{"}times: [{"{"}time, speed, direction{"}"}]{"}"}. The
+                        node gathers the buildings, puts them in metres around the centre and sends the job to fem_runner_cfd, which calculates a steady
+                        case of OpenFOAM for each direction (the wakes, the corners, the channels between buildings) and keeps it: a new forecast over the
+                        same buildings only mixes them, in seconds. With payload.cfd.probes = [{"{"}name, lon, lat{"}"}] the end message carries the wind
+                        at those points (payload.result.probes). The Map panel shows the set with a Field or Vectors layer. The platform needs the
+                        service fem_runner_cfd (osi4iot service fem_cfd on).
                     </Note>
                 </>
             )}

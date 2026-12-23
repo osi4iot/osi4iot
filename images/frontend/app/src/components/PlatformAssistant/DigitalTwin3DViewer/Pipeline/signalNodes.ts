@@ -636,9 +636,22 @@ export const windHeightsOf = (text: string): number[] | null => {
     return heights;
 };
 
+// cfdHeightsOf reads the heights of a wind around buildings ("1.75, 10"), or null when they are not from 0 to 500 m,
+// growing, 8 at most
+export const cfdHeightsOf = (text: string): number[] | null => {
+    const parts = text.split(/[\s,;]+/).filter((p) => p !== "");
+    const heights = parts.map(Number);
+    if (heights.length === 0 || heights.length > 8) return null;
+    for (let k = 0; k < heights.length; k++) {
+        const h = heights[k];
+        if (!(h > 0 && h <= 500) || (k > 0 && h <= heights[k - 1])) return null;
+    }
+    return heights;
+};
+
 export interface FemRunnerSettings {
     // the type of the job, when payload.fem_runner_type does not say it
-    kind?: "viewer" | "solve" | "parametric" | "reduced" | "flood" | "wind";
+    kind?: "viewer" | "solve" | "parametric" | "reduced" | "flood" | "wind" | "cfd_wind";
     slide?: string;
     fem?: string;
     // a flood (images/pipelines/nodes/femRunnerFlood.go): the terrain, a geo set of the slide, the name of the geo sets
@@ -659,6 +672,29 @@ export interface FemRunnerSettings {
     layers?: number;
     verticalWeight?: number;
     windHours?: number;
+    // a wind around buildings (images/pipelines/nodes/femRunnerCfd.go, docs/cfd_viento.md): where the buildings come
+    // from (a GeoJSON in the node, OpenStreetMap around the centre, the 3D scene of a slide placed by its origin and
+    // bearing), the area of the results (its centre, half side and cells), the directions, heights, roughness, the
+    // cells on the buildings, the most cells of a case, the iterations, the geo set and the hours of a forecast
+    cfdSource?: "geojson" | "osm" | "scene";
+    cfdGeojson?: string;
+    cfdOsmRadius?: number;
+    cfdSceneSlide?: string;
+    cfdSceneLon?: number;
+    cfdSceneLat?: number;
+    cfdSceneBearing?: number;
+    cfdLon?: number;
+    cfdLat?: number;
+    cfdRadius?: number;
+    cfdResolution?: number;
+    cfdDirections?: number;
+    cfdHeights?: string;
+    cfdRoughness?: number;
+    cfdCellSize?: number;
+    cfdMaxCells?: number;
+    cfdIterations?: number;
+    cfdSet?: string;
+    cfdHours?: number;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -762,6 +798,58 @@ export const femJsonProblems = (template: string, topicRefs: string[]): string[]
 
 export const FEM_RUNNER_NUM_OUTPUTS = 3;
 
+// The checks of a wind around buildings, as pipelines makes them (femRunnerCfd.go, cfdConfig.check)
+const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
+    const problems: string[] = [];
+    if ((s.slide ?? "").trim() === "" || (s.slide ?? "").includes(":"))
+        problems.push("A wind around buildings needs the slide: its results go there.");
+    if (fem !== "") problems.push("A wind around buildings leaves a geo set, not a FEM model: leave the FEM model empty.");
+    const source = s.cfdSource ?? "osm";
+    if (source === "geojson") {
+        const text = (s.cfdGeojson ?? "").trim();
+        if (text === "") problems.push("Write the GeoJSON of the buildings, or take them from OpenStreetMap or the scene.");
+        else {
+            try {
+                JSON.parse(text);
+            } catch {
+                problems.push("The GeoJSON of the buildings is not JSON.");
+            }
+        }
+    }
+    const radiusOsm = s.cfdOsmRadius ?? 300;
+    if (source === "osm" && !(radiusOsm >= 20 && radiusOsm <= 2000)) problems.push("The buildings of OpenStreetMap are taken from 20 to 2000 m around the centre.");
+    if (source === "scene") {
+        const lon = s.cfdSceneLon ?? 0;
+        const lat = s.cfdSceneLat ?? 0;
+        if (!(lon >= -180 && lon <= 180 && lat >= -85 && lat <= 85) || (lon === 0 && lat === 0))
+            problems.push("Say where the origin of the scene is: its longitude and latitude.");
+    }
+    const lon = s.cfdLon ?? 0;
+    const lat = s.cfdLat ?? 0;
+    if (!(lon >= -180 && lon <= 180 && lat >= -85 && lat <= 85)) problems.push("The centre of the area is a longitude and a latitude.");
+    const radius = s.cfdRadius ?? 200;
+    const cell = s.cfdResolution ?? 5;
+    if (!(radius >= 10 && radius <= 5000)) problems.push("The half side of the area is from 10 to 5000 m.");
+    if (!(cell >= 0.5 && cell <= 100)) problems.push("The cells of the results are from 0.5 to 100 m.");
+    else if (Math.ceil((2 * radius) / cell) ** 2 > 1_000_000) problems.push("The area has more than a million cells: larger cells or a smaller area.");
+    const directions = s.cfdDirections ?? 12;
+    if (!(Number.isInteger(directions) && directions >= 1 && directions <= 36)) problems.push("From 1 to 36 directions of the wind.");
+    if (cfdHeightsOf(s.cfdHeights ?? "1.75, 10") === null) problems.push("The heights of the wind are from 0 to 500 m above the ground, growing, 8 at most (\"1.75, 10\").");
+    const z0 = s.cfdRoughness ?? 0.3;
+    if (!(z0 > 0 && z0 <= 5)) problems.push("The roughness length z0 of the ground around is from 0 to 5 m (0.03 open land, 0.3 suburbs, 1 a city).");
+    const size = s.cfdCellSize ?? 1;
+    if (!(size >= 0.1 && size <= 50)) problems.push("The cells on the buildings are from 0.1 to 50 m.");
+    const maxCells = s.cfdMaxCells ?? 3_000_000;
+    if (!(Number.isInteger(maxCells) && maxCells >= 10_000 && maxCells <= 10_000_000)) problems.push("A case has from 10 000 to 10 million cells.");
+    const iterations = s.cfdIterations ?? 1500;
+    if (!(Number.isInteger(iterations) && iterations >= 10 && iterations <= 20_000)) problems.push("From 10 to 20 000 iterations.");
+    if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.cfdSet ?? "cfd_wind")) problems.push("The name of the geo set of the wind has letters, digits, _ and - (36 at most).");
+    const hours = s.cfdHours ?? 48;
+    if (!(hours >= 1 && hours <= 384)) problems.push("The hours of a forecast are from 1 to 384.");
+    if ((s.modelSource ?? "message") === "node") problems.push("A wind around buildings takes its winds from the message: the model is not a FEM JSON.");
+    return problems;
+};
+
 export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
     const problems: string[] = [];
     const fem = (s.fem ?? "").trim();
@@ -804,6 +892,7 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
         if (!(hours >= 1 && hours <= 384)) problems.push("The hours of a forecast are from 1 to 384.");
         if ((s.modelSource ?? "message") === "node") problems.push("A wind takes its winds from the message: the model is not a FEM JSON.");
     }
+    if (s.kind === "cfd_wind") problems.push(...cfdWindProblems(s, fem));
     if ((s.modelSource ?? "message") === "node") {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
         if ((s.femJson ?? "").trim() === "") problems.push("Write the model in the FEM JSON tab.");
@@ -1425,6 +1514,25 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         layers: 20,
         verticalWeight: 1,
         windHours: 48,
+        cfdSource: "osm",
+        cfdGeojson: "",
+        cfdOsmRadius: 300,
+        cfdSceneSlide: "",
+        cfdSceneLon: 0,
+        cfdSceneLat: 0,
+        cfdSceneBearing: 0,
+        cfdLon: 0,
+        cfdLat: 0,
+        cfdRadius: 200,
+        cfdResolution: 5,
+        cfdDirections: 12,
+        cfdHeights: "1.75, 10",
+        cfdRoughness: 0.3,
+        cfdCellSize: 1,
+        cfdMaxCells: 3000000,
+        cfdIterations: 1500,
+        cfdSet: "cfd_wind",
+        cfdHours: 48,
     },
     Weather: {
         source: "open-meteo",

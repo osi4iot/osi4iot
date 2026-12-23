@@ -2,7 +2,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { SignalNodeSettings } from "./SignalNodesSettings";
-import { SIGNAL_DEFAULT_SETTINGS, FEM_JSON_EXAMPLE, femJsonProblems, femRunnerProblems, isSignalNode, parseFemPlaceholders, signalProblems, windHeightsOf } from "./signalNodes";
+import {
+    SIGNAL_DEFAULT_SETTINGS,
+    FEM_JSON_EXAMPLE,
+    cfdHeightsOf,
+    femJsonProblems,
+    femRunnerProblems,
+    isSignalNode,
+    parseFemPlaceholders,
+    signalProblems,
+    windHeightsOf,
+} from "./signalNodes";
 import { NODE_HELP } from "./nodeHelp";
 
 describe("FEM Runner node", () => {
@@ -122,5 +132,25 @@ describe("FEM Runner node", () => {
         expect(screen.getByText("Only when the winds change")).toBeTruthy();
         expect(screen.queryByLabelText("FEM model")).toBeNull();
         expect(screen.queryByLabelText("Edges")).toBeNull();
+    });
+
+    it("calculates the wind around buildings with OpenFOAM", () => {
+        const cfd = { ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "cfd_wind" as const };
+        expect(femRunnerProblems(cfd)[0]).toMatch(/needs the slide/);
+        expect(femRunnerProblems({ ...cfd, slide: "map" })).toEqual([]);
+        expect(femRunnerProblems({ ...cfd, slide: "map", fem: "beam" })[0]).toMatch(/geo set, not a FEM model/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdSource: "geojson" })[0]).toMatch(/GeoJSON of the buildings/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdSource: "geojson", cfdGeojson: "{nope" })[0]).toMatch(/not JSON/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdSource: "scene" })[0]).toMatch(/origin of the scene/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdRadius: 5000, cfdResolution: 1 })[0]).toMatch(/million cells/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdDirections: 40 })[0]).toMatch(/directions/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdHeights: "10, 1.75" })[0]).toMatch(/growing/);
+        expect(cfdHeightsOf("1.75, 10")).toEqual([1.75, 10]);
+        expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind around buildings")).toBe(true);
+        render(<SignalNodeSettings type="FemRunner" formData={{ ...cfd, slide: "map", cfdSource: "scene" }} onChange={() => {}} topicRefs={[]} />);
+        expect(screen.getByText("Bearing of the y axis of the scene (°)")).toBeTruthy();
+        expect(screen.getByText("Only when the buildings or the winds change")).toBeTruthy();
+        expect(screen.queryByLabelText("Terrain")).toBeNull();
+        expect(screen.queryByLabelText("Model")).toBeNull();
     });
 });

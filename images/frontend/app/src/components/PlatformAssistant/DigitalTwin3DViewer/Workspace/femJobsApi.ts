@@ -9,7 +9,7 @@ import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import { ApiAuth } from "./viewerLayoutApi";
 import type { SlideRef, TwinRef } from "./viewerDataApi";
 
-export type FemJobKind = "viewer" | "solve" | "parametric" | "reduced" | "flood" | "wind";
+export type FemJobKind = "viewer" | "solve" | "parametric" | "reduced" | "flood" | "wind" | "cfd_wind";
 
 // a job as admin_api gives it (IFemJobRow), in the fields shown
 export interface FemJob {

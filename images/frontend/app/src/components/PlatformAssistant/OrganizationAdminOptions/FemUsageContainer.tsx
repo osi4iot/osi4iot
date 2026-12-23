@@ -333,7 +333,8 @@ const LimitsCard: FC<{
         groupNumber >= 0 &&
         groupNumber <= 1000 &&
         /^([a-z0-9_-]{1,40})?$/.test(pool) &&
-        pool !== "shared";
+        pool !== "shared" &&
+        pool !== "cfd";
     return (
         <Card aria-labelledby="fem-usage-limits">
             <h2 id="fem-usage-limits">Limits</h2>
