@@ -749,3 +749,8 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
 - **Tras probarla (2026-12-23)**: el menú *Layers* del panel muestra y oculta las capas al mirarlo (sin guardarlo; el
   editor guarda las ocultas), y la barra de tiempo tiene un botón de bucle (por defecto se para en el último instante;
   al pulsar ▶ en el último vuelve al primero). `riverside_estate` muestra el calado en el instante de la barra.
+- Las partículas se movían en celdas por fotograma (0,05): sobre celdas de 15 m, unos 2 píxeles, apenas avanzaban.
+  Ahora la más rápida avanza unos 1,5 píxeles por fotograma en la pantalla (como mucho una celda), sea cual sea la
+  rejilla. Una capa cuyo conjunto no tiene valores en el instante de la barra (fuera de sus instantes más de un paso)
+  ya no muestra el más cercano: no se dibuja y su leyenda lo dice. La barra muestra junto a la hora cuánto falta o
+  cuánto hace («in 46 h»).
