@@ -72,6 +72,9 @@ const Form = styled.form`
     }
 `;
 
+// the look of the forms of the graph's panel (also those of topics and sensors)
+export { Form as GraphForm };
+
 const num = (v: string): number => (v.trim() === "" ? NaN : Number(v));
 
 const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null) => void; onCancel: () => void }> = ({

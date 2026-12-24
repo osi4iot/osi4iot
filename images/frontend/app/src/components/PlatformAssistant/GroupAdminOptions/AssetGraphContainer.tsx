@@ -27,6 +27,7 @@ import {
     Radio,
     RefreshCw,
     Settings,
+    Table2,
     Rss,
     Thermometer,
     Trash2,
@@ -66,6 +67,8 @@ import {
 import { Confirmation, ConfirmPanel, MenuAction, NameForm, NameFormProps, NodeMenu } from "./AssetGraphPanels";
 import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
 import GraphTwinSettings from "./GraphTwinSettings";
+import { GraphSensorForm, GraphTopicForm, SensorFormMode, TopicFormMode } from "./GraphTopicSensorForms";
+import GraphSensorMeasurements from "./GraphSensorMeasurements";
 import { requestOpenTwin } from "./openTwinRequest";
 import { useNavigate } from "react-router";
 
@@ -74,10 +77,13 @@ type PanelForm =
     | ({ type: "name" } & NameFormProps)
     | { type: "confirm"; confirmation: Confirmation; onDone: () => void }
     | { type: "asset"; mode: AssetFormMode }
-    | { type: "twin"; digitalTwinId: number };
+    | { type: "twin"; digitalTwinId: number }
+    | { type: "topic"; mode: TopicFormMode }
+    | { type: "sensor"; mode: SensorFormMode }
+    | { type: "measurements"; sensorUid: string };
 
-// what is made from the + button so far (topics and sensors come in G4c)
-const MAKES: ReadonlySet<AddKind> = new Set<AddKind>(["folder", "device", "asset", "subasset"]);
+// what is made from the + button
+const MAKES: ReadonlySet<AddKind> = new Set<AddKind>(["folder", "device", "asset", "subasset", "topic", "sensor"]);
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -258,6 +264,7 @@ const AssetGraphContainer: FC = () => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const groupsManaged = useTable("groupsManaged");
+    const sensorsTable = useTable("sensors");
     const { natsClient } = useNatsConnection();
     const [groupId, setGroupId] = useState<number | null>(null);
     const group = groupsManaged.find((g) => g.id === groupId) ?? null;
@@ -424,7 +431,16 @@ const AssetGraphContainer: FC = () => {
                 ].filter(Boolean);
                 takes.push(`${n.name}: ${parts.join("; ")}`);
             } else if (n.kind === "asset") refused.push(`${n.name}: a control room is deleted from its group`);
-            else refused.push(`${n.name}: a ${KIND_LABELS[n.kind].toLowerCase()} is deleted soon here (stage G4c)`);
+            else if (n.kind === "topic") {
+                ok.push(n);
+                const sensors = kids.filter((k) => k.kind === "sensor");
+                takes.push(
+                    `${n.name}: ${sensors.length ? `its sensors (${sensors.map((k) => k.name).join(", ")}) and the measurements they stored` : "the messages it stored"}; the pipelines that use ${n.topicRef ?? "it"} stop receiving it`,
+                );
+            } else if (n.kind === "sensor") {
+                ok.push(n);
+                takes.push(`${n.name}: the measurements it stored`);
+            }
         }
         return { ok, refused, takes };
     };
@@ -457,6 +473,25 @@ const AssetGraphContainer: FC = () => {
                             } catch (e) {
                                 return `${n.name}: ${reason(e)}`;
                             }
+                            continue;
+                        }
+                        if (n.kind === "sensor") {
+                            const sensorId = sensorsTable.find((x) => x.sensorUid === n.sensorUid)?.id;
+                            if (!sensorId) return `${n.name}: the sensor is not loaded yet`;
+                            const problem = await send(() =>
+                                http().delete(
+                                    `${protocol}://${domainName}/admin_api/sensor/${groupId}/id/${sensorId}?confirmDataLoss=true`,
+                                    axiosAuth(accessToken) as any,
+                                ),
+                            );
+                            if (problem) return `${n.name}: ${problem}`;
+                            reloadTable("sensors");
+                            continue;
+                        }
+                        if (n.kind === "topic") {
+                            const problem = await send(() => http().delete(`${api(groupId)}/topic/${n.nodeUid}`, axiosAuth(accessToken) as any));
+                            if (problem) return `${n.name}: ${problem}`;
+                            ["topics", "sensors", "assetTopics"].forEach((t) => reloadTable(t as never));
                             continue;
                         }
                         const empty = !graph?.nodes.some((k) => k.parentUid === n.nodeUid);
@@ -748,9 +783,20 @@ const AssetGraphContainer: FC = () => {
             const rootAsset = parent === null ? null : parent.kind === "asset" ? parent : (assetOfNode(graph, parent.nodeUid) ?? null);
             setChosen(new Set());
             setPanel({ type: "asset", mode: { type: "create", groupId, parent, rootAsset } });
+        } else if (kind === "topic" && (parent?.kind === "device" || parent?.kind === "asset")) {
+            setPanel({ type: "topic", mode: { type: "create", groupId, parent } });
+        } else if (kind === "sensor" && parent?.kind === "topic") {
+            setPanel({ type: "sensor", mode: { type: "create", groupId, topic: parent } });
         }
     };
     const editAsset = (node: GraphNode) => groupId && setPanel({ type: "asset", mode: { type: "edit", groupId, node } });
+    // the form of a node: asset, topic or sensor (stage G4c)
+    const editNode = (node: GraphNode) => {
+        if (!groupId) return;
+        if (node.kind === "asset") editAsset(node);
+        else if (node.kind === "topic") setPanel({ type: "topic", mode: { type: "edit", groupId, node } });
+        else if (node.kind === "sensor") setPanel({ type: "sensor", mode: { type: "edit", groupId, node } });
+    };
     const openTwin = (node: GraphNode) => {
         const twinId = node.digitalTwinIds?.[0];
         if (!twinId || !node.assetId) return;
@@ -768,12 +814,13 @@ const AssetGraphContainer: FC = () => {
         }
         const out: MenuAction[] = [];
         if (node.kind === "folder") out.push({ label: "Rename…", run: () => rename(node) });
-        if (node.kind === "asset" && !isControlRoomNode(node)) out.push({ label: "Edit…", run: () => editAsset(node) });
-        if (node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0) out.push({ label: "Open the digital twin", run: () => openTwin(node) });
-        if (node.kind === "folder" || node.kind === "device" || node.kind === "asset") {
-            const { ok, refused } = deletion([node]);
-            out.push({ label: "Delete…", run: () => askDelete([node]), disabled: ok.length ? undefined : refused[0] });
+        if ((node.kind === "asset" && !isControlRoomNode(node)) || node.kind === "topic" || node.kind === "sensor") {
+            out.push({ label: "Edit…", run: () => editNode(node) });
         }
+        if (node.kind === "sensor") out.push({ label: "Measurements", run: () => setPanel({ type: "measurements", sensorUid: node.sensorUid ?? "" }) });
+        if (node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0) out.push({ label: "Open the digital twin", run: () => openTwin(node) });
+        const { ok, refused } = deletion([node]);
+        out.push({ label: "Delete…", run: () => askDelete([node]), disabled: ok.length ? undefined : refused[0] });
         return out;
     };
 
@@ -967,7 +1014,7 @@ const AssetGraphContainer: FC = () => {
                         </div>
                     )}
                 </Main>
-                <Side aria-label="Details of the node" $wide={panel?.type === "twin"}>
+                <Side aria-label="Details of the node" $wide={panel?.type === "twin" || panel?.type === "measurements"}>
                     {credentials && (
                         <Credentials role="dialog" aria-label="Credentials of the device">
                             <strong>{credentials.device}</strong>
@@ -997,6 +1044,31 @@ const AssetGraphContainer: FC = () => {
                                 else setPanel(null);
                             }}
                         />
+                    ) : panel?.type === "topic" ? (
+                        <GraphTopicForm
+                            key={panel.mode.type === "create" ? `t+${panel.mode.parent.nodeUid}` : panel.mode.node.nodeUid}
+                            mode={panel.mode}
+                            onCancel={() => setPanel(null)}
+                            onDone={(nodeUid) => {
+                                setReloads((n) => n + 1);
+                                if (nodeUid) select(nodeUid);
+                                else setPanel(null);
+                            }}
+                        />
+                    ) : panel?.type === "sensor" && graph ? (
+                        <GraphSensorForm
+                            key={panel.mode.type === "create" ? `s+${panel.mode.topic.nodeUid}` : panel.mode.node.nodeUid}
+                            mode={panel.mode}
+                            graph={graph}
+                            onCancel={() => setPanel(null)}
+                            onDone={(nodeUid) => {
+                                const topicUid = panel.mode.type === "create" ? panel.mode.topic.nodeUid : null;
+                                setReloads((n) => n + 1);
+                                select(nodeUid ?? topicUid);
+                            }}
+                        />
+                    ) : panel?.type === "measurements" && groupId ? (
+                        <GraphSensorMeasurements sensorUid={panel.sensorUid} groupId={groupId} onClose={() => setPanel(null)} />
                     ) : panel?.type === "twin" ? (
                         <GraphTwinSettings digitalTwinId={panel.digitalTwinId} onClose={() => setPanel(null)} />
                     ) : panel?.type === "name" ? (
@@ -1049,7 +1121,8 @@ const AssetGraphContainer: FC = () => {
                             device={deviceActions}
                             onMeasures={setMeasures}
                             onSaveTemplate={saveAsTemplate}
-                            onEditAsset={() => editAsset(selected)}
+                            onEditAsset={() => editNode(selected)}
+                            onMeasurements={() => setPanel({ type: "measurements", sensorUid: selected.sensorUid ?? "" })}
                             onOpenTwin={() => openTwin(selected)}
                             onTwinSettings={() => twinSettings(selected)}
                         />
@@ -1125,6 +1198,7 @@ const NodeDetails: FC<{
     onMeasures: (assetNodeUid: string) => void;
     onSaveTemplate: () => void;
     onEditAsset: () => void;
+    onMeasurements: () => void;
     onOpenTwin: () => void;
     onTwinSettings: () => void;
 }> = ({
@@ -1143,6 +1217,7 @@ const NodeDetails: FC<{
     onMeasures,
     onSaveTemplate,
     onEditAsset,
+    onMeasurements,
     onOpenTwin,
     onTwinSettings,
 }) => {
@@ -1299,11 +1374,30 @@ const NodeDetails: FC<{
                     )}
                 </div>
             )}
+            {node.kind === "sensor" && (
+                <div className="actions">
+                    <button type="button" onClick={onMeasurements}>
+                        <Table2 size={14} /> Measurements
+                    </button>
+                </div>
+            )}
+            {isEditor && !isAdmin && (node.kind === "topic" || node.kind === "sensor") && (
+                <div className="actions">
+                    <button type="button" onClick={onEditAsset}>
+                        <Pencil size={14} /> Edit
+                    </button>
+                </div>
+            )}
             {isAdmin && (
                 <div className="actions">
-                    {node.kind === "asset" && !isControlRoomNode(node) && (
+                    {((node.kind === "asset" && !isControlRoomNode(node)) || node.kind === "topic" || node.kind === "sensor") && (
                         <button type="button" onClick={onEditAsset}>
                             <Pencil size={14} /> Edit
+                        </button>
+                    )}
+                    {(node.kind === "topic" || node.kind === "sensor") && (
+                        <button type="button" onClick={onDelete}>
+                            <Trash2 size={14} /> Delete…
                         </button>
                     )}
                     {canHoldFolders && (

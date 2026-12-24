@@ -17,6 +17,9 @@ const tables: Record<string, unknown[]> = {
     ],
     assets: [],
     digitalTwins: [],
+    sensors: [{ id: 55, sensorUid: "sn1", assetId: 42, sensorRef: "sensor_1", description: "Speed", groupId: 7 }],
+    topics: [{ id: 31, topicUid: "tp1", topicType: "dev2pdb", description: "Speed", mqttAccessControl: "Pub & Sub", messageSchema: "{}" }],
+    sensorTypes: [],
 };
 vi.mock("../../../state", () => ({
     useTable: (name: string) => (name === "groupsManaged" ? [{ id: 7, orgId: 1, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] : (tables[name] ?? [])),
@@ -180,7 +183,6 @@ describe("Group admin → Asset graph", () => {
         const menu = screen.getByRole("menu", { name: "Taxi company" });
         const items = [...menu.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim());
         expect(items).toEqual(["New folder", "New subasset", "New device", "New topic", "Edit…", "Open the digital twin", "Delete…"]);
-        expect(screen.getByRole("menuitem", { name: /New topic/ })).toBeDisabled();
         fireEvent.click(screen.getByRole("menuitem", { name: /New device/ }));
         giveName("New device of Taxi company", "Taxi company · Radio", "Create");
         await waitFor(() =>
@@ -257,6 +259,48 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(screen.getByRole("button", { name: /Open the digital twin/ }));
         expect(requestOpenTwin).toHaveBeenCalledWith(42, 1);
         expect(navigate).toHaveBeenCalledWith("/platform_assistant");
+    });
+
+    it("creates a topic of a device in the panel; the server gives its reference", async () => {
+        post.mockResolvedValue({ data: { message: "The topic dev2pdb_1 has been created", nodeUid: "nd_topic0001", topicRef: "dev2pdb_1", graph } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company · device");
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company · device" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /New topic/ }));
+        screen.getByRole("form", { name: "New topic in Taxi company · device" });
+        const types = [...(screen.getByLabelText("Type") as HTMLSelectElement).options].map((o) => o.value);
+        expect(types).toContain("dev2pdb");
+        expect(types).not.toContain("dtm2pdb");
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Battery" } });
+        fireEvent.click(screen.getByRole("button", { name: "Create" }));
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(
+                expect.stringMatching(/asset_graph\/7\/topic$/),
+                { parentNodeUid: "nd_device001", topicType: "dev2pdb", description: "Battery", mqttAccessControl: "Pub & Sub" },
+                expect.anything(),
+            ),
+        );
+    });
+
+    it("deletes a sensor saying it takes its measurements", async () => {
+        const withSpeed = {
+            ...graph,
+            nodes: [
+                ...graph.nodes,
+                { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" },
+                { nodeUid: "nd_sensor001", kind: "sensor", name: "Speed sensor", props: {}, parentUid: "nd_topic0001", position: 0, sensorUid: "sn1", sensorRef: "sensor_1" },
+            ],
+        };
+        get.mockResolvedValue({ data: withSpeed });
+        del.mockResolvedValue({ data: {} });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Speed sensor");
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Speed sensor" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /Delete/ }));
+        const form = await screen.findByRole("form", { name: "Delete Speed sensor?" });
+        expect(form).toHaveTextContent("the measurements it stored");
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await waitFor(() => expect(del).toHaveBeenCalledWith(expect.stringMatching(/\/sensor\/7\/id\/55\?confirmDataLoss=true$/), expect.anything()));
     });
 
     it("lets a viewer look but not change", async () => {
