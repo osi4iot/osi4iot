@@ -3,6 +3,7 @@ import {
     hasStructure,
     structureOf,
     structureSummary,
+    subtreeSummaryText,
     templateDevices,
     templateFiles,
     twinSummaryOf,
@@ -21,9 +22,18 @@ describe("the structure of an asset template (stage G3b)", () => {
     it("reads it as an object or as JSON, and anything else as empty", () => {
         expect(structureOf(template).topicsRef).toHaveLength(2);
         expect(structureOf({ structure: JSON.stringify(template.structure) }).sensorsRef).toHaveLength(1);
-        expect(structureOf({ structure: "{bad" })).toEqual({ topicsRef: [], sensorsRef: [], devices: [] });
+        expect(structureOf({ structure: "{bad" })).toEqual({ topicsRef: [], sensorsRef: [], devices: [], folders: [], subassets: [] });
         expect(hasStructure({ structure: {} })).toBe(false);
         expect(hasStructure(template)).toBe(true);
+    });
+
+    it("reads its folders and subassets (stage G3e) and says what they are", () => {
+        const template = {
+            structure: { folders: [{ path: ["Electric"] }], subassets: [{ name: "Taxi 01", folder: ["Electric"] }, { name: "Taxi 02", folder: [] }] },
+        };
+        expect(structureOf(template).subassets).toEqual([{ name: "Taxi 01", folder: ["Electric"] }, { name: "Taxi 02", folder: [] }]);
+        expect(subtreeSummaryText(template)).toBe("1 folder · 2 subassets");
+        expect(subtreeSummaryText({ structure: {} })).toBe("");
     });
 
     it("gives Create asset its files and the devices of the topics it keeps", () => {

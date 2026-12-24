@@ -11,6 +11,9 @@ export interface TemplateStructure {
     topicsRef: Record<string, unknown>[];
     sensorsRef: Record<string, unknown>[];
     devices: TemplateDevice[];
+    // its subtree (stage G3e)
+    folders: { path: string[] }[];
+    subassets: { name: string; folder: string[] }[];
 }
 
 // the name shown for the topic and sensor files taken from the template
@@ -34,7 +37,19 @@ export const structureOf = (template: { structure?: unknown } | null | undefined
             name: String(d.name ?? ""),
             topicsRef: Array.isArray(d.topicsRef) ? d.topicsRef.map(String) : [],
         })),
+        folders: list(o.folders).map((f) => ({ path: Array.isArray(f.path) ? f.path.map(String) : [] })),
+        subassets: list(o.subassets).map((a) => ({
+            name: String(a.name ?? ""),
+            folder: Array.isArray(a.folder) ? a.folder.map(String) : [],
+        })),
     };
+};
+
+// what the subtree of a template gives an asset ("2 folders · 12 subassets"), or "" when it has none
+export const subtreeSummaryText = (template: { structure?: unknown } | null | undefined): string => {
+    const s = structureOf(template);
+    const n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    return [...(s.folders.length ? [n(s.folders.length, "folder")] : []), ...(s.subassets.length ? [n(s.subassets.length, "subasset")] : [])].join(" · ");
 };
 
 // whether a template gives its assets topics (then Create asset takes them)
@@ -84,5 +99,6 @@ export const structureSummary = (template: { structure?: unknown }): string => {
     const s = structureOf(template);
     if (s.topicsRef.length === 0) return "";
     const n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
-    return [n(s.topicsRef.length, "topic"), n(s.sensorsRef.length, "sensor"), ...(s.devices.length ? [n(s.devices.length, "device")] : [])].join(" · ");
+    const subtree = subtreeSummaryText(template);
+    return [n(s.topicsRef.length, "topic"), n(s.sensorsRef.length, "sensor"), ...(s.devices.length ? [n(s.devices.length, "device")] : []), ...(subtree ? [subtree] : [])].join(" · ");
 };

@@ -1,4 +1,5 @@
 // DigitalTwin3DViewer.tsx
+import { useTemplateCopy } from "../Workspace/useTemplateCopy";
 import { Dispatch, FC, ReactNode, SetStateAction, useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTable } from "../../../../state";
@@ -1703,6 +1704,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const layoutAuth = useMemo(
         () => ({ accessToken, refreshToken, authDispatch }),
         [accessToken, refreshToken, authDispatch],
+    );
+    // the copy of its template's viewer data, while the server makes it (stage G3e)
+    const templateCopyText = useTemplateCopy(
+        digitalTwinSelected ? { groupId: digitalTwinSelected.groupId, digitalTwinId: digitalTwinSelected.id } : null,
+        layoutAuth,
     );
     // adjuntos del chat: si el grupo los permite se pueden enviar imágenes; las de los mensajes se ven siempre
     const [chatAttachmentService, setChatAttachmentService] = useState<ChatAttachmentService | null>(null);
@@ -3984,7 +3990,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             dataMenu={
                                 <ViewerDataMenu
                                     canEdit={canSaveLayout}
-                                    busy={viewerDataBusy}
+                                    busy={viewerDataBusy ?? templateCopyText}
                                     status={{ configImages: configImageNames.length }}
                                     onLoadFiles={openViewerDataPicker}
                                     onDownloadAll={() => void downloadAllViewerData()}

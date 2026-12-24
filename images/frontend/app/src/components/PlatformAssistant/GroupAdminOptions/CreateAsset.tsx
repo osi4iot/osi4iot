@@ -34,11 +34,16 @@ import { checkAssetTopicsRef } from "../DigitalTwin3DViewer/Pipeline/assetTopics
 import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
 import { toMeasurements } from "../../../tools/measurements";
 import { followTwinCopy } from "./twinCopyProgress";
-import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles, twinSummaryText } from "./assetTemplateStructure";
+import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles, twinSummaryText, subtreeSummaryText } from "./assetTemplateStructure";
 
 const WITH_TWIN_OPTIONS = [
     { label: "Make it with the template's viewer data", value: "yes" },
     { label: "No digital twin", value: "no" },
+];
+
+const WITH_SUBTREE_OPTIONS = [
+    { label: "Make them under the asset", value: "yes" },
+    { label: "Only the asset", value: "no" },
 ];
 
 const AssetLocationContainerDiv = styled.div`
@@ -197,6 +202,7 @@ interface InitialAssetData {
     sensorsRefLastModified: string;
     // "yes" | "no": a digital twin with its template's viewer data (stage G3c)
     withTwin: string;
+    withSubtree: string;
 }
 
 type FormikType = FormikProps<InitialAssetData>;
@@ -264,6 +270,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
         sensorsRefFileName: storedText(storedAssetData, "sensorsRefFileName") ?? (initialFiles ? TEMPLATE_FILE_NAME : "Default"),
         sensorsRefLastModified: storedText(storedAssetData, "sensorsRefLastModified") ?? "-",
         withTwin: storedText(storedAssetData, "withTwin") ?? "yes",
+        withSubtree: storedText(storedAssetData, "withSubtree") ?? "yes",
     };
 
     useEffect(() => {
@@ -395,6 +402,8 @@ const CreateAsset: FC<CreateAssetProps> = ({
             ...(devices.length ? { devices } : {}),
             // the template's digital twin (stage G3c), when it has one
             ...(twinSummaryText(template) ? { withTwin: values.withTwin !== "no" } : {}),
+            // its folders and subassets (stage G3e), when it has them
+            ...(subtreeSummaryText(template) ? { withSubtree: values.withSubtree !== "no" } : {}),
         };
 
         setIsSubmitting(true);
@@ -482,6 +491,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
                 sensorsRefFileName: initialAssetData.sensorsRefFileName,
                 sensorsRefLastModified: initialAssetData.sensorsRefLastModified,
                 withTwin: initialAssetData.withTwin,
+                withSubtree: initialAssetData.withSubtree,
             };
             if (group.featureIndex === 0) {
                 const warningMessage = "The group containing the asset does not have a defined space.";
@@ -559,6 +569,22 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                             label={`Digital twin (${text})`}
                                             name="withTwin"
                                             options={WITH_TWIN_OPTIONS}
+                                            type="text"
+                                        />
+                                    );
+                                })()}
+                                {(() => {
+                                    // the folders and subassets of its template (stage G3e)
+                                    const orgId = orgsOfGroupManaged.find((org) => org.acronym === formik.values.orgAcronym)?.id;
+                                    const template = assetTypes.find((item) => isTemplateOfOrg(item, orgId) && item.type === formik.values.assetType);
+                                    const text = subtreeSummaryText(template);
+                                    if (!text) return null;
+                                    return (
+                                        <FormikControl
+                                            control="select"
+                                            label={`Folders and subassets (${text})`}
+                                            name="withSubtree"
+                                            options={WITH_SUBTREE_OPTIONS}
                                             type="text"
                                         />
                                     );
