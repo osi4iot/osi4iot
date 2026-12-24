@@ -796,5 +796,24 @@ Etapas:
     asset delante). En la página del grafo, en el detalle de un asset.
   - Las plantillas de sensor ya no piden el refresco ni la ventana del dashboard (opcionales en admin_api).
   - Corrige G3a: los DTO de las plantillas aceptan `applyToExisting` (la validación rechazaba la edición).
-- **G3c**: el gemelo en la plantilla (zip en el bucket, aplicado en el servidor; subir y bajar el `.zip`).
+- **G3c** (escrita, sin probar en una plataforma):
+  - `asset_type.twin` (jsonb, null sin gemelo; `template/templateTwin.ts`): lo que la base de datos guarda del gemelo
+    —su formulario (tipo, ficheros FEM máximos, GPU, chat sin el chat de Telegram), `viewer_settings`, el formato del
+    simulador, el pipeline, el layout del visor (`viewer_layout`) y las filas de `digital_twin_slide_model`—.
+  - Sus ficheros se copian en el servidor, de bucket a bucket (`CopyObject`), a `org_data/org_<id>/templates/<uid>/twin/`
+    con las mismas claves relativas: las carpetas `slides` (modelos 3D, modelos y resultados FEM de cada diapositiva y
+    cuadro, escenas del lienzo) y `viewerImages`. Lo mismo que lleva el *Download all (.zip)* del visor; no `s3_data`,
+    ni las carpetas de subida (`femIncoming`, `geoIncoming`), ni `cfd_cache`, ni los documentos de conocimiento.
+    No se guarda un zip: copiar objeto a objeto evita leer y escribir 2 GB en admin_api.
+  - *Save as template* lo hace si el asset tiene gemelo (si falla, la plantilla no se queda a medias).
+  - *Create asset* con una plantilla con gemelo (opción *Digital twin*, por defecto sí; `withTwin` en el cuerpo):
+    admin_api crea el gemelo con la descripción del asset, sus topics y su pipeline por defecto, guarda el layout, los
+    ajustes y las filas de modelos, responde, y después copia los ficheros; el pipeline de la plantilla va al final
+    (`updateDigitalTwinPipeline`, con sus comprobaciones) y `refreshTwinFromModels` avisa a pipelines. El usuario puede
+    cerrar la página. Los sensores de los modelos que el asset no tiene son un aviso, no un error. Un asset sin
+    `dev2pdb_1` hace un gemelo sin dashboard de Grafana (antes fallaba).
+  - Editar la plantilla permite quitarle el gemelo (`removeTwin`); borrarla borra sus ficheros. La tabla tiene la columna
+    *Digital twin*.
+  - Pendiente: subir y bajar el `.zip` de una plantilla para llevarla a otra plataforma, y el progreso de la copia en la
+    página.
 - **G3d**: los ejemplos como plantillas; renombrar las tablas si hace falta.
