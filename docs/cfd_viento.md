@@ -412,3 +412,12 @@ cada una con su lon, lat y rumbo (una nave proyectada en un sitio y unos depósi
   caras (450 puntos cada una) y las 192 láminas de una placa en su sitio cargadas.
 - **Límite**: snappyHexMesh necesita celdas de la mitad del grueso de un objeto o menos para verlo; un muro de 0,2 m
   con celdas de 1 m se pierde o sale mal. Para chapas sin grueso harían falta *baffles* (sin hacer).
+- **Depósitos de Blender** (fem_go_lib, sin publicar): `fem.FromScene` tomaba un cuerpo cerrado dibujado por su piel (un
+  cilindro con fondo y tapa, como lo da Blender y como lo necesita OpenFOAM) como bloque rígido. El rol `surface`
+  (`roles` o `fem_role` en los extras) lo toma como lámina sobre su piel, con sus partes top, bottom y sides. Al mallarlo
+  quedaban triángulos con los tres puntos alineados en el borde de la tapa y del fondo; `dropSlivers` los quita.
+- **Ejemplo**: riverside_estate tiene la escena `yard` (dos depósitos de hormigón y una marquesina de acero sobre cuatro
+  pilares) junto a la nave, sobre el relieve del IGN, con la nave a dos aguas, y la diapositiva **yard**, que carga la
+  estructura de `fem.FromScene` con *Scene of the model*. Los pilares quedan fuera del viento (`cfd = ignore`) porque
+  sus 0,3 m no caben en celdas de 1 m; la marquesina se dibuja con 1,5 m de canto para que OpenFOAM vea sus dos caras
+  (comprobado en docker con celdas de 1 m: 128 puntos en cada cara, ninguno sin valor).
