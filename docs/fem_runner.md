@@ -806,3 +806,7 @@ fem_runner_cfd siguen en 2.0.34. La CLI las despliega.
 Imágenes (2026-12-24): admin_api 2.0.20, frontend 2.0.28, pipelines 2.0.32 y auth_callout 2.0.3, con el grafo de
 assets etapas G2a y G2b (dispositivos, topics y sensores en el grafo; los dispositivos se conectan como
 `dev_<deviceUid>` solo a sus topics); fem_runner y fem_runner_cfd siguen en 2.0.34. La CLI las despliega.
+
+Imágenes (2026-12-24): admin_api 2.0.21, frontend 2.0.29 y pipelines 2.0.33, con el grafo de assets etapa G2c (sin
+dashboards de Grafana por sensor: admin_api borra los de versiones anteriores al arrancar); auth_callout sigue en
+2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI las despliega.
