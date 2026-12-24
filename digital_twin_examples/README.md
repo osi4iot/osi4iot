@@ -21,5 +21,10 @@ The three classes are topics of a course: their assets are **conceptual** (witho
 folders of the group that make the course, and the students open them from the **Contents** view of the home page
 (docs/grafo_assets.md §18).
 
+**As asset templates**: `python3 build_templates.py` writes `templates/asset_template_<example>.zip` for each example
+(Organization admin › Asset templates › *Load template (.zip)*; a platform administrator loads them once for every
+organization). Run it again after rebuilding a `viewer_data.zip`. The subassets of an example (the taxis) are not in
+its template.
+
 `render_formulas.ts` draws LaTeX formulas as the platform's *Insert formula* does; the class builds use it.
-Build outputs (`out/`, `backups/`) are not kept in git.
+Build outputs (`out/`, `backups/`, `templates/`) are not kept in git.

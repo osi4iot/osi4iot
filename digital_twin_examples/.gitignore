@@ -1,3 +1,4 @@
 out/
 backups/
 __pycache__/
+templates/
