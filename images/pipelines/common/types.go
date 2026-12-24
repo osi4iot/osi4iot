@@ -143,8 +143,6 @@ type Sensor struct {
 	TopicUid     string `json:"topicUid"`
 	TopicRef     string `json:"topicRef"` // e.g. "dev2pdb_2"
 	Description  string `json:"description"`
-	DashboardId  int    `json:"dashboardId"`
-	DashboardUrl string `json:"dashboardUrl"`
 	// fields of the messages it measures: { "<field>": { "type", "label", "units" } }
 	Measurements map[string]any `json:"measurements"`
 	Created      string         `json:"created"`
