@@ -818,3 +818,7 @@ por dispositivo, measures a mano, impact, rutas, under y folder-statistics en el
 Imágenes (2026-12-24): admin_api 2.0.23 y frontend 2.0.31, con las plantillas G3a (los tipos de asset y de sensor
 pasan a ser plantillas que se copian en cada asset y sensor; borrar una plantilla ya no borra nada); pipelines sigue
 en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI las despliega.
+
+Imágenes (2026-12-24): admin_api 2.0.24 y frontend 2.0.32, con las plantillas G3b (estructura de topics, sensores y
+dispositivos en la plantilla de asset; Save as template) y la corrección de la edición de plantillas de G3a (2.0.23 no
+podía editarlas); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.

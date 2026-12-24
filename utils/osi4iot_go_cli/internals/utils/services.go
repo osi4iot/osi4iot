@@ -742,14 +742,14 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 	defaultServicesDataMap := map[string]osi_types.ServiceData{
 		"admin_api": {
 			ServiceName: "admin_api",
-			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.23",
+			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.24",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
 		},
 		"frontend": {
 			ServiceName: "frontend",
-			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.31",
+			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.32",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
