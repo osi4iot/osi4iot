@@ -711,8 +711,16 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
   da asset → sensor, como lo leen la página y `graphtext`. Los dispositivos, topics y sensores no se mueven en el grafo
   (siguen a su asset). La página del grafo los muestra con sus uids, tipos y referencias; el agente los encuentra por
   sus uids (skill `asset-graph` 1.2).
-- **G2b**: las credenciales `dev_<uid>` en `auth_callout` (§11), crear dispositivos a mano, regenerar la contraseña,
-  desactivarlos; mover un topic de dispositivo a otro dispositivo, manteniendo `asset_topic` al día.
+- **G2b** (escrita, sin probar en una plataforma): las credenciales `dev_<deviceUid>` en `auth_callout` (`device.go`,
+  §11): contraseña como la de los usuarios (pbkdf2), permisos solo sobre los topics que cuelgan del dispositivo en el
+  grafo (publicar en `dev2*`, suscribirse a `dtm2dev`), con el control de acceso MQTT de la organización, el grupo y
+  cada topic. A diferencia de §11, los dispositivos hechos solos no tienen contraseña hasta que un administrador la da
+  (*Give a password*); se enseña una vez y una nueva anula la anterior. Rutas de admin_api (un Admin):
+  `POST /asset_graph/:groupId/device`, `PATCH …/device/:nodeUid` (nombre, descripción, `isDisabled`),
+  `POST …/device/:nodeUid/password`, `DELETE …/device/:nodeUid` (sin topics). Un topic de dispositivo se mueve con
+  `/move` solo a otro dispositivo de su asset; los del gemelo se quedan bajo el asset; `asset_topic` no cambia (el topic
+  sigue siendo del mismo asset). Los permisos se calculan al conectar: desactivar o cambiar la contraseña no corta una
+  conexión abierta (queda para más adelante, con `$SYS.REQ.SERVER.PING.CONNZ` o `kick`).
 - **G2c**: sin dashboards de Grafana por sensor. Borra datos en las plataformas (los dashboards de Grafana y sus filas):
   se confirmará antes de escribirla.
 - **G2d**: la salud del gemelo por dispositivo, la herramienta `impact` del agente y las herramientas de datos con
