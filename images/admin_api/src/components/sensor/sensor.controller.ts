@@ -1,5 +1,6 @@
 import { Router, NextFunction, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
+import { conceptualAssetSensorProblem } from "../asset/assetDAL";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -435,6 +436,8 @@ class SensorController implements IController {
 			sensor = { ...sensor, ...sensorData };
 			const virtualProblem = await virtualAssetSensorProblem(Number(sensor.assetId), sensor.topicId);
 			if (virtualProblem) throw new HttpException(req, res, 400, virtualProblem);
+			const conceptualProblem = await conceptualAssetSensorProblem(Number(sensor.assetId), sensor.sensorTypeId);
+			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			await updateSensorByPropName(propName, propValue, sensor);
 			const message = { message: "Sensor updated successfully" }
 			res.status(200).json(message);
@@ -454,6 +457,8 @@ class SensorController implements IController {
 			this.checkMeasurements(req, res, (req.body.measurements ?? req.body.payloadJsonSchema) as unknown);
 			const virtualProblem = await virtualAssetSensorProblem(assetId, sensorData.topicId);
 			if (virtualProblem) throw new HttpException(req, res, 400, virtualProblem);
+			const conceptualProblem = await conceptualAssetSensorProblem(assetId, sensorData.sensorTypeId);
+			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 			const dashboarId = await createSensorDashboard(req.group, sensorData, sensorUid);
 			const dashboardsInfo = await getDashboardsInfoFromIdArray([dashboarId]);

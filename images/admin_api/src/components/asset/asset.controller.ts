@@ -38,6 +38,9 @@ import {
 	isAssetDescriptionTaken,
 	updateAssetByPropName,
 	updateAssetTypeByPropName,
+	GEOLOCATION_SENSOR_TYPES,
+	geolocationSensorsOfAssets,
+	setNatureOfSubassets,
 } from "./assetDAL";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
@@ -73,7 +76,7 @@ import {
 	getAssetStateView,
 	setAssetStateHistorySettings,
 } from "./assetStateDAL";
-import { parentOfAsset } from "../assetGraph/assetGraphDAL";
+import { getSubassets, parentOfAsset } from "../assetGraph/assetGraphDAL";
 
 class AssetController implements IController {
 	public path = "/asset";
@@ -296,6 +299,9 @@ class AssetController implements IController {
 				throw new HttpException(req, res, 400, "geolocation must be true or false");
 			}
 			// the route is kept for a whole fleet: set on its root asset
+			if (body.geolocation === true && asset.nature === "conceptual") {
+				throw new HttpException(req, res, 409, "A conceptual asset has no position: it keeps no route");
+			}
 			if (body.geolocation === true && (await parentOfAsset(Number(asset.id)))) {
 				throw new HttpException(req, res, 409, "This asset is a subasset: keep the route on its root asset, for its whole fleet");
 			}
@@ -619,13 +625,64 @@ class AssetController implements IController {
 				await this.checkNotControlRoomType(req, res, assetData.assetTypeId);
 			}
 			delete assetData.context;
+			const nature = await this.natureChange(req, res, asset, assetData);
 			asset = { ...asset, ...assetData };
 			await updateAssetByPropName(propName, propValue, asset);
+			if (nature) {
+				await setNatureOfSubassets(Number(asset.groupId), nature.subassetIds, nature.to, asset.longitude, asset.latitude);
+			}
 			const message = { message: "Asset updated successfully" };
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
 		}
+	};
+
+	// A change of nature (docs/grafo_assets.md §18.5): only on a root asset, its subassets with it. To conceptual: without
+	// geolocation sensors nor the route, and its position goes; to physical: its position (the group's centre when none
+	// is given). null: no change.
+	private natureChange = async (
+		req: IRequestWithGroup,
+		res: Response,
+		asset: IAsset,
+		assetData: Partial<CreateAssetDto>
+	): Promise<{ to: "physical" | "conceptual"; subassetIds: number[] } | null> => {
+		const from = asset.nature ?? "physical";
+		const to = assetData.nature;
+		if (to === undefined || to === from) {
+			if (from === "conceptual") {
+				// a conceptual asset has no position, whatever the body says
+				assetData.longitude = 0;
+				assetData.latitude = 0;
+			}
+			return null;
+		}
+		if (isVirtualContext(asset.context)) throw new HttpException(req, res, 400, "A control room keeps its nature");
+		if (asset.parentAssetId != null) {
+			throw new HttpException(req, res, 409, "A subasset is of the nature of its root asset: change the nature of the root");
+		}
+		const subassetIds = (await getSubassets(Number(asset.id))).map((s) => s.assetId);
+		if (to === "conceptual") {
+			const sensors = await geolocationSensorsOfAssets([Number(asset.id), ...subassetIds]);
+			if (sensors.length > 0) {
+				throw new HttpException(req, res, 409, `A conceptual asset has no position: delete first its geolocation sensors (${sensors.join(", ")})`);
+			}
+			const history = await getAssetStateHistorySettings(req.group.groupUid, asset.assetUid);
+			if (history.geolocation) {
+				throw new HttpException(req, res, 409, "The asset keeps the route of its fleet: turn it off first (Edit asset → State history)");
+			}
+			assetData.longitude = 0;
+			assetData.latitude = 0;
+		} else {
+			const position = {
+				longitude: Number(assetData.longitude ?? 0),
+				latitude: Number(assetData.latitude ?? 0),
+			} as CreateAssetDto;
+			await checkInitialAssetGeolocation(req.group, position);
+			assetData.longitude = position.longitude;
+			assetData.latitude = position.latitude;
+		}
+		return { to, subassetIds };
 	};
 
 	// Assets are chosen by their description: it must be given and not be
@@ -655,7 +712,18 @@ class AssetController implements IController {
 			const assetData: CreateAssetDto = req.body;
 			assetData.description = (assetData.description || "").trim();
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
-			await checkInitialAssetGeolocation(req.group, assetData);
+			if (assetData.nature === "conceptual") {
+				// the frame of a content: no position, no geolocation sensors (docs/grafo_assets.md §18)
+				assetData.longitude = 0;
+				assetData.latitude = 0;
+				const geolocation = (assetData.sensorsRef ?? []).filter((s) => GEOLOCATION_SENSOR_TYPES.includes(s.sensorType));
+				if (geolocation.length > 0) {
+					throw new HttpException(req, res, 400, `A conceptual asset has no position: it cannot have geolocation sensors (${geolocation.map((s) => s.sensorRef).join(", ")})`);
+				}
+			} else {
+				assetData.nature = "physical";
+				await checkInitialAssetGeolocation(req.group, assetData);
+			}
 			await this.checkNotControlRoomType(req, res, assetData.assetTypeId);
 			// the name of each topic reference says its type (dev2pdb_n, dev2dtm_n, dtm2dev_n): pipelines find them by it
 			const topicProblems = assetTopicsRefProblems(assetData.topicsRef ?? [], assetData.sensorsRef ?? []);

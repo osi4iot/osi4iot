@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsNumber, IsString, ValidateNested } from "class-validator";
+import { IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
 import CreateAssetTopicsRefDto from "./createAssetTopicsRef.dto";
 import CreateAssetSensorsRefDto from "./createAssetSensorsRef.dto";
 
@@ -21,6 +21,11 @@ class CreateAssetDto {
 
 	@IsNumber()
 	public latitude: number;
+
+	// physical (by default) or conceptual: without position (docs/grafo_assets.md §18)
+	@IsOptional()
+	@IsIn(["physical", "conceptual"])
+	public nature?: "physical" | "conceptual";
 
 	@ValidateNested({ each: true })
 	@Type(() => CreateAssetTopicsRefDto)

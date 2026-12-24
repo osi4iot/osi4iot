@@ -179,7 +179,10 @@ export const availabilityByBucket = (
 export interface IOverviewGroup {
 	id: number;
 	name: string;
+	// the physical assets (availability, MTBF, MTTR and the time without data are theirs) and, apart, the conceptual
+	// ones (the frames of contents: docs/grafo_assets.md §18); state and alarms come from both
 	assets: number;
+	conceptualAssets: number;
 	assetsWithHistory: number;
 	inactiveAssets: number;
 	availability: number | null;
@@ -456,6 +459,7 @@ interface GroupAssetRow {
 	groupUid: string;
 	assetUid: string | null;
 	description: string | null;
+	nature: string | null;
 }
 
 interface StateRow {
@@ -523,7 +527,7 @@ export const getOrganizationOverview = async (
 	const unavailable = unavailableSet(unavailableStatuses);
 
 	const groupRows = await pool.query<GroupAssetRow>(
-		`SELECT g.id, g.name, g.group_uid AS "groupUid", a.asset_uid AS "assetUid", a.description
+		`SELECT g.id, g.name, g.group_uid AS "groupUid", a.asset_uid AS "assetUid", a.description, a.nature
 		 FROM grafanadb.group g
 		 LEFT JOIN grafanadb.asset a ON a.group_id = g.id AND a.context = 'asset'
 		 WHERE g.org_id = $1
@@ -542,7 +546,7 @@ export const getOrganizationOverview = async (
 	const key = (g: string, a: string) => `${g}|${a}`;
 	const stateOf = new Map(states.rows.map((s) => [key(s.groupUid, s.assetUid), s]));
 	const withHistory = groupRows.rows
-		.filter((r): r is GroupAssetRow & { assetUid: string } => !!r.assetUid)
+		.filter((r): r is GroupAssetRow & { assetUid: string } => !!r.assetUid && r.nature !== "conceptual")
 		.filter((r) => stateOf.get(key(r.groupUid, r.assetUid))?.history === true);
 
 	const resourcesRead = getOverviewResources(orgId, from);
@@ -623,10 +627,11 @@ export const getOrganizationOverview = async (
 	const seriesAlarms = buckets.map(() => ({} as Record<string, number>));
 	const bucketIndex = new Map(buckets.map((b, i) => [b.start, i]));
 
-	const groupsById = new Map<number, { name: string; groupUid: string; assets: string[] }>();
+	const groupsById = new Map<number, { name: string; groupUid: string; assets: string[]; conceptual: number }>();
 	for (const r of groupRows.rows) {
-		const g = groupsById.get(r.id) ?? { name: r.name, groupUid: r.groupUid, assets: [] };
-		if (r.assetUid) g.assets.push(r.assetUid);
+		const g = groupsById.get(r.id) ?? { name: r.name, groupUid: r.groupUid, assets: [], conceptual: 0 };
+		if (r.assetUid && r.nature === "conceptual") g.conceptual++;
+		else if (r.assetUid) g.assets.push(r.assetUid);
 		groupsById.set(r.id, g);
 	}
 	const raisedOf = new Map<number, number>();
@@ -649,6 +654,7 @@ export const getOrganizationOverview = async (
 	const totals = {
 		groups: groupsById.size,
 		assets: 0,
+		conceptualAssets: 0,
 		assetsWithHistory: 0,
 		inactiveAssets: 0,
 		known: 0,
@@ -704,6 +710,7 @@ export const getOrganizationOverview = async (
 		const activeCount = Object.values(activeLevels).reduce((s, n) => s + n, 0);
 
 		totals.assets += g.assets.length;
+		totals.conceptualAssets += g.conceptual;
 		totals.assetsWithHistory += historyCount;
 		totals.inactiveAssets += inactive;
 		totals.known += known;
@@ -722,6 +729,7 @@ export const getOrganizationOverview = async (
 			id,
 			name: g.name,
 			assets: g.assets.length,
+			conceptualAssets: g.conceptual,
 			assetsWithHistory: historyCount,
 			inactiveAssets: inactive,
 			availability: known > 0 ? roundTo(available / known, 5) : null,
@@ -774,6 +782,7 @@ export const getOrganizationOverview = async (
 		totals: {
 			groups: totals.groups,
 			assets: totals.assets,
+			conceptualAssets: totals.conceptualAssets,
 			assetsWithHistory: totals.assetsWithHistory,
 			inactiveAssets: totals.inactiveAssets,
 			availability: totals.known > 0 ? roundTo(totals.available / totals.known, 5) : null,

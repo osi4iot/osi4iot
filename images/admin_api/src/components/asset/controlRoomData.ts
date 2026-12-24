@@ -34,6 +34,8 @@ export interface IControlRoomAsset {
 	assetUid: string;
 	description: string;
 	assetType: string;
+	// conceptual: the frame of a content, without position (docs/grafo_assets.md §18)
+	nature: "physical" | "conceptual";
 	state: Record<string, unknown>;
 	lastUpdated: string | null;
 	lastData: string | null;
@@ -57,6 +59,7 @@ interface AssetRow {
 	assetUid: string;
 	description: string;
 	assetType: string;
+	nature: string | null;
 }
 
 interface TopicRow {
@@ -131,7 +134,7 @@ const lastMessages = async (groupUid: string, topicUids: string[]): Promise<Map<
 
 export const getControlRoomData = async (groupId: number, groupUid: string, canSeeLogs = false): Promise<IControlRoomData> => {
 	const assets = await pool.query<AssetRow>(
-		`SELECT a.id, a.asset_uid AS "assetUid", a.description, t.type AS "assetType"
+		`SELECT a.id, a.asset_uid AS "assetUid", a.description, t.type AS "assetType", a.nature
 		 FROM grafanadb.asset a INNER JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
 		 WHERE a.group_id = $1 AND a.context = 'asset'
 		 ORDER BY a.description`,
@@ -211,6 +214,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 				assetUid: a.assetUid,
 				description: a.description,
 				assetType: a.assetType,
+				nature: a.nature === "conceptual" ? "conceptual" : "physical",
 				state: state?.state && typeof state.state === "object" ? state.state : {},
 				lastUpdated: iso(state?.lastUpdated),
 				lastData,

@@ -1758,8 +1758,8 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
 
 const ASSET_GRAPH_SKILL_MD = `---
 name: asset-graph
-description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
-version: "1.0"
+description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
+version: "1.1"
 tags: [assets, fleet, organisation, sensors]
 requires_mcp: [asset_graph]
 ---
@@ -1777,11 +1777,25 @@ The group's assets form a graph of nodes:
   follow their positions and states. A control room is a root asset that
   only shows others.
 - folder: only classifies or orders (North zone, Electric, Line 1). It is
-  not a thing and has no data.
+  not a thing and has no data. Folders inside an asset classify its
+  subassets; folders at the top are the group's (a course and its
+  blocks, the zones of a company) and classify root assets: an asset
+  inside group folders is still a root asset, with its own digital twin.
 - device: what connects to the platform and sends the messages (a
   gateway, a PLC, a phone, a GPS tracker).
 - topic: a stream of messages of a device (or of the digital twin).
 - sensor: a measured quantity of a topic; a sensor measures an asset.
+
+Every asset has a nature:
+
+- physical: a thing in a place, with a position (a fixed one, or a
+  moving one from its geolocation sensors).
+- conceptual: the frame of a content, such as a topic of a university
+  course, without position. It may have folders, subassets, sensors and
+  a digital twin, but never a position, a route or geolocation
+  sensors. Do not place it on a map nor pass it to geo_data as a point.
+
+A subasset is of the nature of its root asset.
 
 ## 2. Finding things
 
@@ -1804,6 +1818,8 @@ repeat. list-sensors and list-asset-states show the path of each asset.
 - Say where a node is with its path (Taxi company / North / Electric).
 - Count from the tools, not from memory; say when a list was cut short.
 - A folder is not an asset: it has no state, position or sensors.
+- Say the nature of an asset when it matters: "a conceptual asset (a
+  topic of the course)" has no position to give.
 - To change the graph (folders, subassets), the group's administrators
   use Group admin → Asset graph: the tools only read it.
 `;

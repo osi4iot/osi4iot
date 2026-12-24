@@ -25,7 +25,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
 import { hasMeasurements } from "../../utils/measurements/measurements";
-import { announceAssetGraph, createAssetNode, removeOrphanFolders } from "../assetGraph/assetGraphDAL";
+import { announceAssetGraph, createAssetNode, foldersOfAsset, removeEmptyFolders } from "../assetGraph/assetGraphDAL";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
@@ -236,18 +236,22 @@ export const isAssetDescriptionTaken = async (
 	return result.rows.length !== 0;
 };
 
+// the position as it is stored: none for a conceptual asset
+const positionOf = (asset: IAsset): string | null =>
+	asset.nature === "conceptual" ? null : `(${asset.longitude},${asset.latitude})`;
+
 export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	const queryString = `INSERT INTO grafanadb.asset (group_id, asset_uid,
 		asset_type_id, description, geolocation, icon_radio, icon_size_factor,
-		context, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+		context, nature, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 		RETURNING id, group_id AS "groupId",
 		asset_uid AS "assetUid",
 		asset_type_id AS "assetTypeId",
 		description, icon_radio AS "iconRadio",
-		icon_size_factor AS "iconSizeFactor", context,
-		geolocation[0] AS longitude,
-		geolocation[1] AS latitude,
+		icon_size_factor AS "iconSizeFactor", context, nature,
+		COALESCE(geolocation[0], 0) AS longitude,
+		COALESCE(geolocation[1], 0) AS latitude,
 		created, updated`;
 
 	const result = await pool.query(queryString, [
@@ -255,10 +259,11 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 		assetData.assetUid,
 		assetData.assetTypeId,
 		assetData.description,
-		`(${assetData.longitude},${assetData.latitude})`,
+		positionOf(assetData),
 		assetData.iconRadio,
 		assetData.iconSizeFactor,
 		assetData.context ?? "asset",
+		assetData.nature ?? "physical",
 	]);
 	const newAsset = result.rows[0] as IAsset;
 	// its row in the IoT DB's asset states, with the default state (OK, no alarms)
@@ -402,28 +407,32 @@ export const updateAssetByPropName = async (
 	const query = `UPDATE grafanadb.asset SET description = $1,
 				geolocation = $2, icon_radio = $3,
 				icon_size_factor = $4,
-				asset_type_id = $5, updated = NOW()
+				asset_type_id = $5, nature = $7, updated = NOW()
 				WHERE grafanadb.asset.${propName} = $6;`;
 	await pool.query(query, [
 		asset.description,
-		`(${asset.longitude},${asset.latitude})`,
+		positionOf(asset),
 		asset.iconRadio,
 		asset.iconSizeFactor,
 		asset.assetTypeId,
 		propValue,
+		asset.nature ?? "physical",
 	]);
 	await announceAssetToPipelines("update", asset);
 };
 
 export const deleteAssetByPropName = async (propName: string, propValue: string | number): Promise<void> => {
+	const before = await pool.query<{ id: string }>(`SELECT id FROM grafanadb.asset WHERE ${propName} = $1`, [propValue]);
+	const folders = before.rows[0] ? await foldersOfAsset(Number(before.rows[0].id)) : [];
 	const result = await pool.query(`DELETE FROM grafanadb.asset WHERE ${propName} = $1 RETURNING id, group_id AS "groupId", asset_uid AS "assetUid"`, [propValue]);
 	const context = {
 		groupId: result.rows[0].groupId,
 	};
 	await natsClient.jsPublish("asset", "delete", result.rows[0].id, context);
 	await deleteAssetStateRowOfAsset(result.rows[0].groupId, result.rows[0].assetUid);
-	// its node went with it: its subassets are roots now, and its folders go (docs/grafo_assets.md, 4.3)
-	await removeOrphanFolders(Number(result.rows[0].groupId));
+	// its node went with it: its subassets are roots now; its folders left empty go, those holding them stay as
+	// folders of the group (docs/grafo_assets.md, 4.3 and §18)
+	await removeEmptyFolders(folders);
 	await announceAssetGraph(Number(result.rows[0].groupId));
 };
 
@@ -453,8 +462,9 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.geolocation[0] AS longitude,
-		grafanadb.asset.geolocation[1] AS latitude, 
+		grafanadb.asset.nature,
+		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
+		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
@@ -477,8 +487,9 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.geolocation[0] AS longitude,
-		grafanadb.asset.geolocation[1] AS latitude, 
+		grafanadb.asset.nature,
+		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
+		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
@@ -505,8 +516,9 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.geolocation[0] AS longitude,
-		grafanadb.asset.geolocation[1] AS latitude, 
+		grafanadb.asset.nature,
+		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
+		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
@@ -530,8 +542,9 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.geolocation[0] AS longitude,
-		grafanadb.asset.geolocation[1] AS latitude, 
+		grafanadb.asset.nature,
+		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
+		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
@@ -564,8 +577,9 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.geolocation[0] AS longitude,
-		grafanadb.asset.geolocation[1] AS latitude, 
+		grafanadb.asset.nature,
+		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
+		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
@@ -699,8 +713,57 @@ export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: number): Prom
 	return response.rows as IDigitalTwinTopic[];
 };
 
+// the sensor types that give a position: a conceptual asset has none (docs/grafo_assets.md §18)
+export const GEOLOCATION_SENSOR_TYPES = ["Mobile geolocation", "Geolocation"];
+
+// The geolocation sensors of some assets: "sensor_1 of Taxi 01"
+export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<string[]> => {
+	if (assetIds.length === 0) return [];
+	const result = await pool.query<{ sensorRef: string; description: string }>(
+		`SELECT s.sensor_ref AS "sensorRef", a.description
+		FROM grafanadb.sensor s
+		JOIN grafanadb.sensor_type st ON st.id = s.sensor_type_id
+		JOIN grafanadb.asset a ON a.id = s.asset_id
+		WHERE s.asset_id = ANY($1::bigint[]) AND st.type = ANY($2::text[])
+		ORDER BY a.description, s.sensor_ref`,
+		[assetIds, GEOLOCATION_SENSOR_TYPES]
+	);
+	return result.rows.map((row) => `${row.sensorRef} of ${row.description}`);
+};
+
+// Why a sensor of a type cannot be on an asset: a conceptual asset (and its subassets, of its nature) has no position,
+// so no geolocation sensors (docs/grafo_assets.md §18). "" when it can.
+export const conceptualAssetSensorProblem = async (assetId: number, sensorTypeId: unknown): Promise<string> => {
+	const result = await pool.query<{ nature: string; type: string | null }>(
+		`SELECT a.nature, st.type FROM grafanadb.asset a
+		LEFT JOIN grafanadb.sensor_type st ON st.id = $2
+		WHERE a.id = $1`,
+		[assetId, Number(sensorTypeId) || 0]
+	);
+	const row = result.rows[0];
+	if (!row || row.nature !== "conceptual" || !GEOLOCATION_SENSOR_TYPES.includes(row.type ?? "")) return "";
+	return `A conceptual asset has no position: it cannot have a sensor of type "${row.type}"`;
+};
+
+// The subassets of a root follow its nature: a conceptual one loses its position, a physical one starts at its root's
+export const setNatureOfSubassets = async (
+	groupId: number,
+	subassetIds: number[],
+	nature: "physical" | "conceptual",
+	longitude: number,
+	latitude: number
+): Promise<void> => {
+	if (subassetIds.length === 0) return;
+	await pool.query(
+		`UPDATE grafanadb.asset SET nature = $2, geolocation = $3, updated = NOW() WHERE id = ANY($1::bigint[])`,
+		[subassetIds, nature, nature === "conceptual" ? null : `(${longitude},${latitude})`]
+	);
+	for (const id of subassetIds) await announceAssetToPipelines("update", { id, groupId } as IAsset);
+};
+
 export const updateGroupAssetsLocation = async (geoJsonDataString: string, group: IGroup): Promise<void> => {
-	const groupAssets = await getAssetsByGroupId(group.id);
+	// the conceptual assets have no position
+	const groupAssets = (await getAssetsByGroupId(group.id)).filter((asset) => asset.nature !== "conceptual");
 	if (groupAssets.length !== 0) {
 		const geojsonObj = JSON.parse(geoJsonDataString);
 		const geoPolygon = polygon(geojsonObj.features[0].geometry.coordinates);

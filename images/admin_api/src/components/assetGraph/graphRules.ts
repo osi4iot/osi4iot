@@ -1,6 +1,6 @@
 // The rules of the asset graph (docs/grafo_assets.md, §3.3 and §4): what each kind of node may contain, and the
 // limits of today (a tree of "contains" edges, one level of subassets, digital twins only on root assets, control
-// rooms alone). Pure: the DAL gives the graph of the group and asks before writing. Relaxing a rule later is a
+// rooms alone, subassets of the nature of their root; folders of the group above the root assets, §18). Pure: the DAL gives the graph of the group and asks before writing. Relaxing a rule later is a
 // change here (and, for several parents, dropping the unique index of the edges).
 
 export const NODE_KINDS = ["folder", "asset", "device", "topic", "sensor"] as const;
@@ -30,6 +30,8 @@ export interface RuleNode {
 	// the asset of an asset node: whether it has a digital twin, and whether it is a control room (a virtual asset)
 	hasTwin?: boolean;
 	virtual?: boolean;
+	// physical (a thing in a place) or conceptual (the frame of a content, without position)
+	nature?: "physical" | "conceptual";
 	label: string;
 }
 
@@ -79,47 +81,69 @@ export const rootOf = (parentOf: Map<number, number>, id: number): number => {
 const assetsAbove = (graph: RuleGraph, parentOf: Map<number, number>, id: number): number =>
 	ancestorsOf(parentOf, id).filter((a) => graph.nodes.get(a)?.kind === "asset").length;
 
+// the nearest asset above a node (undefined: none, a root asset or a folder of the group)
+const assetAbove = (graph: RuleGraph, parentOf: Map<number, number>, id: number): RuleNode | undefined => {
+	for (const a of ancestorsOf(parentOf, id)) {
+		const n = graph.nodes.get(a);
+		if (n?.kind === "asset") return n;
+	}
+	return undefined;
+};
+
+const natureOf = (n: RuleNode): string => n.nature ?? "physical";
+
 // Why a node cannot go under a parent (null: none, the root), or null if it can
 export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number | null): string | null => {
 	const node = graph.nodes.get(nodeId);
 	if (!node) return "The node is not in this group";
 	if (parentId === null) {
-		if (node.kind !== "asset") return `A ${node.kind} is always inside something: only an asset can be a root`;
-		return null;
-	}
-	const parent = graph.nodes.get(parentId);
-	if (!parent) return "The new parent is not in this group";
-	if (parentId === nodeId) return "A node cannot contain itself";
-	if (!CONTAINS[parent.kind].includes(node.kind)) {
-		return `A ${parent.kind} cannot contain a ${node.kind}`;
-	}
-	if (subtreeOf(graph, nodeId).includes(parentId)) return `"${parent.label}" is inside "${node.label}"`;
-	// control rooms: always roots, without folders nor subassets
-	if (node.kind === "asset" && node.virtual) return "A control room is always a root asset";
-	const parentPath = [parentId, ...ancestorsOf(graph.parentOf, parentId)];
-	const virtualAbove = parentPath.map((id) => graph.nodes.get(id)).find((n) => n?.kind === "asset" && n.virtual);
-	if (virtualAbove && (node.kind === "folder" || node.kind === "asset")) {
-		return `The control room "${virtualAbove.label}" has no folders nor subassets`;
+		// a root asset, or a folder of the group (what it holds up to the first asset is of the group's level)
+		if (node.kind !== "asset" && node.kind !== "folder") {
+			return `A ${node.kind} is always inside something: only an asset or a folder can be at the top`;
+		}
+	} else {
+		const parent = graph.nodes.get(parentId);
+		if (!parent) return "The new parent is not in this group";
+		if (parentId === nodeId) return "A node cannot contain itself";
+		if (!CONTAINS[parent.kind].includes(node.kind)) {
+			return `A ${parent.kind} cannot contain a ${node.kind}`;
+		}
+		if (subtreeOf(graph, nodeId).includes(parentId)) return `"${parent.label}" is inside "${node.label}"`;
+		// control rooms: without folders nor subassets
+		const parentPath = [parentId, ...ancestorsOf(graph.parentOf, parentId)];
+		const virtualAbove = parentPath.map((id) => graph.nodes.get(id)).find((n) => n?.kind === "asset" && n.virtual);
+		if (virtualAbove && (node.kind === "folder" || node.kind === "asset")) {
+			return `The control room "${virtualAbove.label}" has no folders nor subassets`;
+		}
 	}
 	// the graph as it would be
 	const parentOf = new Map(graph.parentOf);
-	parentOf.set(nodeId, parentId);
+	if (parentId === null) parentOf.delete(nodeId);
+	else parentOf.set(nodeId, parentId);
 	for (const id of subtreeOf(graph, nodeId)) {
 		const n = graph.nodes.get(id);
 		if (n?.kind !== "asset") continue;
 		const above = assetsAbove(graph, parentOf, id);
+		if (above > 0 && n.virtual) {
+			return `"${n.label}" is a control room: always a root asset (it may be in folders of the group)`;
+		}
 		if (above > MAX_ASSET_LEVELS) {
 			return `"${n.label}" would be a subasset of a subasset: only one level of subassets`;
 		}
 		if (above > 0 && n.hasTwin) {
 			return `"${n.label}" has a digital twin: only a root asset has one (delete or move its digital twin first)`;
 		}
+		const root = assetAbove(graph, parentOf, id);
+		if (root && natureOf(root) !== natureOf(n)) {
+			return `"${n.label}" is ${natureOf(n)} and "${root.label}" is ${natureOf(root)}: a subasset is of the nature of its root asset`;
+		}
 	}
 	return null;
 };
 
-// Why a folder cannot be created under a parent, or null if it can
-export const newFolderProblem = (graph: RuleGraph, parentId: number, name: string): string | null => {
+// Why a folder cannot be created under a parent (null: a folder of the group, at the top), or null if it can
+export const newFolderProblem = (graph: RuleGraph, parentId: number | null, name: string): string | null => {
+	if (parentId === null) return folderNameProblem(name);
 	const parent = graph.nodes.get(parentId);
 	if (!parent) return "The parent is not in this group";
 	if (!CONTAINS[parent.kind].includes("folder")) return `A ${parent.kind} cannot contain a folder`;
