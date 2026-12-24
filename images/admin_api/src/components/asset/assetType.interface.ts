@@ -14,6 +14,8 @@ export default interface IAssetType {
 	nature?: string;
 	// the topics, sensors and devices its assets get (stage G3b): JSON on input, an object as read
 	structure?: unknown;
+	// its digital twin's viewer data, summarized (stage G3c): null when it has none
+	twinSummary?: { files: number; savedFrom: string; savedAt: string; description: string; slides: number } | null;
 	created?: string;
 	updated?: string;
 }

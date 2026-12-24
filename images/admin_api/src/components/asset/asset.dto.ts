@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsArray, IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
+import { IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
 import CreateAssetTopicsRefDto from "./createAssetTopicsRef.dto";
 import CreateAssetSensorsRefDto from "./createAssetSensorsRef.dto";
 
@@ -39,6 +39,11 @@ class CreateAssetDto {
 	@IsOptional()
 	@IsArray()
 	public devices?: unknown[];
+
+	// a digital twin with its template's viewer data, when the template has one (stage G3c); default true
+	@IsOptional()
+	@IsBoolean()
+	public withTwin?: boolean;
 
 }
 

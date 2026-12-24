@@ -39,6 +39,11 @@ class CreateAssetTypeDto {
 	@IsString()
 	public structure?: string;
 
+	// on an edit: the template no longer gives a digital twin (stage G3c)
+	@IsOptional()
+	@IsBoolean()
+	public removeTwin?: boolean;
+
 	isPredefined: boolean;
 }
 

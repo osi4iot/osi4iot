@@ -945,10 +945,13 @@ export const createDigitalTwin = async (
 		if (group.isAdminGroup && asset.description === "System monitoring") {
 			digitalTwinDashboardId = await createSystemMonitoringDashboard(group, dashboardTitle);
 		} else {
+			// its Grafana dashboard shows the asset's first measurement topic; an asset without one (made from a
+			// template without dev2pdb_1, stage G3c) has no dashboard
 			const assetTopic = await getAssetTopicByAssetIdAndTopicRef(assetId, "dev2pdb_1");
-			const topic = await getTopicByProp("id", assetTopic.topicId);
-			const topicUid = topic.topicUid;
-			digitalTwinDashboardId = await createDashboard(group, topicUid, dashboardTitle);
+			if (assetTopic) {
+				const topic = await getTopicByProp("id", assetTopic.topicId);
+				digitalTwinDashboardId = await createDashboard(group, topic.topicUid, dashboardTitle);
+			}
 		}
 	}
 

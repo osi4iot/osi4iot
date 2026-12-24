@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
 import { insertAssetType } from "../asset/assetDAL";
 import IAssetType from "../asset/assetType.interface";
+import { removeTemplateTwinFiles, setTemplateTwin, snapshotTwin, twinOfAsset } from "./templateTwin";
 import { measurementsProblems } from "../../utils/measurements/measurements";
 import { assetTopicRefPrefix, assetTopicsRefProblems } from "../asset/assetTopicRefs";
 import {
@@ -283,7 +284,7 @@ export const templateFromAsset = async (groupId: number, orgId: number, assetId:
 	const a = look.rows[0];
 	if (!a) throw new AssetGraphRefused(404, "The asset does not exist");
 	const structure = await structureOfAsset(groupId, assetId);
-	return insertAssetType({
+	const template = await insertAssetType({
 		orgId,
 		assetTypeUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
 		type,
@@ -297,4 +298,19 @@ export const templateFromAsset = async (groupId: number, orgId: number, assetId:
 		nature: a.nature === "conceptual" ? "conceptual" : "physical",
 		structure: JSON.stringify(structure),
 	});
+	// and its digital twin's viewer data (stage G3c), copied on the server
+	const twin = await twinOfAsset(assetId);
+	if (twin) {
+		try {
+			const snapshot = await snapshotTwin(twin, orgId, template.assetTypeUid);
+			await setTemplateTwin(Number(template.id), snapshot);
+			const { files, savedFrom, savedAt, description } = snapshot;
+			template.twinSummary = { files, savedFrom, savedAt, description, slides: snapshot.slideModels.length };
+		} catch (error) {
+			await pool.query(`DELETE FROM grafanadb.asset_type WHERE id = $1`, [template.id]);
+			await removeTemplateTwinFiles(orgId, template.assetTypeUid).catch((): void => undefined);
+			throw error;
+		}
+	}
+	return template;
 };

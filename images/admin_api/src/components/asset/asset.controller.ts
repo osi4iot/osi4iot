@@ -1,4 +1,5 @@
 import { applyAssetTemplate } from "../template/templateColumns";
+import { getTemplateTwin, removeTemplateTwinFiles, setTemplateTwin, twinFromTemplate } from "../template/templateTwin";
 import { applyTemplateDevices, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -458,6 +459,8 @@ class AssetController implements IController {
 			if (assetType.isPredefined)
 				throw new HttpException(req, res, 500, "Predefined asset type can not be deleted.");
 			await deleteAssetTypeByPropName(propName, propValue);
+			// the files of its digital twin (stage G3c)
+			await removeTemplateTwinFiles(Number(orgId), assetType.assetTypeUid).catch((): void => undefined);
 			const message = { message: "Asset template deleted: the assets made with it keep what they copied" };
 			res.status(200).json(message);
 		} catch (error) {
@@ -484,6 +487,10 @@ class AssetController implements IController {
 			const structure = await this.checkedStructure(req, res, assetTypeData.structure, orgId);
 			assetType = { ...assetType, ...assetTypeData, structure: structure ?? null };
 			await updateAssetTypeByPropName(propName, propValue, assetType);
+			if ((assetTypeData as { removeTwin?: unknown }).removeTwin === true) {
+				await setTemplateTwin(Number(assetType.id), null);
+				await removeTemplateTwinFiles(Number(orgId), assetType.assetTypeUid).catch((): void => undefined);
+			}
 			// what was made with the template keeps its copy, unless the editor asks to copy it again
 			const applied = applyToExisting ? await applyAssetTemplate(Number(assetType.id)) : 0;
 			const message = {
@@ -528,7 +535,8 @@ class AssetController implements IController {
 				throw new HttpException(req, res, 409, `The organization already has an asset template "${type}"`);
 			}
 			const template = await templateFromAsset(Number(req.group.id), orgId, Number(asset.id), type);
-			const message = { message: `The asset template "${type}" has been made from "${asset.description}"`, id: template.id };
+			const withTwin = template.twinSummary ? ", with its digital twin's viewer data" : "";
+			const message = { message: `The asset template "${type}" has been made from "${asset.description}"${withTwin}`, id: template.id };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).json(message);
 		} catch (error) {
@@ -806,10 +814,29 @@ class AssetController implements IController {
 				if (problems.length) throw new HttpException(req, res, 400, `The devices: ${problems.join(". ")}`);
 			}
 			delete assetData.devices;
+			// the digital twin of its template (stage G3c): made with it, unless the form says no
+			const withTwin = assetData.withTwin !== false;
+			delete assetData.withTwin;
+			const templateTwin = withTwin && assetData.assetTypeId ? await getTemplateTwin(Number(assetData.assetTypeId)) : null;
 			const newAsset = await createNewAsset(req.group, assetData);
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
+			let twinNote = "";
+			if (templateTwin?.twin) {
+				try {
+					const made = await twinFromTemplate(req.group, newAsset, templateTwin, templateTwin.twin);
+					twinNote = templateTwin.twin.files
+						? "Its digital twin is made; the server is copying its viewer data, and its pipeline starts when they are in place"
+						: "Its digital twin is made";
+					if (made.missing.length) {
+						warnings.push(`The 3D models of the twin point at sensors the asset does not have: ${made.missing.join(", ")}`);
+					}
+				} catch (error) {
+					warnings.push(`Its digital twin could not be made: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
+			const notes = [twinNote, ...warnings].filter(Boolean);
 			const message = {
-				message: warnings.length ? `A new asset has been created. ${warnings.join(". ")}` : `A new asset has been created`,
+				message: notes.length ? `A new asset has been created. ${notes.join(". ")}` : `A new asset has been created`,
 			};
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
