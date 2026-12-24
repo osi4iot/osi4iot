@@ -396,3 +396,19 @@ cada una con su lon, lat y rumbo (una nave proyectada en un sitio y unos depósi
 - Comprobado en docker (`TestOpenFOAMRoofs`, viento del sur, celdas de 0,75 m, unas 125 000 por caso): una nave de
   20 × 10 m con cubierta a dos aguas de 45° (10 m de alto) y un depósito cilíndrico de 6 m de radio y 10 m de alto.
   Cp medio: faldón a barlovento +0,31, a sotavento −0,57; depósito de frente +0,49, en los costados −0,69.
+
+## 17. M7b: las cargas sobre los edificios de las escenas glb (2026-12-24)
+
+- **El modelo en las coordenadas de una escena**: el ajuste *Scene of the model* (`cfdLoadScene`) del nodo FEM Runner
+  viewer o solve, u `origin.scene` en `geo.CfdPressureLoads`, dice la diapositiva cuya escena es el modelo (como lo da
+  `fem.FromScene`). El origen es el de esa escena en el nodo `cfd_wind` (su lon, lat y rumbo en `cfdScenes`). Los
+  puntos de cada objeto, guardados desde su base (su punto más bajo), se suben a la z más baja de ese objeto en la
+  escena (`Geo.inScene`): el modelo encuentra cada objeto a su altura, también si la escena se apoyó en el terreno.
+- **`scene:<diapositiva>`** en *Buildings of the pressures* nombra todos los objetos de esa escena.
+- **Láminas con aire por las dos caras** (fem_go_lib `PressureLoads`): una marquesina, un muro fino abierto. La carga
+  es `q · (Cp de su cara trasera − Cp de la delantera)` a lo largo de su normal; una cara sin puntos toma Cpi. Con una
+  sola cara, como antes.
+- Comprobado en docker (`TestOpenFOAMCanopy`): una marquesina de 12 × 8 m a 5 m, celdas de 0,25 m: Cp en las dos
+  caras (450 puntos cada una) y las 192 láminas de una placa en su sitio cargadas.
+- **Límite**: snappyHexMesh necesita celdas de la mitad del grueso de un objeto o menos para verlo; un muro de 0,2 m
+  con celdas de 1 m se pierde o sale mal. Para chapas sin grueso harían falta *baffles* (sin hacer).

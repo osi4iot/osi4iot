@@ -781,3 +781,6 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
 - **M7b, cubiertas** (`docs/cfd_viento.md` §16): las cubiertas de OSM y del GeoJSON (a un agua, dos aguas, cuatro
   aguas, piramidal, gambrel, mansarda, cúpula y bóveda) y los Cp de los objetos de las escenas, curvos o no, como
   cargas FEM.
+- **M7b, cargas sobre edificios glb** (`docs/cfd_viento.md` §17): el modelo en las coordenadas de una escena
+  (`cfdLoadScene`, `origin.scene`), `scene:<diapositiva>` en los edificios de las presiones y las láminas con aire por
+  las dos caras.
