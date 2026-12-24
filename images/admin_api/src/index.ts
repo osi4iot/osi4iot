@@ -59,6 +59,7 @@ import AssetGraphController from "./components/assetGraph/assetGraph.controller"
 import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
 import { ensureTemplateColumns } from "./components/template/templateColumns";
 import { removeSensorDashboards } from "./components/sensor/sensorDashboardsMigration";
+import { removePlatformDashboards } from "./components/group/dashboardsRemoval";
 
 const main = async (): Promise<void> => {
 	try {
@@ -199,6 +200,16 @@ const main = async (): Promise<void> => {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The Grafana dashboards of the sensors could not be deleted: %s", message);
+			}
+		}
+		// no Grafana dashboards made by the platform (asset graph G4d): those of older versions are deleted
+		if (process_env.REPLICA === "1") {
+			try {
+				const deleted = await removePlatformDashboards();
+				if (deleted > 0) logger.log("info", `The Grafana dashboards of the platform were deleted: ${deleted}`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The Grafana dashboards of the platform could not be deleted: %s", message);
 			}
 		}
 		// the nodes of the asset graph of what was there before it: the assets (G1), their devices, topics and sensors (G2)

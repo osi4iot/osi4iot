@@ -23,7 +23,6 @@ import {
 	getAssetTypeByTypeAndOrgId,
 	insertAssetType,
 } from "./assetDAL";
-import { createDashboard } from "../group/dashboardDAL";
 import { getTopicByProp } from "../topic/topicDAL";
 import { createDigitalTwin, getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import IDigitalTwin from "../digitalTwin/digitalTwin.interface";
@@ -166,12 +165,11 @@ export const createControlRoom = async (
 		created = "both";
 	}
 
-	// its digital twin: no 3D model; its Grafana dashboard on the computed indicators' topic
+	// its digital twin: no 3D model, no Grafana dashboard (asset graph G4d: its panels are in the Viewer)
 	const digitalTwinUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const assetTopic = await getAssetTopicByAssetIdAndTopicRef(asset.id, "dtm2pdb_1");
 	const topic = assetTopic ? await getTopicByProp("id", assetTopic.topicId) : null;
 	if (!topic) throw new Error("its topic for computed indicators (dtm2pdb_1) is missing");
-	const dashboardId = await createDashboard(group, topic.topicUid, `DT_${digitalTwinUid}`);
 	const digitalTwin = await createDigitalTwin(
 		group,
 		asset,
@@ -185,7 +183,9 @@ export const createControlRoom = async (
 			digitalTwinSimulationFormat: "{}",
 			sensorsRef: [],
 		},
-		dashboardId
+		null,
+		false,
+		false
 	);
 	if (!digitalTwin) throw new Error("its digital twin could not be created");
 	logger.log("info", `Control room (${context}) of group ${group.id}: asset ${asset.id}, digital twin ${digitalTwin.id}`);

@@ -64,7 +64,6 @@ import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeceptio
 import { FolderPermissionOption } from "../group/interfaces/FolerPermissionsOptions";
 import CreateGroupAdminDto from "../group/interfaces/groupAdmin.dto";
 import { RoleInGroupOption } from "../group/interfaces/RoleInGroupOptions";
-import { createHomeDashboard } from "../group/dashboardDAL";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IOrganization from "./interfaces/organization.interface";
 import UpdateOrganizationDto from "./interfaces/updateOrganization.dto";
@@ -442,7 +441,6 @@ class OrganizationController implements IController {
 				defaultOrgGroup.groupAdminDataArray.forEach((admin, index) => (admin.userId = adminIdArray[index]));
 				const group = await createGroup(orgId, defaultOrgGroup, organizationData.name, true);
 				await addOrgUsersToDefaultOrgGroup(orgId, organizationData.orgAdminArray);
-				await createHomeDashboard(orgId, organizationData.acronym, organizationData.name, group.folderId);
 
 				const floorData = await getFloorByOrgIdAndFloorNumber(orgId, group.floorNumber);
 				const geoJsonDataString = findGroupGeojsonData(floorData, group.featureIndex);

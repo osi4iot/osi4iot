@@ -12,7 +12,6 @@ import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
 import { getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
 import { createTopic } from "../topic/topicDAL";
 import ITopic from "../topic/topic.interface";
-import { createSystemMonitoringSensorDashboard } from "../group/dashboardDAL";
 import { createNewSensor, getSensorTypeByPropName } from "../sensor/sensorDAL";
 import IAssetTopic from "./assetTopic.interface";
 import IMqttDigitalTwinTopicInfo from "../digitalTwin/mqttDigitalTwinTopicInfo.interface";
@@ -411,15 +410,14 @@ export const createSystemMonitoringAsset = async (
 		assetTopics.push(assetTopic);
 	}
 
-	// the monitoring dashboards of the platform (logs, hosts, containers, volumes, WAL archiver) are made as before,
-	// in the group's Grafana folder, but no longer tied to a sensor (docs/grafo_assets.md, G2c)
+	// the monitoring sensors of the platform (logs, hosts, containers, volumes, WAL archiver) without Grafana
+	// dashboards (G4d: the System metrics panel of the twin of System monitoring shows them)
 	const sensorsRef = assetData.sensorsRef;
 	for (const sensorRef of sensorsRef) {
 		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
 		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
 		sensorRef.sensorTypeId = sensorType.id;
-		await createSystemMonitoringSensorDashboard(group, sensorRef, sensorUid);
 		await createNewSensor(newAsset.id, sensorRef, sensorUid);
 	}
 

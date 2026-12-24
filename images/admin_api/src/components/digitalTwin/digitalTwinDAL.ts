@@ -9,7 +9,6 @@ import {
 	createTopic,
 	deleteTopicById,
 	getMqttTopicsInfoFromIdArray,
-	getTopicByProp,
 	markInexistentTopics,
 } from "../topic/topicDAL";
 import IMqttTopicInfo from "../topic/mqttTopicInfo.interface";
@@ -17,7 +16,7 @@ import getDomainUrl from "../../utils/helpers/getDomainUrl";
 import IDashboardInfo from "../dashboard/dashboardInfo.interfase";
 import { IDigitalTwinData, IMqttTopicData, IMqttTopicDataShort } from "./digitalTwinGltfData.interface";
 import IDigitalTwinTopic from "./digitalTwinTopic.interface";
-import { createDashboard, createSystemMonitoringDashboard, deleteDashboard } from "../group/dashboardDAL";
+import { deleteDashboard } from "../group/dashboardDAL";
 import IMqttDigitalTwinTopicInfo from "./mqttDigitalTwinTopicInfo.interface";
 import process_env from "../../config/api_config";
 import s3Client from "../../config/s3Config";
@@ -32,7 +31,7 @@ import {
 import IAsset from "../asset/asset.interface";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
 import { mobilePhoneGltfFileData } from "./mobilePhoneGltfFileData";
-import { getAssetTopicByAssetIdAndTopicRef, getAssetTopicsByDigitalTwinId } from "../asset/assetDAL";
+import { getAssetTopicsByDigitalTwinId } from "../asset/assetDAL";
 import { getSensorsByAssetId } from "../sensor/sensorDAL";
 import natsClient from "../../config/natsConfig";
 import { getOrganizationByProp } from "../organization/organizationDAL";
@@ -941,21 +940,9 @@ export const createDigitalTwin = async (
 	const assetId = asset.id;
 	const digitalTwinUid = digitalTwinInput.digitalTwinUid;
 
-	let digitalTwinDashboardId = dashboardId;
-	if (!dashboardId && withDashboard) {
-		const dashboardTitle = `DT_${digitalTwinUid}`;
-		if (group.isAdminGroup && asset.description === "System monitoring") {
-			digitalTwinDashboardId = await createSystemMonitoringDashboard(group, dashboardTitle);
-		} else {
-			// its Grafana dashboard shows the asset's first measurement topic; an asset without one (made from a
-			// template without dev2pdb_1, stage G3c) has no dashboard
-			const assetTopic = await getAssetTopicByAssetIdAndTopicRef(assetId, "dev2pdb_1");
-			if (assetTopic) {
-				const topic = await getTopicByProp("id", assetTopic.topicId);
-				digitalTwinDashboardId = await createDashboard(group, topic.topicUid, dashboardTitle);
-			}
-		}
-	}
+	// no Grafana dashboard is made any more (asset graph G4d: all the charts are in the Viewer); dashboardId and
+	// withDashboard are kept for the callers of before
+	const digitalTwinDashboardId = withDashboard ? dashboardId : null;
 
 	const digitalTwinUpdated: Partial<IDigitalTwin> = {
 		groupId,
@@ -1223,8 +1210,8 @@ export const addDashboardUrls = async (digitalTwins: IDigitalTwin[]): Promise<ID
 		const dashboardInformation = dashboardsInfo.filter(
 			(dashboardInfo) => dashboardInfo.dashboardId === digitalTwin.dashboardId
 		)[0];
-		const dashboardsUrl = generateDashboardsUrl([dashboardInformation]);
-		digitalTwin.dashboardUrl = dashboardsUrl[0];
+		// a twin without dashboard (all since G4d): no link
+		digitalTwin.dashboardUrl = dashboardInformation ? generateDashboardsUrl([dashboardInformation])[0] : "";
 	});
 	return digitalTwinsExtended;
 };

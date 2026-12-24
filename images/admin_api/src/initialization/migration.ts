@@ -11,7 +11,6 @@ import {
 	getAllGroups,
 } from "../components/group/groupDAL";
 import { FolderPermissionOption } from "../components/group/interfaces/FolerPermissionsOptions";
-import { createHomeDashboard } from "../components/group/dashboardDAL";
 import IGroup from "../components/group/interfaces/Group.interface";
 import { RoleInGroupOption } from "../components/group/interfaces/RoleInGroupOptions";
 import needle from "needle";
@@ -460,8 +459,6 @@ export const dataBaseInitialization = async () => {
 				const mainOrgGroupAcronym = `${process_env.MAIN_ORGANIZATION_ACRONYM.replace(/ /g, "_")
 					.replace(/"/g, "")
 					.toUpperCase()}_GRAL`;
-				const orgAcronym = process_env.MAIN_ORGANIZATION_ACRONYM.replace(/ /g, "_");
-				const orgName = process_env.MAIN_ORGANIZATION_NAME;
 				const tableGroup = "grafanadb.group";
 				const queryStringGroup = `
 				CREATE TABLE IF NOT EXISTS ${tableGroup}(
@@ -541,7 +538,6 @@ export const dataBaseInitialization = async () => {
 						gpuUsageEnabled: false,
 					};
 					group = await createGroup(1, defaultMainOrgGroup, process_env.MAIN_ORGANIZATION_NAME, true, true);
-					await createHomeDashboard(1, orgAcronym, orgName, group.folderId);
 					const groupMember = {
 						userId: 2,
 						firstName: process_env.PLATFORM_ADMIN_FIRST_NAME,
