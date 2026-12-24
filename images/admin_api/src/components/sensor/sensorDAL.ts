@@ -182,7 +182,7 @@ export const getSensorTypeByTypeAndOrgId = async (orgId: number, type: string): 
 		grafanadb.sensor_type.is_predefined AS "isPredefined",
 		grafanadb.sensor_type.created, grafanadb.sensor_type.updated
 		FROM grafanadb.sensor_type
-		WHERE grafanadb.sensor.type_name = $1 AND
+		WHERE grafanadb.sensor_type.type = $1 AND
 		grafanadb.sensor_type.org_id = $2`,
 		[type, orgId]
 	);

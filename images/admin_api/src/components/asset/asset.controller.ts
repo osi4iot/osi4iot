@@ -1,5 +1,5 @@
 import { applyAssetTemplate } from "../template/templateColumns";
-import { getTemplateTwin, removeTemplateTwinFiles, setTemplateTwin, twinFromTemplate } from "../template/templateTwin";
+import { copyProgressOfAsset, getTemplateTwin, removeTemplateTwinFiles, setTemplateTwin, twinFromTemplate } from "../template/templateTwin";
 import { applyTemplateDevices, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -100,7 +100,7 @@ class AssetController implements IController {
 				this.getAssetTypesInOrg
 			)
 			.get(
-				`${this.path}}_type/:orgId/:propName/:propValue`,
+				`${this.path}_type/:orgId/:propName/:propValue`,
 				organizationAdminAuth,
 				organizationExists,
 				this.getAssetTypeByProp
@@ -172,6 +172,8 @@ class AssetController implements IController {
 			.post(`/control_room/:groupId`, groupExists, groupAdminAuth, this.postControlRoom)
 			// Save as template: a template of the organization from an asset of the group (stage G3b)
 			.post(`${this.path}_type_from_asset/:groupId/:assetId`, groupExists, groupAdminAuth, this.postTemplateFromAsset)
+			// the copy of its template's viewer data to the twin of a new asset (stage G3c2)
+			.get(`${this.path}_twin_copy/:groupId/:assetId`, groupExists, groupViewerAuth, this.getTwinCopy)
 			// what the panels of a group's control room show (any member of the group)
 			.get(`/control_room/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.getControlRoomData)
 			// what the pipelines of the group logged in the last days (controlRoomLogs.ts; README, "Permissions": only the
@@ -523,6 +525,15 @@ class AssetController implements IController {
 	};
 
 	// Save as template (stage G3b): a new template of the group's organization from one of its assets
+	private getTwinCopy = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const asset = await this.assetOfRoute(req, res);
+			res.status(200).json(await copyProgressOfAsset(Number(asset.id)));
+		} catch (error) {
+			next(error);
+		}
+	};
+
 	private postTemplateFromAsset = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const asset = await this.assetOfRoute(req, res);
@@ -821,9 +832,13 @@ class AssetController implements IController {
 			const newAsset = await createNewAsset(req.group, assetData);
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
 			let twinNote = "";
-			if (templateTwin?.twin) {
+			let digitalTwinId: number | null = null;
+			if (templateTwin?.twin && templateTwin.twin.complete === false) {
+				warnings.push("The digital twin of the template is still being loaded: the asset has none");
+			} else if (templateTwin?.twin) {
 				try {
 					const made = await twinFromTemplate(req.group, newAsset, templateTwin, templateTwin.twin);
+					digitalTwinId = made.twin.id;
 					twinNote = templateTwin.twin.files
 						? "Its digital twin is made; the server is copying its viewer data, and its pipeline starts when they are in place"
 						: "Its digital twin is made";
@@ -837,6 +852,10 @@ class AssetController implements IController {
 			const notes = [twinNote, ...warnings].filter(Boolean);
 			const message = {
 				message: notes.length ? `A new asset has been created. ${notes.join(". ")}` : `A new asset has been created`,
+				assetId: newAsset.id,
+				// its twin made from the template, whose copy asset_twin_copy follows
+				digitalTwinId,
+				twinFiles: digitalTwinId ? templateTwin.twin.files : 0,
 			};
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

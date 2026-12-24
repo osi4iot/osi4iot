@@ -39,6 +39,15 @@ export const ensureTemplateColumns = async (): Promise<void> => {
 			ADD COLUMN IF NOT EXISTS structure jsonb NOT NULL DEFAULT '{}'::jsonb`);
 		// and its digital twin's viewer data (stage G3c, templateTwin.ts): null when it has none
 		await client.query(`ALTER TABLE grafanadb.asset_type ADD COLUMN IF NOT EXISTS twin jsonb`);
+		// the copy of a template's viewer data to the twin of a new asset (stage G3c2): its progress
+		await client.query(`CREATE TABLE IF NOT EXISTS grafanadb.digital_twin_template_copy(
+			digital_twin_id bigint PRIMARY KEY REFERENCES grafanadb.digital_twin(id) ON DELETE CASCADE,
+			template VARCHAR(40) NOT NULL DEFAULT '',
+			total integer NOT NULL DEFAULT 0,
+			copied integer NOT NULL DEFAULT 0,
+			status VARCHAR(20) NOT NULL DEFAULT 'copying',
+			error TEXT NOT NULL DEFAULT '',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
 		await client.query(`DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_asset_type_nature') THEN
 				ALTER TABLE grafanadb.asset_type ADD CONSTRAINT chk_asset_type_nature CHECK (nature IN ('physical', 'conceptual'));

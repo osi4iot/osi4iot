@@ -114,7 +114,8 @@ export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
 			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
 			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb))) END AS "twinSummary",
+			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		ORDER BY grafanadb.asset_type.id  ASC;`
@@ -140,7 +141,8 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
 			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
 			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb))) END AS "twinSummary",
+			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.org_id = ANY($1::bigint[])
@@ -168,7 +170,8 @@ export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]>
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
 			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
 			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb))) END AS "twinSummary",
+			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 			grafanadb.asset_type.created, grafanadb.asset_type.updated
 			FROM grafanadb.asset_type
 			WHERE grafanadb.asset_type.org_id = $1
@@ -200,7 +203,8 @@ export const getAssetTypeByPropName = async (
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
 			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
 			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb))) END AS "twinSummary",
+			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.${propName} = $1 AND
@@ -228,7 +232,8 @@ export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): P
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
 			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
 			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb))) END AS "twinSummary",
+			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.type = $1 AND

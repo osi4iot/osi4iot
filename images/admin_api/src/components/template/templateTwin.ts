@@ -8,7 +8,16 @@ import { createDigitalTwin } from "../digitalTwin/digitalTwinDAL";
 import { missingSensorsRef } from "../digitalTwin/digitalTwinParts";
 import { updateDigitalTwinPipeline } from "../digitalTwin/pipeline";
 import PipelineDto from "../digitalTwin/pipeline.dto";
-import { copyPrefix, refreshTwinFromModels, removePrefix, setSlideModelRow, twinKeyBase } from "../digitalTwin/slideModels";
+import {
+	copyObject,
+	copyPrefix,
+	IS3Object,
+	listObjects,
+	refreshTwinFromModels,
+	removePrefix,
+	setSlideModelRow,
+	twinKeyBase,
+} from "../digitalTwin/slideModels";
 import { saveViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { IViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 
@@ -48,6 +57,8 @@ export interface ITemplateTwin {
 	files: number;
 	savedFrom: string;
 	savedAt: string;
+	// false while an imported template's files are being uploaded (stage G3c2): not given to new assets
+	complete?: boolean;
 }
 
 export const templateTwinKeyBase = (orgId: number, assetTypeUid: string): string =>
@@ -122,7 +133,7 @@ export const removeTemplateTwinFiles = async (orgId: number, assetTypeUid: strin
 export const twinFromTemplate = async (
 	group: IGroup,
 	asset: IAsset,
-	template: { assetTypeUid: string; orgId?: number },
+	template: { assetTypeUid: string; orgId?: number; type?: string },
 	twinData: ITemplateTwin
 ): Promise<{ twin: IDigitalTwin; copied: Promise<void>; missing: string[] }> => {
 	const sensorsRef = [...new Set(twinData.slideModels.flatMap((s) => s.sensorsRef ?? []))];
@@ -158,9 +169,23 @@ export const twinFromTemplate = async (
 	if (twinData.layout) await saveViewerLayout(Number(group.id), twin.id, twinData.layout as IViewerLayout, "template");
 	for (const s of twinData.slideModels) await setSlideModelRow(twin.id, s.slideId, s.fileName, s.sensorsRef ?? []);
 	const orgId = Number(template.orgId ?? group.orgId);
+	const from = templateTwinKeyBase(orgId, template.assetTypeUid);
+	const objects: IS3Object[] = [];
+	for (const folder of TWIN_TEMPLATE_FOLDERS) objects.push(...(await listObjects(`${from}/${folder}`)));
+	await setCopyProgress(twin.id, { template: template.type ?? "", total: objects.length, copied: 0, status: "copying" });
 	const copied = (async () => {
-		const from = templateTwinKeyBase(orgId, template.assetTypeUid);
-		for (const folder of TWIN_TEMPLATE_FOLDERS) await copyPrefix(`${from}/${folder}`, `${twinKeyBase(twin)}/${folder}`);
+		// object by object, the progress in digital_twin_template_copy (Create asset shows it while the page is open)
+		let done = 0;
+		let reported = Date.now();
+		for (const o of objects) {
+			await copyObject(o.key, `${twinKeyBase(twin)}/${o.key.slice(from.length + 1)}`);
+			done++;
+			if (Date.now() - reported > 1000) {
+				reported = Date.now();
+				await setCopyProgress(twin.id, { copied: done });
+			}
+		}
+		await setCopyProgress(twin.id, { copied: done, status: "pipeline" });
 		// the pipeline last: it starts with everything in place (a template without one keeps the default pipeline)
 		// (the checks of a pipeline saved in the Viewer: no cycles, LLM enabled in the group for AI agents)
 		const nodes = pipelineNodesOf(twinData.pipelineFileData);
@@ -177,16 +202,20 @@ export const twinFromTemplate = async (
 			);
 		}
 		await refreshTwinFromModels(twin);
-	})().catch((error) => {
+		await setCopyProgress(twin.id, { status: "done" });
+	})().catch(async (error) => {
 		const message = error instanceof Error ? error.message : String(error);
 		logger.log("error", `The viewer data of the template could not be copied to the digital twin ${twin.id}: %s`, message);
+		await setCopyProgress(twin.id, { status: "error", error: message.slice(0, 500) }).catch((): void => undefined);
 	});
 	return { twin, copied, missing };
 };
 
-export const getTemplateTwin = async (assetTypeId: number): Promise<{ assetTypeUid: string; orgId: number; twin: ITemplateTwin | null } | null> => {
-	const result = await pool.query<{ assetTypeUid: string; orgId: number; twin: ITemplateTwin | null }>(
-		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", twin FROM grafanadb.asset_type WHERE id = $1`,
+export const getTemplateTwin = async (
+	assetTypeId: number
+): Promise<{ assetTypeUid: string; orgId: number; type: string; twin: ITemplateTwin | null } | null> => {
+	const result = await pool.query<{ assetTypeUid: string; orgId: number; type: string; twin: ITemplateTwin | null }>(
+		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", type, twin FROM grafanadb.asset_type WHERE id = $1`,
 		[assetTypeId]
 	);
 	return result.rows[0] ?? null;
@@ -197,4 +226,43 @@ export const setTemplateTwin = async (assetTypeId: number, twin: ITemplateTwin |
 		twin ? JSON.stringify(twin) : null,
 		assetTypeId,
 	]);
+};
+
+// The copy of a template's viewer data to a new twin (digital_twin_template_copy, made by ensureTemplateColumns)
+export interface ITwinCopyProgress {
+	template: string;
+	total: number;
+	copied: number;
+	// copying → pipeline → done, or error
+	status: "copying" | "pipeline" | "done" | "error";
+	error: string;
+	updatedAt?: string;
+}
+
+export const setCopyProgress = async (digitalTwinId: number, progress: Partial<ITwinCopyProgress>): Promise<void> => {
+	await pool.query(
+		`INSERT INTO grafanadb.digital_twin_template_copy AS c (digital_twin_id, template, total, copied, status, error, updated_at)
+		VALUES ($1, COALESCE($2, ''), COALESCE($3, 0), COALESCE($4, 0), COALESCE($5, 'copying'), COALESCE($6, ''), NOW())
+		ON CONFLICT (digital_twin_id) DO UPDATE SET template = COALESCE($2, c.template), total = COALESCE($3, c.total),
+			copied = COALESCE($4, c.copied), status = COALESCE($5, c.status), error = COALESCE($6, c.error), updated_at = NOW()`,
+		[
+			digitalTwinId,
+			progress.template ?? null,
+			progress.total ?? null,
+			progress.copied ?? null,
+			progress.status ?? null,
+			progress.error ?? null,
+		]
+	);
+};
+
+// the copy to the twin of an asset, or null when its twin was not made from a template
+export const copyProgressOfAsset = async (assetId: number): Promise<(ITwinCopyProgress & { digitalTwinId: number }) | null> => {
+	const result = await pool.query<ITwinCopyProgress & { digitalTwinId: number }>(
+		`SELECT c.digital_twin_id AS "digitalTwinId", c.template, c.total, c.copied, c.status, c.error, c.updated_at AS "updatedAt"
+		FROM grafanadb.digital_twin_template_copy c JOIN grafanadb.digital_twin dt ON dt.id = c.digital_twin_id
+		WHERE dt.asset_id = $1 ORDER BY c.updated_at DESC LIMIT 1`,
+		[assetId]
+	);
+	return result.rows[0] ?? null;
 };
