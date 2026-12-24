@@ -29,8 +29,12 @@ describe("System metrics panel", () => {
         const load = vi.fn().mockResolvedValue(logs);
         render(<SystemMetricsPanel view="logs" groupId={1} digitalTwinId={2} load={load} />);
         expect(await screen.findByText("boom")).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText("Level"), { target: { value: "error" } });
-        await waitFor(() => expect(load).toHaveBeenLastCalledWith(1, 2, "logs", expect.any(Number), expect.any(Number), { level: "error" }, expect.anything()));
+        fireEvent.click(screen.getByRole("button", { name: "error" }));
+        await waitFor(() => expect(load).toHaveBeenLastCalledWith(1, 2, "logs", expect.any(Number), expect.any(Number), { level: ["error"] }, expect.anything()));
+        fireEvent.click(screen.getByRole("button", { name: "warn" }));
+        await waitFor(() => expect(load).toHaveBeenLastCalledWith(1, 2, "logs", expect.any(Number), expect.any(Number), { level: ["warn", "error"] }, expect.anything()));
+        fireEvent.click(screen.getByRole("button", { name: "all" }));
+        await waitFor(() => expect(load).toHaveBeenLastCalledWith(1, 2, "logs", expect.any(Number), expect.any(Number), {}, expect.anything()));
     });
 
     it("says when the platform has not the WAL archiver", async () => {

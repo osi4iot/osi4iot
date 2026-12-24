@@ -52,7 +52,7 @@ export interface SystemMetricsFilters {
     service?: string[];
     node?: string[];
     replica?: string[];
-    level?: string;
+    level?: string[];
     text?: string;
 }
 
@@ -80,7 +80,7 @@ export const systemMetricsUrl = (
         const list = filters[key];
         if (list?.length) params.set(key, list.join(","));
     }
-    if (filters.level) params.set("level", filters.level);
+    if (filters.level?.length) params.set("level", filters.level.join(","));
     if (filters.text?.trim()) params.set("text", filters.text.trim());
     return `${PROTOCOL}://${DOMAIN_NAME}/admin_api/system_metrics/${groupId}/${digitalTwinId}?${params.toString()}`;
 };
@@ -171,8 +171,11 @@ export const seriesChartOption = (series: MetricsSeries[], unit: MetricUnit, fro
     animation: false,
     grid: { left: 64, right: 16, top: series.length > 1 ? 36 : 16, bottom: 28 },
     legend: { show: series.length > 1, type: "scroll", top: 4, textStyle: { color: "#c3c9d1" } },
+    // many series (the containers): the highest first, and inside the chart
     tooltip: {
         trigger: "axis",
+        confine: true,
+        order: "valueDesc",
         valueFormatter: (v: unknown) => formatMetric(v, unit),
     },
     xAxis: { type: "time", min: from, max: to, axisLabel: { color: "#9aa3ad" } },

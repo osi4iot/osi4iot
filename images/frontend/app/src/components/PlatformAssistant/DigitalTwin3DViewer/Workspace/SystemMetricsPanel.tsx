@@ -76,7 +76,7 @@ const Box = styled.div`
     }
     .charts {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
         gap: 10px;
     }
     .chart {
@@ -91,8 +91,38 @@ const Box = styled.div`
         font-size: 12px;
         color: ${c.textSecondary};
     }
+    /* the chart is drawn over its whole box (position: absolute): the box holds it */
     .chart .plot {
-        height: 220px;
+        position: relative;
+        height: 260px;
+    }
+    section {
+        overflow-x: auto;
+    }
+    .levels {
+        display: flex;
+        gap: 4px;
+    }
+    .levels button {
+        background: ${c.field};
+        color: ${c.textSecondary};
+        border: 1px solid ${c.border};
+        border-radius: 12px;
+        padding: 2px 10px;
+        cursor: pointer;
+        font-size: 12px;
+    }
+    .levels button[aria-pressed="true"] {
+        background: ${c.raised};
+        color: ${c.text};
+        border-color: currentColor;
+    }
+    .levels button.level-error[aria-pressed="true"],
+    .levels button.level-fatal[aria-pressed="true"] {
+        color: ${c.danger};
+    }
+    .levels button.level-warn[aria-pressed="true"] {
+        color: #f5c04a;
     }
     table {
         width: 100%;
@@ -211,6 +241,27 @@ const Pick: FC<{ label: string; options: string[] | undefined; value: string | u
     </select>
 );
 
+// the levels of the logs shown: none chosen, all of them
+const LevelPicker: FC<{ value: string[] | undefined; onChange: (v: string[] | undefined) => void }> = ({ value, onChange }) => {
+    const chosen = value ?? [];
+    const toggle = (level: string) => {
+        const next = chosen.includes(level) ? chosen.filter((l) => l !== level) : [...chosen, level];
+        onChange(next.length ? LOG_LEVELS.filter((l) => next.includes(l)) : undefined);
+    };
+    return (
+        <div className="levels" role="group" aria-label="Levels">
+            <button type="button" aria-pressed={chosen.length === 0} onClick={() => onChange(undefined)}>
+                all
+            </button>
+            {LOG_LEVELS.map((level) => (
+                <button key={level} type="button" className={`level-${level}`} aria-pressed={chosen.includes(level)} onClick={() => toggle(level)}>
+                    {level}
+                </button>
+            ))}
+        </div>
+    );
+};
+
 // The body of each view
 const ViewBody: FC<{ data: SystemMetricsData; filters: SystemMetricsFilters; setFilters: (f: SystemMetricsFilters) => void }> = ({
     data,
@@ -316,7 +367,7 @@ const ViewBody: FC<{ data: SystemMetricsData; filters: SystemMetricsFilters; set
                     ]}
                 />
                 <div className="charts">
-                    <Chart title="Usage" series={series.usage} unit="percent" from={from} to={to} />
+                    <Chart title="Used" series={series.used} unit="bytes" from={from} to={to} />
                 </div>
             </>
         );
@@ -325,14 +376,7 @@ const ViewBody: FC<{ data: SystemMetricsData; filters: SystemMetricsFilters; set
         return (
             <>
                 <div className="bar">
-                    <select aria-label="Level" value={filters.level ?? ""} onChange={(e) => setFilters({ ...filters, level: e.target.value || undefined })}>
-                        <option value="">Level: all</option>
-                        {LOG_LEVELS.map((l) => (
-                            <option key={l} value={l}>
-                                {l}
-                            </option>
-                        ))}
-                    </select>
+                    <LevelPicker value={filters.level} onChange={(level) => setFilters({ ...filters, level })} />
                     <Pick label="Service" options={d.options?.services} value={filters.service?.[0]} onChange={(v) => setFilters({ ...filters, service: v ? [v] : undefined, replica: undefined })} />
                     <Pick label="Replica" options={d.options?.replicas} value={filters.replica?.[0]} onChange={(v) => one("replica", v)} />
                     <SearchBox value={filters.text ?? ""} onChange={(text) => setFilters({ ...filters, text: text || undefined })} />
