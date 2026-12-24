@@ -2438,8 +2438,9 @@ interface FemSceneOptions {
     solids?: boolean;
     /** Side of the cubes of the solids, in m (a quarter of the smallest size of each one) */
     solidSize?: number;
-    /** Role of some objects, by name (also the custom property fem_role of the object) */
-    roles?: Record<string, "frame" | "shell" | "rigid" | "solid" | "ignore">;
+    /** Role of some objects, by name (also the custom property fem_role of the object); surface: a shell on the skin of a
+     * closed body (a tank drawn with its floor and its lid) */
+    roles?: Record<string, "frame" | "shell" | "surface" | "rigid" | "solid" | "ignore">;
     /** Thickness in m of some shells, by name: that of a surface without thickness (in report.missing), or another one than drawn for a plate; on a curved shell it also sizes its mesh. Also of a part of a shell: "Tank.top", ".bottom", ".sides" (report.objects[].parts) */
     thicknesses?: Record<string, number>;
     /** Material of the model for a material or an object of the scene, by name: a name of the table (S275, HA-25, C24…) or its properties */
