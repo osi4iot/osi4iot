@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
+import natsClient from "../../config/natsConfig";
 import IGroup from "../group/interfaces/Group.interface";
 import IAsset from "../asset/asset.interface";
 import IDigitalTwin from "../digitalTwin/digitalTwin.interface";
@@ -13,6 +14,7 @@ import {
 	copyPrefix,
 	IS3Object,
 	listObjects,
+	modelFileOfKey,
 	refreshTwinFromModels,
 	removePrefix,
 	setSlideModelRow,
@@ -61,8 +63,12 @@ export interface ITemplateTwin {
 	complete?: boolean;
 }
 
-export const templateTwinKeyBase = (orgId: number, assetTypeUid: string): string =>
-	`org_data/org_${orgId}/templates/${assetTypeUid}/twin`;
+// (a template of the platform, of every organization: org_id NULL, stage G3d; one folder for all of them)
+export const templateTwinKeyBase = (orgId: number | null, assetTypeUid: string): string =>
+	orgId === null ? `platform_templates/${assetTypeUid}/twin` : `org_data/org_${orgId}/templates/${assetTypeUid}/twin`;
+
+// the organization of a template as the database gives it: null for a template of the platform
+export const templateOrgOf = (orgId: unknown): number | null => (orgId === null || orgId === undefined ? null : Number(orgId));
 
 // The digital twin of an asset (its first one: a root asset has one), or null
 export const twinOfAsset = async (assetId: number): Promise<IDigitalTwin | null> => {
@@ -113,6 +119,25 @@ export const snapshotTwin = async (twin: IDigitalTwin, orgId: number, assetTypeU
 	};
 };
 
+// The FEM results of a twin's files (paths in its folder) that are in JSON and not in Parquet: { scope, fem } of each
+export const femResultsToConvert = (paths: string[]): { scope: string; fem: string }[] => {
+	const json = new Map<string, { scope: string; fem: string }>();
+	const parquet = new Set<string>();
+	for (const path of paths) {
+		if (!path.startsWith("slides/")) continue;
+		// (femResParquet keeps each set in a folder of its own: the folder is found among the parts)
+		const parts = path.slice("slides/".length).split("/");
+		const at = parts.findIndex((p) => p === "femResJson" || p === "femResParquet");
+		if (at < 1) continue;
+		const found = modelFileOfKey([...parts.slice(0, at), "femResJson", "x"].join("/"));
+		if (!found) continue;
+		const id = `${found.scope}|${found.fem}`;
+		if (parts[at] === "femResJson") json.set(id, { scope: found.scope, fem: found.fem });
+		else parquet.add(id);
+	}
+	return [...json.entries()].filter(([id]) => !parquet.has(id)).map(([, r]) => r);
+};
+
 // the nodes of a pipeline as it is stored (a JSON list), or null when there are none
 export const pipelineNodesOf = (data: string | null | undefined): PipelineDto["nodes"] | null => {
 	if (!data) return null;
@@ -124,7 +149,7 @@ export const pipelineNodesOf = (data: string | null | undefined): PipelineDto["n
 	}
 };
 
-export const removeTemplateTwinFiles = async (orgId: number, assetTypeUid: string): Promise<void> => {
+export const removeTemplateTwinFiles = async (orgId: number | null, assetTypeUid: string): Promise<void> => {
 	await removePrefix(templateTwinKeyBase(orgId, assetTypeUid));
 };
 
@@ -133,7 +158,7 @@ export const removeTemplateTwinFiles = async (orgId: number, assetTypeUid: strin
 export const twinFromTemplate = async (
 	group: IGroup,
 	asset: IAsset,
-	template: { assetTypeUid: string; orgId?: number; type?: string },
+	template: { assetTypeUid: string; orgId: number | null; type?: string },
 	twinData: ITemplateTwin
 ): Promise<{ twin: IDigitalTwin; copied: Promise<void>; missing: string[] }> => {
 	const sensorsRef = [...new Set(twinData.slideModels.flatMap((s) => s.sensorsRef ?? []))];
@@ -168,7 +193,7 @@ export const twinFromTemplate = async (
 	]);
 	if (twinData.layout) await saveViewerLayout(Number(group.id), twin.id, twinData.layout as IViewerLayout, "template");
 	for (const s of twinData.slideModels) await setSlideModelRow(twin.id, s.slideId, s.fileName, s.sensorsRef ?? []);
-	const orgId = Number(template.orgId ?? group.orgId);
+	const orgId = templateOrgOf(template.orgId);
 	const from = templateTwinKeyBase(orgId, template.assetTypeUid);
 	const objects: IS3Object[] = [];
 	for (const folder of TWIN_TEMPLATE_FOLDERS) objects.push(...(await listObjects(`${from}/${folder}`)));
@@ -186,6 +211,16 @@ export const twinFromTemplate = async (
 			}
 		}
 		await setCopyProgress(twin.id, { copied: done, status: "pipeline" });
+		// FEM results in JSON without their Parquet (the templates of the examples, made from a viewer_data.zip): the
+		// pipelines convert them, as when they are uploaded
+		for (const r of femResultsToConvert(objects.map((o) => o.key.slice(from.length + 1)))) {
+			await natsClient.jsPublish("femResults", "create", twin.id, {
+				groupId: twin.groupId,
+				digitalTwinId: twin.id,
+				slideId: r.scope,
+				femModel: r.fem,
+			});
+		}
 		// the pipeline last: it starts with everything in place (a template without one keeps the default pipeline)
 		// (the checks of a pipeline saved in the Viewer: no cycles, LLM enabled in the group for AI agents)
 		const nodes = pipelineNodesOf(twinData.pipelineFileData);
@@ -213,8 +248,8 @@ export const twinFromTemplate = async (
 
 export const getTemplateTwin = async (
 	assetTypeId: number
-): Promise<{ assetTypeUid: string; orgId: number; type: string; twin: ITemplateTwin | null } | null> => {
-	const result = await pool.query<{ assetTypeUid: string; orgId: number; type: string; twin: ITemplateTwin | null }>(
+): Promise<{ assetTypeUid: string; orgId: number | null; type: string; twin: ITemplateTwin | null } | null> => {
+	const result = await pool.query<{ assetTypeUid: string; orgId: number | null; type: string; twin: ITemplateTwin | null }>(
 		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", type, twin FROM grafanadb.asset_type WHERE id = $1`,
 		[assetTypeId]
 	);

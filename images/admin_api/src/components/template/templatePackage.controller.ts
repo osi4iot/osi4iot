@@ -14,25 +14,35 @@ import { getAssetTypeByTypeAndOrgId } from "../asset/assetDAL";
 import { isControlRoomAssetType } from "../asset/controlRoom";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import { exportPackage, finishImport, importPackage, TEMPLATE_MAX_FILE_BYTES, templateFilePath } from "./templatePackage";
-import { getTemplateTwin, templateTwinKeyBase } from "./templateTwin";
+import { getTemplateTwin, templateOrgOf, templateTwinKeyBase } from "./templateTwin";
+import pool from "../../config/dbconfig";
 
 // The .zip of an asset template, to take it to another platform (templatePackage.ts, stage G3c2): an organization
 // administrator downloads its parts and uploads them in another organization or platform.
 
 interface IRequestWithTemplate extends IRequestWithOrganization {
-	template?: { id: number; assetTypeUid: string; orgId: number };
+	// orgId null: a template of the platform, of every organization (stage G3d)
+	template?: { id: number; assetTypeUid: string; orgId: number | null };
 	templateFile?: string;
 }
+
+const isPlatformAdmin = (req: IRequestWithOrganization): boolean =>
+	(req as unknown as { user?: { isGrafanaAdmin?: boolean } }).user?.isGrafanaAdmin === true;
 
 // the template of the route, of the route's organization, and the file path of ?path=
 const templateOfRoute = async (req: IRequestWithTemplate, res: Response, next: NextFunction): Promise<void> => {
 	try {
 		const id = Number(req.params.assetTypeId);
 		const found = Number.isInteger(id) ? await getTemplateTwin(id) : null;
-		if (!found || Number(found.orgId) !== Number(req.params.orgId)) {
+		const templateOrg = found ? templateOrgOf(found.orgId) : null;
+		if (!found || (templateOrg !== null && templateOrg !== Number(req.params.orgId))) {
 			throw new HttpException(req, res, 404, "The asset template does not exist in this organization");
 		}
-		req.template = { id, assetTypeUid: found.assetTypeUid, orgId: Number(found.orgId) };
+		// a template of the platform is read by every organization, and written only by a platform administrator
+		if (templateOrg === null && req.method !== "GET" && !isPlatformAdmin(req)) {
+			throw new HttpException(req, res, 403, "A template of the platform is changed only by a platform administrator");
+		}
+		req.template = { id, assetTypeUid: found.assetTypeUid, orgId: templateOrg };
 		if (req.query.path !== undefined) {
 			const path = templateFilePath(req.query.path);
 			if (!path) throw new HttpException(req, res, 400, "The path of the file is not valid (slides/… or viewerImages/…)");
@@ -43,6 +53,9 @@ const templateOfRoute = async (req: IRequestWithTemplate, res: Response, next: N
 		next(error);
 	}
 };
+
+const templateNameInUse = async (type: string): Promise<boolean> =>
+	(await pool.query(`SELECT 1 FROM grafanadb.asset_type WHERE type = $1 LIMIT 1`, [type])).rowCount > 0;
 
 const uploadTemplateFile = multer({
 	limits: { fileSize: TEMPLATE_MAX_FILE_BYTES, files: 1 },
@@ -99,10 +112,15 @@ class TemplatePackageController implements IController {
 		}
 	};
 
-	// body { package: <template.json>, type?: <its name here> }
+	// body { package: <template.json>, type?: <its name here>, platform?: true (a template of every organization, by a
+	// platform administrator) }
 	private postImport = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const body = (req.body ?? {}) as { package?: unknown; type?: unknown };
+			const body = (req.body ?? {}) as { package?: unknown; type?: unknown; platform?: unknown };
+			const platform = body.platform === true;
+			if (platform && !isPlatformAdmin(req)) {
+				throw new HttpException(req, res, 403, "Only a platform administrator loads a template of the platform");
+			}
 			const pkg = body.package as { template?: { type?: unknown } } | undefined;
 			const type = String(body.type ?? pkg?.template?.type ?? "").trim();
 			if (!type || type.length > 40) throw new HttpException(req, res, 400, "The name of the template is required (40 characters at most)");
@@ -111,11 +129,15 @@ class TemplatePackageController implements IController {
 			if (await getAssetTypeByTypeAndOrgId(orgId, type)) {
 				throw new HttpException(req, res, 409, `The organization already has an asset template "${type}"`);
 			}
-			const result = await importPackage(orgId, body.package, type);
+			// (a template of the platform: no organization may have one with its name)
+			if (platform && (await templateNameInUse(type))) {
+				throw new HttpException(req, res, 409, `An organization already has an asset template "${type}"`);
+			}
+			const result = await importPackage(orgId, body.package, type, platform);
 			if ("problems" in result) throw new HttpException(req, res, 400, result.problems.join(". "));
 			const made = result.sensorTemplatesMade.length ? ` Sensor templates made: ${result.sensorTemplatesMade.join(", ")}.` : "";
 			const message = {
-				message: `The asset template "${type}" has been loaded.${made}`,
+				message: `The asset template "${type}" has been loaded${platform ? " for every organization" : ""}.${made}`,
 				id: result.template.id,
 				files: result.files,
 			};
@@ -132,7 +154,7 @@ class TemplatePackageController implements IController {
 
 	private postImportDone = async (req: IRequestWithTemplate, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const files = await finishImport(req.template.orgId, req.template.id);
+			const files = await finishImport(req.template.id);
 			if (files === null) throw new HttpException(req, res, 400, "The template has no digital twin to complete");
 			res.status(200).json({ message: `The digital twin of the template is complete (${files} files)`, files });
 		} catch (error) {

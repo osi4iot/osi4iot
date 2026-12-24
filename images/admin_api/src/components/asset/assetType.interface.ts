@@ -9,6 +9,8 @@ export default interface IAssetType {
 	markerSvgFileName: string;
 	markerSvgString: string;
 	isPredefined: boolean;
+	// a template of the platform, of every organization (org_id NULL, stage G3d)
+	isPlatform?: boolean;
 	assetStateFormat: string;
 	// physical or conceptual: what the assets made with this template are by default
 	nature?: string;

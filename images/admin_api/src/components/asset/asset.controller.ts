@@ -1,5 +1,12 @@
 import { applyAssetTemplate } from "../template/templateColumns";
-import { copyProgressOfAsset, getTemplateTwin, removeTemplateTwinFiles, setTemplateTwin, twinFromTemplate } from "../template/templateTwin";
+import {
+	copyProgressOfAsset,
+	getTemplateTwin,
+	removeTemplateTwinFiles,
+	setTemplateTwin,
+	templateOrgOf,
+	twinFromTemplate,
+} from "../template/templateTwin";
 import { applyTemplateDevices, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -281,6 +288,14 @@ class AssetController implements IController {
 		}
 	};
 
+	// a template of the platform (of every organization, stage G3d) is changed only by a platform administrator
+	private checkPlatformTemplate = (req: Request, res: Response, assetType: IAssetType): void => {
+		const user = (req as IRequestWithUser).user as { isGrafanaAdmin?: boolean } | undefined;
+		if (assetType.isPlatform && user?.isGrafanaAdmin !== true) {
+			throw new HttpException(req, res, 403, "A template of the platform is changed only by a platform administrator");
+		}
+	};
+
 	// the asset of the route (groupExists has checked that it is of the group)
 	private assetOfRoute = async (req: IRequestWithGroup, res: Response) => {
 		const assetId = parseInt(req.params.assetId, 10);
@@ -460,9 +475,11 @@ class AssetController implements IController {
 			if (!assetType) throw new ItemNotFoundException(req, res, "The asset type", propName, propValue);
 			if (assetType.isPredefined)
 				throw new HttpException(req, res, 500, "Predefined asset type can not be deleted.");
-			await deleteAssetTypeByPropName(propName, propValue);
+			this.checkPlatformTemplate(req, res, assetType);
+			// by its id: a name or uid of another organization's template is not this one
+			await deleteAssetTypeByPropName("id", Number(assetType.id));
 			// the files of its digital twin (stage G3c)
-			await removeTemplateTwinFiles(Number(orgId), assetType.assetTypeUid).catch((): void => undefined);
+			await removeTemplateTwinFiles(templateOrgOf(assetType.orgId), assetType.assetTypeUid).catch((): void => undefined);
 			const message = { message: "Asset template deleted: the assets made with it keep what they copied" };
 			res.status(200).json(message);
 		} catch (error) {
@@ -485,13 +502,14 @@ class AssetController implements IController {
 			if (isControlRoomAssetType(assetType.type)) {
 				throw new HttpException(req, res, 400, `"${assetType.type}" is the type of the control rooms: it cannot be changed`);
 			}
+			this.checkPlatformTemplate(req, res, assetType);
 			const applyToExisting = (assetTypeData as { applyToExisting?: unknown }).applyToExisting === true;
 			const structure = await this.checkedStructure(req, res, assetTypeData.structure, orgId);
 			assetType = { ...assetType, ...assetTypeData, structure: structure ?? null };
-			await updateAssetTypeByPropName(propName, propValue, assetType);
+			await updateAssetTypeByPropName("id", Number(assetType.id), assetType);
 			if ((assetTypeData as { removeTwin?: unknown }).removeTwin === true) {
 				await setTemplateTwin(Number(assetType.id), null);
-				await removeTemplateTwinFiles(Number(orgId), assetType.assetTypeUid).catch((): void => undefined);
+				await removeTemplateTwinFiles(templateOrgOf(assetType.orgId), assetType.assetTypeUid).catch((): void => undefined);
 			}
 			// what was made with the template keeps its copy, unless the editor asks to copy it again
 			const applied = applyToExisting ? await applyAssetTemplate(Number(assetType.id)) : 0;

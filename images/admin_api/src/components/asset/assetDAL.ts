@@ -109,6 +109,7 @@ export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
 		grafanadb.asset_type.nature,
 		grafanadb.asset_type.structure,
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
@@ -136,6 +137,7 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
 		grafanadb.asset_type.nature,
 		grafanadb.asset_type.structure,
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
@@ -145,7 +147,8 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
-		WHERE grafanadb.asset_type.org_id = ANY($1::bigint[])
+		-- (and the platform's templates, of every organization: org_id NULL, stage G3d)
+		WHERE (grafanadb.asset_type.org_id = ANY($1::bigint[]) OR grafanadb.asset_type.org_id IS NULL)
 		ORDER BY grafanadb.asset_type.id  ASC;`,
 		[orgsIdArray]
 	);
@@ -165,6 +168,7 @@ export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]>
 			grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 			grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 			grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
 		grafanadb.asset_type.nature,
 		grafanadb.asset_type.structure,
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
@@ -174,7 +178,7 @@ export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]>
 			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
 			grafanadb.asset_type.created, grafanadb.asset_type.updated
 			FROM grafanadb.asset_type
-			WHERE grafanadb.asset_type.org_id = $1
+			WHERE (grafanadb.asset_type.org_id = $1 OR grafanadb.asset_type.org_id IS NULL)
 			ORDER BY grafanadb.asset_type.id  ASC;`,
 		[orgId]
 	);
@@ -198,6 +202,7 @@ export const getAssetTypeByPropName = async (
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
 		grafanadb.asset_type.nature,
 		grafanadb.asset_type.structure,
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
@@ -208,7 +213,7 @@ export const getAssetTypeByPropName = async (
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.${propName} = $1 AND
-		grafanadb.asset_type.org_id = $2`,
+		(grafanadb.asset_type.org_id = $2 OR grafanadb.asset_type.org_id IS NULL)`,
 		[propValue, orgId]
 	);
 	return response.rows[0] as IAssetType;
@@ -227,6 +232,7 @@ export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): P
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
 		grafanadb.asset_type.nature,
 		grafanadb.asset_type.structure,
 		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
@@ -237,7 +243,7 @@ export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): P
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.type = $1 AND
-		grafanadb.asset_type.org_id = $2`,
+		(grafanadb.asset_type.org_id = $2 OR grafanadb.asset_type.org_id IS NULL)`,
 		[type, orgId]
 	);
 	return response.rows[0] as IAssetType;

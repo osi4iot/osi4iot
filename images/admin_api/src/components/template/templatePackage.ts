@@ -8,7 +8,8 @@ import { MODEL_SCOPE } from "../digitalTwin/slideModels";
 import { listObjects } from "../digitalTwin/slideModels";
 import { validateViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 import { parseStructure, structureProblems } from "./templateStructure";
-import { getTemplateTwin, ITemplateTwin, setTemplateTwin, templateTwinKeyBase, TWIN_TEMPLATE_FOLDERS } from "./templateTwin";
+import { predefinedSensorTypes } from "../../initialization/predefinedSensorTypes";
+import { getTemplateTwin, ITemplateTwin, setTemplateTwin, templateOrgOf, templateTwinKeyBase, TWIN_TEMPLATE_FOLDERS } from "./templateTwin";
 
 // The .zip of an asset template, to take it to another platform (docs/grafo_assets.md §21, stage G3c2). The browser
 // writes and reads the zip (it already does it for the Viewer's data); admin_api gives and takes its parts:
@@ -72,16 +73,16 @@ export const svgProblem = (svg: unknown, what: string): string | null => {
 const str = (v: unknown, max = 255): string => (typeof v === "string" ? v.slice(0, max) : "");
 
 export const exportPackage = async (orgId: number, assetTypeId: number): Promise<ITemplatePackage | null> => {
-	const row = await pool.query<ITemplatePackage["template"] & { assetTypeUid: string }>(
-		`SELECT asset_type_uid AS "assetTypeUid", type, icon_svg_file_name AS "iconSvgFileName",
+	const row = await pool.query<ITemplatePackage["template"] & { assetTypeUid: string; orgId: number | null }>(
+		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", type, icon_svg_file_name AS "iconSvgFileName",
 			icon_svg_string AS "iconSvgString", marker_svg_file_name AS "markerSvgFileName",
 			marker_svg_string AS "markerSvgString", geolocation_mode AS "geolocationMode",
 			asset_state_format AS "assetStateFormat", nature, structure
-		FROM grafanadb.asset_type WHERE id = $1 AND org_id = $2`,
+		FROM grafanadb.asset_type WHERE id = $1 AND (org_id = $2 OR org_id IS NULL)`,
 		[assetTypeId, orgId]
 	);
 	if (!row.rows[0]) return null;
-	const { assetTypeUid, ...template } = row.rows[0];
+	const { assetTypeUid, orgId: templateOrg, ...template } = row.rows[0];
 	const structure = parseStructure(template.structure);
 	const names = [...new Set((structure?.sensorsRef ?? []).map((s) => s.sensorType))];
 	const sensors = names.length
@@ -95,7 +96,7 @@ export const exportPackage = async (orgId: number, assetTypeId: number): Promise
 	const twin = (await getTemplateTwin(assetTypeId))?.twin ?? null;
 	const files: ITemplatePackage["files"] = [];
 	if (twin && twin.complete !== false) {
-		const base = templateTwinKeyBase(orgId, assetTypeUid);
+		const base = templateTwinKeyBase(templateOrgOf(templateOrg), assetTypeUid);
 		for (const folder of TWIN_TEMPLATE_FOLDERS) {
 			for (const o of await listObjects(`${base}/${folder}`)) files.push({ path: o.key.slice(base.length + 1), size: o.size });
 		}
@@ -176,7 +177,10 @@ const checkedTwin = (raw: unknown): ITemplateTwin | string => {
 export const importPackage = async (
 	orgId: number,
 	raw: unknown,
-	type: string
+	type: string,
+	// a template of the platform, of every organization (org_id NULL, stage G3d): it names only predefined sensor
+	// templates (every organization has them), and makes none
+	platform = false
 ): Promise<{ problems: string[] } | { template: IAssetType; sensorTemplatesMade: string[]; files: number }> => {
 	const pkg = raw as Partial<ITemplatePackage>;
 	if (!pkg || pkg.format !== TEMPLATE_PACKAGE_FORMAT) return { problems: ["This is not the template.json of an asset template"] };
@@ -206,6 +210,11 @@ export const importPackage = async (
 	}
 	const structure = parseStructure(t.structure ?? {});
 	if (!structure) problems.push("The structure is not valid");
+	if (platform && structure) {
+		const predefined = new Set(predefinedSensorTypes.map((s) => s.type));
+		const others = [...new Set(structure.sensorsRef.map((s) => s.sensorType))].filter((s) => !predefined.has(s));
+		if (others.length) problems.push(`A template of the platform names only predefined sensor templates, not: ${others.join(", ")}`);
+	}
 	let twin: ITemplateTwin | null = null;
 	if (pkg.twin) {
 		const checked = checkedTwin(pkg.twin);
@@ -221,7 +230,7 @@ export const importPackage = async (
 	const existing = await pool.query<{ type: string }>(`SELECT type FROM grafanadb.sensor_type WHERE org_id = $1`, [orgId]);
 	const have = new Set(existing.rows.map((r) => r.type));
 	const made: string[] = [];
-	for (const s of sensorTemplates) {
+	for (const s of platform ? [] : sensorTemplates) {
 		if (have.has(s.type)) continue;
 		await createNewSensorType({
 			orgId,
@@ -237,7 +246,7 @@ export const importPackage = async (
 	if (structureIssues.length) return { problems: structureIssues.map((p) => `The structure: ${p}`) };
 
 	const template = await insertAssetType({
-		orgId,
+		orgId: platform ? null : orgId,
 		assetTypeUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
 		type,
 		iconSvgFileName: str(t.iconSvgFileName) || "-",
@@ -255,10 +264,10 @@ export const importPackage = async (
 };
 
 // After its files: the twin of an imported template is complete, with the number of files it has
-export const finishImport = async (orgId: number, assetTypeId: number): Promise<number | null> => {
+export const finishImport = async (assetTypeId: number): Promise<number | null> => {
 	const found = await getTemplateTwin(assetTypeId);
-	if (!found || Number(found.orgId) !== orgId || !found.twin) return null;
-	const base = templateTwinKeyBase(orgId, found.assetTypeUid);
+	if (!found || !found.twin) return null;
+	const base = templateTwinKeyBase(templateOrgOf(found.orgId), found.assetTypeUid);
 	let files = 0;
 	for (const folder of TWIN_TEMPLATE_FOLDERS) files += (await listObjects(`${base}/${folder}`)).length;
 	await setTemplateTwin(assetTypeId, { ...found.twin, files, complete: true });
