@@ -55,6 +55,7 @@ import {
 } from "./components/chatAttachment/chatAttachmentDAL";
 import AssetGraphController from "./components/assetGraph/assetGraph.controller";
 import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
+import { ensureTemplateColumns } from "./components/template/templateColumns";
 import { removeSensorDashboards } from "./components/sensor/sensorDashboardsMigration";
 
 const main = async (): Promise<void> => {
@@ -102,6 +103,14 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The tables of the asset graph could not be created: %s", message);
+		}
+		// the templates (asset and sensor types): what each asset and sensor copied of its own (stage G3a; every
+		// replica, before serving: the reads take these columns)
+		try {
+			await ensureTemplateColumns();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The template columns of the assets and sensors could not be added: %s", message);
 		}
 		// the layouts of the Viewer page (one per digital twin, saved by group administrators)
 		try {

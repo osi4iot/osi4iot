@@ -182,7 +182,7 @@ export const getSensorTypeByTypeAndOrgId = async (orgId: number, type: string): 
 		grafanadb.sensor_type.is_predefined AS "isPredefined",
 		grafanadb.sensor_type.created, grafanadb.sensor_type.updated
 		FROM grafanadb.sensor_type
-		WHERE grafanadb.sensor_type.type = $1 AND
+		WHERE grafanadb.sensor.type_name = $1 AND
 		grafanadb.sensor_type.org_id = $2`,
 		[type, orgId]
 	);
@@ -287,7 +287,8 @@ export const getSensorByPropName = async (propName: string, propValue: string | 
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -300,7 +301,6 @@ export const getSensorByPropName = async (propName: string, propValue: string | 
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.sensor.${propName} = $1`,
 		[propValue]
 	);
@@ -317,7 +317,8 @@ export const getAllSensors = async (): Promise<ISensor[]> => {
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -330,7 +331,6 @@ export const getAllSensors = async (): Promise<ISensor[]> => {
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`
 	);
@@ -352,7 +352,8 @@ export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> =
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -365,7 +366,6 @@ export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> =
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.group_id = $1
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
@@ -384,7 +384,8 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -397,7 +398,6 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.id = $1
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
@@ -416,7 +416,8 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -429,7 +430,6 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.group_id = ANY($1::bigint[])
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
@@ -448,7 +448,8 @@ export const getSensorsByOrgId = async (orgId: number): Promise<ISensor[]> => {
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -461,7 +462,6 @@ export const getSensorsByOrgId = async (orgId: number): Promise<ISensor[]> => {
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.group.org_id = $1
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
@@ -480,7 +480,8 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -491,13 +492,11 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
-		WHERE grafanadb.asset_type.geolocation_mode = $1 AND 
-		(grafanadb.sensor_type.type = $2 OR grafanadb.sensor_type.type = $3)
+		WHERE grafanadb.asset.geolocation_mode = $1 AND 
+		(grafanadb.sensor.type_name = $2 OR grafanadb.sensor.type_name = $3)
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
 		["dynamic", "Mobile geolocation", "Geolocation"]
@@ -515,7 +514,8 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -526,14 +526,12 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.group_id = ANY($1::bigint[]) AND
-		grafanadb.asset_type.geolocation_mode = $2 AND 
-		(grafanadb.sensor_type.type = $3 OR grafanadb.sensor_type.type = $4)
+		grafanadb.asset.geolocation_mode = $2 AND 
+		(grafanadb.sensor.type_name = $3 OR grafanadb.sensor.type_name = $4)
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
 		[groupsIdArray, "dynamic", "Mobile geolocation", "Geolocation"]
@@ -552,7 +550,8 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.sensor.sensor_uid AS "sensorUid",
 		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
+		grafanadb.sensor.icon_svg_string AS "iconSvgString",
 		grafanadb.sensor.sensor_type_id AS "sensorTypeId",
 		grafanadb.sensor.topic_id AS "topicId",
 		grafanadb.topic.topic_uid AS "topicUid",
@@ -563,14 +562,12 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.id = ANY($1::bigint[]) AND
-		grafanadb.asset_type.geolocation_mode = $2 AND 
-		(grafanadb.sensor_type.type = $3 OR grafanadb.sensor_type.type = $4)
+		grafanadb.asset.geolocation_mode = $2 AND 
+		(grafanadb.sensor.type_name = $3 OR grafanadb.sensor.type_name = $4)
 		ORDER BY grafanadb.sensor.asset_id ASC,
 		grafanadb.sensor.sensor_ref ASC;`,
 		[assetIds, "dynamic", "Mobile geolocation", "Geolocation"]

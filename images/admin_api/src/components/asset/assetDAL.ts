@@ -26,8 +26,8 @@ import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOf
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
 		type, icon_svg_file_name, icon_svg_string, geolocation_mode, marker_svg_file_name,
-		marker_svg_string, is_predefined, asset_state_format, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+		marker_svg_string, is_predefined, asset_state_format, nature, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
 		RETURNING id, org_id AS "orgId",
 		asset_type_uid AS "assetTypeUid", type,
 		icon_svg_file_name AS "iconSvgFileName",
@@ -37,7 +37,7 @@ export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAsset
 		marker_svg_string  AS "markerSvgString",
         is_predefined AS "isPredefined",
 		asset_state_format AS "assetStateFormat",
-		created, updated`;
+		nature, created, updated`;
 
 	const result = await pool.query(queryString, [
 		assetTypeData.orgId,
@@ -50,6 +50,7 @@ export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAsset
 		assetTypeData.markerSvgString,
 		assetTypeData.isPredefined || false,
 		assetTypeData.assetStateFormat,
+		assetTypeData.nature === "conceptual" ? "conceptual" : "physical",
 	]);
 	return result.rows[0] as IAssetType;
 };
@@ -63,7 +64,7 @@ export const updateAssetTypeByPropName = async (
 	            icon_svg_file_name = $2, icon_svg_string = $3,
 				marker_svg_file_name = $4, marker_svg_string = $5,
 				geolocation_mode = $6, asset_state_format = $7,
-				updated = NOW()
+				nature = COALESCE($9, nature), updated = NOW()
 				WHERE grafanadb.asset_type.${propName} = $8;`;
 	await pool.query(query, [
 		assetType.type,
@@ -74,6 +75,7 @@ export const updateAssetTypeByPropName = async (
 		assetType.geolocationMode,
 		assetType.assetStateFormat,
 		propValue,
+		assetType.nature === "conceptual" || assetType.nature === "physical" ? assetType.nature : null,
 	]);
 };
 
@@ -101,6 +103,7 @@ export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.nature,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		ORDER BY grafanadb.asset_type.id  ASC;`
@@ -121,6 +124,7 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.nature,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.org_id = ANY($1::bigint[])
@@ -143,6 +147,7 @@ export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]>
 			grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 			grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 			grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.nature,
 			grafanadb.asset_type.created, grafanadb.asset_type.updated
 			FROM grafanadb.asset_type
 			WHERE grafanadb.asset_type.org_id = $1
@@ -169,6 +174,7 @@ export const getAssetTypeByPropName = async (
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.nature,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.${propName} = $1 AND
@@ -191,6 +197,7 @@ export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): P
 		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
+		grafanadb.asset_type.nature,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.type = $1 AND
@@ -436,8 +443,11 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
 		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.asset.description,
-		grafanadb.asset_type.type AS "assetType",
+		grafanadb.asset.type_name AS "assetType",
 		grafanadb.asset.asset_type_id AS "assetTypeId",
+		grafanadb.asset.icon_svg_string AS "iconSvgString",
+		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
@@ -448,7 +458,6 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.${propName} = $1`,
 		[propValue]
@@ -461,8 +470,11 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
 		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.asset.description,
-		grafanadb.asset_type.type AS "assetType",
+		grafanadb.asset.type_name AS "assetType",
 		grafanadb.asset.asset_type_id AS "assetTypeId",
+		grafanadb.asset.icon_svg_string AS "iconSvgString",
+		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
@@ -473,7 +485,6 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		ORDER BY grafanadb.asset.id  ASC;`);
 	return response.rows as IAsset[];
@@ -490,8 +501,11 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
 		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.asset.description,
-		grafanadb.asset_type.type AS "assetType",
+		grafanadb.asset.type_name AS "assetType",
 		grafanadb.asset.asset_type_id AS "assetTypeId",
+		grafanadb.asset.icon_svg_string AS "iconSvgString",
+		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
@@ -502,7 +516,6 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.group_id = $1
 		ORDER BY grafanadb.asset.id  ASC;`,
@@ -516,8 +529,11 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
 		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.asset.description,
-		grafanadb.asset_type.type AS "assetType",
+		grafanadb.asset.type_name AS "assetType",
 		grafanadb.asset.asset_type_id AS "assetTypeId",
+		grafanadb.asset.icon_svg_string AS "iconSvgString",
+		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
@@ -528,7 +544,6 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.group_id = ANY($1::bigint[])
 		ORDER BY grafanadb.asset.id  ASC`,
@@ -551,8 +566,11 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
 		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
 		grafanadb.asset.description,
-		grafanadb.asset_type.type AS "assetType",
+		grafanadb.asset.type_name AS "assetType",
 		grafanadb.asset.asset_type_id AS "assetTypeId",
+		grafanadb.asset.icon_svg_string AS "iconSvgString",
+		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
@@ -563,7 +581,6 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
 		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.group.org_id = $1
 		ORDER BY grafanadb.asset.id  ASC`,
@@ -702,9 +719,8 @@ export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<st
 	const result = await pool.query<{ sensorRef: string; description: string }>(
 		`SELECT s.sensor_ref AS "sensorRef", a.description
 		FROM grafanadb.sensor s
-		JOIN grafanadb.sensor_type st ON st.id = s.sensor_type_id
 		JOIN grafanadb.asset a ON a.id = s.asset_id
-		WHERE s.asset_id = ANY($1::bigint[]) AND st.type = ANY($2::text[])
+		WHERE s.asset_id = ANY($1::bigint[]) AND s.type_name = ANY($2::text[])
 		ORDER BY a.description, s.sensor_ref`,
 		[assetIds, GEOLOCATION_SENSOR_TYPES]
 	);

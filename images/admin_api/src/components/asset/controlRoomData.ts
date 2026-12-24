@@ -153,8 +153,8 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 	// the devices of the assets are those of the asset graph: what it lacks is made first (cheap when nothing is)
 	await createMissingGraphNodes(groupId).catch((): number => 0);
 	const assets = await pool.query<AssetRow>(
-		`SELECT a.id, a.asset_uid AS "assetUid", a.description, t.type AS "assetType", a.nature
-		 FROM grafanadb.asset a INNER JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
+		`SELECT a.id, a.asset_uid AS "assetUid", a.description, a.type_name AS "assetType", a.nature
+		 FROM grafanadb.asset a
 		 WHERE a.group_id = $1 AND a.context = 'asset'
 		 ORDER BY a.description`,
 		[groupId]

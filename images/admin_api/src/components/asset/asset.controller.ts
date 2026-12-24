@@ -1,3 +1,4 @@
+import { applyAssetTemplate } from "../template/templateColumns";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -266,7 +267,9 @@ class AssetController implements IController {
 	private checkNotControlRoomType = async (req: IRequestWithGroup, res: Response, assetTypeId: unknown): Promise<void> => {
 		if (assetTypeId === undefined || assetTypeId === null) return;
 		const assetType = await getAssetTypeByPropName(req.group.orgId, "id", Number(assetTypeId));
-		if (assetType && isControlRoomAssetType(assetType.type)) {
+		// a template of the group's organization (templates are per organization)
+		if (!assetType) throw new HttpException(req, res, 400, "The asset template is not of the group's organization");
+		if (isControlRoomAssetType(assetType.type)) {
 			throw new HttpException(req, res, 400, `"${assetType.type}" is the type of a control room: choose another one`);
 		}
 	};
@@ -451,7 +454,7 @@ class AssetController implements IController {
 			if (assetType.isPredefined)
 				throw new HttpException(req, res, 500, "Predefined asset type can not be deleted.");
 			await deleteAssetTypeByPropName(propName, propValue);
-			const message = { message: "Asset type deleted successfully" };
+			const message = { message: "Asset template deleted: the assets made with it keep what they copied" };
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
@@ -473,9 +476,17 @@ class AssetController implements IController {
 			if (isControlRoomAssetType(assetType.type)) {
 				throw new HttpException(req, res, 400, `"${assetType.type}" is the type of the control rooms: it cannot be changed`);
 			}
+			const applyToExisting = (assetTypeData as { applyToExisting?: unknown }).applyToExisting === true;
 			assetType = { ...assetType, ...assetTypeData };
 			await updateAssetTypeByPropName(propName, propValue, assetType);
-			const message = { message: "Asset type updated successfully" };
+			// what was made with the template keeps its copy, unless the editor asks to copy it again
+			const applied = applyToExisting ? await applyAssetTemplate(Number(assetType.id)) : 0;
+			const message = {
+				message: applyToExisting
+					? `Asset template updated, and copied again to its ${applied} asset${applied === 1 ? "" : "s"}`
+					: "Asset template updated (the assets made with it keep what they copied)",
+				applied,
+			};
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
@@ -708,6 +719,11 @@ class AssetController implements IController {
 			const assetData: CreateAssetDto = req.body;
 			assetData.description = (assetData.description || "").trim();
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
+			// without a nature of its own, the asset is of its template's (stage G3a)
+			if (assetData.nature === undefined && assetData.assetTypeId) {
+				const template = await getAssetTypeByPropName(Number(req.group.orgId), "id", Number(assetData.assetTypeId));
+				if (template?.nature === "conceptual") assetData.nature = "conceptual";
+			}
 			if (assetData.nature === "conceptual") {
 				// the frame of a content: no position, no geolocation sensors (docs/grafo_assets.md §18)
 				assetData.longitude = 0;

@@ -307,7 +307,7 @@ const topicMeasurements = async (topicId: number, topicType: string): Promise<Me
 	const result = await pool.query(
 		`SELECT grafanadb.sensor.measurements, grafanadb.sensor_type.default_measurements AS "defaultMeasurements"
 		FROM grafanadb.sensor
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
+		LEFT JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.sensor.topic_id = $1
 		OR ($2 AND grafanadb.sensor.id IN (
 			SELECT grafanadb.digital_twin_sensor.sensor_id FROM grafanadb.digital_twin_sensor

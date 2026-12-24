@@ -480,8 +480,8 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 	const db = client ?? pool;
 	const nodes = await db.query<NodeRow>(
 		`SELECT n.id, n.node_uid AS "nodeUid", n.kind, n.name, n.props,
-			n.asset_id AS "assetId", a.asset_uid AS "assetUid", a.description, t.type AS "assetType",
-			t.icon_svg_string AS "iconSvgString", a.context, a.nature, t.geolocation_mode AS "geolocationMode",
+			n.asset_id AS "assetId", a.asset_uid AS "assetUid", a.description, a.type_name AS "assetType",
+			a.icon_svg_string AS "iconSvgString", a.context, a.nature, a.geolocation_mode AS "geolocationMode",
 			a.geolocation[0] AS longitude, a.geolocation[1] AS latitude,
 			(SELECT array_agg(d.id ORDER BY d.id) FROM grafanadb.digital_twin d WHERE d.asset_id = n.asset_id) AS "digitalTwinIds",
 			dv.device_uid AS "deviceUid", dv.name AS "deviceName", dv.description AS "deviceDescription",
@@ -489,14 +489,12 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 			tp.topic_uid AS "topicUid", tp.topic_type AS "topicType", tp.description AS "topicDescription",
 			COALESCE((SELECT at.topic_ref FROM grafanadb.asset_topic at WHERE at.topic_id = n.topic_id ORDER BY at.asset_id LIMIT 1),
 				(SELECT dtt.topic_ref FROM grafanadb.digital_twin_topic dtt WHERE dtt.topic_id = n.topic_id LIMIT 1)) AS "topicRef",
-			s.sensor_uid AS "sensorUid", s.sensor_ref AS "sensorRef", st.type AS "sensorType", s.description AS "sensorDescription"
+			s.sensor_uid AS "sensorUid", s.sensor_ref AS "sensorRef", s.type_name AS "sensorType", s.description AS "sensorDescription"
 		FROM grafanadb.asset_graph_node n
 		LEFT JOIN grafanadb.asset a ON a.id = n.asset_id
-		LEFT JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
 		LEFT JOIN grafanadb.device dv ON dv.id = n.device_id
 		LEFT JOIN grafanadb.topic tp ON tp.id = n.topic_id
 		LEFT JOIN grafanadb.sensor s ON s.id = n.sensor_id
-		LEFT JOIN grafanadb.sensor_type st ON st.id = s.sensor_type_id
 		WHERE n.group_id = $1
 		ORDER BY n.id`,
 		[groupId]
@@ -671,12 +669,11 @@ export interface ISubasset {
 // The subassets of an asset, with their path of folders (in the order of the tree)
 export const getSubassets = async (assetId: number): Promise<ISubasset[]> => {
 	const result = await pool.query<ISubasset & { assetId: string }>(
-		`SELECT a.id AS "assetId", a.asset_uid AS "assetUid", a.description, t.type AS "assetType",
-			t.icon_svg_string AS "iconSvgString", t.geolocation_mode AS "geolocationMode",
+		`SELECT a.id AS "assetId", a.asset_uid AS "assetUid", a.description, a.type_name AS "assetType",
+			a.icon_svg_string AS "iconSvgString", a.geolocation_mode AS "geolocationMode",
 			COALESCE(a.geolocation[0], 0) AS longitude, COALESCE(a.geolocation[1], 0) AS latitude, p.path
 		FROM grafanadb.asset_graph_parent p
 		JOIN grafanadb.asset a ON a.id = p.asset_id
-		LEFT JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
 		WHERE p.parent_asset_id = $1
 		ORDER BY p.path, a.description`,
 		[assetId]

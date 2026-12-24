@@ -1,4 +1,4 @@
-import { IsString } from "class-validator";
+import { IsIn, IsOptional, IsString } from "class-validator";
 
 class CreateAssetTypeDto {
 	orgId: number;
@@ -23,6 +23,11 @@ class CreateAssetTypeDto {
 
 	@IsString()
 	public assetStateFormat: string;
+
+	// the nature of the assets made with the template (docs/grafo_assets.md §18); default physical
+	@IsOptional()
+	@IsIn(["physical", "conceptual"])
+	public nature?: string;
 
 	isPredefined: boolean;
 }

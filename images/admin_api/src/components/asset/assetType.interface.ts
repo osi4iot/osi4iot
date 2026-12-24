@@ -10,6 +10,8 @@ export default interface IAssetType {
 	markerSvgString: string;
 	isPredefined: boolean;
 	assetStateFormat: string;
+	// physical or conceptual: what the assets made with this template are by default
+	nature?: string;
 	created?: string;
 	updated?: string;
 }

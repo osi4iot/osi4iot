@@ -1,3 +1,4 @@
+import { applySensorTemplate } from "../template/templateColumns";
 import { Router, NextFunction, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
 import { conceptualAssetSensorProblem } from "../asset/assetDAL";
@@ -225,7 +226,7 @@ class SensorController implements IController {
 			if (!sensorType) throw new ItemNotFoundException(req, res, "The sensor type", propName, propValue);
 			if (sensorType.isPredefined) throw new HttpException(req, res, 500, "Predefined sensor type can not be deleted.");
 			await deleteSensorTypeByPropName(propName, propValue);
-			const message = { message: "Sensor type deleted successfully" }
+			const message = { message: "Sensor template deleted: the sensors made with it keep what they copied" };
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
@@ -250,7 +251,15 @@ class SensorController implements IController {
 				throw new HttpException(req, res, 400, "The icon svg file of the sensor type is required");
 			}
 			await updateSensorTypeByPropName(propName, propValue, sensorType);
-			const message = { message: "Sensor type updated successfully" }
+			// the sensors made with the template keep their copy, unless the editor asks to copy it again
+			const applyToExisting = (sensorTypeData as { applyToExisting?: unknown }).applyToExisting === true;
+			const applied = applyToExisting ? await applySensorTemplate(Number(sensorType.id)) : 0;
+			const message = {
+				message: applyToExisting
+					? `Sensor template updated, and copied again to its ${applied} sensor${applied === 1 ? "" : "s"}`
+					: "Sensor template updated (the sensors made with it keep what they copied)",
+				applied,
+			};
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);

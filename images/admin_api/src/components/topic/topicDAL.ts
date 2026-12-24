@@ -139,8 +139,8 @@ export const MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE: Record<string, string[]> = {
 	dev2dtm: ["Mobile photo", "Mobile video", "Mobile audio"],
 };
 
-const MOBILE_SENSOR_CONDITION = `((grafanadb.topic.topic_type = 'dev2pdb_wt' AND grafanadb.sensor_type.type = ANY($1::text[]))
-		OR (grafanadb.topic.topic_type = 'dev2dtm' AND grafanadb.sensor_type.type = ANY($2::text[])))`;
+const MOBILE_SENSOR_CONDITION = `((grafanadb.topic.topic_type = 'dev2pdb_wt' AND grafanadb.sensor.type_name = ANY($1::text[]))
+		OR (grafanadb.topic.topic_type = 'dev2dtm' AND grafanadb.sensor.type_name = ANY($2::text[])))`;
 
 const MOBILE_SENSOR_PARAMS = [MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE.dev2pdb_wt, MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE.dev2dtm];
 
@@ -150,7 +150,7 @@ export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 		grafanadb.org.acronym AS "orgAcronym",
 		grafanadb.group.acronym AS "groupAcronym",
 		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
 		grafanadb.sensor.description AS "sensorDescription",
 		grafanadb.asset.description AS "assetDescription",
 		grafanadb.group.group_uid AS "groupUid",
@@ -158,7 +158,7 @@ export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 		grafanadb.topic.topic_uid AS "topicUid",
 		-- Mobile audio: the sim2state topic of the asset's digital twin when its chat takes voice messages from
 		-- the phone (the page publishes the audio on the user's own copy of it: pipelines knows who asks)
-		CASE WHEN grafanadb.sensor_type.type = 'Mobile audio' THEN (
+		CASE WHEN grafanadb.sensor.type_name = 'Mobile audio' THEN (
 			SELECT st.topic_type || '/Group_' || sg.group_uid || '/Topic_' || st.topic_uid
 			FROM grafanadb.digital_twin dt
 			INNER JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
@@ -173,7 +173,6 @@ export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
 		INNER JOIN grafanadb.asset ON grafanadb.asset_topic.asset_id = grafanadb.asset.id
 		INNER JOIN grafanadb.sensor ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.sensor.topic_id = grafanadb.topic.id AND ${MOBILE_SENSOR_CONDITION}
 		ORDER BY grafanadb.org.acronym ASC,
 				grafanadb.group.acronym ASC,
@@ -240,7 +239,7 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 		grafanadb.org.acronym AS "orgAcronym",
 		grafanadb.group.acronym AS "groupAcronym",
 		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.sensor_type.type AS "sensorType",
+		grafanadb.sensor.type_name AS "sensorType",
 		grafanadb.sensor.description AS "sensorDescription",
 		grafanadb.asset.description AS "assetDescription",
 		grafanadb.group.group_uid AS "groupUid",
@@ -248,7 +247,7 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 		grafanadb.topic.topic_uid AS "topicUid",
 		-- Mobile audio: the sim2state topic of the asset's digital twin when its chat takes voice messages from
 		-- the phone (the page publishes the audio on the user's own copy of it: pipelines knows who asks)
-		CASE WHEN grafanadb.sensor_type.type = 'Mobile audio' THEN (
+		CASE WHEN grafanadb.sensor.type_name = 'Mobile audio' THEN (
 			SELECT st.topic_type || '/Group_' || sg.group_uid || '/Topic_' || st.topic_uid
 			FROM grafanadb.digital_twin dt
 			INNER JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
@@ -263,7 +262,6 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
 		INNER JOIN grafanadb.asset ON grafanadb.asset_topic.asset_id = grafanadb.asset.id
 		INNER JOIN grafanadb.sensor ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.sensor.topic_id = grafanadb.topic.id AND ${MOBILE_SENSOR_CONDITION} AND
 			grafanadb.topic.group_id = ANY($3::bigint[])
 		ORDER BY grafanadb.org.acronym ASC,

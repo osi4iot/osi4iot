@@ -42,7 +42,7 @@ export const getSeriesSensors = async (groupId: number, ids: number[]): Promise<
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
 		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
-		INNER JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
+		LEFT JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
 		WHERE grafanadb.asset.group_id = $1 AND grafanadb.sensor.id = ANY($2::bigint[])`,
 		[groupId, ids]
 	);
