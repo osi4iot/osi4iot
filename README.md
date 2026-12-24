@@ -640,8 +640,8 @@ The digital twin of the asset **System monitoring** (in the platform's group) sh
 - **Overview**: swarm nodes active and total, containers running and total, swarm volumes.
 - **Hosts**: the platform nodes, a table of each node's CPU and memory, and charts of CPU, memory and network received and transmitted per node.
 - **Containers**: the containers running, a table per service, node and replica (state, CPU, memory, network), and charts of each; filters by service, node and replica.
-- **Volumes**: a table of the volumes and how full they are, and a chart of their usage; filters by node and service.
-- **Logs**: the last 500 entries of the services, by level, service, replica and a text in the message.
+- **Volumes**: a table of the volumes and how full they are, and a chart of the bytes each one uses; filters by node and service.
+- **Logs**: the last 500 entries of the services, filtered by the levels chosen (one or several; none: all), service, replica and a text in the message; the colour codes some services write are taken out.
 - **WAL archiver**: new archive failures (15 minutes) and segments waiting for each database, its status table and charts of failures, segments waiting, `pg_wal` size, WAL held by replication slots and time since the last archived segment (a notice when the archiver is off).
 
 Each view has its time range (15 minutes to 7 days) and is read again every 30 s while it is shown. The data come from the `observability.*` tables of the IoT database through `GET /system_metrics/:groupId/:digitalTwinId?view=…&from=…&to=…` (`components/asset/systemMetrics.ts`), for the members of the platform's group, with at most 300 points per series (the values of each interval averaged; the byte counters as rates per second).
