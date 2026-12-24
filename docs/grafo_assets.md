@@ -382,6 +382,10 @@ CREATE TABLE IF NOT EXISTS grafanadb.device (
 
 ## 12. Plantillas en lugar de tipos
 
+> **Decisión del 2026-12-24 (G3a):** no se crea `node_template`. `asset_type` y `sensor_type` **son** las plantillas:
+> se copian en el asset y el sensor y dejan de leerse en cada consulta; borrarlas no borra nada (`ON DELETE SET
+> NULL`). Lo que sigue en esta sección describe el diseño original; el estado real está en §21.
+
 `grafanadb.node_template` sustituye a `asset_type` y `sensor_type`:
 
 ```sql
@@ -747,3 +751,37 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
     mucho 100 sensores). Skill `asset-graph` 1.4.
   - Queda para más adelante: las herramientas de gráficos con carpetas (una serie por sensor de la carpeta) y los
     nodos de los pipelines con `path`.
+
+## 21. G3: plantillas (2026-12-24)
+
+Decisiones del usuario:
+
+- Los tipos evolucionan a plantillas: no hay tabla `node_template` (§12).
+- Una plantilla de asset tendrá su subárbol (dispositivos, topics, sensores con sus referencias) y, opcionalmente, su
+  gemelo: el formulario del gemelo y su `viewer_data.zip` en el bucket; solo los datos del visor, no los datos S3 ni
+  los resultados FEM guardados.
+- El zip se aplica en el servidor (admin_api lo lee del bucket entrada a entrada).
+- Plantillas por organización; para llevarlas a otra, subir y bajar su `.zip`.
+
+Etapas:
+
+- **G3a** (escrita, sin probar en una plataforma):
+  - `ensureTemplateColumns` (`components/template/templateColumns.ts`, todas las réplicas antes de servir, con un
+    bloqueo consultivo): columnas `type_name`, `icon_svg_file_name`, `icon_svg_string`, `geolocation_mode`,
+    `marker_svg_file_name`, `marker_svg_string`, `asset_state_format` en `asset`; `type_name`, `icon_svg_file_name`,
+    `icon_svg_string` en `sensor`; `nature` en `asset_type`. Los rellena una vez desde los tipos (los sensores sin
+    medidas propias toman las del tipo) y cambia las claves ajenas a `ON DELETE SET NULL`.
+  - Triggers `trg_copy_asset_template` y `trg_copy_sensor_template`: copian la plantilla al insertar y al cambiar de
+    plantilla, en cualquier camino que cree assets o sensores (formularios, organizaciones, salas de control, sensores
+    móviles).
+  - Las consultas leen de la cosa (`asset.type_name AS "assetType"`, `sensor.type_name AS "sensorType"`, el icono, el
+    marcador y el modo de geolocalización); las listas de assets y sensores llevan su icono.
+  - Editar una plantilla con `applyToExisting: true` la copia otra vez a lo hecho con ella (`applyAssetTemplate`,
+    `applySensorTemplate`); un asset nuevo sin tipo propio toma la naturaleza de su plantilla; un asset solo puede
+    usar plantillas de la organización de su grupo.
+  - Frontend: *Asset templates* y *Sensor templates*; la naturaleza en la plantilla de asset (columna y formularios);
+    *Copy the changes…* al editar; `typeLookup.ts` dibuja con la copia de la cosa; los formularios de edición
+    conservan la copia si la plantilla se borró.
+- **G3b**: el subárbol en la plantilla y *Save as template*.
+- **G3c**: el gemelo en la plantilla (zip en el bucket, aplicado en el servidor; subir y bajar el `.zip`).
+- **G3d**: los ejemplos como plantillas; renombrar las tablas si hace falta.
