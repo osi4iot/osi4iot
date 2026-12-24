@@ -11,6 +11,7 @@ its own README and the script that rebuilds it from its sources, using the platf
 | `fem_lab/` | A FEM lab: beam, frame, modes, plate, 3D solid, heat, earthquake, slab and water tank, live |
 | `fem_solvers/` | Skyline, MUMPS and the iterative solver in `fem_runner`: one solid meshed ever finer, a table and a chart of the runs; and a shell (the roof of Scordelis and Lo) with the mesh to choose |
 | `riverside_estate/` | An industrial estate beside a ravine on the Map panel: terrain, forecast, local wind, a flood simulator, alarms, a portal frame under the wind and a chat that reads the geo sets |
+| `taxi_fleet/` | A taxi company and its six taxis as subassets in the asset graph: the Map panel follows them live with their trail, a simulator moves them, a chat that reads the graph |
 | `class_dynamic_analysis/` | Class: dynamic analysis of a cart (1 DOF) and of a bar, on a Canvas |
 | `class_potential_energy/` | Class: the principle of minimum total potential energy, bars and a cantilever |
 | `class_thermomechanical_problems/` | Class: thermal strains, initial stresses and one-way thermomechanical coupling |

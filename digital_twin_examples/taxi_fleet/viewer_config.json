@@ -1,0 +1,103 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-12-24T12:00:00.000Z",
+  "source": {
+    "description": "Taxi fleet"
+  },
+  "layout": {
+    "version": 2,
+    "time": {
+      "from": "now-6h",
+      "to": "now",
+      "refresh": "1m"
+    },
+    "simulatorPlaced": true,
+    "slides": [
+      {
+        "id": "fleet",
+        "title": "The fleet",
+        "tag": "Fleet",
+        "panels": [
+          {
+            "id": "fleet-map",
+            "type": "map",
+            "title": "The taxis",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12,
+            "map": {
+              "theme": "light",
+              "view": {
+                "center": [
+                  -0.395,
+                  39.475
+                ],
+                "zoom": 12,
+                "bearing": 0,
+                "pitch": 0
+              },
+              "layers": [
+                {
+                  "id": "depot",
+                  "type": "assets",
+                  "title": "Depot",
+                  "scope": "twin",
+                  "color": "#e8590c"
+                },
+                {
+                  "id": "taxis",
+                  "type": "assets",
+                  "title": "Taxis",
+                  "scope": "subassets",
+                  "color": "#2f7cf6",
+                  "trailHours": 1
+                }
+              ]
+            }
+          },
+          {
+            "id": "fleet-sim",
+            "type": "simulator",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 2,
+            "title": "Simulated taxis",
+            "format": {
+              "start": {
+                "type": "button",
+                "label": "Start the taxis"
+              },
+              "stop": {
+                "type": "button",
+                "label": "Stop the taxis"
+              }
+            }
+          },
+          {
+            "id": "fleet-status",
+            "type": "markdown",
+            "title": "The taxis now",
+            "x": 8,
+            "y": 2,
+            "w": 4,
+            "h": 5,
+            "text": "{{dtm2sim.fleet.status}}"
+          },
+          {
+            "id": "fleet-about",
+            "type": "markdown",
+            "title": "About this twin",
+            "x": 8,
+            "y": 7,
+            "w": 4,
+            "h": 5,
+            "text": "**A taxi company and its fleet.** The asset of this twin is the company, at its depot; its six taxis are\nsubassets under it in the asset graph of the group (Group admin → Asset graph), in the folders Electric and Hybrid.\nThey have no digital twin of their own: this one follows them.\n\n- **Start the taxis** sets five of them going round the old town, the port and the beach, and to the airport and back;\n  the sixth stays parked at the depot. Every 5 s the node *Taxis (simulated)* sends their positions, by the names of\n  their subassets, to an Asset state node with *Update geolocation of subassets*, which writes each one into the state\n  of its taxi. **Stop the taxis** parks them: nothing moves by itself.\n- **The map**: the depot, and the taxis live in the colour of their folder (the legend *Subassets* shows and hides\n  them), with the trail of the last hour when the depot keeps the route (Edit asset → State history → *Keep the route\n  of this asset and of its subassets*). A taxi that says nothing for 10 minutes is dimmed; a ring marks its base.\n- **Real taxis**: give each taxi a Mobile geolocation sensor and open its mobile page on the driver's phone; the node\n  *Listen the taxis' phones* (Listen, *Geolocation of subassets*) sends their positions to the same node.\n- **Chat**: \"which taxis are hybrid?\", \"where is Taxi 03?\": the assistant reads the asset graph (MCP server\n  `asset_graph`) and the states of the taxis."
+          }
+        ]
+      }
+    ]
+  }
+}
