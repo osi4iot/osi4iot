@@ -778,3 +778,6 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
 - **M7b, relieve y escenas** (`docs/cfd_viento.md` §15): el terreno de un conjunto geo (`cfdTerrainSet`) cortando la
   malla de cada caso, llano hacia sus bordes; una lista de escenas glb geolocalizadas (`cfdScenes`), cada objeto sobre
   el terreno o a la cota de su origen; los objetos `cfd = ground` como suelo.
+- **M7b, cubiertas** (`docs/cfd_viento.md` §16): las cubiertas de OSM y del GeoJSON (a un agua, dos aguas, cuatro
+  aguas, piramidal, gambrel, mansarda, cúpula y bóveda) y los Cp de los objetos de las escenas, curvos o no, como
+  cargas FEM.

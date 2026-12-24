@@ -365,3 +365,34 @@ cada una con su lon, lat y rumbo (una nave proyectada en un sitio y unos depósi
   suelo sale llano).
 - **Sin hacer**: las cubiertas inclinadas, las cargas sobre los objetos de las escenas, y escenas como ficheros glb
   sueltos (ahora son las escenas de diapositivas del gemelo).
+
+## 16. M7b: las cubiertas inclinadas y curvas, y las presiones en los objetos de las escenas (2026-12-24)
+
+- **fem_go_lib** (`cfd/roof.go`): `buildings[k].roof = {shape, height, direction?, across?}`; la altura de la
+  cubierta es parte de la del edificio (los muros miden `height − roof.height`). Formas de OSM:
+  - `skillion`: un plano que baja hacia `direction` (grados desde el norte de los metros);
+  - `gabled`, `gambrel` (dos pendientes) y `round` (bóveda de cañón): la cumbrera a lo largo del lado largo de la
+    caja mínima de la huella (`across`: a través), los hastiales en los muros cortos;
+  - `hipped` y `mansard` (dos pendientes): la altura crece con la distancia a los muros (el esqueleto recto de una
+    huella convexa);
+  - `pyramidal` y `dome`: de los muros a un vértice sobre el centroide, plano o redondo.
+  - Malla: los triángulos de la huella cortados en n² piezas (n par, unas 2 celdas de largo, 32 como mucho), cada
+    punto subido a los aleros más la cubierta; los muros en las mismas n piezas hasta la cubierta (hastiales). Un
+    edificio de cubierta plana deja sus ficheros como estaban.
+  - Presiones: los puntos de la cubierta siguen su pendiente, con su normal y su área sobre ella; los de los muros,
+    hasta la cubierta sobre cada columna. Las cargas (`PressureLoads`) ya casan por cercanía y normal: siguen la
+    pendiente sin más.
+- **Superficies de las escenas**: `pressures.buildings` puede nombrar superficies (objetos de una escena glb, curvos
+  o no; las del mismo nombre van juntas). Cada triángulo se corta en piezas de unos `spacing` y cada pieza da un punto
+  con la normal del triángulo hacia fuera (se dan la vuelta si encierran un volumen negativo); Z desde el punto más
+  bajo del objeto (su base para colocar los modelos FEM).
+- **pipelines** (`nodes/femRunnerCfdRoof.go`): las etiquetas de OSM y las propiedades del GeoJSON `roof:shape` (con
+  sus parientes: half-hipped → hipped, saltbox → gabled, onion → dome, cone → pyramidal), `roof:height` (o
+  `roof:levels` × 3 m, o `roof:angle`; 30° por defecto, media circunferencia en `dome` y `round`),
+  `roof:direction` (grados o rumbos N, NE…, corregido a la cuadrícula UTM) y `roof:orientation = across`. `height`
+  es la altura total; sin ella, la cubierta va sobre los muros de `building:levels` o 9 m. `cfdLoadBuildings` admite
+  nombres de objetos de las escenas.
+- **frontend**: las ayudas *Roofs* y de *Buildings of the pressures* y del GeoJSON.
+- Comprobado en docker (`TestOpenFOAMRoofs`, viento del sur, celdas de 0,75 m, unas 125 000 por caso): una nave de
+  20 × 10 m con cubierta a dos aguas de 45° (10 m de alto) y un depósito cilíndrico de 6 m de radio y 10 m de alto.
+  Cp medio: faldón a barlovento +0,31, a sotavento −0,57; depósito de frente +0,49, en los costados −0,69.
