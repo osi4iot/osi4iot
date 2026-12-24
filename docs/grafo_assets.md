@@ -5,7 +5,8 @@ taxis o de aviones bajo el asset de su parking, su empresa o su aeropuerto), car
 dispositivos conectados que publican los datos, sus topics y los sensores de cada topic. Los tipos de asset y de
 sensor dejan de ser tablas con comportamiento y pasan a ser una biblioteca de plantillas.
 
-Estado: diseño, con las preguntas abiertas respondidas (2026-12-24, §16), por revisar. Se hace en tres etapas (§15), cada una desplegable por sí sola.
+Estado: G1 escrita (§17); G1b, los assets físicos y conceptuales y las carpetas del grupo, diseñada (§18). Se hace por
+etapas (§15), cada una desplegable por sí sola.
 
 ## 1. Decisiones tomadas (2026-12-24)
 
@@ -27,6 +28,8 @@ Estado: diseño, con las preguntas abiertas respondidas (2026-12-24, §16), por 
 | Dispositivo | El extremo conectado (PLC, pasarela de borde, PC industrial, sensor con red propia, un móvil) y **la identidad con la que se conecta a NATS/MQTT**: sus credenciales y sus permisos en `auth_callout` (§11) |
 | Tipos | `asset_type` y `sensor_type` pasan a ser una **biblioteca de plantillas** (icono y valores por defecto, que se copian al crear el nodo) |
 | Visor y editor | Una página del **grupo** con el grafo entero, para verlo y editarlo (§7) |
+| Físicos y conceptuales | Desde G1b, un asset es **físico** (una cosa que está en un sitio, con posición: lo de hasta ahora) o **conceptual** (el marco de un contenido, como un tema de una asignatura: sin posición, con su grafo de carpetas y subassets). Los subassets, del mismo tipo que su raíz (§18) |
+| Carpetas del grupo | Desde G1b, **carpetas en el nivel superior** del grupo, que solo clasifican assets raíz: la asignatura y sus bloques encima de los temas, cada tema un asset raíz con su gemelo (§18) |
 | Agente de IA | **Conoce el grafo**: un servidor MCP nuevo `asset_graph` para recorrerlo, un resumen en su contexto y las herramientas de datos que ya tiene resolviendo por el grafo (§9) |
 
 ## 2. Lo que existe hoy
@@ -131,8 +134,9 @@ La matriz está en un solo sitio de admin_api (`components/assetGraph/graphRules
 
 1. **Árbol**: cada nodo tiene como mucho un padre `contains` (un índice único parcial lo garantiza); así no hay
    ciclos.
-2. **Raíz**: un nodo sin padre es siempre un `asset` (un asset raíz). Una carpeta, un dispositivo, un topic o un
-   sensor siempre tienen padre.
+2. **Raíz**: un nodo sin padre es un `asset` (un asset raíz) o, desde G1b, una carpeta del grupo (§18). Un
+   dispositivo, un topic o un sensor siempre tienen padre. Un asset raíz es el que no tiene ningún asset por encima,
+   aunque esté dentro de carpetas del grupo.
 3. **Un nivel de subassets**: un asset que es hijo (directo o a través de carpetas) de otro asset es un **subasset**;
    un subasset no contiene assets ni carpetas con assets. Sí contiene sus dispositivos, topics y sensores.
 4. **Mismo grupo**: todos los nodos de un árbol, y los dos extremos de cada arista, del mismo grupo.
@@ -169,7 +173,14 @@ datos medidos; el grafo solo añade los nodos que caen con cada cosa.
   *Eléctricos*), comprobando que no se forman ciclos con una consulta recursiva antes de insertar.
 - Varios niveles de assets (una aerolínea → sus aeropuertos → sus aviones) y gemelos en niveles intermedios.
 - Más relaciones (`depends_on`, `feeds`, `powers`…), para el análisis de causas y de impacto.
-- Carpetas a nivel de grupo, sin asset raíz, para ordenar la página Geolocation y las listas de assets.
+- ~~Carpetas a nivel de grupo~~: se hacen en G1b (§18).
+- Una relación **`uses`**, de un asset a otro asset raíz del mismo grupo: el gemelo del primero lee los datos y el
+  estado del segundo, que conserva su gemelo y puede ser usado por varios. Para los casos que parecen mezclar tipos
+  y son uso, no contención (§18.2): un tema que usa la máquina del laboratorio, un caso de estudio sobre un puente
+  monitorizado, una línea de autobús que cubren autobuses de la empresa. Mejor después de G2, cuando el agente y las
+  herramientas de datos resuelvan por el grafo.
+- Subassets conceptuales bajo un asset raíz físico, si aparece la necesidad (§18.2): la regla 9 se relajaría solo en
+  ese sentido.
 
 ## 5. El esquema
 
@@ -441,6 +452,16 @@ Idempotente, en `REPLICA === "1"`, una etapa cada vez:
   `list-sensors` y `list-asset-states`, la skill integrada.
 - Un gemelo de ejemplo: una flota con su parking, sus carpetas y unos vehículos simulados.
 
+### G1b. Assets físicos y conceptuales, carpetas del grupo (§18)
+
+- admin_api: la columna `asset.nature`, las reglas nuevas de `graphRules.ts`, la posición vacía de los conceptuales, el
+  cambio de tipo, los filtros de los lectores de posiciones; la corrección de las salas de control en el frontend y
+  en `graphtext` (§18.9).
+- Frontend: Físico o Conceptual al crear y editar un asset; la vista **Contenidos**; las carpetas del grupo en el
+  editor del grafo; el icono de los conceptuales.
+- El agente: el tipo de cada asset y las carpetas del grupo en `asset_graph`, el resumen y la skill.
+- Los gemelos de clase de `digital_twin_examples` sobre assets conceptuales, en la carpeta de su asignatura.
+
 ### G2. Dispositivos, topics y sensores en el grafo
 
 - `grafanadb.device`, los nodos `device`, `topic` y `sensor`, las aristas `measures`, la migración.
@@ -468,6 +489,12 @@ Idempotente, en `REPLICA === "1"`, una etapa cada vez:
 1. ¿Dónde se activa el recorrido? En el asset raíz, para toda la flota (§10).
 2. ¿Siguen los dashboards de Grafana por sensor? No: desaparecen en G2 (§15).
 3. ¿Cuentan los subassets en las salas de control y los contadores del grupo? Sí (§4.1, regla 8).
+5. ¿La asignatura es un asset con los temas como subassets? No: una carpeta del grupo, y cada tema un asset raíz con
+   su gemelo (§18.3).
+6. ¿Pueden mezclarse los tipos (un subasset físico dentro de un tema conceptual)? No en la contención: casi siempre es
+   uso, y se resolverá con la relación `uses`; la raíz física con subassets conceptuales, si hace falta (§18.2,
+   §4.4).
+7. ¿Por dónde se abren los gemelos conceptuales? Por la vista **Contenidos**, junto al mapa (§18.6).
 4. ¿Puede un subasset tener su propia posición fija? Sí, su base, además de la viva (§10).
 
 ## 17. Estado de G1 (2026-12-24)
@@ -495,3 +522,147 @@ G1 está escrito, sin probar en una plataforma:
 
 Queda para después: la agrupación de marcadores del panel Map, y la vista del grafo filtrada en la edición del asset
 raíz (§7).
+
+## 18. Assets físicos y conceptuales (G1b, diseño 2026-12-24)
+
+Hasta ahora todo asset es una cosa que está en un sitio: una nave, un camión, una bomba. Para la docencia hace falta
+otra clase de asset: el **marco de un contenido**, como el tema *Análisis dinámico* de una asignatura, con su gemelo
+(sus diapositivas, su pipeline, su chat), que no está en ningún sitio pero sí se organiza: sus partes (el carro de un
+grado de libertad, la barra) son sus subassets, en carpetas.
+
+### 18.1 El tipo del asset
+
+| Tipo | Qué es | Posición |
+|---|---|---|
+| `physical` | una cosa en un sitio: lo de hasta ahora (y el valor por defecto) | fija, y viva si se mueve |
+| `conceptual` | el marco de un contenido: un tema, una práctica, un caso de estudio | ninguna |
+
+- Una columna nueva `grafanadb.asset.nature` (`text NOT NULL DEFAULT 'physical'`, `CHECK (nature IN ('physical',
+  'conceptual'))`), con su `ensure…` idempotente en todas las réplicas; los assets que hay quedan físicos.
+- Separada de `context`, que dice qué cubre una sala de control (`asset`, `group`, `organization`): una sala de
+  control es una vista sobre otros assets, ni física ni conceptual, y sigue como hoy (§4.1, regla 7). Sus assets
+  virtuales se quedan con `nature = 'physical'` y el `context` que tienen; las reglas los distinguen por `context`.
+- Las plantillas de G3 llevarán su tipo por defecto.
+
+### 18.2 Qué cambia en un asset conceptual
+
+- **Sin posición**: `geolocation` queda vacía (NULL) y no se busca su edificio o planta del grupo
+  (`findGroupGeojsonData`). El formulario de crear se salta el paso del mapa.
+- **No sale en los mapas**: ni en la página Geolocation ni en las capas `assets` del panel Map (ningún alcance); no
+  tiene la casilla del recorrido.
+- **Sin sensores de geolocalización** (*Mobile geolocation*, *Geolocation*): admin_api los rechaza en un asset
+  conceptual y en sus subassets. Los demás sensores sí: el acelerómetro del móvil de los alumnos en la clase de
+  dinámica, los valores de un simulador.
+- **Su grafo**, con las mismas reglas que el de un físico: carpetas y un nivel de subassets, un gemelo y un pipeline
+  por asset raíz.
+- **Su gemelo** puede tener paneles Map con capas geo (una lección sobre inundaciones): lo que no tiene es marcador.
+- **Los subassets, del mismo tipo que su raíz** (regla 9, abajo). Casi todo lo que parece mezclar tipos es **uso**,
+  no contención, y se resolverá con la relación `uses` (§4.4):
+  - un tema que usa la máquina universal del laboratorio: como subasset perdería su gemelo (mantenimiento, alarmas)
+    y solo podría estar en un tema, cuando la usan *Ensayo de tracción*, *Fatiga* y las prácticas de otra
+    asignatura;
+  - un caso de estudio sobre un puente monitorizado, que tiene su propio gemelo;
+  - una línea de autobús (un concepto con estado: retrasos, frecuencia) y los autobuses que la cubren, que cambian de
+    línea y siguen siendo subassets de la empresa.
+
+  Los kits de sensores de los alumnos, que existen solo para un tema, son dispositivos en G2 (`device`), no assets:
+  un asset conceptual ya puede contenerlos.
+
+  La única contención mixta con sentido es una **raíz física con subassets conceptuales** que necesitan estado o
+  alarmas propios, que una carpeta no tiene: el *Proceso de pintura* de una planta con su OEE, una *Orden de
+  fabricación*, el *Plan de mantenimiento anual*. Si aparece la necesidad, la regla 9 se relaja solo en ese sentido.
+
+### 18.3 Las carpetas del grupo
+
+Para poner la asignatura por encima de sus temas, las carpetas pueden estar en el **nivel superior del grupo**, sin
+asset por encima. Solo clasifican: contienen carpetas y assets raíz.
+
+```
+Resistencia de Materiales          (carpeta del grupo)
+├── Bloque I                       (carpeta del grupo)
+│   ├── Análisis dinámico          (asset conceptual raíz, con su gemelo)
+│   │   ├── Modelos                (carpeta)
+│   │   │   ├── Carro de 1 GDL     (subasset conceptual)
+│   │   │   └── Barra              (subasset conceptual)
+│   └── Energía potencial          (asset conceptual raíz, con su gemelo)
+└── Bloque II
+    └── Problemas termomecánicos   (asset conceptual raíz, con su gemelo)
+Valencia                           (carpeta del grupo)
+└── Planta norte                   (asset físico raíz)
+```
+
+- Si la asignatura fuera un asset y los temas sus subassets, los temas se quedarían sin gemelo (uno por asset raíz) y
+  todas las clases irían en un pipeline. Con la carpeta del grupo cada tema conserva el suyo.
+- Encaja sin cambiar el esquema: un asset dentro de carpetas del grupo sigue siendo raíz, porque no tiene ningún
+  asset por encima; la vista `asset_graph_parent` ya sube a través de las carpetas y da `parent_asset_id` NULL.
+- Valen para los dos tipos: *Valencia / Planta norte* ordena los físicos igual.
+- Una carpeta del grupo puede mezclar físicos y conceptuales: solo clasifica.
+
+### 18.4 Reglas nuevas (`graphRules.ts`)
+
+Se añaden a las de §4.1, que siguen:
+
+9. **Mismo tipo**: un subasset es del tipo de su asset raíz. Mover un asset debajo de otro de distinto tipo se
+   rechaza, con el motivo.
+10. **Carpetas del grupo**: una carpeta puede ser raíz. Lo que hay debajo de ella hasta el primer asset (carpetas y
+    assets raíz) es del nivel del grupo; debajo de un asset todo sigue como hoy. Una carpeta del grupo no contiene
+    dispositivos, topics ni sensores (la matriz de §3.3 ya lo dice: `folder` → `folder`, `asset`).
+11. **Salas de control**: pueden estar dentro de carpetas del grupo (se ordenan como cualquier asset raíz), pero
+    siguen sin carpetas ni subassets propios.
+12. **Borrar una carpeta del grupo**: como cualquier carpeta (§4.3), vacía o subiendo sus hijos; los que suben a la
+    raíz siguen siendo raíz.
+
+### 18.5 Cambiar el tipo
+
+En Edit asset, un Editor (como el resto de la edición del asset):
+
+- **De físico a conceptual**: solo si ni el asset ni sus subassets tienen sensores de geolocalización ni el
+  recorrido activado; su posición fija se borra (se avisa). Sus subassets cambian con él.
+- **De conceptual a físico**: pide la posición (el paso del mapa), y la de sus subassets, que empiezan en la de su
+  raíz.
+
+### 18.6 La vista Contenidos
+
+Los gemelos se abren hoy desde el mapa, donde un conceptual no aparece. La página de inicio tiene, junto al mapa,
+una vista **Contenidos**:
+
+- el árbol de los assets conceptuales de los grupos del usuario: grupo → carpetas del grupo → assets raíz, con su
+  descripción, su icono y el botón que abre su gemelo (los subassets se ven al desplegar un asset, sin botón: no
+  tienen gemelo);
+- buscar por nombre; recordar lo desplegado (estado persistente, como las otras vistas);
+- un grupo sin conceptuales no sale; si el usuario no tiene ninguno, la pestaña no se muestra.
+
+Los físicos siguen en el mapa; las carpetas del grupo también ordenan su lista en la página Geolocation (después).
+
+### 18.7 El resto de la plataforma
+
+- **Editor del grafo** (Group admin → Asset graph): el icono de libro para los conceptuales, *subasset conceptual*
+  en la etiqueta, *New folder* también en el nivel superior (sin nada elegido), y arrastrar a la raíz o a una
+  carpeta del grupo; el filtro por tipo añade *Physical* y *Conceptual*.
+- **Tabla de assets y formularios**: la columna *Nature*; Físico o Conceptual al crear (un conceptual sin el paso del
+  mapa) y al editar (§18.5).
+- **Contadores**: los del grupo y las salas de control cuentan los físicos y los conceptuales por separado; la
+  disponibilidad, el MTBF/MTTR y «assets sin datos» solo los físicos (un tema no se avería), el estado y las alarmas
+  de los dos.
+- **Agente de IA**: `asset_graph` dice el tipo de cada asset y muestra las carpetas del grupo; `graph-overview` y el
+  resumen del system prompt agrupan por ellas (un asistente de una clase lista los temas de su asignatura); la skill
+  `asset-graph` explica los dos tipos. `geo_data` y `point-values` no aceptan un asset conceptual como punto (no tiene
+  posición), con el motivo.
+- **Pipelines**: nada cambia en sus nodos; *Geolocation of subassets* y *Update geolocation of subassets* no tienen
+  nada que hacer en un asset conceptual (sin sensores de geolocalización), y el AssetState lo rechaza con el motivo.
+- **Permisos**: los de los assets (§13): el Editor crea, edita y cambia el tipo; el Admin crea, mueve y borra las
+  carpetas, también las del grupo.
+
+### 18.8 Los ejemplos
+
+Los gemelos de clase (`class_dynamic_analysis`, `class_potential_energy`, `class_thermomechanical_problems`) pasan a
+crearse sobre assets conceptuales, dentro de una carpeta de su asignatura; sus README lo explican. Sus `viewer_data.zip`
+no cambian (el tipo es del asset, no de los datos del visor).
+
+### 18.9 Una corrección de G1
+
+La página del grafo del frontend (`assetGraphModel.ts`, `AssetGraphContainer.tsx`) y `agentdata/graphtext` reconocen
+las salas de control por `context === "virtual"`, un valor que no existe: son `group` y `organization`. admin_api lo
+hace bien (`context !== "asset"`), así que las reglas se cumplen; fallan el aviso inmediato al arrastrar y la etiqueta
+*control room*. Se corrige en G1b: un asset es sala de control si su `context` no es `asset`.
+
