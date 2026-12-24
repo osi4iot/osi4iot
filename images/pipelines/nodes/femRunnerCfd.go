@@ -10,15 +10,19 @@ package nodes
 //   - geojson: the GeoJSON of the settings (cfdGeojson), or that of payload.cfd.buildings: polygons in longitude and
 //     latitude with their height in properties.height (m), or building:levels / levels (3 m each); 9 m if none;
 //   - osm: the buildings of OpenStreetMap around the centre (Overpass, way["building"]), their heights as above;
-//   - scene: the 3D scene of a slide (cfdSceneSlide), in metres with z up, its (0, 0) at cfdSceneLon, cfdSceneLat and its
-//     y axis towards cfdSceneBearing (degrees from the north, clockwise). Objects flatter than 0.3 m (the ground) and
-//     those marked fem_role or cfd = ignore are left out; the others should be closed.
+//   - scene: the 3D scenes of some slides (cfdScenes; or the one of cfdSceneSlide), in metres with z up, the (0, 0) of
+//     each at its longitude and latitude and its y axis towards its bearing (degrees from the north, clockwise).
+//     Objects flatter than 0.3 m (the ground) and those marked fem_role or cfd = ignore are left out; the others should
+//     be closed. With the other sources the scenes of cfdScenes are added to their buildings.
+//
+// The ground is flat, or the terrain of a geo set of the slide (cfdTerrainSet) with the ground objects of the scenes
+// over it (femRunnerCfdTerrain.go).
 //
 // The winds come from the message of a Weather node (wind_10m, as the type wind) or payload.cfd.times: [{time, speed,
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// cellSize, set, comfort}
+// groundRoughness, cellSize, set, comfort}
 //
 // payload.cfd.comfort (true, or {criteria, years, roughness, set}) asks for the comfort of the pedestrians instead of
 // the winds of a forecast (femRunnerCfdComfort.go): the same cases with the wind climate of the centre (ERA5 through
@@ -69,16 +73,23 @@ type cfdConfig struct {
 	// scene: its slide, and where its origin is and where its y axis looks
 	SceneSlide                       string
 	SceneLon, SceneLat, SceneBearing float64
+	// the scenes placed on the map (the one above if none, with the source scene)
+	Scenes []cfdScene
+	// the geo set of the slide with the elevation of the ground, and its variable (none: a flat ground)
+	TerrainSet, TerrainVariable string
 	// the area of the results: its centre (0, 0: that of the Weather message), its half side and its cells, m
 	Lon, Lat, Radius, Resolution float64
 	Directions                   int
 	Heights                      []float64
 	Roughness                    float64 // z0 of the ground around (m)
-	CellSize                     float64 // the cells on the buildings (m)
-	MaxCells                     int     // of a case
-	Iterations                   int
-	Set                          string
-	Hours                        float64 // of a forecast, those from the hour before now
+	// z0 of the ground between the buildings drawn (m; 0: that of the ground around): those buildings are the
+	// roughness of the site, so the ground between them is smoother (streets, yards: 0.01 to 0.05)
+	GroundRoughness float64
+	CellSize        float64 // the cells on the buildings (m)
+	MaxCells        int     // of a case
+	Iterations      int
+	Set             string
+	Hours           float64 // of a forecast, those from the hour before now
 	// the comfort of the pedestrians: the criteria (lawson, nen8100), the years of ERA5, the roughness length of the
 	// ground of its winds (m) and the geo set
 	ComfortCriteria  string
@@ -92,24 +103,27 @@ type cfdConfig struct {
 
 func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 	c := cfdConfig{
-		Source:       settingString(settings, "cfdSource", cfdSourceOsm),
-		Geojson:      settingString(settings, "cfdGeojson", ""),
-		OsmRadius:    settingNumber(settings, "cfdOsmRadius", 300),
-		SceneSlide:   settingString(settings, "cfdSceneSlide", ""),
-		SceneLon:     settingNumber(settings, "cfdSceneLon", 0),
-		SceneLat:     settingNumber(settings, "cfdSceneLat", 0),
-		SceneBearing: settingNumber(settings, "cfdSceneBearing", 0),
-		Lon:          settingNumber(settings, "cfdLon", 0),
-		Lat:          settingNumber(settings, "cfdLat", 0),
-		Radius:       settingNumber(settings, "cfdRadius", 200),
-		Resolution:   settingNumber(settings, "cfdResolution", 5),
-		Directions:   int(settingNumber(settings, "cfdDirections", 12)),
-		Roughness:    settingNumber(settings, "cfdRoughness", 0.3),
-		CellSize:     settingNumber(settings, "cfdCellSize", 1),
-		MaxCells:     int(settingNumber(settings, "cfdMaxCells", 3_000_000)),
-		Iterations:   int(settingNumber(settings, "cfdIterations", 1500)),
-		Set:          settingString(settings, "cfdSet", "cfd_wind"),
-		Hours:        settingNumber(settings, "cfdHours", 48),
+		Source:          settingString(settings, "cfdSource", cfdSourceOsm),
+		Geojson:         settingString(settings, "cfdGeojson", ""),
+		OsmRadius:       settingNumber(settings, "cfdOsmRadius", 300),
+		SceneSlide:      settingString(settings, "cfdSceneSlide", ""),
+		SceneLon:        settingNumber(settings, "cfdSceneLon", 0),
+		SceneLat:        settingNumber(settings, "cfdSceneLat", 0),
+		SceneBearing:    settingNumber(settings, "cfdSceneBearing", 0),
+		TerrainSet:      strings.TrimSpace(settingString(settings, "cfdTerrainSet", "")),
+		TerrainVariable: settingString(settings, "cfdTerrainVariable", "elevation"),
+		Lon:             settingNumber(settings, "cfdLon", 0),
+		Lat:             settingNumber(settings, "cfdLat", 0),
+		Radius:          settingNumber(settings, "cfdRadius", 200),
+		Resolution:      settingNumber(settings, "cfdResolution", 5),
+		Directions:      int(settingNumber(settings, "cfdDirections", 12)),
+		Roughness:       settingNumber(settings, "cfdRoughness", 0.3),
+		GroundRoughness: settingNumber(settings, "cfdGroundRoughness", 0),
+		CellSize:        settingNumber(settings, "cfdCellSize", 1),
+		MaxCells:        int(settingNumber(settings, "cfdMaxCells", 3_000_000)),
+		Iterations:      int(settingNumber(settings, "cfdIterations", 1500)),
+		Set:             settingString(settings, "cfdSet", "cfd_wind"),
+		Hours:           settingNumber(settings, "cfdHours", 48),
 
 		ComfortCriteria:  settingString(settings, "cfdComfortCriteria", cfdCriteriaLawson),
 		ComfortYears:     int(settingNumber(settings, "cfdComfortYears", 10)),
@@ -126,6 +140,12 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		return c, err
 	}
 	c.Heights = heights
+	if c.Scenes, err = parseCfdScenes(settings["cfdScenes"]); err != nil {
+		return c, err
+	}
+	if len(c.Scenes) == 0 && c.Source == cfdSourceScene {
+		c.Scenes = []cfdScene{{Slide: c.SceneSlide, Lon: c.SceneLon, Lat: c.SceneLat, Bearing: c.SceneBearing}}
+	}
 	return c, c.check()
 }
 
@@ -137,6 +157,12 @@ func (c cfdConfig) check() error {
 		return errors.New("the buildings of OpenStreetMap are taken from 20 to 2000 m around the centre")
 	case !(c.SceneLon >= -180 && c.SceneLon <= 180 && c.SceneLat >= -85 && c.SceneLat <= 85) || !finite(c.SceneBearing):
 		return errors.New("the origin of the scene is a longitude and a latitude, and its bearing a number of degrees")
+	case len(c.Scenes) > cfdMaxScenes:
+		return fmt.Errorf("at most %d scenes", cfdMaxScenes)
+	case c.TerrainSet != "" && !geo.SetName.MatchString(c.TerrainSet):
+		return errors.New("the geo set of the terrain has a name of letters, digits, _ and -")
+	case c.TerrainSet != "" && strings.TrimSpace(c.TerrainVariable) == "":
+		return errors.New("the variable of the terrain's elevation is missing")
 	case !(c.Lon >= -180 && c.Lon <= 180 && c.Lat >= -85 && c.Lat <= 85):
 		return errors.New("the centre of the area is a longitude and a latitude")
 	case !(c.Radius >= 10 && c.Radius <= 5000):
@@ -147,6 +173,8 @@ func (c cfdConfig) check() error {
 		return fmt.Errorf("from 1 to %d directions of the wind", cfdMaxDirections)
 	case !(c.Roughness > 0 && c.Roughness <= 5):
 		return errors.New("the roughness length z0 of the ground around is from 0 to 5 m (0.03 open land, 0.3 suburbs, 1 city)")
+	case !(c.GroundRoughness >= 0 && c.GroundRoughness <= 5):
+		return errors.New("the roughness length z0 of the ground between the buildings is from 0 to 5 m (0: that of the ground around; 0.01 to 0.05 streets and yards)")
 	case !(c.CellSize >= 0.1 && c.CellSize <= 50):
 		return errors.New("the cells on the buildings are from 0.1 to 50 m")
 	case c.MaxCells < 10_000 || c.MaxCells > cfdMaxCases:
@@ -167,6 +195,11 @@ func (c cfdConfig) check() error {
 		return errors.New("the geo set of the comfort has a name of letters, digits, _ and -, at most 36")
 	case len(c.Heights) == 0 || len(c.Heights) > cfdMaxHeights:
 		return fmt.Errorf("from 1 to %d heights of the wind", cfdMaxHeights)
+	}
+	for k, s := range c.Scenes {
+		if err := s.check(k); err != nil {
+			return err
+		}
 	}
 	for k, h := range c.Heights {
 		if !(h > 0 && h <= 500) || (k > 0 && h <= c.Heights[k-1]) {
@@ -196,11 +229,14 @@ type cfdBuilding struct {
 	Height    float64
 }
 
-// cfdSurface is a closed surface in metres of the UTM zone of the job, z up from the ground
+// cfdSurface is a closed surface in metres of the UTM zone of the job, z up from the ground of its scene; over a
+// terrain, Z is the elevation of its scene's origin (nil: it stands on the terrain), and Origin where that is
 type cfdSurface struct {
 	Name      string
 	Points    [][3]float64
 	Triangles [][3]int
+	Z         *float64
+	Origin    [2]float64
 }
 
 // cfdWindTime is a wind of the forecast at 10 m
@@ -219,7 +255,9 @@ type cfdRequest struct {
 	probes    []windProbe
 	buildings []cfdBuilding // from payload.cfd.buildings, or the settings' GeoJSON; the node adds those of OSM
 	extra     []cfdBuilding // the GeoJSON of the settings with OSM or the scene: added, over the buildings it covers
-	surfaces  []cfdSurface  // the node adds those of the scene
+	surfaces  []cfdSurface  // the node adds those of the scenes
+	grounds   []cfdSurface  // the objects of the scenes marked as ground
+	terrain   *floodTerrain // the elevation of cfdTerrainSet (the node reads it)
 	osm       bool          // the buildings came from OpenStreetMap: its attribution
 }
 
@@ -232,13 +270,15 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		}
 		req = m
 	}
-	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "cellSize", "set", "comfort"}
+	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "groundRoughness", "cellSize",
+		"set", "comfort"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
 		}
 	}
-	for key, dst := range map[string]*float64{"hours": &c.Hours, "roughness": &c.Roughness, "cellSize": &c.CellSize} {
+	for key, dst := range map[string]*float64{"hours": &c.Hours, "roughness": &c.Roughness, "groundRoughness": &c.GroundRoughness,
+		"cellSize": &c.CellSize} {
 		if v, ok := req[key]; ok {
 			n, ok := number(v)
 			if !ok {
@@ -582,15 +622,26 @@ type sceneObject struct {
 }
 
 // sceneSurfaces places the objects of a scene: its (0, 0) at the scene's origin and its y axis towards the bearing,
-// in the metres x, y of the zone of the job (toUTM). Flat objects (the ground) and those marked ignore are left out.
-func sceneSurfaces(objects []sceneObject, c cfdConfig, toUTM func(lon, lat float64) (float64, float64)) ([]cfdSurface, int) {
-	ox, oy := toUTM(c.SceneLon, c.SceneLat)
+// in the metres x, y of the zone of the job (toUTM); z stays that of the scene (femRunnerCfdTerrain.go places it over
+// a terrain). Those marked cfd = ground are ground; other flat objects (the ground) and those marked ignore are left
+// out.
+func sceneSurfaces(objects []sceneObject, sc cfdScene, toUTM func(lon, lat float64) (float64, float64)) (surfaces, grounds []cfdSurface, left int) {
+	ox, oy := toUTM(sc.Lon, sc.Lat)
 	// the bearing is from the true north, as on the map; the grid of the zone turns with the meridians
-	t := geo.GridBearing(c.SceneLon, c.SceneLat, c.SceneBearing, toUTM) * math.Pi / 180
+	t := geo.GridBearing(sc.Lon, sc.Lat, sc.Bearing, toUTM) * math.Pi / 180
 	cos, sin := math.Cos(t), math.Sin(t)
-	var out []cfdSurface
-	left := 0
+	place := func(o sceneObject) cfdSurface {
+		s := cfdSurface{Name: o.Name, Triangles: o.Triangles, Points: make([][3]float64, len(o.Points)), Z: sc.Z, Origin: [2]float64{ox, oy}}
+		for k, p := range o.Points {
+			s.Points[k] = [3]float64{ox + p[0]*cos + p[1]*sin, oy - p[0]*sin + p[1]*cos, p[2]}
+		}
+		return s
+	}
 	for _, o := range objects {
+		if isGround(o) && len(o.Triangles) > 0 {
+			grounds = append(grounds, place(o))
+			continue
+		}
 		role, _ := o.Extras["fem_role"].(string)
 		cfdRole, _ := o.Extras["cfd"].(string)
 		if strings.EqualFold(role, "ignore") || strings.EqualFold(cfdRole, "ignore") || len(o.Triangles) == 0 {
@@ -605,13 +656,9 @@ func sceneSurfaces(objects []sceneObject, c cfdConfig, toUTM func(lon, lat float
 			left++
 			continue
 		}
-		s := cfdSurface{Name: o.Name, Triangles: o.Triangles, Points: make([][3]float64, len(o.Points))}
-		for k, p := range o.Points {
-			s.Points[k] = [3]float64{ox + p[0]*cos + p[1]*sin, oy - p[0]*sin + p[1]*cos, p[2]}
-		}
-		out = append(out, s)
+		surfaces = append(surfaces, place(o))
 	}
-	return out, left
+	return surfaces, grounds, left
 }
 
 // cfdJob is the model and the geo set of a job (POST /fem_job: cfd, geo): the area around its centre in the UTM zone
@@ -665,13 +712,59 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 		warnings = append(warnings, fmt.Sprintf("%d buildings: the %d nearest to the centre are taken", len(kept), cfdMaxBuildings))
 		kept = kept[:cfdMaxBuildings]
 	}
+	// the scenes take the place of the buildings of OpenStreetMap whose centre they cover
+	if r.osm && len(r.surfaces) > 0 {
+		kept = withoutCovered(kept, r.surfaces)
+	}
+	// the ground: a terrain, with the ground objects of the scenes, or flat
+	sceneSurfaces := copySurfaces(r.surfaces)
+	var terrain *cfdTerrainGrid
+	if r.terrain != nil || len(r.grounds) > 0 {
+		tall := 0.0
+		for _, b := range kept {
+			tall = math.Max(tall, b.b["height"].(float64))
+		}
+		for _, s := range sceneSurfaces {
+			lo, hi := math.Inf(1), math.Inf(-1)
+			for _, p := range s.Points {
+				lo, hi = math.Min(lo, p[2]), math.Max(hi, p[2])
+			}
+			tall = math.Max(tall, hi-lo)
+		}
+		margin := math.Max(cfdTerrainMargin, 15*tall)
+		lo := [2]float64{g.Origin[0] - g.Dx/2 - margin, g.Origin[1] - g.Dy/2 - margin}
+		hi := [2]float64{g.Origin[0] + (float64(g.Nx)-0.5)*g.Dx + margin, g.Origin[1] + (float64(g.Ny)-0.5)*g.Dy + margin}
+		dx := math.Max(1, c.CellSize)
+		if r.terrain != nil {
+			if tg := r.terrain.Manifest.Grid; tg.CRS == geo.LonLat {
+				dx = tg.Dx * 111_000
+			} else {
+				dx = tg.Dx
+			}
+		}
+		fromUTM := func(x, y float64) (float64, float64) { return geo.FromUTM(x, y, zone, south) }
+		if terrain, err = newTerrainGrid(lo, hi, dx, r.terrain, fromUTM); err != nil {
+			return nil, nil, nil, err
+		}
+		grounds := copySurfaces(r.grounds)
+		terrain.groundsOn(grounds)
+		terrain.lay(grounds)
+		terrain.standOn(sceneSurfaces)
+		for _, b := range kept {
+			var fp [][2]float64
+			for _, p := range b.b["footprint"].([][]float64) {
+				fp = append(fp, [2]float64{p[0], p[1]})
+			}
+			b.b["base"] = math.Round(terrain.lowest(fp)*100) / 100
+		}
+	}
 	buildings := make([]map[string]any, len(kept))
 	for k, b := range kept {
 		buildings[k] = b.b
 	}
 	triangles := 0
 	var surfaces []map[string]any
-	for _, s := range r.surfaces {
+	for _, s := range sceneSurfaces {
 		triangles += len(s.Triangles)
 		surfaces = append(surfaces, map[string]any{"name": s.Name, "points": s.Points, "triangles": s.Triangles})
 	}
@@ -688,6 +781,12 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	cases := map[string]any{"grid": map[string]any{"x0": g.Origin[0], "y0": g.Origin[1], "dx": g.Dx, "nx": g.Nx, "ny": g.Ny},
 		"directions": c.Directions, "roughness": c.Roughness, "heights": c.Heights, "cellSize": c.CellSize,
 		"maxCells": c.MaxCells, "iterations": c.Iterations}
+	if c.GroundRoughness > 0 {
+		cases["groundRoughness"] = c.GroundRoughness
+	}
+	if terrain != nil {
+		cases["terrain"] = terrain.model()
+	}
 	if len(buildings) > 0 {
 		cases["buildings"] = buildings
 	}

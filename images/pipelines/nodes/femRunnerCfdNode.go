@@ -203,6 +203,11 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 	defer cancel()
 	c := r.c
 	var warnings []string
+	// payload.cfd.buildings replaces the buildings of the source, and so the scenes with the source scene
+	scenes := c.Scenes
+	if r.buildings != nil && c.Source == cfdSourceScene {
+		scenes = nil
+	}
 	if r.buildings == nil {
 		switch c.Source {
 		case cfdSourceOsm:
@@ -216,22 +221,33 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 			r.osm = true
 			r.buildings = withExtra(r.buildings, r.extra)
 		case cfdSourceScene:
-			slide := c.SceneSlide
-			if slide == "" {
-				slide = n.cfg.Slide
-			}
-			objects, err := n.sceneObjects(ctx, slide)
-			if err != nil {
-				return nil, "", nil, err
-			}
-			zone, south := utmOf(c.Lon, c.Lat)
-			var left int
-			r.surfaces, left = sceneSurfaces(objects, c, func(lon, lat float64) (float64, float64) { return lonLatToUTM(lon, lat, zone, south) })
 			r.buildings = r.extra
-			if left > 0 {
-				warnings = append(warnings, fmt.Sprintf("%d objects of the scene left out (flat, or marked ignore)", left))
-			}
 		}
+	}
+	// the scenes: the buildings of the source scene, added to the others
+	zone, south := utmOf(c.Lon, c.Lat)
+	toUTM := func(lon, lat float64) (float64, float64) { return lonLatToUTM(lon, lat, zone, south) }
+	for _, sc := range scenes {
+		slide := sc.Slide
+		if slide == "" {
+			slide = n.cfg.Slide
+		}
+		objects, err := n.sceneObjects(ctx, slide)
+		if err != nil {
+			return nil, "", nil, err
+		}
+		surfaces, grounds, left := sceneSurfaces(objects, sc, toUTM)
+		r.surfaces, r.grounds = append(r.surfaces, surfaces...), append(r.grounds, grounds...)
+		if left > 0 {
+			warnings = append(warnings, fmt.Sprintf("%d objects of the scene of %s left out (flat, or marked ignore)", left, slide))
+		}
+	}
+	if c.TerrainSet != "" {
+		terrain, err := n.readTerrain(ctx, c.TerrainSet, c.TerrainVariable)
+		if err != nil {
+			return nil, "", nil, err
+		}
+		r.terrain = &terrain
 	}
 	if r.comfort {
 		if r.climate, err = n.climateAt(ctx, c.Lon, c.Lat, c.ComfortYears); err != nil {

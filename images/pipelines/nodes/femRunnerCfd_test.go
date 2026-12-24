@@ -117,7 +117,7 @@ func TestCfdTimesAndBuildingsOfTheMessage(t *testing.T) {
 		},
 		"buildings": map[string]any{"type": "Polygon", "coordinates": []any{[]any{
 			[]any{1.0001, 41.0001}, []any{1.0003, 41.0001}, []any{1.0003, 41.0003}, []any{1.0001, 41.0001}}}},
-		"heights": []any{2.0}, "set": "around"}}
+		"heights": []any{2.0}, "set": "around", "groundRoughness": 0.02}}
 	model, geoSet, _, err := cfdJobFor(t, map[string]any{"cfdLon": 1.0002, "cfdLat": 41.0002, "cfdRadius": 50.0}, payload)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,8 @@ func TestCfdTimesAndBuildingsOfTheMessage(t *testing.T) {
 	times := model["times"].([]map[string]any)
 	cases := model["cases"].(map[string]any)
 	if len(times) != 2 || times[0]["speed"] != 4.0 || times[1]["t"] != 3600.0 || geoSet["name"] != "around" ||
-		len(cases["buildings"].([]map[string]any)) != 1 || cases["buildings"].([]map[string]any)[0]["height"] != 9.0 {
+		len(cases["buildings"].([]map[string]any)) != 1 || cases["buildings"].([]map[string]any)[0]["height"] != 9.0 ||
+		cases["groundRoughness"] != 0.02 {
 		t.Fatalf("%v %v", model, geoSet)
 	}
 	if strings.Contains(geoSet["attribution"].(string), "OpenStreetMap") {
@@ -143,6 +144,7 @@ func TestCfdRefused(t *testing.T) {
 		"empty":        {map[string]any{"cfdSource": "geojson", "cfdLon": 1.0, "cfdLat": 41.0}, `{"cfd": {"times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
 		"too many":     {map[string]any{"cfdRadius": 5000.0, "cfdResolution": 1.0}, `{}`},
 		"unknown":      {nil, `{"cfd": {"speed": 3}}`},
+		"ground":       {map[string]any{"cfdGroundRoughness": -0.1}, `{}`},
 		"no buildings": {map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdLon": 10.0, "cfdLat": 50.0}, `{"cfd": {"times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
 		"same time":    {map[string]any{"cfdLon": 1.0, "cfdLat": 41.0}, `{"cfd": {"buildings": {"type": "Polygon", "coordinates": [[[1, 41], [1.001, 41], [1.001, 41.001], [1, 41]]]}, "times": [{"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}, {"time": "2026-12-23T10:00:00Z", "speed": 1, "direction": 1}]}}`},
 	} {
@@ -176,7 +178,7 @@ func TestSceneSurfaces(t *testing.T) {
 	ground := sceneObject{Name: "Ground", Points: [][3]float64{{-50, -50, 0}, {50, -50, 0}, {0, 50, 0.1}}, Triangles: [][3]int{{0, 1, 2}}}
 	hidden := sceneObject{Name: "Car", Extras: map[string]any{"cfd": "ignore"}, Points: box.Points, Triangles: box.Triangles}
 	c := cfdConfig{SceneLon: 0, SceneLat: 0, SceneBearing: 90}
-	surfaces, left := sceneSurfaces([]sceneObject{box, ground, hidden}, c, func(lon, lat float64) (float64, float64) { return 1000, 2000 })
+	surfaces, _, left := sceneSurfaces([]sceneObject{box, ground, hidden}, cfdScene{Lon: c.SceneLon, Lat: c.SceneLat, Bearing: c.SceneBearing}, func(lon, lat float64) (float64, float64) { return 1000, 2000 })
 	if len(surfaces) != 1 || left != 2 {
 		t.Fatalf("%d %d", len(surfaces), left)
 	}
