@@ -5,8 +5,8 @@ taxis o de aviones bajo el asset de su parking, su empresa o su aeropuerto), car
 dispositivos conectados que publican los datos, sus topics y los sensores de cada topic. Los tipos de asset y de
 sensor dejan de ser tablas con comportamiento y pasan a ser una biblioteca de plantillas.
 
-Estado: G1 escrita (§17); G1b, los assets físicos y conceptuales y las carpetas del grupo, diseñada (§18). Se hace por
-etapas (§15), cada una desplegable por sí sola.
+Estado: G1 escrita (§17); G1b, los assets físicos y conceptuales y las carpetas del grupo, escrita (§18, estado en
+§19). Se hace por etapas (§15), cada una desplegable por sí sola.
 
 ## 1. Decisiones tomadas (2026-12-24)
 
@@ -666,3 +666,33 @@ las salas de control por `context === "virtual"`, un valor que no existe: son `g
 hace bien (`context !== "asset"`), así que las reglas se cumplen; fallan el aviso inmediato al arrastrar y la etiqueta
 *control room*. Se corrige en G1b: un asset es sala de control si su `context` no es `asset`.
 
+## 19. Estado de G1b (2026-12-24)
+
+Escrita entera, sin probar todavía en una plataforma.
+
+- **admin_api**: la columna `nature` (`varchar(16)`, con el `CHECK` `chk_asset_nature`) en `ensureAssetGraphTables`,
+  en todas las réplicas. Los `SELECT` de los assets dan `nature`, y la posición con `COALESCE(…, 0)`; un asset
+  conceptual se guarda con `geolocation` vacía y no pasa por `findGroupGeojsonData`; `updateGroupAssetsLocation` lo
+  salta. Crear un asset conceptual con sensores de geolocalización, crear o editar uno de esos sensores en él
+  (`conceptualAssetSensorProblem`) y encender su ruta dan 400/409 con el motivo. El cambio de tipo (§18.5) en el `PATCH`
+  del asset: solo en un asset raíz que no sea sala de control, sus subassets con él (`setNatureOfSubassets`). Las
+  reglas: carpetas en la raíz (`moveProblem` con `parentId` null, `newFolderProblem` con padre null), regla 9 con
+  `nature` en `RuleNode`, salas de control en carpetas del grupo. `removeOrphanFolders` desaparece: al borrar un asset
+  se borran solo sus carpetas que quedan vacías (`foldersOfAsset` + `removeEmptyFolders`), y las que guardan assets se
+  quedan como carpetas del grupo. El nodo del grafo y los assets de la sala de control llevan `nature`; el resumen de la
+  organización cuenta `conceptualAssets` aparte, sin disponibilidad ni MTBF. Skill `asset-graph` 1.1.
+- **pipelines**: `common.Asset.Nature`; el AssetState rechaza las acciones de geolocalización en un asset conceptual;
+  `graphtext` dice el tipo, cuenta los conceptuales, pone las carpetas del grupo en las rutas y reconoce las salas de
+  control por `context` (§18.9); `geo_data` no acepta un asset conceptual como punto.
+- **frontend**: el tipo en Create asset y Edit asset (sin posición ni *Select location* si es conceptual; el aviso del
+  cambio; un subasset muestra el de su raíz), la columna *Nature*, la ruta oculta en State history. La página del grafo:
+  filtro Physical/Conceptual, el libro, *New group folder*, soltar carpetas arriba, `dropProblem` con las reglas nuevas
+  y §18.9. La vista **Contenidos** (`Contents/ContentsPanel.tsx`, `contentsModel.ts`): un botón *Contents* arriba a la
+  derecha del mapa, que abre el panel; lee el grafo de cada grupo con assets conceptuales; expansión recordada en la
+  sesión. El mapa de inicio y la capa de assets del panel Map dejan fuera los conceptuales; el switcher los encuentra.
+  La sala de control no los marca sin datos; el resumen de la organización dice cuántos hay.
+- Se corrigió de paso un fallo de G1: la columna *Parent* de la tabla de assets movió las celdas que leía el botón de
+  editar (radio del icono, posición); ahora lee la fila (`row.original`).
+- **Pendiente**: reordenar lo que está en la raíz (los assets raíz y las carpetas del grupo no tienen arista, así que
+  no tienen posición: se ordenan por nombre); un aviso en Create sensor antes de enviar un sensor de geolocalización a
+  un asset conceptual (hoy lo dice el 400 del servidor).
