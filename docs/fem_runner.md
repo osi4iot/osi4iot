@@ -795,3 +795,6 @@ viewer data con pipeline o layout (el frontend llama a `POST /fem_jobs_cancel/:g
 cargarlo) y, cuando se borra con su asset, su grupo o su organización, en la siguiente pasada del despachador que mira
 cada 30 s los trabajos sin terminar de gemelos que ya no existen (`cancelFemJobsOfDigitalTwin(null)`). Los que esperan
 turno salen al momento; los que se calculan los para su réplica.
+
+Imágenes (2026-12-24): admin_api 2.0.18 (límites por pool, cancelación de los trabajos de un gemelo borrado o recargado)
+y frontend 2.0.26; la CLI las despliega.
