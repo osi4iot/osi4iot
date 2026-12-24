@@ -286,8 +286,6 @@ export interface SensorMarkerProps {
     value: number | number[] | null | undefined;
     status: SensorMarkerStatus;
     lastValueAt: number | null; // ms
-    hasDashboard: boolean;
-    onOpen: () => void;
     // hidden by other objects (when the user chose not to see those markers)
     occluded?: boolean;
     // the card opens or closes (the marker is then drawn above the others)
@@ -302,8 +300,6 @@ export const SensorMarker: FC<SensorMarkerProps> = ({
     value,
     status,
     lastValueAt,
-    hasDashboard,
-    onOpen,
     occluded = false,
     onActiveChange,
 }) => {
@@ -374,7 +370,6 @@ export const SensorMarker: FC<SensorMarkerProps> = ({
                     )}
                     <Footer>
                         <span>{statusText}</span>
-                        {hasDashboard && <span>Click: dashboard</span>}
                     </Footer>
                 </Card>
             )}
@@ -389,7 +384,7 @@ export const SensorMarker: FC<SensorMarkerProps> = ({
                 onFocus={() => setActive(true)}
                 onBlur={() => setActive(false)}
                 onKeyDown={onKeyDown}
-                onClick={onOpen}
+                onClick={() => setActive((a) => !a)}
             />
             <Stem $color={color} />
             <Foot $color={color} />

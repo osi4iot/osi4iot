@@ -13,7 +13,6 @@ import { STATUS_ALERTING, STATUS_OK, STATUS_PENDING, findOutSensorStatus } from 
 import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
 import { ISensorState } from "./GeolocationContainer";
 import { ISensorType } from "../TableColumns/sensorTypesColumns";
-import { useOpenWindowTab } from "../DigitalTwin3DViewer/Utils/customHooks";
 import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
 interface GeoSensorProps {
@@ -71,7 +70,6 @@ const GeoSensor: FC<GeoSensorProps> = ({
     const [status, setStatus] = useState("unknown");
     const [fillColor, setFillColor] = useState(STATUS_OK);
     const sensorState = sensorsState.filter((sensor) => sensor.sensorId === sensorData.id)[0];
-    const openDashboardTab = useOpenWindowTab();
 
     useEffect(() => {
         const status = findOutSensorStatus(sensorState);
@@ -105,17 +103,13 @@ const GeoSensor: FC<GeoSensorProps> = ({
             setSensorWithCameraSelected(true);
             clickToOpenDigitalTwin3DViewer();
         } else if (sensorData.sensorType === "Mobile audio") {
-            // el audio del móvil no tiene dashboard: sus clips van a los pipelines (tópico dev2dtm)
+            // the phone's audio: its clips go to the pipelines (topic dev2dtm)
             setSensorWithCameraSelected(false);
-            toast.info(`"${sensorData.description}" has no dashboard: its audio goes to the digital twin pipelines.`);
+            toast.info(`The audio of "${sensorData.description}" goes to the digital twin pipelines.`);
         } else {
-            const url = sensorData.dashboardUrl as string;
-            if (url.slice(0, 7) === "Warning") {
-                toast.warning(url);
-            } else {
-                setSensorWithCameraSelected(false);
-                openDashboardTab(url);
-            }
+            // the sensors have no Grafana dashboard of their own (asset graph G2c): their data are seen in the digital twin
+            setSensorWithCameraSelected(false);
+            toast.info(`The data of "${sensorData.description}" are seen in the digital twin of its asset.`);
         }
     };
 

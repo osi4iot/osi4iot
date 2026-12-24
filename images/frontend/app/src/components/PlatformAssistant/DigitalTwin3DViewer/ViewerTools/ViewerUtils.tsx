@@ -13,7 +13,6 @@ import {
 	IMqttTopicData,
 	INatsSubjectData
 } from '../Main/Model';
-import { toast } from "react-toastify";
 import { IMeasurement } from "../../TableColumns/measurementsColumns";
 import Lut, { ILegendLabels } from "../Utils/Lut";
 import { IThreeMesh } from '../Types/threeInterfaces';
@@ -100,20 +99,12 @@ export interface IBucketFileInfoList {
 	lastModified: string
 }
 
-export default interface IDigitalTwinSensorDashboard {
-	sensorRef: string;
-	sensorId: number;
-	dashboardId: number;
-	dashboardUrl: string;
-}
-
 export interface IDigitalTwinGltfData {
 	id: number;
 	gltfFile: any;
 	digitalTwinGltfUrl: string | null;
 	femResFileInfoList: IBucketFileInfoList[];
 	natsSubjectsData: INatsSubjectData[];
-	sensorsDashboards: IDigitalTwinSensorDashboard[];
 	topicIdBySensorRef: Record<string, number>;
 	digitalTwinSimulationFormat: Record<string, DigitalTwinSimulationParameter>;
 	isGroupDTDemo: boolean;
@@ -610,9 +601,6 @@ type DivRef = { current: HTMLDivElement | null } | null;
 let selectedObjTypeRef: DivRef;
 let selectedObjNameRef: DivRef;
 let selectedObjCollectionNameRef: DivRef;
-let openDashboardTab: (url: string) => void;
-
-var sensorsDashboards: IDigitalTwinSensorDashboard[] = [];
 var changeObjectHighlight: (objType: string, objName: string, highlighted: boolean) => void;
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -623,7 +611,6 @@ var mouse = {
 	objName: "",
 	type: "",
 	collectionName: "",
-	sensorDashboardUrl: ""
 };
 
 export const setMeshList = (nodes: any) => {
@@ -715,8 +702,6 @@ export const setParameters = (
 	l_selectedObjNameRef: DivRef,
 	l_selectedObjCollectionNameRef: DivRef,
 	l_changeObjectHighlight: (objType: string, objName: string, highlighted: boolean) => void,
-	l_sensorsDashboards: IDigitalTwinSensorDashboard[],
-	l_openDashboardTab: (url: string) => void,
 ) => {
 	camera = l_camera;
 	container = l_container;
@@ -724,8 +709,6 @@ export const setParameters = (
 	selectedObjNameRef = l_selectedObjNameRef;
 	selectedObjCollectionNameRef = l_selectedObjCollectionNameRef;
 	changeObjectHighlight = l_changeObjectHighlight;
-	sensorsDashboards = l_sensorsDashboards;
-	openDashboardTab = l_openDashboardTab;
 }
 
 const giveDefaultObjectMaterialColor = (obj: any) => {
@@ -1187,7 +1170,6 @@ export const get_mesh_intersect = (lx: number, ly: number) => {
 	let type = "";
 	let collectionName = "";
 	let selectable = true;
-	let sensorDashboardUrl = "";
 
 	if (container && meshList && meshList.length) {
 		const rect = container.getBoundingClientRect();
@@ -1221,16 +1203,9 @@ export const get_mesh_intersect = (lx: number, ly: number) => {
 			if (isSelectable !== undefined && isSelectable === "false") {
 				selectable = false;
 			}
-			if (type === "sensor") {
-				const sensorRef = selectedObj.userData.sensorRef;
-				if (sensorRef && sensorsDashboards.length !== 0) {
-					const sensorDashboard = sensorsDashboards.filter(sensor => sensor.sensorRef === sensorRef)[0];
-					sensorDashboardUrl = sensorDashboard.dashboardUrl;
-				}
-			}
 		}
 	}
-	return [objName, type, collectionName, selectable, sensorDashboardUrl];
+	return [objName, type, collectionName, selectable];
 }
 
 
@@ -1245,7 +1220,6 @@ const processMouseEvent = (
 		type,
 		collectionName,
 		selectable,
-		sensorDashboardUrl
 	] = get_mesh_intersect(event.clientX, event.clientY);
 
 	if (selectable) {
@@ -1264,10 +1238,6 @@ const processMouseEvent = (
 			mouse.isInsideObject = true;
 			mouse.type = type as string;
 			mouse.objSelectable = true;
-			if (type === "sensor" && sensorDashboardUrl !== "") {
-				mouse.sensorDashboardUrl = sensorDashboardUrl as string;
-			}
-
 			sendCustomEvent(event_name, { type, name: mouse.objName, collectionName: mouse.collectionName });
 		}
 		else {
@@ -1306,14 +1276,6 @@ export const onMouseDown = (event: MouseEvent) => {
 
 export const onMouseClick = (event: any) => {
 	processMouseEvent("mesh_mouse_down", event);
-	if (mouse.type === "sensor" && mouse.objName !== "" && mouse.objSelectable) {
-		if (mouse.sensorDashboardUrl === "") {
-			toast.warning("Sensor dashboard url not defined");
-		} else {
-			;
-			openDashboardTab(mouse.sensorDashboardUrl);
-		}
-	}
 }
 
 export const onMouseMove = (event: MouseEvent) => {
@@ -1330,7 +1292,6 @@ export const onMouseLeave = () => {
 	mouse.type = "";
 	mouse.collectionName = "";
 	mouse.objSelectable = false;
-	mouse.sensorDashboardUrl = "";
 };
 
 export const onMeshMouseEnter = (e: any) => {

@@ -40,8 +40,7 @@ describe("sensor values", () => {
 });
 
 describe("SensorMarker", () => {
-    it("shows the sensor's name and current value on hover, and opens its dashboard", () => {
-        const onOpen = vi.fn();
+    it("shows the sensor's name and current value on hover; a click opens or closes it", () => {
         render(
             <SensorMarker
                 title="Strain gauge 1"
@@ -51,8 +50,6 @@ describe("SensorMarker", () => {
                 value={8.817e-5}
                 status="live"
                 lastValueAt={Date.now() - 3000}
-                hasDashboard
-                onOpen={onOpen}
             />,
         );
         expect(screen.queryByRole("tooltip")).toBeNull();
@@ -65,7 +62,9 @@ describe("SensorMarker", () => {
         expect(card.textContent).toMatch(/Live · [3-5] s ago/);
         expect(card.textContent).not.toContain(" -"); // "-" units are not shown
         fireEvent.click(pin);
-        expect(onOpen).toHaveBeenCalled();
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        fireEvent.click(pin);
+        expect(screen.getByRole("tooltip")).toBeInTheDocument();
         fireEvent.pointerLeave(pin);
         expect(screen.queryByRole("tooltip")).toBeNull();
     });
@@ -79,8 +78,6 @@ describe("SensorMarker", () => {
                 value={[0.01, -0.03, 4.4]}
                 status="stale"
                 lastValueAt={null}
-                hasDashboard={false}
-                onOpen={() => {}}
             />,
         );
         fireEvent.focus(screen.getByRole("button"));

@@ -148,7 +148,6 @@ interface ModelProps {
     setFemMaxValues: React.Dispatch<React.SetStateAction<number[]>>;
     setFemResFilesLastUpdate: (femResFilesLastUpdate: Date) => void;
     initialDigitalTwinSimulatorState: Record<string, number | string>;
-    openDashboardTab: (url: string) => void;
     onFemRange?: (result: string, low: number, high: number) => void;
     setFemResultLoaded: (femResultLoaded: boolean) => void;
     femResultNames: string[];
@@ -219,7 +218,6 @@ const Model: FC<ModelProps> = ({
     femDiagramScale,
     setFemMinValues,
     setFemMaxValues,
-    openDashboardTab,
     onFemRange,
     setFemResultLoaded,
     femResultNames,
@@ -356,8 +354,6 @@ const Model: FC<ModelProps> = ({
             selectedObjNameRef as { current: HTMLDivElement | null },
             selectedObjCollectionNameRef as { current: HTMLDivElement | null },
             changeObjectHighlight,
-            digitalTwinGltfData.sensorsDashboards,
-            openDashboardTab,
         );
         window.addEventListener("mesh_mouse_enter", onMeshMouseEnter, false);
         window.addEventListener("mesh_mouse_exit", onMeshMouseExit, false);
@@ -393,8 +389,6 @@ const Model: FC<ModelProps> = ({
                     sensorsState={sensorsState}
                     sensorsVisibilityState={sensorsVisibilityState}
                     updateSensorStateString={updateSensorStateString}
-                    sensorsDashboards={digitalTwinGltfData.sensorsDashboards}
-                    openDashboardTab={openDashboardTab}
                     sensorsInfo={sensorsInfo}
                 />
             )}

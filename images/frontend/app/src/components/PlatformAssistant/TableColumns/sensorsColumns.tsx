@@ -34,8 +34,6 @@ export interface ISensor {
     topicUid: string;
     topicRef: string;
     description: string;
-    dashboardId: string;
-    dashboardUrl: string;
     measurements: Measurements;
 }
 
@@ -175,16 +173,6 @@ export const Create_SENSORS_COLUMNS = (refreshSensors: () => void): Column<ISens
             Header: "TopicId",
             accessor: "topicId",
             filter: "equals",
-        },
-        {
-            Header: "DashboardId",
-            accessor: "dashboardId",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: "dashboardUrl",
-            accessor: "dashboardUrl",
         },
         {
             Header: "",

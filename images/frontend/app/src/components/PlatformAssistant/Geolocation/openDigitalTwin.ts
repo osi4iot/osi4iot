@@ -82,7 +82,6 @@ const openDigitalTwin = async (
             digitalTwinGltfUrl: null,
             femResFileInfoList: [],
             natsSubjectsData: digitalTwin3DModelData.natsSubjectsData,
-            sensorsDashboards: digitalTwin3DModelData.sensorsDashboards,
             topicIdBySensorRef: digitalTwin3DModelData.topicIdBySensorRef,
             digitalTwinSimulationFormat: digitalTwin3DModelData.digitalTwinSimulationFormat,
             isGroupDTDemo: asset.assetType === "Mobile" && asset.description.slice(0, 16) === "Mobile for group",

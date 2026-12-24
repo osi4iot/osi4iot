@@ -30,8 +30,6 @@ describe("the objects of a new model before their state", () => {
                         sensorsState: {},
                         sensorsVisibilityState: {},
                         updateSensorStateString: () => undefined,
-                        sensorsDashboards: [],
-                        openDashboardTab: () => undefined,
                     } as any)}
                 />
             </>,

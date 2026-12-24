@@ -3389,7 +3389,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     setState((prev) => ({ ...prev, femResFilesLastUpdate: date }))
                                 }
                                 initialDigitalTwinSimulatorState={state.initialDigitalTwinSimulatorState}
-                                openDashboardTab={openDashboardTab}
                                 onFemRange={onFemRange}
                                 setFemResultLoaded={(loaded) => setState((prev) => withField(prev, "femResultLoaded", loaded))}
                                 femResultNames={state.femResultNames}
