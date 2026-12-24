@@ -31,7 +31,8 @@ import "@xyflow/react/dist/style.css";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
-import { useTable } from "../../../state";
+import { reloadTable, useTable } from "../../../state";
+import { toast } from "react-toastify";
 import { useNatsConnection } from "../DigitalTwin3DViewer/Utils/customHooks";
 import { focusRing, panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import {
@@ -348,6 +349,21 @@ const AssetGraphContainer: FC = () => {
         void write(() => http().put(`${api(groupId)}/measures/${selected.nodeUid}`, { assetNodeUid }, axiosAuth(accessToken) as any));
     };
 
+    // Save as template (stage G3b): a template of the organization with this asset's look, topics, sensors and devices
+    const saveAsTemplate = () => {
+        if (!groupId || !selected || selected.kind !== "asset" || !selected.assetId) return;
+        const type = window.prompt(`Name of the new asset template of the organization, made from ${selected.name}`, selected.name)?.trim();
+        if (!type) return;
+        setNotice(null);
+        http()
+            .post(`${protocol}://${domainName}/admin_api/asset_type_from_asset/${groupId}/${selected.assetId}`, { type }, axiosAuth(accessToken) as any)
+            .then(({ data }) => {
+                toast.success((data as { message?: string }).message ?? "Template saved");
+                reloadTable("assetTypes");
+            })
+            .catch((e) => setNotice(reason(e)));
+    };
+
     // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
     const deviceUrl = (n: GraphNode) => `${api(groupId as number)}/device/${n.nodeUid}`;
     const deviceActions: DeviceActions = {
@@ -649,6 +665,7 @@ const AssetGraphContainer: FC = () => {
                             onSelect={setSelectedUid}
                             device={deviceActions}
                             onMeasures={setMeasures}
+                            onSaveTemplate={saveAsTemplate}
                         />
                     )}
                 </Side>
@@ -708,7 +725,8 @@ const NodeDetails: FC<{
     onSelect: (uid: string) => void;
     device: DeviceActions;
     onMeasures: (assetNodeUid: string) => void;
-}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device, onMeasures }) => {
+    onSaveTemplate: () => void;
+}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device, onMeasures, onSaveTemplate }) => {
     const color = colorOf(node);
     const measures = measuresOf(graph, node.nodeUid);
     const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
@@ -858,9 +876,14 @@ const NodeDetails: FC<{
                         </button>
                     )}
                     {node.kind === "asset" && !isControlRoomNode(node) && (
-                        <button type="button" onClick={device.create}>
-                            <Plus size={14} /> New device
-                        </button>
+                        <>
+                            <button type="button" onClick={device.create}>
+                                <Plus size={14} /> New device
+                            </button>
+                            <button type="button" onClick={onSaveTemplate} title="A template of the organization with its look, topics, sensors and devices">
+                                <Copy size={14} /> Save as template
+                            </button>
+                        </>
                     )}
                     {node.kind === "device" && (
                         <>

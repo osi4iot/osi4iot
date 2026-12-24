@@ -33,6 +33,7 @@ import JsonFileField, { mustBeArray } from "../../Tools/JsonFileField";
 import { checkAssetTopicsRef } from "../DigitalTwin3DViewer/Pipeline/assetTopics";
 import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
 import { toMeasurements } from "../../../tools/measurements";
+import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles } from "./assetTemplateStructure";
 
 const AssetLocationContainerDiv = styled.div`
     border: 2px solid #2c3235;
@@ -229,6 +230,10 @@ const CreateAsset: FC<CreateAssetProps> = ({
         storedIconSvgString !== "" ? storedIconSvgString : initialAssetType.iconSvgString,
     );
 
+    const initialTemplate = storedAssetType !== ""
+        ? assetTypes.find((item) => item.orgId === initialOrg.id && item.type === storedAssetType)
+        : initialAssetType;
+    const initialFiles = initialTemplate && hasStructure(initialTemplate) ? templateFiles(initialTemplate) : null;
     const initialAssetData = {
         orgAcronym: storedOrgAcronym !== "" ? storedOrgAcronym : initialOrg.acronym,
         groupAcronym: storedGroupAcronym !== "" ? storedGroupAcronym : initialGroup.acronym,
@@ -240,11 +245,12 @@ const CreateAsset: FC<CreateAssetProps> = ({
         iconRadio: storedAssetData.iconRadio,
         iconSizeFactor: storedAssetData.iconSizeFactor,
         // the files chosen before going to "Select location" are kept (with their names)
-        topicsRef: storedText(storedAssetData, "topicsRef") ?? JSON.stringify(defaultTopicsRef, null, 4),
-        sensorsRef: storedText(storedAssetData, "sensorsRef") ?? JSON.stringify(defaultSensorsRef, null, 4),
-        topicsRefFileName: storedText(storedAssetData, "topicsRefFileName") ?? "Default",
+        // (or those of the first template, when it has them: stage G3b)
+        topicsRef: storedText(storedAssetData, "topicsRef") ?? initialFiles?.topicsRef ?? JSON.stringify(defaultTopicsRef, null, 4),
+        sensorsRef: storedText(storedAssetData, "sensorsRef") ?? initialFiles?.sensorsRef ?? JSON.stringify(defaultSensorsRef, null, 4),
+        topicsRefFileName: storedText(storedAssetData, "topicsRefFileName") ?? (initialFiles ? TEMPLATE_FILE_NAME : "Default"),
         topicsRefLastModified: storedText(storedAssetData, "topicsRefLastModified") ?? "-",
-        sensorsRefFileName: storedText(storedAssetData, "sensorsRefFileName") ?? "Default",
+        sensorsRefFileName: storedText(storedAssetData, "sensorsRefFileName") ?? (initialFiles ? TEMPLATE_FILE_NAME : "Default"),
         sensorsRefLastModified: storedText(storedAssetData, "sensorsRefLastModified") ?? "-",
     };
 
@@ -293,6 +299,19 @@ const CreateAsset: FC<CreateAssetProps> = ({
         formik.setFieldValue("assetType", assetType);
         // the asset copies its template (stage G3a): its nature too, which can still be changed here
         formik.setFieldValue("nature", template.nature === "conceptual" ? "conceptual" : "physical");
+        // and its topics, sensors and devices (stage G3b), which can still be edited here
+        if (hasStructure(template)) {
+            const files = templateFiles(template);
+            formik.setFieldValue("topicsRef", files.topicsRef);
+            formik.setFieldValue("sensorsRef", files.sensorsRef);
+            formik.setFieldValue("topicsRefFileName", TEMPLATE_FILE_NAME);
+            formik.setFieldValue("sensorsRefFileName", TEMPLATE_FILE_NAME);
+        } else if (formik.values.topicsRefFileName === TEMPLATE_FILE_NAME) {
+            formik.setFieldValue("topicsRef", JSON.stringify(defaultTopicsRef, null, 4));
+            formik.setFieldValue("sensorsRef", JSON.stringify(defaultSensorsRef, null, 4));
+            formik.setFieldValue("topicsRefFileName", "Default");
+            formik.setFieldValue("sensorsRefFileName", "Default");
+        }
     };
 
     useEffect(() => {
@@ -345,6 +364,9 @@ const CreateAsset: FC<CreateAssetProps> = ({
             delete sensorRef.payloadJsonSchema;
         }
 
+        const template = assetTypes.find((item) => item.id === assetTypeId);
+        const devices = template && values.topicsRefFileName === TEMPLATE_FILE_NAME ? templateDevices(template, topicsRef) : [];
+
         // a conceptual asset (the frame of a content) has no position: docs/grafo_assets.md §18
         const conceptual = values.nature === "conceptual";
         const assetData = {
@@ -357,6 +379,8 @@ const CreateAsset: FC<CreateAssetProps> = ({
             nature: conceptual ? "conceptual" : "physical",
             topicsRef,
             sensorsRef,
+            // the template's devices, when its topics were taken (stage G3b)
+            ...(devices.length ? { devices } : {}),
         };
 
         setIsSubmitting(true);

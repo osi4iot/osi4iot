@@ -9,7 +9,8 @@ vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, 
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessToken: "a", refreshToken: "r" }), useAuthDispatch: () => vi.fn() }));
 vi.mock("../DigitalTwin3DViewer/Utils/customHooks", () => ({ useNatsConnection: () => ({ natsClient: null }) }));
 let role = "Admin";
-vi.mock("../../../state", () => ({ useTable: () => [{ id: 7, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] }));
+vi.mock("../../../state", () => ({ useTable: () => [{ id: 7, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }], reloadTable: vi.fn() }));
+vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@xyflow/react", () => ({ ReactFlow: () => null, Background: () => null, Controls: () => null }));
 
 import AssetGraphContainer from "./AssetGraphContainer";
@@ -118,6 +119,19 @@ describe("Group admin → Asset graph", () => {
         fireEvent.change(select, { target: { value: "nd_taxi00001" } });
         await waitFor(() =>
             expect(put).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/measures\/nd_sensor001$/), { assetNodeUid: "nd_taxi00001" }, expect.anything()),
+        );
+    });
+
+    it("saves an asset as a template of the organization", async () => {
+        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
+        get.mockResolvedValue({ data: withIds });
+        post.mockResolvedValue({ data: { message: "saved", id: 3 } });
+        vi.spyOn(window, "prompt").mockReturnValue("Taxi company model");
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("Taxi company"));
+        fireEvent.click(screen.getByText("Save as template"));
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_type_from_asset\/7\/42$/), { type: "Taxi company model" }, expect.anything()),
         );
     });
 

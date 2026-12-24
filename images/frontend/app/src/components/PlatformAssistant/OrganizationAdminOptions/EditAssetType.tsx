@@ -145,6 +145,7 @@ interface IFormikValues {
     geolocationMode: string;
     assetStateFormat: string;
     nature: string;
+    structure: string;
     applyToExisting: string;
 }
 
@@ -302,6 +303,8 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
             markerSvgString,
             assetStateFormat: values.assetStateFormat,
             nature: values.nature,
+            // the topics, sensors and devices of its assets (stage G3b)
+            structure: values.structure?.trim() ? values.structure : "{}",
             // the assets made with it keep their copy, unless asked (stage G3a)
             applyToExisting: values.applyToExisting === "yes",
         }
@@ -331,11 +334,21 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
         assetStateFormat: JSON.stringify(assetTypes[assetTypeRowIndex].assetStateFormat),
         nature: assetTypes[assetTypeRowIndex].nature ?? "physical",
         applyToExisting: "no",
+        structure: JSON.stringify(assetTypes[assetTypeRowIndex].structure ?? {}, null, 4),
     }
 
     const validationSchema = Yup.object().shape({
         type: Yup.string().max(40, "The maximum number of characters allowed is 40").required('Required'),
         assetStateFormat: Yup.string().required('Required'),
+        structure: Yup.string().test("structure", "A JSON object: { topicsRef: [...], sensorsRef: [...], devices: [...] }", (value) => {
+            if (!value || value.trim() === "") return true;
+            try {
+                const parsed = JSON.parse(value);
+                return !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
+            } catch {
+                return false;
+            }
+        }),
     });
 
     const onGeolocationModeSelectChange = (e: { value: string }, formik: FormikType) => {
@@ -506,6 +519,12 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
                                         control='textarea'
                                         label='Asset state json format'
                                         name='assetStateFormat'
+                                        textAreaSize='Small'
+                                    />
+                                    <FormikControl
+                                        control='textarea'
+                                        label='Structure of its assets (topics, sensors and devices, JSON)'
+                                        name='structure'
                                         textAreaSize='Small'
                                     />
                                     <FormikControl

@@ -126,56 +126,6 @@ const FieldContainer = styled.div`
     }
 `;
 
-const dashboardRefreshOptions = [
-    {
-        label: "200ms",
-        value: "200ms"
-    },
-    {
-        label: "1s",
-        value: "1s"
-    },
-    {
-        label: "5s",
-        value: "5s"
-    },
-    {
-        label: "10s",
-        value: "10s"
-    },
-    {
-        label: "30s",
-        value: "30s"
-    },
-    {
-        label: "1m",
-        value: "1m"
-    },
-    {
-        label: "5m",
-        value: "5m"
-    },
-    {
-        label: "15m",
-        value: "15m"
-    },
-    {
-        label: "30m",
-        value: "30m"
-    },
-    {
-        label: "1h",
-        value: "1h"
-    },
-    {
-        label: "2h",
-        value: "2h"
-    },
-    {
-        label: "1d",
-        value: "1d"
-    },
-];
 
 const selectFile = (openFileSelector: () => void, clear: () => void) => {
     clear();
@@ -268,8 +218,6 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
             type: values.type,
             iconSvgFileName,
             iconSvgString,
-            dashboardRefreshString: values.dashboardRefresh,
-            dashboardTimeWindow: values.dashboardTimeWindow,
             defaultMeasurements: JSON.stringify(toMeasurements(values.defaultMeasurements)),
             // the sensors made with it keep their copy, unless asked (stage G3a)
             applyToExisting: values.applyToExisting === "yes",
@@ -296,17 +244,12 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
 
     const initialSensorTypeData = {
         type: sensorTypes[sensorTypeRowIndex].type,
-        dashboardRefresh: sensorTypes[sensorTypeRowIndex].dashboardRefreshString,
-        dashboardTimeWindow: sensorTypes[sensorTypeRowIndex].dashboardTimeWindow,
         defaultMeasurements: measurementsText(sensorTypes[sensorTypeRowIndex].defaultMeasurements),
         applyToExisting: "no",
     }
 
     const validationSchema = Yup.object().shape({
         type: Yup.string().max(40, "The maximum number of characters allowed is 40").required('Required'),
-        dashboardTimeWindow: Yup.string().matches(/\d+(s|m|h)$/,
-            "Dashboard time window must contain a number follow by 's', 'm' or 'h'"
-        ).required('Required'),
         defaultMeasurements: Yup.string()
             .required('Required')
             .test("measurements", (value, context) => {
@@ -402,19 +345,6 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
                                         </DataFileContainer>
                                     </FileSelectionContainer>
                                     </FormSection>
-                                    <FormikControl
-                                        control='select'
-                                        label='Dashboard refresh time'
-                                        name="dashboardRefresh"
-                                        options={dashboardRefreshOptions}
-                                        type='text'
-                                    />
-                                    <FormikControl
-                                        control='input'
-                                        label='Dashboard time window'
-                                        name='dashboardTimeWindow'
-                                        type='text'
-                                    />
                                     <FormikControl
                                         control='textarea'
                                         label='Default measurements'

@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { hasStructure, structureOf, structureSummary, templateDevices, templateFiles } from "./assetTemplateStructure";
+
+const template = {
+    structure: {
+        topicsRef: [{ topicRef: "dev2pdb_1", topicType: "dev2pdb" }, { topicRef: "dtm2dev_1", topicType: "dtm2dev" }],
+        sensorsRef: [{ sensorRef: "sensor_1", topicRef: "dev2pdb_1", sensorType: "Thermometer" }],
+        devices: [{ name: "PLC", topicsRef: ["dev2pdb_1", "dtm2dev_1"] }, { name: "", topicsRef: [] }],
+    },
+};
+
+describe("the structure of an asset template (stage G3b)", () => {
+    it("reads it as an object or as JSON, and anything else as empty", () => {
+        expect(structureOf(template).topicsRef).toHaveLength(2);
+        expect(structureOf({ structure: JSON.stringify(template.structure) }).sensorsRef).toHaveLength(1);
+        expect(structureOf({ structure: "{bad" })).toEqual({ topicsRef: [], sensorsRef: [], devices: [] });
+        expect(hasStructure({ structure: {} })).toBe(false);
+        expect(hasStructure(template)).toBe(true);
+    });
+
+    it("gives Create asset its files and the devices of the topics it keeps", () => {
+        expect(JSON.parse(templateFiles(template).sensorsRef)[0].sensorType).toBe("Thermometer");
+        expect(templateDevices(template, [{ topicRef: "dev2pdb_1" }])).toEqual([{ name: "PLC", topicsRef: ["dev2pdb_1"] }]);
+        expect(structureSummary(template)).toBe("2 topics · 1 sensor · 2 devices");
+        expect(structureSummary({ structure: {} })).toBe("");
+    });
+});

@@ -1,4 +1,5 @@
 import { FC, useState, useEffect } from 'react';
+import { structureSummary } from "../GroupAdminOptions/assetTemplateStructure";
 import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
@@ -27,6 +28,8 @@ export interface IAssetType {
     assetStateFormat: string;
     // physical or conceptual: the nature of the assets made with this template (stage G3a)
     nature?: string;
+    // the topics, sensors and devices its assets get (stage G3b; GroupAdminOptions/assetTemplateStructure.ts)
+    structure?: unknown;
 }
 
 interface IAssetTypeColumn extends IAssetType {
@@ -150,6 +153,14 @@ export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Colum
             Header: "Nature",
             accessor: "nature",
             filter: 'equals'
+        },
+        {
+            // what its assets get (stage G3b): "3 topics · 4 sensors · 2 devices"
+            Header: "Structure",
+            id: "structure",
+            disableFilters: true,
+            disableSortBy: true,
+            Cell: (props: any) => structureSummary(props.row.original ?? {}) || "—",
         },
         {
             Header: "Predefined",

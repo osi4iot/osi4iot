@@ -1,0 +1,63 @@
+// The structure of an asset template (stage G3b, admin_api template/templateStructure.ts): the topics, sensors and
+// devices an asset made with it gets. Create asset fills its topic and sensor files with them when the template has
+// any, and sends the template's devices with the asset.
+
+export interface TemplateDevice {
+    name: string;
+    topicsRef: string[];
+}
+
+export interface TemplateStructure {
+    topicsRef: Record<string, unknown>[];
+    sensorsRef: Record<string, unknown>[];
+    devices: TemplateDevice[];
+}
+
+// the name shown for the topic and sensor files taken from the template
+export const TEMPLATE_FILE_NAME = "From the template";
+
+export const structureOf = (template: { structure?: unknown } | null | undefined): TemplateStructure => {
+    let raw = template?.structure;
+    if (typeof raw === "string") {
+        try {
+            raw = JSON.parse(raw);
+        } catch {
+            raw = {};
+        }
+    }
+    const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+    const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+    return {
+        topicsRef: list(o.topicsRef),
+        sensorsRef: list(o.sensorsRef),
+        devices: list(o.devices).map((d) => ({
+            name: String(d.name ?? ""),
+            topicsRef: Array.isArray(d.topicsRef) ? d.topicsRef.map(String) : [],
+        })),
+    };
+};
+
+// whether a template gives its assets topics (then Create asset takes them)
+export const hasStructure = (template: { structure?: unknown } | null | undefined): boolean => structureOf(template).topicsRef.length > 0;
+
+// the topic and sensor files of Create asset from a template
+export const templateFiles = (template: { structure?: unknown }): { topicsRef: string; sensorsRef: string } => {
+    const s = structureOf(template);
+    return { topicsRef: JSON.stringify(s.topicsRef, null, 4), sensorsRef: JSON.stringify(s.sensorsRef, null, 4) };
+};
+
+// the template's devices for the topics the new asset finally has (the user may have edited the files)
+export const templateDevices = (template: { structure?: unknown }, topicsRef: { topicRef?: unknown }[]): TemplateDevice[] => {
+    const refs = new Set(topicsRef.map((t) => String(t.topicRef ?? "")));
+    return structureOf(template)
+        .devices.map((d) => ({ name: d.name, topicsRef: d.topicsRef.filter((r) => refs.has(r)) }))
+        .filter((d) => d.name !== "");
+};
+
+// a short summary for the template table: "3 topics · 4 sensors · 2 devices"
+export const structureSummary = (template: { structure?: unknown }): string => {
+    const s = structureOf(template);
+    if (s.topicsRef.length === 0) return "";
+    const n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    return [n(s.topicsRef.length, "topic"), n(s.sensorsRef.length, "sensor"), ...(s.devices.length ? [n(s.devices.length, "device")] : [])].join(" · ");
+};

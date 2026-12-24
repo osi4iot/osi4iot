@@ -28,8 +28,9 @@ export interface ISensorType {
     isPredefined: boolean;
     isPredefinedString: string;
 	defaultMeasurements: Measurements;
-	dashboardRefreshString: string;
-	dashboardTimeWindow: string;   
+	// obsolete since the sensors have no dashboards (G2c)
+	dashboardRefreshString?: string;
+	dashboardTimeWindow?: string;   
 }
 
 interface ISensorTypeColumn extends ISensorType {
@@ -149,16 +150,6 @@ export const Create_SENSOR_TYPES_COLUMNS = (refreshSensorTypes: () => void): Col
             accessor: "isPredefinedString",
             filter: 'equals'
         },
-        {
-            Header: "Refresh",
-            accessor: "dashboardRefreshString",
-            disableFilters: true
-        },
-        {
-            Header: "Time window",
-            accessor: "dashboardTimeWindow",
-            disableFilters: true
-        }, 
         {
             Header: "",
             accessor: "edit",
