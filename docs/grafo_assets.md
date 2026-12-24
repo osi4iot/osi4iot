@@ -986,6 +986,32 @@ Decisiones del usuario (2026-12-24):
     principal, que lo abre como desde Contents; *Its settings* muestra en el panel, más ancho, el formulario del gemelo
     de siempre (`GraphTwinSettings.tsx`). La posición se escribe; el selector sobre el plano del edificio de Create
     asset no está en el panel.
+- **G4c** (escrita, sin probar en una plataforma):
+  - `POST /asset_graph/:groupId/topic` (Admin) con `parentNodeUid`, `topicType`, `description`, `mqttAccessControl` y
+    `messageSchema` (solo los tipos que escribe el usuario). En un dispositivo, los tipos de dispositivo
+    (`DEVICE_TOPIC_TYPES`: `dev2pdb`, `dev2pdb_wt`, `dev2pdb_ma`, `dev2dtm`, `dev2sim`, `dtm2dev`); en un asset, los del
+    gemelo (`TWIN_TOPIC_TYPES`: `dtm2pdb`, `dtm2sim`, `sim2dtm`, `sim2llm`, `llm2sim`, `test`). admin_api le da la
+    referencia siguiente libre de su tipo en el asset (`nextTopicRef`: `dev2pdb_3`; los tipos sin prefijo propio usan
+    su nombre, `sim2llm_1`), crea el topic y su `asset_topic` y pone su nodo bajo el padre pedido, todo con el cerrojo
+    del grafo (si no, la sincronización lo pondría bajo el primer dispositivo del asset). Responde `nodeUid`,
+    `topicRef` y `topicId`.
+  - `PATCH /asset_graph/:groupId/topic/:nodeUid` (Editor): nombre, acceso MQTT y esquema; el tipo y la referencia no
+    cambian (los pipelines lo buscan por ellos) y el nombre de los topics de dispositivo y calculados conserva su
+    traza (`· dev2dtm_2 for Asset_<uid>`). `DELETE /asset_graph/:groupId/topic/:nodeUid` (Admin) borra el topic con
+    sus sensores; el panel dice antes lo que se lleva. `PATCH /topic/:groupId/:topicId` comprueba ahora que el topic es
+    del grupo.
+  - Los sensores usan sus rutas (`POST /sensor/:groupId/:assetId`, `PATCH` y `DELETE /sensor/:groupId/id/:id`), que
+    avisan ahora del cambio del grafo. El formulario del panel propone la referencia (`sensor_n`, la siguiente libre del
+    asset), toma las medidas de la plantilla y deja escribirlas; el sensor mide el asset del topic (otro de su árbol en
+    su detalle, G2d) y no cambia de topic.
+  - **Medidas**: *Measurements* en el detalle del sensor (y en su menú) abre en el panel, más ancho, la tabla de la
+    página *Measurements* sobre ese sensor (`GraphSensorMeasurements.tsx`): paginada, con su intervalo, edición y
+    descarga. Un topic no tiene tabla propia: sus medidas son las de sus sensores.
+  - **Topics sin asset** (§22.5): la sincronización pone bajo la sala de control del grupo (`context = 'group'`) los
+    topics sin `asset_topic` ni gemelo; los de tipo de dispositivo, en un dispositivo de la sala de control, como en
+    cualquier asset.
+  - Formularios: `GraphTopicSensorForms.tsx` (`GraphTopicForm`, `GraphSensorForm`); el menú … de un dispositivo o asset
+    ofrece *New topic*, el de un topic *New sensor*, y todos los nodos *Delete…*.
 
 ### 22.7 El visor de *System monitoring*
 
