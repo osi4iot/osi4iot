@@ -1759,7 +1759,7 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
 const ASSET_GRAPH_SKILL_MD = `---
 name: asset-graph
 description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
-version: "1.1"
+version: "1.2"
 tags: [assets, fleet, organisation, sensors]
 requires_mcp: [asset_graph]
 ---
@@ -1782,7 +1782,8 @@ The group's assets form a graph of nodes:
   blocks, the zones of a company) and classify root assets: an asset
   inside group folders is still a root asset, with its own digital twin.
 - device: what connects to the platform and sends the messages (a
-  gateway, a PLC, a phone, a GPS tracker).
+  gateway, a PLC, a phone, a GPS tracker). Today each asset with device
+  topics has one, named "<asset> · device", made from its topics.
 - topic: a stream of messages of a device (or of the digital twin).
 - sensor: a measured quantity of a topic; a sensor measures an asset.
 
@@ -1807,7 +1808,9 @@ A subasset is of the nature of its root asset.
   levels below it: the subassets of a folder, the sensors of an asset)
   and by text in the name. Each node comes with its path.
 - asset_graph__get-node for one node: where it is, what it holds, its
-  position or base, and the sensors that measure it.
+  position or base, and the sensors that measure it; for a topic its type
+  and uid, for a sensor its reference, type and uid. A node is found by
+  its node uid or by the uid of its asset, device, topic or sensor.
 
 Name an asset by its uid when you pass it to other tools
 (sensor_history, asset_state, geo_data): the uid is unique, the name may

@@ -96,11 +96,13 @@ const natureOf = (n: RuleNode): string => n.nature ?? "physical";
 export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number | null): string | null => {
 	const node = graph.nodes.get(nodeId);
 	if (!node) return "The node is not in this group";
+	// stage G2a: the devices, topics and sensors follow their asset (they are made from its topics and sensors)
+	if (node.kind === "device" || node.kind === "topic" || node.kind === "sensor") {
+		return `A ${node.kind} goes with its asset: it is not moved in the graph`;
+	}
 	if (parentId === null) {
 		// a root asset, or a folder of the group (what it holds up to the first asset is of the group's level)
-		if (node.kind !== "asset" && node.kind !== "folder") {
-			return `A ${node.kind} is always inside something: only an asset or a folder can be at the top`;
-		}
+		if (node.kind !== "asset" && node.kind !== "folder") return "Only an asset or a folder can be at the top";
 	} else {
 		const parent = graph.nodes.get(parentId);
 		if (!parent) return "The new parent is not in this group";

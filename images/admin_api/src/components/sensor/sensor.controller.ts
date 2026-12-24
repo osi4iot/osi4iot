@@ -1,6 +1,7 @@
 import { Router, NextFunction, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
 import { conceptualAssetSensorProblem } from "../asset/assetDAL";
+import { syncAssetGraph } from "../assetGraph/assetGraphDAL";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -464,6 +465,8 @@ class SensorController implements IController {
 			const dashboardsInfo = await getDashboardsInfoFromIdArray([dashboarId]);
 			const dashboardsUrl = generateDashboardsUrl(dashboardsInfo)
 			await createNewSensor(assetId, sensorData, dashboarId, dashboardsUrl[0], sensorUid);
+			// its node in the asset graph, under its topic, measuring its asset
+			await syncAssetGraph(Number(req.group.id));
 			const message = { message: `A new sensor has been created` };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

@@ -1,5 +1,5 @@
-// The asset graph of each group (docs/grafo_assets.md): its nodes (folders and assets in stage G1; devices, topics and
-// sensors in G2) and its edges ("contains": the tree; "measures": a sensor and the asset it measures, G2). The graph is
+// The asset graph of each group (docs/grafo_assets.md): its nodes (folders and assets since stage G1; devices, topics
+// and sensors since G2, made here from the topics and sensors of each asset) and its edges ("contains": the tree; "measures": a sensor and the asset it measures, G2). The graph is
 // the structure: the data of each thing stays in its own table (grafanadb.asset…), which the node points to. Every
 // asset has its node (created with it, and here for the assets of before the graph); a node without a parent is a root
 // asset or a folder of the group, which classifies root assets (§18). The rules are in graphRules.ts; the writes take a lock of the group's graph, check them and tell pipelines.
@@ -38,6 +38,22 @@ export const ensureAssetGraphTables = async (): Promise<void> => {
 			ALTER TABLE grafanadb.asset ADD CONSTRAINT chk_asset_nature CHECK (nature IN ('physical', 'conceptual'));
 		END IF;
 	END $$`);
+	// the devices (docs/grafo_assets.md §11): in stage G2a made here for the device topics of each asset, without
+	// credentials (they come in G2b)
+	await pool.query(`CREATE TABLE IF NOT EXISTS grafanadb.device (
+		id            bigserial    PRIMARY KEY,
+		group_id      bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+		device_uid    varchar(40)  NOT NULL UNIQUE,
+		name          varchar(190) NOT NULL,
+		description   text         NOT NULL DEFAULT '',
+		secret_hash   text,
+		secret_salt   text,
+		is_disabled   boolean      NOT NULL DEFAULT false,
+		props         jsonb        NOT NULL DEFAULT '{}'::jsonb,
+		created       timestamptz  NOT NULL DEFAULT now(),
+		updated       timestamptz  NOT NULL DEFAULT now(),
+		UNIQUE (group_id, name)
+	)`);
 	await pool.query(`CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_node (
 		id          bigserial    PRIMARY KEY,
 		group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
@@ -63,6 +79,13 @@ export const ensureAssetGraphTables = async (): Promise<void> => {
 			ON grafanadb.asset_graph_node (${column}) WHERE ${column} IS NOT NULL`);
 	}
 	await pool.query(`CREATE INDEX IF NOT EXISTS idx_graph_node_group ON grafanadb.asset_graph_node (group_id, kind)`);
+	// the foreign key of the devices, now that their table is there
+	await pool.query(`DO $$ BEGIN
+		IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_graph_node_device') THEN
+			ALTER TABLE grafanadb.asset_graph_node ADD CONSTRAINT fk_graph_node_device
+				FOREIGN KEY (device_id) REFERENCES grafanadb.device(id) ON DELETE CASCADE;
+		END IF;
+	END $$`);
 	await pool.query(`CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_edge (
 		id          bigserial    PRIMARY KEY,
 		group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
@@ -74,7 +97,8 @@ export const ensureAssetGraphTables = async (): Promise<void> => {
 		CONSTRAINT chk_graph_edge_not_self CHECK (parent_id <> child_id),
 		UNIQUE (parent_id, child_id, relation)
 	)`);
-	// today: one parent "contains" (the tree) and one asset measured by each sensor
+	// today: one parent "contains" (the tree) and one asset measured by each sensor (measures: parent the sensor, child
+	// the asset; the API gives it the other way round, asset → sensor)
 	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_parent
 		ON grafanadb.asset_graph_edge (child_id) WHERE relation = 'contains'`);
 	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_measures
@@ -120,6 +144,176 @@ export const createAssetNode = async (groupId: number, assetId: number): Promise
 		VALUES ($1, ${NEW_NODE_UID}, 'asset', $2) ON CONFLICT DO NOTHING`,
 		[groupId, assetId]
 	);
+};
+
+// The topics a device publishes or receives: under the device of their asset; the others (of the digital twin), under
+// the asset itself (§3.4)
+export const DEVICE_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev"];
+
+// the topics of each asset: those it was created with (asset_topic) first, then those of its digital twins
+const ASSET_TOPICS_SQL = `SELECT at.topic_id, at.asset_id, 0 AS pri FROM grafanadb.asset_topic at
+	UNION ALL
+	SELECT dtt.topic_id, dt.asset_id, 1 AS pri FROM grafanadb.digital_twin_topic dtt
+	JOIN grafanadb.digital_twin dt ON dt.id = dtt.digital_twin_id`;
+
+// the groups whose graph lacks something: a topic or sensor without node, a node of a device, topic or sensor without
+// parent (its asset or device went), a device without node
+const GROUPS_TO_SYNC_SQL = `
+	SELECT a.group_id AS "groupId" FROM (${ASSET_TOPICS_SQL}) t
+	JOIN grafanadb.asset a ON a.id = t.asset_id
+	WHERE ($1::bigint IS NULL OR a.group_id = $1)
+	AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.topic_id = t.topic_id)
+	UNION
+	SELECT a.group_id FROM grafanadb.sensor s JOIN grafanadb.asset a ON a.id = s.asset_id
+	WHERE ($1::bigint IS NULL OR a.group_id = $1)
+	AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.sensor_id = s.id)
+	AND EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.topic_id = s.topic_id)
+	UNION
+	SELECT n.group_id FROM grafanadb.asset_graph_node n
+	WHERE ($1::bigint IS NULL OR n.group_id = $1) AND n.kind IN ('device', 'topic', 'sensor')
+	AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains')
+	UNION
+	SELECT d.group_id FROM grafanadb.device d
+	WHERE ($1::bigint IS NULL OR d.group_id = $1)
+	AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.device_id = d.id)`;
+
+// a contains edge at the end of the parent's children
+const appendChild = async (client: PoolClient, groupId: number, parentId: number, childId: number): Promise<void> => {
+	await client.query(
+		`INSERT INTO grafanadb.asset_graph_edge (group_id, parent_id, child_id, relation, position)
+		VALUES ($1, $2, $3, 'contains',
+			(SELECT COALESCE(max(position) + 1, 0) FROM grafanadb.asset_graph_edge WHERE parent_id = $2 AND relation = 'contains'))`,
+		[groupId, parentId, childId]
+	);
+};
+
+// the device node of an asset node: its first one, or a new device without credentials ("<asset> · device")
+const deviceNodeOf = async (client: PoolClient, groupId: number, assetNodeId: number, assetName: string): Promise<number> => {
+	const existing = await client.query<{ id: string }>(
+		`SELECT n.id FROM grafanadb.asset_graph_edge e JOIN grafanadb.asset_graph_node n ON n.id = e.child_id
+		WHERE e.parent_id = $1 AND e.relation = 'contains' AND n.kind = 'device' ORDER BY e.position, n.id LIMIT 1`,
+		[assetNodeId]
+	);
+	if (existing.rows[0]) return Number(existing.rows[0].id);
+	const base = `${assetName} · device`.slice(0, 180);
+	let deviceId: number | null = null;
+	for (let n = 1; deviceId === null && n < 100; n++) {
+		const name = n === 1 ? base : `${base} (${n})`;
+		const created = await client.query<{ id: string }>(
+			`INSERT INTO grafanadb.device (group_id, device_uid, name)
+			VALUES ($1, substr(replace(gen_random_uuid()::text, '-', ''), 1, 20), $2)
+			ON CONFLICT (group_id, name) DO NOTHING RETURNING id`,
+			[groupId, name]
+		);
+		if (created.rows[0]) deviceId = Number(created.rows[0].id);
+	}
+	if (deviceId === null) throw new Error(`No name left for the device of ${assetName}`);
+	const node = await client.query<{ id: string }>(
+		`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, device_id)
+		VALUES ($1, ${NEW_NODE_UID}, 'device', $2) RETURNING id`,
+		[groupId, deviceId]
+	);
+	const nodeId = Number(node.rows[0].id);
+	await appendChild(client, groupId, assetNodeId, nodeId);
+	return nodeId;
+};
+
+// Puts in the graph of a group what it lacks, under its lock (docs/grafo_assets.md §14, G2): the device of each asset
+// with device topics, the topics under their device or asset, the sensors under their topic with their measures edge;
+// what lost its parent (its asset or device was deleted) goes first, and is made again if it is still there
+const syncGroupNodes = async (client: PoolClient, groupId: number): Promise<void> => {
+	for (let pass = 0; pass < 8; pass++) {
+		const gone = await client.query(
+			`DELETE FROM grafanadb.asset_graph_node n WHERE n.group_id = $1 AND n.kind IN ('device', 'topic', 'sensor')
+			AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains')`,
+			[groupId]
+		);
+		if (!gone.rowCount) break;
+	}
+	await client.query(
+		`DELETE FROM grafanadb.device d WHERE d.group_id = $1
+		AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.device_id = d.id)`,
+		[groupId]
+	);
+	const topics = await client.query<{ topicId: string; topicType: string; assetNodeId: string; assetName: string }>(
+		`SELECT DISTINCT ON (t.topic_id) t.topic_id AS "topicId", tp.topic_type AS "topicType", an.id AS "assetNodeId",
+			COALESCE(NULLIF(a.description, ''), a.asset_uid) AS "assetName"
+		FROM (${ASSET_TOPICS_SQL}) t
+		JOIN grafanadb.topic tp ON tp.id = t.topic_id
+		JOIN grafanadb.asset a ON a.id = t.asset_id AND a.group_id = $1
+		JOIN grafanadb.asset_graph_node an ON an.asset_id = a.id
+		WHERE NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.topic_id = t.topic_id)
+		ORDER BY t.topic_id, t.pri, t.asset_id`,
+		[groupId]
+	);
+	for (const t of topics.rows) {
+		const assetNodeId = Number(t.assetNodeId);
+		const parent = DEVICE_TOPIC_TYPES.includes(t.topicType)
+			? await deviceNodeOf(client, groupId, assetNodeId, t.assetName)
+			: assetNodeId;
+		const node = await client.query<{ id: string }>(
+			`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, topic_id)
+			VALUES ($1, ${NEW_NODE_UID}, 'topic', $2) RETURNING id`,
+			[groupId, Number(t.topicId)]
+		);
+		await appendChild(client, groupId, parent, Number(node.rows[0].id));
+	}
+	const sensors = await client.query<{ sensorId: string; topicNodeId: string; assetNodeId: string | null }>(
+		`SELECT s.id AS "sensorId", tn.id AS "topicNodeId", an.id AS "assetNodeId"
+		FROM grafanadb.sensor s
+		JOIN grafanadb.asset a ON a.id = s.asset_id AND a.group_id = $1
+		JOIN grafanadb.asset_graph_node tn ON tn.topic_id = s.topic_id
+		LEFT JOIN grafanadb.asset_graph_node an ON an.asset_id = s.asset_id
+		WHERE NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.sensor_id = s.id)
+		ORDER BY s.sensor_ref, s.id`,
+		[groupId]
+	);
+	for (const s of sensors.rows) {
+		const node = await client.query<{ id: string }>(
+			`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, sensor_id)
+			VALUES ($1, ${NEW_NODE_UID}, 'sensor', $2) RETURNING id`,
+			[groupId, Number(s.sensorId)]
+		);
+		const nodeId = Number(node.rows[0].id);
+		await appendChild(client, groupId, Number(s.topicNodeId), nodeId);
+		if (s.assetNodeId !== null) {
+			await client.query(
+				`INSERT INTO grafanadb.asset_graph_edge (group_id, parent_id, child_id, relation)
+				VALUES ($1, $2, $3, 'measures') ON CONFLICT DO NOTHING`,
+				[groupId, nodeId, Number(s.assetNodeId)]
+			);
+		}
+	}
+};
+
+// The nodes of the graph that are missing (one group, or all): those of the assets, then the devices, topics and
+// sensors. Cheap when nothing is missing. How many groups were completed.
+export const createMissingGraphNodes = async (groupId: number | null = null): Promise<number> => {
+	await createMissingAssetNodes(groupId);
+	const groups = await pool.query<{ groupId: string }>(GROUPS_TO_SYNC_SQL, [groupId]);
+	let done = 0;
+	for (const row of groups.rows) {
+		const id = Number(row.groupId);
+		const client = await pool.connect();
+		try {
+			await client.query("BEGIN");
+			await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), $1::int)`, [id]);
+			await syncGroupNodes(client, id);
+			await client.query("COMMIT");
+			done++;
+		} catch (error) {
+			await client.query("ROLLBACK").catch((): void => undefined);
+			logger.log("error", `The asset graph of group ${id} could not be completed: %O`, error);
+		} finally {
+			client.release();
+		}
+	}
+	return done;
+};
+
+// Completes the graph of a group after a change of its assets, topics or sensors and tells who follows it
+export const syncAssetGraph = async (groupId: number): Promise<void> => {
+	if ((await createMissingGraphNodes(groupId)) > 0) await announceAssetGraph(groupId);
 };
 
 // The folders of an asset (under it, through folders), before it is deleted: those left empty go with it
@@ -204,6 +398,16 @@ export interface IGraphNode {
 	latitude?: number;
 	digitalTwinIds?: number[];
 	isSubasset?: boolean;
+	// a device
+	deviceUid?: string;
+	// a topic
+	topicUid?: string;
+	topicType?: string;
+	topicRef?: string;
+	// a sensor
+	sensorUid?: string;
+	sensorRef?: string;
+	sensorType?: string;
 }
 
 export interface IGraphEdge {
@@ -236,6 +440,16 @@ interface NodeRow {
 	longitude: number | null;
 	latitude: number | null;
 	digitalTwinIds: string[] | null;
+	deviceUid: string | null;
+	deviceName: string | null;
+	topicUid: string | null;
+	topicType: string | null;
+	topicRef: string | null;
+	topicDescription: string | null;
+	sensorUid: string | null;
+	sensorRef: string | null;
+	sensorType: string | null;
+	sensorDescription: string | null;
 }
 
 interface EdgeRow {
@@ -259,10 +473,19 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 			n.asset_id AS "assetId", a.asset_uid AS "assetUid", a.description, t.type AS "assetType",
 			t.icon_svg_string AS "iconSvgString", a.context, a.nature, t.geolocation_mode AS "geolocationMode",
 			a.geolocation[0] AS longitude, a.geolocation[1] AS latitude,
-			(SELECT array_agg(d.id ORDER BY d.id) FROM grafanadb.digital_twin d WHERE d.asset_id = n.asset_id) AS "digitalTwinIds"
+			(SELECT array_agg(d.id ORDER BY d.id) FROM grafanadb.digital_twin d WHERE d.asset_id = n.asset_id) AS "digitalTwinIds",
+			dv.device_uid AS "deviceUid", dv.name AS "deviceName",
+			tp.topic_uid AS "topicUid", tp.topic_type AS "topicType", tp.description AS "topicDescription",
+			COALESCE((SELECT at.topic_ref FROM grafanadb.asset_topic at WHERE at.topic_id = n.topic_id ORDER BY at.asset_id LIMIT 1),
+				(SELECT dtt.topic_ref FROM grafanadb.digital_twin_topic dtt WHERE dtt.topic_id = n.topic_id LIMIT 1)) AS "topicRef",
+			s.sensor_uid AS "sensorUid", s.sensor_ref AS "sensorRef", st.type AS "sensorType", s.description AS "sensorDescription"
 		FROM grafanadb.asset_graph_node n
 		LEFT JOIN grafanadb.asset a ON a.id = n.asset_id
 		LEFT JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
+		LEFT JOIN grafanadb.device dv ON dv.id = n.device_id
+		LEFT JOIN grafanadb.topic tp ON tp.id = n.topic_id
+		LEFT JOIN grafanadb.sensor s ON s.id = n.sensor_id
+		LEFT JOIN grafanadb.sensor_type st ON st.id = s.sensor_type_id
 		WHERE n.group_id = $1
 		ORDER BY n.id`,
 		[groupId]
@@ -292,12 +515,27 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 	return { rows: nodes.rows, edges: edges.rows, rules, byUid };
 };
 
-const labelOf = (row: NodeRow): string =>
-	row.kind === "folder" ? (row.name ?? "") : row.kind === "asset" ? row.description || row.assetUid || "" : row.kind;
+const labelOf = (row: NodeRow): string => {
+	switch (row.kind) {
+		case "folder":
+			return row.name ?? "";
+		case "asset":
+			return row.description || row.assetUid || "";
+		case "device":
+			return row.deviceName || row.deviceUid || "device";
+		case "topic":
+			// its reference in the asset (dev2pdb_1) and what it is
+			return [row.topicRef || row.topicType, row.topicDescription].filter(Boolean).join(" · ") || "topic";
+		case "sensor":
+			return row.sensorDescription || row.sensorRef || "sensor";
+		default:
+			return row.kind;
+	}
+};
 
 // The graph of a group: all of it, or the tree of a root asset (its node and what is under it)
 export const getAssetGraph = async (groupId: number, rootAssetId: number | null = null): Promise<IAssetGraph> => {
-	await createMissingAssetNodes(groupId);
+	await createMissingGraphNodes(groupId);
 	const graph = await loadGraph(groupId);
 	const uidOf = new Map(graph.rows.map((row) => [Number(row.id), row.nodeUid]));
 	const positionOf = new Map<number, number>();
@@ -352,12 +590,21 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 				isSubasset: isSub,
 			});
 		}
+		if (row.kind === "device") Object.assign(node, { deviceUid: row.deviceUid ?? "" });
+		if (row.kind === "topic") {
+			Object.assign(node, { topicUid: row.topicUid ?? "", topicType: row.topicType ?? "", topicRef: row.topicRef ?? "" });
+		}
+		if (row.kind === "sensor") {
+			Object.assign(node, { sensorUid: row.sensorUid ?? "", sensorRef: row.sensorRef ?? "", sensorType: row.sensorType ?? "" });
+		}
 		nodes.push(node);
 	}
 	const edges: IGraphEdge[] = [];
 	for (const edge of graph.edges) {
-		const p = Number(edge.parentId);
-		const c = Number(edge.childId);
+		// measures is stored sensor → asset (one asset per sensor) and given asset → sensor
+		const measures = edge.relation === "measures";
+		const p = Number(measures ? edge.childId : edge.parentId);
+		const c = Number(measures ? edge.parentId : edge.childId);
 		if (keep && (!keep.has(p) || !keep.has(c))) continue;
 		edges.push({
 			parentUid: uidOf.get(p) ?? "",
@@ -422,7 +669,7 @@ export const getSubassets = async (assetId: number): Promise<ISubasset[]> => {
 // Writing: in a transaction with the lock of the group's graph
 
 const withGraphLock = async <T>(groupId: number, fn: (client: PoolClient, graph: LoadedGraph) => Promise<T>): Promise<T> => {
-	await createMissingAssetNodes(groupId);
+	await createMissingGraphNodes(groupId);
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");

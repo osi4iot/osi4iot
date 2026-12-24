@@ -25,7 +25,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
 import { hasMeasurements } from "../../utils/measurements/measurements";
-import { announceAssetGraph, createAssetNode, foldersOfAsset, removeEmptyFolders } from "../assetGraph/assetGraphDAL";
+import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOfAsset, removeEmptyFolders, syncAssetGraph } from "../assetGraph/assetGraphDAL";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
@@ -348,6 +348,8 @@ export const createNewAsset = async (
 		sensors[i] = await createNewSensor(newAsset.id, sensorsRef[i], dashboarsId[i], dashboardsUrl[i], sensorsUid[i]);
 	}
 
+	// its devices, topics and sensors in the asset graph (docs/grafo_assets.md, G2)
+	await syncAssetGraph(Number(group.id));
 	return newAsset;
 };
 
@@ -433,6 +435,8 @@ export const deleteAssetByPropName = async (propName: string, propValue: string 
 	// its node went with it: its subassets are roots now; its folders left empty go, those holding them stay as
 	// folders of the group (docs/grafo_assets.md, 4.3 and §18)
 	await removeEmptyFolders(folders);
+	// its devices go with it (their nodes lost their parent)
+	await createMissingGraphNodes(Number(result.rows[0].groupId));
 	await announceAssetGraph(Number(result.rows[0].groupId));
 };
 

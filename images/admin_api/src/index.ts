@@ -54,7 +54,7 @@ import {
 	scheduleChatAttachmentsCleanup,
 } from "./components/chatAttachment/chatAttachmentDAL";
 import AssetGraphController from "./components/assetGraph/assetGraph.controller";
-import { createMissingAssetNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
+import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
 
 const main = async (): Promise<void> => {
 	try {
@@ -179,11 +179,11 @@ const main = async (): Promise<void> => {
 				logger.log("error", "The device topics of the assets could not be renamed: %s", message);
 			}
 		}
-		// the node of each asset in the asset graph (assets of before the graph)
+		// the nodes of the asset graph of what was there before it: the assets (G1), their devices, topics and sensors (G2)
 		if (process_env.REPLICA === "1") {
 			try {
-				const created = await createMissingAssetNodes();
-				if (created > 0) logger.log("info", `Asset graph nodes created for ${created} assets`);
+				const groups = await createMissingGraphNodes();
+				if (groups > 0) logger.log("info", `The asset graph of ${groups} groups completed`);
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The nodes of the asset graph could not be created: %s", message);
