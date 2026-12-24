@@ -364,7 +364,7 @@ Y una skill de uso.
 | **M5b. Viento sobre el relieve** | `wind` en fem_go_lib (masa consistente) con Askervein y Bolund; el trabajo `wind`; los niveles en los conjuntos geo; el viento local tras cada previsión y sus alarmas |
 | **M6. Agentes y acoplamientos** | El MCP `geo_data` y su skill; las cargas de viento y agua en modelos FEM; un gemelo de ejemplo (un emplazamiento con previsión, sensores, zonas inundables y una simulación) |
 | **M7. CFD de viento con edificios** | La imagen `fem_runner_cfd` con OpenFOAM; la geometría desde la escena, GeoJSON u OSM; casos por dirección con los ensayos del AIJ; confort de peatones; Cp en fachadas y cubiertas como cargas de modelos FEM |
-| **M8. Flotas: subassets en vivo** | Con la etapa G1 de `docs/grafo_assets.md`: la capa `assets` con el alcance `subassets` (el asset raíz en su posición fija, sus subassets en vivo desde `assetState.geolocation` y NATS, la leyenda en árbol con una casilla y un color por carpeta, agrupación de marcadores, atenuados los que llevan un rato sin posición) y la estela del recorrido (`asset_state_history`, causa `geolocation`); el alcance `group`, solo los assets raíz |
+| **M8. Flotas: subassets en vivo** | Con la etapa G1 de `docs/grafo_assets.md`: la capa `assets` con el alcance `subassets` (el asset raíz en su posición fija, sus subassets en vivo desde `assetState.geolocation` y NATS, la leyenda en árbol con una casilla y un color por carpeta, agrupación de marcadores, atenuados los que llevan un rato sin posición) y la estela del recorrido (`asset_state_history`, causa `geolocation`); el alcance `group`, solo los assets raíz. Escrita el 2026-12-24 sin la agrupación de marcadores (`docs/grafo_assets.md` §17), sin probar |
 
 ## 13. Más adelante
 

@@ -469,3 +469,29 @@ Idempotente, en `REPLICA === "1"`, una etapa cada vez:
 2. ¿Siguen los dashboards de Grafana por sensor? No: desaparecen en G2 (§15).
 3. ¿Cuentan los subassets en las salas de control y los contadores del grupo? Sí (§4.1, regla 8).
 4. ¿Puede un subasset tener su propia posición fija? Sí, su base, además de la viva (§10).
+
+## 17. Estado de G1 (2026-12-24)
+
+G1 está escrito, sin probar en una plataforma:
+
+- admin_api: las tablas, la vista `asset_graph_parent`, el relleno al arrancar (réplica 1), el nodo de cada asset nuevo
+  y la limpieza de carpetas huérfanas; las rutas de §6 y además `GET /asset_graph/:groupId/routes/:assetId?hours=`
+  (el recorrido de los subassets, como mucho 1000 puntos cada uno); las rutas de un asset comprueban que es del grupo.
+  `parentAssetId` en las listas de assets; un subasset no puede tener gemelo; `history_geolocation` en el asset raíz.
+  La capa `assets` acepta el alcance `subassets` y `trailHours` (1–168).
+- auth_callout: `assetgraph.Group_<uid>`, suscripción para los miembros del grupo.
+- pipelines: Listen *Geolocation of subassets*; AssetState *Update geolocation of subassets*, que toma el subasset por
+  `assetUid` o, sin él, por `assetDescription` (la descripción, única en el grupo: un nodo Function que simula una
+  flota nombra sus vehículos); el recorrido con causa `geolocation`. El servidor MCP `asset_graph` (`graph-overview`,
+  `list-nodes`, `get-node`; paquete `agentdata/graphtext`), el resumen en el system prompt y las rutas de cada asset
+  en `list-sensors` y `list-asset-states`.
+- admin_api: la skill integrada `asset-graph` y `asset_graph` en la lista de servidores MCP del nodo AI Agent.
+- frontend: Group admin → *Asset graph* (árbol y grafo, búsqueda, filtro por tipo, detalle; carpetas, arrastrar,
+  ordenar, color); la columna *Parent* de la tabla de assets; la página Geolocation y el alcance `group` del panel Map
+  solo con los assets raíz; el alcance `subassets` del panel Map (la posición guardada en el estado de cada subasset y
+  en vivo por NATS desde sus sensores, o leída otra vez, como mucho cada 3 s, cuando cambia su estado; la leyenda de
+  carpetas; atenuados tras 10 min; el anillo de su base; la estela); la casilla del recorrido en State history.
+- El gemelo de ejemplo `digital_twin_examples/taxi_fleet`.
+
+Queda para después: la agrupación de marcadores del panel Map, y la vista del grafo filtrada en la edición del asset
+raíz (§7).
