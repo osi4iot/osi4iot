@@ -109,6 +109,10 @@ func TestDevicesTopicsSensors(t *testing.T) {
 			t.Errorf("topic lacks %q:\n%s", want, d)
 		}
 	}
+	dev, _ := Find(g, "dv0123")
+	if d := Describe(g, dev, ""); !strings.Contains(d, "connects as dev_dv0123") || !strings.Contains(d, "Without password yet") {
+		t.Errorf("device:\n%s", d)
+	}
 	sensor, _ := Find(g, "sn1")
 	if d := Describe(g, sensor, ""); !strings.Contains(d, "Sensor uid: sn1") || !strings.Contains(d, `Measures the subasset "Taxi 0123"`) {
 		t.Errorf("sensor:\n%s", d)

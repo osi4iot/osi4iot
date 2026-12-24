@@ -33,7 +33,9 @@ type Node struct {
 	DigitalTwinIds []int          `json:"digitalTwinIds,omitempty"`
 	IsSubasset     bool           `json:"isSubasset,omitempty"`
 	// a device (stage G2: one per asset with device topics, made from them)
-	DeviceUid string `json:"deviceUid,omitempty"`
+	DeviceUid            string `json:"deviceUid,omitempty"`
+	DeviceDisabled       bool   `json:"deviceDisabled,omitempty"`
+	DeviceHasCredentials bool   `json:"deviceHasCredentials,omitempty"`
 	// a topic: its NATS subject is <topicType>.Group_<groupUid>.Topic_<topicUid>
 	TopicUid  string `json:"topicUid,omitempty"`
 	TopicType string `json:"topicType,omitempty"`
@@ -443,7 +445,13 @@ func Describe(g *Graph, n *Node, ownAssetUid string) string {
 	switch n.Kind {
 	case "device":
 		if n.DeviceUid != "" {
-			fmt.Fprintf(&b, "Device uid: %s\n", n.DeviceUid)
+			fmt.Fprintf(&b, "Device uid: %s (it connects as dev_%s)\n", n.DeviceUid, n.DeviceUid)
+		}
+		switch {
+		case n.DeviceDisabled:
+			b.WriteString("Disabled: it cannot connect\n")
+		case !n.DeviceHasCredentials:
+			b.WriteString("Without password yet: it cannot connect\n")
 		}
 	case "topic":
 		if n.TopicRef != "" {
