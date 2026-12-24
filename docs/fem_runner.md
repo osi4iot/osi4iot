@@ -798,3 +798,7 @@ turno salen al momento; los que se calculan los para su réplica.
 
 Imágenes (2026-12-24): admin_api 2.0.18 (límites por pool, cancelación de los trabajos de un gemelo borrado o recargado)
 y frontend 2.0.26; la CLI las despliega.
+
+Imágenes (2026-12-24): admin_api 2.0.19, frontend 2.0.27, pipelines 2.0.31 y auth_callout 2.0.2, con el grafo de
+assets (etapas G1 y G1b: subassets, carpetas, assets físicos y conceptuales, la vista Contenidos); fem_runner y
+fem_runner_cfd siguen en 2.0.34. La CLI las despliega.
