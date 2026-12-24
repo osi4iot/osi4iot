@@ -871,11 +871,13 @@ Etapas:
     menú *Viewer data* dice cuánto lleva mientras el servidor copia (y no deja cargar ni descargar), y un aviso dice
     cuándo acaba, para abrir el gemelo otra vez.
 
-## 22. G4: todo desde el grafo (diseño, 2026-12-24, por aprobar)
+## 22. G4: todo desde el grafo (diseño aprobado, 2026-12-24)
 
-Decisión del usuario (2026-12-24): los assets, carpetas, subassets, dispositivos, topics y sensores se crean y se
-editan desde el grafo, y se dejan de mostrar sus tablas. La página **Asset graph** pasa a ser la del grupo para todo
-lo que tiene.
+Decisiones del usuario (2026-12-24):
+- Los assets, carpetas, subassets, dispositivos, topics y sensores se crean y se editan desde el grafo.
+- Desaparecen las páginas *Assets*, *Sensors*, *Topics*, *Measurements*, *Digital twins* y *Dashboards*.
+- Cada asset raíz se crea con su gemelo digital (pipeline por defecto, visor vacío); borrar el asset borra su gemelo.
+- Los dashboards de Grafana desaparecen: todos los gráficos se ven en el visor (paneles `chart` y `dataChart`).
 
 ### 22.1 La página
 
@@ -889,44 +891,58 @@ lo que tiene.
 - **Detalle editable**: el panel enseña lo de hoy (§7) y lo que se puede cambiar se cambia allí (nombre o
   descripción, icono y color, posición del asset, medidas del sensor, esquema y control de acceso del topic,
   contraseña y estado del dispositivo). *Delete* dice antes lo que se lleva (sus hijos, su gemelo, sus datos).
+- **El gemelo** en el detalle del asset raíz: *Open* (el visor) y *Settings* (el formulario del gemelo de hoy).
 - **Varios a la vez**: selección con Ctrl/Mayús para mover o borrar varios nodos.
 - Las **medidas** (hoy la página *Measurements*) pasan a una pestaña del detalle del sensor y del topic: sus últimos
   mensajes, paginados, y su descarga.
-- Un Viewer ve el grafo y los detalles sin los botones de cambiar; un Editor, lo de hoy (icono, color, orden).
+- Un Viewer ve el grafo y los detalles sin los botones de cambiar y abre los gemelos; un Editor, lo de hoy (icono,
+  color, orden). Se llega a un gemelo desde el grafo y desde la página Geolocation.
 
 ### 22.2 Los formularios
 
-- Los de siempre (`CreateAsset`, `EditAsset`, `CreateTopic`, `EditTopic`, `CreateSensor`, `EditSensor`) se separan de
-  las tablas: reciben el padre y devuelven el nodo hecho, sin el estado de la tabla (`backToTable`, contextos de
-  opciones). Se ven dentro del panel.
+- Los de siempre (`CreateAsset`, `EditAsset`, `CreateTopic`, `EditTopic`, `CreateSensor`, `EditSensor`,
+  `EditDigitalTwin`) se separan de las tablas: reciben el padre y devuelven el nodo hecho, sin el estado de la tabla
+  (`backToTable`, contextos de opciones). Se ven dentro del panel.
 - **Asset**: el de Create asset, con la plantilla, su estructura, su gemelo y su subárbol (G3). Un subasset toma la
   naturaleza de su raíz y, si es físico, su posición por defecto.
 - **Topic**: en un dispositivo, de dispositivo (`dev2pdb`, `dev2dtm`…); en un asset, del gemelo. La referencia
   (`dev2pdb_3`) la propone el formulario.
 - **Sensor**: en un topic: su asset es el del topic, que se puede cambiar por otro del mismo árbol (`measures`, G2d).
 
-### 22.3 admin_api
+### 22.3 El gemelo de cada asset raíz
 
-- Rutas del grafo que crean y colocan en una sola operación, con el bloqueo del grupo, para que nada se vea a medio
-  hacer: `POST /asset_graph/:groupId/asset` (con `parentNodeUid`: raíz, carpeta o subasset), `…/topic` (en un
-  dispositivo o un asset) y `…/sensor` (en un topic). Por dentro usan lo de siempre (`createNewAsset`, `createTopic`,
-  `createNewSensor`); las rutas actuales se quedan para la CLI, los scripts y el agente.
-- Editar y borrar siguen en las rutas de cada entidad; el grafo se avisa como hoy (`assetGraph update`).
+- Crear un asset raíz crea su gemelo: el de su plantilla si la tiene (G3c), y si no uno con el pipeline por defecto y
+  el visor vacío. Un subasset no tiene gemelo (§1): el pipeline de su raíz escucha y escribe por él.
+- **Hacer subasset un asset raíz** (arrastrarlo bajo otro): si su gemelo está sin tocar (pipeline por defecto, visor
+  vacío, sin ficheros) se borra solo; si no, el panel pide confirmar que se borra. **Sacar un subasset a la raíz** le
+  crea su gemelo por defecto.
+- **Coste**: antes de hacerlo automático se mide lo que gasta en pipelines un gemelo con el pipeline por defecto; si
+  gasta, ese pipeline no arranca hasta que se edite.
+- **Lo que ya existe**: al arrancar (`REPLICA === "1"`), admin_api crea el gemelo por defecto de cada asset raíz sin
+  gemelo (no de las salas de control, que ya tienen el suyo).
+- Borrar el asset borra su gemelo, como hoy borra sus sensores.
 
-### 22.4 Lo que hoy no está en el grafo
+### 22.4 Sin dashboards
 
-- **Topics sin asset** (hechos en la página Topics, sin `asset_topic`): no tienen nodo. Propuesta: cuelgan de la sala
-  de control del grupo (el asset virtual, §18), que ya es raíz y no tiene gemelo propio. Así todo topic está en el
-  grafo y la página Topics no hace falta.
-- **Gemelos digitales**: su tabla se queda; el detalle del asset tiene *Create / Edit / Open digital twin*.
+- Se dejan de crear dashboards de Grafana: el del gemelo (`digital_twin.dashboard_id` queda vacío) y los de inicio de
+  los grupos. Los que hay se borran con una migración idempotente. Grafana sigue (los grupos son sus equipos y sus
+  datos están en `grafanadb`); quitarlo entero es parte de la arquitectura multi-cuenta, no de G4.
+- Lo que se veía en un dashboard se ve en el visor: paneles de gráficos de los sensores del gemelo.
 
-### 22.5 Etapas
+### 22.5 Lo que hoy no está en el grafo
+
+- **Topics sin asset** (los hechos en la página *Topics* con *Create topic*, sin `asset_topic` ni gemelo): cuelgan de
+  la sala de control del grupo, que ya es raíz. Desde G4 un topic se crea siempre en un dispositivo o en un asset.
+
+### 22.6 Etapas
 
 - **G4a**: el panel y el botón **+**: carpetas y dispositivos con formularios en el panel (sin prompts), menú del
   botón derecho, borrar diciendo lo que se lleva, selección múltiple.
 - **G4b**: assets y subassets desde el grafo: Create asset y Edit asset en el panel con el padre, ruta
-  `asset_graph/…/asset`, borrar un asset.
+  `asset_graph/…/asset`, borrar un asset; el gemelo automático de cada asset raíz (con la medida de su coste), el
+  gemelo al pasar de raíz a subasset y al revés, y los gemelos de los assets que no tienen; *Open* y *Settings* del
+  gemelo en el panel.
 - **G4c**: topics y sensores desde el grafo: crear, editar y borrar en el panel, rutas `…/topic` y `…/sensor`, las
-  medidas en el detalle.
-- **G4d**: los topics sin asset en la sala de control; se quitan del menú *Assets*, *Topics*, *Sensors* y
-  *Measurements* (y su código cuando esté probado).
+  medidas en el detalle; los topics sin asset en la sala de control.
+- **G4d**: sin dashboards (no se crean, se borran los que hay); se quitan del menú *Assets*, *Topics*, *Sensors*,
+  *Measurements*, *Digital twins* y *Dashboards* (y su código cuando esté probado).
