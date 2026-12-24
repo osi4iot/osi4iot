@@ -10,6 +10,10 @@ import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
+import { createTopic, getTopicByProp, updateTopicById } from "../topic/topicDAL";
+import { isMessageSchemaEditable, messageSchemaError } from "../topic/messageSchema";
+import { createAssetTopic } from "../asset/assetDAL";
+import { assetTopicDescription, assetTopicRefPrefix } from "../asset/assetTopicRefs";
 import { passwordGenerator } from "../../utils/passwordGenerator";
 import {
 	EdgeRelation,
@@ -157,11 +161,17 @@ export const createAssetNode = async (groupId: number, assetId: number): Promise
 // the asset itself (§3.4)
 export const DEVICE_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev"];
 
-// the topics of each asset: those it was created with (asset_topic) first, then those of its digital twins
+// the topics of each asset: those it was created with (asset_topic) first, then those of its digital twins; the topics
+// of no asset nor twin (made in the old Topics page) go under the control room of their group (G4c, §22.5)
 const ASSET_TOPICS_SQL = `SELECT at.topic_id, at.asset_id, 0 AS pri FROM grafanadb.asset_topic at
 	UNION ALL
 	SELECT dtt.topic_id, dt.asset_id, 1 AS pri FROM grafanadb.digital_twin_topic dtt
-	JOIN grafanadb.digital_twin dt ON dt.id = dtt.digital_twin_id`;
+	JOIN grafanadb.digital_twin dt ON dt.id = dtt.digital_twin_id
+	UNION ALL
+	SELECT tp.id, cr.id, 2 AS pri FROM grafanadb.topic tp
+	JOIN grafanadb.asset cr ON cr.group_id = tp.group_id AND cr.context = 'group'
+	WHERE NOT EXISTS (SELECT 1 FROM grafanadb.asset_topic at WHERE at.topic_id = tp.id)
+	AND NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin_topic dtt WHERE dtt.topic_id = tp.id)`;
 
 // the groups whose graph lacks something: a topic or sensor without node, a node of a device, topic or sensor without
 // parent (its asset or device went), a device without node
@@ -1112,4 +1122,144 @@ export const getRoutes = async (
 	}
 	for (const uid of Object.keys(routes)) routes[uid] = thinRoute(routes[uid], ROUTE_MAX_POINTS);
 	return routes;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The topics (stage G4c, docs/grafo_assets.md §22.2): made in a device (the topics a device publishes or receives) or
+// in an asset (those of its digital twin), with the reference the asset's pipeline finds them by (dev2pdb_3), the next
+// free one of their type in the asset; changed and deleted from the graph's panel.
+
+// the topics of the digital twin (under an asset); the device topics are DEVICE_TOPIC_TYPES
+export const TWIN_TOPIC_TYPES = ["dtm2pdb", "dtm2sim", "sim2dtm", "sim2llm", "llm2sim", "test"];
+export const MQTT_ACCESS_CONTROLS = ["Pub & Sub", "Sub", "Pub", "None"];
+export const TOPIC_DESCRIPTION_MAX = 190;
+
+export interface GraphTopicInput {
+	topicType?: unknown;
+	description?: unknown;
+	mqttAccessControl?: unknown;
+	messageSchema?: unknown;
+}
+
+// what is wrong in a topic's fields (null: nothing); creating, the type is needed
+const topicInputProblem = (input: GraphTopicInput, creating: boolean): string | null => {
+	if (creating && typeof input.topicType !== "string") return "topicType is the type of the topic";
+	if (typeof input.description !== "string" || !input.description.trim()) return "description is the name of the topic";
+	if (input.description.trim().length > TOPIC_DESCRIPTION_MAX) return `At most ${TOPIC_DESCRIPTION_MAX} characters in a topic's name`;
+	if (input.mqttAccessControl !== undefined && !MQTT_ACCESS_CONTROLS.includes(input.mqttAccessControl as string)) {
+		return `mqttAccessControl is one of ${MQTT_ACCESS_CONTROLS.join(", ")}`;
+	}
+	if (input.messageSchema !== undefined && typeof input.messageSchema !== "string") return "messageSchema is a JSON schema in a string";
+	return null;
+};
+
+// the next free reference of a type in an asset: dev2pdb_1, dev2pdb_2…
+export const nextTopicRef = (taken: string[], topicType: string): string => {
+	const prefix = assetTopicRefPrefix(topicType) ?? topicType;
+	const pattern = new RegExp(`^${prefix}_(\\d+)$`);
+	const used = new Set(taken.map((ref) => pattern.exec(ref)?.[1]).filter(Boolean).map(Number));
+	let n = 1;
+	while (used.has(n)) n++;
+	return `${prefix}_${n}`;
+};
+
+// A topic in a device or an asset node. Answers its node uid, its reference and its id.
+export const createGraphTopic = async (
+	groupId: number,
+	parentNodeUid: unknown,
+	input: GraphTopicInput
+): Promise<{ nodeUid: string; topicRef: string; topicId: number }> => {
+	const problem = topicInputProblem(input, true);
+	if (problem) throw new AssetGraphRefused(400, problem);
+	const topicType = input.topicType as string;
+	if (![...DEVICE_TOPIC_TYPES, ...TWIN_TOPIC_TYPES].includes(topicType)) {
+		throw new AssetGraphRefused(400, `A topic of the graph is of one of the types ${[...DEVICE_TOPIC_TYPES, ...TWIN_TOPIC_TYPES].join(", ")}`);
+	}
+	if (isMessageSchemaEditable(topicType) && input.messageSchema !== undefined) {
+		const error = messageSchemaError(input.messageSchema);
+		if (error) throw new AssetGraphRefused(400, error);
+	}
+	return withGraphLock(groupId, async (client, graph) => {
+		const parent = nodeOf(graph, parentNodeUid, "The device or asset");
+		let asset: NodeRow | undefined;
+		if (parent.kind === "device") {
+			if (!DEVICE_TOPIC_TYPES.includes(topicType)) {
+				throw new AssetGraphRefused(400, `A device publishes or receives topics of the types ${DEVICE_TOPIC_TYPES.join(", ")}`);
+			}
+			const assetNodeId = graph.rules.parentOf.get(Number(parent.id));
+			asset = graph.rows.find((row) => Number(row.id) === assetNodeId);
+		} else if (parent.kind === "asset") {
+			if (!TWIN_TOPIC_TYPES.includes(topicType)) {
+				throw new AssetGraphRefused(400, `A topic of the types ${DEVICE_TOPIC_TYPES.join(", ")} goes in a device of the asset`);
+			}
+			asset = parent;
+		} else throw new AssetGraphRefused(400, "A topic goes in a device or in an asset");
+		if (!asset || asset.kind !== "asset" || asset.assetId === null) throw new AssetGraphRefused(409, "The device is not under an asset");
+		const assetId = Number(asset.assetId);
+		const refs = await client.query<{ topicRef: string }>(
+			`SELECT topic_ref AS "topicRef" FROM grafanadb.asset_topic WHERE asset_id = $1`,
+			[assetId]
+		);
+		const topicRef = nextTopicRef(
+			refs.rows.map((r) => r.topicRef),
+			topicType
+		);
+		const description = assetTopicDescription(topicType, topicRef, (input.description as string).trim(), asset.assetUid ?? "");
+		const topic = await createTopic(groupId, {
+			topicType,
+			description,
+			mqttAccessControl: (input.mqttAccessControl as string | undefined) ?? "Pub & Sub",
+			...(isMessageSchemaEditable(topicType) && input.messageSchema !== undefined ? { messageSchema: input.messageSchema as string } : {}),
+		});
+		await createAssetTopic(assetId, topic.id, topicRef);
+		const node = await client.query<{ id: string; nodeUid: string }>(
+			`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, topic_id)
+			VALUES ($1, ${NEW_NODE_UID}, 'topic', $2) RETURNING id, node_uid AS "nodeUid"`,
+			[groupId, topic.id]
+		);
+		await appendChild(client, groupId, Number(parent.id), Number(node.rows[0].id));
+		return { nodeUid: node.rows[0].nodeUid, topicRef, topicId: topic.id };
+	});
+};
+
+// The topic of a node of the group (its id, type, reference and asset)
+export const topicOfNode = async (
+	groupId: number,
+	nodeUid: unknown
+): Promise<{ topicId: number; topicType: string; topicRef: string | null; assetUid: string | null }> => {
+	const result = await pool.query<{ topicId: string; topicType: string; topicRef: string | null; assetUid: string | null }>(
+		`SELECT n.topic_id AS "topicId", tp.topic_type AS "topicType", at.topic_ref AS "topicRef", a.asset_uid AS "assetUid"
+		FROM grafanadb.asset_graph_node n
+		JOIN grafanadb.topic tp ON tp.id = n.topic_id
+		LEFT JOIN LATERAL (SELECT topic_ref, asset_id FROM grafanadb.asset_topic WHERE topic_id = n.topic_id ORDER BY asset_id LIMIT 1) at ON true
+		LEFT JOIN grafanadb.asset a ON a.id = at.asset_id
+		WHERE n.group_id = $1 AND n.node_uid = $2 AND n.kind = 'topic'`,
+		[groupId, typeof nodeUid === "string" ? nodeUid : ""]
+	);
+	const row = result.rows[0];
+	if (!row) throw new AssetGraphRefused(404, "The topic is not in this group");
+	return { ...row, topicId: Number(row.topicId) };
+};
+
+// Changes the name, access control or message schema of a topic of the graph (its type and reference stay: the
+// pipelines find it by them); the name of a device or computed topic keeps its trace (" · dev2dtm_2 for Asset_<uid>")
+export const updateGraphTopic = async (groupId: number, nodeUid: unknown, input: GraphTopicInput): Promise<void> => {
+	const problem = topicInputProblem(input, false);
+	if (problem) throw new AssetGraphRefused(400, problem);
+	const found = await topicOfNode(groupId, nodeUid);
+	const topic = await getTopicByProp("id", found.topicId);
+	if (!topic) throw new AssetGraphRefused(404, "The topic is not in this group");
+	if (isMessageSchemaEditable(topic.topicType) && input.messageSchema !== undefined) {
+		const error = messageSchemaError(input.messageSchema);
+		if (error) throw new AssetGraphRefused(400, error);
+	}
+	const own = (input.description as string).trim();
+	const description = found.topicRef && found.assetUid ? assetTopicDescription(topic.topicType, found.topicRef, own, found.assetUid) : own;
+	await updateTopicById(groupId, found.topicId, {
+		...topic,
+		description,
+		mqttAccessControl: (input.mqttAccessControl as string | undefined) ?? topic.mqttAccessControl,
+		...(isMessageSchemaEditable(topic.topicType) && input.messageSchema !== undefined ? { messageSchema: input.messageSchema } : {}),
+	} as never);
+	await announceAssetGraph(groupId);
 };

@@ -2,7 +2,7 @@ import { applySensorTemplate } from "../template/templateColumns";
 import { Router, NextFunction, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
 import { conceptualAssetSensorProblem } from "../asset/assetDAL";
-import { syncAssetGraph } from "../assetGraph/assetGraphDAL";
+import { announceAssetGraph, syncAssetGraph } from "../assetGraph/assetGraphDAL";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -419,6 +419,7 @@ class SensorController implements IController {
 			// anyone: confirming that its stored measurements are left without a sensor to name them
 			await checkDeletion(req, res, "this sensor", noExpensiveResources, () => topicOfId(Number(sensor.topicId)));
 			await deleteSensorByPropName(propName, propValue);
+			await announceAssetGraph(Number(req.group.id));
 			const message = { message: "Sensor deleted successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -444,6 +445,7 @@ class SensorController implements IController {
 			const conceptualProblem = await conceptualAssetSensorProblem(Number(sensor.assetId), sensor.sensorTypeId);
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			await updateSensorByPropName(propName, propValue, sensor);
+			await announceAssetGraph(Number(req.group.id));
 			const message = { message: "Sensor updated successfully" }
 			res.status(200).json(message);
 		} catch (error) {

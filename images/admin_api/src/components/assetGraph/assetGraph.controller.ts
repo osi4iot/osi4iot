@@ -1,3 +1,4 @@
+import { deleteTopicById } from "../topic/topicDAL";
 import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from "../digitalTwin/defaultTwin";
 // The asset graph of a group (docs/grafo_assets.md):
 //
@@ -56,6 +57,11 @@ import {
 	getRoutes,
 	getSubassets,
 	moveNode,
+	createGraphTopic,
+	updateGraphTopic,
+	topicOfNode,
+	GraphTopicInput,
+	announceAssetGraph,
 	MoveTwins,
 	syncAssetGraph,
 	newDevicePassword,
@@ -97,6 +103,9 @@ class AssetGraphController implements IController {
 			.patch(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.patchDevice)
 			.post(`${this.path}/:groupId/device/:nodeUid/password`, groupExists, groupAdminAuth, this.devicePassword)
 			.delete(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.deleteDevice)
+			.post(`${this.path}/:groupId/topic`, groupExists, groupAdminAuth, this.createTopic)
+			.patch(`${this.path}/:groupId/topic/:nodeUid`, groupExists, groupEditorAuth, this.patchTopic)
+			.delete(`${this.path}/:groupId/topic/:nodeUid`, groupExists, groupAdminAuth, this.deleteTopic)
 			.put(`${this.path}/:groupId/measures/:nodeUid`, groupExists, groupAdminAuth, this.putMeasures);
 	}
 
@@ -164,6 +173,43 @@ class AssetGraphController implements IController {
 			const nodeUid = this.nodeUidOf(req, res);
 			const groupId = Number(req.group.id);
 			await deleteDevice(groupId, nodeUid).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// a topic in a device or an asset (stage G4c): its reference is the next free one of its type in the asset
+	private createTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const body = (req.body ?? {}) as GraphTopicInput & { parentNodeUid?: unknown };
+			const groupId = Number(req.group.id);
+			const made = await createGraphTopic(groupId, body.parentNodeUid, body).catch((e) => this.refused(req, res, e));
+			res.status(200).json({ ...made, message: `The topic ${made?.topicRef ?? ""} has been created`.replace("  ", " "), graph: await getAssetGraph(groupId) });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private patchTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const groupId = Number(req.group.id);
+			await updateGraphTopic(groupId, nodeUid, (req.body ?? {}) as GraphTopicInput).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// a topic with its sensors and the measurements they stored: the panel says it before asking (stage G4c)
+	private deleteTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const groupId = Number(req.group.id);
+			const topic = await topicOfNode(groupId, nodeUid).catch((e) => this.refused(req, res, e));
+			await deleteTopicById(groupId, topic.topicId);
+			await announceAssetGraph(groupId);
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
 			next(error);

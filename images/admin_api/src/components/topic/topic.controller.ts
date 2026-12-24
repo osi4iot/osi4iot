@@ -1,3 +1,4 @@
+import { announceAssetGraph } from "../assetGraph/assetGraphDAL";
 import { Router, NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -259,6 +260,7 @@ class TopicController implements IController {
 			// anyone: confirming the loss of its stored measurements (a topic holds no expensive resources)
 			await checkDeletion(req, res, "this topic", noExpensiveResources, () => topicOfId(Number(topicId)));
 			await deleteTopicById(req.group.id, parseInt(topicId, 10));
+			await announceAssetGraph(Number(req.group.id));
 			const message = { message: "Topic deleted successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -276,7 +278,9 @@ class TopicController implements IController {
 			const { topicId } = req.params;
 			const groupId = req.group.id;
 			const topic = await getTopicByProp("id", topicId);
-			if (!topic) throw new ItemNotFoundException(req, res, "The topic", "id", topicId);
+			if (!topic || Number(topic.groupId) !== Number(req.group.id)) {
+				throw new ItemNotFoundException(req, res, "The topic", "id", topicId);
+			}
 			takeMessageSchema(topicData);
 			const topicType = topicData.topicType ?? topic.topicType;
 			if (isMessageSchemaEditable(topicType) && topicData.messageSchema !== undefined) {
