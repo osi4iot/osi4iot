@@ -2607,7 +2607,7 @@ export const FemRunnerSettingsEditor: FC<{
                         label={cfdSource === "geojson" ? "GeoJSON of the buildings" : "GeoJSON of more buildings"}
                         hint={
                             cfdSource === "geojson"
-                                ? "a FeatureCollection of polygons in longitude and latitude, the height in metres in properties.height (or building:levels)"
+                                ? "a FeatureCollection of polygons in longitude and latitude, the height in metres in properties.height (or building:levels); the roof as in OpenStreetMap: roof:shape (gabled, hipped, pyramidal, skillion, gambrel, mansard, dome, round), roof:height or roof:angle, roof:direction, roof:orientation"
                                 : "optional: polygons with their heights added to the others; those of OpenStreetMap they overlap are left out (a building as it will be)"
                         }
                         value={settings.cfdGeojson}
@@ -2752,7 +2752,7 @@ export const FemRunnerSettingsEditor: FC<{
                     />
                     <PathField
                         label="Buildings of the pressures"
-                        hint="names (properties.name) or ids of OpenStreetMap (way/123) separated by commas: their walls and roofs keep Cp for the loads of FEM models; empty: the building at the centre, or the nearest"
+                        hint="names (properties.name), ids of OpenStreetMap (way/123) or names of objects of the scenes, separated by commas: their walls and roofs (or the triangles of the objects, curved ones too) keep Cp for the loads of FEM models; empty: the building at the centre, or the nearest"
                         value={settings.cfdLoadBuildings}
                         placeholder="the building at the centre"
                         onChange={(v) => onChange("cfdLoadBuildings", v)}
