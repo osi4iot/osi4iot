@@ -52,7 +52,7 @@ func AuthCalloutService(
 	}
 
 	numNatsReplicas := utils.GetServiceReplicas(pd, "nats")
-	image := utils.GetServiceImage(pd, "auth_callout", "ghcr.io/osi4iot/auth_callout:2.0.2")
+	image := utils.GetServiceImage(pd, "auth_callout", "ghcr.io/osi4iot/auth_callout:2.0.3")
 
 	return NewService("auth_callout", pd, sd).
 		WithImage(image).
