@@ -24,7 +24,7 @@ export interface SystemMetricsQuery {
 	service: string[] | null;
 	node: string[] | null;
 	replica: string[] | null;
-	level: string | null;
+	level: string[] | null;
 	text: string | null;
 }
 
@@ -46,7 +46,8 @@ export const systemMetricsQueryOf = (q: Record<string, unknown>, now = Date.now(
 		const items = v.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 100);
 		return items.length ? items.map((s) => s.slice(0, 200)) : null;
 	};
-	const level = typeof q.level === "string" && LOG_LEVELS.includes(q.level) ? q.level : null;
+	const levels = list(q.level)?.filter((l) => LOG_LEVELS.includes(l)) ?? [];
+	const level = levels.length ? levels : null;
 	const text = typeof q.text === "string" && q.text.trim() ? q.text.trim().slice(0, 200) : null;
 	return { from, to, service: list(q.service), node: list(q.node), replica: list(q.replica), level, text };
 };
@@ -103,12 +104,18 @@ const rate = async (table: string, key: string, name: string, counter: string, q
 		).rows
 	);
 
+// the colour codes some services write in their logs (garage, …): ESC [ … m
+// eslint-disable-next-line no-control-regex
+const ANSI_CODES = /\u001b\[[0-9;?]*[A-Za-z]/g;
+export const stripAnsi = (v: unknown): string => String(v ?? "").replace(ANSI_CODES, "");
+
 const rows = async (sql: string, params: unknown[] = []) => (await timescaledbReadQuery(sql, params)).rows;
 const first = async (sql: string, params: unknown[] = []) => (await rows(sql, params))[0] ?? {};
 const distinct = async (sql: string, params: unknown[] = []) => (await rows(sql, params)).map((r) => String(Object.values(r)[0] ?? "")).filter(Boolean);
 
 // the filters of the containers (a list: those; null: all)
-const CONTAINER_FILTER = `AND ($4::text[] IS NULL OR service = ANY($4)) AND ($5::text[] IS NULL OR node_name = ANY($5))
+// a row without service is the node's own total (not a container): left out
+const CONTAINER_FILTER = `AND service IS NOT NULL AND service != '' AND ($4::text[] IS NULL OR service = ANY($4)) AND ($5::text[] IS NULL OR node_name = ANY($5))
 	AND ($6::text[] IS NULL OR replica_slot::text = ANY($6))`;
 const CONTAINER_NAME = `service || '.' || CASE WHEN replica_slot = 0 THEN node_name ELSE replica_slot::text END`;
 
@@ -120,7 +127,8 @@ const overview = async (q: SystemMetricsQuery) => ({
 	containers: await first(
 		`SELECT COUNT(*) FILTER (WHERE state = 'running') AS running, COUNT(*) AS total FROM (
 			SELECT DISTINCT ON (container_id) state FROM observability.container_metrics
-			WHERE time > NOW() - INTERVAL '2 minutes' ORDER BY container_id, time DESC) latest`
+			WHERE time > NOW() - INTERVAL '2 minutes' AND service IS NOT NULL AND service != ''
+			ORDER BY container_id, time DESC) latest`
 	),
 	volumes: await first(
 		`SELECT COUNT(DISTINCT volume_name) AS total FROM observability.volume_metrics
@@ -167,7 +175,8 @@ const containers = async (q: SystemMetricsQuery) => {
 		counts: await first(
 			`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE state = 'running') AS running FROM (
 				SELECT DISTINCT ON (container_id) state FROM observability.container_metrics
-				WHERE time > NOW() - INTERVAL '2 minutes' AND ($1::text[] IS NULL OR node_name = ANY($1))
+				WHERE time > NOW() - INTERVAL '2 minutes' AND service IS NOT NULL AND service != ''
+				AND ($1::text[] IS NULL OR node_name = ANY($1))
 				ORDER BY container_id, time DESC) latest`,
 			[q.node]
 		),
@@ -175,7 +184,7 @@ const containers = async (q: SystemMetricsQuery) => {
 			`WITH ranked AS (
 				SELECT *, ROW_NUMBER() OVER (PARTITION BY service, node_name, replica_slot ORDER BY time DESC) AS rn
 				FROM observability.container_metrics
-				WHERE time > NOW() - INTERVAL '2 minutes'
+				WHERE time > NOW() - INTERVAL '2 minutes' AND service IS NOT NULL AND service != ''
 				AND ($1::text[] IS NULL OR service = ANY($1)) AND ($2::text[] IS NULL OR node_name = ANY($2))
 				AND ($3::text[] IS NULL OR replica_slot::text = ANY($3))
 			), latest AS (SELECT * FROM ranked WHERE rn = 1), prev AS (SELECT * FROM ranked WHERE rn = 2)
@@ -214,10 +223,11 @@ const volumes = async (q: SystemMetricsQuery) => ({
 		[q.node, q.service]
 	),
 	series: {
-		usage: await gauge(
+		// the bytes used (the share of the disk is always about 0 % on a disk of terabytes)
+		used: await gauge(
 			"volume_metrics",
 			`node_name || ' → ' || volume_name`,
-			"usage_percent",
+			"used_bytes",
 			q,
 			`AND volume_name IS NOT NULL AND volume_name != '' AND ($4::text[] IS NULL OR node_name = ANY($4)) AND ($5::text[] IS NULL OR service = ANY($5))`,
 			[q.node, q.service]
@@ -234,15 +244,15 @@ const logs = async (q: SystemMetricsQuery) => ({
 			[q.service]
 		),
 	},
-	entries: await rows(
+	entries: (await rows(
 		`SELECT time, level, service, replica, message, COALESCE(metadata::text, '{}') AS metadata
 		FROM observability.log_entries
-		WHERE ${RANGE} AND ($3::text IS NULL OR level = $3) AND ($4::text[] IS NULL OR service = ANY($4))
+		WHERE ${RANGE} AND ($3::text[] IS NULL OR level = ANY($3)) AND ($4::text[] IS NULL OR service = ANY($4))
 		AND ($5::text[] IS NULL OR replica::text = ANY($5))
 		AND ($6::text IS NULL OR message ILIKE '%' || replace(replace(replace($6, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
 		ORDER BY time DESC LIMIT ${MAX_LOG_ENTRIES}`,
 		[q.from, q.to, q.level, q.service, q.replica, q.text]
-	),
+	)).map((entry) => ({ ...entry, message: stripAnsi(entry.message) })),
 });
 
 const wal = async (q: SystemMetricsQuery) => {
