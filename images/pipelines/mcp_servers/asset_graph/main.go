@@ -61,7 +61,7 @@ func main() {
 			"node by name."),
 		mcp.WithString("kind", mcp.Description("Only nodes of this kind: folder, asset, device, topic or sensor; empty: any")),
 		mcp.WithString("under", mcp.Description(
-			"Only the nodes below this one: its node uid, the uid of its asset, device, topic or sensor, or a name no other node has; "+
+			"Only the nodes below this one: its node uid, the uid of its asset, device, topic or sensor, its path (North/Electric/Taxi 0123: the last levels are enough), or a name no other node has; "+
 				"'current' for the digital twin's asset; empty: the whole graph")),
 		mcp.WithString("query", mcp.Description("Only nodes whose name or uid (of the asset, device, topic or sensor) contains this text (any case)")),
 	), t.list)
@@ -71,9 +71,21 @@ func main() {
 			"for an asset whether it is a subasset, has a digital twin, its position or base, and the sensors "+
 			"that measure it; for a sensor, the asset it measures."),
 		mcp.WithString("node", mcp.Required(), mcp.Description(
-			"The node: its node uid, the uid of its asset, device, topic or sensor, or a name no other node has, as list-nodes shows them; "+
+			"The node: its node uid, the uid of its asset, device, topic or sensor, its path (North/Electric/Taxi 0123: the last levels are enough), or a name no other node has, as list-nodes shows them; "+
 				"'current' for the digital twin's asset")),
 	), t.get)
+
+	s.AddTool(mcp.NewTool("impact",
+		mcp.WithDescription("What hangs from a node of the asset graph or depends on it. For a device or a topic: "+
+			"the topics and sensors left without data if it stops sending, the commands that would not reach it, "+
+			"and the assets those sensors measure. For a sensor: the asset that loses its measurement. For an asset "+
+			"or a folder: its subassets, folders, devices, topics and sensors below it, and the sensors elsewhere "+
+			"that measure it. Use it for questions like 'if the gateway of line 1 fails, which machines are left "+
+			"without data?'."),
+		mcp.WithString("node", mcp.Required(), mcp.Description(
+			"The node: its node uid, the uid of its asset, device, topic or sensor, its path, or a name no other node has; "+
+				"'current' for the digital twin's asset")),
+	), t.impact)
 
 	if err := server.ServeStdio(s); err != nil {
 		log.Fatalf("Server error: %v", err)
@@ -141,4 +153,16 @@ func (t *tools) get(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	return mcp.NewToolResultText(graphtext.Describe(g, n, own)), nil
+}
+
+func (t *tools) impact(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	g, own, err := t.graph(ctx)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	n, err := resolve(g, own, client.String(req.GetArguments(), "node"))
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return mcp.NewToolResultText(graphtext.Impact(g, n)), nil
 }

@@ -88,8 +88,9 @@ func main() {
 			"may repeat on several assets: then give 'asset' too, or the uid. May be left out when the asset "+
 			"has only one sensor"))
 	assetArg := mcp.WithString("asset", mcp.Description(
-		"The asset of the sensor: 'current' for the digital twin's own asset, or another asset's uid "+
-			"(unique; its description only when no other asset has it), as list-sensors shows them. "+
+		"The asset of the sensor: 'current' for the digital twin's own asset, another asset's uid "+
+			"(unique), its path in the asset graph (North/Electric/Taxi 0123; the last levels are enough), or its "+
+			"description only when no other asset has it, as list-sensors shows them. "+
 			"Default: any asset of the group, the digital twin's first"))
 	fieldArg := mcp.WithString("field", mcp.Description(
 		"The measured field: its name (temperature, accelerations[1]) or label (Ay), as list-sensors shows them. "+
@@ -103,8 +104,25 @@ func main() {
 		mcp.WithDescription("List the sensors of the digital twin's group: ref, uid, description, type, asset, and "+
 			"the fields each one measures with their label and units. It says which asset is the digital "+
 			"twin's own; its sensors come first, then those of the other assets of the group, each with its "+
-			"asset's uid. Call it before the other tools."),
+			"asset's uid and its path in the asset graph. Call it before the other tools. With 'under', only the "+
+			"sensors of the assets below a folder or an asset (its subassets too)."),
+		mcp.WithString("under", mcp.Description("Only the assets below this folder or asset of the asset graph (its subassets too): its path (North/Electric), node uid, asset uid or a name no other node has; 'current' for the digital twin's asset. Empty: the whole group")),
 	), t.listSensors)
+
+	s.AddTool(mcp.NewTool("folder-statistics",
+		mcp.WithDescription("Statistics of one field over all the sensors below a folder or an asset of the asset "+
+			"graph (its subassets too), over a time range: each sensor's count, minimum, maximum and average, and "+
+			"all of them together (the average of all the values, the average of the sensors' averages, the "+
+			"overall minimum and maximum and which sensor had them). Use it for questions like 'the average "+
+			"speed of the taxis of the north zone' or 'which machine of line 1 reached the highest temperature'."),
+		mcp.WithString("under", mcp.Required(), mcp.Description(
+			"The folder or asset: its path (North/Electric), node uid, asset uid or a name no other node has; "+
+				"'current' for the digital twin's asset (and its subassets)")),
+		mcp.WithString("field", mcp.Required(), mcp.Description(
+			"The measured field, by name or label, as list-sensors shows it; the sensors without it are left out")),
+		mcp.WithString("sensor_type", mcp.Description("Only the sensors of this type (any case); empty: any")),
+		fromArg, toArg, tzArg,
+	), t.folderStatistics)
 
 	s.AddTool(mcp.NewTool("sensor-statistics",
 		mcp.WithDescription("Statistics of a sensor's field over a time range: number of values, minimum and "+
@@ -174,15 +192,24 @@ func (t *tools) listSensors(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 		Sensors          []sensor `json:"sensors"`
 		// the folders and assets above each asset in the group's asset graph (asset_graph)
 		AssetPaths map[string][]string `json:"asset_paths"`
+		Under      string              `json:"under"`
 	}
-	if err := t.c.Call(ctx, "sensors", nil, &out); err != nil {
+	under := client.String(req.GetArguments(), "under")
+	if err := t.c.Call(ctx, "sensors", map[string]any{"under": under}, &out); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	var b strings.Builder
+	if under != "" {
+		fmt.Fprintf(&b, "Only the sensors below %s.\n", out.Under)
+	}
 	if out.DigitalTwinAsset != nil {
 		fmt.Fprintf(&b, "This digital twin's asset: %s. Other assets of the group are named by their uid.\n", out.DigitalTwinAsset.title())
 	} else {
 		b.WriteString("This digital twin has no asset in the group.\n")
+	}
+	if len(out.Sensors) == 0 && under != "" {
+		b.WriteString("No sensors there.\n")
+		return mcp.NewToolResultText(b.String()), nil
 	}
 	if len(out.Sensors) == 0 {
 		b.WriteString("The group has no sensors.\n")

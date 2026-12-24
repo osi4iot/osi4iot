@@ -145,6 +145,11 @@ func resolveAsset(assets []AssetInfo, spec string, ownAliases ...string) (AssetI
 			return own()
 		}
 	}
+	// a path of the asset graph: its folders and assets above it, then its name ("North/Electric/Taxi 0123"; the
+	// last levels are enough)
+	if strings.Contains(spec, "/") {
+		return assetByPath(assets, spec)
+	}
 	var matches []AssetInfo
 	for _, a := range assets {
 		if a.Description != "" && strings.EqualFold(normalizeName(a.Description), spec) {
@@ -162,6 +167,46 @@ func resolveAsset(assets []AssetInfo, spec string, ownAliases ...string) (AssetI
 		names = append(names, a.name())
 	}
 	return AssetInfo{}, fmt.Errorf("several assets are described as %q: %s; use the uid", spec, strings.Join(names, ", "))
+}
+
+// assetByPath finds the asset whose path in the asset graph, with its name, ends with the levels of spec
+func assetByPath(assets []AssetInfo, spec string) (AssetInfo, error) {
+	var parts []string
+	for _, p := range strings.Split(spec, "/") {
+		if p = normalizeName(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	var matches []AssetInfo
+	for _, a := range assets {
+		name := a.Description
+		if name == "" {
+			name = a.Uid
+		}
+		full := append(append([]string{}, a.Path...), name)
+		if len(full) < len(parts) {
+			continue
+		}
+		tail := full[len(full)-len(parts):]
+		ok := true
+		for i := range parts {
+			ok = ok && strings.EqualFold(normalizeName(tail[i]), parts[i])
+		}
+		if ok {
+			matches = append(matches, a)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return matches[0], nil
+	case 0:
+		return AssetInfo{}, fmt.Errorf("no asset at the path %q in the group's asset graph; list-sensors and list-asset-states show the paths", spec)
+	}
+	names := make([]string, 0, len(matches))
+	for _, a := range matches {
+		names = append(names, a.name())
+	}
+	return AssetInfo{}, fmt.Errorf("several assets are at the path %q: %s; give more levels or the uid", spec, strings.Join(names, ", "))
 }
 
 // normalizeName trims a name, drops a note in brackets at its end ("[this

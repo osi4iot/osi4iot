@@ -328,12 +328,15 @@ func PromptSection(g *Graph, ownAssetUid string) string {
 		"tools give it in full and up to date.\n" + Overview(g, ownAssetUid, PromptMax)
 }
 
-// Find resolves a reference to a node: its node uid, an asset's uid, or a name
-// no other node has (any case).
+// Find resolves a reference to a node: its node uid, the uid of its asset, device, topic or sensor, its path
+// ("North/Electric/Taxi 0123": the last levels are enough) or a name no other node has (any case).
 func Find(g *Graph, ref string) (*Node, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return nil, fmt.Errorf("say which node: its node uid, the uid of its asset, device, topic or sensor, or its name")
+		return nil, fmt.Errorf("say which node: its node uid, the uid of its asset, device, topic or sensor, its path or its name")
+	}
+	if parts := splitPath(ref); len(parts) > 0 {
+		return findByPath(g, parts)
 	}
 	var named []*Node
 	for i := range g.Nodes {

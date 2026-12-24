@@ -62,6 +62,7 @@ func main() {
 			"asset is the digital twin's own (it comes first); every asset is shown with its uid, which "+
 			"identifies it without doubt. Use it for an overview, or to find assets in a given status."),
 		mcp.WithString("status", mcp.Description("Only the assets with this status (any case); empty: all")),
+		mcp.WithString("under", mcp.Description("Only the assets below this folder or asset of the asset graph (its subassets too): its path (North/Electric), node uid, asset uid or a name no other node has; 'current' for the digital twin's asset. Empty: the whole group")),
 		mcp.WithString("timezone", mcp.Description(client.TimeZoneArg)),
 	), t.list)
 
@@ -69,8 +70,9 @@ func main() {
 		mcp.WithDescription("The full state of one asset: status, description and every other field the "+
 			"pipelines stored, with the time of the last update."),
 		mcp.WithString("asset", mcp.Description(
-			"The asset: empty or 'current' for the digital twin's own; another asset's uid (unique), or its "+
-				"description when no other asset has it, as list-asset-states shows them")),
+			"The asset: empty or 'current' for the digital twin's own; another asset's uid (unique), its path in the "+
+				"asset graph (North/Electric/Taxi 0123), or its description when no other asset has it, as "+
+				"list-asset-states shows them")),
 		mcp.WithString("timezone", mcp.Description(client.TimeZoneArg)),
 	), t.get)
 
@@ -100,11 +102,11 @@ func updated(t *time.Time, z client.Zone) string {
 	return z.Time(*t)
 }
 
-func (t *tools) states(ctx context.Context, asset string) ([]assetState, error) {
+func (t *tools) states(ctx context.Context, asset, under string) ([]assetState, error) {
 	var out struct {
 		Assets []assetState `json:"assets"`
 	}
-	if err := t.c.Call(ctx, "asset_states", map[string]any{"asset": asset}, &out); err != nil {
+	if err := t.c.Call(ctx, "asset_states", map[string]any{"asset": asset, "under": under}, &out); err != nil {
 		return nil, err
 	}
 	return out.Assets, nil
@@ -120,7 +122,7 @@ func (a assetState) whose() string {
 func (t *tools) list(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	z := client.ZoneOf(req.GetArguments())
 	status := client.String(req.GetArguments(), "status")
-	assets, err := t.states(ctx, "")
+	assets, err := t.states(ctx, "", client.String(req.GetArguments(), "under"))
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -163,7 +165,7 @@ func (t *tools) get(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 	if asset == "" {
 		asset = "current"
 	}
-	assets, err := t.states(ctx, asset)
+	assets, err := t.states(ctx, asset, "")
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

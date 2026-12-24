@@ -114,6 +114,7 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/agentdata/sensors", s.handleSensors)
 	mux.HandleFunc("POST /v1/agentdata/statistics", s.handleStatistics)
+	mux.HandleFunc("POST /v1/agentdata/folder_statistics", s.handleFolderStatistics)
 	mux.HandleFunc("POST /v1/agentdata/history", s.handleHistory)
 	mux.HandleFunc("POST /v1/agentdata/latest", s.handleLatest)
 	mux.HandleFunc("POST /v1/agentdata/asset_states", s.handleAssetStates)
@@ -216,6 +217,12 @@ type Request struct {
 	Radius    float64   `json:"radius,omitempty"`
 	Threshold *float64  `json:"threshold,omitempty"`
 	Over      string    `json:"over,omitempty"`
+
+	// Under narrows the sensors or assets to those below a node of the asset graph: a folder or an asset (its
+	// subassets too), by its path ("North/Electric"), node uid, asset uid or name. SensorType narrows the sensors of
+	// folder statistics to one type.
+	Under      string `json:"under,omitempty"`
+	SensorType string `json:"sensor_type,omitempty"`
 
 	// Correlation: the second variable (default: the same sensor).
 	YSensor string `json:"y_sensor,omitempty"`
@@ -418,10 +425,19 @@ func (s *Service) handleSensors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.groupGraph(r.Context(), c.GroupID) // the paths of the assets (nothing when admin_api has no asset graph)
+	under := ""
+	if strings.TrimSpace(c.Under) != "" {
+		var err error
+		if sensors, under, err = s.sensorsUnder(r.Context(), c, sensors); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"digital_twin_asset": digitalTwinAsset(s.groupAssets(c)),
 		"sensors":            sensors,
 		"asset_paths":        s.cachedPaths(c.GroupID),
+		"under":              under,
 	})
 }
 
@@ -624,6 +640,21 @@ func (s *Service) handleAssetStates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		assets = []AssetInfo{a}
+	}
+	// The assets below a folder or an asset of the asset graph
+	if strings.TrimSpace(c.Under) != "" {
+		set, _, err := s.assetsUnder(r.Context(), c)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		kept := assets[:0:0]
+		for _, a := range assets {
+			if set[a.Uid] {
+				kept = append(kept, a)
+			}
+		}
+		assets = kept
 	}
 
 	out := make([]AssetState, 0, len(assets))
