@@ -830,3 +830,8 @@ de asset: sus datos del visor copiados en el bucket, y Create asset hace el geme
 Imágenes (2026-12-24): admin_api 2.0.26 y frontend 2.0.34, con las plantillas G3c2 (descargar y cargar el .zip de una
 plantilla de asset para llevarla a otra organización o plataforma, y el progreso de la copia del gemelo en Create
 asset); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-24): admin_api 2.0.27 y frontend 2.0.35, con las plantillas G3d (plantillas de la plataforma, para
+todas las organizaciones con sus ficheros una sola vez en el bucket, y las plantillas de los ejemplos hechas con
+digital_twin_examples/build_templates.py); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y
+fem_runner_cfd en 2.0.34.
