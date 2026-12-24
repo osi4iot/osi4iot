@@ -33,7 +33,7 @@ import IAsset from "../asset/asset.interface";
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
 import { mobilePhoneGltfFileData } from "./mobilePhoneGltfFileData";
 import { getAssetTopicByAssetIdAndTopicRef, getAssetTopicsByDigitalTwinId } from "../asset/assetDAL";
-import { getSensorDashboardByAssetId, getSensorsByAssetId } from "../sensor/sensorDAL";
+import { getSensorsByAssetId } from "../sensor/sensorDAL";
 import natsClient from "../../config/natsConfig";
 import { getOrganizationByProp } from "../organization/organizationDAL";
 import PipelineFileDataDto from "./pipelineFileData.dto";
@@ -1137,7 +1137,6 @@ export const getGltfFileData = async (digitalTwin: IDigitalTwin): Promise<IGltfF
 export const getDigitalTwinData = async (group: IGroup, digitalTwin: IDigitalTwin): Promise<IDigitalTwinData> => {
 	const digitalTwinId = digitalTwin.id;
 	const mqttTopicsData = await getMqttTopicsData(group, digitalTwin);
-	const sensorsDashboards = await getSensorDashboardByAssetId(digitalTwin.assetId);
 	const topicIdBySensorRef = await getTopicIdBySensorRef(digitalTwinId);
 
 	// the 3D model of each slide (slideModels.ts)
@@ -1151,7 +1150,6 @@ export const getDigitalTwinData = async (group: IGroup, digitalTwin: IDigitalTwi
 		digitalTwinSimulationFormat: digitalTwin.digitalTwinSimulationFormat,
 		mqttTopicsData,
 		topicIdBySensorRef,
-		sensorsDashboards,
 	};
 
 	return gltfData;

@@ -55,6 +55,7 @@ import {
 } from "./components/chatAttachment/chatAttachmentDAL";
 import AssetGraphController from "./components/assetGraph/assetGraph.controller";
 import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
+import { removeSensorDashboards } from "./components/sensor/sensorDashboardsMigration";
 
 const main = async (): Promise<void> => {
 	try {
@@ -177,6 +178,16 @@ const main = async (): Promise<void> => {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The device topics of the assets could not be renamed: %s", message);
+			}
+		}
+		// the sensors without Grafana dashboards of their own (asset graph G2c): those of older versions are deleted
+		if (process_env.REPLICA === "1") {
+			try {
+				const deleted = await removeSensorDashboards();
+				if (deleted !== null) logger.log("info", `The Grafana dashboards of the sensors were deleted: ${deleted}`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The Grafana dashboards of the sensors could not be deleted: %s", message);
 			}
 		}
 		// the nodes of the asset graph of what was there before it: the assets (G1), their devices, topics and sensors (G2)

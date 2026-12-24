@@ -1008,8 +1008,6 @@ export const dataBaseInitialization = async () => {
 					sensor_ref VARCHAR(20),
 					topic_id bigint,
 					description VARCHAR(190),
-					dashboard_id bigint,
-					dashboard_url VARCHAR(255),
 					measurements jsonb NOT NULL DEFAULT '{}'::jsonb,
 					created TIMESTAMPTZ,
 					updated TIMESTAMPTZ,
@@ -1021,11 +1019,7 @@ export const dataBaseInitialization = async () => {
 					CONSTRAINT fk_sensor_type_id
 						FOREIGN KEY(sensor_type_id)
 							REFERENCES grafanadb.sensor_type(id)
-								ON DELETE CASCADE,															
-					CONSTRAINT fk_dashboard_id
-						FOREIGN KEY(dashboard_id)
-							REFERENCES grafanadb.dashboard(id)
-							 	ON DELETE CASCADE,
+								ON DELETE CASCADE,
 					CONSTRAINT fk_sensor_topic_id
 						FOREIGN KEY(topic_id)
 							REFERENCES grafanadb.topic(id)

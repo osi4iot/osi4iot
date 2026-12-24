@@ -12,11 +12,8 @@ import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
 import { getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
 import { createTopic } from "../topic/topicDAL";
 import ITopic from "../topic/topic.interface";
-import { createSensorDashboard, createSystemMonitoringSensorDashboard } from "../group/dashboardDAL";
-import { getDashboardsInfoFromIdArray } from "../dashboard/dashboardDAL";
-import { generateDashboardsUrl } from "../digitalTwin/digitalTwinDAL";
+import { createSystemMonitoringSensorDashboard } from "../group/dashboardDAL";
 import { createNewSensor, getSensorTypeByPropName } from "../sensor/sensorDAL";
-import ISensor from "../sensor/sensor.interface";
 import IAssetTopic from "./assetTopic.interface";
 import IMqttDigitalTwinTopicInfo from "../digitalTwin/mqttDigitalTwinTopicInfo.interface";
 import IDigitalTwinTopic from "../digitalTwin/digitalTwinTopic.interface";
@@ -24,7 +21,6 @@ import { assetTopicDescription } from "./assetTopicRefs";
 import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
-import { hasMeasurements } from "../../utils/measurements/measurements";
 import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOfAsset, removeEmptyFolders, syncAssetGraph } from "../assetGraph/assetGraphDAL";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
@@ -324,28 +320,14 @@ export const createNewAsset = async (
 		assetTopics.push(assetTopic);
 	}
 
+	// its sensors, without Grafana dashboards of their own (docs/grafo_assets.md, G2c)
 	const sensorsRef = assetData.sensorsRef;
-	const sensors: ISensor[] = [];
-	const dashboarsId: number[] = [];
-	const sensorsUid: string[] = [];
-	for (let i = 0; i < sensorsRef.length; i++) {
-		sensorsUid[i] = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-		const topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorsRef[i].topicRef)[0].topicId;
-		sensorsRef[i].topicId = topicId;
-		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorsRef[i].sensorType);
-		sensorsRef[i].sensorTypeId = sensorType.id;
-		// sin campos medidos (fotos, vídeo, audio...) no hay panel que mostrar
-		if (!hasMeasurements(sensorsRef[i].measurements ?? sensorsRef[i].payloadJsonSchema)) {
-			dashboarsId[i] = null;
-		} else {
-			dashboarsId[i] = await createSensorDashboard(group, sensorsRef[i], sensorsUid[i]);
-		}
-	}
-
-	const dashboardsInfo = await getDashboardsInfoFromIdArray(dashboarsId);
-	const dashboardsUrl = generateDashboardsUrl(dashboardsInfo);
-	for (let i = 0; i < sensorsRef.length; i++) {
-		sensors[i] = await createNewSensor(newAsset.id, sensorsRef[i], dashboarsId[i], dashboardsUrl[i], sensorsUid[i]);
+	for (const sensorRef of sensorsRef) {
+		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
+		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
+		sensorRef.sensorTypeId = sensorType.id;
+		await createNewSensor(newAsset.id, sensorRef, sensorUid);
 	}
 
 	// its devices, topics and sensors in the asset graph (docs/grafo_assets.md, G2)
@@ -380,22 +362,16 @@ export const createSystemMonitoringAsset = async (
 		assetTopics.push(assetTopic);
 	}
 
+	// the monitoring dashboards of the platform (logs, hosts, containers, volumes, WAL archiver) are made as before,
+	// in the group's Grafana folder, but no longer tied to a sensor (docs/grafo_assets.md, G2c)
 	const sensorsRef = assetData.sensorsRef;
-	const sensors: ISensor[] = [];
-	const dashboarsId: number[] = [];
-	const sensorsUid: string[] = [];
-	for (let i = 0; i < sensorsRef.length; i++) {
-		sensorsUid[i] = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-		const topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorsRef[i].topicRef)[0].topicId;
-		sensorsRef[i].topicId = topicId;
-		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorsRef[i].sensorType);
-		sensorsRef[i].sensorTypeId = sensorType.id;
-		dashboarsId[i] = await createSystemMonitoringSensorDashboard(group, sensorsRef[i], sensorsUid[i]);
-	}
-	const dashboardsInfo = await getDashboardsInfoFromIdArray(dashboarsId);
-	const dashboardsUrl = generateDashboardsUrl(dashboardsInfo);
-	for (let i = 0; i < sensorsRef.length; i++) {
-		sensors[i] = await createNewSensor(newAsset.id, sensorsRef[i], dashboarsId[i], dashboardsUrl[i], sensorsUid[i]);
+	for (const sensorRef of sensorsRef) {
+		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
+		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
+		sensorRef.sensorTypeId = sensorType.id;
+		await createSystemMonitoringSensorDashboard(group, sensorRef, sensorUid);
+		await createNewSensor(newAsset.id, sensorRef, sensorUid);
 	}
 
 	return newAsset;

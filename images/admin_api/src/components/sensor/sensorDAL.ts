@@ -5,7 +5,6 @@ import ISensor from "./sensor.interface";
 import ISensorState from "./sensorState.interface";
 import ISensorType from "./sensorType.interface";
 import CreateSensorTypeDto from "./sensorType.dto";
-import ISensorDashboard from "./sensorDashboard.interface";
 import natsClient from "../../config/natsConfig";
 import { sensorMeasurementsString, sensorTypeMeasurementsString } from "../../utils/measurements/measurements";
 import { refreshTopicsMessageSchema, topicIdsOfSensors } from "../topic/messageSchema";
@@ -211,13 +210,11 @@ export const sensorName = (assetName: string, sensorType: string): string => {
 export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISensor> => {
 	const queryString = `INSERT INTO grafanadb.sensor (asset_id,
 		sensor_uid, sensor_type_id, sensor_ref, topic_id, description,
-		dashboard_id, dashboard_url, measurements, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+		measurements, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
 		RETURNING  id, asset_id AS "assetId", sensor_uid AS "sensorUid",
 		sensor_type_id AS "sensorTypeId", sensor_ref AS "sensorRef", 
 		topic_id AS "topicId", description,
-		dashboard_id AS "dashboardId",
-		dashboard_url AS "dashboardUrl",
 		measurements,
 		created, updated`;
 
@@ -228,8 +225,6 @@ export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISenso
 		sensorData.sensorRef,
 		sensorData.topicId,
 		sensorData.description,
-		sensorData.dashboardId,
-		sensorData.dashboardUrl,
 		sensorMeasurementsString(sensorData),
 	]);
 	await refreshTopicsMessageSchema([sensorData.topicId]);
@@ -275,11 +270,9 @@ export const deleteSensorByPropName = async (propName: string, propValue: string
 export const createNewSensor = async (
 	assetId: number,
 	sensorData: Partial<CreateSensorDto>,
-	dashboardId: number,
-	dashboardUrl: string,
 	sensorUid: string
 ): Promise<ISensor> => {
-	const sensorInput: Partial<ISensor> = { ...sensorData, assetId, sensorUid, dashboardId, dashboardUrl };
+	const sensorInput: Partial<ISensor> = { ...sensorData, assetId, sensorUid };
 	const newSensor = await insertSensor(sensorInput);
 	return newSensor;
 };
@@ -300,8 +293,6 @@ export const getSensorByPropName = async (propName: string, propValue: string | 
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -332,8 +323,6 @@ export const getAllSensors = async (): Promise<ISensor[]> => {
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -369,8 +358,6 @@ export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> =
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -403,8 +390,6 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -419,17 +404,6 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 		[assetId]
 	);
 	return response.rows as ISensor[];
-};
-
-export const getSensorDashboardByAssetId = async (assetId: number): Promise<ISensorDashboard[]> => {
-	const queryString = `SELECT grafanadb.sensor.sensor_ref AS "sensorRef",
-	                    grafanadb.sensor.id AS "sensorId", 
-						grafanadb.sensor.dashboard_id AS "dashboardId",
-						grafanadb.sensor.dashboard_url AS "dashboardUrl"
-						FROM grafanadb.sensor
-						WHERE grafanadb.sensor.asset_id = $1;`;
-	const result = await pool.query(queryString, [assetId]);
-	return result.rows as ISensorDashboard[];
 };
 
 export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ISensor[]> => {
@@ -448,8 +422,6 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -482,8 +454,6 @@ export const getSensorsByOrgId = async (orgId: number): Promise<ISensor[]> => {
 		grafanadb.topic.topic_uid AS "topicUid",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -517,8 +487,6 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -554,8 +522,6 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -593,8 +559,6 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.asset_topic.topic_ref AS "topicRef",
 		grafanadb.sensor.description,
-		grafanadb.sensor.dashboard_id AS "dashboardId",
-		grafanadb.sensor.dashboard_url AS "dashboardUrl",
 		grafanadb.sensor.measurements,
 		grafanadb.sensor.created, grafanadb.sensor.updated
 		FROM grafanadb.sensor
@@ -628,11 +592,10 @@ export const getStateOfAllSensors = async (): Promise<ISensorState[]> => {
 	const response = await readQuery(
 		`SELECT grafanadb.sensor.id AS "sensorId", grafanadb.group.org_id AS "orgId",
 		grafanadb.group.id AS "groupId", grafanadb.sensor.asset_id AS "assetId",
-		grafanadb.alert.state
+		NULL::text AS state
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.alert ON grafanadb.sensor.dashboard_id = grafanadb.alert.dashboard_id
 		ORDER BY grafanadb.group.org_id ASC,
 				grafanadb.asset.group_id ASC,
 				grafanadb.sensor.id ASC;`
@@ -644,11 +607,10 @@ export const getStateOfSensorsByGroupsIdArray = async (groupsIdArray: number[]):
 	const response = await readQuery(
 		`SELECT grafanadb.sensor.id AS "sensorId", grafanadb.group.org_id AS "orgId",
 		grafanadb.group.id AS "groupId", grafanadb.sensor.asset_id AS "assetId",
-		grafanadb.alert.state
+		NULL::text AS state
 		FROM grafanadb.sensor
 		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.alert ON grafanadb.sensor.dashboard_id = grafanadb.alert.dashboard_id
 		WHERE grafanadb.asset.group_id = ANY($1::bigint[])
 		ORDER BY grafanadb.group.org_id ASC,
 		grafanadb.asset.group_id ASC,

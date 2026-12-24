@@ -36,9 +36,6 @@ import {
 	updateSensorTypeByPropName
 } from "./sensorDAL";
 import { nanoid } from "nanoid";
-import { createSensorDashboard, deleteDashboard } from "../group/dashboardDAL";
-import { getDashboardsInfoFromIdArray } from "../dashboard/dashboardDAL";
-import { generateDashboardsUrl } from "../digitalTwin/digitalTwinDAL";
 import ISensorState from "./sensorState.interface";
 import infoLogger from "../../utils/logger/infoLogger";
 import CreateSensorTypeDto from "./sensorType.dto";
@@ -412,9 +409,7 @@ class SensorController implements IController {
 			}
 			// anyone: confirming that its stored measurements are left without a sensor to name them
 			await checkDeletion(req, res, "this sensor", noExpensiveResources, () => topicOfId(Number(sensor.topicId)));
-			const dashboardId = sensor.dashboardId;
 			await deleteSensorByPropName(propName, propValue);
-			await deleteDashboard(dashboardId);
 			const message = { message: "Sensor deleted successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -461,10 +456,8 @@ class SensorController implements IController {
 			const conceptualProblem = await conceptualAssetSensorProblem(assetId, sensorData.sensorTypeId);
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-			const dashboarId = await createSensorDashboard(req.group, sensorData, sensorUid);
-			const dashboardsInfo = await getDashboardsInfoFromIdArray([dashboarId]);
-			const dashboardsUrl = generateDashboardsUrl(dashboardsInfo)
-			await createNewSensor(assetId, sensorData, dashboarId, dashboardsUrl[0], sensorUid);
+			// without a Grafana dashboard of its own (docs/grafo_assets.md, G2c): its data are seen in the digital twin
+			await createNewSensor(assetId, sensorData, sensorUid);
 			// its node in the asset graph, under its topic, measuring its asset
 			await syncAssetGraph(Number(req.group.id));
 			const message = { message: `A new sensor has been created` };

@@ -58,8 +58,7 @@ import {
 } from "./organizationOverview";
 import { isThisUserOrgAdmin } from "../user/userDAL";
 import infoLogger from "../../utils/logger/infoLogger";
-import { getSensorsByAssetId } from "../sensor/sensorDAL";
-import { deleteDashboard, deleteDashboardsByIdArray } from "../group/dashboardDAL";
+import { deleteDashboard } from "../group/dashboardDAL";
 import CreateAssetTypeDto from "./assetType.dto";
 import IAssetType from "./assetType.interface";
 import HttpException from "../../exceptions/HttpException";
@@ -588,8 +587,6 @@ class AssetController implements IController {
 				() => expensiveResourcesOfAsset(asset.id),
 				() => topicsOfAsset(asset.id)
 			);
-			const sensors = await getSensorsByAssetId(asset.id);
-			const dashboardIds = sensors.map((sensor) => sensor.dashboardId);
 			const digitalTwin = await getDigitalTwinByProp("asset_id", asset.id);
 			if (digitalTwin) {
 				await deleteTopicsOfDT(digitalTwin.id);
@@ -597,7 +594,6 @@ class AssetController implements IController {
 			}
 			await deleteAssetTopics(asset.id);
 			await deleteAssetByPropName(propName, propValue);
-			await deleteDashboardsByIdArray(dashboardIds);
 			const message = { message: "Asset deleted successfully" };
 			res.status(200).json(message);
 		} catch (error) {

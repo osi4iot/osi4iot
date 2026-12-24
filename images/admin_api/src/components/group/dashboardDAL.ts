@@ -13,15 +13,12 @@ import grafanaApi from "../../GrafanaApi";
 import { getOrganizationKey } from "../organization/organizationDAL";
 import IDataSource from "./interfaces/DataSource.interface";
 import CreateSensorDto from "../sensor/sensor.dto";
-import { getTopicByProp } from "../topic/topicDAL";
-import { getSensorTypeByPropName } from "../sensor/sensorDAL";
 import logEntriesDashboard from './defaultDashboards/logEntriesDashboard.json';
 import hostMetricsDashboard from './defaultDashboards/hostMetricsDashboard.json';
 import containerMetricsDashboard from './defaultDashboards/containerMetricsDashboard.json';
 import volumeMetricsDashboard from './defaultDashboards/volumeMetricsDashboard.json';
 import walArchiverMetricsDashboard from './defaultDashboards/walArchiverMetricsDashboard.json';
 import systemMonitoringDashboard from './defaultDashboards/systemMonitoringDashboard.json';
-import { MeasurementItem, measurementItems, toMeasurements } from "../../utils/measurements/measurements";
 
 
 // A dashboard of a group's folder, written straight into Grafana's
@@ -274,59 +271,6 @@ export const createSystemMonitoringDashboard = async (group: IGroup,  dashboardT
 	return dashboardCreated.id as number;
 };
 
-// The value of a measurement in the SQL of its Grafana dashboard: the path as a text[] literal (the levels of a path
-// have no quotes or backslashes: utils/measurements), a number, a boolean as 1 / 0, a text as it is
-const grafanaValueSql = (item: MeasurementItem): string => {
-	const path = `'{${item.path.map((s) => `"${s}"`).join(",")}}'`;
-	if (item.type === "string") return `payload #>> ${path}`;
-	if (item.type === "boolean") {
-		return `CASE payload #>> ${path} WHEN 'true' THEN 1 WHEN 'false' THEN 0 END`;
-	}
-	return `CAST(payload #>> ${path} AS DOUBLE PRECISION)`;
-};
-
-export const createSensorDashboard = async (
-	group: IGroup,
-	sensorData: Partial<CreateSensorDto>,
-	sensorsUid: string
-): Promise<number> => {
-	const topic = await getTopicByProp("id", sensorData.topicId);
-	const sensorType = await getSensorTypeByPropName(group.orgId, "id", sensorData.sensorTypeId);
-
-	const dataSourceName = generateGrafanaDataSourceName(group.orgId, "timescaledb");
-	const orgKey = await getOrganizationKey(group.orgId);
-	const dataSource = (await grafanaApi.getDataSourceByName(dataSourceName, orgKey)) as IDataSource;
-	const dashboard = JSON.parse(defaultDashboard);
-	dashboard.uid = uuidv4();
-	dashboard.title = `Sensor_${sensorsUid}`;
-	const tableHash = `Table_${group.groupUid}`;
-	const topicHash = `Topic_${topic.topicUid}`;
-	const topicString = `${topicHash}`;
-	let rawSql = "";
-	// campos que mide el sensor; si no tiene, los de su tipo
-	let measurements = toMeasurements(sensorData.measurements ?? sensorData.payloadJsonSchema);
-	if (Object.keys(measurements).length === 0) {
-		measurements = toMeasurements(sensorType.defaultMeasurements);
-	}
-
-	// one column per value (an array: one per item), at its path in the message (dotted key or JSON Pointer)
-	const items = Object.keys(measurements).flatMap((key) => measurementItems(key, measurements[key]));
-	const units = items[0]?.units ?? "-";
-	if (items.length > 0) {
-		const columns = items.map((item) => `${grafanaValueSql(item)} AS "${item.label.replace(/"/g, '""')}"`);
-		rawSql = `SELECT timestamp AS \"time\", ${columns.join(", ")} FROM  iot_datasource.${tableHash} WHERE topic = '${topicString}' AND $__timeFilter(timestamp) ORDER BY time DESC;`;
-	}
-
-	dashboard.panels[0].title = `${sensorData.description} (${units})`;
-	dashboard.panels[0].targets[0].rawSql = rawSql;
-	dashboard.panels[0].targets[0].datasource.uid = dataSource.uid;
-	dashboard.refresh = sensorType.dashboardRefreshString;
-	dashboard.time.from = `now-${sensorType.dashboardTimeWindow}`;
-	const dashboardCreated = await insertDashboard(group.orgId, group.folderId, dashboard.title, dashboard);
-
-	return dashboardCreated.id as number;
-};
-
 export const createSystemMonitoringSensorDashboard = async (
     group: IGroup,
     sensorData: Partial<CreateSensorDto>,
@@ -363,4 +307,4 @@ export const createSystemMonitoringSensorDashboard = async (
 
     const dashboardCreated = await insertDashboard(group.orgId, group.folderId, dashboard.title, dashboard);
     return dashboardCreated.id as number;
-};
+};

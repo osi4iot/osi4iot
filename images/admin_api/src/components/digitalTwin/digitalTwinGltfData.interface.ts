@@ -1,6 +1,5 @@
 import { ISlideModelInfo } from "./slideModels";
 import IMeasurement from "../mesurement/measurement.interface";
-import IDigitalTwinSensorDashboard from "./digitalTwinSensorDashboard.interface";
 
 export interface IMqttTopicData {
 	topicId: number;
@@ -27,5 +26,4 @@ export interface IDigitalTwinData {
 	slideModels?: Record<string, ISlideModelInfo>;
 	mqttTopicsData: IMqttTopicDataShort[];
 	topicIdBySensorRef: Record<string, number>;
-	sensorsDashboards: IDigitalTwinSensorDashboard[];
 }

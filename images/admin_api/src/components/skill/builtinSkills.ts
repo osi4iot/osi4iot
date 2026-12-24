@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.39"
+version: "1.40"
 tags: [viewer, output-format]
 ---
 
@@ -178,7 +178,9 @@ labels through a solid object, lower that object's opacity (e.g. 0.4).
 A marker is a small glowing pin over each sensor of the 3D model: green
 when its data are live, amber when no new data arrived for a while, grey
 when it has none. Hovering it shows the sensor's name and its current
-value with units; clicking it opens the sensor's dashboard.
+value with units; clicking it keeps that card open (or closes it). The
+sensors have no Grafana dashboard of their own: their data are seen in the
+digital twin's panels.
 
 - All the sensors: showAllSensorsMarker (true to show, false to hide).
 - The sensors of one collection: sensorsVisibilityState → { "<collection>":

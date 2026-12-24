@@ -14,8 +14,6 @@ export default interface ISensor {
 	topicType?: string; // e.g. "dev2pdb_wt" (only in some queries: the geolocation sensors)
 	topicRef: string; // e.g. "dev2pdb_2" (asset_topic.topic_ref)
 	description: string;
-	dashboardId: number;
-	dashboardUrl: string;
 	measurements: string;
 	created?: string;
 	updated?: string;
