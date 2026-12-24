@@ -2752,7 +2752,7 @@ export const FemRunnerSettingsEditor: FC<{
                     />
                     <PathField
                         label="Buildings of the pressures"
-                        hint="names (properties.name), ids of OpenStreetMap (way/123) or names of objects of the scenes, separated by commas: their walls and roofs (or the triangles of the objects, curved ones too) keep Cp for the loads of FEM models; empty: the building at the centre, or the nearest"
+                        hint="names (properties.name), ids of OpenStreetMap (way/123) names of objects of the scenes (scene:<slide>: all those of a scene), separated by commas: their walls and roofs (or the triangles of the objects, curved ones too) keep Cp for the loads of FEM models; empty: the building at the centre, or the nearest"
                         value={settings.cfdLoadBuildings}
                         placeholder="the building at the centre"
                         onChange={(v) => onChange("cfdLoadBuildings", v)}
@@ -2905,6 +2905,13 @@ export const FemRunnerSettingsEditor: FC<{
                         value={settings.cfdLoadKey}
                         placeholder="the newest"
                         onChange={(v) => onChange("cfdLoadKey", v)}
+                    />
+                    <PathField
+                        label="Scene of the model"
+                        hint="the slide whose 3D scene the model is in, as fem.FromScene gives it; the origin above, where that scene is in the wind (its lon, lat and bearing in the node cfd_wind): its objects keep their heights. Empty: the model is in its own metres"
+                        value={settings.cfdLoadScene}
+                        placeholder="none"
+                        onChange={(v) => onChange("cfdLoadScene", v)}
                     />
                 </>
             )}

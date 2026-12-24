@@ -143,6 +143,8 @@ describe("FEM Runner node", () => {
         expect(femRunnerProblems({ ...placed, cfdLoadKey: "abc" })[0]).toMatch(/key of the cases/);
         expect(femRunnerProblems({ ...placed, cfdLoadElements: "[1," })[0]).toMatch(/selector in JSON/);
         expect(femRunnerProblems({ ...placed, cfdLoadElements: "walls" })).toEqual([]);
+        expect(femRunnerProblems({ ...placed, cfdLoadScene: "warehouse" })).toEqual([]);
+        expect(femRunnerProblems({ ...placed, cfdLoadScene: "a b" })[0]).toMatch(/scene of the model/);
         expect(femRunnerProblems({ ...viewer, kind: "parametric" })).toEqual([]);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Loads of the wind of OpenFOAM")).toBe(true);
         render(<SignalNodeSettings type="FemRunner" formData={placed} onChange={() => {}} topicRefs={[]} />);

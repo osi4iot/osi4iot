@@ -2783,8 +2783,10 @@ interface GeoCfdLoadOptions {
     internal?: number;
     /** density of the air, kg/m³ (1.25 by default) */
     rho?: number;
-    /** where the (0, 0, 0) of the model is (metres, z up), and where its y axis looks (degrees from the north) */
-    origin: { lon: number; lat: number; bearing?: number; z?: number };
+    /** where the (0, 0, 0) of the model is (metres, z up), and where its y axis looks (degrees from the north); scene: the
+     * slide whose 3D scene the model is in (as fem.FromScene gives it), placed where that scene is in the wind, so that its
+     * objects keep their heights */
+    origin: { lon: number; lat: number; bearing?: number; z?: number; scene?: string };
     /** the elements loaded: a set, a selector or a list (all by default) */
     elements?: unknown;
     /** the cases (16 hexadecimal characters of cfd_cache/); the newest with pressures by default */

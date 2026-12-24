@@ -717,6 +717,7 @@ export interface FemRunnerSettings {
     cfdLoadInternal?: number;
     cfdLoadElements?: string;
     cfdLoadKey?: string;
+    cfdLoadScene?: string;
     maxSeconds?: number;
     onNew?: "cancel" | "queue";
     progress?: boolean;
@@ -926,6 +927,8 @@ const cfdLoadProblems = (s: FemRunnerSettings): string[] => {
     if (!(Math.abs(s.cfdLoadInternal ?? 0) <= 2)) problems.push("The Cp inside the building is from -2 to 2.");
     const key = (s.cfdLoadKey ?? "").trim();
     if (key !== "" && !/^[0-9a-f]{16}$/.test(key)) problems.push("The key of the cases is 16 hexadecimal characters (empty: the newest).");
+    const scene = (s.cfdLoadScene ?? "").trim();
+    if (scene !== "" && !/^[A-Za-z0-9_-]{1,40}(:[A-Za-z0-9_-]{1,40})?$/.test(scene)) problems.push("The scene of the model is the id of a slide.");
     const elements = (s.cfdLoadElements ?? "").trim();
     if (elements !== "" && /^[[{0-9]/.test(elements)) {
         try {
