@@ -20,6 +20,13 @@ frame, and the surface, the charts and the results are calculated again as the p
 
 1. Create a digital twin (of any asset, without sensors or 3D model), with its topics `sim2dtm` and `dtm2sim`. The
    icon is `potential_energy.svg`.
+
+   > **A conceptual asset.** A topic of a course is not a thing in a place: create its asset with the nature
+   > **Conceptual** (Create asset › Nature), which has no position and is not on the map. In *Group admin › Asset
+   > graph* put it in the folders of the group that make the course (*New group folder*: the course, then a folder per
+   > block), with the other topics. The students find it in the **Contents** view, beside the map of the home page, and
+   > open its digital twin from there.
+
 2. In the Viewer: **Viewer data › Load files…** with `viewer_data.zip`, and load everything. The pipeline last.
 3. Present the slide (full screen if you like). In frames 6, 8 and 12, press **Start simulation** in the panel of
    parameters and move the sliders.

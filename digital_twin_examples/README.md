@@ -17,5 +17,9 @@ its own README and the script that rebuilds it from its sources, using the platf
 | `class_thermomechanical_problems/` | Class: thermal strains, initial stresses and one-way thermomechanical coupling |
 | `pdf_classes/` | Builds the students' PDFs of the classes from their `viewer_data.zip` |
 
+The three classes are topics of a course: their assets are **conceptual** (without position, not on the map), in the
+folders of the group that make the course, and the students open them from the **Contents** view of the home page
+(docs/grafo_assets.md §18).
+
 `render_formulas.ts` draws LaTeX formulas as the platform's *Insert formula* does; the class builds use it.
 Build outputs (`out/`, `backups/`) are not kept in git.

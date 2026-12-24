@@ -22,6 +22,14 @@ formulas, a simulator in each lesson and a real experiment with an aluminium bar
 
 1. **Create the asset** from `assetTopicsRef.json` and `assetSensorsRef.json`, and its digital twin (with `sim2dtm` and
    `dtm2sim`).
+
+   > **A conceptual asset.** A topic of a course is not a thing in a place: create its asset with the nature
+   > **Conceptual** (Create asset › Nature), which has no position and is not on the map. Its sensors, the Mobile
+   > motion of the phone among them, are allowed: only geolocation sensors are not. In *Group admin › Asset graph* put
+   > it in the folders of the group that make the course (*New group folder*: the course, then a folder per block),
+   > with the other topics. The students find it in the **Contents** view, beside the map of the home page, and
+   > open its digital twin from there.
+
 2. **Load the data:** in the Viewer, *Viewer data › Load files…* with `viewer_data.zip`, and load everything. The model
    `Aluminum_bar_20cm_80cm.glb` and its FEM results go to frame 18.
 3. **Try the lessons:** present the slide. In each frame with a simulator, press **Start simulation** and move the
