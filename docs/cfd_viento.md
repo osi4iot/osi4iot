@@ -293,3 +293,75 @@ cercano) y las cargas **automáticas sobre un modelo** (el nodo FEM Runner), con
 - Necesita fem_go_lib **v0.34.0** (fem_runner_cfd escribe las presiones; pipelines lee los casos y carga los modelos).
 - **Sin hacer**: las cubiertas inclinadas (la huella se extruye: cubierta plana), los edificios de la escena glb (sus
   superficies no tienen nombre; se cargan los del GeoJSON) y el resultado de `femgo` con un resumen de los Cp.
+
+## 14. M7b: los ensayos del AIJ y la rugosidad del suelo del sitio (2026-12-24)
+
+Para saber cuánto se acerca el cálculo a la realidad, fem_go_lib compara sus casos con ensayos de túnel de viento
+del Instituto de Arquitectura de Japón (AIJ), publicados en Zenodo con licencia CC BY 4.0
+(`cfd/testdata/aij/README.md` con la atribución y los DOI). Las maquetas a escala 1:100 se reproducen a escala real
+con el perfil de llegada ajustado a las medidas (ley logarítmica), y se compara punto a punto con las métricas de la
+VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el doble) y la correlación r.
+
+- **La prueba**: `cfd/aij_test.go`, con docker y bajo el límite de RAM, un caso a la vez:
+  `CFD_DOCKER=1 CFD_AIJ=H,C CFD_MEMORY=3g CFD_WORK=<carpeta> go test ./cfd -run AIJ -timeout 8h`.
+  `CFD_AIJ_C=1D:0,2D:45` limita los casos C; `CFD_AIJ_Z0` cambia la rugosidad del suelo (0,01 m por defecto).
+- **La rugosidad del suelo del sitio** (`cases.groundRoughness`, nuevo): z0 de la función de pared del suelo
+  **entre los edificios dibujados**. La entrada mantiene `roughness`, la del terreno de alrededor que forma el perfil
+  que llega. Los edificios dibujados ya son la rugosidad del sitio: el suelo entre ellos es más liso (calles y
+  patios, 0,01 a 0,05 m), como el suelo del túnel. Con el suelo tan rugoso como el de alrededor la velocidad a la
+  altura de los peatones salía la mitad de la medida. 0 (por defecto) toma `roughness`: los casos ya calculados no
+  cambian. El nodo FEM Runner lo expone como *Roughness z0 between the buildings* (`cfdGroundRoughness`, y
+  `payload.cfd.groundRoughness`).
+- **Caso H** (edificio aislado 1:1:2, 10 × 10 × 20 m; velocidad y k a z/H = 1/16, 1/4 y 1/2; 380 000 celdas de
+  0,5 m en el edificio): con el suelo liso (0,01 m) la velocidad tiene acierto 0,67, FAC2 0,84 y r 0,90 (con el suelo
+  rugoso: 0,48, 0,84, 0,90); la media sale un 15–20 % baja. La turbulencia k sale la mitad de la medida (limitación
+  conocida de k-ω SST estacionario): se muestra pero no se exige. simpleFoam no baja del umbral de convergencia (la
+  estela oscila), pero el campo no cambia desde la iteración 600. Umbral de la prueba: acierto ≥ 0,6 y FAC2 ≥ 0,8.
+- **Caso C** (3 × 3 cubos de 20 m, el central de 0, 1 o 2 D; viento a 0°, 22,5° y 45°; la velocidad a 2 m; celdas de
+  1 m): el ángulo del ensayo gira hacia −y (dirección meteorológica 270 + WD). A 22,5° y 45° el acierto es 0,45–0,78 y
+  r 0,63–0,84; a 0° r es 0,72–0,79 pero el acierto 0,28–0,42, y con el cubo central de 2 D la velocidad media sale
+  0,28 frente a 0,48. Se sospecha de la malla (celdas de 1 m, el fondo de 8 m con el cubo alto): **pendiente**
+  repetir los casos a 0° con celdas de 0,5 m (unas 5 h) y fijar entonces el umbral del caso C.
+- **Sin validar**: los Cp (los ensayos miden velocidades, no presiones; solo se han contrastado con los valores típicos
+  del cubo) y el confort.
+
+## 15. M7b: el relieve y las escenas geolocalizadas (2026-12-24)
+
+Decisiones del 2026-12-24: el relieve de un conjunto geo de elevación combinado con sólidos de escenas glb
+geolocalizadas; cada objeto se apoya en el terreno bajo él, o la escena va a una cota dada; una **lista** de escenas,
+cada una con su lon, lat y rumbo (una nave proyectada en un sitio y unos depósitos en otro).
+
+- **fem_go_lib** (`cfd/terrain.go`):
+  - `cases.terrain = {x0, y0, dx, nx, ny, z}`: la elevación en celdas cuadradas, en los metros de los edificios.
+    Fuera de sus celdas, la del borde más cercano. `buildings[k].base`: la cota de la base de un edificio (solo con
+    terreno). Con terreno, la z de las superficies es una cota, como la del terreno.
+  - En cada caso: el **datum** es la media del terreno en el borde de la rejilla (el mismo para todas las
+    direcciones). El suelo es el terreno dentro del núcleo (la rejilla y los edificios con un margen de H) y baja suave
+    (smoothstep) hasta el datum en una banda de max(2 H, 6 × relieve), con una franja llana de 2 H en los bordes del
+    dominio: la entrada, los lados y la salida quedan llanos y el perfil de la capa límite vale allí.
+  - snappyHexMesh corta la malla de fondo con `terrain.stl` (el parche `terrain`, pared rugosa como `ground`) y refina
+    por distancia a `gridGround.stl` (el terreno bajo la rejilla) hasta la capa de las alturas. El fondo empieza una
+    celda bajo el punto más bajo; el parche `ground` del blockMesh queda vacío.
+  - Las alturas de los resultados son sobre el suelo de cada celda; las presiones, desde la base de su edificio.
+  - Sin terreno los casos no cambian (ni sus ficheros ni su hash).
+  - Comprobado en docker (`TestOpenFOAMTerrain`): una colina de 25 m con un cubo, 77 000 celdas, converge en 98
+    iteraciones; a 10 m sobre el suelo el viento pasa de 8,95 m/s a la entrada a 14,97 en la cima (×1,67).
+- **pipelines** (`nodes/femRunnerCfdTerrain.go`):
+  - `cfdTerrainSet` (vacío: llano) y `cfdTerrainVariable` (`elevation`): el conjunto geo de la diapositiva del nodo,
+    remuestreado a la zona UTM del trabajo sobre el área más max(150 m, 15 × el más alto), con las celdas del conjunto
+    (250 000 como mucho); los huecos se rellenan con los vecinos.
+  - `cfdScenes`: `[{slide, lon, lat, bearing?, z?}]`, 20 como mucho. Con la fuente `scene` son los edificios (vacía:
+    la escena única de `cfdSceneSlide`…, como antes); con `osm` o `geojson` se **añaden**, y quitan los edificios de
+    OSM cuyo centro cubren. `payload.cfd.buildings` sigue sustituyendo los edificios (y las escenas con la fuente
+    `scene`).
+  - En altura: los edificios de OSM y GeoJSON, su base en el terreno más bajo bajo su huella. Los objetos de una
+    escena con `z`: a esa cota del origen; sin `z`: cada objeto sobre el terreno más bajo bajo él, tan alto sobre él
+    como sobre el suelo de su escena.
+  - Los objetos con `cfd = ground` en sus extras son suelo: se colocan a la cota de su origen (`z`, o la del terreno
+    allí) y se tienden sobre el terreno (cada celda bajo uno toma su punto más alto); sin conjunto, sobre un llano a 0.
+- **frontend**: los campos *Scenes* (JSON, en cualquier fuente), *Terrain* y *Variable of the terrain*; sus
+  comprobaciones y su ayuda (*Terrain and scenes*).
+- Necesita una versión nueva de fem_go_lib en fem_runner_cfd: las imágenes actuales ignoran `terrain` y `base` (el
+  suelo sale llano).
+- **Sin hacer**: las cubiertas inclinadas, las cargas sobre los objetos de las escenas, y escenas como ficheros glb
+  sueltos (ahora son las escenas de diapositivas del gemelo).

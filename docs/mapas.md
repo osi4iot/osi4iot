@@ -772,4 +772,9 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
 - **M7b, segunda parte (Cp como cargas)**: los edificios de `cfdLoadBuildings` guardan con sus casos el Cp de sus
   muros y cubiertas; el nodo FEM Runner (viewer o solve, *Loads of the wind of OpenFOAM*) y `geo.CfdPressureLoads`
   cargan con ellos un modelo FEM situado por su origen y rumbo (`docs/cfd_viento.md` §13).
-- **Queda para M7b**: el relieve y los ensayos del AIJ.
+- **M7b, ensayos del AIJ** (`docs/cfd_viento.md` §14): los casos H (edificio aislado) y C (9 cubos) del AIJ en
+  `cfd/aij_test.go`; la rugosidad del suelo entre los edificios (`groundRoughness`, *Roughness z0 between the
+  buildings*) acerca la velocidad a la altura de los peatones a la medida. Pendiente: los casos C a 0° con malla más fina.
+- **M7b, relieve y escenas** (`docs/cfd_viento.md` §15): el terreno de un conjunto geo (`cfdTerrainSet`) cortando la
+  malla de cada caso, llano hacia sus bordes; una lista de escenas glb geolocalizadas (`cfdScenes`), cada objeto sobre
+  el terreno o a la cota de su origen; los objetos `cfd = ground` como suelo.
