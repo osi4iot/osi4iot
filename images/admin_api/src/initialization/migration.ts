@@ -40,6 +40,14 @@ import {
 import ISensorType from "../components/sensor/sensorType.interface";
 import { predefinedSensorTypes, systemMonitoringSensorTypes } from "./predefinedSensorTypes";
 import process_env from "../config/api_config";
+import { ensureAssetContextColumn } from "../components/asset/controlRoom";
+import { ensureAssetGraphTables } from "../components/assetGraph/assetGraphDAL";
+import { ensureTemplateColumns } from "../components/template/templateColumns";
+import { ensureDigitalTwinChatLanguageColumns, ensureDigitalTwinViewerSettingsColumn } from "../components/digitalTwin/digitalTwinDAL";
+import { ensureGroupChatAttachmentsColumn } from "../components/chatAttachment/chatAttachmentDAL";
+import { ensureGroupTokenLimitColumns } from "../components/llmUsage/llmUsageDAL";
+import { ensureViewerLayoutTable } from "../components/viewerLayout/viewerLayoutDAL";
+import { ensureSlideModelTable } from "../components/digitalTwin/slideModels";
 
 export const dataBaseInitialization = async () => {
 	const timescaledb_pool = new Pool({
@@ -642,42 +650,6 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableAssetType} can not be created: %s`, message);
 				}
 
-				const assetTypes: IAssetType[] = [];
-				try {
-					for (const assetType of predefinedAssetTypes as IAssetType[]) {
-						const defaultAssetTypeData = {
-							orgId: 1,
-							type: assetType.type,
-							iconSvgFileName: assetType.iconSvgFileName,
-							iconSvgString: assetType.iconSvgString,
-							geolocationMode: assetType.geolocationMode,
-							markerSvgFileName: assetType.markerSvgFileName,
-							markerSvgString: assetType.markerSvgString,
-							assetStateFormat: "{}",
-							isPredefined: true,
-						};
-						const newAssetType = await createNewAssetType(defaultAssetTypeData);
-						assetTypes.push(newAssetType);
-					}
-					const systemMonitoringAssetTypeData = {
-						orgId: 1,
-						type: "System monitoring",
-						iconSvgFileName: systemMonitoringAssetType.iconSvgFileName,
-						iconSvgString: systemMonitoringAssetType.iconSvgString,
-						geolocationMode: systemMonitoringAssetType.geolocationMode,
-						markerSvgFileName: systemMonitoringAssetType.markerSvgFileName,
-						markerSvgString: systemMonitoringAssetType.markerSvgString,
-						assetStateFormat: "{}",
-						isPredefined: true,
-					};
-					const newSystemMonitoringAssetType = await createNewAssetType(systemMonitoringAssetTypeData);
-					assetTypes.push(newSystemMonitoringAssetType);
-					logger.log("info", `Default asset types for main org has been created sucessfully`);
-				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					logger.log("error", `Default asset types for main org can not be created: %s`, message);
-				}
-
 				const tableAsset = "grafanadb.asset";
 				const queryStringAsset = `
 				CREATE TABLE IF NOT EXISTS ${tableAsset}(
@@ -1213,6 +1185,60 @@ export const dataBaseInitialization = async () => {
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
 					logger.log("error", `Table ${tableMLModel} can not be created: %s`, message);
+				}
+
+				// what the platform added to its schema since these tables were written (columns of the assets, asset types,
+				// sensors and digital twins, the asset graph, the viewer layouts): the default rows below are written with
+				// the DAL, which uses them. index.ts runs the same functions again on every start (idempotent).
+				try {
+					await ensureAssetContextColumn();
+					await ensureAssetGraphTables();
+					await ensureTemplateColumns();
+					await ensureDigitalTwinViewerSettingsColumn();
+					await ensureDigitalTwinChatLanguageColumns();
+					await ensureGroupChatAttachmentsColumn();
+					await ensureGroupTokenLimitColumns();
+					await ensureViewerLayoutTable();
+					await ensureSlideModelTable();
+				} catch (err) {
+					const message = err instanceof Error ? err.message : String(err);
+					logger.log("error", `The schema of the default assets could not be completed: %s`, message);
+				}
+
+				const assetTypes: IAssetType[] = [];
+				try {
+					for (const assetType of predefinedAssetTypes as IAssetType[]) {
+						const defaultAssetTypeData = {
+							orgId: 1,
+							type: assetType.type,
+							iconSvgFileName: assetType.iconSvgFileName,
+							iconSvgString: assetType.iconSvgString,
+							geolocationMode: assetType.geolocationMode,
+							markerSvgFileName: assetType.markerSvgFileName,
+							markerSvgString: assetType.markerSvgString,
+							assetStateFormat: "{}",
+							isPredefined: true,
+						};
+						const newAssetType = await createNewAssetType(defaultAssetTypeData);
+						assetTypes.push(newAssetType);
+					}
+					const systemMonitoringAssetTypeData = {
+						orgId: 1,
+						type: "System monitoring",
+						iconSvgFileName: systemMonitoringAssetType.iconSvgFileName,
+						iconSvgString: systemMonitoringAssetType.iconSvgString,
+						geolocationMode: systemMonitoringAssetType.geolocationMode,
+						markerSvgFileName: systemMonitoringAssetType.markerSvgFileName,
+						markerSvgString: systemMonitoringAssetType.markerSvgString,
+						assetStateFormat: "{}",
+						isPredefined: true,
+					};
+					const newSystemMonitoringAssetType = await createNewAssetType(systemMonitoringAssetTypeData);
+					assetTypes.push(newSystemMonitoringAssetType);
+					logger.log("info", `Default asset types for main org has been created sucessfully`);
+				} catch (err) {
+					const message = err instanceof Error ? err.message : String(err);
+					logger.log("error", `Default asset types for main org can not be created: %s`, message);
 				}
 
 				let mobileSensorsAsset: IAsset;
