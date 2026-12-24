@@ -835,3 +835,9 @@ Imágenes (2026-12-24): admin_api 2.0.27 y frontend 2.0.35, con las plantillas G
 todas las organizaciones con sus ficheros una sola vez en el bucket, y las plantillas de los ejemplos hechas con
 digital_twin_examples/build_templates.py); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y
 fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-24): admin_api 2.0.28 y frontend 2.0.36, con las plantillas G3e (subárbol de carpetas y subassets,
+progreso de la copia del gemelo) y el grafo de assets G4a–G4e (todo se crea y edita desde el grafo, un gemelo por
+cada asset raíz, topics y sensores en el panel, el panel System metrics del gemelo de System monitoring, sin
+dashboards de Grafana y sin las páginas Assets, Sensors, Topics, Measurements, Digital twins y Dashboards);
+pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
