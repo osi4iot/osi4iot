@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,12 +15,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pipelines/agentdata/graphtext"
 	"pipelines/common"
 	"pipelines/logger"
 )
 
 type fakeSource struct {
 	sensorCalls int
+	graph       *graphtext.Graph
 }
 
 func (f *fakeSource) GetGroup(id int) *common.Group {
@@ -48,6 +51,13 @@ func (f *fakeSource) GetAssetsByGroupId(id int) []*common.Asset {
 		{Id: 2, GroupId: 7, AssetUid: "a2", Description: "Pump", AssetType: "Pump"},
 		{Id: 3, GroupId: 7, AssetUid: "a3", Description: "Pump", AssetType: "Pump"},
 	}
+}
+
+func (f *fakeSource) AssetGraph(ctx context.Context, id int) (*graphtext.Graph, error) {
+	if f.graph == nil {
+		return nil, errors.New("no asset graph")
+	}
+	return f.graph, nil
 }
 
 func (f *fakeSource) SensorsInGroup(ctx context.Context, id int) ([]*common.Sensor, error) {
@@ -390,3 +400,35 @@ func TestQueries(t *testing.T) {
 	}
 }
 
+
+func TestAssetGraph(t *testing.T) {
+	s, src := newTestService(t, nil)
+	// admin_api without an asset graph: the graph is refused, the sensors have no paths
+	if code, _ := post(t, s, "asset_graph", auth(s, nil)); code != http.StatusBadGateway {
+		t.Fatalf("no graph: %d", code)
+	}
+	root := "nd_root"
+	src.graph = &graphtext.Graph{GroupId: 7, Nodes: []graphtext.Node{
+		{NodeUid: root, Kind: "asset", Name: "Plant", AssetId: 1, AssetUid: "a1"},
+		{NodeUid: "nd_line", Kind: "folder", Name: "Line 1", ParentUid: &root},
+	}}
+	line := "nd_line"
+	src.graph.Nodes = append(src.graph.Nodes, graphtext.Node{NodeUid: "nd_pump", Kind: "asset", Name: "Pump", AssetId: 2, AssetUid: "a2", ParentUid: &line, IsSubasset: true})
+	s.graphMu.Lock()
+	s.graphs = map[int]cachedGraph{}
+	s.graphMu.Unlock()
+
+	code, out := post(t, s, "asset_graph", auth(s, nil))
+	if code != http.StatusOK || out["digital_twin_asset_uid"] != "a1" || len(out["graph"].(map[string]any)["nodes"].([]any)) != 3 {
+		t.Fatalf("asset graph: %d %v", code, out)
+	}
+	_, out = post(t, s, "sensors", auth(s, nil))
+	paths, _ := out["asset_paths"].(map[string]any)
+	if p, _ := paths["a2"].([]any); len(p) != 2 || p[0] != "Plant" || p[1] != "Line 1" {
+		t.Fatalf("asset paths: %v", out["asset_paths"])
+	}
+	// another token cannot read it
+	if code, _ := post(t, s, "asset_graph", map[string]any{"group_id": 7, "digital_twin_id": 70, "token": "x"}); code != http.StatusForbidden {
+		t.Fatalf("bad token: %d", code)
+	}
+}

@@ -89,6 +89,8 @@ type AssetInfo struct {
 	// where it is (geo_data: the value of a geo set at an asset); 0, 0 when it was never placed
 	Lon float64 `json:"-"`
 	Lat float64 `json:"-"`
+	// its folders and assets above it in the group's asset graph, from its root asset (none: a root asset)
+	Path []string `json:"path,omitempty"`
 }
 
 func (a AssetInfo) name() string {

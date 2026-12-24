@@ -1,0 +1,400 @@
+// Package graphtext writes the asset graph of a group (docs/grafo_assets.md) as
+// the AI agents read it: a summary for the system prompt, the nodes of a kind
+// or under a node, and one node with its relations. The graph is the one
+// admin_api gives (GET /asset_graph/:groupId): folders, assets, devices,
+// topics and sensors joined by contains edges (a tree), and the measures
+// edges of the sensors to the assets they measure.
+//
+// Standard library only: the asset_graph MCP server (built without CGO) and
+// pipelines use it.
+package graphtext
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Node is a node of the graph, as admin_api gives it.
+type Node struct {
+	NodeUid        string         `json:"nodeUid"`
+	Kind           string         `json:"kind"`
+	Name           string         `json:"name"`
+	Props          map[string]any `json:"props"`
+	ParentUid      *string        `json:"parentUid"`
+	Position       int            `json:"position"`
+	AssetId        int            `json:"assetId,omitempty"`
+	AssetUid       string         `json:"assetUid,omitempty"`
+	AssetType      string         `json:"assetType,omitempty"`
+	Context        string         `json:"context,omitempty"`
+	Longitude      *float64       `json:"longitude,omitempty"`
+	Latitude       *float64       `json:"latitude,omitempty"`
+	DigitalTwinIds []int          `json:"digitalTwinIds,omitempty"`
+	IsSubasset     bool           `json:"isSubasset,omitempty"`
+}
+
+// Edge is an edge of the graph: contains (parent → child) or measures (asset → sensor).
+type Edge struct {
+	ParentUid string `json:"parentUid"`
+	ChildUid  string `json:"childUid"`
+	Relation  string `json:"relation"`
+	Position  int    `json:"position"`
+}
+
+// Graph is the asset graph of a group.
+type Graph struct {
+	GroupId int    `json:"groupId"`
+	Nodes   []Node `json:"nodes"`
+	Edges   []Edge `json:"edges"`
+}
+
+// Kinds are the kinds of nodes, from the top of the tree down.
+var Kinds = []string{"folder", "asset", "device", "topic", "sensor"}
+
+type index struct {
+	g        *Graph
+	byUid    map[string]*Node
+	children map[string][]*Node // "" : the roots
+}
+
+func newIndex(g *Graph) *index {
+	ix := &index{g: g, byUid: map[string]*Node{}, children: map[string][]*Node{}}
+	for i := range g.Nodes {
+		ix.byUid[g.Nodes[i].NodeUid] = &g.Nodes[i]
+	}
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		parent := ""
+		if n.ParentUid != nil {
+			if _, ok := ix.byUid[*n.ParentUid]; ok {
+				parent = *n.ParentUid
+			}
+		}
+		ix.children[parent] = append(ix.children[parent], n)
+	}
+	for _, list := range ix.children {
+		sort.SliceStable(list, func(i, j int) bool {
+			if list[i].Position != list[j].Position {
+				return list[i].Position < list[j].Position
+			}
+			return list[i].Name < list[j].Name
+		})
+	}
+	return ix
+}
+
+func (ix *index) parent(n *Node) *Node {
+	if n.ParentUid == nil {
+		return nil
+	}
+	return ix.byUid[*n.ParentUid]
+}
+
+// path is the names of the nodes above n, from the top
+func (ix *index) path(n *Node) []string {
+	var out []string
+	seen := map[string]bool{n.NodeUid: true}
+	for p := ix.parent(n); p != nil && !seen[p.NodeUid]; p = ix.parent(p) {
+		seen[p.NodeUid] = true
+		out = append([]string{p.Name}, out...)
+	}
+	return out
+}
+
+// Paths gives the path of each asset (by its uid): the names of the folders
+// and assets above it, from its root asset down. Empty for a root asset.
+func Paths(g *Graph) map[string][]string {
+	ix := newIndex(g)
+	out := map[string][]string{}
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		if n.Kind == "asset" && n.AssetUid != "" {
+			out[n.AssetUid] = ix.path(n)
+		}
+	}
+	return out
+}
+
+func (n *Node) label() string {
+	switch n.Kind {
+	case "asset":
+		kind := "asset"
+		if n.Context == "virtual" {
+			kind = "control room"
+		} else if n.IsSubasset {
+			kind = "subasset"
+		}
+		s := fmt.Sprintf("%s %q", kind, n.Name)
+		if n.AssetUid != "" {
+			s += " [uid " + n.AssetUid + "]"
+		}
+		if n.AssetType != "" {
+			s += ", type " + n.AssetType
+		}
+		return s
+	default:
+		return fmt.Sprintf("%s %q", n.Kind, n.Name)
+	}
+}
+
+func (ix *index) countBelow(n *Node, kind string) int {
+	c := 0
+	for _, ch := range ix.children[n.NodeUid] {
+		if ch.Kind == kind {
+			c++
+		}
+		if ch.Kind != "asset" {
+			c += ix.countBelow(ch, kind)
+		}
+	}
+	return c
+}
+
+func counts(g *Graph) (map[string]int, int) {
+	c := map[string]int{}
+	sub := 0
+	for _, n := range g.Nodes {
+		c[n.Kind]++
+		if n.Kind == "asset" && n.IsSubasset {
+			sub++
+		}
+	}
+	return c, sub
+}
+
+// Overview is the graph in at most max characters, for a system prompt or an
+// answer: how many nodes of each kind, then the tree of folders and assets
+// (devices, topics and sensors only counted), the digital twin's own asset
+// marked. ownAssetUid: the digital twin's asset ("" none).
+func Overview(g *Graph, ownAssetUid string, max int) string {
+	ix := newIndex(g)
+	c, sub := counts(g)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d assets (%d of them subassets), %d folders, %d devices, %d topics, %d sensors.\n",
+		c["asset"], sub, c["folder"], c["device"], c["topic"], c["sensor"])
+	if len(g.Nodes) == 0 {
+		return b.String()
+	}
+	var lines []string
+	var walk func(parent string, depth int)
+	walk = func(parent string, depth int) {
+		for _, n := range ix.children[parent] {
+			if n.Kind != "folder" && n.Kind != "asset" {
+				continue
+			}
+			line := strings.Repeat("  ", depth) + "- " + n.label()
+			if n.Kind == "asset" {
+				if n.AssetUid != "" && n.AssetUid == ownAssetUid {
+					line += " (this digital twin's asset)"
+				} else if len(n.DigitalTwinIds) > 0 {
+					line += " (has its own digital twin)"
+				}
+				var parts []string
+				if d := ix.countBelow(n, "device"); d > 0 {
+					parts = append(parts, fmt.Sprintf("%d devices", d))
+				}
+				if s := ix.sensorsOf(n); s > 0 {
+					parts = append(parts, fmt.Sprintf("%d sensors", s))
+				}
+				if len(parts) > 0 {
+					line += ": " + strings.Join(parts, ", ")
+				}
+			}
+			lines = append(lines, line)
+			walk(n.NodeUid, depth+1)
+		}
+	}
+	walk("", 0)
+	for i, line := range lines {
+		if b.Len()+len(line)+1 > max-80 && i < len(lines) {
+			fmt.Fprintf(&b, "… and %d more folders and assets: use the asset_graph tools.\n", len(lines)-i)
+			break
+		}
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// sensorsOf counts the sensors under an asset (through its devices and topics, not its subassets)
+func (ix *index) sensorsOf(n *Node) int {
+	c := 0
+	var walk func(uid string)
+	walk = func(uid string) {
+		for _, ch := range ix.children[uid] {
+			switch ch.Kind {
+			case "sensor":
+				c++
+			case "asset":
+			default:
+				walk(ch.NodeUid)
+			}
+		}
+	}
+	walk(n.NodeUid)
+	return c
+}
+
+// AssetUidOf is the uid of the asset with this id ("" when it is not in the graph).
+func AssetUidOf(g *Graph, assetId int) string {
+	for _, n := range g.Nodes {
+		if n.Kind == "asset" && n.AssetId == assetId {
+			return n.AssetUid
+		}
+	}
+	return ""
+}
+
+// PromptMax is the size of the summary of the graph added to an agent's system prompt.
+const PromptMax = 1500
+
+// PromptSection is the summary of the graph for an agent's system prompt: the
+// overview, when the graph has more than the digital twin's asset alone ("" if not).
+func PromptSection(g *Graph, ownAssetUid string) string {
+	if g == nil {
+		return ""
+	}
+	assets := 0
+	for _, n := range g.Nodes {
+		if n.Kind == "asset" {
+			assets++
+		}
+	}
+	if assets < 2 && len(g.Nodes) < 3 {
+		return ""
+	}
+	return "## The asset graph of the group (when this agent started)\n" +
+		"How the group's assets are organised: root assets, their subassets (they have no digital twin of their " +
+		"own: the root's twin looks after them) and the folders that classify them. The asset_graph tools give " +
+		"it in full and up to date.\n" + Overview(g, ownAssetUid, PromptMax)
+}
+
+// Find resolves a reference to a node: its node uid, an asset's uid, or a name
+// no other node has (any case).
+func Find(g *Graph, ref string) (*Node, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, fmt.Errorf("say which node: its node uid, an asset's uid or its name")
+	}
+	var named []*Node
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		if n.NodeUid == ref || (n.AssetUid != "" && n.AssetUid == ref) {
+			return n, nil
+		}
+		if strings.EqualFold(n.Name, ref) {
+			named = append(named, n)
+		}
+	}
+	switch len(named) {
+	case 0:
+		return nil, fmt.Errorf("no node %q in the group's asset graph; list-nodes shows them", ref)
+	case 1:
+		return named[0], nil
+	}
+	var uids []string
+	for _, n := range named {
+		uids = append(uids, n.Kind+" "+n.NodeUid)
+	}
+	return nil, fmt.Errorf("several nodes are called %q (%s): give the node uid", ref, strings.Join(uids, ", "))
+}
+
+// List writes the nodes of a kind ("" any), under a node (nil: the whole
+// graph) and whose name contains query ("" any), at most limit, each with its
+// path and node uid.
+func List(g *Graph, kind string, under *Node, query string, limit int) string {
+	ix := newIndex(g)
+	q := strings.ToLower(strings.TrimSpace(query))
+	var found []*Node
+	var walk func(parent string)
+	walk = func(parent string) {
+		for _, n := range ix.children[parent] {
+			if (kind == "" || n.Kind == kind) && (q == "" || strings.Contains(strings.ToLower(n.Name), q) ||
+				strings.Contains(strings.ToLower(n.AssetUid), q)) {
+				found = append(found, n)
+			}
+			walk(n.NodeUid)
+		}
+	}
+	if under != nil {
+		walk(under.NodeUid)
+	} else {
+		walk("")
+	}
+	if len(found) == 0 {
+		return "No node matches.\n"
+	}
+	var b strings.Builder
+	for i, n := range found {
+		if i == limit {
+			fmt.Fprintf(&b, "… and %d more: narrow the search (kind, under, query).\n", len(found)-limit)
+			break
+		}
+		fmt.Fprintf(&b, "- %s [node %s]", n.label(), n.NodeUid)
+		if p := ix.path(n); len(p) > 0 {
+			fmt.Fprintf(&b, ", in %s", strings.Join(p, " / "))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// Describe writes one node: what it is, where it is, what it holds and what it
+// measures or is measured by.
+func Describe(g *Graph, n *Node, ownAssetUid string) string {
+	ix := newIndex(g)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s [node %s]\n", n.label(), n.NodeUid)
+	if p := ix.path(n); len(p) > 0 {
+		fmt.Fprintf(&b, "In: %s\n", strings.Join(p, " / "))
+	} else {
+		b.WriteString("At the top of the graph (a root asset).\n")
+	}
+	if n.Kind == "asset" {
+		switch {
+		case n.AssetUid != "" && n.AssetUid == ownAssetUid:
+			b.WriteString("It is this digital twin's asset.\n")
+		case len(n.DigitalTwinIds) > 0:
+			b.WriteString("It has its own digital twin.\n")
+		case n.IsSubasset:
+			b.WriteString("A subasset: it has no digital twin; the digital twin of its root asset looks after it.\n")
+		}
+		if n.Longitude != nil && n.Latitude != nil && !(*n.Longitude == 0 && *n.Latitude == 0) {
+			what := "Position"
+			if n.IsSubasset {
+				what = "Base (fixed position)"
+			}
+			fmt.Fprintf(&b, "%s: latitude %.6f, longitude %.6f\n", what, *n.Latitude, *n.Longitude)
+		}
+	}
+	if c, ok := n.Props["color"].(string); ok && c != "" {
+		fmt.Fprintf(&b, "Colour: %s\n", c)
+	}
+	children := ix.children[n.NodeUid]
+	if len(children) > 0 {
+		fmt.Fprintf(&b, "Holds %d:\n", len(children))
+		for i, ch := range children {
+			if i == 50 {
+				fmt.Fprintf(&b, "  … and %d more (list-nodes with under)\n", len(children)-50)
+				break
+			}
+			fmt.Fprintf(&b, "  - %s [node %s]\n", ch.label(), ch.NodeUid)
+		}
+	}
+	for _, e := range g.Edges {
+		if e.Relation != "measures" {
+			continue
+		}
+		if e.ParentUid == n.NodeUid {
+			if s := ix.byUid[e.ChildUid]; s != nil {
+				fmt.Fprintf(&b, "Measured by the %s [node %s]\n", s.label(), s.NodeUid)
+			}
+		}
+		if e.ChildUid == n.NodeUid {
+			if a := ix.byUid[e.ParentUid]; a != nil {
+				fmt.Fprintf(&b, "Measures the %s [node %s]\n", a.label(), a.NodeUid)
+			}
+		}
+	}
+	return b.String()
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"pipelines/agentdata"
+	"pipelines/agentdata/graphtext"
 	"pipelines/common"
 	"pipelines/utils"
 )
@@ -49,6 +50,11 @@ func (g geoStore) ListKeys(ctx context.Context, prefix string, limit int) ([]str
 // SensorsInGroup asks admin_api for a group's sensors (agentdata.Source).
 func (fm *FlowsManager) SensorsInGroup(ctx context.Context, groupId int) ([]*common.Sensor, error) {
 	return fm.Admin.GetSensorsInGroup(ctx, groupId)
+}
+
+// AssetGraph asks admin_api for a group's asset graph (agentdata.Source).
+func (fm *FlowsManager) AssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error) {
+	return fm.Admin.GetAssetGraph(ctx, groupId)
 }
 
 // AgentDataAccess returns the endpoint and the digital twin's token for its

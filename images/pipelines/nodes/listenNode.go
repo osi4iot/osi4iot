@@ -26,6 +26,7 @@ var posibleListenToForListenNode = []string{
 	"Generic nats",
 	"Generic mqtt",
 	"Topic reference",
+	listenToSubassetsGeolocation,
 }
 
 func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*ListenNode, error) {
@@ -42,6 +43,10 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 	}
 
 	singleTopic, ok := node.Settings["topic"].(string)
+	if listenTo == listenToSubassetsGeolocation {
+		// the subjects come from the subassets (listenSubassets.go)
+		singleTopic, ok = "-", true
+	}
 	if !ok || singleTopic == "" {
 		fm.Log().Errorf("ListenNode %s: 'topic' setting is required", node.NodeUid)
 		return nil, fmt.Errorf("topic setting is required")
@@ -129,6 +134,12 @@ func (n *ListenNode) Start(ctx context.Context, log *logger.Logger, needReinitia
 
 	n.SetStatus(common.NodeStatusRunning)
 	log.Infof("Starting ListenNode with UID: %s", n.NodeUid)
+
+	if n.ListenTo == listenToSubassetsGeolocation {
+		n.wg.Add(1)
+		go n.runSubassets(nodectx, log)
+		return
+	}
 
 	for _, topic := range n.Topics {
 		log.Infof("Subscribing to topic: %s", topic)

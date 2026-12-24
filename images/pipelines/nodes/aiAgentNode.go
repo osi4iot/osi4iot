@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"pipelines/agentdata/graphtext"
 	"pipelines/common"
 	"pipelines/llmagent"
 	"pipelines/llmusage"
@@ -114,7 +115,7 @@ const (
 // skill/skillFormat.ts has the same list, for the editor). The tools are
 // named <server>__<tool>: the system prompts use these names.
 var aiAgentMcpServers = []string{
-	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "geo_data", "chat_data",
+	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "asset_graph", "geo_data", "chat_data",
 	femSolverServer, // in this process, and only for the nodes that choose it (aiAgentFem.go)
 	blenderServer,   // only for the nodes that choose it, and with the platform's Blender service (aiAgentBlender.go)
 }
@@ -323,7 +324,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			"--digital_twin_id", strconv.Itoa(p.GetDigitalTwinId()),
 		}
 		dataEnv := []string{"OSI4IOT_AGENTDATA_TOKEN=" + token}
-		for _, name := range []string{"sensor_history", "asset_state", "geo_data"} {
+		for _, name := range []string{"sensor_history", "asset_state", "asset_graph", "geo_data"} {
 			bin := filepath.Join("/usr/local/bin", name)
 			if fm.GetMode() == "local" {
 				bin = filepath.Join(mcpServersPath, name, name)
@@ -380,6 +381,19 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 	}
 	if !chosen("documents") {
 		documentsServer = aiAgentServer{}
+	}
+
+	// How the group's assets are organised, in the system prompt (the asset_graph tools give the rest)
+	if _, ok := servers["asset_graph"]; ok && chosen("asset_graph") {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if g, err := fm.AssetGraph(ctx, p.GetGroupId()); err == nil {
+			if section := graphtext.PromptSection(g, graphtext.AssetUidOf(g, p.GetAssetId())); section != "" {
+				systemPrompt = strings.TrimRight(systemPrompt, "\n") + "\n\n" + section
+			}
+		} else {
+			fm.Log().Warnf("AI Agent Node %s: the asset graph of the group could not be read: %v", node.NodeUid, err)
+		}
+		cancel()
 	}
 
 	agentServers := map[string]llmagent.ServerConfig{}

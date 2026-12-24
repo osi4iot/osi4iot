@@ -172,6 +172,8 @@ func (t *tools) listSensors(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	var out struct {
 		DigitalTwinAsset *asset   `json:"digital_twin_asset"`
 		Sensors          []sensor `json:"sensors"`
+		// the folders and assets above each asset in the group's asset graph (asset_graph)
+		AssetPaths map[string][]string `json:"asset_paths"`
 	}
 	if err := t.c.Call(ctx, "sensors", nil, &out); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -199,6 +201,9 @@ func (t *tools) listSensors(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 				fmt.Fprintf(&b, " (%s)", s.AssetDescription)
 			}
 			b.WriteString(" [another asset of the group]")
+		}
+		if p := out.AssetPaths[s.AssetUid]; len(p) > 0 {
+			fmt.Fprintf(&b, ", in %s", strings.Join(p, " / "))
 		}
 		b.WriteString("\n  fields: ")
 		if len(s.Fields) == 0 {

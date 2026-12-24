@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	neturl "net/url"
+	"pipelines/agentdata/graphtext"
 	"pipelines/common"
 	"pipelines/config"
 	"pipelines/logger"
@@ -283,6 +284,37 @@ func (a *Admin) GetSensors(ctx context.Context) []*common.Sensor {
 	}
 
 	return sensors
+}
+
+// GetSubassets returns the subassets of an asset in the asset graph of its
+// group (docs/grafo_assets.md), with their path of folders and the subjects
+// of their geolocation sensors.
+func (a *Admin) GetSubassets(ctx context.Context, groupId, assetId int) ([]common.Subasset, error) {
+	var subassets []common.Subasset
+	url := fmt.Sprintf("%s/asset_graph/%d/subassets/%d", a.baseUrl, groupId, assetId)
+	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the subassets of asset %d: %w", assetId, err)
+	}
+	if err := utils.UnmarshalData(response, &subassets); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal the subassets of asset %d: %w", assetId, err)
+	}
+	return subassets, nil
+}
+
+// GetAssetGraph returns the asset graph of a group (docs/grafo_assets.md):
+// its folders, assets, devices, topics and sensors and their edges.
+func (a *Admin) GetAssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error) {
+	var graph graphtext.Graph
+	url := fmt.Sprintf("%s/asset_graph/%d", a.baseUrl, groupId)
+	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the asset graph of group %d: %w", groupId, err)
+	}
+	if err := utils.UnmarshalData(response, &graph); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal the asset graph of group %d: %w", groupId, err)
+	}
+	return &graph, nil
 }
 
 // GetSensorsInGroup returns the sensors of a group, with their

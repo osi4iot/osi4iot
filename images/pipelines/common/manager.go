@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"pipelines/agentdata/graphtext"
 	"pipelines/logger"
 	nats_pkg "pipelines/nats"
 
@@ -150,6 +151,11 @@ type Manager interface {
 	AddFemResultsInDigitalTwins(ctx context.Context) error
 	// fem: the FEM model of the slide whose results they are ("": the scene's)
 	AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId, fem string) error
+	// GetSubassets: the subassets of an asset in the asset graph of its group
+	// (docs/grafo_assets.md), asked to admin_api each time.
+	GetSubassets(ctx context.Context, groupId, assetId int) ([]Subasset, error)
+	// AssetGraph: the asset graph of a group, as admin_api gives it (docs/grafo_assets.md)
+	AssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error)
 	// SaveSlideFemModel replaces a FEM model and its FEM results in a slide of the
 	// digital twin's Viewer (fem.SaveToSlide); false: it already had them.
 	SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, files SlideFemFiles) (bool, error)

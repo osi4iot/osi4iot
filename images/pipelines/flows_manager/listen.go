@@ -250,6 +250,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 				fm.log.Errorf("Unknown action: %s for component: %s", adminMsg.Action, adminMsg.Component)
 				return
 			}
+		case "assetGraph":
+			// the Listen nodes of subassets follow the graph on its own subject
+			// (common.AssetGraphSubject): nothing to keep here
 		case "s3_folder":
 			switch adminMsg.Action {
 			case "create":

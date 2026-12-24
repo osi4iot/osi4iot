@@ -63,8 +63,15 @@ func historyAvailable() bool {
 // locks the row and reads its status: a writer at the same time waits, and
 // then sees the status this one left (args are $1 group, $2 asset, …).
 func execWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string) error {
+	return execWithHistoryRoute(ctx, pool, upsert, args, writer, nil)
+}
+
+// execWithHistoryRoute is execWithHistory that also keeps a position of the
+// route of the asset (route, its JSON; nil: none), a row of cause
+// "geolocation" in the same transaction (docs/grafo_assets.md, 10)
+func execWithHistoryRoute(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string, route []byte) error {
 	if historyAvailable() {
-		err := upsertWithHistory(ctx, pool, upsert, args, writer)
+		err := upsertWithHistory(ctx, pool, upsert, args, writer, route)
 		if err == nil || !historyMissing(err) {
 			return err
 		}
@@ -73,7 +80,7 @@ func execWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, arg
 	return err
 }
 
-func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string) error {
+func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string, route []byte) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -113,6 +120,14 @@ func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, a
 			(time, group_uid, asset_uid, cause, status, previous_status, writer, state)
 			VALUES (clock_timestamp(), $1, $2, $3, $4, $5, $6, $7)`,
 			args[0], args[1], cause, truncate(status, 64), truncate(previous, 64), truncate(writer, 190), stateJSON); err != nil {
+			return err
+		}
+	}
+	if route != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO iot_data.asset_state_history
+			(time, group_uid, asset_uid, cause, status, previous_status, writer, state)
+			VALUES (clock_timestamp(), $1, $2, 'geolocation', $3, $3, $4, $5)`,
+			args[0], args[1], truncate(status, 64), truncate(writer, 190), route); err != nil {
 			return err
 		}
 	}
@@ -348,7 +363,9 @@ func RemoveAssetStateEntries(ctx context.Context, pool *pgxpool.Pool, groupUid, 
 
 // SetAssetGeolocation writes the position of an asset into its state (the
 // section geolocation, replaced; the rest of the state kept).
-func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string, position map[string]any, writer string) error {
+// keepRoute: a row of its route too (the root asset of the fleet keeps it:
+// RouteKept)
+func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string, position map[string]any, writer string, keepRoute bool) error {
 	query := `
 		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated)
 		VALUES ($1, $2, jsonb_build_object($3::text, $4::jsonb), NOW())
@@ -360,10 +377,34 @@ func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, asse
 	if err != nil {
 		return fmt.Errorf("marshal position: %w", err)
 	}
-	if err := execWithHistory(ctx, pool, query, []any{groupUid, assetUid, AssetStateGeolocation, string(positionJSON)}, writer); err != nil {
+	var route []byte
+	if keepRoute {
+		route = positionJSON
+	}
+	if err := execWithHistoryRoute(ctx, pool, query, []any{groupUid, assetUid, AssetStateGeolocation, string(positionJSON)}, writer, route); err != nil {
 		return fmt.Errorf("SetAssetGeolocation: %w", err)
 	}
 	return nil
+}
+
+// RouteKept says whether an asset keeps the route of itself and of its
+// subassets (history_geolocation of its row, set in admin_api on the root
+// asset of a fleet). A cluster without the column yet: false.
+func RouteKept(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string) (bool, error) {
+	var kept bool
+	err := pool.QueryRow(ctx, `SELECT history_geolocation FROM iot_data.assetState
+		WHERE group_uid = $1 AND asset_uid = $2`, groupUid, assetUid).Scan(&kept)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42703" {
+			return false, nil
+		}
+		return false, err
+	}
+	return kept, nil
 }
 
 // ProjectedSections are the sections of an asset state written by nodes.

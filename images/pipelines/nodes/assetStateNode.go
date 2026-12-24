@@ -10,6 +10,7 @@ import (
 	"pipelines/message"
 	"pipelines/utils"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -31,6 +32,13 @@ type AssetStateNode struct {
 	AssetUid     string
 	// "Update geolocation of current asset": the positions written
 	geolocation geolocationThrottle
+	// the last point of its route (keepsRoute)
+	routeLast *geolocationPosition
+	routeMu   sync.Mutex
+	// "Update geolocation of subassets" (assetStateSubassets.go)
+	subassets subassetGeolocation
+	// whether the asset keeps the route of itself and of its subassets
+	route routeKeeper
 }
 
 const actionUpdateGeolocation = "Update geolocation of current asset"
@@ -45,6 +53,7 @@ var posibleActionsForAssetStateNode = []string{
 	"Get state of current asset",
 	"Get states of assets in current group",
 	actionUpdateGeolocation,
+	actionUpdateSubassetsGeolocation,
 }
 
 func CreateAssetStateNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*AssetStateNode, error) {
@@ -59,7 +68,7 @@ func CreateAssetStateNode(node common.NodeData, fm common.Manager, p common.Pipe
 	}
 
 	setStateMode, ok := node.Settings["setStateMode"].(string)
-	if action == actionUpdateGeolocation {
+	if action == actionUpdateGeolocation || action == actionUpdateSubassetsGeolocation {
 		// the position comes from the message: no mode
 		setStateMode, ok = "state_from_payload", true
 	}
@@ -131,7 +140,7 @@ func (n *AssetStateNode) Start(ctx context.Context, log *logger.Logger, needRein
 	n.SetStatus(common.NodeStatusRunning)
 	log.Infof("Starting AssetStateNode with UID: %s", n.NodeUid)
 
-	if n.Action == actionUpdateGeolocation {
+	if n.Action == actionUpdateGeolocation || n.Action == actionUpdateSubassetsGeolocation {
 		go n.writeDueGeolocation(nodectx, log)
 	}
 
@@ -149,6 +158,10 @@ func (n *AssetStateNode) writeDueGeolocation(ctx context.Context, log *logger.Lo
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			if n.Action == actionUpdateSubassetsGeolocation {
+				n.writeDueSubassets(now, log)
+				continue
+			}
 			if p := n.geolocation.due(now); p != nil {
 				if err := n.writeGeolocation(*p); err != nil {
 					log.Errorf("AssetStateNode %s: %v", n.NodeUid, err)
@@ -179,9 +192,19 @@ func (n *AssetStateNode) writeGeolocation(p geolocationPosition) error {
 		n.geolocation.forget()
 		return fmt.Errorf("the IoT DB is not available")
 	}
-	if err := iotdb.SetAssetGeolocation(n.Ctx, pool, n.GroupUid, n.AssetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid); err != nil {
+	keep := n.keepsRoute()
+	n.routeMu.Lock()
+	route := keep && routePoint(n.routeLast, p)
+	n.routeMu.Unlock()
+	if err := iotdb.SetAssetGeolocation(n.Ctx, pool, n.GroupUid, n.AssetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid, route); err != nil {
 		n.geolocation.forget()
 		return fmt.Errorf("failed to write the geolocation of the asset: %w", err)
+	}
+	if route {
+		n.routeMu.Lock()
+		kept := p
+		n.routeLast = &kept
+		n.routeMu.Unlock()
 	}
 	announceAssetState(n.Fm, n.GroupUid, n.AssetUid)
 	return nil
@@ -198,6 +221,8 @@ func (n *AssetStateNode) processMessage(msg common.Message, log *logger.Logger) 
 		return n.processGetStatesInGroupQuery(msg, log)
 	case actionUpdateGeolocation:
 		return n.processGeolocation(msg, log)
+	case actionUpdateSubassetsGeolocation:
+		return n.processSubassetsGeolocation(msg, log)
 	default:
 		log.Errorf("Unknown action '%s' for AssetStateNode %s", n.Action, n.NodeUid)
 		return fmt.Errorf("unknown action '%s'", n.Action)

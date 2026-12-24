@@ -37,6 +37,8 @@ type assetState struct {
 	StateDescription string         `json:"state_description"`
 	State            map[string]any `json:"state"`
 	LastUpdated      *time.Time     `json:"last_updated"`
+	// the folders and assets above it in the group's asset graph (asset_graph); none: a root asset
+	Path []string `json:"path"`
 }
 
 type tools struct {
@@ -84,6 +86,9 @@ func (a assetState) title() string {
 	}
 	if a.Type != "" {
 		t += " (" + a.Type + ")"
+	}
+	if len(a.Path) > 0 {
+		t += ", in " + strings.Join(a.Path, " / ")
 	}
 	return t
 }

@@ -76,6 +76,7 @@ images/pipelines/mcp_servers/chroma/
 images/pipelines/mcp_servers/fem_results/fem_results
 images/pipelines/mcp_servers/doc_info/doc_info
 images/pipelines/mcp_servers/asset_state/asset_state
+images/pipelines/mcp_servers/asset_graph/asset_graph
 images/pipelines/mcp_servers/sensor_history/sensor_history
 images/pipelines/mcp_servers/data/
 images/pipelines/assets/onnx_runtime_linux_amd64_gpu/

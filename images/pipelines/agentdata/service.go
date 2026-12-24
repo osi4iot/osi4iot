@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"pipelines/agentdata/graphtext"
 	"pipelines/common"
 	"pipelines/logger"
 )
@@ -41,6 +42,8 @@ type Source interface {
 	GetAssetsByGroupId(groupId int) []*common.Asset
 	// SensorsInGroup asks admin_api for the group's sensors.
 	SensorsInGroup(ctx context.Context, groupId int) ([]*common.Sensor, error)
+	// AssetGraph asks admin_api for the group's asset graph (docs/grafo_assets.md).
+	AssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error)
 }
 
 // Service is the endpoint of one pipelines replica.
@@ -55,6 +58,10 @@ type Service struct {
 	// The group's sensors, asked to admin_api at most every sensorsTTL.
 	sensorsMu sync.Mutex
 	sensors   map[int]cachedSensors
+
+	// The group's asset graph, asked to admin_api at most every graphTTL (assetGraph.go).
+	graphMu sync.Mutex
+	graphs  map[int]cachedGraph
 
 	// The charts drawn for the answers being written (chart.go).
 	charts chartStore
@@ -85,6 +92,7 @@ func NewService(addr string, db DB, source Source, log *logger.Logger) (*Service
 		tokenKey: key,
 		now:      time.Now,
 		sensors:  map[int]cachedSensors{},
+		graphs:   map[int]cachedGraph{},
 	}, nil
 }
 
@@ -109,6 +117,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/agentdata/history", s.handleHistory)
 	mux.HandleFunc("POST /v1/agentdata/latest", s.handleLatest)
 	mux.HandleFunc("POST /v1/agentdata/asset_states", s.handleAssetStates)
+	mux.HandleFunc("POST /v1/agentdata/asset_graph", s.handleAssetGraph)
 	mux.HandleFunc("POST /v1/agentdata/chart", s.handleChart)
 	mux.HandleFunc("POST /v1/agentdata/spectrum", s.handleSpectrum)
 	mux.HandleFunc("POST /v1/agentdata/distribution", s.handleDistribution)
@@ -261,6 +270,7 @@ func (s *Service) checkCall(w http.ResponseWriter, req Request) (*call, bool) {
 // first.
 func (s *Service) groupAssets(c *call) []AssetInfo {
 	var out []AssetInfo
+	paths := s.cachedPaths(c.GroupID)
 	hasOwn := false
 	for _, a := range s.source.GetAssetsByGroupId(c.GroupID) {
 		if a == nil || a.GroupId != c.GroupID {
@@ -269,7 +279,7 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 		own := a.Id == c.dtAssetID
 		hasOwn = hasOwn || own
 		out = append(out, AssetInfo{Uid: a.AssetUid, Description: a.Description, Type: a.AssetType, OfDigitalTwin: own,
-			Lon: a.Longitude, Lat: a.Latitude})
+			Lon: a.Longitude, Lat: a.Latitude, Path: paths[a.AssetUid]})
 	}
 	// The digital twin's asset missing from the flows manager's assets: its
 	// sensors (asked to admin_api) still say which it is.
@@ -399,9 +409,11 @@ func (s *Service) handleSensors(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	s.groupGraph(r.Context(), c.GroupID) // the paths of the assets (nothing when admin_api has no asset graph)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"digital_twin_asset": digitalTwinAsset(s.groupAssets(c)),
 		"sensors":            sensors,
+		"asset_paths":        s.cachedPaths(c.GroupID),
 	})
 }
 
@@ -593,6 +605,7 @@ func (s *Service) handleAssetStates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.groupGraph(r.Context(), c.GroupID) // the paths of the assets
 
 	assets := s.groupAssets(c)
 	// One asset (uid, description or "current"); none: all of them.

@@ -572,6 +572,14 @@ func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId int, login 
 	return role == "Editor" || role == "Admin", nil
 }
 
+// GetSubassets: see common.Manager.
+func (fm *FlowsManager) GetSubassets(ctx context.Context, groupId, assetId int) ([]common.Subasset, error) {
+	if fm.Admin == nil {
+		return nil, fmt.Errorf("the platform administration is not available")
+	}
+	return fm.Admin.GetSubassets(ctx, groupId, assetId)
+}
+
 // SaveSlideScene: see common.Manager.
 func (fm *FlowsManager) SaveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
 	if fm.Admin == nil {
