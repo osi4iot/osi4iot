@@ -33,8 +33,8 @@ func (f *femTools) fromSceneTool() interfaces.Tool {
 	return &femTool{name: "from_scene", run: f.fromScene, params: map[string]interfaces.ParameterSpec{
 		"slenderness": {Type: "number", Description: "Bar if k times longer than its section, plate if k times wider than thick (10)."},
 		"tolerance":   {Type: "number", Description: "Largest gap joined (m)."},
-		"solids":      {Type: "boolean", Description: "true: blocks as TETRA4 solids (larger model)."},
-		"roles":       {Type: object, Description: `Role by object name` + kind + `: {"Lamp": "ignore"}; frame, shell, rigid, solid (TETRA4), ignore.`},
+		"solids":      {Type: "boolean", Description: "true: blocks as TETRA4 solids."},
+		"roles":       {Type: object, Description: `Role by object name` + kind + `: {"Lamp": "ignore"}; frame, shell, surface (closed skin), rigid, solid, ignore.`},
 		"thicknesses": {Type: object, Description: `Shell thickness (m) by name or part` + kind + `: {"Tank": 0.005, "Tank.top": 0.2}: missing ones (they size the mesh), others.`},
 		"materials":   {Type: object, Description: `By scene material or object name` + kind + `: {"Nogal": "C24", "Pilar": {"E": 3e10, "nu": 0.2, "rho": 2500}}: a name (S275, HA-25…) or properties.`},
 		"like":        {Type: "string", Description: `model_id, "last" or "shown" built here: keeps its options (those given are added), supports, loads, analysis: to remesh`},
@@ -91,7 +91,7 @@ func (f *femTools) fromScene(ctx context.Context, args map[string]any) (any, err
 		for name, v := range m {
 			s, ok := v.(string)
 			if !ok {
-				return nil, fmt.Errorf("roles.%s must be frame, shell, rigid, solid or ignore", name)
+				return nil, fmt.Errorf("roles.%s must be frame, shell, surface, rigid, solid or ignore", name)
 			}
 			opts.Roles[name] = s
 		}
