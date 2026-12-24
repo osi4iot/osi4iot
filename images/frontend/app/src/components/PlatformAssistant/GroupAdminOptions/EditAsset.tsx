@@ -23,7 +23,7 @@ import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns'
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { IGroupManaged } from '../TableColumns/groupsManagedColumns';
-import { IAssetType } from '../TableColumns/assetTypesColumns';
+import { IAssetType, isTemplateOfOrg } from '../TableColumns/assetTypesColumns';
 import SvgComponent from '../../Tools/SvgComponent';
 import { AxiosResponse, AxiosError } from 'axios';
 import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
@@ -174,7 +174,7 @@ const EditAsset: FC<EditAssetProps> = ({
     const editedAsset = assets[assetRowIndex];
     const orgId = storedAssetData.orgId;
     // its template, by id (stage G3a): the asset keeps a copy of it, and it may have been renamed or deleted since
-    const ownTemplate = assetTypes.find(item => item.id === editedAsset.assetTypeId && item.orgId === orgId);
+    const ownTemplate = assetTypes.find(item => item.id === editedAsset.assetTypeId && isTemplateOfOrg(item, orgId));
     const initialAssetData = {
         ...storedAssetData,
         assetType: ownTemplate?.type ?? storedAssetData.assetType,
@@ -188,7 +188,7 @@ const EditAsset: FC<EditAssetProps> = ({
     // a control room keeps its own type; a real asset cannot take a control room's
     const virtual = isVirtualAsset(assets[assetRowIndex]);
     const assetTypesFiltered = assetTypes.filter(
-        item => item.orgId === orgId && (virtual ? item.type === initialAssetData.assetType : !isControlRoomAssetType(item.type))
+        item => isTemplateOfOrg(item, orgId) && (virtual ? item.type === initialAssetData.assetType : !isControlRoomAssetType(item.type))
     );
     const assetsTypeArray = assetTypesFiltered.map(item => item.type);
     // without its template, its own copy is kept while another template is not chosen

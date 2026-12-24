@@ -8,6 +8,8 @@ import { listZipEntries, readZipEntry, writeZip, ZipInput } from "../DigitalTwin
 export const TEMPLATE_PACKAGE_FORMAT = "osi4iot-asset-template";
 export const TEMPLATE_JSON = "template.json";
 export const TWIN_FOLDER = "twin/";
+// a template of the examples brings the Viewer's .zip instead of the twin's files (stage G3d; viewerDataTemplate.ts)
+export const VIEWER_DATA_ZIP = "viewer_data.zip";
 export const TEMPLATE_ZIP_MAX_FILES = 300;
 
 export interface TemplatePackage {
@@ -61,7 +63,9 @@ export const buildTemplateZip = async (
 };
 
 // The package and the files of a template's .zip, or why it is not one
-export const readTemplateZip = async (zip: Blob): Promise<{ pkg: TemplatePackage; files: TemplateFile[] } | { error: string }> => {
+export const readTemplateZip = async (
+    zip: Blob,
+): Promise<{ pkg: TemplatePackage; files: TemplateFile[]; viewerData?: Blob } | { error: string }> => {
     const entries = await listZipEntries(zip);
     if ("error" in entries) return entries;
     const json = entries.find((e) => e.path === TEMPLATE_JSON);
@@ -83,7 +87,22 @@ export const readTemplateZip = async (zip: Blob): Promise<{ pkg: TemplatePackage
         if (!entry) return { error: `The zip lacks ${TWIN_FOLDER}${f.path}` };
         files.push({ path: f.path, data: await readZipEntry(zip, entry) });
     }
+    const viewerData = entries.find((e) => e.path === VIEWER_DATA_ZIP);
+    if (viewerData && listed.length === 0) return { pkg: { ...pkg, files: [] }, files, viewerData: await readZipEntry(zip, viewerData) };
     return { pkg: { ...pkg, files: listed }, files };
+};
+
+// A template that brings a viewer_data.zip: its twin from it (viewerDataToTwin), with the files where a twin keeps them
+export const withViewerData = async (
+    read: { pkg: TemplatePackage; files: TemplateFile[]; viewerData?: Blob },
+    toTwin: (zip: Blob) => Promise<{ twin: Record<string, unknown>; files: TemplateFile[]; warnings: string[] }>,
+): Promise<{ pkg: TemplatePackage; files: TemplateFile[]; warnings: string[] }> => {
+    if (!read.viewerData) return { pkg: read.pkg, files: read.files, warnings: [] };
+    const made = await toTwin(read.viewerData);
+    if (made.files.length > TEMPLATE_ZIP_MAX_FILES) throw new Error(`A template has at most ${TEMPLATE_ZIP_MAX_FILES} files`);
+    const twin = { ...((read.pkg.twin as Record<string, unknown>) ?? {}), ...made.twin };
+    const pkg = { ...read.pkg, twin, files: made.files.map((f) => ({ path: f.path, size: f.data.size })) };
+    return { pkg, files: made.files, warnings: made.warnings };
 };
 
 export const importTemplateZip = async (

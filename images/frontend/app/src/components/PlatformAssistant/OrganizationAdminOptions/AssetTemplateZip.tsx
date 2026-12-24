@@ -9,7 +9,9 @@ import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import DownloadFileIcon from "../Utils/DownloadFileIcon";
 import { downloadBlob } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
 import { useTable } from "../../../state";
-import { buildTemplateZip, importTemplateZip, readTemplateZip, TemplateFile, TemplatePackage } from "./assetTemplatePackage";
+import { buildTemplateZip, importTemplateZip, readTemplateZip, TemplateFile, TemplatePackage, withViewerData } from "./assetTemplatePackage";
+import { viewerDataToTwin } from "./viewerDataTemplate";
+import { readModel } from "../DigitalTwin3DViewer/Workspace/viewerDataApi";
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -43,8 +45,11 @@ const useAdminApi = () => {
     return { axios: () => getAxiosInstance(refreshToken, authDispatch), config: (type?: string) => axiosAuth(accessToken, type) as object };
 };
 
-export const DownloadTemplateZip: FC<{ rowIndex: number; orgId: number; assetTypeId: number }> = ({ rowIndex, orgId, assetTypeId }) => {
+export const DownloadTemplateZip: FC<{ rowIndex: number; orgId: number | null; assetTypeId: number }> = ({ rowIndex, orgId: ownOrg, assetTypeId }) => {
     const api = useAdminApi();
+    // a template of the platform (stage G3d) through any organization the user manages
+    const orgsManaged = useTable("orgsManaged") as { id: number }[];
+    const orgId = ownOrg ?? orgsManaged[0]?.id;
     const [busy, setBusy] = useState(false);
     const download = async () => {
         if (busy) return;
@@ -101,6 +106,7 @@ const LoadButton = styled.button`
 
 export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
     const api = useAdminApi();
+    const { userRole } = useAuthState();
     const orgsManaged = useTable("orgsManaged") as { id: number; acronym: string }[];
     const input = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
@@ -116,19 +122,27 @@ export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
     };
 
     const load = async (file: File) => {
-        const orgId = orgOf();
+        // a platform administrator may load it for every organization: one copy of its files (stage G3d)
+        const platform =
+            userRole === "PlatformAdmin" &&
+            window.confirm("Load it as a template of the platform, for every organization? (Cancel: for one organization)");
+        const orgId = platform ? orgsManaged[0]?.id ?? null : orgOf();
         if (orgId === null) return;
         setBusy(true);
         const progress = progressToast();
         try {
             progress.step("Reading the zip…");
-            const read = await readTemplateZip(file);
-            if ("error" in read) throw new Error(read.error);
+            const zipRead = await readTemplateZip(file);
+            if ("error" in zipRead) throw new Error(zipRead.error);
+            // a template of the examples: its twin from its viewer_data.zip (stage G3d)
+            if (zipRead.viewerData) progress.step("Reading the viewer data of its digital twin…");
+            const read = await withViewerData(zipRead, (zip) => viewerDataToTwin(zip, readModel));
+            if (read.warnings.length) toast.warning(`Left out of its digital twin: ${read.warnings.slice(0, 5).join("; ")}`);
             const type = read.pkg.template.type;
             const postImport = async (pkg: TemplatePackage, name: string): Promise<{ id: number; message: string }> => {
                 for (;;) {
                     try {
-                        const response = await api.axios().post(`${base}/asset_type_import/${orgId}`, { package: pkg, type: name }, api.config());
+                        const response = await api.axios().post(`${base}/asset_type_import/${orgId}`, { package: pkg, type: name, ...(platform ? { platform: true } : {}) }, api.config());
                         return response.data;
                     } catch (error) {
                         // a template with that name: another name, or stop

@@ -24,7 +24,7 @@ import {
 } from "../../../contexts/assetsOptions";
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
+import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
 import { NATURE_OPTIONS } from "../TableColumns/assetsColumns";
 import SvgComponent from "../../Tools/SvgComponent";
 import { AxiosError, AxiosResponse } from "axios";
@@ -156,14 +156,17 @@ const findAssetTypeArray = (
     assetTypes: IAssetType[],
 ): Record<string, string[]> => {
     const assetTypeArray: Record<string, string[]> = {};
+    // (a template of the platform is in the list of every organization: stage G3d)
     for (const assetType of assetTypes) {
-        const orgAcronym = orgsOfGroupManaged.filter((org) => org.id === assetType.orgId)[0].acronym;
-        if (assetTypeArray[orgAcronym] === undefined) {
-            assetTypeArray[orgAcronym] = [];
-        }
-        const type = assetType.type;
-        if (assetTypeArray[orgAcronym].indexOf(type) === -1) {
-            assetTypeArray[orgAcronym].push(type);
+        for (const org of orgsOfGroupManaged.filter((o) => isTemplateOfOrg(assetType, o.id))) {
+            const orgAcronym = org.acronym;
+            if (assetTypeArray[orgAcronym] === undefined) {
+                assetTypeArray[orgAcronym] = [];
+            }
+            const type = assetType.type;
+            if (assetTypeArray[orgAcronym].indexOf(type) === -1) {
+                assetTypeArray[orgAcronym].push(type);
+            }
         }
     }
     return assetTypeArray;
@@ -232,14 +235,14 @@ const CreateAsset: FC<CreateAssetProps> = ({
     const storedGroupAcronym = storedAssetData.groupAcronym;
     const storedAssetType = storedAssetData.assetType;
     const initialGroup = groupsManaged.filter((group) => group.orgId === initialOrg.id)[0];
-    const initialAssetType = assetTypes.filter((item) => item.orgId === initialOrg.id)[0];
+    const initialAssetType = assetTypes.filter((item) => isTemplateOfOrg(item, initialOrg.id))[0];
     const storedIconSvgString = storedAssetData.iconSvgString;
     const [iconSvgString, setIconSvgString] = useState(
         storedIconSvgString !== "" ? storedIconSvgString : initialAssetType.iconSvgString,
     );
 
     const initialTemplate = storedAssetType !== ""
-        ? assetTypes.find((item) => item.orgId === initialOrg.id && item.type === storedAssetType)
+        ? assetTypes.find((item) => isTemplateOfOrg(item, initialOrg.id) && item.type === storedAssetType)
         : initialAssetType;
     const initialFiles = initialTemplate && hasStructure(initialTemplate) ? templateFiles(initialTemplate) : null;
     const initialAssetData = {
@@ -294,7 +297,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
         const assetType = assetTypesForOrgSelected[0];
         formik.setFieldValue("assetType", assetType);
         const orgId = orgsOfGroupManaged.filter((org) => org.acronym === orgAcronym)[0].id;
-        const iconSvgString = assetTypes.filter((item) => item.orgId === orgId && item.type === assetType)[0]
+        const iconSvgString = assetTypes.filter((item) => isTemplateOfOrg(item, orgId) && item.type === assetType)[0]
             .iconSvgString;
         setIconSvgString(iconSvgString);
     };
@@ -303,7 +306,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
         const assetType = e.value;
         const orgAcronym = formik.values.orgAcronym;
         const orgId = orgsOfGroupManaged.filter((org) => org.acronym === orgAcronym)[0].id;
-        const template = assetTypes.filter((item) => item.orgId === orgId && item.type === assetType)[0];
+        const template = assetTypes.filter((item) => isTemplateOfOrg(item, orgId) && item.type === assetType)[0];
         setIconSvgString(template.iconSvgString);
         formik.setFieldValue("assetType", assetType);
         // the asset copies its template (stage G3a): its nature too, which can still be changed here
@@ -335,7 +338,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
 
         const orgId = orgsOfGroupManaged.filter((org) => org.acronym === values.orgAcronym)[0].id;
         const assetTypeId = assetTypes.filter(
-            (assetType) => assetType.orgId === orgId && assetType.type === values.assetType,
+            (assetType) => isTemplateOfOrg(assetType, orgId) && assetType.type === values.assetType,
         )[0].id;
 
         if (typeof (values as any).longitude === "string") {
@@ -547,7 +550,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                     // the digital twin of its template (stage G3c): the server makes it and copies its
                                     // viewer data
                                     const orgId = orgsOfGroupManaged.find((org) => org.acronym === formik.values.orgAcronym)?.id;
-                                    const template = assetTypes.find((item) => item.orgId === orgId && item.type === formik.values.assetType);
+                                    const template = assetTypes.find((item) => isTemplateOfOrg(item, orgId) && item.type === formik.values.assetType);
                                     const text = twinSummaryText(template);
                                     if (!text) return null;
                                     return (

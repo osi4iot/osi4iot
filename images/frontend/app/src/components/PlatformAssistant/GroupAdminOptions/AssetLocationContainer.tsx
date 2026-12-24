@@ -5,7 +5,7 @@ import { IAsset } from '../TableColumns/assetsColumns';
 import { useAssetBuildingId, useAssetGroupId } from '../../../contexts/assetsOptions';
 import { IGroupManaged } from '../TableColumns/groupsManagedColumns';
 import ElementLocationMap from '../Geolocation/ElementLocationMap';
-import { IAssetType } from '../TableColumns/assetTypesColumns';
+import { IAssetType, isTemplateOfOrg } from '../TableColumns/assetTypesColumns';
 
 
 interface AssetLocationContainerProps {
@@ -40,7 +40,7 @@ const AssetLocationContainer: FC<AssetLocationContainerProps> = (
     const building = buildings.filter(building => building.id === assetBuildingId)[0];
     const assetGroupId = useAssetGroupId();
     const groupManaged = groupsManaged.filter(group => group.id === assetGroupId)[0];
-    const assetTypesInOrg = assetTypes.filter(assetType => assetType.orgId === groupManaged.orgId);
+    const assetTypesInOrg = assetTypes.filter(assetType => isTemplateOfOrg(assetType, groupManaged.orgId));
     const assetsInGroup = useState(assets.filter(asset => asset.groupId === assetGroupId))[0];
     const groupFloor = useState(floors.filter(floor =>
         floor.buildingId === assetBuildingId &&

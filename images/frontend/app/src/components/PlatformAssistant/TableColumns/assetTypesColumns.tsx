@@ -1,4 +1,5 @@
 import { FC, useState, useEffect } from 'react';
+import { useTable } from '../../../state';
 import { structureSummary, twinSummaryText } from "../GroupAdminOptions/assetTemplateStructure";
 import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
@@ -16,7 +17,8 @@ import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IAssetType {
     id: number;
-    orgId: number;
+    // null: a template of the platform, of every organization (stage G3d)
+    orgId: number | null;
     assetTypeUid: string;
     type: string;
     iconSvgFileName: string;
@@ -33,7 +35,12 @@ export interface IAssetType {
     structure?: unknown;
     // its digital twin's viewer data, summarized (stage G3c): null when it has none
     twinSummary?: unknown;
+    isPlatform?: boolean;
 }
+
+// the templates an organization can use: its own and those of the platform (stage G3d)
+export const isTemplateOfOrg = (template: { orgId?: number | null }, orgId: number | null | undefined): boolean =>
+    template.orgId === null || template.orgId === undefined || Number(template.orgId) === Number(orgId);
 
 interface IAssetTypeColumn extends IAssetType {
     download: string;
@@ -43,7 +50,7 @@ interface IAssetTypeColumn extends IAssetType {
 
 interface DeleteAssetTypeModalProps {
     rowIndex: number;
-    orgId: number;
+    orgId: number | null;
     assetTypeId: number;
     refreshAssetTypes: () => void;
 }
@@ -51,7 +58,10 @@ interface DeleteAssetTypeModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteAssetTypeModal: FC<DeleteAssetTypeModalProps> = ({ rowIndex, orgId, assetTypeId, refreshAssetTypes }) => {
+const DeleteAssetTypeModal: FC<DeleteAssetTypeModalProps> = ({ rowIndex, orgId: ownOrg, assetTypeId, refreshAssetTypes }) => {
+    // a template of the platform (stage G3d) through any organization of the user
+    const orgsManaged = useTable("orgsManaged") as { id: number }[];
+    const orgId = ownOrg ?? orgsManaged[0]?.id;
     const [isAssetTypeDeleted, setIsAssetTypeDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE ASSET TYPE";
@@ -136,7 +146,9 @@ export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Colum
         {
             Header: "OrgId",
             accessor: "orgId",
-            filter: 'equals'
+            filter: 'equals',
+            // a template of the platform, of every organization (stage G3d)
+            Cell: (props: any) => props.row.original?.orgId === null || props.row.original?.orgId === undefined ? "Platform" : props.value,
         },
         {
             Header: "AssetTypeUid",

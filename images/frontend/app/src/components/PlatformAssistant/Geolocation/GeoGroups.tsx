@@ -11,7 +11,7 @@ import { isGeoJSONObject } from "../../../tools/geojsonValidation";
 import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { ISensor } from "../TableColumns/sensorsColumns";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
+import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
 import { ISensorType } from "../TableColumns/sensorTypesColumns";
 
 
@@ -92,7 +92,7 @@ const GeoGroups: FC<GeoGroupsProps> = (
 ) => {
     const map = useMap();
     const isValidGeoJsonData = useState(isGeoJSONObject(floorData.geoJsonData))[0];
-    const assetTypeDataArray = assetTypes.filter(assetType => assetType.orgId === orgSelected?.id);
+    const assetTypeDataArray = assetTypes.filter(assetType => isTemplateOfOrg(assetType, orgSelected?.id));
     const sensorTypeDataArray = sensorTypes.filter(sensorType => sensorType.orgId === orgSelected?.id);
 
     const styleGeoFloorJson = (geoJsonFeature: any) => {

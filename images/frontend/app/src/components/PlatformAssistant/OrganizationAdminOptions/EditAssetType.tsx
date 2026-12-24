@@ -177,8 +177,10 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
     const assetTypesDispatch = useAssetTypesDispatch();
     const assetTypeId = useAssetTypeIdToEdit();
     const assetTypeRowIndex = useAssetTypeRowIndexToEdit();
-    const orgId = assetTypes[assetTypeRowIndex].orgId;
-    const orgAcronym = orgsManagedTable.filter(org => org.id === orgId)[0].acronym;
+    // a template of the platform (stage G3d) is edited through any organization of the user
+    const isPlatformTemplate = assetTypes[assetTypeRowIndex].orgId === null || assetTypes[assetTypeRowIndex].orgId === undefined;
+    const orgId = assetTypes[assetTypeRowIndex].orgId ?? orgsManagedTable[0]?.id;
+    const orgAcronym = isPlatformTemplate ? "Platform (every organization)" : orgsManagedTable.filter(org => org.id === orgId)[0]?.acronym;
     const storedGeolocationMode = assetTypes[assetTypeRowIndex].geolocationMode;
     const [geolocationMode, setGeolocationMode] = useState(storedGeolocationMode);
     const storedIconSvgString = assetTypes[assetTypeRowIndex].iconSvgString;
