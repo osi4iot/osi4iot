@@ -124,6 +124,19 @@ func (n *AssetStateNode) subassetUid(assetUid, description string) (string, erro
 	return find(), nil
 }
 
+// conceptualAssetProblem: a conceptual asset (and its subassets, of its nature)
+// has no position, so the geolocation actions refuse it (docs/grafo_assets.md §18)
+func (n *AssetStateNode) conceptualAssetProblem() error {
+	if n.Fm == nil || n.Pipeline == nil {
+		return nil
+	}
+	asset := n.Fm.GetAssetById(n.Pipeline.GetAssetId())
+	if asset != nil && asset.Nature == "conceptual" {
+		return fmt.Errorf("asset %q is conceptual: it has no position, so neither it nor its subassets take geolocations", asset.Description)
+	}
+	return nil
+}
+
 func (n *AssetStateNode) throttleOf(assetUid string) *geolocationThrottle {
 	g := &n.subassets
 	g.mu.Lock()
@@ -140,6 +153,9 @@ func (n *AssetStateNode) throttleOf(assetUid string) *geolocationThrottle {
 }
 
 func (n *AssetStateNode) processSubassetsGeolocation(msg common.Message, log *logger.Logger) error {
+	if err := n.conceptualAssetProblem(); err != nil {
+		return err
+	}
 	payload := msg.GetPayload()
 	named, _ := payload["assetUid"].(string)
 	description, _ := payload["assetDescription"].(string)

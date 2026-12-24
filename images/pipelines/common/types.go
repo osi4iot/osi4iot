@@ -100,8 +100,10 @@ type Asset struct {
 	AssetTypeID int     `json:"assetTypeId"`
 	Longitude   float64 `json:"longitude"`
 	Latitude    float64 `json:"latitude"`
-	Created     string  `json:"created"`
-	Updated     string  `json:"updated"`
+	// physical (a thing in a place) or conceptual (the frame of a content, without position): docs/grafo_assets.md §18
+	Nature  string `json:"nature"`
+	Created string `json:"created"`
+	Updated string `json:"updated"`
 }
 
 type Topic struct {

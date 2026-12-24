@@ -27,6 +27,7 @@ type Node struct {
 	AssetUid       string         `json:"assetUid,omitempty"`
 	AssetType      string         `json:"assetType,omitempty"`
 	Context        string         `json:"context,omitempty"`
+	Nature         string         `json:"nature,omitempty"`
 	Longitude      *float64       `json:"longitude,omitempty"`
 	Latitude       *float64       `json:"latitude,omitempty"`
 	DigitalTwinIds []int          `json:"digitalTwinIds,omitempty"`
@@ -102,7 +103,8 @@ func (ix *index) path(n *Node) []string {
 }
 
 // Paths gives the path of each asset (by its uid): the names of the folders
-// and assets above it, from its root asset down. Empty for a root asset.
+// and assets above it, from the top down (the group's folders above a root
+// asset, then its own). Empty for a root asset outside folders.
 func Paths(g *Graph) map[string][]string {
 	ix := newIndex(g)
 	out := map[string][]string{}
@@ -115,14 +117,29 @@ func Paths(g *Graph) map[string][]string {
 	return out
 }
 
+// IsControlRoom says whether an asset is a control room (a virtual asset of
+// context group or organization, which only shows others).
+func (n *Node) IsControlRoom() bool {
+	return n.Kind == "asset" && n.Context != "" && n.Context != "asset"
+}
+
+// IsConceptual says whether an asset is conceptual: the frame of a content
+// (a topic of a course), without position (docs/grafo_assets.md §18).
+func (n *Node) IsConceptual() bool {
+	return n.Kind == "asset" && n.Nature == "conceptual"
+}
+
 func (n *Node) label() string {
 	switch n.Kind {
 	case "asset":
 		kind := "asset"
-		if n.Context == "virtual" {
+		if n.IsControlRoom() {
 			kind = "control room"
 		} else if n.IsSubasset {
 			kind = "subasset"
+		}
+		if n.IsConceptual() {
+			kind = "conceptual " + kind
 		}
 		s := fmt.Sprintf("%s %q", kind, n.Name)
 		if n.AssetUid != "" {
@@ -162,6 +179,16 @@ func counts(g *Graph) (map[string]int, int) {
 	return c, sub
 }
 
+func conceptualCount(g *Graph) int {
+	n := 0
+	for i := range g.Nodes {
+		if g.Nodes[i].IsConceptual() {
+			n++
+		}
+	}
+	return n
+}
+
 // Overview is the graph in at most max characters, for a system prompt or an
 // answer: how many nodes of each kind, then the tree of folders and assets
 // (devices, topics and sensors only counted), the digital twin's own asset
@@ -170,8 +197,12 @@ func Overview(g *Graph, ownAssetUid string, max int) string {
 	ix := newIndex(g)
 	c, sub := counts(g)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d assets (%d of them subassets), %d folders, %d devices, %d topics, %d sensors.\n",
-		c["asset"], sub, c["folder"], c["device"], c["topic"], c["sensor"])
+	conceptual := ""
+	if nc := conceptualCount(g); nc > 0 {
+		conceptual = fmt.Sprintf(", %d conceptual", nc)
+	}
+	fmt.Fprintf(&b, "%d assets (%d of them subassets%s), %d folders, %d devices, %d topics, %d sensors.\n",
+		c["asset"], sub, conceptual, c["folder"], c["device"], c["topic"], c["sensor"])
 	if len(g.Nodes) == 0 {
 		return b.String()
 	}
@@ -265,8 +296,9 @@ func PromptSection(g *Graph, ownAssetUid string) string {
 	}
 	return "## The asset graph of the group (when this agent started)\n" +
 		"How the group's assets are organised: root assets, their subassets (they have no digital twin of their " +
-		"own: the root's twin looks after them) and the folders that classify them. The asset_graph tools give " +
-		"it in full and up to date.\n" + Overview(g, ownAssetUid, PromptMax)
+		"own: the root's twin looks after them) and the folders that classify them (the group's folders at the top " +
+		"classify root assets). A conceptual asset is the frame of a content, without position. The asset_graph " +
+		"tools give it in full and up to date.\n" + Overview(g, ownAssetUid, PromptMax)
 }
 
 // Find resolves a reference to a node: its node uid, an asset's uid, or a name
@@ -348,7 +380,7 @@ func Describe(g *Graph, n *Node, ownAssetUid string) string {
 	if p := ix.path(n); len(p) > 0 {
 		fmt.Fprintf(&b, "In: %s\n", strings.Join(p, " / "))
 	} else {
-		b.WriteString("At the top of the graph (a root asset).\n")
+		b.WriteString("At the top of the graph.\n")
 	}
 	if n.Kind == "asset" {
 		switch {
@@ -359,7 +391,9 @@ func Describe(g *Graph, n *Node, ownAssetUid string) string {
 		case n.IsSubasset:
 			b.WriteString("A subasset: it has no digital twin; the digital twin of its root asset looks after it.\n")
 		}
-		if n.Longitude != nil && n.Latitude != nil && !(*n.Longitude == 0 && *n.Latitude == 0) {
+		if n.IsConceptual() {
+			b.WriteString("Conceptual: the frame of a content, without position (not on maps).\n")
+		} else if n.Longitude != nil && n.Latitude != nil && !(*n.Longitude == 0 && *n.Latitude == 0) {
 			what := "Position"
 			if n.IsSubasset {
 				what = "Base (fixed position)"

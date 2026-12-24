@@ -23,6 +23,7 @@ import (
 type fakeSource struct {
 	sensorCalls int
 	graph       *graphtext.Graph
+	extra       []*common.Asset // more assets of group 7
 }
 
 func (f *fakeSource) GetGroup(id int) *common.Group {
@@ -46,11 +47,11 @@ func (f *fakeSource) GetAssetsByGroupId(id int) []*common.Asset {
 	if id != 7 {
 		return nil
 	}
-	return []*common.Asset{
+	return append([]*common.Asset{
 		{Id: 1, GroupId: 7, AssetUid: "a1", Description: "Portal frame", AssetType: "Structure", Longitude: -0.376, Latitude: 39.47},
 		{Id: 2, GroupId: 7, AssetUid: "a2", Description: "Pump", AssetType: "Pump"},
 		{Id: 3, GroupId: 7, AssetUid: "a3", Description: "Pump", AssetType: "Pump"},
-	}
+	}, f.extra...)
 }
 
 func (f *fakeSource) AssetGraph(ctx context.Context, id int) (*graphtext.Graph, error) {

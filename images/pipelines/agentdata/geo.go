@@ -399,6 +399,9 @@ func (s *Service) geoPoint(c *call) (lon, lat float64, name string, err error) {
 	if err != nil {
 		return 0, 0, "", err
 	}
+	if a.Nature == "conceptual" {
+		return 0, 0, "", fmt.Errorf("the asset %s is conceptual (the frame of a content): it has no position; give lon and lat", a.name())
+	}
 	if a.Lon == 0 && a.Lat == 0 {
 		return 0, 0, "", fmt.Errorf("the asset %s has no location", a.name())
 	}

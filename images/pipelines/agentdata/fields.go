@@ -86,10 +86,12 @@ type AssetInfo struct {
 	Description   string `json:"description"`
 	Type          string `json:"type"`
 	OfDigitalTwin bool   `json:"of_digital_twin"` // the digital twin's own asset
+	// conceptual: the frame of a content, without position (docs/grafo_assets.md §18); empty: physical
+	Nature string `json:"nature,omitempty"`
 	// where it is (geo_data: the value of a geo set at an asset); 0, 0 when it was never placed
 	Lon float64 `json:"-"`
 	Lat float64 `json:"-"`
-	// its folders and assets above it in the group's asset graph, from its root asset (none: a root asset)
+	// its folders and assets above it in the group's asset graph, from the top (none: a root asset outside folders)
 	Path []string `json:"path,omitempty"`
 }
 

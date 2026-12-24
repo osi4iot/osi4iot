@@ -268,6 +268,14 @@ func (s *Service) checkCall(w http.ResponseWriter, req Request) (*call, bool) {
 
 // groupAssets returns the assets of the call's group, the digital twin's
 // first.
+// conceptualOrEmpty: "conceptual" is said; physical, the usual, is left out
+func conceptualOrEmpty(nature string) string {
+	if nature == "conceptual" {
+		return nature
+	}
+	return ""
+}
+
 func (s *Service) groupAssets(c *call) []AssetInfo {
 	var out []AssetInfo
 	paths := s.cachedPaths(c.GroupID)
@@ -279,7 +287,7 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 		own := a.Id == c.dtAssetID
 		hasOwn = hasOwn || own
 		out = append(out, AssetInfo{Uid: a.AssetUid, Description: a.Description, Type: a.AssetType, OfDigitalTwin: own,
-			Lon: a.Longitude, Lat: a.Latitude, Path: paths[a.AssetUid]})
+			Lon: a.Longitude, Lat: a.Latitude, Path: paths[a.AssetUid], Nature: conceptualOrEmpty(a.Nature)})
 	}
 	// The digital twin's asset missing from the flows manager's assets: its
 	// sensors (asked to admin_api) still say which it is.

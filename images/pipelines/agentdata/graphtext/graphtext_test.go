@@ -15,7 +15,7 @@ const sample = `{"groupId":7,"nodes":[
  {"nodeUid":"nd_dev","kind":"device","name":"GPS 0123","props":{},"parentUid":"nd_t1","position":0},
  {"nodeUid":"nd_topic","kind":"topic","name":"gps","props":{},"parentUid":"nd_dev","position":0},
  {"nodeUid":"nd_sensor","kind":"sensor","name":"Position","props":{},"parentUid":"nd_topic","position":0},
- {"nodeUid":"nd_room","kind":"asset","name":"Control room","props":{},"parentUid":null,"position":1,"assetId":9,"assetUid":"a_room","context":"virtual"}
+ {"nodeUid":"nd_room","kind":"asset","name":"Control room","props":{},"parentUid":null,"position":1,"assetId":9,"assetUid":"a_room","context":"group"}
 ],"edges":[{"parentUid":"nd_t1","childUid":"nd_sensor","relation":"measures","position":0}]}`
 
 func graph(t *testing.T) *Graph {
@@ -97,5 +97,39 @@ func TestFindListDescribe(t *testing.T) {
 	s, _ := Find(g, "nd_sensor")
 	if d := Describe(g, s, ""); !strings.Contains(d, `Measures the subasset "Taxi 0123"`) {
 		t.Errorf("sensor:\n%s", d)
+	}
+}
+
+// a course in folders of the group: its topics are conceptual root assets, each with its digital twin
+const course = `{"groupId":8,"nodes":[
+ {"nodeUid":"nd_course","kind":"folder","name":"Structures II","props":{},"parentUid":null,"position":0},
+ {"nodeUid":"nd_block","kind":"folder","name":"Dynamics","props":{},"parentUid":"nd_course","position":0},
+ {"nodeUid":"nd_topic1","kind":"asset","name":"Modal analysis","props":{},"parentUid":"nd_block","position":0,"assetId":11,"assetUid":"a_modal","nature":"conceptual","context":"asset","digitalTwinIds":[5],"longitude":0,"latitude":0},
+ {"nodeUid":"nd_case","kind":"asset","name":"Footbridge case","props":{},"parentUid":"nd_topic1","position":0,"assetId":12,"assetUid":"a_case","nature":"conceptual","isSubasset":true},
+ {"nodeUid":"nd_room","kind":"asset","name":"Course room","props":{},"parentUid":"nd_course","position":1,"assetId":13,"assetUid":"a_room","context":"group"}
+],"edges":[]}`
+
+func TestConceptualAssetsInGroupFolders(t *testing.T) {
+	var g Graph
+	if err := json.Unmarshal([]byte(course), &g); err != nil {
+		t.Fatal(err)
+	}
+	p := Paths(&g)
+	if strings.Join(p["a_modal"], "/") != "Structures II/Dynamics" || strings.Join(p["a_case"], "/") != "Structures II/Dynamics/Modal analysis" {
+		t.Fatalf("paths: %v", p)
+	}
+	o := Overview(&g, "a_modal", 2000)
+	for _, want := range []string{
+		"3 assets (1 of them subassets, 2 conceptual), 2 folders",
+		`- folder "Structures II"`, `    - conceptual asset "Modal analysis" [uid a_modal] (this digital twin's asset)`,
+		`      - conceptual subasset "Footbridge case"`, `  - control room "Course room"`,
+	} {
+		if !strings.Contains(o, want) {
+			t.Errorf("overview lacks %q:\n%s", want, o)
+		}
+	}
+	d := Describe(&g, &g.Nodes[2], "")
+	if !strings.Contains(d, "In: Structures II / Dynamics") || !strings.Contains(d, "without position") || strings.Contains(d, "latitude") {
+		t.Errorf("describe:\n%s", d)
 	}
 }

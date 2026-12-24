@@ -174,6 +174,9 @@ func (n *AssetStateNode) writeDueGeolocation(ctx context.Context, log *logger.Lo
 // processGeolocation keeps the position of a message (its latitude and
 // longitude) in the asset state; a message without a position is ignored
 func (n *AssetStateNode) processGeolocation(msg common.Message, log *logger.Logger) error {
+	if err := n.conceptualAssetProblem(); err != nil {
+		return err
+	}
 	now := time.Now()
 	p, ok := positionFromPayload(msg.GetPayload(), now)
 	if !ok {

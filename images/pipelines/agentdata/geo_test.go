@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"pipelines/common"
 	"pipelines/geo"
 )
 
@@ -161,6 +163,18 @@ func TestGeoData(t *testing.T) {
 	}
 	if code, out := post(t, s, "geo_area", auth(s, map[string]any{"set": "forecast"})); code != http.StatusBadRequest {
 		t.Fatalf("no variable: %d %v", code, out)
+	}
+}
+
+// a conceptual asset (the frame of a content) has no position: geo_data says so
+func TestGeoDataConceptualAsset(t *testing.T) {
+	s, src := newTestService(t, nil)
+	src.extra = []*common.Asset{{Id: 4, GroupId: 7, AssetUid: "a4", Description: "Modal analysis", Nature: "conceptual"}}
+	s.SetGeoStore(dirStore{writeGeoSets(t)})
+	s.now = func() time.Time { return time.Date(2026, 12, 23, 8, 10, 0, 0, time.UTC) }
+	code, out := post(t, s, "geo_point", auth(s, map[string]any{"set": "forecast", "asset": "a4"}))
+	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "conceptual") {
+		t.Fatalf("conceptual asset: %d %v", code, out)
 	}
 }
 
