@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
 const post = vi.fn();
-vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch: vi.fn(), delete: vi.fn() }) }));
+const patch = vi.fn();
+vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch, delete: vi.fn() }) }));
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessToken: "a", refreshToken: "r" }), useAuthDispatch: () => vi.fn() }));
 vi.mock("../DigitalTwin3DViewer/Utils/customHooks", () => ({ useNatsConnection: () => ({ natsClient: null }) }));
 let role = "Admin";
@@ -18,6 +19,17 @@ const graph = {
         { nodeUid: "nd_company01", kind: "asset", name: "Taxi company", props: {}, parentUid: null, position: 0, digitalTwinIds: [1] },
         { nodeUid: "nd_north0001", kind: "folder", name: "North", props: {}, parentUid: "nd_company01", position: 0 },
         { nodeUid: "nd_taxi00001", kind: "asset", name: "Taxi 0123", props: {}, parentUid: "nd_north0001", position: 0, isSubasset: true },
+        {
+            nodeUid: "nd_device001",
+            kind: "device",
+            name: "Taxi company · device",
+            props: {},
+            parentUid: "nd_company01",
+            position: 1,
+            deviceUid: "dv1",
+            deviceHasCredentials: false,
+            deviceDisabled: false,
+        },
     ],
     edges: [],
 };
@@ -26,6 +38,7 @@ describe("Group admin → Asset graph", () => {
     beforeEach(() => {
         get.mockReset().mockResolvedValue({ data: graph });
         post.mockReset();
+        patch.mockReset();
         role = "Admin";
     });
 
@@ -61,6 +74,37 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(await screen.findByRole("button", { name: /New group folder/ }));
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/folder$/), { parentNodeUid: null, name: "Structures II" }, expect.anything()),
+        );
+    });
+
+    it("gives a device a password and shows it once; disables it", async () => {
+        post.mockResolvedValue({ data: { username: "dev_dv1", password: "s3cret-pass" } });
+        patch.mockResolvedValue({ data: graph });
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("Taxi company · device"));
+        expect(screen.getByText("dev_dv1")).toBeInTheDocument();
+        expect(screen.getByText(/None yet/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Give a password/ }));
+        const dialog = await screen.findByRole("dialog", { name: "Credentials of the device" });
+        expect(dialog).toHaveTextContent("s3cret-pass");
+        expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device\/nd_device001\/password$/), {}, expect.anything());
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        expect(screen.queryByText("s3cret-pass")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Disable/ }));
+        await waitFor(() =>
+            expect(patch).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device\/nd_device001$/), { isDisabled: true }, expect.anything()),
+        );
+    });
+
+    it("creates a device under an asset", async () => {
+        post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
+        vi.spyOn(window, "prompt").mockReturnValue("Tablet");
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("Taxi 0123"));
+        fireEvent.click(screen.getByRole("button", { name: /New device/ }));
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device$/), { assetNodeUid: "nd_taxi00001", name: "Tablet" }, expect.anything()),
         );
     });
 

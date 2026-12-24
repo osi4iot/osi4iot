@@ -46,6 +46,9 @@ export interface GraphNode {
     isSubasset?: boolean;
     // a device, topic or sensor (stage G2: made from the topics and sensors of each asset; they go with it)
     deviceUid?: string;
+    deviceDescription?: string;
+    deviceDisabled?: boolean;
+    deviceHasCredentials?: boolean;
     topicUid?: string;
     topicType?: string;
     topicRef?: string;
@@ -150,12 +153,29 @@ const natureOf = (n: GraphNode): string => (n.nature === "conceptual" ? "concept
 
 // Why a node may not go under another (null: at the top, a root asset or a folder of the group), or null if it may;
 // the server has the last word (admin_api graphRules.ts, moveProblem)
+// the topics a device publishes or receives: they go under a device of their asset (the others, under the asset)
+export const DEVICE_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev"];
+
+export const isDeviceTopic = (n: GraphNode): boolean => n.kind === "topic" && DEVICE_TOPIC_TYPES.includes(n.topicType ?? "");
+
+// the nearest asset above a node
+export const assetOfNode = (graph: AssetGraph, uid: string): GraphNode | undefined =>
+    ancestors(graph, uid).find((a) => a.kind === "asset");
+
 export const dropProblem = (graph: AssetGraph, nodeUid: string, parentUid: string | null): string | null => {
     const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
     const node = byUid.get(nodeUid);
     if (!node) return "The node is not in the graph";
     if (parentUid === node.parentUid) return null;
-    if (node.kind === "device" || node.kind === "topic" || node.kind === "sensor") return `A ${node.kind} goes with its asset`;
+    if (node.kind === "device" || node.kind === "sensor") return `A ${node.kind} goes with its asset`;
+    if (node.kind === "topic") {
+        if (!isDeviceTopic(node)) return "A topic of the digital twin stays under its asset";
+        const parent = parentUid === null ? undefined : byUid.get(parentUid);
+        if (parent?.kind !== "device") return "A device topic goes under a device";
+        const own = assetOfNode(graph, nodeUid);
+        if (!own || own.nodeUid !== assetOfNode(graph, parent.nodeUid)?.nodeUid) return "A device topic goes only to another device of its asset";
+        return null;
+    }
     if (parentUid === null) {
         if (node.kind !== "asset" && node.kind !== "folder") return "Only an asset or a folder can be at the top";
     } else {

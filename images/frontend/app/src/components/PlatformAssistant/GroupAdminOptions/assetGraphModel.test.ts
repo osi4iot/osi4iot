@@ -74,6 +74,22 @@ describe("the asset graph of a group", () => {
         expect(dropProblem(graph, "nd_sensor", "nd_t2")).toMatch(/goes with its asset/);
     });
 
+    it("moves a device topic only to another device of its asset (stage G2b)", () => {
+        const g: AssetGraph = {
+            ...graph,
+            nodes: [
+                ...graph.nodes.map((n) => (n.nodeUid === "nd_topic" ? { ...n, topicType: "dev2pdb_wt" } : n)),
+                node("nd_tablet", "device", "Tablet 0123", "nd_t1", { position: 1 }),
+                node("nd_dev2", "device", "GPS 0789", "nd_t2"),
+                node("nd_twin", "topic", "sim2dtm", "nd_company", { topicType: "sim2dtm" }),
+            ],
+        };
+        expect(dropProblem(g, "nd_topic", "nd_tablet")).toBeNull();
+        expect(dropProblem(g, "nd_topic", "nd_dev2")).toMatch(/another device of its asset/);
+        expect(dropProblem(g, "nd_topic", "nd_t1")).toMatch(/goes under a device/);
+        expect(dropProblem(g, "nd_twin", "nd_dev2")).toMatch(/digital twin stays/);
+    });
+
     it("keeps folders of the group above root assets and subassets of the nature of their root", () => {
         const course: AssetGraph = {
             groupId: 2,

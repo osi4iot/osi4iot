@@ -6,7 +6,26 @@
 import { DragEvent, FC, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import { AxiosError } from "axios";
-import { BookOpen, ChevronDown, ChevronRight, Folder, FolderPlus, ListTree, Network, Package, Pencil, Radio, RefreshCw, Rss, Thermometer, Trash2 } from "lucide-react";
+import {
+    Ban,
+    BookOpen,
+    ChevronDown,
+    ChevronRight,
+    Copy,
+    Folder,
+    FolderPlus,
+    KeyRound,
+    ListTree,
+    Network,
+    Package,
+    Pencil,
+    Plus,
+    Radio,
+    RefreshCw,
+    Rss,
+    Thermometer,
+    Trash2,
+} from "lucide-react";
 import { Background, Controls, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -31,6 +50,7 @@ import {
     filteredRows,
     graphLayout,
     measuresOf,
+    isDeviceTopic,
     treeRows,
 } from "./assetGraphModel";
 
@@ -218,6 +238,8 @@ const AssetGraphContainer: FC = () => {
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
     const [selectedUid, setSelectedUid] = useState<string | null>(null);
     const [dragUid, setDragUid] = useState<string | null>(null);
+    // the password of a device, shown once after it is made
+    const [credentials, setCredentials] = useState<{ device: string; username: string; password: string } | null>(null);
     const [targetUid, setTargetUid] = useState<string | null | undefined>(undefined);
 
     useEffect(() => {
@@ -319,6 +341,54 @@ const AssetGraphContainer: FC = () => {
             () => setSelectedUid(selected.parentUid),
         );
     };
+    // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
+    const deviceUrl = (n: GraphNode) => `${api(groupId as number)}/device/${n.nodeUid}`;
+    const deviceActions: DeviceActions = {
+        create: () => {
+            if (!groupId || !selected || selected.kind !== "asset") return;
+            const name = window.prompt(`Name of the new device of ${selected.name}`)?.trim();
+            if (!name) return;
+            void write(
+                () => http().post(`${api(groupId)}/device`, { assetNodeUid: selected.nodeUid, name }, axiosAuth(accessToken) as any),
+                (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? selected.nodeUid),
+            );
+        },
+        rename: () => {
+            if (!groupId || !selected || selected.kind !== "device") return;
+            const name = window.prompt("New name of the device", selected.name)?.trim();
+            if (!name || name === selected.name) return;
+            void write(() => http().patch(deviceUrl(selected), { name }, axiosAuth(accessToken) as any));
+        },
+        toggleDisabled: () => {
+            if (!groupId || !selected || selected.kind !== "device") return;
+            const isDisabled = !selected.deviceDisabled;
+            if (isDisabled && !window.confirm(`Disable ${selected.name}? It will not be able to connect.`)) return;
+            void write(() => http().patch(deviceUrl(selected), { isDisabled }, axiosAuth(accessToken) as any));
+        },
+        password: () => {
+            if (!groupId || !selected || selected.kind !== "device") return;
+            if (selected.deviceHasCredentials && !window.confirm(`A new password for ${selected.name}? The one it has stops working.`)) return;
+            const device = selected;
+            setNotice(null);
+            http()
+                .post(`${deviceUrl(device)}/password`, {}, axiosAuth(accessToken) as any)
+                .then(({ data }) => {
+                    const { username, password } = data as { username: string; password: string };
+                    setCredentials({ device: device.name, username, password });
+                    setReloads((n) => n + 1);
+                })
+                .catch((e: unknown) => setNotice(reason(e)));
+        },
+        remove: () => {
+            if (!groupId || !selected || selected.kind !== "device") return;
+            if (!window.confirm(`Delete the device ${selected.name}?`)) return;
+            void write(
+                () => http().delete(deviceUrl(selected), axiosAuth(accessToken) as any),
+                () => setSelectedUid(selected.parentUid),
+            );
+        },
+    };
+
     const setColor = (color: string | null) => {
         if (!groupId || !selected) return;
         const props = { ...selected.props };
@@ -359,7 +429,7 @@ const AssetGraphContainer: FC = () => {
         }
         void write(() => http().post(`${api(groupId)}/move`, { nodeUid, parentNodeUid: uid }, axiosAuth(accessToken) as any));
     };
-    const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset");
+    const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n));
 
     const flow = useMemo(() => {
         if (!shown || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
@@ -533,11 +603,29 @@ const AssetGraphContainer: FC = () => {
                     )}
                 </Main>
                 <Side aria-label="Details of the node">
+                    {credentials && (
+                        <Credentials role="dialog" aria-label="Credentials of the device">
+                            <strong>{credentials.device}</strong>
+                            <p>It connects by NATS or MQTT with this username and password. The password is shown only now: keep it.</p>
+                            {(["username", "password"] as const).map((k) => (
+                                <div key={k} className="secret">
+                                    <span>{k === "username" ? "Username" : "Password"}</span>
+                                    <code>{credentials[k]}</code>
+                                    <button type="button" aria-label={`Copy the ${k}`} onClick={() => void navigator.clipboard?.writeText(credentials[k])}>
+                                        <Copy size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                            <button type="button" onClick={() => setCredentials(null)}>
+                                Done
+                            </button>
+                        </Credentials>
+                    )}
                     {!selected || !graph ? (
                         <Message>
                             Choose a node to see it.
                             {isAdmin &&
-                                " Drag an asset onto another to make it its subasset, or onto a folder to put it there. Folders at the top are the group's: they classify root assets."}
+                                " Drag an asset onto another to make it its subasset, or onto a folder to put it there; a device topic onto another device of its asset. Folders at the top are the group's: they classify root assets."}
                         </Message>
                     ) : (
                         <NodeDetails
@@ -552,6 +640,7 @@ const AssetGraphContainer: FC = () => {
                             onColor={setColor}
                             onReorder={reorder}
                             onSelect={setSelectedUid}
+                            device={deviceActions}
                         />
                     )}
                 </Side>
@@ -559,6 +648,43 @@ const AssetGraphContainer: FC = () => {
         </Page>
     );
 };
+
+interface DeviceActions {
+    create: () => void;
+    rename: () => void;
+    toggleDisabled: () => void;
+    password: () => void;
+    remove: () => void;
+}
+
+const Credentials = styled.div`
+    border: 1px solid ${c.accent};
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    p {
+        margin: 0;
+        color: ${c.textMuted};
+    }
+    .secret {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .secret span {
+        width: 70px;
+        color: ${c.textMuted};
+    }
+    .secret code {
+        flex: 1;
+        word-break: break-all;
+        user-select: all;
+    }
+`;
 
 const NodeDetails: FC<{
     node: GraphNode;
@@ -572,7 +698,8 @@ const NodeDetails: FC<{
     onColor: (color: string | null) => void;
     onReorder: (step: -1 | 1) => void;
     onSelect: (uid: string) => void;
-}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect }) => {
+    device: DeviceActions;
+}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device }) => {
     const color = colorOf(node);
     const measures = measuresOf(graph, node.nodeUid);
     const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
@@ -611,6 +738,22 @@ const NodeDetails: FC<{
                     <>
                         <dt>Uid</dt>
                         <dd>{node.assetUid || node.deviceUid || node.topicUid || node.sensorUid}</dd>
+                    </>
+                )}
+                {node.kind === "device" && (
+                    <>
+                        <dt>Connects as</dt>
+                        <dd>
+                            <code>dev_{node.deviceUid}</code>
+                        </dd>
+                        <dt>Password</dt>
+                        <dd>{node.deviceHasCredentials ? "Given" : "None yet: it cannot connect"}</dd>
+                        {node.deviceDisabled && (
+                            <>
+                                <dt>State</dt>
+                                <dd>Disabled</dd>
+                            </>
+                        )}
                     </>
                 )}
                 {node.kind === "topic" && (
@@ -684,6 +827,29 @@ const NodeDetails: FC<{
                             <FolderPlus size={14} /> New folder
                         </button>
                     )}
+                    {node.kind === "asset" && !isControlRoomNode(node) && (
+                        <button type="button" onClick={device.create}>
+                            <Plus size={14} /> New device
+                        </button>
+                    )}
+                    {node.kind === "device" && (
+                        <>
+                            <button type="button" onClick={device.password}>
+                                <KeyRound size={14} /> {node.deviceHasCredentials ? "New password" : "Give a password"}
+                            </button>
+                            <button type="button" onClick={device.rename}>
+                                <Pencil size={14} /> Rename
+                            </button>
+                            <button type="button" onClick={device.toggleDisabled}>
+                                <Ban size={14} /> {node.deviceDisabled ? "Enable" : "Disable"}
+                            </button>
+                            {children === 0 && (
+                                <button type="button" onClick={device.remove}>
+                                    <Trash2 size={14} /> Delete
+                                </button>
+                            )}
+                        </>
+                    )}
                     {node.kind === "folder" && (
                         <>
                             <button type="button" onClick={onRename}>
@@ -706,7 +872,7 @@ const NodeDetails: FC<{
                     )}
                 </div>
             )}
-            {!isAdmin && <Message>Only the group's administrators change the folders and the subassets.</Message>}
+            {!isAdmin && <Message>Only the group's administrators change the folders, the subassets and the devices.</Message>}
         </>
     );
 };
