@@ -171,7 +171,7 @@
                   "id": "warehouse",
                   "type": "geojson",
                   "title": "Warehouse",
-                  "geojson": "{\"type\": \"FeatureCollection\", \"features\": [{\"type\": \"Feature\", \"properties\": {\"name\": \"Warehouse\", \"height\": 9}, \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[-0.4186161, 39.4266109], [-0.4183838, 39.4266109], [-0.4183838, 39.4269892], [-0.4186161, 39.4269892], [-0.4186161, 39.4266109]]]}}]}",
+                  "geojson": "{\"type\": \"FeatureCollection\", \"features\": [{\"type\": \"Feature\", \"properties\": {\"name\": \"Warehouse\", \"height\": 10, \"roof:shape\": \"gabled\", \"roof:height\": 2}, \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[-0.4186161, 39.4266109], [-0.4183838, 39.4266109], [-0.4183838, 39.4269892], [-0.4186161, 39.4269892], [-0.4186161, 39.4266109]]]}}]}",
                   "color": "#e8590c",
                   "opacity": 0.5,
                   "label": "name"
@@ -223,7 +223,7 @@
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "**An industrial estate beside a ravine.** A warehouse in an estate of Paiporta, beside the Barranco del Poyo, which flooded the towns south of Valencia in October 2024 (the place is approximate). The twin gathers what the map panel of the platform can do:\n\n- **Terrain**: the MDT of the IGN around the estate, read by a Raster node when the pipeline starts.\n- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.\n- **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal frame of the warehouse solved under its strongest hour (slide **Warehouse**).\n- **Wind around the buildings**: the same forecast around the warehouse and the buildings of OpenStreetMap, with OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes and the corners at 1.75 m, a pedestrian.\n- **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at the warehouse.\n- **Chat**: ask about all of it (\"will the warehouse flood?\", \"when is the strongest wind?\"): the assistant reads the geo sets with the MCP server `geo_data`.\n\nA demonstration on a coarse terrain (15 m): not a flood study."
+            "text": "**An industrial estate beside a ravine.** A warehouse in an estate of Paiporta, beside the Barranco del Poyo, which flooded the towns south of Valencia in October 2024 (the place is approximate). The twin gathers what the map panel of the platform can do:\n\n- **Terrain**: the MDT of the IGN around the estate, read by a Raster node when the pipeline starts.\n- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.\n- **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal frame of the warehouse solved under its strongest hour (slide **Warehouse**).\n- **Wind around the buildings**: the same forecast around the warehouse, the buildings of OpenStreetMap and the tanks and canopy of a 3D scene, on the relief, with OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes and the corners at 1.75 m, a pedestrian; its pressures load the warehouse (slide **Loads**) and the tanks and the canopy (slide **Yard**).\n- **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at the warehouse.\n- **Chat**: ask about all of it (\"will the warehouse flood?\", \"when is the strongest wind?\"): the assistant reads the geo sets with the MCP server `geo_data`.\n\nA demonstration on a coarse terrain (15 m): not a flood study."
           }
         ]
       },
@@ -352,6 +352,12 @@
               ],
               "time": {
                 "follow": "live"
+              },
+              "terrain": {
+                "set": "terrain",
+                "variable": "elevation",
+                "exaggeration": 1,
+                "hillshade": true
               }
             }
           },
@@ -421,7 +427,7 @@
             "y": 8,
             "w": 4,
             "h": 4,
-            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own, in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\n*Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes the same directions with it: how often the wind at each cell passes each speed, with the gusts from the turbulence of OpenFOAM. The layer *Comfort at 1.75 m* shows the classes of Lawson: blue for sitting, green for standing, yellow for strolling, orange for walking, red uncomfortable.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
+            "text": "**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gabled roof), the tanks and the canopy of the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends each forecast to `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own, in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each building, the speed-up at the corners and in the passages.\n\n*Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes the same directions with it: how often the wind at each cell passes each speed, with the gusts from the turbulence of OpenFOAM. The layer *Comfort at 1.75 m* shows the classes of Lawson: blue for sitting, green for standing, yellow for strolling, orange for walking, red uncomfortable.\n\nLawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then): a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."
           }
         ]
       },
@@ -497,7 +503,82 @@
             "y": 8,
             "w": 4,
             "h": 4,
-            "text": "**The warehouse under the wind of OpenFOAM.** The FEM Runner node of type `cfd_wind` of the slide **Buildings** takes the warehouse as a box of 20 × 42 × 9 m (its GeoJSON, in place of the buildings of OpenStreetMap under it) and keeps, with its cases, the pressure coefficient Cp at points about 2 m apart on its walls and roof, for each of the 12 directions (`cfdLoadBuildings`). *Load the warehouse* sends a box of shells of the same size (concrete 25 cm thick, fixed at the ground) and the wind to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the box by the longitude and latitude of its south-west corner, mixes the two directions next to the wind's own, and loads each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.\n\nIt needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some 45 minutes the first time). A sketch to see the order and the pattern of the loads, not a design."
+            "text": "**The warehouse under the wind of OpenFOAM.** The FEM Runner node of type `cfd_wind` of the slide **Buildings** takes the warehouse as a building of 20 × 42 m (its GeoJSON, in place of the buildings of OpenStreetMap under it), 8 m to the eaves and 10 m to its ridge (`roof:shape` gabled), and keeps, with its cases, the pressure coefficient Cp at points about 2 m apart on its walls and roof, for each of the 12 directions (`cfdLoadBuildings`). *Load the warehouse* sends a skin of shells of the same shape (concrete 25 cm thick, fixed at the ground) and the wind to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the skin by the longitude and latitude of its south-west corner, mixes the two directions next to the wind's own, and loads each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.\n\nIt needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some 45 minutes the first time). A sketch to see the order and the pattern of the loads, not a design."
+          }
+        ]
+      },
+      {
+        "id": "yard",
+        "title": "The tanks and the canopy under the wind of OpenFOAM",
+        "tag": "Yard",
+        "panels": [
+          {
+            "id": "yard-3d",
+            "type": "model",
+            "title": "The yard: its scene and its structure under the wind",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12
+          },
+          {
+            "id": "yard-sim",
+            "type": "simulator",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 4,
+            "title": "A wind on the yard",
+            "format": {
+              "speed": {
+                "label": "Wind at 10 m",
+                "units": "m/s",
+                "minValue": 5,
+                "maxValue": 45,
+                "defaultValue": 25,
+                "step": 1
+              },
+              "direction": {
+                "label": "From (0 north, 90 east, 270 west)",
+                "units": "°",
+                "minValue": 0,
+                "maxValue": 330,
+                "defaultValue": 270,
+                "step": 30
+              },
+              "gust": {
+                "label": "Gust factor",
+                "units": "",
+                "minValue": 1,
+                "maxValue": 2,
+                "defaultValue": 1.5,
+                "step": 0.1
+              },
+              "load": {
+                "type": "button",
+                "label": "Load the yard"
+              }
+            }
+          },
+          {
+            "id": "yard-loads",
+            "type": "markdown",
+            "title": "The loads",
+            "x": 8,
+            "y": 4,
+            "w": 4,
+            "h": 4,
+            "text": "{{dtm2sim.yard.state}}\n\n{{dtm2sim.yard.loads}}"
+          },
+          {
+            "id": "yard-about",
+            "type": "markdown",
+            "title": "How it is loaded",
+            "x": 8,
+            "y": 8,
+            "w": 4,
+            "h": 4,
+            "text": "**The yard under the wind of OpenFOAM.** The 3D scene of this slide (a glb, in metres with z up) has two concrete tanks of 8 m across and 10 m high and a canopy of 12 × 8 m on four columns. The FEM Runner node of type `cfd_wind` of the slide **Buildings** places it 30 m east of the centre of the warehouse, its y axis to the north (`cfdScenes`), each object standing on the terrain of the IGN, and keeps the pressure coefficients on the tanks and the canopy, both of its sides (`scene:yard` in `cfdLoadBuildings`); the columns are too thin for its cells of 1 m and stay out of the wind (`cfd = ignore` in their extras).\n\n*Load the yard* idealises the scene as a structure with `fem.FromScene` (each tank a shell of 25 cm of concrete on its skin, drawn as a closed cylinder with the role `surface`; the canopy a steel shell of 12 mm at its mid-plane; the columns bars; fixed where they stand) and sends it to a FEM Runner node with *Loads of the wind of OpenFOAM* and *Scene of the model* = yard: placed where the scene is in the wind, each tank takes the pressures of its own surface at its height, and the canopy the difference of those of its two sides. The results are drawn over the scene.\n\nIt needs the cases with pressures: press *Calculate this wind* in **Buildings** once after loading this twin. A sketch to see the order and the pattern of the loads, not a design."
           }
         ]
       }

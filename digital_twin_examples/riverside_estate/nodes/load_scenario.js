@@ -1,22 +1,49 @@
 // ===== Riverside estate: the warehouse under the wind of OpenFOAM =====
 // The simulator of the slide "loads" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
 // gust factor) and the button "Load the warehouse". This node sends to the FEM Runner node "the warehouse under
-// OpenFOAM" (output 2) a model of the warehouse, a box of shells of 20 × 42 × 9 m (x to the east, y to the north, its
-// corner at the south-west; open to the ground) and the wind in payload.windLoad: the node places the box among the
+// OpenFOAM" (output 2) a model of the warehouse, a skin of shells of 20 × 42 m, 8 m to the eaves and 10 m to the ridge
+// (x to the east, y to the north, its corner at the south-west; open to the ground) and the wind in payload.windLoad:
+// the node places the skin among the
 // pressures that OpenFOAM calculated on the walls and roof of the warehouse (the FEM Runner node of type cfd_wind keeps
 // them, cfdLoadBuildings = Warehouse) and loads each of its elements with q · (Cp − Cp inside). The texts go to
 // dtm2sim (output 1).
 const SLIDE = "loads";
-const SPAN = 20, LENGTH = 42, HEIGHT = 9; // m: as the GeoJSON of the warehouse in the node of type cfd_wind
+const SPAN = 20, LENGTH = 42, EAVES = 8, RIDGE = 10; // m: as the GeoJSON of the warehouse in the node of type cfd_wind
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 
-// the walls and roof as a skin of concrete 25 cm thick, fixed at the ground: a sketch to see where the wind pushes and
-// pulls, not a design of the warehouse
-function box() {
+// the walls and the gabled roof as a skin of concrete 25 cm thick, fixed at the ground: a sketch to see where the wind
+// pushes and pulls, not a design of the warehouse. Its triangles of about 1.5 m, the nodes shared along the edges.
+function skin() {
+    const nodes = [], elements = [], index = {};
+    const roof = (x) => EAVES + (RIDGE - EAVES) * (1 - Math.abs(x - SPAN / 2) / (SPAN / 2));
+    const at = (p) => {
+        const key = p.map((c) => c.toFixed(3)).join(",");
+        if (!(key in index)) {
+            index[key] = nodes.length;
+            nodes.push(p);
+        }
+        return index[key];
+    };
+    // a patch of nu × nv quads, each two triangles, through point(u, v) with u, v from 0 to 1
+    const patch = (nu, nv, point) => {
+        for (let i = 0; i < nu; i++) {
+            for (let j = 0; j < nv; j++) {
+                const a = at(point(i / nu, j / nv)), b = at(point((i + 1) / nu, j / nv));
+                const c = at(point((i + 1) / nu, (j + 1) / nv)), d = at(point(i / nu, (j + 1) / nv));
+                elements.push([a, b, c], [a, c, d]);
+            }
+        }
+    };
+    const nx = 14, ny = 28, nz = 6; // across, along, up the walls
+    for (const y of [0, LENGTH]) patch(nx, nz, (u, v) => [u * SPAN, y, v * roof(u * SPAN)]); // the gables
+    for (const x of [0, SPAN]) patch(ny, nz, (u, v) => [x, u * LENGTH, v * EAVES]); // the long walls
+    patch(nx, ny, (u, v) => [u * SPAN, v * LENGTH, roof(u * SPAN)]); // the two slopes (the ridge at u = ½)
     return {
         problem: "structural",
-        mesh: { box: { lx: SPAN, ly: LENGTH, lz: HEIGHT, cell: 1.5, faces: ["top", "front", "back", "left", "right"] } },
+        elemType: "SHELL3D",
+        nodes: nodes,
+        elements: elements,
         materials: { concrete: { E: 3e10, nu: 0.2, rho: 2500 } },
         sections: { skin: { t: 0.25 } },
         properties: [{ elements: "all", material: "concrete", section: "skin" }],
@@ -37,7 +64,7 @@ function process(msg) {
     const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
     if (p.load === 1) {
         panel.state = "🚀 **Sent:** " + wind + ".";
-        return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: box(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
+        return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
     }
     panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**.";
     return [{ topic: msg.topic, payload: out }, null];

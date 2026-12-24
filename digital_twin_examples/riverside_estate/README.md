@@ -1,7 +1,7 @@
 # Riverside estate
 
 A warehouse in an industrial estate of Paiporta (Valencia), beside the Barranco del Poyo: the example of the Map panel
-(docs/mapas.md, deliveries M6 and M7). The place is approximate (`CENTER` and `WAREHOUSE` in `build.py`, and the same constants
+(docs/mapas.md, deliveries M6 and M7; docs/cfd_viento.md §15–17). The place is approximate (`CENTER` and `WAREHOUSE` in `build.py`, and the same constants
 in the nodes): check it on the map before showing it.
 
 Load `viewer_data.zip` in a digital twin (**Viewer data › Load files…**). Its asset is the warehouse: give it its
@@ -12,16 +12,19 @@ position (−0.4185, 39.4268) so that the chat and the Assets layer find it.
 | Slide | Panels | Nodes |
 |---|---|---|
 | **site** | Map (orthophoto PNOA, relief of the terrain, the flood's greatest depth and arrival, the rain of the forecast, the local wind as colours and particles, the warehouse), flood simulator, forecast, local wind, the flood at the warehouse | Raster (IGN MDT, 1.5 km around, 15 m) → set `terrain`; Weather (Open-Meteo, hourly) → set `forecast` → *Forecast* → FEM Runner wind → set `local_wind` (10 and 30 m); simulator → *Flood scenario* → FEM Runner flood → sets `flood`, `flood_max` → *Flood report* |
-| **buildings** | Map (the wind at 1.75 m as colours and particles, at 10 m hidden), a simulator (a wind at 10 m and where it comes from; *Calculate this wind*, *Calculate the forecast*, *Calculate the comfort*), the wind at the door or the comfort, how it is calculated, FEM runner logs (OpenFOAM's log, the jobs waiting, Cancel) | *Forecast* (every hour), or the simulator → *Wind scenario* (the wind chosen, or the last forecast kept by *Forecast* in the twin's store) → FEM Runner cfd_wind (the buildings of OpenStreetMap within 250 m, a square of 300 m around the warehouse in cells of 3 m, 12 directions, 600 000 cells and 500 iterations a direction, the jobs queued) → set `cfd_wind` (`wind_1_75m`, `wind_10m`) → *Wind around the buildings*; *Calculate the comfort* → the same cases with 10 years of ERA5 → set `cfd_comfort` (the classes of Lawson, layer *Comfort at 1.75 m*) |
+| **buildings** | Map (the relief, the wind at 1.75 m as colours and particles, at 10 m hidden), a simulator (a wind at 10 m and where it comes from; *Calculate this wind*, *Calculate the forecast*, *Calculate the comfort*), the wind at the door or the comfort, how it is calculated, FEM runner logs (OpenFOAM's log, the jobs waiting, Cancel) | *Forecast* (every hour), or the simulator → *Wind scenario* (the wind chosen, or the last forecast kept by *Forecast* in the twin's store) → FEM Runner cfd_wind (the buildings of OpenStreetMap within 250 m, the warehouse with its gabled roof, the scene of the slide **yard** placed east of it (`cfdScenes`), on the relief of a Raster node of the IGN at 5 m on this slide (`cfdTerrainSet`), a paved ground of z₀ = 0.05 m (`cfdGroundRoughness`), a square of 300 m around the warehouse in cells of 3 m, 12 directions, 600 000 cells and 500 iterations a direction, the jobs queued) → set `cfd_wind` (`wind_1_75m`, `wind_10m`) → *Wind around the buildings*; *Calculate the comfort* → the same cases with 10 years of ERA5 → set `cfd_comfort` (the classes of Lawson, layer *Comfort at 1.75 m*) |
 | **warehouse** | 3D model: a portal frame of the warehouse with its bending moments; how it is loaded | *Warehouse under the wind*: the strongest hour of the local wind at the warehouse (`geo.ReadFromSlide`), its peak pressure (`geo.WindPressure`) and the frame solved by go.fem (`fem.SaveToSlide`) |
-| **loads** | 3D model: the warehouse as a box of shells under the wind of OpenFOAM; a simulator (a wind at 10 m, where it comes from, a gust factor; *Load the warehouse*), the loads (q, the range of the pressures, the force), how it is loaded | the simulator → *Warehouse loads scenario* (a box of 20 × 42 × 9 m and `payload.windLoad`) → FEM Runner viewer with *Loads of the wind of OpenFOAM* (placed by its south-west corner; the Cp that the node cfd_wind keeps on the warehouse, `cfdLoadBuildings`; inside Cp +0.2) → *Warehouse loads report* |
+| **loads** | 3D model: the warehouse as a skin of shells under the wind of OpenFOAM; a simulator (a wind at 10 m, where it comes from, a gust factor; *Load the warehouse*), the loads (q, the range of the pressures, the force), how it is loaded | the simulator → *Warehouse loads scenario* (a skin of 20 × 42 m, 8 m to the eaves and 10 m to the ridge, and `payload.windLoad`) → FEM Runner viewer with *Loads of the wind of OpenFOAM* (placed by its south-west corner; the Cp that the node cfd_wind keeps on the warehouse, `cfdLoadBuildings`; inside Cp +0.2) → *Warehouse loads report* |
+| **yard** | 3D: the scene (`scenes/yard.glb`: two concrete tanks of 8 × 10 m and a steel canopy of 12 × 8 m on four columns) with the structure under the wind drawn over it (the FEM model `loads`); a simulator (a wind, *Load the yard*), the loads, how it is loaded | the simulator → *Yard loads scenario* (`fem.FromScene` of the scene: the tanks shells on their skin, `fem_role` surface; the canopy a shell, `fem_role` shell; the columns bars, out of the wind with `cfd` = ignore; fixed at `base`) → FEM Runner viewer with *Loads of the wind of OpenFOAM* and *Scene of the model* = yard (the pressures that the node cfd_wind keeps on `scene:yard`, each object at its height, the canopy loaded by the difference of its two sides) → *Yard loads report* |
 
 Five Alarm nodes update the status of the asset: the gust and the rain of the next 24 h, the peak pressure on the
 warehouse, the wind at its door (OpenFOAM, at 1.75 m) and the water at the warehouse in the last flood simulated.
 
-The warehouse is a defined box of 20 × 42 × 9 m (`SPAN`, `LENGTH`, `HEIGHT` in `build.py`): the node cfd_wind adds it
-(its GeoJSON) to the buildings of OpenStreetMap, in place of those under it, and keeps the pressures on its walls and
-roof for the slide **loads**.
+The warehouse is a defined building of 20 × 42 m, 8 m to the eaves and 10 m to a gabled ridge (`SPAN`, `LENGTH`,
+`EAVES`, `RIDGE` in `build.py`): the node cfd_wind adds it (its GeoJSON, with `roof:shape`) to the buildings of
+OpenStreetMap, in place of those under it, and keeps the pressures on its walls and roof for the slide **loads**. The
+scene of the yard is written by `build.py` (`scenes/yard.glb`, `YARD`, `TANKS`, `CANOPY`): its canopy is drawn 1.5 m
+deep so that the cells of 1 m of OpenFOAM see its two sides.
 
 The wind around the buildings needs the service `fem_runner_cfd` (`osi4iot service fem_cfd on`): its first job
 calculates the 12 directions with OpenFOAM (some minutes each, one CPU each), the next ones only mix them.
@@ -33,6 +36,7 @@ more than half a metre of water?".
 ## Files
 
 - `nodes/*.js`: the Function nodes.
+- `scenes/yard.glb`: the scene of the slide yard, written by `build.py`.
 - `runner/`: runs them through a session with the go.fem and geo of `images/pipelines` (the geo sets of the bucket
   are simulated), and stops on what is wrong.
 - `build.py`: runs `runner/`, then writes `pipeline.yml`, `viewer_config.json` and `viewer_data.zip`. Run

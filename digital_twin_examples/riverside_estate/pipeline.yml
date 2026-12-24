@@ -22,7 +22,7 @@ nodes:
     set: terrain
   wires: []
 - name: Forecast (Open-Meteo)
-  nodeUid: axzLJgNtVioSlk9jmvML
+  nodeUid: vSDXyjOlwJkq9TiTgtBA
   type: Weather
   x: 280
   y: 160
@@ -48,9 +48,9 @@ nodes:
     slide: site
     set: forecast
   wires:
-  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: axzLJgNtVioSlk9jmvML
 - name: Forecast
-  nodeUid: qbsbQpun1cX4DywcTARP
+  nodeUid: axzLJgNtVioSlk9jmvML
   type: Function
   x: 520
   y: 160
@@ -121,12 +121,12 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
-    - nodeEndUid: OacXd62C37ueTiT3rWf6
-  - - nodeEndUid: UlqRBt9GbgPV3FeODabD
-    - nodeEndUid: nKwPAZsVOqgVdb4L9Utf
+  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+    - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: nKwPAZsVOqgVdb4L9Utf
+    - nodeEndUid: 3HWKh8KMiRCzEYJpyXyz
 - name: 'FEM Runner: the local wind'
-  nodeUid: jTeScUKjFk4pkGQS3uuz
+  nodeUid: aCHB8F7Jk8eMFQkA5G2i
   type: FemRunner
   x: 760
   y: 80
@@ -152,11 +152,11 @@ nodes:
     verticalWeight: 1
     windHours: 48
   wires:
-  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
-  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
-  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
+  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
+  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
+  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
 - name: Warehouse under the wind
-  nodeUid: ksqNYEPk0BuJaRqB3odC
+  nodeUid: jTeScUKjFk4pkGQS3uuz
   type: Function
   x: 980
   y: 80
@@ -270,9 +270,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: 3HWKh8KMiRCzEYJpyXyz
+  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
 - name: Gust in the forecast
-  nodeUid: UlqRBt9GbgPV3FeODabD
+  nodeUid: nKwPAZsVOqgVdb4L9Utf
   type: Alarm
   x: 760
   y: 160
@@ -294,7 +294,7 @@ nodes:
     latched: false
   wires: []
 - name: Rain in the forecast
-  nodeUid: nKwPAZsVOqgVdb4L9Utf
+  nodeUid: 3HWKh8KMiRCzEYJpyXyz
   type: Alarm
   x: 760
   y: 240
@@ -316,7 +316,7 @@ nodes:
     latched: false
   wires: []
 - name: Wind on the warehouse
-  nodeUid: 3HWKh8KMiRCzEYJpyXyz
+  nodeUid: ksqNYEPk0BuJaRqB3odC
   type: Alarm
   x: 1200
   y: 160
@@ -338,7 +338,7 @@ nodes:
     latched: false
   wires: []
 - name: 'FEM Runner: the wind around the buildings'
-  nodeUid: OacXd62C37ueTiT3rWf6
+  nodeUid: qbsbQpun1cX4DywcTARP
   type: FemRunner
   x: 760
   y: 300
@@ -357,8 +357,8 @@ nodes:
     onlyOnChange: true
     cfdSource: osm
     cfdGeojson: '{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Warehouse", "height":
-      9}, "geometry": {"type": "Polygon", "coordinates": [[[-0.4186161, 39.4266109], [-0.4183838, 39.4266109], [-0.4183838,
-      39.4269892], [-0.4186161, 39.4269892], [-0.4186161, 39.4266109]]]}}]}'
+      10, "roof:shape": "gabled", "roof:height": 2}, "geometry": {"type": "Polygon", "coordinates": [[[-0.4186161, 39.4266109],
+      [-0.4183838, 39.4266109], [-0.4183838, 39.4269892], [-0.4186161, 39.4269892], [-0.4186161, 39.4266109]]]}}]}'
     cfdOsmRadius: 250
     cfdSceneSlide: ''
     cfdSceneLon: 0
@@ -376,13 +376,17 @@ nodes:
     cfdIterations: 500
     cfdSet: cfd_wind
     cfdHours: 24
-    cfdLoadBuildings: Warehouse
+    cfdLoadBuildings: Warehouse, scene:yard
+    cfdTerrainSet: terrain
+    cfdTerrainVariable: elevation
+    cfdGroundRoughness: 0.05
+    cfdScenes: '[{"slide": "yard", "lon": -0.4181516, "lat": 39.4268, "bearing": 0}]'
   wires:
-  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
-  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
-  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
+  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+  - - nodeEndUid: OacXd62C37ueTiT3rWf6
 - name: Wind around the buildings
-  nodeUid: HoaJOCVGV7hMROqStlIk
+  nodeUid: OacXd62C37ueTiT3rWf6
   type: Function
   x: 980
   y: 260
@@ -508,9 +512,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
 - name: Wind at the door
-  nodeUid: aCHB8F7Jk8eMFQkA5G2i
+  nodeUid: HoaJOCVGV7hMROqStlIk
   type: Alarm
   x: 1200
   y: 340
@@ -532,7 +536,7 @@ nodes:
     latched: false
   wires: []
 - name: Listen sim2dtm (simulator)
-  nodeUid: solBfeqfJR80gR6B4t5H
+  nodeUid: FkkDnJu2o3xCgrpxWNei
   type: Listen
   x: 280
   y: 440
@@ -542,11 +546,12 @@ nodes:
     listenTo: Topic reference
     topic: sim2dtm
   wires:
-  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
-    - nodeEndUid: NZeMiWqReM7XtVbkha8G
-    - nodeEndUid: ITv93ES1eSbGk4esMPMp
+  - - nodeEndUid: NZeMiWqReM7XtVbkha8G
+    - nodeEndUid: solBfeqfJR80gR6B4t5H
+    - nodeEndUid: pYKqHy76XWppuSn2ujp4
+    - nodeEndUid: zcb3JxMo5H5hS5hmap83
 - name: Flood scenario
-  nodeUid: qWcBnCQ0dXmA1ev8qvSh
+  nodeUid: NZeMiWqReM7XtVbkha8G
   type: Function
   x: 520
   y: 440
@@ -626,9 +631,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
 - name: Wind scenario
-  nodeUid: NZeMiWqReM7XtVbkha8G
+  nodeUid: solBfeqfJR80gR6B4t5H
   type: Function
   x: 520
   y: 340
@@ -688,9 +693,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+  - - nodeEndUid: qbsbQpun1cX4DywcTARP
 - name: 'FEM Runner: the flood'
-  nodeUid: OOhpx5Jnr8tcfSCYbbNv
+  nodeUid: qWcBnCQ0dXmA1ev8qvSh
   type: FemRunner
   x: 760
   y: 440
@@ -715,11 +720,11 @@ nodes:
     outputMinutes: 15
     edges: free
   wires:
-  - - nodeEndUid: iDngspffIr1opJztKmKS
-  - - nodeEndUid: iDngspffIr1opJztKmKS
-  - - nodeEndUid: iDngspffIr1opJztKmKS
+  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
 - name: Flood report
-  nodeUid: iDngspffIr1opJztKmKS
+  nodeUid: OOhpx5Jnr8tcfSCYbbNv
   type: Function
   x: 980
   y: 440
@@ -781,9 +786,9 @@ nodes:
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: vSDXyjOlwJkq9TiTgtBA
+  - - nodeEndUid: iDngspffIr1opJztKmKS
 - name: Water at the warehouse
-  nodeUid: vSDXyjOlwJkq9TiTgtBA
+  nodeUid: iDngspffIr1opJztKmKS
   type: Alarm
   x: 1200
   y: 520
@@ -816,7 +821,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: u56zweqtUduPJBXsSJZd
+  nodeUid: VH6aFadYEmBcZoqObCjY
   type: Listen
   x: 280
   y: 680
@@ -826,9 +831,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: kaoMp4otcmEukwjkytg3
+  - - nodeEndUid: u56zweqtUduPJBXsSJZd
 - name: Riverside assistant
-  nodeUid: kaoMp4otcmEukwjkytg3
+  nodeUid: u56zweqtUduPJBXsSJZd
   type: AiAgent
   x: 520
   y: 680
@@ -875,9 +880,9 @@ nodes:
     - platform:answer-format
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: FkkDnJu2o3xCgrpxWNei
+  - - nodeEndUid: kaoMp4otcmEukwjkytg3
 - name: Publish llm2sim
-  nodeUid: FkkDnJu2o3xCgrpxWNei
+  nodeUid: kaoMp4otcmEukwjkytg3
   type: Publish
   x: 760
   y: 680
@@ -888,7 +893,7 @@ nodes:
     topic: llm2sim
   wires: []
 - name: Warehouse loads scenario
-  nodeUid: ITv93ES1eSbGk4esMPMp
+  nodeUid: pYKqHy76XWppuSn2ujp4
   type: Function
   x: 520
   y: 560
@@ -899,22 +904,49 @@ nodes:
       // ===== Riverside estate: the warehouse under the wind of OpenFOAM =====
       // The simulator of the slide "loads" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
       // gust factor) and the button "Load the warehouse". This node sends to the FEM Runner node "the warehouse under
-      // OpenFOAM" (output 2) a model of the warehouse, a box of shells of 20 × 42 × 9 m (x to the east, y to the north, its
-      // corner at the south-west; open to the ground) and the wind in payload.windLoad: the node places the box among the
+      // OpenFOAM" (output 2) a model of the warehouse, a skin of shells of 20 × 42 m, 8 m to the eaves and 10 m to the ridge
+      // (x to the east, y to the north, its corner at the south-west; open to the ground) and the wind in payload.windLoad:
+      // the node places the skin among the
       // pressures that OpenFOAM calculated on the walls and roof of the warehouse (the FEM Runner node of type cfd_wind keeps
       // them, cfdLoadBuildings = Warehouse) and loads each of its elements with q · (Cp − Cp inside). The texts go to
       // dtm2sim (output 1).
       const SLIDE = "loads";
-      const SPAN = 20, LENGTH = 42, HEIGHT = 9; // m: as the GeoJSON of the warehouse in the node of type cfd_wind
+      const SPAN = 20, LENGTH = 42, EAVES = 8, RIDGE = 10; // m: as the GeoJSON of the warehouse in the node of type cfd_wind
       const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
       const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 
-      // the walls and roof as a skin of concrete 25 cm thick, fixed at the ground: a sketch to see where the wind pushes and
-      // pulls, not a design of the warehouse
-      function box() {
+      // the walls and the gabled roof as a skin of concrete 25 cm thick, fixed at the ground: a sketch to see where the wind
+      // pushes and pulls, not a design of the warehouse. Its triangles of about 1.5 m, the nodes shared along the edges.
+      function skin() {
+          const nodes = [], elements = [], index = {};
+          const roof = (x) => EAVES + (RIDGE - EAVES) * (1 - Math.abs(x - SPAN / 2) / (SPAN / 2));
+          const at = (p) => {
+              const key = p.map((c) => c.toFixed(3)).join(",");
+              if (!(key in index)) {
+                  index[key] = nodes.length;
+                  nodes.push(p);
+              }
+              return index[key];
+          };
+          // a patch of nu × nv quads, each two triangles, through point(u, v) with u, v from 0 to 1
+          const patch = (nu, nv, point) => {
+              for (let i = 0; i < nu; i++) {
+                  for (let j = 0; j < nv; j++) {
+                      const a = at(point(i / nu, j / nv)), b = at(point((i + 1) / nu, j / nv));
+                      const c = at(point((i + 1) / nu, (j + 1) / nv)), d = at(point(i / nu, (j + 1) / nv));
+                      elements.push([a, b, c], [a, c, d]);
+                  }
+              }
+          };
+          const nx = 14, ny = 28, nz = 6; // across, along, up the walls
+          for (const y of [0, LENGTH]) patch(nx, nz, (u, v) => [u * SPAN, y, v * roof(u * SPAN)]); // the gables
+          for (const x of [0, SPAN]) patch(ny, nz, (u, v) => [x, u * LENGTH, v * EAVES]); // the long walls
+          patch(nx, ny, (u, v) => [u * SPAN, v * LENGTH, roof(u * SPAN)]); // the two slopes (the ridge at u = ½)
           return {
               problem: "structural",
-              mesh: { box: { lx: SPAN, ly: LENGTH, lz: HEIGHT, cell: 1.5, faces: ["top", "front", "back", "left", "right"] } },
+              elemType: "SHELL3D",
+              nodes: nodes,
+              elements: elements,
               materials: { concrete: { E: 3e10, nu: 0.2, rho: 2500 } },
               sections: { skin: { t: 0.25 } },
               properties: [{ elements: "all", material: "concrete", section: "skin" }],
@@ -935,16 +967,16 @@ nodes:
           const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
           if (p.load === 1) {
               panel.state = "🚀 **Sent:** " + wind + ".";
-              return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: box(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
+              return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
           }
           panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**.";
           return [{ topic: msg.topic, payload: out }, null];
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: A3pRe3iVzYlseqk6k4aK
+  - - nodeEndUid: ITv93ES1eSbGk4esMPMp
 - name: 'FEM Runner: the warehouse under OpenFOAM'
-  nodeUid: A3pRe3iVzYlseqk6k4aK
+  nodeUid: ITv93ES1eSbGk4esMPMp
   type: FemRunner
   x: 760
   y: 560
@@ -971,11 +1003,11 @@ nodes:
     cfdLoadElements: ''
     cfdLoadKey: ''
   wires:
-  - - nodeEndUid: VH6aFadYEmBcZoqObCjY
-  - - nodeEndUid: VH6aFadYEmBcZoqObCjY
-  - - nodeEndUid: VH6aFadYEmBcZoqObCjY
+  - - nodeEndUid: A3pRe3iVzYlseqk6k4aK
+  - - nodeEndUid: A3pRe3iVzYlseqk6k4aK
+  - - nodeEndUid: A3pRe3iVzYlseqk6k4aK
 - name: Warehouse loads report
-  nodeUid: VH6aFadYEmBcZoqObCjY
+  nodeUid: A3pRe3iVzYlseqk6k4aK
   type: Function
   x: 980
   y: 560
@@ -1027,6 +1059,182 @@ nodes:
           panel.state = p.state === "done"
               ? "✅ The warehouse under this wind is drawn in the 3D panel: its displacements and the stresses of its walls and roof."
               : "❌ The warehouse " + p.state + (p.error ? ": " + p.error : "");
+          return [{ topic: msg.topic, payload: out }];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+- name: Terrain of the buildings (IGN MDT)
+  nodeUid: UlqRBt9GbgPV3FeODabD
+  type: Raster
+  x: 40
+  y: 300
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    source: ign-mdt
+    url: ''
+    center: point
+    lon: -0.4185
+    lat: 39.4268
+    radiusKm: 0.6
+    resolutionM: 5
+    variable: elevation
+    units: m
+    atStart: true
+    everyHours: 0
+    slide: buildings
+    set: terrain
+  wires: []
+- name: Yard loads scenario
+  nodeUid: zcb3JxMo5H5hS5hmap83
+  type: Function
+  x: 520
+  y: 620
+  numOutputs: 2
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: the yard under the wind of OpenFOAM =====
+      // The simulator of the slide "yard" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
+      // gust factor) and the button "Load the yard". The 3D scene of the slide has two steel tanks and a canopy on four
+      // columns; the FEM Runner node of type cfd_wind places that scene east of the warehouse (cfdScenes) and keeps the
+      // pressures on the tanks and the canopy (cfdLoadBuildings = scene:yard). This node idealises the scene as a structure
+      // (fem.FromScene: the tanks shells on their skin, the canopy a shell, the columns bars; fixed where they stand on the
+      // ground, the node set "base") and sends it with the wind to the FEM Runner node
+      // "the yard under OpenFOAM" (output 2), placed as the scene (cfdLoadScene = yard): each tank takes the pressures of its
+      // own surface at its height, the canopy those of its two sides. The texts go to dtm2sim (output 1).
+      const SLIDE = "yard";
+      const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+      // the scene draws the tanks by their skin (fem_role surface) and a deck 1.5 m deep (the canopy, fem_role shell): the
+      // thickness of their shells, concrete walls of 25 cm and a steel deck of 12 mm
+      const OPTIONS = {
+          thicknesses: { "Tank A": 0.25, "Tank B": 0.25, Canopy: 0.012 },
+          materials: { Steel: "S275", Concrete: "HA-30" },
+          shellSize: 1,
+      };
+
+      function process(msg) {
+          const p = msg.payload || {};
+          if (p.$slide !== SLIDE) return null; // the simulator of another slide
+          const speed = Number(p.speed === undefined ? 25 : p.speed);
+          const direction = Number(p.direction === undefined ? 270 : p.direction);
+          const gust = Number(p.gust === undefined ? 1.5 : p.gust);
+          const out = {};
+          const panel = {};
+          out[SLIDE] = panel;
+          const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
+          if (p.load !== 1) {
+              panel.state = "💨 **Scenario:** " + wind + ". Press **Load the yard**.";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const { fem } = Go().All();
+          let structure;
+          try {
+              structure = fem.FromScene({ slide: SLIDE }, OPTIONS);
+          } catch (e) {
+              panel.state = "❌ The scene of the yard is not a structure: " + e.message;
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const missing = (structure.report && structure.report.missing) || [];
+          if (missing.length > 0) {
+              panel.state = "❌ The structure of the yard misses " + missing.join(", ") + ".";
+              return [{ topic: msg.topic, payload: out }, null];
+          }
+          const model = structure.model;
+          model.supports = [{ nodes: "base", fix: "fixed" }];
+          model.loads = [];
+          panel.state = "🚀 **Sent:** " + wind + ".";
+          return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: model, windLoad: { speed: speed, direction: direction, gust: gust } } }];
+      }
+  wires:
+  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: KLsTjYC0K1Onk5Jjxhvg
+- name: 'FEM Runner: the yard under OpenFOAM'
+  nodeUid: KLsTjYC0K1Onk5Jjxhvg
+  type: FemRunner
+  x: 760
+  y: 620
+  numOutputs: 3
+  debug: 'off'
+  settings:
+    kind: viewer
+    slide: yard
+    fem: loads
+    maxSeconds: 0
+    onNew: cancel
+    progress: false
+    modelSource: message
+    femJson: ''
+    minInterval: 0
+    onlyOnChange: true
+    cfdLoads: true
+    cfdLoadLon: -0.4181516
+    cfdLoadLat: 39.4268
+    cfdLoadBearing: 0
+    cfdLoadZ: 0
+    cfdLoadGust: 1.5
+    cfdLoadInternal: 0
+    cfdLoadElements: ''
+    cfdLoadKey: ''
+    cfdLoadScene: yard
+  wires:
+  - - nodeEndUid: sT1G9aPYZXNZDfSaqEbG
+  - - nodeEndUid: sT1G9aPYZXNZDfSaqEbG
+  - - nodeEndUid: sT1G9aPYZXNZDfSaqEbG
+- name: Yard loads report
+  nodeUid: sT1G9aPYZXNZDfSaqEbG
+  type: Function
+  x: 980
+  y: 620
+  numOutputs: 1
+  debug: 'off'
+  settings:
+    onMessageScript: |
+      // ===== Riverside estate: the loads of OpenFOAM on the yard =====
+      // The three outputs of the FEM Runner node "the yard under OpenFOAM" come here: accepted, progress and the end. The
+      // message of the job accepted has payload.windLoad: what the node loaded (the faces of the tanks and the canopy near
+      // their pressures, q, the least and greatest pressure, the force of the wind in the axes of the scene: x east, y north,
+      // z up). The texts go to dtm2sim (output 1); the structure, its displacements and stresses are drawn over the scene.
+      const SLIDE = "yard";
+
+      const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
+
+      function loadsTable(w) {
+          const f = w.force || [0, 0, 0];
+          const lines = [
+              "**The wind of OpenFOAM on the tanks and the canopy** (" + fmt(w.speed, 0) + " m/s from " + fmt(w.direction, 0) + "°; cases `" + w.key + "`)",
+              "",
+              "| | |",
+              "|---|---|",
+              "| Dynamic pressure q | " + fmt(w.q / 1000, 2) + " kN/m² |",
+              "| Elements loaded | " + w.loaded + " of " + w.faces + " |",
+              "| Pressure, from / to | " + fmt(w.minPressure / 1000, 2) + " / " + fmt(w.maxPressure / 1000, 2) + " kN/m² (+ pushes in) |",
+              "| Horizontal force | " + fmt(Math.hypot(f[0], f[1]) / 1000, 0) + " kN |",
+              "| Vertical force | " + fmt(f[2] / 1000, 0) + " kN" + (f[2] > 0 ? " (uplift)" : "") + " |",
+          ];
+          for (const warning of w.warnings || []) lines.push("", "⚠️ " + warning);
+          return lines.join("\n");
+      }
+
+      function process(msg) {
+          const p = msg.payload || {};
+          const out = {}; // no $slide: the values of the other nodes stay
+          const panel = {};
+          out[SLIDE] = panel;
+          if ("accepted" in p) {
+              if (!p.accepted) {
+                  panel.state = "❌ The yard was not loaded: " + p.error;
+                  return [{ topic: msg.topic, payload: out }];
+              }
+              panel.state = "⏳ The yard is being solved (job `" + p.jobId + "`).";
+              if (p.windLoad) panel.loads = loadsTable(p.windLoad);
+              return [{ topic: msg.topic, payload: out }];
+          }
+          if (!("attempts" in p)) return null; // progress
+          panel.state = p.state === "done"
+              ? "✅ The tanks and the canopy under this wind are drawn over the scene: their displacements and stresses."
+              : "❌ The yard " + p.state + (p.error ? ": " + p.error : "");
           return [{ topic: msg.topic, payload: out }];
       }
   wires:

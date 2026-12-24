@@ -9,11 +9,13 @@ Run it after changing a node or this file. Needs Go, and the pipelines' tokenize
 images/pipelines).
 """
 
+import hashlib
 import json
 import math
 import os
 import random
 import string
+import struct
 import subprocess
 import zipfile
 from datetime import datetime, timezone
@@ -27,6 +29,7 @@ SITE = "site"
 WAREHOUSE_SLIDE = "warehouse"
 BUILDINGS_SLIDE = "buildings"
 LOADS_SLIDE = "loads"
+YARD_SLIDE = "yard"
 # an industrial estate beside the Barranco del Poyo (Paiporta, Valencia); approximate, to check on the map
 CENTER = (-0.4170, 39.4280)
 WAREHOUSE = (-0.4185, 39.4268)
@@ -46,10 +49,111 @@ def warehouse_footprint():
     return [[lon, lat], [round(lon + e, 7), lat], [round(lon + e, 7), round(lat + n, 7)], [lon, round(lat + n, 7)], [lon, lat]]
 
 
+# the warehouse in the wind: 10 m to its ridge (the total height), a gabled roof of 2 m along its length (8 m to the eaves)
+EAVES, RIDGE = 8, 10
+
+
 def warehouse_geojson():
     return {"type": "FeatureCollection", "features": [{
-        "type": "Feature", "properties": {"name": "Warehouse", "height": HEIGHT},
+        "type": "Feature", "properties": {"name": "Warehouse", "height": RIDGE, "roof:shape": "gabled",
+                                          "roof:height": RIDGE - EAVES},
         "geometry": {"type": "Polygon", "coordinates": [warehouse_footprint()]}}]}
+
+
+# the yard: a 3D scene (scenes/yard.glb, the slide yard) placed 30 m east of the centre of the warehouse, its y axis to
+# the north: two concrete tanks of 8 m across and 10 m high on the ground, and a steel canopy of 12 × 8 m, 1.5 m deep (trusses
+# clad above and below), at 4.25 m on four columns, between them and the warehouse (whose east wall is at x = −20)
+YARD = (round(WAREHOUSE[0] + 30 / _M_LON, 7), WAREHOUSE[1])
+TANK_RADIUS, TANK_HEIGHT = 4, 10
+TANKS = {"Tank A": (4, -10), "Tank B": (4, 10)}
+CANOPY = (-18, -4, 4.25, -6, 4, 5.75)  # x0, y0, z0, x1, y1, z1
+
+
+def cylinder(name, cx, cy, radius, height, sides=48):
+    """A closed cylinder standing on z = 0, its triangles outwards: a closed body for OpenFOAM, a shell on its skin for
+    fem.FromScene (fem_role surface)."""
+    points = [[cx, cy, 0.0], [cx, cy, float(height)]]
+    tris = []
+    for k in range(sides):
+        a = 2 * math.pi * k / sides
+        x, y = cx + radius * math.cos(a), cy + radius * math.sin(a)
+        points += [[round(x, 6), round(y, 6), 0.0], [round(x, 6), round(y, 6), float(height)]]
+    for k in range(sides):
+        b0, t0 = 2 + 2 * k, 3 + 2 * k
+        b1, t1 = 2 + 2 * ((k + 1) % sides), 3 + 2 * ((k + 1) % sides)
+        tris += [[b0, b1, t1], [b0, t1, t0], [0, b1, b0], [1, t0, t1]]
+    return {"name": name, "points": points, "triangles": tris, "material": "Concrete", "extras": {"fem_role": "surface"}}
+
+
+def block(name, x0, y0, z0, x1, y1, z1, extras=None):
+    """A box, its triangles outwards."""
+    points = [[x, y, z] for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+    tris = [[0, 2, 3], [0, 3, 1], [4, 5, 7], [4, 7, 6], [0, 1, 5], [0, 5, 4], [2, 6, 7], [2, 7, 3], [0, 4, 6], [0, 6, 2],
+            [1, 3, 7], [1, 7, 5]]
+    return {"name": name, "points": points, "triangles": tris, "material": "Steel", "extras": extras or {}}
+
+
+def yard_objects():
+    objects = [cylinder(name, x, y, TANK_RADIUS, TANK_HEIGHT) for name, (x, y) in TANKS.items()]
+    x0, y0, z0, x1, y1, z1 = CANOPY
+    # a shell for go.fem (its mid-plane), whatever its drawn depth
+    objects.append(block("Canopy", x0, y0, z0, x1, y1, z1, {"fem_role": "shell"}))
+    # the columns: too thin for the cells of OpenFOAM (cfd = ignore), bars for go.fem
+    for k, (x, y) in enumerate([(x0 + 0.5, y0 + 0.5), (x1 - 0.5, y0 + 0.5), (x1 - 0.5, y1 - 0.5), (x0 + 0.5, y1 - 0.5)]):
+        objects.append(block(f"Column {k + 1}", x - 0.15, y - 0.15, 0, x + 0.15, y + 0.15, z0, {"cfd": "ignore"}))
+    return objects
+
+
+def glb(objects):
+    """A binary glTF of the objects (in metres, z up: the glTF has y up, (x, z, −y)), one node and mesh each, with its
+    extras."""
+    materials = sorted({o["material"] for o in objects})
+    doc = {"asset": {"version": "2.0", "generator": "riverside_estate/build.py"}, "scene": 0,
+           "scenes": [{"nodes": list(range(len(objects)))}], "nodes": [], "meshes": [], "accessors": [],
+           "bufferViews": [], "buffers": [],
+           "materials": [{"name": m, "pbrMetallicRoughness": {"baseColorFactor": [0.72, 0.74, 0.78, 1],
+                                                              "metallicFactor": 0.6, "roughnessFactor": 0.5}}
+                         for m in materials]}
+    data = bytearray()
+    for k, o in enumerate(objects):
+        pts = [(p[0], p[2], -p[1]) for p in o["points"]]
+        off = len(data)
+        for p in pts:
+            data += struct.pack("<3f", *p)
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": off, "byteLength": len(data) - off, "target": 34962})
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]) - 1, "componentType": 5126, "count": len(pts),
+                                 "type": "VEC3", "min": [min(p[i] for p in pts) for i in range(3)],
+                                 "max": [max(p[i] for p in pts) for i in range(3)]})
+        off = len(data)
+        for t in o["triangles"]:
+            data += struct.pack("<3I", *t)
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": off, "byteLength": len(data) - off, "target": 34963})
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"]) - 1, "componentType": 5125,
+                                 "count": 3 * len(o["triangles"]), "type": "SCALAR"})
+        doc["meshes"].append({"name": o["name"], "primitives": [{
+            "attributes": {"POSITION": len(doc["accessors"]) - 2}, "indices": len(doc["accessors"]) - 1,
+            "material": materials.index(o["material"])}]})
+        node = {"name": o["name"], "mesh": k}
+        if o.get("extras"):
+            node["extras"] = o["extras"]
+        doc["nodes"].append(node)
+    doc["buffers"].append({"byteLength": len(data)})
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    data += b"\0" * (-len(data) % 4)
+    total = 12 + 8 + len(text) + 8 + len(data)
+    return (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(text), 0x4E4F534A) + text +
+            struct.pack("<II", len(data), 0x004E4942) + bytes(data))
+
+
+def write_yard():
+    data = glb(yard_objects())
+    os.makedirs(os.path.join(HERE, "scenes"), exist_ok=True)
+    with open(os.path.join(HERE, "scenes", "yard.glb"), "wb") as fh:
+        fh.write(data)
+    return data
+
+
 random.seed(20261223)
 
 
@@ -133,6 +237,11 @@ def pipeline():
         "source": "ign-mdt", "url": "", "center": "point", "lon": CENTER[0], "lat": CENTER[1], "radiusKm": 1.5,
         "resolutionM": 15, "variable": "elevation", "units": "m", "atStart": True, "everyHours": 0, "slide": SITE,
         "set": "terrain"}, outputs=1)
+    # the terrain of the wind around the buildings, finer, on their slide (the node cfd_wind reads it there)
+    buildings_terrain = node("Terrain of the buildings (IGN MDT)", "Raster", 40, 300, {
+        "source": "ign-mdt", "url": "", "center": "point", "lon": WAREHOUSE[0], "lat": WAREHOUSE[1], "radiusKm": 0.6,
+        "resolutionM": 5, "variable": "elevation", "units": "m", "atStart": True, "everyHours": 0,
+        "slide": BUILDINGS_SLIDE, "set": "terrain"}, outputs=1)
     # the forecast, every hour; its wind over the terrain, and the warehouse under it
     gust_alarm = alarm("Gust in the forecast", 760, 160, "payload.gust", 17, 25, "m/s",
                        "The worst gust of the next 24 h (Open-Meteo)")
@@ -163,7 +272,10 @@ def pipeline():
         "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
         "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 600000,
-        "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": "Warehouse"},
+        "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": f"Warehouse, scene:{YARD_SLIDE}",
+        # the relief of the IGN under the buildings, a paved estate, and the yard of the scene on it
+        "cfdTerrainSet": "terrain", "cfdTerrainVariable": "elevation", "cfdGroundRoughness": 0.05,
+        "cfdScenes": json.dumps([{"slide": YARD_SLIDE, "lon": YARD[0], "lat": YARD[1], "bearing": 0}])},
         wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
                        wires=[[publish["nodeUid"]], [wind["nodeUid"], cfd["nodeUid"]],
@@ -217,9 +329,25 @@ def pipeline():
                          {"onMessageScript": Literal(node_script("load_scenario.js"))},
                          wires=[[publish["nodeUid"]], [fem_loads["nodeUid"]]], outputs=2)
     listen_sim["wires"][0].append({"nodeEndUid": load_scenario["nodeUid"]})
+    # the tanks and the canopy of the scene of the yard under the same pressures: the simulator of the slide yard sends
+    # their model of go.fem (fem.FromScene) to a FEM Runner node of type viewer placed as the scene (cfdLoadScene), whose
+    # results are drawn over the scene (the FEM model "loads" of the slide)
+    yard_report = node("Yard loads report", "Function", 980, 620,
+                       {"onMessageScript": Literal(node_script("yard_report.js"))}, wires=[[publish["nodeUid"]]])
+    fem_yard = node("FEM Runner: the yard under OpenFOAM", "FemRunner", 760, 620, {
+        "kind": "viewer", "slide": YARD_SLIDE, "fem": "loads", "maxSeconds": 0, "onNew": "cancel", "progress": False,
+        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
+        "cfdLoadLon": YARD[0], "cfdLoadLat": YARD[1], "cfdLoadBearing": 0, "cfdLoadZ": 0, "cfdLoadGust": 1.5,
+        "cfdLoadInternal": 0, "cfdLoadElements": "", "cfdLoadKey": "", "cfdLoadScene": YARD_SLIDE},
+        wires=[[yard_report["nodeUid"]]] * 3, outputs=3)
+    yard_scenario = node("Yard loads scenario", "Function", 520, 620,
+                         {"onMessageScript": Literal(node_script("yard_scenario.js"))},
+                         wires=[[publish["nodeUid"]], [fem_yard["nodeUid"]]], outputs=2)
+    listen_sim["wires"][0].append({"nodeEndUid": yard_scenario["nodeUid"]})
     nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
              door_alarm, listen_sim, scenario, wind_scenario,
-             flood, report, water_alarm, publish, listen_llm, agent, publish_llm, load_scenario, fem_loads, loads_report]
+             flood, report, water_alarm, publish, listen_llm, agent, publish_llm, load_scenario, fem_loads, loads_report,
+             buildings_terrain, yard_scenario, fem_yard, yard_report]
     return {"nodes": nodes}
 
 
@@ -243,8 +371,10 @@ panel of the platform can do:
 - **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.
 - **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal
   frame of the warehouse solved under its strongest hour (slide **Warehouse**).
-- **Wind around the buildings**: the same forecast around the warehouse and the buildings of OpenStreetMap, with
-  OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes and the corners at 1.75 m, a pedestrian.
+- **Wind around the buildings**: the same forecast around the warehouse, the buildings of OpenStreetMap and the tanks
+  and canopy of a 3D scene, on the relief, with OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes
+  and the corners at 1.75 m, a pedestrian; its pressures load the warehouse (slide **Loads**) and the tanks and the
+  canopy (slide **Yard**).
 - **Flood**: the simulator sends a flood of the ravine and rain over the estate to `fem_runner` (type flood); the map
   shows its depth at the time of the bar (every 15 min from the moment it was simulated; play the bar to see it
   advance), or its greatest depth and the arrival of the water (layers hidden at first), and the report the water at
@@ -274,8 +404,10 @@ WIND_SIMULATOR = {
 }
 
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
-OpenStreetMap within 250 m of the warehouse and sends each forecast to `fem_runner_cfd`, which calculates the wind with
-OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with z₀ = 0.3 m) for 12 directions, once: the first job
+OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gabled roof), the tanks and the canopy of
+the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends each forecast to
+`fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
+z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job
 takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the
 service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
 in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the
@@ -303,11 +435,12 @@ LOADS_SIMULATOR = {
 }
 
 LOADS_ABOUT = """**The warehouse under the wind of OpenFOAM.** The FEM Runner node of type `cfd_wind` of the slide
-**Buildings** takes the warehouse as a box of 20 × 42 × 9 m (its GeoJSON, in place of the buildings of OpenStreetMap
-under it) and keeps, with its cases, the pressure coefficient Cp at points about 2 m apart on its walls and roof, for
-each of the 12 directions (`cfdLoadBuildings`). *Load the warehouse* sends a box of shells of the same size (concrete
-25 cm thick, fixed at the ground) and the wind to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the
-box by the longitude and latitude of its south-west corner, mixes the two directions next to the wind's own, and loads
+**Buildings** takes the warehouse as a building of 20 × 42 m (its GeoJSON, in place of the buildings of OpenStreetMap
+under it), 8 m to the eaves and 10 m to its ridge (`roof:shape` gabled), and keeps, with its cases, the pressure
+coefficient Cp at points about 2 m apart on its walls and roof, for each of the 12 directions (`cfdLoadBuildings`).
+*Load the warehouse* sends a skin of shells of the same shape (concrete 25 cm thick, fixed at the ground) and the wind
+to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the skin by the longitude and latitude of its
+south-west corner, mixes the two directions next to the wind's own, and loads
 each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is
 pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the
 pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
@@ -369,6 +502,7 @@ def buildings_map():
             {"id": "assets", "type": "assets", "title": "Assets", "scope": "twin", "color": "#e8590c"},
         ],
         "time": {"follow": "live"},
+        "terrain": {"set": "terrain", "variable": "elevation", "exaggeration": 1, "hillshade": True},
     }
 
 
@@ -431,7 +565,48 @@ def loads_slide():
     ]}
 
 
+YARD_SIMULATOR = {
+    "speed": {"label": "Wind at 10 m", "units": "m/s", "minValue": 5, "maxValue": 45, "defaultValue": 25, "step": 1},
+    "direction": {"label": "From (0 north, 90 east, 270 west)", "units": "°", "minValue": 0, "maxValue": 330,
+                  "defaultValue": 270, "step": 30},
+    "gust": {"label": "Gust factor", "units": "", "minValue": 1, "maxValue": 2, "defaultValue": 1.5, "step": 0.1},
+    "load": {"type": "button", "label": "Load the yard"},
+}
+
+YARD_ABOUT = """**The yard under the wind of OpenFOAM.** The 3D scene of this slide (a glb, in metres with z up) has two
+concrete tanks of 8 m across and 10 m high and a canopy of 12 × 8 m on four columns. The FEM Runner node of type
+`cfd_wind` of the slide **Buildings** places it 30 m east of the centre of the warehouse, its y axis to the north
+(`cfdScenes`), each object standing on the terrain of the IGN, and keeps the pressure coefficients on the tanks and the
+canopy, both of its sides (`scene:yard` in `cfdLoadBuildings`); the columns are too thin for its cells of 1 m and stay
+out of the wind (`cfd = ignore` in their extras).
+
+*Load the yard* idealises the scene as a structure with `fem.FromScene` (each tank a shell of 25 cm of concrete on its
+skin, drawn as a closed cylinder with the role `surface`; the canopy a steel shell of 12 mm at its mid-plane; the
+columns bars; fixed where they stand) and sends it to a FEM Runner node with *Loads of the wind of
+OpenFOAM* and *Scene of the model* = yard: placed where the scene is in the wind, each tank takes the pressures of its
+own surface at its height, and the canopy the difference of those of its two sides. The results are drawn over the
+scene.
+
+It needs the cases with pressures: press *Calculate this wind* in **Buildings** once after loading this twin. A sketch
+to see the order and the pattern of the loads, not a design."""
+
+
+def yard_slide():
+    s = YARD_SLIDE
+    return {"id": s, "title": "The tanks and the canopy under the wind of OpenFOAM", "tag": "Yard", "panels": [
+        {"id": f"{s}-3d", "type": "model", "title": "The yard: its scene and its structure under the wind", "x": 0,
+         "y": 0, "w": 8, "h": 12},
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind on the yard",
+         "format": YARD_SIMULATOR},
+        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 4, "w": 4, "h": 4,
+         "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 8, "w": 4, "h": 4,
+         "text": prose(YARD_ABOUT)},
+    ]}
+
+
 def main():
+    yard = write_yard()
     run_nodes()
     config = {
         "format": "osi4iot-viewer-config",
@@ -439,17 +614,20 @@ def main():
         "exportedAt": "2026-12-23T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-6h", "to": "now", "refresh": "1m"}, "simulatorPlaced": True,
-                   "slides": [site_slide(), warehouse_slide(), buildings_slide(), loads_slide()]},
+                   "slides": [site_slide(), warehouse_slide(), buildings_slide(), loads_slide(),
+                                                                   yard_slide()]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)
+    yard_name = "yard_" + hashlib.sha256(yard).hexdigest()[:16] + ".glb"
     manifest = {
         "format": "osi4iot-viewer-data",
         "version": 3,
         "digitalTwinUid": "",
         "description": TITLE,
         "created": datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z"),
-        "parts": {"config": "viewer_config.json", "slides": {}, "pipeline": "pipeline.yml"},
+        "parts": {"config": "viewer_config.json", "slides": {YARD_SLIDE: {"model": yard_name}},
+                  "pipeline": "pipeline.yml"},
     }
     with open(os.path.join(HERE, "pipeline.yml"), "w", encoding="utf-8") as fh:
         fh.write(pipeline_text)
@@ -458,6 +636,7 @@ def main():
     with zipfile.ZipFile(os.path.join(HERE, "viewer_data.zip"), "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("viewer_config.json", config_text)
         z.writestr("pipeline/pipeline.yml", pipeline_text)
+        z.writestr(f"slides/{YARD_SLIDE}/models/{yard_name}", yard, compress_type=zipfile.ZIP_STORED)
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
     print("viewer_config.json, pipeline.yml and viewer_data.zip written")
 

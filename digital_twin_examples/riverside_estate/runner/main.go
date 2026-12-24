@@ -39,6 +39,8 @@ var SAVED = null;
 var READS = [];
 var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
 	? (x, o) => { SAVED = { export: x, options: o }; return { saved: true, version: "local" }; }
+	: k === "FromScene" // the scene of the slide yard is scenes/yard.glb
+	? (scene, o) => REAL_FEM.FromScene(scene && scene.slide === "yard" ? YARD_GLB : scene, o)
 	: REAL_FEM[k] });
 var GEO = new Proxy({}, { get: (t, k) => k === "ReadFromSlide" ? (o) => { READS.push(o); return SETS(o); } : REAL_GEO[k] });
 function SETS(o) {
@@ -122,6 +124,19 @@ func payloadOf(msgs []map[string]any, k int) map[string]any {
 	return p
 }
 
+// solved checks that go.fem solves a model under its own weight (its supports hold it)
+func solved(model any, what string) {
+	data, err := json.Marshal(model)
+	check(err == nil, "%s: %v", what, err)
+	var m map[string]any
+	check(json.Unmarshal(data, &m) == nil, "%s: not JSON", what)
+	m["loads"] = []any{map[string]any{"gravity": []any{0.0, 0.0, -9.81}}}
+	parsed, err := fem.Parse(m)
+	check(err == nil, "%s: %v", what, err)
+	res, err := fem.Solve(context.Background(), parsed, fem.Options{})
+	check(err == nil && res != nil, "%s under its weight: %v", what, err)
+}
+
 func main() {
 	if len(os.Args) != 2 {
 		fail("go run . <nodes dir>")
@@ -130,6 +145,11 @@ func main() {
 	vm := goja.New()
 	_ = vm.Set("REAL_FEM", fl.NewFem(node{}, nil))
 	_ = vm.Set("REAL_GEO", fl.NewGeo(node{}, nil))
+	yard, err := os.ReadFile(filepath.Join(dir, "..", "scenes", "yard.glb"))
+	if err != nil {
+		fail("the scene of the yard (build.py writes it): %v", err)
+	}
+	_ = vm.Set("YARD_GLB", vm.NewArrayBuffer(yard))
 	if _, err := vm.RunString(shared); err != nil {
 		fail("%v", err)
 	}
@@ -199,7 +219,7 @@ func main() {
 	times, _ := chosen["times"].([]any)
 	check(len(times) == 1 && times[0].(map[string]any)["speed"] == 15.0 && times[0].(map[string]any)["direction"] == 300.0 &&
 		len(chosen["probes"].([]any)) == 1, "the wind chosen: %v", chosen)
-	_, err := time.Parse(time.RFC3339, times[0].(map[string]any)["time"].(string))
+	_, err = time.Parse(time.RFC3339, times[0].(map[string]any)["time"].(string))
 	check(err == nil, "the time of the wind chosen: %v", times[0])
 	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "forecast": 1})
 	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
@@ -271,7 +291,13 @@ func main() {
 	wl, _ := sent["windLoad"].(map[string]any)
 	check(wl["speed"] == 30.0 && wl["direction"] == 240.0 && wl["gust"] == 1.4, "the wind of the loads: %v", wl)
 	faces, err := fem.PressureFaces(sent["model"], nil)
-	check(err == nil && len(faces) > 1000, "the box of the warehouse: %v, %d faces", err, len(faces))
+	check(err == nil && len(faces) > 1000, "the skin of the warehouse: %v, %d faces", err, len(faces))
+	ridge := 0.0
+	for _, f := range faces {
+		ridge = math.Max(ridge, f.Centroid[2])
+	}
+	check(ridge > 9.5 && ridge < 10, "the ridge of the warehouse at 10 m: %.2f", ridge)
+	solved(sent["model"], "the warehouse")
 	loads := r.load(filepath.Join(dir, "loads_report.js"))
 	fmt.Println(text(r.call("loads", loads, map[string]any{"accepted": false, "error": "the cases have no pressures"}), "loads", "state"))
 	out = r.call("loads", loads, map[string]any{"accepted": true, "jobId": "j5", "windLoad": map[string]any{
@@ -282,5 +308,43 @@ func main() {
 	check(strings.Contains(text(out, "loads", "loads"), "| Vertical force | 540 kN (uplift) |"), "the uplift")
 	check(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "running"}) == nil, "a progress message")
 	fmt.Println(text(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "done", "attempts": 1}), "loads", "state"))
+	// the yard: its scene as the node cfd_wind reads it, and the structure that fem.FromScene makes of it
+	meshes, err := fem.ReadSceneMeshes(yard)
+	check(err == nil, "the scene of the yard: %v", err)
+	names := map[string]bool{}
+	for _, m := range meshes {
+		names[m.Name] = true
+		if strings.HasPrefix(m.Name, "Column") {
+			check(m.Extras["cfd"] == "ignore", "%s out of the wind: %v", m.Name, m.Extras)
+		}
+	}
+	check(names["Tank A"] && names["Tank B"] && names["Canopy"] && len(meshes) == 7, "the objects of the yard: %v", names)
+	yardScenario := r.load(filepath.Join(dir, "yard_scenario.js"))
+	check(r.call("yard scenario", yardScenario, map[string]any{"$slide": "loads", "load": 1}) == nil, "a message of another slide")
+	fmt.Println("yard scenario: " + text(r.call("yard scenario", yardScenario, map[string]any{"$slide": "yard", "speed": 30}), "yard", "state"))
+	out = r.call("yard scenario", yardScenario, map[string]any{"$slide": "yard", "speed": 30, "direction": 270, "gust": 1.5, "load": 1})
+	fmt.Println("yard scenario: " + text(out, "yard", "state"))
+	sent = payloadOf(out, 1)
+	check(sent["windLoad"].(map[string]any)["speed"] == 30.0, "the wind of the yard: %v", sent["windLoad"])
+	faces, err = fem.PressureFaces(sent["model"], nil)
+	check(err == nil && len(faces) > 300, "the shells of the yard: %v, %d faces", err, len(faces))
+	// the canopy at its mid-plane, 5 m; the tanks up to 10 m
+	var canopy, top float64
+	for _, f := range faces {
+		if math.Abs(f.Normal[2]) > 0.99 && f.Centroid[2] > 4 && f.Centroid[2] < 6 {
+			canopy++
+		}
+		top = math.Max(top, f.Centroid[2])
+	}
+	check(canopy > 20 && top > 9.5 && top <= 10, "the canopy (%v shells near 5 m) and the tops of the tanks (%.2f)", canopy, top)
+	solved(sent["model"], "the yard")
+	yardReport := r.load(filepath.Join(dir, "yard_report.js"))
+	out = r.call("yard report", yardReport, map[string]any{"accepted": true, "jobId": "j6", "windLoad": map[string]any{
+		"speed": 30.0, "direction": 270.0, "key": "0123456789abcdef", "faces": 900.0, "loaded": 880.0, "q": 1265.6,
+		"minPressure": -1900.0, "maxPressure": 1000.0, "force": []any{250000.0, 1000.0, 30000.0}, "warnings": []any{}}})
+	fmt.Println(text(out, "yard", "state"))
+	fmt.Println(text(out, "yard", "loads"))
+	check(strings.Contains(text(out, "yard", "loads"), "| Horizontal force | 250 kN |"), "the force on the yard")
+	fmt.Println(text(r.call("yard report", yardReport, map[string]any{"jobId": "j6", "state": "done", "attempts": 1}), "yard", "state"))
 	fmt.Println("all the steps passed")
 }
