@@ -19,10 +19,21 @@ export const scopeOfDigitalTwin = (
     return context === "group" || context === "organization" ? context : "asset";
 };
 
-export interface ControlRoomDevice {
+// a device of the asset graph under the asset (asset graph G2d): its last message is the newest of the topics it
+// sends by; a disabled one cannot connect and is not counted
+export interface ControlRoomDeviceTopic {
     topicRef: string;
     topicType: string;
     lastMessage: string | null;
+}
+
+export interface ControlRoomDevice {
+    deviceUid: string;
+    name: string;
+    isDisabled?: boolean;
+    hasCredentials?: boolean;
+    lastMessage: string | null;
+    topics?: ControlRoomDeviceTopic[];
 }
 
 export interface ControlRoomDigitalTwin {
@@ -149,9 +160,21 @@ export const formatBytes = (bytes: number): string => {
     return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
 };
 
-// the devices of an asset that sent a message within the hour
+// the devices of an asset that are counted: the disabled ones are not expected to send
+export const devicesCounted = (devices: ControlRoomDevice[]): ControlRoomDevice[] => devices.filter((d) => !d.isDisabled);
+
+// the devices of an asset that sent a message within the hour (the disabled ones left out)
 export const devicesAlive = (devices: ControlRoomDevice[], now: number): number =>
-    devices.filter((d) => d.lastMessage && now - Date.parse(d.lastMessage) <= DATA_STALE_MS).length;
+    devicesCounted(devices).filter((d) => d.lastMessage && now - Date.parse(d.lastMessage) <= DATA_STALE_MS).length;
+
+// one line per device for the tooltip of the Devices cell: its name and when it last sent
+export const devicesSummary = (devices: ControlRoomDevice[], now: number): string =>
+    devices
+        .map((d) => {
+            const when = d.isDisabled ? "disabled" : d.lastMessage ? `${Math.max(0, Math.round((now - Date.parse(d.lastMessage)) / 60_000))} min ago` : "no data";
+            return `${d.name}: ${when}`;
+        })
+        .join("\n");
 
 // A log event of a pipeline (dtmlog), as the Pipeline logs panel keeps it: live (by NATS) or kept (admin_api
 // control_room_logs, the last days)

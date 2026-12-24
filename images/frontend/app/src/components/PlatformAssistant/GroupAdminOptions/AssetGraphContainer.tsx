@@ -51,6 +51,7 @@ import {
     graphLayout,
     measuresOf,
     isDeviceTopic,
+    measuresCandidates,
     treeRows,
 } from "./assetGraphModel";
 
@@ -341,6 +342,12 @@ const AssetGraphContainer: FC = () => {
             () => setSelectedUid(selected.parentUid),
         );
     };
+    // the asset a sensor measures (stage G2d)
+    const setMeasures = (assetNodeUid: string) => {
+        if (!groupId || !selected || selected.kind !== "sensor") return;
+        void write(() => http().put(`${api(groupId)}/measures/${selected.nodeUid}`, { assetNodeUid }, axiosAuth(accessToken) as any));
+    };
+
     // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
     const deviceUrl = (n: GraphNode) => `${api(groupId as number)}/device/${n.nodeUid}`;
     const deviceActions: DeviceActions = {
@@ -641,6 +648,7 @@ const AssetGraphContainer: FC = () => {
                             onReorder={reorder}
                             onSelect={setSelectedUid}
                             device={deviceActions}
+                            onMeasures={setMeasures}
                         />
                     )}
                 </Side>
@@ -699,7 +707,8 @@ const NodeDetails: FC<{
     onReorder: (step: -1 | 1) => void;
     onSelect: (uid: string) => void;
     device: DeviceActions;
-}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device }) => {
+    onMeasures: (assetNodeUid: string) => void;
+}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device, onMeasures }) => {
     const color = colorOf(node);
     const measures = measuresOf(graph, node.nodeUid);
     const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
@@ -802,11 +811,32 @@ const NodeDetails: FC<{
                         <dd>{measures.sensors.map((s) => s.name).join(", ")}</dd>
                     </>
                 )}
-                {measures.assets.length > 0 && (
+                {node.kind === "sensor" && isAdmin ? (
                     <>
                         <dt>Measures</dt>
-                        <dd>{measures.assets.map((a) => a.name).join(", ")}</dd>
+                        <dd>
+                            <select
+                                aria-label="Asset the sensor measures"
+                                value={measures.assets[0]?.nodeUid ?? ""}
+                                onChange={(e) => e.target.value && onMeasures(e.target.value)}
+                            >
+                                {measures.assets.length === 0 && <option value="">—</option>}
+                                {measuresCandidates(graph, node.nodeUid).map((a) => (
+                                    <option key={a.nodeUid} value={a.nodeUid}>
+                                        {a.name}
+                                        {a.isSubasset ? " (subasset)" : ""}
+                                    </option>
+                                ))}
+                            </select>
+                        </dd>
                     </>
+                ) : (
+                    measures.assets.length > 0 && (
+                        <>
+                            <dt>Measures</dt>
+                            <dd>{measures.assets.map((a) => a.name).join(", ")}</dd>
+                        </>
+                    )
                 )}
             </dl>
             {isEditor && (

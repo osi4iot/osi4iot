@@ -29,6 +29,8 @@ import {
     PipelineStatusSeen,
     addLogEvent,
     devicesAlive,
+    devicesCounted,
+    devicesSummary,
     formatBytes,
     groupStatePaths,
     isDataStale,
@@ -413,6 +415,7 @@ export const HealthTable: FC<{
                         const conceptual = a.nature === "conceptual";
                         const stale = !conceptual && isDataStale(a.lastData, now);
                         const alive = devicesAlive(a.devices, now);
+                        const counted = devicesCounted(a.devices).length;
                         const twins = a.digitalTwins.length ? a.digitalTwins : [null];
                         return twins.map((twin, i) => {
                             const pipeline = twin ? pipelineStatusText(twin, statuses[twin.id], now, since) : null;
@@ -444,10 +447,14 @@ export const HealthTable: FC<{
                                                 )}
                                             </td>
                                             <td rowSpan={twins.length} className="nowrap">
-                                                {a.devices.length === 0 ? (
-                                                    <span className="muted">—</span>
+                                                {counted === 0 ? (
+                                                    <span className="muted" title={a.devices.length ? devicesSummary(a.devices, now) : undefined}>
+                                                        —
+                                                    </span>
                                                 ) : (
-                                                    tonePill(alive === a.devices.length ? "ok" : alive === 0 ? "danger" : "warning", `${alive}/${a.devices.length}`)
+                                                    <span title={devicesSummary(a.devices, now)}>
+                                                        {tonePill(alive === counted ? "ok" : alive === 0 ? "danger" : "warning", `${alive}/${counted}`)}
+                                                    </span>
                                                 )}
                                             </td>
                                             <td rowSpan={twins.length} className="nowrap">
@@ -467,7 +474,7 @@ export const HealthTable: FC<{
                     })}
                 </tbody>
             </Table>
-            <Muted>Devices: the topics that sent data within the hour. Pipelines say their status every second while they run.</Muted>
+            <Muted>Devices: those of the asset graph that sent data within the hour (the disabled ones are not counted). Pipelines say their status every second while they run.</Muted>
         </Wrap>
     );
 };

@@ -243,6 +243,22 @@ export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode
     };
 };
 
+// The assets a sensor may measure (asset graph G2d): those of the tree of its own asset (its root asset and the
+// subassets of that root), without control rooms
+export const measuresCandidates = (graph: AssetGraph, sensorUid: string): GraphNode[] => {
+    const own = assetOfNode(graph, sensorUid);
+    if (!own) return [];
+    const root = ancestors(graph, own.nodeUid).filter((a) => a.kind === "asset").pop() ?? own;
+    const out: GraphNode[] = [];
+    const stack = [root];
+    while (stack.length > 0) {
+        const n = stack.pop() as GraphNode;
+        if (n.kind === "asset" && !isControlRoomNode(n)) out.push(n);
+        stack.push(...graph.nodes.filter((c) => c.parentUid === n.nodeUid && (c.kind === "asset" || c.kind === "folder")));
+    }
+    return out.sort((a, b) => (a === root ? -1 : b === root ? 1 : a.name.localeCompare(b.name)));
+};
+
 // How many of each kind
 export const countsOf = (graph: AssetGraph): Record<NodeKind, number> & { subassets: number; conceptual: number } => {
     const counts = { folder: 0, asset: 0, device: 0, topic: 0, sensor: 0, subassets: 0, conceptual: 0 };

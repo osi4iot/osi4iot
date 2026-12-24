@@ -19,7 +19,10 @@ const data: ControlRoomData = {
             state: { status: "OK", state_description: "No active alarms", mode: "auto" },
             lastUpdated: new Date(now - 60_000).toISOString(),
             lastData: new Date(now - 30_000).toISOString(),
-            devices: [{ topicRef: "dev2pdb_1", topicType: "dev2pdb", lastMessage: new Date(now - 30_000).toISOString() }],
+            devices: [
+                { deviceUid: "dv1", name: "Boiler · device", lastMessage: new Date(now - 30_000).toISOString() },
+                { deviceUid: "dv2", name: "Old PLC", isDisabled: true, lastMessage: null },
+            ],
             digitalTwins: [{ id: 11, digitalTwinUid: "dt11", description: "Boiler twin", type: "Gltf 3D model", hasPipeline: true, statusSubject: "state2sim.Group_g3.Topic_s11", logSubject: "dtmlog.Group_g3.Topic_l11" }],
             s3: { folders: 1, bytes: 2048, lastStorage: null },
         },

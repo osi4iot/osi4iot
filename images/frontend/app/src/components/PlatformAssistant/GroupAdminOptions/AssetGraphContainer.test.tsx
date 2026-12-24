@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
-vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch, delete: vi.fn() }) }));
+const put = vi.fn();
+vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch, put, delete: vi.fn() }) }));
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessToken: "a", refreshToken: "r" }), useAuthDispatch: () => vi.fn() }));
 vi.mock("../DigitalTwin3DViewer/Utils/customHooks", () => ({ useNatsConnection: () => ({ natsClient: null }) }));
 let role = "Admin";
@@ -94,6 +95,29 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(screen.getByRole("button", { name: /Disable/ }));
         await waitFor(() =>
             expect(patch).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device\/nd_device001$/), { isDisabled: true }, expect.anything()),
+        );
+    });
+
+    it("changes the asset a sensor measures to another of its tree", async () => {
+        const withSensor = {
+            ...graph,
+            nodes: [
+                ...graph.nodes,
+                { nodeUid: "nd_topic0001", kind: "topic", name: "dev2pdb_1", props: {}, parentUid: "nd_device001", position: 0, topicType: "dev2pdb" },
+                { nodeUid: "nd_sensor001", kind: "sensor", name: "Load", props: {}, parentUid: "nd_topic0001", position: 0 },
+            ],
+            edges: [{ parentUid: "nd_company01", childUid: "nd_sensor001", relation: "measures", position: 0 }],
+        };
+        get.mockResolvedValue({ data: withSensor });
+        put.mockResolvedValue({ data: withSensor });
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("Load"));
+        const select = screen.getByLabelText("Asset the sensor measures") as HTMLSelectElement;
+        expect(select.value).toBe("nd_company01");
+        expect([...select.options].map((o) => o.text)).toEqual(["Taxi company", "Taxi 0123 (subasset)"]);
+        fireEvent.change(select, { target: { value: "nd_taxi00001" } });
+        await waitFor(() =>
+            expect(put).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/measures\/nd_sensor001$/), { assetNodeUid: "nd_taxi00001" }, expect.anything()),
         );
     });
 

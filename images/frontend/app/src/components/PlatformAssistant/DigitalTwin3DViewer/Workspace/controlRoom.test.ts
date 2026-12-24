@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
     addLogEvent,
     devicesAlive,
+    devicesCounted,
+    devicesSummary,
     formatBytes,
     isDataStale,
     logEventOf,
@@ -54,11 +56,14 @@ describe("Control room", () => {
         expect(isDataStale("2026-11-21T10:00:00Z", now)).toBe(true);
         expect(isDataStale(null, now)).toBe(true);
         const devices = [
-            { topicRef: "dev2pdb_1", topicType: "dev2pdb", lastMessage: "2026-11-21T11:59:00Z" },
-            { topicRef: "dev2pdb_2", topicType: "dev2pdb", lastMessage: "2026-11-20T11:59:00Z" },
-            { topicRef: "dev2dtm_1", topicType: "dev2dtm", lastMessage: null },
+            { deviceUid: "d1", name: "Gateway", lastMessage: "2026-11-21T11:59:00Z" },
+            { deviceUid: "d2", name: "Tablet", lastMessage: "2026-11-20T11:59:00Z" },
+            { deviceUid: "d3", name: "Camera", lastMessage: null },
+            { deviceUid: "d4", name: "Old PLC", isDisabled: true, lastMessage: "2026-11-21T11:58:00Z" },
         ];
         expect(devicesAlive(devices, now)).toBe(1);
+        expect(devicesCounted(devices)).toHaveLength(3);
+        expect(devicesSummary(devices, now)).toBe("Gateway: 1 min ago\nTablet: 1441 min ago\nCamera: no data\nOld PLC: disabled");
         expect(formatBytes(0)).toBe("0 B");
         expect(formatBytes(1536)).toBe("1.5 KB");
         expect(formatBytes(50 * 1024 * 1024)).toBe("50 MB");
