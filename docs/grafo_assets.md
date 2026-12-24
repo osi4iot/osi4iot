@@ -946,3 +946,68 @@ Decisiones del usuario (2026-12-24):
   medidas en el detalle; los topics sin asset en la sala de control.
 - **G4d**: sin dashboards (no se crean, se borran los que hay); se quitan del menú *Assets*, *Topics*, *Sensors*,
   *Measurements*, *Digital twins* y *Dashboards* (y su código cuando esté probado).
+- **G4e**: el visor del asset *System monitoring* (§22.7), antes de borrar sus dashboards en G4d.
+
+### 22.6b Estado
+
+- **G4a** (escrita, sin probar en una plataforma): la página ocupa todo el ancho (el panel, entre 340 y 620 px); los
+  formularios de carpeta, dispositivo, renombrar, *Save as template* y las confirmaciones (deshabilitar, nueva
+  contraseña, borrar) en el panel (`AssetGraphPanels.tsx`), sin `prompt` ni `confirm`; el botón **…** de cada fila, el
+  botón derecho y *New* arriba abren el menú de lo que cabe en el nodo (`addOptions` en `assetGraphModel.ts`, con sus
+  tests): carpeta y dispositivo ya se hacen; asset, subasset, topic y sensor se enseñan deshabilitados hasta G4b y
+  G4c; selección con Ctrl y Mayús: arrastrar uno mueve los elegidos que caben allí, y *Delete…* dice lo que se lleva
+  cada uno (lo de una carpeta sube a su padre; un dispositivo con topics no se borra). Solo frontend.
+- **G4b** (escrita, sin probar en una plataforma):
+  - Decisión del usuario (2026-12-24): crear un asset ya no pide `assetTopicsRef.json` ni `assetSensorsRef.json`.
+    Sus topics, sensores y dispositivos son los de su plantilla, que aplica el servidor cuando la petición no trae
+    `topicsRef` ni `sensorsRef` (ahora opcionales); los demás se añaden en el grafo (G4c). Create asset de la página
+    *Assets* sigue enviándolos hasta que se quite (G4d).
+  - `POST /asset/:groupId` acepta `parentNodeUid` (una carpeta o un asset del grupo; sin él, arriba): admin_api lo
+    comprueba antes de crear nada con las reglas del grafo (`newAssetPlace`: un asset nuevo como nodo `-1` en
+    `moveProblem`) y coloca el asset al crearlo. Bajo un asset es un subasset: de la naturaleza de su raíz, sin gemelo
+    ni subárbol de plantilla y, sin posición, en la de su raíz. Responde con su `nodeUid`.
+  - **El gemelo de cada asset raíz** (`digitalTwin/defaultTwin.ts`): sin el gemelo de su plantilla, el de por defecto
+    (`createDefaultTwin`: tipo sin modelo 3D, sin chat, el pipeline por defecto, que guarda los `dev2pdb` del asset, el
+    visor vacío y sin dashboard de Grafana: `createDigitalTwin(…, withDashboard = false)`). Coste medido: el nodo
+    Function del pipeline por defecto crea 10 máquinas de goja de unos 5 kB cada una mientras no llegan mensajes, más
+    una suscripción NATS; arranca siempre.
+  - **Mover** (`POST /asset_graph/:groupId/move`): un asset raíz que pasa a subasset pierde su gemelo; si está sin
+    tocar (`isUntouchedTwin`: el pipeline por defecto, sin layout guardado ni ficheros) se borra solo; si no, 409 con
+    `twins` y el panel pide confirmar (`dropTwins: true`). Un subasset que pasa a raíz recibe el gemelo por defecto
+    (`twinsOfMove` en `moveNode`, sobre la carpeta movida entera). La respuesta trae `warnings` si algo de eso falla.
+  - **Borrar un asset** borra su gemelo entero (`removeTwin`: sus cálculos, topics, dashboard y la carpeta del
+    bucket, que antes se quedaba) y sus subassets, que pasan a raíz, reciben su gemelo.
+  - **Al arrancar** (`REPLICA === "1"`, después de completar el grafo): `createMissingRootTwins` da el gemelo por
+    defecto a cada asset raíz sin gemelo (no a las salas de control).
+  - El panel: *New asset* y *New subasset* del menú abren `GraphAssetForm.tsx` (plantilla con lo que da, nombre,
+    naturaleza en un asset raíz, gemelo y subárbol de la plantilla, latitud y longitud, tamaño del icono); *Edit* del
+    asset el mismo formulario con *Topics for computed sensors* y *State history*; *Delete…* dice lo que se lleva;
+    *Open the digital twin* deja la petición en el store de la interfaz (`openTwinRequest.ts`) y va a la página
+    principal, que lo abre como desde Contents; *Its settings* muestra en el panel, más ancho, el formulario del gemelo
+    de siempre (`GraphTwinSettings.tsx`). La posición se escribe; el selector sobre el plano del edificio de Create
+    asset no está en el panel.
+
+### 22.7 El visor de *System monitoring*
+
+El asset *System monitoring* (del grupo por defecto de la organización principal, la plataforma) tiene hoy seis
+dashboards de Grafana que leen las tablas `observability.*` de TimescaleDB, no medidas de sensores:
+
+- *System monitoring*: nodos, contenedores y volúmenes del swarm (tres cifras).
+- *Host metrics*: nodos de la plataforma, CPU, memoria y red por nodo (tablas y series).
+- *Container metrics*: contenedores en marcha, tabla por servicio y réplica, CPU, memoria y red (series).
+- *Volume metrics*: tabla de volúmenes y su uso (serie).
+- *Log entries*: los logs de los servicios.
+- *WAL archiver metrics* (si está activo): fallos, segmentos en espera, estado, tamaño de `pg_wal`, lo retenido por los
+  slots y el tiempo desde el último segmento.
+
+Propuesta:
+- Un panel nuevo del visor, **System metrics**, con una vista por dashboard (*Overview*, *Hosts*, *Containers*,
+  *Volumes*, *Logs*, *WAL archiver*): cifras, tablas y series con el selector de tiempo de los paneles de gráficos.
+  Solo en el gemelo del asset *System monitoring* (como `health` y `pipelineLogs` solo en las salas de control).
+- admin_api da los datos con rutas de solo lectura para un administrador de la plataforma
+  (`/system_metrics/:view?from&to`), con las consultas de los dashboards de hoy (sin las macros de Grafana) y un
+  límite de puntos por serie.
+- El gemelo de *System monitoring* se crea con una diapositiva por vista; los paneles `health` y `pipelineLogs` de la
+  sala de control se pueden añadir en la misma.
+- En vivo: se vuelve a leer cada 30 s mientras la vista está abierta (los datos llegan a `observability.*` cada
+  minuto o menos).
