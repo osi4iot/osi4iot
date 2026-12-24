@@ -7,7 +7,7 @@ import {
 	templateOrgOf,
 	twinFromTemplate,
 } from "../template/templateTwin";
-import { applyTemplateDevices, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
+import { applyTemplateDevices, applyTemplateSubtree, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -846,9 +846,19 @@ class AssetController implements IController {
 			// the digital twin of its template (stage G3c): made with it, unless the form says no
 			const withTwin = assetData.withTwin !== false;
 			delete assetData.withTwin;
+			const withSubtree = assetData.withSubtree !== false;
+			delete assetData.withSubtree;
 			const templateTwin = withTwin && assetData.assetTypeId ? await getTemplateTwin(Number(assetData.assetTypeId)) : null;
 			const newAsset = await createNewAsset(req.group, assetData);
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
+			// its folders and subassets (stage G3e), from the template
+			if (withSubtree && assetData.assetTypeId) {
+				const template = await getAssetTypeByPropName(Number(req.group.orgId), "id", Number(assetData.assetTypeId));
+				const subtree = parseStructure(template?.structure);
+				if (subtree && (subtree.folders?.length || subtree.subassets?.length)) {
+					warnings.push(...(await applyTemplateSubtree(req.group, newAsset, subtree)));
+				}
+			}
 			let twinNote = "";
 			let digitalTwinId: number | null = null;
 			if (templateTwin?.twin && templateTwin.twin.complete === false) {

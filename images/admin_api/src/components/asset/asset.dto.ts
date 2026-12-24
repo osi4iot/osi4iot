@@ -45,6 +45,11 @@ class CreateAssetDto {
 	@IsBoolean()
 	public withTwin?: boolean;
 
+	// the folders and subassets of its template, when it has them (stage G3e); default true
+	@IsOptional()
+	@IsBoolean()
+	public withSubtree?: boolean;
+
 }
 
 export default CreateAssetDto;

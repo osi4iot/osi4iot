@@ -7,7 +7,7 @@ import { measurementsProblems } from "../../utils/measurements/measurements";
 import { MODEL_SCOPE } from "../digitalTwin/slideModels";
 import { listObjects } from "../digitalTwin/slideModels";
 import { validateViewerLayout } from "../viewerLayout/viewerLayoutValidation";
-import { parseStructure, structureProblems } from "./templateStructure";
+import { parseStructure, sensorTypesOf, structureProblems } from "./templateStructure";
 import { predefinedSensorTypes } from "../../initialization/predefinedSensorTypes";
 import { getTemplateTwin, ITemplateTwin, setTemplateTwin, templateOrgOf, templateTwinKeyBase, TWIN_TEMPLATE_FOLDERS } from "./templateTwin";
 
@@ -84,7 +84,7 @@ export const exportPackage = async (orgId: number, assetTypeId: number): Promise
 	if (!row.rows[0]) return null;
 	const { assetTypeUid, orgId: templateOrg, ...template } = row.rows[0];
 	const structure = parseStructure(template.structure);
-	const names = [...new Set((structure?.sensorsRef ?? []).map((s) => s.sensorType))];
+	const names = sensorTypesOf(structure);
 	const sensors = names.length
 		? await pool.query<ITemplateSensorTemplate>(
 				`SELECT type, icon_svg_file_name AS "iconSvgFileName", icon_svg_string AS "iconSvgString",
@@ -212,7 +212,7 @@ export const importPackage = async (
 	if (!structure) problems.push("The structure is not valid");
 	if (platform && structure) {
 		const predefined = new Set(predefinedSensorTypes.map((s) => s.type));
-		const others = [...new Set(structure.sensorsRef.map((s) => s.sensorType))].filter((s) => !predefined.has(s));
+		const others = sensorTypesOf(structure).filter((s) => !predefined.has(s));
 		if (others.length) problems.push(`A template of the platform names only predefined sensor templates, not: ${others.join(", ")}`);
 	}
 	let twin: ITemplateTwin | null = null;

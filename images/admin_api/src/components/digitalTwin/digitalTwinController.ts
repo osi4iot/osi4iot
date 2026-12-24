@@ -1,3 +1,4 @@
+import { copyProgressOfTwin } from "../template/templateTwin";
 import { readSlideScene, readSlideSceneFile, removeSlideScene, saveSlideScene, sceneFileName, sceneScopeProblem } from "./slideScene";
 import { Router, NextFunction, Request, Response } from "express";
 import multer from "multer";
@@ -332,6 +333,8 @@ class DigitalTwinController implements IController {
 			.post(`${this.path}_slide_copy/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.copySlide)
 			// the Canvas of a slide (slideCanvas.ts): its scene, ?slide=<slide id>
 			.get(`${this.path}_slide_canvas/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getSlideCanvas)
+			// the copy of its template's viewer data, when it was made from a template (stage G3e: the Viewer shows it)
+			.get(`${this.path}_template_copy/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupViewerAuth, this.getTemplateCopy)
 			.put(`${this.path}_slide_canvas/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.putSlideCanvas)
 			.get(`${this.path}_topics/user_managed`, userAuth, this.getDigitalTwinTopicsUserManaged)
 			.get(
@@ -967,6 +970,14 @@ class DigitalTwinController implements IController {
 			};
 
 			res.status(200).send(response);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private getTemplateCopy = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			res.status(200).json(await copyProgressOfTwin(Number(req.digitalTwin.id)));
 		} catch (error) {
 			next(error);
 		}

@@ -301,3 +301,13 @@ export const copyProgressOfAsset = async (assetId: number): Promise<(ITwinCopyPr
 	);
 	return result.rows[0] ?? null;
 };
+
+// the copy to a twin, or null when it was not made from a template
+export const copyProgressOfTwin = async (digitalTwinId: number): Promise<(ITwinCopyProgress & { digitalTwinId: number }) | null> => {
+	const result = await pool.query<ITwinCopyProgress & { digitalTwinId: number }>(
+		`SELECT digital_twin_id AS "digitalTwinId", template, total, copied, status, error, updated_at AS "updatedAt"
+		FROM grafanadb.digital_twin_template_copy WHERE digital_twin_id = $1`,
+		[digitalTwinId]
+	);
+	return result.rows[0] ?? null;
+};
