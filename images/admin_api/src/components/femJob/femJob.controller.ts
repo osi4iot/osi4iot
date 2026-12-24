@@ -17,6 +17,9 @@
 //       (a Viewer).
 //   POST /fem_job_cancel/:groupId/:jobId
 //       Cancels a job queued or running (an Editor).
+//   POST /fem_jobs_cancel/:groupId/:digitalTwinId
+//       Cancels all the jobs queued or running of a digital twin (an Editor): before its viewer data are loaded again,
+//       as when it is deleted. Answers { cancelled }.
 //   GET /fem_runner_settings/:orgId
 //       The limits of the organization (its administrator) with the CPU seconds of the month and its jobs running and
 //       waiting.
@@ -52,7 +55,7 @@ import {
 	updateFemRunnerSettings,
 } from "./femJobDAL";
 import { cancelFemJob, FemJobRefused, isGeoJob, readFemJobRequest, submitFemJob } from "./femJobService";
-import { finishFemJob } from "./femJobEvents";
+import { cancelFemJobsOfDigitalTwin, finishFemJob } from "./femJobEvents";
 import { getFemUsageSummary } from "./femJobUsage";
 import { usageRange } from "../llmUsage/llmUsage.controller";
 
@@ -77,6 +80,7 @@ class FemJobController implements IController {
 			.get(`${this.path}/:groupId/:jobId`, groupExists, groupViewerAuth, this.getOne)
 			.get(`${this.path}_log/:groupId/:jobId`, groupExists, groupViewerAuth, this.getLog)
 			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, this.cancel)
+			.post(`${this.path}s_cancel/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.cancelOfTwin)
 			.get("/fem_runner_settings/:orgId", organizationAdminAuth, organizationExists, this.getSettings)
 			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings)
 			.get("/fem_runner_usage/:orgId", organizationAdminAuth, organizationExists, this.getUsage);
@@ -170,6 +174,23 @@ class FemJobController implements IController {
 				throw new HttpException(req, res, 409, `The FEM job already ended: ${job.state}`);
 			}
 			res.status(200).json(await cancelFemJob(job, finishFemJob));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private cancelOfTwin = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const digitalTwinId = Number(req.params.digitalTwinId);
+			if (!Number.isSafeInteger(digitalTwinId) || digitalTwinId <= 0) {
+				throw new HttpException(req, res, 400, "The id of the digital twin is a number");
+			}
+			const twin = await pool.query(`SELECT 1 FROM grafanadb.digital_twin WHERE id = $1 AND group_id = $2`, [
+				digitalTwinId,
+				req.group.id,
+			]);
+			if (!twin.rows[0]) throw new HttpException(req, res, 404, "The digital twin is not in this group");
+			res.status(200).json({ cancelled: await cancelFemJobsOfDigitalTwin(digitalTwinId) });
 		} catch (error) {
 			next(error);
 		}

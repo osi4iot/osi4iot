@@ -106,6 +106,7 @@ import { GEO_SET_NAME } from "./geoSetValidation";
 import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } from "./slideCanvas";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel, SlideFemModelError } from "./slideFemModel";
+import { cancelFemJobsOfDigitalTwin } from "../femJob/femJobEvents";
 
 // a list of at most 500 strings, or null
 const stringListOf = (value: unknown): string[] | null =>
@@ -865,6 +866,8 @@ class DigitalTwinController implements IController {
 				() => expensiveResourcesOfDigitalTwin(Number(digitalTwinId)),
 				() => topicsOfDigitalTwin(Number(digitalTwinId))
 			);
+			// its calculations queued and running stop: their results would have nowhere to go
+			await cancelFemJobsOfDigitalTwin(Number(digitalTwinId));
 			await deleteDigitalTwinById(digitalTwin);
 			const orgId = digitalTwin.orgId;
 			const groupId = digitalTwin.groupId;

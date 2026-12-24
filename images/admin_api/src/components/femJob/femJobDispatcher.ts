@@ -16,7 +16,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { endFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
 import { FEM_JOBS_STREAM, femJobFolder, femJobMessage } from "./femJobService";
-import { FEM_CFD_POOL, IPoolSize, IWaitingJob, pickFemJobs } from "./femJobTurns";
+import { FEM_CFD_POOL, IPoolSize, IWaitingJob, pickFemJobs, runningKey } from "./femJobTurns";
 
 // the KV stores of the pools: their definitions (the platform's, none yet) and the replicas that announce themselves
 // (images/fem_runner/announce.go)
@@ -210,9 +210,25 @@ const onJobEnded = async (jobId: string): Promise<void> => {
 	if (onJobEndedHandler) await onJobEndedHandler(jobId);
 };
 
-// One look: ends the lost jobs, sends again those sent without an answer, then those whose turn it is
+// what cancels the jobs of the digital twins that no longer exist (femJobEvents.ts sets it, to avoid an import cycle):
+// a twin deleted with its asset, group or organization leaves its jobs in the table, which must not go on nor wait
+let orphansHandler: (() => Promise<number>) | null = null;
+export const setFemJobOrphansHandler = (fn: () => Promise<number>): void => {
+	orphansHandler = fn;
+};
+let orphansLookedAt = 0;
+const cancelOrphanJobs = async (): Promise<void> => {
+	if (!orphansHandler || Date.now() - orphansLookedAt < LOST_EVERY_MS) return;
+	orphansLookedAt = Date.now();
+	const n = await orphansHandler();
+	if (n > 0) logger.log("info", `${n} FEM job(s) of digital twins that no longer exist cancelled`);
+};
+
+// One look: ends the lost jobs and those of digital twins deleted, sends again those sent without an answer, then those
+// whose turn it is
 const pass = async (): Promise<void> => {
 	await endLostJobs();
+	await cancelOrphanJobs();
 	const lost = await pool.query(
 		`SELECT id FROM grafanadb.fem_job WHERE state = 'queued' AND dispatch = 'sent' AND stream_seq IS NULL AND attempt = 0
 		AND dispatched_at < NOW() - make_interval(secs => $1)`,
@@ -228,15 +244,18 @@ const pass = async (): Promise<void> => {
 	);
 	if (waiting.rows.length === 0) return;
 	const running = await pool.query(
-		`SELECT org_id AS "orgId", group_id AS "groupId", COUNT(*) AS n FROM grafanadb.fem_job
-		WHERE dispatch = 'sent' AND state IN ('queued', 'running') GROUP BY org_id, group_id`
+		`SELECT org_id AS "orgId", group_id AS "groupId", pool, COUNT(*) AS n FROM grafanadb.fem_job
+		WHERE dispatch = 'sent' AND state IN ('queued', 'running') GROUP BY org_id, group_id, pool`
 	);
-	const runningOrg = new Map<number, number>();
-	const runningGroup = new Map<number, number>();
+	// by pool: each one has its own replicas (runningKey)
+	const runningOrg = new Map<string, number>();
+	const runningGroup = new Map<string, number>();
 	running.rows.forEach((r) => {
 		const n = Number(r.n);
-		runningOrg.set(Number(r.orgId), (runningOrg.get(Number(r.orgId)) ?? 0) + n);
-		runningGroup.set(Number(r.groupId), (runningGroup.get(Number(r.groupId)) ?? 0) + n);
+		const orgKey = runningKey(String(r.pool), Number(r.orgId));
+		const groupKey = runningKey(String(r.pool), Number(r.groupId));
+		runningOrg.set(orgKey, (runningOrg.get(orgKey) ?? 0) + n);
+		runningGroup.set(groupKey, (runningGroup.get(groupKey) ?? 0) + n);
 	});
 	const jobs = waiting.rows.map(toWaiting);
 	const sizes = jobs.some((job) => job.pool !== "shared" && job.pool !== FEM_CFD_POOL)

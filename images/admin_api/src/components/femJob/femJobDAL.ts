@@ -605,6 +605,18 @@ export const setFemJobPartialDone = async (jobId: string, done: number): Promise
 	);
 };
 
+// The jobs not ended of a digital twin, or (null) of the digital twins that no longer exist (deleted with their asset,
+// group or organization: the table keeps their id)
+export const activeFemJobsOfDigitalTwin = async (digitalTwinId: number | null): Promise<IFemJobRow[]> => {
+	const result = await pool.query(
+		`SELECT ${JOB_COLUMNS} FROM grafanadb.fem_job j WHERE state IN ('queued', 'running') AND digital_twin_id IS NOT NULL
+		AND ${digitalTwinId === null ? "NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin d WHERE d.id = j.digital_twin_id)" : "digital_twin_id = $1"}
+		ORDER BY created_at LIMIT 200`,
+		digitalTwinId === null ? [] : [digitalTwinId]
+	);
+	return result.rows.map(toJob);
+};
+
 export const requestFemJobCancel = async (jobId: string): Promise<void> => {
 	await pool.query(`UPDATE grafanadb.fem_job SET cancel_requested = true, updated_at = NOW() WHERE id = $1`, [jobId]);
 };

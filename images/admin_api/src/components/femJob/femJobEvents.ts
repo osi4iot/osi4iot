@@ -21,6 +21,7 @@ import natsClient from "../../config/natsConfig";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
 import {
+	activeFemJobsOfDigitalTwin,
 	addFemJobLog,
 	applyFemJobEvent,
 	claimFemJobEnd,
@@ -36,8 +37,8 @@ import {
 	setFemJobSaved,
 	withFemJobLock,
 } from "./femJobDAL";
-import { FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
-import { kickFemDispatcher, setFemJobEndHandler, startFemDispatcher } from "./femJobDispatcher";
+import { cancelFemJob, FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
+import { kickFemDispatcher, setFemJobEndHandler, setFemJobOrphansHandler, startFemDispatcher } from "./femJobDispatcher";
 
 export const FEM_JOB_EVENTS_STREAM = "FEM_JOB_EVENTS";
 const EVENTS_CONSUMER = "admin_api_fem_jobs";
@@ -241,6 +242,22 @@ const noticeFemJobEnd = async (jobId: string): Promise<void> => {
 	}
 };
 
+// Cancels the jobs not ended of a digital twin (deleted, or whose viewer data are loaded again), or (null) of the
+// digital twins that no longer exist; how many were asked to stop. A job that fails to cancel is logged, not thrown.
+export const cancelFemJobsOfDigitalTwin = async (digitalTwinId: number | null): Promise<number> => {
+	let n = 0;
+	for (const job of await activeFemJobsOfDigitalTwin(digitalTwinId)) {
+		if (job.cancelRequested && digitalTwinId === null) continue; // already asked: its replica ends it
+		try {
+			await cancelFemJob(job, finishFemJob);
+			n++;
+		} catch (error) {
+			logger.log("warn", `The FEM job ${job.id} could not be cancelled: ${(error as Error).message}`);
+		}
+	}
+	return n;
+};
+
 // What follows the end of a job, once whatever replica sees it
 export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 	if (!FEM_JOB_END_STATES.includes(job.state) || !(await claimFemJobEnd(job.id))) return;
@@ -333,6 +350,7 @@ export const startFemJobEvents = async (): Promise<void> => {
 		const job = await getFemJobById(jobId);
 		if (job) await finishFemJob(job);
 	});
+	setFemJobOrphansHandler(() => cancelFemJobsOfDigitalTwin(null));
 	startFemDispatcher();
 	await ensureEventsStream();
 	void (async () => {

@@ -38,12 +38,16 @@ export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { 
 	};
 };
 
+// The key of the jobs running of an organization or a group in a pool: each pool has its own replicas, so its limits
+// count only its own jobs (an hour of OpenFOAM in the pool cfd does not hold back the flood of the same group)
+export const runningKey = (pool: string, id: number): string => `${pool}/${id}`;
+
 // Which waiting jobs (in order of arrival) to send now, in the order to send them, given those running of each
-// organization and group. Pure: the whole decision of the dispatcher.
+// organization and group in each pool (runningKey). Pure: the whole decision of the dispatcher.
 export const pickFemJobs = (
 	waiting: IWaitingJob[],
-	runningOrg: Map<number, number>,
-	runningGroup: Map<number, number>,
+	runningOrg: Map<string, number>,
+	runningGroup: Map<string, number>,
 	sizes: Map<string, IPoolSize>
 ): IWaitingJob[] => {
 	const org = new Map(runningOrg);
@@ -56,14 +60,25 @@ export const pickFemJobs = (
 	});
 	const arrival = new Map(waiting.map((job, i) => [job.id, i]));
 	const picked: IWaitingJob[] = [];
+	// the jobs of an organization running in all the pools: who goes first
+	const total = (orgId: number): number => {
+		let n = 0;
+		org.forEach((v, k) => {
+			if (k.endsWith(`/${orgId}`)) n += v;
+		});
+		return n;
+	};
 	for (;;) {
 		let best: { job: IWaitingJob; running: number; index: number } | null = null;
 		for (const [orgId, list] of byOrg) {
-			const running = org.get(orgId) ?? 0;
-			// the first job of the organization whose group fits (one full group does not stop the others)
+			const running = total(orgId);
+			// the first job of the organization whose pool and group fit (one full group or pool does not stop the others)
 			const index = list.findIndex((candidate) => {
 				const limits = runningLimits(candidate, sizes.get(candidate.pool));
-				return running < limits.org && (group.get(candidate.groupId) ?? 0) < limits.group;
+				return (
+					(org.get(runningKey(candidate.pool, orgId)) ?? 0) < limits.org &&
+					(group.get(runningKey(candidate.pool, candidate.groupId)) ?? 0) < limits.group
+				);
 			});
 			if (index < 0) continue;
 			const job = list[index];
@@ -78,7 +93,9 @@ export const pickFemJobs = (
 		if (!best) return picked;
 		picked.push(best.job);
 		byOrg.get(best.job.orgId)?.splice(best.index, 1);
-		org.set(best.job.orgId, (org.get(best.job.orgId) ?? 0) + 1);
-		group.set(best.job.groupId, (group.get(best.job.groupId) ?? 0) + 1);
+		const orgKey = runningKey(best.job.pool, best.job.orgId);
+		const groupKey = runningKey(best.job.pool, best.job.groupId);
+		org.set(orgKey, (org.get(orgKey) ?? 0) + 1);
+		group.set(groupKey, (group.get(groupKey) ?? 0) + 1);
 	}
 };
