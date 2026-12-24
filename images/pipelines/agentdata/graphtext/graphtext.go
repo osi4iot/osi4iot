@@ -32,6 +32,16 @@ type Node struct {
 	Latitude       *float64       `json:"latitude,omitempty"`
 	DigitalTwinIds []int          `json:"digitalTwinIds,omitempty"`
 	IsSubasset     bool           `json:"isSubasset,omitempty"`
+	// a device (stage G2: one per asset with device topics, made from them)
+	DeviceUid string `json:"deviceUid,omitempty"`
+	// a topic: its NATS subject is <topicType>.Group_<groupUid>.Topic_<topicUid>
+	TopicUid  string `json:"topicUid,omitempty"`
+	TopicType string `json:"topicType,omitempty"`
+	TopicRef  string `json:"topicRef,omitempty"`
+	// a sensor
+	SensorUid  string `json:"sensorUid,omitempty"`
+	SensorRef  string `json:"sensorRef,omitempty"`
+	SensorType string `json:"sensorType,omitempty"`
 }
 
 // Edge is an edge of the graph: contains (parent → child) or measures (asset → sensor).
@@ -147,6 +157,21 @@ func (n *Node) label() string {
 		}
 		if n.AssetType != "" {
 			s += ", type " + n.AssetType
+		}
+		return s
+	case "topic":
+		s := fmt.Sprintf("topic %q", n.Name)
+		if n.TopicType != "" {
+			s += " (" + n.TopicType + ")"
+		}
+		return s
+	case "sensor":
+		s := fmt.Sprintf("sensor %q", n.Name)
+		if n.SensorRef != "" {
+			s += " [" + n.SensorRef + "]"
+		}
+		if n.SensorType != "" {
+			s += ", type " + n.SensorType
 		}
 		return s
 	default:
@@ -306,12 +331,12 @@ func PromptSection(g *Graph, ownAssetUid string) string {
 func Find(g *Graph, ref string) (*Node, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return nil, fmt.Errorf("say which node: its node uid, an asset's uid or its name")
+		return nil, fmt.Errorf("say which node: its node uid, the uid of its asset, device, topic or sensor, or its name")
 	}
 	var named []*Node
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		if n.NodeUid == ref || (n.AssetUid != "" && n.AssetUid == ref) {
+		if n.NodeUid == ref || n.hasUid(ref) {
 			return n, nil
 		}
 		if strings.EqualFold(n.Name, ref) {
@@ -331,6 +356,20 @@ func Find(g *Graph, ref string) (*Node, error) {
 	return nil, fmt.Errorf("several nodes are called %q (%s): give the node uid", ref, strings.Join(uids, ", "))
 }
 
+// the uids of the thing of a node (asset, device, topic, sensor)
+func (n *Node) uids() string {
+	return strings.Join([]string{n.AssetUid, n.DeviceUid, n.TopicUid, n.SensorUid}, " ")
+}
+
+func (n *Node) hasUid(ref string) bool {
+	for _, u := range []string{n.AssetUid, n.DeviceUid, n.TopicUid, n.SensorUid} {
+		if u != "" && u == ref {
+			return true
+		}
+	}
+	return false
+}
+
 // List writes the nodes of a kind ("" any), under a node (nil: the whole
 // graph) and whose name contains query ("" any), at most limit, each with its
 // path and node uid.
@@ -342,7 +381,7 @@ func List(g *Graph, kind string, under *Node, query string, limit int) string {
 	walk = func(parent string) {
 		for _, n := range ix.children[parent] {
 			if (kind == "" || n.Kind == kind) && (q == "" || strings.Contains(strings.ToLower(n.Name), q) ||
-				strings.Contains(strings.ToLower(n.AssetUid), q)) {
+				strings.Contains(strings.ToLower(n.uids()), q)) {
 				found = append(found, n)
 			}
 			walk(n.NodeUid)
@@ -399,6 +438,23 @@ func Describe(g *Graph, n *Node, ownAssetUid string) string {
 				what = "Base (fixed position)"
 			}
 			fmt.Fprintf(&b, "%s: latitude %.6f, longitude %.6f\n", what, *n.Latitude, *n.Longitude)
+		}
+	}
+	switch n.Kind {
+	case "device":
+		if n.DeviceUid != "" {
+			fmt.Fprintf(&b, "Device uid: %s\n", n.DeviceUid)
+		}
+	case "topic":
+		if n.TopicRef != "" {
+			fmt.Fprintf(&b, "Reference in its asset: %s\n", n.TopicRef)
+		}
+		if n.TopicUid != "" {
+			fmt.Fprintf(&b, "Topic uid: %s (type %s)\n", n.TopicUid, n.TopicType)
+		}
+	case "sensor":
+		if n.SensorUid != "" {
+			fmt.Fprintf(&b, "Sensor uid: %s\n", n.SensorUid)
 		}
 	}
 	if c, ok := n.Props["color"].(string); ok && c != "" {

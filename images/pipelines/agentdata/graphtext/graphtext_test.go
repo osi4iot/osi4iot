@@ -12,9 +12,9 @@ const sample = `{"groupId":7,"nodes":[
  {"nodeUid":"nd_north","kind":"folder","name":"North","props":{"color":"#2b8a3e"},"parentUid":"nd_company","position":0},
  {"nodeUid":"nd_t1","kind":"asset","name":"Taxi 0123","props":{},"parentUid":"nd_north","position":0,"assetId":2,"assetUid":"a_t1","isSubasset":true,"longitude":-0.38,"latitude":39.48},
  {"nodeUid":"nd_t2","kind":"asset","name":"Taxi 0789","props":{},"parentUid":"nd_company","position":1,"assetId":3,"assetUid":"a_t2","isSubasset":true},
- {"nodeUid":"nd_dev","kind":"device","name":"GPS 0123","props":{},"parentUid":"nd_t1","position":0},
- {"nodeUid":"nd_topic","kind":"topic","name":"gps","props":{},"parentUid":"nd_dev","position":0},
- {"nodeUid":"nd_sensor","kind":"sensor","name":"Position","props":{},"parentUid":"nd_topic","position":0},
+ {"nodeUid":"nd_dev","kind":"device","name":"GPS 0123","props":{},"parentUid":"nd_t1","position":0,"deviceUid":"dv0123"},
+ {"nodeUid":"nd_topic","kind":"topic","name":"gps","props":{},"parentUid":"nd_dev","position":0,"topicUid":"tp1","topicType":"dev2pdb_wt","topicRef":"dev2pdb_1"},
+ {"nodeUid":"nd_sensor","kind":"sensor","name":"Position","props":{},"parentUid":"nd_topic","position":0,"sensorUid":"sn1","sensorRef":"sensor_1","sensorType":"Mobile geolocation"},
  {"nodeUid":"nd_room","kind":"asset","name":"Control room","props":{},"parentUid":null,"position":1,"assetId":9,"assetUid":"a_room","context":"group"}
 ],"edges":[{"parentUid":"nd_t1","childUid":"nd_sensor","relation":"measures","position":0}]}`
 
@@ -96,6 +96,21 @@ func TestFindListDescribe(t *testing.T) {
 	}
 	s, _ := Find(g, "nd_sensor")
 	if d := Describe(g, s, ""); !strings.Contains(d, `Measures the subasset "Taxi 0123"`) {
+		t.Errorf("sensor:\n%s", d)
+	}
+}
+
+func TestDevicesTopicsSensors(t *testing.T) {
+	g := graph(t)
+	topic, _ := Find(g, "nd_topic")
+	d := Describe(g, topic, "")
+	for _, want := range []string{`topic "gps" (dev2pdb_wt)`, "In: Taxi company / North / Taxi 0123 / GPS 0123", "Reference in its asset: dev2pdb_1", "Topic uid: tp1", `sensor "Position" [sensor_1], type Mobile geolocation`} {
+		if !strings.Contains(d, want) {
+			t.Errorf("topic lacks %q:\n%s", want, d)
+		}
+	}
+	sensor, _ := Find(g, "sn1")
+	if d := Describe(g, sensor, ""); !strings.Contains(d, "Sensor uid: sn1") || !strings.Contains(d, `Measures the subasset "Taxi 0123"`) {
 		t.Errorf("sensor:\n%s", d)
 	}
 }

@@ -57,13 +57,13 @@ func main() {
 	s.AddTool(mcp.NewTool("list-nodes",
 		mcp.WithDescription("List the nodes of the asset graph, each with its kind, name, node uid and path of "+
 			"folders and assets above it. Filter by kind, by the node they are under (all levels below it) and by "+
-			"text in the name or asset uid. Use it to find the subassets in a folder, the sensors of an asset or a "+
+			"text in the name or uid. Use it to find the subassets in a folder, the sensors of an asset or a "+
 			"node by name."),
 		mcp.WithString("kind", mcp.Description("Only nodes of this kind: folder, asset, device, topic or sensor; empty: any")),
 		mcp.WithString("under", mcp.Description(
-			"Only the nodes below this one: its node uid, an asset's uid, or a name no other node has; "+
+			"Only the nodes below this one: its node uid, the uid of its asset, device, topic or sensor, or a name no other node has; "+
 				"'current' for the digital twin's asset; empty: the whole graph")),
-		mcp.WithString("query", mcp.Description("Only nodes whose name or asset uid contains this text (any case)")),
+		mcp.WithString("query", mcp.Description("Only nodes whose name or uid (of the asset, device, topic or sensor) contains this text (any case)")),
 	), t.list)
 
 	s.AddTool(mcp.NewTool("get-node",
@@ -71,7 +71,7 @@ func main() {
 			"for an asset whether it is a subasset, has a digital twin, its position or base, and the sensors "+
 			"that measure it; for a sensor, the asset it measures."),
 		mcp.WithString("node", mcp.Required(), mcp.Description(
-			"The node: its node uid, an asset's uid, or a name no other node has, as list-nodes shows them; "+
+			"The node: its node uid, the uid of its asset, device, topic or sensor, or a name no other node has, as list-nodes shows them; "+
 				"'current' for the digital twin's asset")),
 	), t.get)
 
