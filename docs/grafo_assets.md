@@ -838,4 +838,22 @@ Etapas:
     aviso mientras la página está abierta.
   - Corrige de G3a `getSensorTypeByTypeAndOrgId` (filtraba por una columna de `sensor`) y la ruta
     `GET /asset}_type/...` (llave de más, anterior).
-- **G3d**: los ejemplos como plantillas; renombrar las tablas si hace falta.
+- **G3d** (escrita, sin probar en una plataforma):
+  - **Plantillas de la plataforma** (decisión del usuario, 2026-12-24: las de los ejemplos, una sola vez en el bucket):
+    una fila de `asset_type` con `org_id` NULL (`isPlatform`), sus ficheros en `platform_templates/<uid>/twin/`. Todas
+    las organizaciones la ven en su lista y crean assets con ella (las consultas por organización incluyen
+    `org_id IS NULL`); solo un administrador de la plataforma la carga (`platform: true` en `asset_type_import`), la
+    edita o la borra. Nombra solo plantillas de sensor predefinidas (las tiene toda organización) y no crea ninguna;
+    su nombre no puede ser el de una plantilla de ninguna organización. En la tabla, *OrgId* dice *Platform*.
+  - `digital_twin_examples/build_templates.py` hace `templates/asset_template_<ejemplo>.zip` de cada ejemplo:
+    `template.json` (nombre, naturaleza, icono, estructura de `assetTopicsRef.json`/`assetSensorsRef.json`, ajustes del
+    formulario del gemelo) y su `viewer_data.zip` tal cual. Al cargarlo, el navegador hace el gemelo de la plantilla con
+    las funciones del visor (`viewerDataTemplate.ts`: `readViewerDataFiles`, `parseViewerConfig`, `readModel` para los
+    sensores de cada modelo, `sanitizeCanvasScene`, `pipelineNodesOf`) y pone cada parte donde la guarda un gemelo.
+    Los layouts de los nueve ejemplos pasan `validateViewerLayout`.
+  - Los resultados FEM que llegan solo en JSON (los de los ejemplos) se convierten a Parquet cuando un asset recibe el
+    gemelo: admin_api publica `femResults create` de cada uno, como en una subida (`femResultsToConvert`).
+  - Corrige: editar o borrar una plantilla por `type` o `asset_type_uid` cambiaba las de ese nombre de todas las
+    organizaciones (el `UPDATE`/`DELETE` no filtraba por organización); ahora es por id.
+  - No se renombran las tablas (`asset_type`, `sensor_type`): el nombre interno no se ve y cambiarlo tocaría pipelines
+    y Grafana sin ganar nada.
