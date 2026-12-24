@@ -350,6 +350,8 @@ github.com/osi4iot/fem_go_lib v0.35.0 h1:nc7a/lzKSm/T37gZbOBuiN1tW6YL6YwloW5rZJ4
 github.com/osi4iot/fem_go_lib v0.35.0/go.mod h1:DPRDYie7TWGRtQuV4e0zobv0c6LXO7Ik5jqHlAaVRfQ=
 github.com/osi4iot/fem_go_lib v0.36.0 h1:EKRmJMZbCkafR4aBAg5NFQva74wEWh+7X/E6S6lTgto=
 github.com/osi4iot/fem_go_lib v0.36.0/go.mod h1:DPRDYie7TWGRtQuV4e0zobv0c6LXO7Ik5jqHlAaVRfQ=
+github.com/osi4iot/fem_go_lib v0.37.0 h1:Zq+ppfUBNE2QJBbzT6XLG69GfmwL4z3AYMzxRnCJgxM=
+github.com/osi4iot/fem_go_lib v0.37.0/go.mod h1:DPRDYie7TWGRtQuV4e0zobv0c6LXO7Ik5jqHlAaVRfQ=
 github.com/pborman/getopt v0.0.0-20180729010549-6fdd0a2c7117/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
 github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
