@@ -814,3 +814,7 @@ dashboards de Grafana por sensor: admin_api borra los de versiones anteriores al
 Imágenes (2026-12-24): admin_api 2.0.22, frontend 2.0.30 y pipelines 2.0.34, con el grafo de assets etapa G2d (salud
 por dispositivo, measures a mano, impact, rutas, under y folder-statistics en el agente); auth_callout sigue en
 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI las despliega.
+
+Imágenes (2026-12-24): admin_api 2.0.23 y frontend 2.0.31, con las plantillas G3a (los tipos de asset y de sensor
+pasan a ser plantillas que se copian en cada asset y sensor; borrar una plantilla ya no borra nada); pipelines sigue
+en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI las despliega.
