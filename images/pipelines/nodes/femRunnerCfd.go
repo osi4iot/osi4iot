@@ -227,6 +227,9 @@ type cfdBuilding struct {
 	Name      string
 	Footprint [][2]float64
 	Height    float64
+	// whether the tags said the height (the whole one, roof included), and the roof (nil: flat)
+	HeightGiven bool
+	Roof        *cfdRoof
 }
 
 // cfdSurface is a closed surface in metres of the UTM zone of the job, z up from the ground of its scene; over a
@@ -464,18 +467,26 @@ func readCfdTimes(v any) ([]cfdWindTime, error) {
 }
 
 // buildingHeight is the height of a building from its tags or properties: height (m, "12 m" too), else its levels
-func buildingHeight(tags map[string]any) float64 {
+// buildingHeight is the height of a building from its tags, and whether they said it (else it is that of its walls:
+// its levels, or 9 m)
+func buildingHeight(tags map[string]any) (float64, bool) {
 	for _, key := range []string{"height", "building:height"} {
 		if h, ok := heightOf(tags[key]); ok {
-			return h
+			return h, true
 		}
 	}
 	for _, key := range []string{"building:levels", "levels"} {
 		if n, ok := heightOf(tags[key]); ok && n >= 1 {
-			return n * cfdLevelHeight
+			return n * cfdLevelHeight, false
 		}
 	}
-	return cfdDefaultHeight
+	return cfdDefaultHeight, false
+}
+
+// newCfdBuilding is a building of a footprint and its tags
+func newCfdBuilding(name string, fp [][2]float64, tags map[string]any) cfdBuilding {
+	h, given := buildingHeight(tags)
+	return cfdBuilding{Name: name, Footprint: fp, Height: h, HeightGiven: given, Roof: roofOf(tags)}
 }
 
 func heightOf(v any) (float64, bool) {
@@ -524,7 +535,7 @@ func readGeojsonBuildings(v any) ([]cfdBuilding, error) {
 		if name == "" {
 			name = fmt.Sprintf("building_%d", len(out)+1)
 		}
-		out = append(out, cfdBuilding{Name: name, Footprint: fp, Height: buildingHeight(props)})
+		out = append(out, newCfdBuilding(name, fp, props))
 		return nil
 	}
 	walk = func(v any, props map[string]any) error {
@@ -603,7 +614,7 @@ func readOsmBuildings(data []byte) ([]cfdBuilding, error) {
 		if name == "" {
 			name = fmt.Sprintf("way/%d", e.Id)
 		}
-		out = append(out, cfdBuilding{Name: name, Footprint: fp, Height: buildingHeight(e.Tags)})
+		out = append(out, newCfdBuilding(name, fp, e.Tags))
 	}
 	return out, nil
 }
@@ -705,7 +716,18 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 		if math.Abs(mx-cx) > margin || math.Abs(my-cy) > margin {
 			continue
 		}
-		kept = append(kept, near{map[string]any{"name": b.Name, "footprint": fp, "height": b.Height}, math.Hypot(mx-cx, my-cy)})
+		model := map[string]any{"name": b.Name, "footprint": fp, "height": b.Height}
+		if b.Roof != nil {
+			lon, lat := 0.0, 0.0
+			for _, p := range b.Footprint {
+				lon, lat = lon+p[0]/float64(len(b.Footprint)), lat+p[1]/float64(len(b.Footprint))
+			}
+			toGrid := func(bearing float64) float64 { return geo.GridBearing(lon, lat, bearing, toUTM) }
+			if roof, total := b.Roof.roofModel(fp, b.Height, b.HeightGiven, toGrid); roof != nil {
+				model["roof"], model["height"] = roof, total
+			}
+		}
+		kept = append(kept, near{model, math.Hypot(mx-cx, my-cy)})
 	}
 	if len(kept) > cfdMaxBuildings {
 		slices.SortFunc(kept, func(a, b near) int { return int(math.Copysign(1, a.dist-b.dist)) })
@@ -774,7 +796,11 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if len(buildings)+len(surfaces) == 0 {
 		return nil, nil, nil, errors.New("there are no buildings in the area of the wind")
 	}
-	pressures, err := loadBuildings(c.LoadBuildings, kept, cx, cy)
+	var surfaceNames []string
+	for _, s := range sceneSurfaces {
+		surfaceNames = append(surfaceNames, s.Name)
+	}
+	pressures, err := loadBuildings(c.LoadBuildings, kept, surfaceNames, cx, cy)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -838,19 +864,19 @@ type cfdNear struct {
 	dist float64
 }
 
-// loadBuildings is the names of the buildings whose pressures are kept: those named (each must be in the area), or the
-// one whose footprint holds the centre, or else the nearest to it
-func loadBuildings(names []string, kept []cfdNear, cx, cy float64) ([]string, error) {
+// loadBuildings is the names of the buildings whose pressures are kept: those named (each must be a building in the
+// area or an object of the scenes), or the one whose footprint holds the centre, or else the nearest to it
+func loadBuildings(names []string, kept []cfdNear, surfaces []string, cx, cy float64) ([]string, error) {
 	if len(names) > 100 {
 		return nil, errors.New("the pressures are kept on 100 buildings at most")
 	}
 	for _, name := range names {
-		found := false
+		found := slices.Contains(surfaces, name)
 		for _, b := range kept {
 			found = found || b.b["name"] == name
 		}
 		if !found {
-			return nil, fmt.Errorf("the building %q of the loads is not in the area of the wind", name)
+			return nil, fmt.Errorf("the building %q of the loads is not in the area of the wind nor an object of the scenes", name)
 		}
 	}
 	if len(names) > 0 || len(kept) == 0 {
