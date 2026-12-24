@@ -696,3 +696,24 @@ Escrita entera, sin probar todavía en una plataforma.
 - **Pendiente**: reordenar lo que está en la raíz (los assets raíz y las carpetas del grupo no tienen arista, así que
   no tienen posición: se ordenan por nombre); un aviso en Create sensor antes de enviar un sensor de geolocalización a
   un asset conceptual (hoy lo dice el 400 del servidor).
+
+## 20. G2 por partes y estado de G2a (2026-12-24)
+
+G2 se entrega en cuatro partes, cada una desplegable por sí sola:
+
+- **G2a** (escrita, sin probar en una plataforma): `grafanadb.device` (sin credenciales) y los nodos `device`, `topic`
+  y `sensor` con sus aristas `measures`, hechos por admin_api de lo que tiene cada asset (§14): al arrancar
+  (`REPLICA === "1"`), al leer el grafo, al escribir en él y al crear un asset o un sensor (`createMissingGraphNodes`,
+  `syncGroupNodes`, con el bloqueo del grupo). Un dispositivo por asset con topics de dispositivo, "<asset> · device";
+  los topics del gemelo (de `digital_twin_topic`) bajo el asset; un topic con varios assets, bajo el primero que lo
+  tiene en `asset_topic`. Lo que pierde su padre (se borró su asset) se borra y se vuelve a hacer si sigue; el
+  dispositivo sin nodo se borra. `measures` se guarda sensor → asset (el índice único: un asset por sensor) y la API lo
+  da asset → sensor, como lo leen la página y `graphtext`. Los dispositivos, topics y sensores no se mueven en el grafo
+  (siguen a su asset). La página del grafo los muestra con sus uids, tipos y referencias; el agente los encuentra por
+  sus uids (skill `asset-graph` 1.2).
+- **G2b**: las credenciales `dev_<uid>` en `auth_callout` (§11), crear dispositivos a mano, regenerar la contraseña,
+  desactivarlos; mover un topic de dispositivo a otro dispositivo, manteniendo `asset_topic` al día.
+- **G2c**: sin dashboards de Grafana por sensor. Borra datos en las plataformas (los dashboards de Grafana y sus filas):
+  se confirmará antes de escribirla.
+- **G2d**: la salud del gemelo por dispositivo, la herramienta `impact` del agente y las herramientas de datos con
+  rutas y carpetas; asignar `measures` a mano (`PUT /measures/:sensorNodeUid`).
