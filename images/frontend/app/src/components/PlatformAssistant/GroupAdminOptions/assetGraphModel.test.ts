@@ -49,6 +49,7 @@ describe("the asset graph of a group", () => {
     });
 
     it("finds by name and kind, with the ancestors of what it finds", () => {
+        expect(filteredRows({ ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_sensor" ? { ...n, sensorUid: "sn77" } : n)) }, "sn77", new Set(["sensor"])).map((r) => r.node.name)).toContain("Position");
         const rows = filteredRows(graph, "0123", new Set(["asset"]));
         expect(rows.map((r) => r.node.name)).toEqual(["Taxi company", "North", "Electric", "Taxi 0123"]);
         expect(filteredRows(graph, "", new Set(["sensor"])).map((r) => r.node.name)).toContain("Position");
@@ -62,13 +63,15 @@ describe("the asset graph of a group", () => {
         expect(dropProblem(graph, "nd_t2", null)).toBeNull();
         // a folder goes to the top: a folder of the group (its taxi becomes a root asset)
         expect(dropProblem(graph, "nd_north", null)).toBeNull();
-        expect(dropProblem(graph, "nd_dev", null)).toMatch(/Only an asset or a folder/);
+        expect(dropProblem(graph, "nd_dev", null)).toMatch(/goes with its asset/);
         expect(dropProblem(graph, "nd_company", "nd_free")).toMatch(/digital twin/);
         expect(dropProblem(graph, "nd_free", "nd_t1")).toMatch(/1 level/);
         expect(dropProblem(graph, "nd_north", "nd_electric")).toMatch(/inside itself/);
         expect(dropProblem(graph, "nd_room", "nd_company")).toMatch(/control room/i);
         expect(dropProblem(graph, "nd_free", "nd_room")).toMatch(/control room/i);
-        expect(dropProblem(graph, "nd_dev", "nd_north")).toMatch(/folder cannot contain a device/);
+        // the devices, topics and sensors go with their asset (stage G2)
+        expect(dropProblem(graph, "nd_dev", "nd_north")).toMatch(/goes with its asset/);
+        expect(dropProblem(graph, "nd_sensor", "nd_t2")).toMatch(/goes with its asset/);
     });
 
     it("keeps folders of the group above root assets and subassets of the nature of their root", () => {

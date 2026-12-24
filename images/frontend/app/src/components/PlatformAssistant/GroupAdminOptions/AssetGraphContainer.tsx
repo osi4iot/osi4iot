@@ -522,6 +522,8 @@ const AssetGraphContainer: FC = () => {
                                         <span className="name">{node.name}</span>
                                         {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
                                         {isConceptualNode(node) && <span className="tag">conceptual</span>}
+                                        {node.kind === "topic" && node.topicType && <span className="tag">{node.topicType}</span>}
+                                        {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
                                         {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
                                         {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
                                     </Row>
@@ -605,10 +607,28 @@ const NodeDetails: FC<{
                         </dd>
                     </>
                 )}
-                {node.assetUid && (
+                {(node.assetUid || node.deviceUid || node.topicUid || node.sensorUid) && (
                     <>
                         <dt>Uid</dt>
-                        <dd>{node.assetUid}</dd>
+                        <dd>{node.assetUid || node.deviceUid || node.topicUid || node.sensorUid}</dd>
+                    </>
+                )}
+                {node.kind === "topic" && (
+                    <>
+                        <dt>Topic</dt>
+                        <dd>
+                            {node.topicType}
+                            {node.topicRef ? ` · ${node.topicRef}` : ""}
+                        </dd>
+                    </>
+                )}
+                {node.kind === "sensor" && (
+                    <>
+                        <dt>Sensor</dt>
+                        <dd>
+                            {node.sensorRef}
+                            {node.sensorType ? ` · ${node.sensorType}` : ""}
+                        </dd>
                     </>
                 )}
                 {node.assetType && (

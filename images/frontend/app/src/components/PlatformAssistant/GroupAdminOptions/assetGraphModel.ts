@@ -44,6 +44,14 @@ export interface GraphNode {
     latitude?: number;
     digitalTwinIds?: number[];
     isSubasset?: boolean;
+    // a device, topic or sensor (stage G2: made from the topics and sensors of each asset; they go with it)
+    deviceUid?: string;
+    topicUid?: string;
+    topicType?: string;
+    topicRef?: string;
+    sensorUid?: string;
+    sensorRef?: string;
+    sensorType?: string;
 }
 
 export interface GraphEdge {
@@ -107,7 +115,8 @@ export const filteredRows = (graph: AssetGraph, query: string, kinds: ReadonlySe
     const keep = new Set<string>();
     for (const row of all) {
         const n = row.node;
-        const matches = kinds.has(n.kind) && (!text || n.name.toLowerCase().includes(text) || (n.assetUid ?? "").toLowerCase().includes(text));
+        const uids = [n.assetUid, n.deviceUid, n.topicUid, n.sensorUid].join(" ").toLowerCase();
+        const matches = kinds.has(n.kind) && (!text || n.name.toLowerCase().includes(text) || uids.includes(text));
         if (!matches) continue;
         let uid: string | null | undefined = n.nodeUid;
         while (uid && !keep.has(uid)) {
@@ -146,6 +155,7 @@ export const dropProblem = (graph: AssetGraph, nodeUid: string, parentUid: strin
     const node = byUid.get(nodeUid);
     if (!node) return "The node is not in the graph";
     if (parentUid === node.parentUid) return null;
+    if (node.kind === "device" || node.kind === "topic" || node.kind === "sensor") return `A ${node.kind} goes with its asset`;
     if (parentUid === null) {
         if (node.kind !== "asset" && node.kind !== "folder") return "Only an asset or a folder can be at the top";
     } else {
