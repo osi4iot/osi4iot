@@ -814,6 +814,28 @@ Etapas:
     `dev2pdb_1` hace un gemelo sin dashboard de Grafana (antes fallaba).
   - Editar la plantilla permite quitarle el gemelo (`removeTwin`); borrarla borra sus ficheros. La tabla tiene la columna
     *Digital twin*.
-  - Pendiente: subir y bajar el `.zip` de una plantilla para llevarla a otra plataforma, y el progreso de la copia en la
-    página.
+  - Lo que quedaba pasa a G3c2.
+- **G3c2** (escrita, sin probar en una plataforma):
+  - El `.zip` de una plantilla, para llevarla a otra organización o plataforma (`template/templatePackage.ts`,
+    `templatePackage.controller.ts`; un administrador de la organización): `template.json` (formato
+    `osi4iot-asset-template`, versión 1: la plantilla, las plantillas de sensor que nombra su estructura, la parte del
+    gemelo que guarda la base de datos y la lista de sus ficheros) y `twin/<ruta>` con cada fichero del gemelo.
+  - Lo escribe y lo lee el navegador (los `zipStream` del visor); admin_api da y toma cada parte:
+    `GET asset_type_package/:orgId/:assetTypeId`, `GET asset_type_file/:orgId/:assetTypeId?path=`,
+    `POST asset_type_import/:orgId` `{ package, type }`, `POST asset_type_upload_file/:orgId/:assetTypeId?path=`
+    (multer-s3) y `POST asset_type_import_done/:orgId/:assetTypeId`. Los ficheros pasan por admin_api (sin URLs
+    firmadas: funciona también en plataformas sin `AWS_PUBLIC_ENDPOINT`).
+  - Al cargar se comprueba todo antes de crear nada: el SVG del icono y del marcador sin scripts, las medidas de las
+    plantillas de sensor, la estructura, el layout del visor (`validateViewerLayout`), las filas de modelos, el pipeline
+    (una lista JSON) y las rutas de los ficheros (`slides/…` o `viewerImages/…`, sin `..`). Se crean las plantillas de
+    sensor que la organización no tiene (las que tiene se dejan como están). Un nombre que ya existe da 409 y la página
+    pide otro.
+  - El gemelo de una plantilla cargada queda incompleto (`twin.complete = false`) hasta `asset_type_import_done`, que
+    cuenta sus ficheros; uno incompleto no se da a los assets nuevos (aviso) ni se descarga.
+  - En la tabla de plantillas: un icono de descarga por fila y el botón *Load template (.zip)*.
+  - El progreso de la copia al gemelo de un asset nuevo: tabla `digital_twin_template_copy` (total, copiados, estado
+    `copying` → `pipeline` → `done` o `error`), `GET asset_twin_copy/:groupId/:assetId`. *Create asset* lo sigue en un
+    aviso mientras la página está abierta.
+  - Corrige de G3a `getSensorTypeByTypeAndOrgId` (filtraba por una columna de `sensor`) y la ruta
+    `GET /asset}_type/...` (llave de más, anterior).
 - **G3d**: los ejemplos como plantillas; renombrar las tablas si hace falta.
