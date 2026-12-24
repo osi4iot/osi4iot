@@ -2,12 +2,15 @@ package function_library
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/dop251/goja"
+	"github.com/osi4iot/fem_go_lib/cfd"
+	"github.com/osi4iot/fem_go_lib/fem"
 
 	"pipelines/geo"
 )
@@ -74,5 +77,53 @@ const r = geo.CfdPressureLoads(model, {speed: 10, direction: 250, origin});
 		if _, err := vm.RunString(script); err == nil {
 			t.Errorf("%s: no error", script)
 		}
+	}
+}
+
+// The pressures of the objects of a scene taken to its z: each object's points from the lowest z of the object of that
+// name in the scene; the other buildings, as they were
+func TestCfdPressuresInScene(t *testing.T) {
+	glb := femTestdata(t, "scene_table.glb")
+	meshes, err := fem.ReadSceneMeshes(glb)
+	if err != nil || len(meshes) == 0 {
+		t.Fatal(err)
+	}
+	name, low := meshes[0].Name, math.Inf(1)
+	for _, m := range meshes {
+		if m.Name != name {
+			continue
+		}
+		for _, p := range m.Points {
+			low = math.Min(low, p[2])
+		}
+	}
+	g := NewGeo(geoSlideNode{}, libraryManager{})
+	g.sceneOf = func(_ context.Context, slide string) (string, []byte, error) {
+		if slide != "mesa" {
+			return "", nil, nil
+		}
+		return "slides/mesa/blender_1.glb", glb, nil
+	}
+	s := &cfd.PressureSet{Buildings: []string{"Nave", name}, Points: []cfd.PressurePoint{{Z: 1, Building: 0}, {Z: 1, Building: 1}}}
+	in, err := g.inScene(context.Background(), s, "mesa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Points[0].Z != 1 || math.Abs(in.Points[1].Z-(1+low)) > 1e-9 || s.Points[1].Z != 1 {
+		t.Fatalf("%v (%s from %.3f)", in.Points, name, low)
+	}
+	for slide, want := range map[string]string{"otra": "has no 3D scene", "a b": "id of a slide"} {
+		if _, err := g.inScene(context.Background(), s, slide); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", slide, err)
+		}
+	}
+	none := &cfd.PressureSet{Buildings: []string{"Nave"}, Points: s.Points[:1]}
+	if _, err := g.inScene(context.Background(), none, "mesa"); err == nil || !strings.Contains(err.Error(), "scene:mesa") {
+		t.Errorf("no object: %v", err)
+	}
+	// the option
+	o, err := ReadCfdLoadOptions(map[string]any{"speed": 10.0, "direction": 0.0, "origin": map[string]any{"lon": 1.0, "lat": 39.0, "scene": " mesa "}}, "w")
+	if err != nil || o.Scene != "mesa" {
+		t.Fatalf("%v %+v", err, o)
 	}
 }

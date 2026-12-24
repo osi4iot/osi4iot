@@ -6,7 +6,9 @@ package nodes
 // building:levels (or 9 m) and the roof goes over them.
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -49,6 +51,33 @@ func roofOf(tags map[string]any) *cfdRoof {
 		r.Across = true
 	}
 	return r
+}
+
+// sceneNames is the buildings of the pressures with scene:<slide> taken as the names of the objects of that scene
+func sceneNames(names []string, surfaces []cfdSurface) ([]string, error) {
+	var out []string
+	for _, name := range names {
+		slide, ok := strings.CutPrefix(name, "scene:")
+		if !ok {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+			continue
+		}
+		found := false
+		for _, s := range surfaces {
+			if s.Slide == slide && s.Name != "" {
+				found = true
+				if !slices.Contains(out, s.Name) {
+					out = append(out, s.Name)
+				}
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("the buildings of the pressures name %s, but no scene of that slide has objects in the wind (cfdScenes)", name)
+		}
+	}
+	return out, nil
 }
 
 // compassOf reads a direction: degrees, or N, NNE, NE…

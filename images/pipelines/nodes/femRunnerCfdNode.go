@@ -237,6 +237,9 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 			return nil, "", nil, err
 		}
 		surfaces, grounds, left := sceneSurfaces(objects, sc, toUTM)
+		for k := range surfaces {
+			surfaces[k].Slide = slide
+		}
 		r.surfaces, r.grounds = append(r.surfaces, surfaces...), append(r.grounds, grounds...)
 		if left > 0 {
 			warnings = append(warnings, fmt.Sprintf("%d objects of the scene of %s left out (flat, or marked ignore)", left, slide))

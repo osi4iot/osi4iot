@@ -3,7 +3,8 @@ package nodes
 // The loads of the wind of OpenFOAM on the model of a FEM Runner node of type viewer or solve (docs/cfd_viento.md §13):
 // with cfdLoads on, the model (payload.model or the FEM JSON of the node) is placed among the buildings whose pressures
 // a FEM Runner node of type cfd_wind of the digital twin calculated (cfdLoadLon, cfdLoadLat: its origin; cfdLoadBearing:
-// where its y axis looks; cfdLoadZ), and the wind of payload.windLoad = {speed, direction, gust?, internal?} (m/s at
+// where its y axis looks; cfdLoadZ; cfdLoadScene: the slide whose 3D scene the model is in, as fem.FromScene gives it,
+// placed as that scene in the node cfd_wind, so that the objects of the scene keep their heights), and the wind of payload.windLoad = {speed, direction, gust?, internal?} (m/s at
 // 10 m, degrees it comes from; or windLoad of the model, as a FEM JSON in the node writes it with its {{…}} values) loads its shells, membranes and free faces of the 3D continuum (function_library
 // geo_cfd.go). The gust factor and the Cp inside of the settings serve when the message does not say them.
 
@@ -25,6 +26,7 @@ type cfdLoadConfig struct {
 	Gust, Internal       float64
 	Key                  string
 	Elements             string // an element selector as JSON, or the name of a set ("": all)
+	Scene                string // the slide whose 3D scene the model is in (fem.FromScene): its objects keep their bases
 }
 
 func parseCfdLoadConfig(settings map[string]any) (cfdLoadConfig, error) {
@@ -38,6 +40,7 @@ func parseCfdLoadConfig(settings map[string]any) (cfdLoadConfig, error) {
 		Internal: settingNumber(settings, "cfdLoadInternal", 0),
 		Key:      strings.TrimSpace(settingString(settings, "cfdLoadKey", "")),
 		Elements: strings.TrimSpace(settingString(settings, "cfdLoadElements", "")),
+		Scene:    strings.TrimSpace(settingString(settings, "cfdLoadScene", "")),
 	}
 	if !c.On {
 		return c, nil
@@ -95,6 +98,9 @@ func (c cfdLoadConfig) options(payload map[string]any) (fl.CfdLoadOptions, error
 	}
 	o := map[string]any{"gust": c.Gust, "internal": c.Internal,
 		"origin": map[string]any{"lon": c.Lon, "lat": c.Lat, "bearing": c.Bearing, "z": c.Z}}
+	if c.Scene != "" {
+		o["origin"].(map[string]any)["scene"] = c.Scene
+	}
 	for k, v := range w {
 		switch k {
 		case "speed", "direction", "gust", "internal":

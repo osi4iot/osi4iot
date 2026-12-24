@@ -17,6 +17,7 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/osi4iot/fem_go_lib/cfd"
+	"github.com/osi4iot/fem_go_lib/fem"
 
 	"pipelines/geo"
 	"pipelines/utils"
@@ -37,6 +38,9 @@ type CfdLoadOptions struct {
 	Bearing  float64
 	Elements any
 	Key      string
+	// the slide whose 3D scene the model is in (as fem.FromScene gives it): the points of the objects of that scene
+	// are taken from their bases to the z of the scene, so that the model placed at the scene's origin meets them
+	Scene string
 }
 
 // CfdLoadResult is the loads of a wind, and the cases they came from
@@ -153,11 +157,61 @@ func CfdLoads(ctx context.Context, g *Geo, model any, o CfdLoadOptions) (*CfdLoa
 	toGrid := func(lon, lat float64) (float64, float64) { return geo.ToUTM(lon, lat, zone, m[1] == "327") }
 	x, y := toGrid(o.Lon, o.Lat)
 	bearing := geo.GridBearing(o.Lon, o.Lat, o.Bearing, toGrid)
+	if o.Scene != "" {
+		if s, err = g.inScene(ctx, s, o.Scene); err != nil {
+			return nil, err
+		}
+	}
 	r, err := cfd.PressureLoads(model, s, o.Wind, cfd.Placement{X: x, Y: y, Z: o.Z, Bearing: bearing}, o.Elements)
 	if err != nil {
 		return nil, err
 	}
 	return &CfdLoadResult{LoadResult: r, Key: key, Buildings: s.Buildings}, nil
+}
+
+// inScene gives the pressures with the points of the objects of the scene of a slide in its z: each object's points are
+// from its base (its lowest point), which is in the scene at the lowest z of the object of that name
+func (g *Geo) inScene(ctx context.Context, s *cfd.PressureSet, slide string) (*cfd.PressureSet, error) {
+	if !slideScope.MatchString(slide) {
+		return nil, fmt.Errorf("the scene of the model is the id of a slide, not %q", slide)
+	}
+	file, data, err := g.sceneOf(ctx, slide)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the scene of the slide %s: %w", slide, err)
+	case file == "":
+		return nil, fmt.Errorf("the slide %s has no 3D scene", slide)
+	case !strings.EqualFold(path.Ext(file), ".glb"):
+		return nil, fmt.Errorf("the scene of the slide %s (%s) is not a .glb", slide, path.Base(file))
+	}
+	meshes, err := fem.ReadSceneMeshes(data)
+	if err != nil {
+		return nil, fmt.Errorf("the scene of the slide %s: %w", slide, err)
+	}
+	base := map[string]float64{}
+	for _, m := range meshes {
+		for _, p := range m.Points {
+			if z, ok := base[m.Name]; !ok || p[2] < z {
+				base[m.Name] = p[2]
+			}
+		}
+	}
+	lift := make([]float64, len(s.Buildings))
+	found := false
+	for k, name := range s.Buildings {
+		if z, ok := base[name]; ok {
+			lift[k], found = z, true
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("no object of the scene of the slide %s keeps pressures: name them in the buildings of the pressures of the FEM Runner node of type cfd_wind (or scene:%s)", slide, slide)
+	}
+	out := *s
+	out.Points = append([]cfd.PressurePoint(nil), s.Points...)
+	for k := range out.Points {
+		out.Points[k].Z += lift[out.Points[k].Building]
+	}
+	return &out, nil
 }
 
 // ReadCfdLoadOptions reads the options of the loads of a wind: {speed, direction, gust?, internal?, rho?, origin: {lon,
@@ -183,9 +237,16 @@ func ReadCfdLoadOptions(v any, what string) (CfdLoadOptions, error) {
 			*dst = x
 		}
 	}
-	origin, err := options(m["origin"], what+": origin", "lon", "lat", "bearing", "z")
+	origin, err := options(m["origin"], what+": origin", "lon", "lat", "bearing", "z", "scene")
 	if err != nil {
-		return o, fmt.Errorf("%s needs origin: {lon, lat, bearing?, z?}, where the (0, 0, 0) of the model is", what)
+		return o, fmt.Errorf("%s needs origin: {lon, lat, bearing?, z?, scene?}, where the (0, 0, 0) of the model is", what)
+	}
+	if origin["scene"] != nil {
+		scene, ok := origin["scene"].(string)
+		if !ok {
+			return o, fmt.Errorf("%s: origin.scene is the id of the slide whose scene the model is in", what)
+		}
+		o.Scene = strings.TrimSpace(scene)
 	}
 	lon, okLon := number(origin["lon"])
 	lat, okLat := number(origin["lat"])
@@ -218,7 +279,8 @@ func ReadCfdLoadOptions(v any, what string) (CfdLoadOptions, error) {
 // key?}) gives {key, buildings, loads, faces, loaded, q, maxPressure, minPressure, force, warnings}; add loads to those of
 // the model. The model is in metres with z up, its (0, 0, 0) at origin and its y axis towards bearing (degrees from the
 // north); its shells, membranes and free faces of the 3D continuum near the walls and roofs of the buildings take
-// q · (Cp − internal), q = ½ ρ (gust · speed)².
+// q · (Cp − internal), q = ½ ρ (gust · speed)². origin.scene: the slide whose 3D scene the model is in (as
+// fem.FromScene gives it), with origin where that scene was placed: the objects of the scene keep their heights.
 func (g *Geo) CfdPressureLoads(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	model := geoArgument(call, vm, 0)
 	if _, ok := model.(map[string]any); !ok {

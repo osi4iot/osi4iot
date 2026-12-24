@@ -87,3 +87,22 @@ func TestCfdRoofsJob(t *testing.T) {
 		t.Fatal("the loads of a building that is not there")
 	}
 }
+
+func TestSceneNames(t *testing.T) {
+	surfaces := []cfdSurface{{Name: "Wall", Slide: "warehouse"}, {Name: "Roof", Slide: "warehouse"}, {Name: "Wall", Slide: "warehouse"}, {Name: "Tank", Slide: "tanks"}}
+	got, err := sceneNames([]string{"Barn", "scene:warehouse", "Roof"}, surfaces)
+	if err != nil || len(got) != 3 || got[0] != "Barn" || got[1] != "Wall" || got[2] != "Roof" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := sceneNames([]string{"scene:silos"}, surfaces); err == nil {
+		t.Fatal("a scene that is not there")
+	}
+	c, err := parseCfdLoadConfig(map[string]any{"cfdLoads": true, "cfdLoadLon": -0.39, "cfdLoadLat": 39.47, "cfdLoadScene": "warehouse"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := c.options(map[string]any{"windLoad": map[string]any{"speed": 20.0, "direction": 270.0}})
+	if err != nil || o.Scene != "warehouse" {
+		t.Fatalf("%v %+v", err, o)
+	}
+}

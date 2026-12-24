@@ -240,6 +240,7 @@ type cfdSurface struct {
 	Triangles [][3]int
 	Z         *float64
 	Origin    [2]float64
+	Slide     string // of its scene
 }
 
 // cfdWindTime is a wind of the forecast at 10 m
@@ -800,7 +801,11 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	for _, s := range sceneSurfaces {
 		surfaceNames = append(surfaceNames, s.Name)
 	}
-	pressures, err := loadBuildings(c.LoadBuildings, kept, surfaceNames, cx, cy)
+	names, err := sceneNames(c.LoadBuildings, sceneSurfaces)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	pressures, err := loadBuildings(names, kept, surfaceNames, cx, cy)
 	if err != nil {
 		return nil, nil, nil, err
 	}

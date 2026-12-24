@@ -34,6 +34,8 @@ type Geo struct {
 	notify func(slide, name, version string) error
 	// reads an object of the digital twin's folder in the bucket (ReadFromSlide)
 	readObject func(ctx context.Context, key string) ([]byte, bool, error)
+	// reads the 3D scene of a slide: its file ("" none) and data (CfdLoads)
+	sceneOf func(ctx context.Context, slide string) (string, []byte, error)
 	// lists the keys under a prefix, and the newest of them (CfdPressureLoads)
 	list   func(ctx context.Context, prefix string) ([]string, error)
 	newest func(ctx context.Context, prefix string) (string, error)
@@ -46,6 +48,12 @@ func NewGeo(node common.Node, fm common.Manager) *Geo {
 	g := &Geo{node: node, fm: fm, timeout: 20 * time.Second}
 	g.slideState, g.putSet, g.removeSet, g.notify = g.modifyState, g.putSlideSet, g.removeSlideSet, g.notifySet
 	g.readObject, g.list, g.newest = g.readBucket, g.listBucket, g.newestInBucket
+	g.sceneOf = func(ctx context.Context, slide string) (string, []byte, error) {
+		if g.fm == nil || g.node == nil {
+			return "", nil, errors.New("the scenes of the slides are only for the nodes of a digital twin")
+		}
+		return g.fm.SlideScene(ctx, g.node.GetGroupId(), g.node.GetDigitalTwinId(), slide)
+	}
 	if fm != nil {
 		if t := time.Duration(fm.GetFunctionsTimeout()) * time.Millisecond; t > 0 && t < g.timeout {
 			g.timeout = t
