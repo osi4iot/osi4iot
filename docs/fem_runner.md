@@ -783,3 +783,15 @@ Las cargas del viento sobre los edificios de las escenas glb y las láminas con 
 El rol `surface` de `fem.FromScene` (un depósito cerrado de Blender como lámina sobre su piel) y los triángulos
 degenerados de los bordes de su tapa y su fondo, quitados: fem_go_lib v0.38.0. Imágenes (2026-12-24): fem_runner y
 fem_runner_cfd 2.0.34 con `FEM_GO_LIB_VERSION=v0.38.0`, pipelines 2.0.30 y frontend 2.0.25; la CLI las despliega.
+
+Los límites de trabajos a la vez se cuentan por pool (2026-12-24): un trabajo `cfd_wind` de una hora en las réplicas
+de `fem_runner_cfd` (pool `cfd`) retenía, con el límite de 1 por grupo del pool compartido, el viento local y la
+inundación del mismo grupo, que esperaban en `dispatch = 'waiting'` aunque `fem_runner` estuviera libre (lo vio
+riverside_estate). El despachador cuenta los trabajos en curso de cada organización y grupo en cada pool
+(`runningKey` de `femJobTurns.ts`); entre organizaciones sigue yendo primero la que menos tiene en curso en total.
+
+Los cálculos de un gemelo se cancelan (2026-12-24) al borrarlo (antes de borrarlo, en su ruta), al cargar de nuevo su
+viewer data con pipeline o layout (el frontend llama a `POST /fem_jobs_cancel/:groupId/:digitalTwinId` antes de
+cargarlo) y, cuando se borra con su asset, su grupo o su organización, en la siguiente pasada del despachador que mira
+cada 30 s los trabajos sin terminar de gemelos que ya no existen (`cancelFemJobsOfDigitalTwin(null)`). Los que esperan
+turno salen al momento; los que se calculan los para su réplica.
