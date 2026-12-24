@@ -107,6 +107,7 @@ import { CANVAS_MAX_BYTES, canvasSceneProblem, getSlideCanvas, putSlideCanvas } 
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { pipelineModelProblem, readSlideFemModel, saveSlideFemModel, SlideFemModelError } from "./slideFemModel";
 import { cancelFemJobsOfDigitalTwin } from "../femJob/femJobEvents";
+import { parentOfAsset } from "../assetGraph/assetGraphDAL";
 
 // a list of at most 500 strings, or null
 const stringListOf = (value: unknown): string[] | null =>
@@ -938,6 +939,11 @@ class DigitalTwinController implements IController {
 			// the digital twin of a control room comes with it (Create control room)
 			if (asset.context && asset.context !== "asset") {
 				throw new HttpException(req, res, 400, "This asset is a control room: its digital twin is made with Create control room");
+			}
+			// one digital twin per root asset: a subasset has none, its root's pipeline speaks for it
+			const above = await parentOfAsset(Number(asset.id));
+			if (above) {
+				throw new HttpException(req, res, 409, "This asset is a subasset: only its root asset has a digital twin");
 			}
 			const isConstraintOk = await checkDigitalTwinConstraint(group.id, asset.id, "Asset");
 			if (!isConstraintOk)

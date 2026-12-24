@@ -2,7 +2,7 @@
 // (baseMap/baseMapAccess.ts) and layers over it, from bottom to top:
 //
 //   { basemap?, theme: "light" | "dark", view: { center: [lon, lat], zoom, bearing, pitch }, layers: [
-//     { id, type: "assets", scope: "twin" | "group", color, title?, hidden? },
+//     { id, type: "assets", scope: "twin" | "group" | "subassets", color, trailHours? (subassets: 1-168), title?, hidden? },
 //     { id, type: "points", topicRef, path?, lon, lat, value?, label?, units?, color, min?, max?, ... },
 //     { id, type: "geojson", geojson? (text) | topicRef + path?, color, opacity, label?, ... },
 //     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... },
@@ -46,7 +46,9 @@ export interface IMapLayer {
 	type: (typeof LAYER_TYPES)[number];
 	title?: string;
 	hidden?: boolean;
-	scope?: "twin" | "group";
+	scope?: "twin" | "group" | "subassets";
+	// the subassets: the hours of route drawn behind each one (docs/grafo_assets.md)
+	trailHours?: number;
 	topicRef?: string;
 	path?: string;
 	lon?: string;
@@ -152,8 +154,15 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		layer.opacity = raw.opacity;
 	}
 	if (type === "assets") {
-		if (raw.scope !== "twin" && raw.scope !== "group") return `${raw.id}: scope must be "twin" or "group"`;
+		if (raw.scope !== "twin" && raw.scope !== "group" && raw.scope !== "subassets") {
+			return `${raw.id}: scope must be "twin", "group" or "subassets"`;
+		}
 		layer.scope = raw.scope;
+		if (raw.trailHours !== undefined && raw.trailHours !== 0) {
+			if (raw.scope !== "subassets") return `${raw.id}: only the subassets have a trail`;
+			if (!isNumber(raw.trailHours, 1, 168)) return `${raw.id}: trailHours must be from 1 to 168`;
+			layer.trailHours = raw.trailHours;
+		}
 	}
 	if (type === "points") {
 		if (typeof raw.topicRef !== "string" || !TOPIC_REF.test(raw.topicRef)) return `${raw.id}: invalid topic`;

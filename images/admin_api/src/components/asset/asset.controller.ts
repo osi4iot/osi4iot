@@ -73,6 +73,7 @@ import {
 	getAssetStateView,
 	setAssetStateHistorySettings,
 } from "./assetStateDAL";
+import { parentOfAsset } from "../assetGraph/assetGraphDAL";
 
 class AssetController implements IController {
 	public path = "/asset";
@@ -290,7 +291,14 @@ class AssetController implements IController {
 	private putAssetStateHistory = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const asset = await this.assetOfRoute(req, res);
-			const body = (req.body ?? {}) as { statusChanges?: unknown; snapshotMinutes?: unknown };
+			const body = (req.body ?? {}) as { statusChanges?: unknown; snapshotMinutes?: unknown; geolocation?: unknown };
+			if (body.geolocation !== undefined && typeof body.geolocation !== "boolean") {
+				throw new HttpException(req, res, 400, "geolocation must be true or false");
+			}
+			// the route is kept for a whole fleet: set on its root asset
+			if (body.geolocation === true && (await parentOfAsset(Number(asset.id)))) {
+				throw new HttpException(req, res, 409, "This asset is a subasset: keep the route on its root asset, for its whole fleet");
+			}
 			const minutes = body.snapshotMinutes ?? 0;
 			if (typeof body.statusChanges !== "boolean") {
 				throw new HttpException(req, res, 400, "statusChanges must be true or false");
@@ -308,7 +316,13 @@ class AssetController implements IController {
 					`snapshotMinutes must be a whole number of minutes from 0 to ${ASSET_STATE_SNAPSHOT_MAX_MINUTES}`
 				);
 			}
-			await setAssetStateHistorySettings(req.group.groupUid, asset.assetUid, body.statusChanges, minutes);
+			await setAssetStateHistorySettings(
+				req.group.groupUid,
+				asset.assetUid,
+				body.statusChanges,
+				minutes,
+				body.geolocation as boolean | undefined
+			);
 			res.status(200).json(await getAssetStateHistorySettings(req.group.groupUid, asset.assetUid));
 		} catch (error) {
 			next(error);

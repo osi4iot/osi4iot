@@ -25,6 +25,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
 import { hasMeasurements } from "../../utils/measurements/measurements";
+import { announceAssetGraph, createAssetNode, removeOrphanFolders } from "../assetGraph/assetGraphDAL";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
@@ -262,6 +263,8 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	const newAsset = result.rows[0] as IAsset;
 	// its row in the IoT DB's asset states, with the default state (OK, no alarms)
 	await createAssetStateRowOfAsset(newAsset.groupId, newAsset.assetUid);
+	// its node of the asset graph: a root asset (docs/grafo_assets.md)
+	await createAssetNode(Number(newAsset.groupId), Number(newAsset.id));
 	// pipelines keeps the assets in memory: without this, a new asset is unknown to it until it restarts
 	await announceAssetToPipelines("create", newAsset);
 	return newAsset;
@@ -419,6 +422,9 @@ export const deleteAssetByPropName = async (propName: string, propValue: string 
 	};
 	await natsClient.jsPublish("asset", "delete", result.rows[0].id, context);
 	await deleteAssetStateRowOfAsset(result.rows[0].groupId, result.rows[0].assetUid);
+	// its node went with it: its subassets are roots now, and its folders go (docs/grafo_assets.md, 4.3)
+	await removeOrphanFolders(Number(result.rows[0].groupId));
+	await announceAssetGraph(Number(result.rows[0].groupId));
 };
 
 export const checkInitialAssetGeolocation = async (group: IGroup, assetData: CreateAssetDto) => {
@@ -446,12 +452,14 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
+		graph_parent.parent_asset_id AS "parentAssetId",
 		grafanadb.asset.geolocation[0] AS longitude,
 		grafanadb.asset.geolocation[1] AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
+		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.${propName} = $1`,
 		[propValue]
 	);
@@ -468,12 +476,14 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
+		graph_parent.parent_asset_id AS "parentAssetId",
 		grafanadb.asset.geolocation[0] AS longitude,
 		grafanadb.asset.geolocation[1] AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
+		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		ORDER BY grafanadb.asset.id  ASC;`);
 	return response.rows as IAsset[];
 };
@@ -494,12 +504,14 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
+		graph_parent.parent_asset_id AS "parentAssetId",
 		grafanadb.asset.geolocation[0] AS longitude,
 		grafanadb.asset.geolocation[1] AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
+		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.group_id = $1
 		ORDER BY grafanadb.asset.id  ASC;`,
 		[groupId]
@@ -517,12 +529,14 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
+		graph_parent.parent_asset_id AS "parentAssetId",
 		grafanadb.asset.geolocation[0] AS longitude,
 		grafanadb.asset.geolocation[1] AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
+		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.asset.group_id = ANY($1::bigint[])
 		ORDER BY grafanadb.asset.id  ASC`,
 		[groupsIdArray]
@@ -549,12 +563,14 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
 		grafanadb.asset.context,
+		graph_parent.parent_asset_id AS "parentAssetId",
 		grafanadb.asset.geolocation[0] AS longitude,
 		grafanadb.asset.geolocation[1] AS latitude, 
 		grafanadb.asset.created, grafanadb.asset.updated
 		FROM grafanadb.asset
 		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
 		INNER JOIN grafanadb.asset_type ON grafanadb.asset.asset_type_id = grafanadb.asset_type.id
+		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
 		WHERE grafanadb.group.org_id = $1
 		ORDER BY grafanadb.asset.id  ASC`,
 		[orgId]

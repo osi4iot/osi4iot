@@ -153,6 +153,9 @@ export const ASSET_STATE_SNAPSHOT_MAX_MINUTES = 1440;
 export interface IAssetStateHistorySettings {
 	statusChanges: boolean;
 	snapshotMinutes: number;
+	// the route of the asset and of its subassets (a row at each position kept; set on a root asset for its whole
+	// fleet: docs/grafo_assets.md, 10)
+	geolocation: boolean;
 	// what is kept now: rows and the newest one
 	rows: number;
 	lastRecorded: string | null;
@@ -161,6 +164,7 @@ export interface IAssetStateHistorySettings {
 interface HistorySettingsRow {
 	statusChanges: boolean;
 	snapshotMinutes: number;
+	geolocation: boolean;
 }
 
 interface HistoryCountRow {
@@ -173,7 +177,8 @@ export const getAssetStateHistorySettings = async (
 	assetUid: string
 ): Promise<IAssetStateHistorySettings> => {
 	const settings = await timescaledb_pool.query<HistorySettingsRow>(
-		`SELECT history_status_changes AS "statusChanges", history_snapshot_minutes AS "snapshotMinutes"
+		`SELECT history_status_changes AS "statusChanges", history_snapshot_minutes AS "snapshotMinutes",
+		        history_geolocation AS "geolocation"
 		 FROM iot_data.assetState WHERE group_uid = $1 AND asset_uid = $2`,
 		[groupUid, assetUid]
 	);
@@ -187,6 +192,7 @@ export const getAssetStateHistorySettings = async (
 	return {
 		statusChanges: !!row?.statusChanges,
 		snapshotMinutes: Number(row?.snapshotMinutes ?? 0),
+		geolocation: !!row?.geolocation,
 		rows: Number(kept.rows[0]?.rows ?? 0),
 		lastRecorded: last ? new Date(last).toISOString() : null,
 	};
@@ -197,7 +203,8 @@ export const setAssetStateHistorySettings = async (
 	groupUid: string,
 	assetUid: string,
 	statusChanges: boolean,
-	snapshotMinutes: number
+	snapshotMinutes: number,
+	geolocation?: boolean
 ): Promise<void> => {
 	await timescaledb_pool.query(
 		`INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated,
@@ -210,4 +217,10 @@ export const setAssetStateHistorySettings = async (
 		                                     THEN a.history_last_snapshot ELSE NULL END`,
 		[groupUid, assetUid, JSON.stringify(DEFAULT_ASSET_STATE), statusChanges, snapshotMinutes]
 	);
+	if (geolocation !== undefined) {
+		await timescaledb_pool.query(
+			`UPDATE iot_data.assetState SET history_geolocation = $3 WHERE group_uid = $1 AND asset_uid = $2`,
+			[groupUid, assetUid, geolocation]
+		);
+	}
 };

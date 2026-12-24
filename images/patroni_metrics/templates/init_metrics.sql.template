@@ -75,7 +75,9 @@ SELECT add_retention_policy(
 -- (set in admin_api, Edit asset; both off by default): a row at every change of
 -- its status; a copy of the whole state at most every history_snapshot_minutes
 -- (0 none), taken when the state is written. history_last_snapshot: when the
--- last copy was taken (pipelines).
+-- last copy was taken (pipelines). history_geolocation: a row at each position
+-- kept (cause 'geolocation'), of the asset and of its subassets: set on a root
+-- asset for its whole fleet (docs/grafo_assets.md).
 CREATE TABLE IF NOT EXISTS iot_data.assetState (
     group_uid                varchar(42) NOT NULL,
     asset_uid                varchar(42) NOT NULL,
@@ -84,6 +86,7 @@ CREATE TABLE IF NOT EXISTS iot_data.assetState (
     history_status_changes   BOOLEAN     NOT NULL DEFAULT false,
     history_snapshot_minutes INTEGER     NOT NULL DEFAULT 0,
     history_last_snapshot    TIMESTAMPTZ,
+    history_geolocation      BOOLEAN     NOT NULL DEFAULT false,
     CONSTRAINT assetstate_pkey PRIMARY KEY (group_uid, asset_uid)
 );
 

@@ -39,6 +39,7 @@ import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import ISensor from "../sensor/sensor.interface";
 import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { subassetIdsAmong } from "../assetGraph/assetGraphDAL";
 
 class MeasurementController implements IController {
 	public path = "/measurement";
@@ -206,6 +207,9 @@ class MeasurementController implements IController {
 					sensors = await getGeolocationSensorsByGroupsIdArray(groupsIdArray);
 				}
 			}
+			// the Geolocation page shows the root assets: the subassets are seen on the Map panel of their root's twin
+			const subassets = await subassetIdsAmong(sensors.map((sensor) => Number(sensor.assetId)));
+			sensors = sensors.filter((sensor) => !subassets.has(Number(sensor.assetId)));
 			const lastGeolocationMeasurements = await getLastGeolocationMeasurementsFromSensorsArray(sensors);
 			res.status(200).send(lastGeolocationMeasurements);
 		} catch (error) {

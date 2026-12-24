@@ -1,0 +1,262 @@
+// The asset graph of a group (docs/grafo_assets.md):
+//
+//   GET    /asset_graph/:groupId?rootAssetId=
+//       The graph of the group, or the tree of one of its root assets: { nodes, edges } (a Viewer).
+//   GET    /asset_graph/:groupId/search?q=
+//       The nodes whose name contains the text, with their path (a Viewer).
+//   GET    /asset_graph/:groupId/subassets/:assetId
+//       The subassets of an asset with their path of folders, their fixed position, the position kept in their state
+//       and the NATS subjects of their geolocation sensors (the Map panel, the pipeline of its digital twin; a Viewer).
+//   GET    /asset_graph/:groupId/routes/:assetId?hours=
+//       The routes of the last hours (1 to 168, 6 by default) of the subassets of an asset, as their root keeps them:
+//       { <assetUid>: [[longitude, latitude, time ms], …] }, at most 1000 points each (a Viewer).
+//   POST   /asset_graph/:groupId/folder
+//       { parentNodeUid, name, props?, position? } creates a folder (an Admin). Answers { nodeUid }.
+//   PATCH  /asset_graph/:groupId/node/:nodeUid
+//       { name?, props? } renames a folder or changes the props of a node (an Admin).
+//   PATCH  /asset_graph/:groupId/node/:nodeUid/props
+//       { props } the colour, icon and order of a node (an Editor).
+//   POST   /asset_graph/:groupId/move
+//       { nodeUid, parentNodeUid (null: a root asset), position? } moves a node: makes an asset a subasset, puts it in a
+//       folder, reorders (an Admin).
+//   DELETE /asset_graph/:groupId/node/:nodeUid?liftChildren=true
+//       Deletes a folder: empty, or lifting its contents to its parent (an Admin).
+//
+// The answers of the writes are the graph of the group, as GET gives it. 409: what the rules do not allow
+// (graphRules.ts), with the reason.
+import { Router, NextFunction, Response } from "express";
+import IController from "../../interfaces/controller.interface";
+import HttpException from "../../exceptions/HttpException";
+import groupExists from "../../middleware/groupExists.middleware";
+import { groupAdminAuth, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
+import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
+import { getAssetByPropName } from "../asset/assetDAL";
+import { getGeolocationSensorsOfAssets } from "../sensor/sensorDAL";
+import { getLastGeolocationMeasurementsFromSensorsArray } from "../mesurement/measurementDAL";
+import {
+	AssetGraphRefused,
+	createFolder,
+	deleteFolder,
+	getAssetGraph,
+	getRoutes,
+	getSubassets,
+	moveNode,
+	ROUTE_MAX_HOURS,
+	updateNode,
+} from "./assetGraphDAL";
+
+const NODE_UID = /^nd_[A-Za-z0-9]{8,40}$/;
+const SEARCH_MAX = 100;
+
+const positionOf = (v: unknown): number | null => {
+	if (v === undefined || v === null) return null;
+	return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : -1;
+};
+
+class AssetGraphController implements IController {
+	public path = "/asset_graph";
+
+	public router = Router();
+
+	constructor() {
+		this.initializeRoutes();
+	}
+
+	private initializeRoutes(): void {
+		this.router
+			.get(`${this.path}/:groupId`, groupExists, groupViewerAuth, this.getGraph)
+			.get(`${this.path}/:groupId/search`, groupExists, groupViewerAuth, this.search)
+			.get(`${this.path}/:groupId/subassets/:assetId`, groupExists, groupViewerAuth, this.subassets)
+			.get(`${this.path}/:groupId/routes/:assetId`, groupExists, groupViewerAuth, this.routes)
+			.post(`${this.path}/:groupId/folder`, groupExists, groupAdminAuth, this.createFolder)
+			.patch(`${this.path}/:groupId/node/:nodeUid/props`, groupExists, groupEditorAuth, this.patchProps)
+			.patch(`${this.path}/:groupId/node/:nodeUid`, groupExists, groupAdminAuth, this.patchNode)
+			.post(`${this.path}/:groupId/move`, groupExists, groupAdminAuth, this.move)
+			.delete(`${this.path}/:groupId/node/:nodeUid`, groupExists, groupAdminAuth, this.deleteNode);
+	}
+
+	// a refusal of the rules as its HTTP answer
+	private refused = (req: IRequestWithUserAndGroup, res: Response, error: unknown): never => {
+		if (error instanceof AssetGraphRefused) throw new HttpException(req, res, error.status, error.message);
+		throw error;
+	};
+
+	private nodeUidOf = (req: IRequestWithUserAndGroup, res: Response): string => {
+		const nodeUid = req.params.nodeUid;
+		if (!NODE_UID.test(nodeUid ?? "")) throw new HttpException(req, res, 400, "Not the uid of a node");
+		return nodeUid;
+	};
+
+	private getGraph = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const groupId = Number(req.group.id);
+			let rootAssetId: number | null = null;
+			if (req.query.rootAssetId !== undefined) {
+				rootAssetId = Number(req.query.rootAssetId);
+				const asset = Number.isSafeInteger(rootAssetId) ? await getAssetByPropName("id", rootAssetId) : null;
+				if (!asset || Number(asset.groupId) !== groupId) {
+					throw new HttpException(req, res, 404, "The asset is not in this group");
+				}
+			}
+			res.status(200).json(await getAssetGraph(groupId, rootAssetId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private search = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
+			if (q === "") throw new HttpException(req, res, 400, "q is the text to look for");
+			const graph = await getAssetGraph(Number(req.group.id));
+			const byUid = new Map(graph.nodes.map((node) => [node.nodeUid, node]));
+			const pathOf = (uid: string | null): string[] => {
+				const path: string[] = [];
+				for (let guard = 0; uid && guard < 64; guard++) {
+					const node = byUid.get(uid);
+					if (!node) break;
+					path.unshift(node.name);
+					uid = node.parentUid;
+				}
+				return path;
+			};
+			const found = graph.nodes
+				.filter((node) => node.name.toLowerCase().includes(q) || (node.assetUid ?? "").toLowerCase() === q)
+				.slice(0, SEARCH_MAX)
+				.map((node) => ({ ...node, path: pathOf(node.parentUid) }));
+			res.status(200).json(found);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// the asset of the path, when it is one of the route's group (404 if not)
+	private assetOfGroup = async (req: IRequestWithUserAndGroup, res: Response): Promise<number> => {
+		const assetId = Number(req.params.assetId);
+		const asset = Number.isInteger(assetId) && assetId > 0 ? await getAssetByPropName("id", assetId) : null;
+		if (!asset || asset.groupId !== req.group.id) throw new HttpException(req, res, 404, "The asset is not in the group");
+		return assetId;
+	};
+
+	private subassets = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const assetId = await this.assetOfGroup(req, res);
+			const subassets = await getSubassets(assetId);
+			const sensors = await getGeolocationSensorsOfAssets(subassets.map((s) => s.assetId));
+			// the position kept in the state of every subasset, also of those without geolocation sensors (a pipeline
+			// writes it: Asset state, Update geolocation of subassets)
+			const withSensors = new Set(sensors.map((sensor) => sensor.assetUid));
+			for (const s of subassets) {
+				if (!withSensors.has(s.assetUid)) {
+					sensors.push({ groupUid: req.group.groupUid, assetUid: s.assetUid } as (typeof sensors)[number]);
+				}
+			}
+			const live = new Map(
+				(await getLastGeolocationMeasurementsFromSensorsArray(sensors)).map((entry) => [entry.assetUid, entry])
+			);
+			res.status(200).json(
+				subassets.map((s) => {
+					const kept = live.get(s.assetUid);
+					return {
+						...s,
+						position:
+							kept && kept.latitude !== null && kept.longitude !== null
+								? { latitude: kept.latitude, longitude: kept.longitude, at: kept.timestamp }
+								: null,
+						natsSubjects: kept?.natsSubjects ?? [],
+					};
+				})
+			);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private routes = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const hours = req.query.hours === undefined ? 6 : Number(req.query.hours);
+			if (!Number.isFinite(hours) || hours <= 0 || hours > ROUTE_MAX_HOURS) {
+				throw new HttpException(req, res, 400, `hours is a number from 1 to ${ROUTE_MAX_HOURS}`);
+			}
+			const subassets = await getSubassets(await this.assetOfGroup(req, res));
+			res.status(200).json(
+				await getRoutes(
+					req.group.groupUid,
+					subassets.map((s) => s.assetUid),
+					hours
+				)
+			);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private createFolder = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const body = (req.body ?? {}) as { parentNodeUid?: unknown; name?: unknown; props?: unknown; position?: unknown };
+			const position = positionOf(body.position);
+			if (position === -1) throw new HttpException(req, res, 400, "position is a whole number from 0");
+			const groupId = Number(req.group.id);
+			const nodeUid = await createFolder(groupId, body.parentNodeUid, body.name, body.props, position).catch((e) =>
+				this.refused(req, res, e)
+			);
+			res.status(201).json({ nodeUid, graph: await getAssetGraph(groupId) });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private patchNode = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const body = (req.body ?? {}) as { name?: unknown; props?: unknown };
+			const groupId = Number(req.group.id);
+			await updateNode(groupId, nodeUid, body.name, body.props).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private patchProps = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const body = (req.body ?? {}) as { props?: unknown };
+			if (body.props === undefined) throw new HttpException(req, res, 400, "props is an object");
+			const groupId = Number(req.group.id);
+			await updateNode(groupId, nodeUid, undefined, body.props).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private move = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const body = (req.body ?? {}) as { nodeUid?: unknown; parentNodeUid?: unknown; position?: unknown };
+			const position = positionOf(body.position);
+			if (position === -1) throw new HttpException(req, res, 400, "position is a whole number from 0");
+			if (body.parentNodeUid === undefined) {
+				throw new HttpException(req, res, 400, "parentNodeUid is the new parent (null: a root asset)");
+			}
+			const groupId = Number(req.group.id);
+			await moveNode(groupId, body.nodeUid, body.parentNodeUid, position).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private deleteNode = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const groupId = Number(req.group.id);
+			await deleteFolder(groupId, nodeUid, req.query.liftChildren === "true").catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+}
+
+export default AssetGraphController;

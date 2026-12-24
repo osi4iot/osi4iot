@@ -154,7 +154,8 @@ export const ASSET_STATE_HISTORY_DDL: string[] = [
 	`ALTER TABLE iot_data.assetState
 	    ADD COLUMN IF NOT EXISTS history_status_changes   BOOLEAN NOT NULL DEFAULT false,
 	    ADD COLUMN IF NOT EXISTS history_snapshot_minutes INTEGER NOT NULL DEFAULT 0,
-	    ADD COLUMN IF NOT EXISTS history_last_snapshot    TIMESTAMPTZ`,
+	    ADD COLUMN IF NOT EXISTS history_last_snapshot    TIMESTAMPTZ,
+	    ADD COLUMN IF NOT EXISTS history_geolocation      BOOLEAN NOT NULL DEFAULT false`,
 	`CREATE TABLE IF NOT EXISTS iot_data.asset_state_history (
 	    time            TIMESTAMPTZ  NOT NULL,
 	    group_uid       VARCHAR(42)  NOT NULL,

@@ -72,6 +72,13 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		condition: "",
 	},
 	{
+		name: "asset_graph",
+		label: "Asset graph",
+		description:
+			"The asset graph of the digital twin's group: its folders, assets and subassets, devices, topics and sensors, what contains what and which sensors measure which assets (asset_graph__graph-overview, asset_graph__list-nodes, asset_graph__get-node). With the skill asset-graph.",
+		condition: "",
+	},
+	{
 		name: "geo_data",
 		label: "Geo data",
 		description:

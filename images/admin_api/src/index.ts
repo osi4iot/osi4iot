@@ -53,6 +53,8 @@ import {
 	ensureGroupChatAttachmentsColumn,
 	scheduleChatAttachmentsCleanup,
 } from "./components/chatAttachment/chatAttachmentDAL";
+import AssetGraphController from "./components/assetGraph/assetGraph.controller";
+import { createMissingAssetNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
 
 const main = async (): Promise<void> => {
 	try {
@@ -92,6 +94,13 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The context column of the assets could not be added: %s", message);
+		}
+		// the asset graph of the groups (docs/grafo_assets.md; every replica, before serving)
+		try {
+			await ensureAssetGraphTables();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The tables of the asset graph could not be created: %s", message);
 		}
 		// the layouts of the Viewer page (one per digital twin, saved by group administrators)
 		try {
@@ -170,6 +179,16 @@ const main = async (): Promise<void> => {
 				logger.log("error", "The device topics of the assets could not be renamed: %s", message);
 			}
 		}
+		// the node of each asset in the asset graph (assets of before the graph)
+		if (process_env.REPLICA === "1") {
+			try {
+				const created = await createMissingAssetNodes();
+				if (created > 0) logger.log("info", `Asset graph nodes created for ${created} assets`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The nodes of the asset graph could not be created: %s", message);
+			}
+		}
 		// the row of each asset in the IoT DB's asset states (assets of older versions)
 		if (process_env.REPLICA === "1") {
 			try {
@@ -212,6 +231,7 @@ const main = async (): Promise<void> => {
 			new ViewerLayoutController(),
 			new ChatAttachmentController(),
 			new FemJobController(),
+			new AssetGraphController(),
 			new GeoProviderKeyController(),
 			new TimeSeriesController(),
 			new SkillController(),

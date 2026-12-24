@@ -1756,6 +1756,58 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
   not invent values.
 `;
 
+const ASSET_GRAPH_SKILL_MD = `---
+name: asset-graph
+description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
+version: "1.0"
+tags: [assets, fleet, organisation, sensors]
+requires_mcp: [asset_graph]
+---
+
+# The asset graph of the group
+
+## 1. What it is
+
+The group's assets form a graph of nodes:
+
+- asset: a thing that is looked after (a plant, a building, a truck). A
+  root asset is at the top and has a digital twin; it may hold
+  subassets (one level), which have no digital twin of their own: the
+  digital twin of their root looks after them, and its pipeline may
+  follow their positions and states. A control room is a root asset that
+  only shows others.
+- folder: only classifies or orders (North zone, Electric, Line 1). It is
+  not a thing and has no data.
+- device: what connects to the platform and sends the messages (a
+  gateway, a PLC, a phone, a GPS tracker).
+- topic: a stream of messages of a device (or of the digital twin).
+- sensor: a measured quantity of a topic; a sensor measures an asset.
+
+## 2. Finding things
+
+- asset_graph__graph-overview first: the counts and the tree of folders
+  and assets, the digital twin's own asset marked. The summary in the
+  system prompt, if any, is how the graph was when the agent started:
+  the tools give it as it is now.
+- asset_graph__list-nodes to find nodes: by kind, under a node (all the
+  levels below it: the subassets of a folder, the sensors of an asset)
+  and by text in the name. Each node comes with its path.
+- asset_graph__get-node for one node: where it is, what it holds, its
+  position or base, and the sensors that measure it.
+
+Name an asset by its uid when you pass it to other tools
+(sensor_history, asset_state, geo_data): the uid is unique, the name may
+repeat. list-sensors and list-asset-states show the path of each asset.
+
+## 3. Answering
+
+- Say where a node is with its path (Taxi company / North / Electric).
+- Count from the tools, not from memory; say when a list was cut short.
+- A folder is not an asset: it has no state, position or sensors.
+- To change the graph (folders, subassets), the group's administrators
+  use Group admin → Asset graph: the tools only read it.
+`;
+
 export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "viewer-ui-options", files: { "SKILL.md": VIEWER_UI_OPTIONS_SKILL_MD } },
 	{
@@ -1777,6 +1829,7 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "fem-modelling", files: { "SKILL.md": FEM_MODELLING_SKILL_MD } },
 	{ name: "blender-scenes", files: { "SKILL.md": BLENDER_SCENES_SKILL_MD } },
 	{ name: "geo-data", files: { "SKILL.md": GEO_DATA_SKILL_MD } },
+	{ name: "asset-graph", files: { "SKILL.md": ASSET_GRAPH_SKILL_MD } },
 ];
 
 export const BUILTIN_SKILL_NAMES = BUILTIN_SKILLS.map((s) => s.name);

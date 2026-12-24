@@ -1,0 +1,583 @@
+// The asset graph of each group (docs/grafo_assets.md): its nodes (folders and assets in stage G1; devices, topics and
+// sensors in G2) and its edges ("contains": the tree; "measures": a sensor and the asset it measures, G2). The graph is
+// the structure: the data of each thing stays in its own table (grafanadb.asset…), which the node points to. Every
+// asset has its node (created with it, and here for the assets of before the graph); a node without a parent is a root
+// asset. The rules are in graphRules.ts; the writes take a lock of the group's graph, check them and tell pipelines.
+import { PoolClient } from "pg";
+import pool from "../../config/dbconfig";
+import natsClient from "../../config/natsConfig";
+import { timescaledbReadQuery } from "../../config/timescaledb_config";
+import { logger } from "../../config/winston";
+import {
+	EdgeRelation,
+	folderNameProblem,
+	moveProblem,
+	newFolderProblem,
+	NodeKind,
+	propsProblem,
+	RuleGraph,
+	RuleNode,
+} from "./graphRules";
+
+export class AssetGraphRefused extends Error {
+	constructor(
+		public status: number,
+		message: string
+	) {
+		super(message);
+	}
+}
+
+// The tables (every replica, before serving: they can run again). The foreign key of the devices comes with their
+// table, in stage G2.
+export const ensureAssetGraphTables = async (): Promise<void> => {
+	await pool.query(`CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_node (
+		id          bigserial    PRIMARY KEY,
+		group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+		node_uid    varchar(40)  NOT NULL UNIQUE,
+		kind        varchar(16)  NOT NULL CHECK (kind IN ('folder', 'asset', 'device', 'topic', 'sensor')),
+		asset_id    bigint       REFERENCES grafanadb.asset(id)  ON DELETE CASCADE,
+		device_id   bigint,
+		topic_id    bigint       REFERENCES grafanadb.topic(id)  ON DELETE CASCADE,
+		sensor_id   bigint       REFERENCES grafanadb.sensor(id) ON DELETE CASCADE,
+		name        varchar(190),
+		props       jsonb        NOT NULL DEFAULT '{}'::jsonb,
+		created     timestamptz  NOT NULL DEFAULT now(),
+		updated     timestamptz  NOT NULL DEFAULT now(),
+		CONSTRAINT chk_graph_node_ref CHECK (
+			(kind = 'folder' AND name IS NOT NULL AND num_nonnulls(asset_id, device_id, topic_id, sensor_id) = 0) OR
+			(kind = 'asset'  AND asset_id  IS NOT NULL AND num_nonnulls(device_id, topic_id, sensor_id) = 0) OR
+			(kind = 'device' AND device_id IS NOT NULL AND num_nonnulls(asset_id, topic_id, sensor_id) = 0) OR
+			(kind = 'topic'  AND topic_id  IS NOT NULL AND num_nonnulls(asset_id, device_id, sensor_id) = 0) OR
+			(kind = 'sensor' AND sensor_id IS NOT NULL AND num_nonnulls(asset_id, device_id, topic_id) = 0))
+	)`);
+	for (const column of ["asset_id", "device_id", "topic_id", "sensor_id"]) {
+		await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_${column}
+			ON grafanadb.asset_graph_node (${column}) WHERE ${column} IS NOT NULL`);
+	}
+	await pool.query(`CREATE INDEX IF NOT EXISTS idx_graph_node_group ON grafanadb.asset_graph_node (group_id, kind)`);
+	await pool.query(`CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_edge (
+		id          bigserial    PRIMARY KEY,
+		group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+		parent_id   bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
+		child_id    bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
+		relation    varchar(32)  NOT NULL DEFAULT 'contains',
+		position    integer      NOT NULL DEFAULT 0,
+		created     timestamptz  NOT NULL DEFAULT now(),
+		CONSTRAINT chk_graph_edge_not_self CHECK (parent_id <> child_id),
+		UNIQUE (parent_id, child_id, relation)
+	)`);
+	// today: one parent "contains" (the tree) and one asset measured by each sensor
+	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_parent
+		ON grafanadb.asset_graph_edge (child_id) WHERE relation = 'contains'`);
+	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_measures
+		ON grafanadb.asset_graph_edge (parent_id) WHERE relation = 'measures'`);
+	await pool.query(`CREATE INDEX IF NOT EXISTS idx_graph_edge_child ON grafanadb.asset_graph_edge (child_id, relation)`);
+	// the asset above each subasset, through its folders (their names from the top: its path); a root asset has no row
+	await pool.query(`CREATE OR REPLACE VIEW grafanadb.asset_graph_parent AS
+		WITH RECURSIVE up (asset_id, cur, path, depth) AS (
+			SELECT n.asset_id, e.parent_id, ARRAY[]::text[], 1
+			FROM grafanadb.asset_graph_node n
+			JOIN grafanadb.asset_graph_edge e ON e.child_id = n.id AND e.relation = 'contains'
+			WHERE n.kind = 'asset'
+			UNION ALL
+			SELECT up.asset_id, e.parent_id, ARRAY[f.name::text] || up.path, up.depth + 1
+			FROM up
+			JOIN grafanadb.asset_graph_node f ON f.id = up.cur AND f.kind = 'folder'
+			JOIN grafanadb.asset_graph_edge e ON e.child_id = f.id AND e.relation = 'contains'
+			WHERE up.depth < 64
+		)
+		SELECT up.asset_id, p.asset_id AS parent_asset_id, up.path
+		FROM up JOIN grafanadb.asset_graph_node p ON p.id = up.cur AND p.kind = 'asset'`);
+};
+
+const NEW_NODE_UID = `'nd_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 24)`;
+
+// The node of every asset that has none (the assets of before the graph; one group, or all); how many were created
+export const createMissingAssetNodes = async (groupId: number | null = null): Promise<number> => {
+	const result = await pool.query(
+		`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, asset_id)
+		SELECT a.group_id, ${NEW_NODE_UID}, 'asset', a.id FROM grafanadb.asset a
+		WHERE ($1::bigint IS NULL OR a.group_id = $1)
+		AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_node n WHERE n.asset_id = a.id)
+		ON CONFLICT DO NOTHING`,
+		[groupId]
+	);
+	return result.rowCount ?? 0;
+};
+
+// The node of a new asset (a root)
+export const createAssetNode = async (groupId: number, assetId: number): Promise<void> => {
+	await pool.query(
+		`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, asset_id)
+		VALUES ($1, ${NEW_NODE_UID}, 'asset', $2) ON CONFLICT DO NOTHING`,
+		[groupId, assetId]
+	);
+};
+
+// The folders left without a parent (their asset was deleted) go too, with the folders inside them; the assets inside
+// become roots. How many folders were deleted.
+export const removeOrphanFolders = async (groupId: number, client: PoolClient | null = null): Promise<number> => {
+	const db = client ?? pool;
+	let removed = 0;
+	for (let pass = 0; pass < 64; pass++) {
+		const result = await db.query(
+			`DELETE FROM grafanadb.asset_graph_node n WHERE n.group_id = $1 AND n.kind = 'folder'
+			AND NOT EXISTS (SELECT 1 FROM grafanadb.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains')`,
+			[groupId]
+		);
+		if (!result.rowCount) break;
+		removed += result.rowCount;
+	}
+	return removed;
+};
+
+// Tells pipelines (the Listen nodes of subassets) and whoever follows the admin messages that a graph changed
+// (the admin message), and the members of the group and the Listen nodes of subassets on its subject
+// (assetgraph.Group_<uid>, auth_callout's AssetGraphSubject)
+export const announceAssetGraph = async (groupId: number): Promise<void> => {
+	try {
+		await natsClient.jsPublish("assetGraph", "update", groupId, { groupId });
+	} catch (error) {
+		logger.log("error", `Pipelines was not told of the change of the asset graph of group ${groupId}: %O`, error);
+	}
+	try {
+		const group = await pool.query<{ groupUid: string }>(
+			`SELECT group_uid AS "groupUid" FROM grafanadb.group WHERE id = $1`,
+			[groupId]
+		);
+		const groupUid = group.rows[0]?.groupUid;
+		if (groupUid) {
+			natsClient.publish(assetGraphSubject(groupUid), JSON.stringify({ groupId, at: new Date().toISOString() }));
+		}
+	} catch (error) {
+		logger.log("warn", `The change of the asset graph of group ${groupId} was not announced: %O`, error);
+	}
+};
+
+export const assetGraphSubject = (groupUid: string): string => `assetgraph.Group_${groupUid}`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reading
+
+export interface IGraphNode {
+	nodeUid: string;
+	kind: NodeKind;
+	name: string;
+	props: Record<string, unknown>;
+	parentUid: string | null;
+	position: number;
+	// an asset
+	assetId?: number;
+	assetUid?: string;
+	assetType?: string;
+	iconSvgString?: string;
+	context?: string;
+	geolocationMode?: string;
+	longitude?: number;
+	latitude?: number;
+	digitalTwinIds?: number[];
+	isSubasset?: boolean;
+}
+
+export interface IGraphEdge {
+	parentUid: string;
+	childUid: string;
+	relation: EdgeRelation;
+	position: number;
+}
+
+export interface IAssetGraph {
+	groupId: number;
+	nodes: IGraphNode[];
+	edges: IGraphEdge[];
+}
+
+interface NodeRow {
+	id: string;
+	nodeUid: string;
+	kind: NodeKind;
+	name: string | null;
+	props: Record<string, unknown> | null;
+	assetId: string | null;
+	assetUid: string | null;
+	description: string | null;
+	assetType: string | null;
+	iconSvgString: string | null;
+	context: string | null;
+	geolocationMode: string | null;
+	longitude: number | null;
+	latitude: number | null;
+	digitalTwinIds: string[] | null;
+}
+
+interface EdgeRow {
+	parentId: string;
+	childId: string;
+	relation: EdgeRelation;
+	position: number;
+}
+
+interface LoadedGraph {
+	rows: NodeRow[];
+	edges: EdgeRow[];
+	rules: RuleGraph;
+	byUid: Map<string, NodeRow>;
+}
+
+const loadGraph = async (groupId: number, client: PoolClient | null = null): Promise<LoadedGraph> => {
+	const db = client ?? pool;
+	const nodes = await db.query<NodeRow>(
+		`SELECT n.id, n.node_uid AS "nodeUid", n.kind, n.name, n.props,
+			n.asset_id AS "assetId", a.asset_uid AS "assetUid", a.description, t.type AS "assetType",
+			t.icon_svg_string AS "iconSvgString", a.context, t.geolocation_mode AS "geolocationMode",
+			a.geolocation[0] AS longitude, a.geolocation[1] AS latitude,
+			(SELECT array_agg(d.id ORDER BY d.id) FROM grafanadb.digital_twin d WHERE d.asset_id = n.asset_id) AS "digitalTwinIds"
+		FROM grafanadb.asset_graph_node n
+		LEFT JOIN grafanadb.asset a ON a.id = n.asset_id
+		LEFT JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
+		WHERE n.group_id = $1
+		ORDER BY n.id`,
+		[groupId]
+	);
+	const edges = await db.query<EdgeRow>(
+		`SELECT parent_id AS "parentId", child_id AS "childId", relation, position
+		FROM grafanadb.asset_graph_edge WHERE group_id = $1 ORDER BY position, id`,
+		[groupId]
+	);
+	const rules: RuleGraph = { nodes: new Map(), parentOf: new Map() };
+	const byUid = new Map<string, NodeRow>();
+	for (const row of nodes.rows) {
+		const node: RuleNode = {
+			id: Number(row.id),
+			kind: row.kind,
+			label: labelOf(row),
+			hasTwin: (row.digitalTwinIds?.length ?? 0) > 0,
+			virtual: row.kind === "asset" && row.context !== null && row.context !== "asset",
+		};
+		rules.nodes.set(node.id, node);
+		byUid.set(row.nodeUid, row);
+	}
+	for (const edge of edges.rows) {
+		if (edge.relation === "contains") rules.parentOf.set(Number(edge.childId), Number(edge.parentId));
+	}
+	return { rows: nodes.rows, edges: edges.rows, rules, byUid };
+};
+
+const labelOf = (row: NodeRow): string =>
+	row.kind === "folder" ? (row.name ?? "") : row.kind === "asset" ? row.description || row.assetUid || "" : row.kind;
+
+// The graph of a group: all of it, or the tree of a root asset (its node and what is under it)
+export const getAssetGraph = async (groupId: number, rootAssetId: number | null = null): Promise<IAssetGraph> => {
+	await createMissingAssetNodes(groupId);
+	await removeOrphanFolders(groupId);
+	const graph = await loadGraph(groupId);
+	const uidOf = new Map(graph.rows.map((row) => [Number(row.id), row.nodeUid]));
+	const positionOf = new Map<number, number>();
+	for (const edge of graph.edges) if (edge.relation === "contains") positionOf.set(Number(edge.childId), edge.position);
+	let keep: Set<number> | null = null;
+	if (rootAssetId !== null) {
+		const root = graph.rows.find((row) => row.kind === "asset" && Number(row.assetId) === rootAssetId);
+		keep = new Set<number>();
+		if (root) {
+			const stack = [Number(root.id)];
+			while (stack.length > 0) {
+				const id = stack.pop() ;
+				keep.add(id);
+				for (const [child, parent] of graph.rules.parentOf) if (parent === id) stack.push(child);
+			}
+		}
+	}
+	const nodes: IGraphNode[] = [];
+	for (const row of graph.rows) {
+		const id = Number(row.id);
+		if (keep && !keep.has(id)) continue;
+		const parent = graph.rules.parentOf.get(id);
+		const node: IGraphNode = {
+			nodeUid: row.nodeUid,
+			kind: row.kind,
+			name: labelOf(row),
+			props: row.props ?? {},
+			parentUid: parent === undefined ? null : (uidOf.get(parent) ?? null),
+			position: positionOf.get(id) ?? 0,
+		};
+		if (row.kind === "asset") {
+			let above = graph.rules.parentOf.get(id);
+			let isSub = false;
+			for (let guard = 0; above !== undefined && guard < 64; guard++) {
+				if (graph.rules.nodes.get(above)?.kind === "asset") {
+					isSub = true;
+					break;
+				}
+				above = graph.rules.parentOf.get(above);
+			}
+			Object.assign(node, {
+				assetId: Number(row.assetId),
+				assetUid: row.assetUid ?? "",
+				assetType: row.assetType ?? "",
+				iconSvgString: row.iconSvgString ?? "",
+				context: row.context ?? "asset",
+				geolocationMode: row.geolocationMode ?? "static",
+				longitude: row.longitude ?? 0,
+				latitude: row.latitude ?? 0,
+				digitalTwinIds: (row.digitalTwinIds ?? []).map(Number),
+				isSubasset: isSub,
+			});
+		}
+		nodes.push(node);
+	}
+	const edges: IGraphEdge[] = [];
+	for (const edge of graph.edges) {
+		const p = Number(edge.parentId);
+		const c = Number(edge.childId);
+		if (keep && (!keep.has(p) || !keep.has(c))) continue;
+		edges.push({
+			parentUid: uidOf.get(p) ?? "",
+			childUid: uidOf.get(c) ?? "",
+			relation: edge.relation,
+			position: edge.position,
+		});
+	}
+	return { groupId, nodes, edges };
+};
+
+// The asset above an asset (null: a root asset) and its path of folders
+export const parentOfAsset = async (assetId: number): Promise<{ parentAssetId: number; path: string[] } | null> => {
+	const result = await pool.query<{ parentAssetId: string; path: string[] }>(
+		`SELECT parent_asset_id AS "parentAssetId", path FROM grafanadb.asset_graph_parent WHERE asset_id = $1`,
+		[assetId]
+	);
+	const row = result.rows[0];
+	return row ? { parentAssetId: Number(row.parentAssetId), path: row.path ?? [] } : null;
+};
+
+// The subassets among some assets (they are left out of the Geolocation page)
+export const subassetIdsAmong = async (assetIds: number[]): Promise<Set<number>> => {
+	if (assetIds.length === 0) return new Set();
+	const result = await pool.query<{ assetId: string }>(
+		`SELECT asset_id AS "assetId" FROM grafanadb.asset_graph_parent WHERE asset_id = ANY($1::bigint[])`,
+		[assetIds]
+	);
+	return new Set(result.rows.map((row) => Number(row.assetId)));
+};
+
+export interface ISubasset {
+	assetId: number;
+	assetUid: string;
+	description: string;
+	assetType: string;
+	iconSvgString: string;
+	geolocationMode: string;
+	// its fixed position (its base)
+	longitude: number;
+	latitude: number;
+	path: string[];
+}
+
+// The subassets of an asset, with their path of folders (in the order of the tree)
+export const getSubassets = async (assetId: number): Promise<ISubasset[]> => {
+	const result = await pool.query<ISubasset & { assetId: string }>(
+		`SELECT a.id AS "assetId", a.asset_uid AS "assetUid", a.description, t.type AS "assetType",
+			t.icon_svg_string AS "iconSvgString", t.geolocation_mode AS "geolocationMode",
+			a.geolocation[0] AS longitude, a.geolocation[1] AS latitude, p.path
+		FROM grafanadb.asset_graph_parent p
+		JOIN grafanadb.asset a ON a.id = p.asset_id
+		LEFT JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
+		WHERE p.parent_asset_id = $1
+		ORDER BY p.path, a.description`,
+		[assetId]
+	);
+	return result.rows.map((row) => ({ ...row, assetId: Number(row.assetId), path: row.path ?? [] }));
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Writing: in a transaction with the lock of the group's graph
+
+const withGraphLock = async <T>(groupId: number, fn: (client: PoolClient, graph: LoadedGraph) => Promise<T>): Promise<T> => {
+	await createMissingAssetNodes(groupId);
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), $1::int)`, [groupId]);
+		const graph = await loadGraph(groupId, client);
+		const out = await fn(client, graph);
+		await client.query("COMMIT");
+		await announceAssetGraph(groupId);
+		return out;
+	} catch (error) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+};
+
+const nodeOf = (graph: LoadedGraph, nodeUid: unknown, what = "The node"): NodeRow => {
+	const row = typeof nodeUid === "string" ? graph.byUid.get(nodeUid) : undefined;
+	if (!row) throw new AssetGraphRefused(404, `${what} is not in this group`);
+	return row;
+};
+
+// puts a node under a parent at a position among its brothers (the others move to make room)
+const placeUnder = async (
+	client: PoolClient,
+	groupId: number,
+	childId: number,
+	parentId: number | null,
+	position: number | null
+): Promise<void> => {
+	await client.query(`DELETE FROM grafanadb.asset_graph_edge WHERE child_id = $1 AND relation = 'contains'`, [childId]);
+	if (parentId === null) return;
+	const brothers = await client.query<{ childId: string }>(
+		`SELECT child_id AS "childId" FROM grafanadb.asset_graph_edge
+		WHERE parent_id = $1 AND relation = 'contains' ORDER BY position, id`,
+		[parentId]
+	);
+	const order = brothers.rows.map((row) => Number(row.childId));
+	const at = position === null || position < 0 || position > order.length ? order.length : position;
+	order.splice(at, 0, childId);
+	await client.query(
+		`INSERT INTO grafanadb.asset_graph_edge (group_id, parent_id, child_id, relation, position)
+		VALUES ($1, $2, $3, 'contains', $4)`,
+		[groupId, parentId, childId, at]
+	);
+	for (let i = 0; i < order.length; i++) {
+		await client.query(
+			`UPDATE grafanadb.asset_graph_edge SET position = $3 WHERE parent_id = $1 AND child_id = $2 AND relation = 'contains'`,
+			[parentId, order[i], i]
+		);
+	}
+};
+
+export const createFolder = async (
+	groupId: number,
+	parentNodeUid: unknown,
+	name: unknown,
+	props: unknown,
+	position: number | null
+): Promise<string> => {
+	const propsWrong = propsProblem(props);
+	if (propsWrong) throw new AssetGraphRefused(400, propsWrong);
+	return withGraphLock(groupId, async (client, graph) => {
+		const parent = nodeOf(graph, parentNodeUid, "The parent");
+		const problem = newFolderProblem(graph.rules, Number(parent.id), name as string);
+		if (problem) throw new AssetGraphRefused(problem.startsWith("The name") ? 400 : 409, problem);
+		const created = await client.query<{ id: string; nodeUid: string }>(
+			`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, name, props)
+			VALUES ($1, ${NEW_NODE_UID}, 'folder', $2, $3::jsonb) RETURNING id, node_uid AS "nodeUid"`,
+			[groupId, (name as string).trim(), JSON.stringify(props ?? {})]
+		);
+		await placeUnder(client, groupId, Number(created.rows[0].id), Number(parent.id), position);
+		return created.rows[0].nodeUid;
+	});
+};
+
+// Renames a folder or changes the props of a node (byAdmin: only an Admin renames)
+export const updateNode = async (groupId: number, nodeUid: string, name: unknown, props: unknown): Promise<void> => {
+	const propsWrong = propsProblem(props);
+	if (propsWrong) throw new AssetGraphRefused(400, propsWrong);
+	await withGraphLock(groupId, async (client, graph) => {
+		const node = nodeOf(graph, nodeUid);
+		if (name !== undefined) {
+			if (node.kind !== "folder") throw new AssetGraphRefused(400, "Only a folder is renamed here: the others, in their own page");
+			const wrong = folderNameProblem(name);
+			if (wrong) throw new AssetGraphRefused(400, wrong);
+			await client.query(`UPDATE grafanadb.asset_graph_node SET name = $2, updated = now() WHERE id = $1`, [
+				node.id,
+				(name as string).trim(),
+			]);
+		}
+		if (props !== undefined) {
+			await client.query(`UPDATE grafanadb.asset_graph_node SET props = $2::jsonb, updated = now() WHERE id = $1`, [
+				node.id,
+				JSON.stringify(props),
+			]);
+		}
+	});
+};
+
+// Moves a node under another one (null: makes an asset a root) at a position among its brothers
+export const moveNode = async (
+	groupId: number,
+	nodeUid: unknown,
+	parentNodeUid: unknown,
+	position: number | null
+): Promise<void> => {
+	await withGraphLock(groupId, async (client, graph) => {
+		const node = nodeOf(graph, nodeUid);
+		const parent = parentNodeUid === null ? null : nodeOf(graph, parentNodeUid, "The new parent");
+		const problem = moveProblem(graph.rules, Number(node.id), parent === null ? null : Number(parent.id));
+		if (problem) throw new AssetGraphRefused(409, problem);
+		await placeUnder(client, groupId, Number(node.id), parent === null ? null : Number(parent.id), position);
+	});
+};
+
+// Deletes a folder: empty, or lifting its children to its parent
+export const deleteFolder = async (groupId: number, nodeUid: string, liftChildren: boolean): Promise<void> => {
+	await withGraphLock(groupId, async (client, graph) => {
+		const node = nodeOf(graph, nodeUid);
+		if (node.kind !== "folder") {
+			throw new AssetGraphRefused(400, "Only a folder is deleted here: the others are deleted with what they are");
+		}
+		const id = Number(node.id);
+		const children = [...graph.rules.parentOf].filter(([, parent]) => parent === id).map(([child]) => child);
+		if (children.length > 0 && !liftChildren) {
+			throw new AssetGraphRefused(409, "The folder is not empty: move its contents, or lift them to its parent");
+		}
+		const parentId = graph.rules.parentOf.get(id) ?? null;
+		const rules: RuleGraph = { nodes: graph.rules.nodes, parentOf: new Map(graph.rules.parentOf) };
+		rules.parentOf.delete(id);
+		for (const child of children) {
+			const problem = moveProblem({ nodes: rules.nodes, parentOf: rules.parentOf }, child, parentId);
+			if (problem) throw new AssetGraphRefused(409, problem);
+			if (parentId === null) rules.parentOf.delete(child);
+			else rules.parentOf.set(child, parentId);
+		}
+		await client.query(`DELETE FROM grafanadb.asset_graph_node WHERE id = $1`, [id]);
+		for (const child of children) await placeUnder(client, groupId, child, parentId, null);
+	});
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The routes of the subassets (asset_state_history, cause "geolocation": kept when the root asset says so)
+
+export const ROUTE_MAX_HOURS = 168;
+export const ROUTE_MAX_POINTS = 1000;
+
+// [longitude, latitude, time in ms] of each position of a route
+export type RoutePoint = [number, number, number];
+
+// at most `max` points: every k-th one, the last one always kept
+export const thinRoute = (points: RoutePoint[], max: number): RoutePoint[] => {
+	if (points.length <= max) return points;
+	const step = points.length / max;
+	const out: RoutePoint[] = [];
+	for (let i = 0; i < max - 1; i++) out.push(points[Math.floor(i * step)]);
+	out.push(points[points.length - 1]);
+	return out;
+};
+
+// The routes of the last hours of some assets of a group: by asset uid, oldest first
+export const getRoutes = async (
+	groupUid: string,
+	assetUids: string[],
+	hours: number
+): Promise<Record<string, RoutePoint[]>> => {
+	const routes: Record<string, RoutePoint[]> = {};
+	if (assetUids.length === 0) return routes;
+	const result = await timescaledbReadQuery<{ assetUid: string; lon: number | null; lat: number | null; t: string }>(
+		`SELECT asset_uid AS "assetUid", (state->>'longitude')::double precision AS lon,
+			(state->>'latitude')::double precision AS lat, (extract(epoch FROM time) * 1000)::bigint AS t
+		FROM iot_data.asset_state_history
+		WHERE group_uid = $1 AND asset_uid = ANY($2::text[]) AND cause = 'geolocation'
+		AND time > now() - make_interval(hours => $3)
+		ORDER BY asset_uid, time`,
+		[groupUid, assetUids, hours]
+	);
+	for (const row of result.rows) {
+		if (row.lon === null || row.lat === null || !Number.isFinite(row.lon) || !Number.isFinite(row.lat)) continue;
+		(routes[row.assetUid] ??= []).push([row.lon, row.lat, Number(row.t)]);
+	}
+	for (const uid of Object.keys(routes)) routes[uid] = thinRoute(routes[uid], ROUTE_MAX_POINTS);
+	return routes;
+};
