@@ -822,3 +822,7 @@ en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI
 Imágenes (2026-12-24): admin_api 2.0.24 y frontend 2.0.32, con las plantillas G3b (estructura de topics, sensores y
 dispositivos en la plantilla de asset; Save as template) y la corrección de la edición de plantillas de G3a (2.0.23 no
 podía editarlas); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-24): admin_api 2.0.25 y frontend 2.0.33, con las plantillas G3c (el gemelo digital en la plantilla
+de asset: sus datos del visor copiados en el bucket, y Create asset hace el gemelo con ellos); pipelines sigue en
+2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
