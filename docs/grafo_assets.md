@@ -1012,6 +1012,20 @@ Decisiones del usuario (2026-12-24):
     cualquier asset.
   - Formularios: `GraphTopicSensorForms.tsx` (`GraphTopicForm`, `GraphSensorForm`); el menú … de un dispositivo o asset
     ofrece *New topic*, el de un topic *New sensor*, y todos los nodos *Delete…*.
+- **G4d** (escrita, sin probar en una plataforma; después de G4e):
+  - No se crean dashboards de Grafana: ni el del gemelo (`createDigitalTwin` guarda `dashboard_id` vacío; el
+    parámetro `dashboardId` queda solo para las llamadas antiguas), ni el de las salas de control y la visión general,
+    ni los de los sensores de monitorización de la plataforma, ni el de inicio de las organizaciones
+    (`createHomeDashboard` ya no se llama al crear una organización ni en la inicialización).
+  - `group/dashboardsRemoval.ts` (`REPLICA === "1"`, al arrancar): borra los dashboards que hizo admin_api
+    (`insertDashboard` escribe `created_by = -1`) y los que nombra `digital_twin.dashboard_id`, con sus filas en las
+    tablas de Grafana (`dashboard_tag`, `dashboard_version`, `dashboard_acl`, `star`, `alert`, `annotation`,
+    `dashboard_provisioning`), deja a cero la preferencia de inicio que los nombraba y vacía `dashboard_id`. Los que
+    hizo alguien en Grafana y las carpetas se quedan. Idempotente. Probado en Postgres con tablas mínimas.
+  - `addDashboardUrls` ya no falla con un gemelo sin dashboard (los por defecto de G4b no tenían): `dashboardUrl`
+    vacío; el visor solo enseña el botón del dashboard si lo hay.
+  - El menú del grupo pierde *Assets*, *Sensors*, *Topics*, *Measurements*, *Digital twins* y *Dashboards*; su código
+    sigue hasta que se pruebe el grafo en una plataforma (entonces se borra).
 
 ### 22.7 El visor de *System monitoring*
 
@@ -1037,3 +1051,21 @@ Propuesta:
   sala de control se pueden añadir en la misma.
 - En vivo: se vuelve a leer cada 30 s mientras la vista está abierta (los datos llegan a `observability.*` cada
   minuto o menos).
+
+**G4e escrita** (2026-12-24, sin probar en una plataforma):
+- admin_api `components/asset/systemMetrics.ts` y `GET /system_metrics/:groupId/:digitalTwinId?view&from&to&service&node&replica&level&text`
+  (miembros del grupo de la plataforma, `isAdminGroup`; el gemelo debe ser el del asset *System monitoring*). Las
+  consultas son las de los dashboards con `date_bin` en lugar de `$__timeFilter`: como mucho 300 puntos por serie
+  (intervalos de 15 s o más; la media de cada uno; los contadores de bytes como tasa por segundo entre intervalos);
+  hasta 31 días; los logs, las 500 entradas más recientes (el texto buscado se escapa para `ILIKE`). Una tabla que la
+  plataforma no tiene (el archivador de WAL apagado) responde `missing`.
+- El panel `systemMetrics` con `view` (`overview`, `hosts`, `containers`, `volumes`, `logs`, `wal`), validado también en
+  `viewerLayoutValidation.ts`; no es único por diapositiva. Solo se ofrece en *Add panel* del gemelo de *System
+  monitoring*; en otro gemelo muestra un aviso. Cada vista tiene su intervalo propio (15 min a 7 días), no el
+  selector de tiempo de la página, y sus filtros.
+- La disposición automática del gemelo de *System monitoring* (sin layout guardado, como el de hoy en las
+  plataformas) tiene una diapositiva por vista (`systemMonitoringWorkspaceLayout`), así que no hace falta migrar nada;
+  el visor se abre aunque no tenga modelo.
+- Los paneles `health` y `pipelineLogs` siguen siendo de las salas de control: no se añaden en este gemelo.
+- Probado contra Postgres 16 con las tablas `observability.*` de `init_metrics.sql.template`: todas las vistas, las
+  tasas de red y los fallos del WAL.
