@@ -779,3 +779,7 @@ Las cubiertas inclinadas y curvas y las presiones en los objetos de las escenas 
 Las cargas del viento sobre los edificios de las escenas glb y las láminas con aire por las dos caras
 (`PressureLoads`, docs/cfd_viento.md §17): fem_go_lib v0.37.0. Imágenes (2026-12-24): fem_runner y fem_runner_cfd
 2.0.33 con `FEM_GO_LIB_VERSION=v0.37.0`, pipelines 2.0.29 y frontend 2.0.24; la CLI las despliega.
+
+El rol `surface` de `fem.FromScene` (un depósito cerrado de Blender como lámina sobre su piel) y los triángulos
+degenerados de los bordes de su tapa y su fondo, quitados: fem_go_lib v0.38.0. Imágenes (2026-12-24): fem_runner y
+fem_runner_cfd 2.0.34 con `FEM_GO_LIB_VERSION=v0.38.0`, pipelines 2.0.30 y frontend 2.0.25; la CLI las despliega.
