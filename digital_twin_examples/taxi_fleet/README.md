@@ -7,6 +7,10 @@ phones can take their place.
 
 ## Loading it
 
+With its asset template (`python3 ../build_templates.py`, loaded in Organization admin › Asset templates), **Create
+asset** with the template *Taxi company* makes the company, its twin with this viewer data, the folders and the six
+taxis: go to step 4. By hand:
+
 1. In the group, create the asset of the company (its position, the depot: about 39.4640, −0.3610) and its digital
    twin, and load `viewer_data.zip` in its viewer (**Viewer data › Load files…**).
 2. Create six more assets in the same group, described exactly **Taxi 01** … **Taxi 06** (the Function node names

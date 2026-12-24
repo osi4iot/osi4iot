@@ -80,6 +80,19 @@ def structure_of(folder):
     return {"topicsRef": topics, "sensorsRef": sensors, "devices": []}
 
 
+# the subtree of an example's asset (stage G3e): folders and subassets, by example
+SUBTREES = {
+    "taxi_fleet": {
+        "folders": [{"path": ["Electric"]}, {"path": ["Hybrid"]}],
+        "subassets": [
+            {"name": f"Taxi {i:02d}", "folder": ["Electric" if i in (1, 2, 5) else "Hybrid"], "template": "Taxi",
+             "topicsRef": [], "sensorsRef": [], "devices": []}
+            for i in range(1, 7)
+        ],
+    },
+}
+
+
 def build(name):
     folder = os.path.join(HERE, name)
     viewer_data = os.path.join(folder, "viewer_data.zip")
@@ -103,7 +116,7 @@ def build(name):
             "geolocationMode": "static",
             "assetStateFormat": {},
             "nature": nature,
-            "structure": structure_of(folder),
+            "structure": {**{"topicsRef": [], "sensorsRef": [], "devices": []}, **structure_of(folder), **SUBTREES.get(name, {})},
         },
         "sensorTemplates": [],
         # its parts come from viewer_data.zip; these are the settings of its form
