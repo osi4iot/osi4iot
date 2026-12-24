@@ -845,3 +845,7 @@ pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd e
 Imágenes (2026-12-24): admin_api 2.0.29, que arregla la inicialización de una plataforma nueva (el esquema que usan
 los tipos de asset, el asset System monitoring, el móvil y sus gemelos se completa antes de crearlos); frontend sigue
 en 2.0.36, pipelines en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-24): admin_api 2.0.30 y frontend 2.0.37, con el panel System metrics arreglado (cada gráfico
+dentro de su tarjeta, logs por varios niveles y sin códigos de color, contenedores sin la fila del nodo, volúmenes
+en bytes); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
