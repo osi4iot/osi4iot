@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,6 +70,20 @@ func TestPlatformNeedsNameRealCommands(t *testing.T) {
 	for prefix := range platformNeeds {
 		if !paths[prefix] {
 			t.Errorf("platformNeeds names %q, which is not a command", prefix)
+		}
+	}
+}
+
+// A command that needs the swarm or the services has its platform state worked out by main.go only when its first word
+// is in SwarmActions: otherwise the state stays Empty and it says that there is no state file (osi4iot maps did).
+func TestPlatformNeedsAreSwarmActions(t *testing.T) {
+	for path, n := range platformNeeds {
+		if n.need != needSwarm && n.need != needServices {
+			continue
+		}
+		first := strings.Fields(path)[0]
+		if !slices.Contains(SwarmActions, first) {
+			t.Errorf("%q needs the platform, but %q is not in SwarmActions", path, first)
 		}
 	}
 }

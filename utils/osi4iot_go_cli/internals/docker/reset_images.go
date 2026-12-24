@@ -40,6 +40,7 @@ type ImageApplyResult struct {
 // UpdateSwarmServiceImage does.
 func ApplyStateImages(pd *pt.PlatformData, dc *pt.DockerClient, entries []string) []ImageApplyResult {
 	results := []ImageApplyResult{}
+	updating := 0 // the services updated so far: an empty line between the progress of each one
 	gpuPipelines := false
 	if containsEntry(entries, "pipelines") {
 		gpuPipelines = services.PipelinesGPUSpecFor(pd, resources.GetNodeRoleNumMap(pd)).UsesGPU
@@ -75,6 +76,10 @@ func ApplyStateImages(pd *pt.PlatformData, dc *pt.DockerClient, entries []string
 				results = append(results, res)
 				continue
 			}
+			if updating > 0 {
+				fmt.Println()
+			}
+			updating++
 			fmt.Printf("Updating %s to %s\n", name, image)
 			img := image
 			updateResult, err := ServiceUpdate(pd, dc, svc, name, ServiceUpdateOptions{Image: &img})

@@ -43,7 +43,7 @@ func SetVersion(v string) {
 // CheckDockerClientsMap, which exits when it finds none — and fail
 // exactly the case recovery exists for. The state file's S3 backups run
 // under "backup", which is here.
-var SwarmActions = []string{"create", "init", "run", "stop", "delete", "service", "certs", "streams", "node", "backup", "status", "custom_service"}
+var SwarmActions = []string{"create", "init", "run", "stop", "delete", "service", "certs", "streams", "node", "backup", "status", "custom_service", "maps"}
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
