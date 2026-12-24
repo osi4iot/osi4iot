@@ -1,3 +1,4 @@
+import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from "../digitalTwin/defaultTwin";
 // The asset graph of a group (docs/grafo_assets.md):
 //
 //   GET    /asset_graph/:groupId?rootAssetId=
@@ -55,6 +56,8 @@ import {
 	getRoutes,
 	getSubassets,
 	moveNode,
+	MoveTwins,
+	syncAssetGraph,
 	newDevicePassword,
 	setMeasures,
 	ROUTE_MAX_HOURS,
@@ -313,15 +316,43 @@ class AssetGraphController implements IController {
 
 	private move = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const body = (req.body ?? {}) as { nodeUid?: unknown; parentNodeUid?: unknown; position?: unknown };
+			const body = (req.body ?? {}) as { nodeUid?: unknown; parentNodeUid?: unknown; position?: unknown; dropTwins?: unknown };
 			const position = positionOf(body.position);
 			if (position === -1) throw new HttpException(req, res, 400, "position is a whole number from 0");
 			if (body.parentNodeUid === undefined) {
 				throw new HttpException(req, res, 400, "parentNodeUid is the new parent (null: a root asset)");
 			}
 			const groupId = Number(req.group.id);
-			await moveNode(groupId, body.nodeUid, body.parentNodeUid, position).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			// a root asset made a subasset loses its digital twin; one with work in it, only with dropTwins (stage G4b)
+			const untouched = async (assetId: number) => {
+				const twin = await twinOfAssetId(assetId);
+				return !twin || (await isUntouchedTwin(twin));
+			};
+			let twins: MoveTwins;
+			try {
+				twins = await moveNode(groupId, body.nodeUid, body.parentNodeUid, position, body.dropTwins === true, untouched);
+			} catch (e) {
+				if (e instanceof AssetGraphRefused && e.twins?.length) {
+					res.status(409).json({ message: e.message, twins: e.twins });
+					return;
+				}
+				this.refused(req, res, e);
+				return;
+			}
+			const warnings: string[] = [];
+			for (const a of twins.losing) {
+				const twin = await twinOfAssetId(a.assetId);
+				if (twin) await removeTwin(twin).catch((e) => warnings.push(`The digital twin of ${a.label} could not be deleted: ${String(e)}`));
+			}
+			for (const assetId of twins.gaining) {
+				const asset = await getAssetByPropName("id", assetId);
+				if (asset && !(await twinOfAssetId(assetId))) {
+					await createDefaultTwin(req.group, asset).catch((e) => warnings.push(`${asset.description} got no digital twin: ${String(e)}`));
+				}
+			}
+			if (twins.losing.length || twins.gaining.length) await syncAssetGraph(groupId);
+			const graph = await getAssetGraph(groupId);
+			res.status(200).json(warnings.length ? { ...graph, warnings } : graph);
 		} catch (error) {
 			next(error);
 		}

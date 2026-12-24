@@ -180,6 +180,9 @@ export const hasGeolocationSensor = (sensors: { sensorType?: string }[]): boolea
 
 // The default pipeline of a digital twin: every dev2pdb message of its asset stored in the IoT DB and, when the asset
 // has a geolocation sensor (withGeolocation), its position kept in the asset state (section geolocation) for the map
+// the names of the pipelines a twin is made with (an edited one is saved as pipeline_<uid>.yml or with the name of its file)
+export const DEFAULT_PIPELINE_FILE_NAMES = ["pipeline_all_dev2pdb.yml", "-"];
+
 export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false): PipelineDto => {
 	const defaultPipeline: PipelineDto = {
 		pipelineFileName: "pipeline_all_dev2pdb.yml",

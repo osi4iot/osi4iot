@@ -21,12 +21,15 @@ import {
 	propsProblem,
 	RuleGraph,
 	RuleNode,
+	subtreeOf,
 } from "./graphRules";
 
 export class AssetGraphRefused extends Error {
 	constructor(
 		public status: number,
-		message: string
+		message: string,
+		// the twins a move would remove, which the user must confirm (stage G4b)
+		public twins?: string[]
 	) {
 		super(message);
 	}
@@ -788,21 +791,116 @@ export const updateNode = async (groupId: number, nodeUid: string, name: unknown
 	});
 };
 
+// What a move does to the digital twins (stage G4b): the root assets it makes subassets lose theirs, the subassets it
+// makes root assets get one
+export interface MoveTwins {
+	// the assets whose twin goes (they become subassets)
+	losing: { assetId: number; label: string }[];
+	// the assets that become root assets without a twin
+	gaining: number[];
+}
+
+const twinsOfMove = (graph: LoadedGraph, nodeId: number, parentId: number | null): MoveTwins => {
+	const after = new Map(graph.rules.parentOf);
+	if (parentId === null) after.delete(nodeId);
+	else after.set(nodeId, parentId);
+	const out: MoveTwins = { losing: [], gaining: [] };
+	const assetsAbove = (parentOf: Map<number, number>, id: number) => {
+		let n = 0;
+		const seen = new Set<number>([id]);
+		let p = parentOf.get(id);
+		while (p !== undefined && !seen.has(p)) {
+			seen.add(p);
+			if (graph.rules.nodes.get(p)?.kind === "asset") n++;
+			p = parentOf.get(p);
+		}
+		return n;
+	};
+	for (const id of subtreeOf(graph.rules, nodeId)) {
+		const n = graph.rules.nodes.get(id);
+		if (n?.kind !== "asset" || n.virtual) continue;
+		const row = graph.rows.find((r) => Number(r.id) === id);
+		const before = assetsAbove(graph.rules.parentOf, id);
+		const now = assetsAbove(after, id);
+		if (now > 0 && n.hasTwin) out.losing.push({ assetId: Number(row?.assetId), label: n.label });
+		if (now === 0 && before > 0 && !n.hasTwin) out.gaining.push(Number(row?.assetId));
+	}
+	return out;
+};
+
 // Moves a node under another one (null: to the top, a root asset or a folder of the group) at a position among its
-// brothers
+// brothers. A root asset made a subasset loses its digital twin: by itself when it was never touched, else only with
+// dropTwins (409 with the twins, to confirm). Returns what the caller does to the twins after the move.
 export const moveNode = async (
 	groupId: number,
 	nodeUid: unknown,
 	parentNodeUid: unknown,
-	position: number | null
-): Promise<void> => {
-	await withGraphLock(groupId, async (client, graph) => {
+	position: number | null,
+	dropTwins = false,
+	untouched: (assetId: number) => Promise<boolean> = () => Promise.resolve(false)
+): Promise<MoveTwins> => {
+	return withGraphLock(groupId, async (client, graph) => {
 		const node = nodeOf(graph, nodeUid);
 		const parent = parentNodeUid === null ? null : nodeOf(graph, parentNodeUid, "The new parent");
-		const problem = moveProblem(graph.rules, Number(node.id), parent === null ? null : Number(parent.id));
+		const parentId = parent === null ? null : Number(parent.id);
+		const twins = twinsOfMove(graph, Number(node.id), parentId);
+		if (twins.losing.length && !dropTwins) {
+			const kept: string[] = [];
+			for (const a of twins.losing) if (!(await untouched(a.assetId))) kept.push(a.label);
+			if (kept.length) {
+				throw new AssetGraphRefused(
+					409,
+					kept.length === 1
+						? `${kept[0]} has a digital twin with work in it: a subasset has none. Confirm to delete it`
+						: `${kept.join(", ")} have digital twins with work in them: a subasset has none. Confirm to delete them`,
+					kept
+				);
+			}
+		}
+		// the rules see them without twin: they go after the move
+		for (const a of twins.losing) {
+			const row = graph.rows.find((r) => Number(r.assetId) === a.assetId);
+			const ruleNode = row ? graph.rules.nodes.get(Number(row.id)) : undefined;
+			if (ruleNode) ruleNode.hasTwin = false;
+		}
+		const problem = moveProblem(graph.rules, Number(node.id), parentId);
 		if (problem) throw new AssetGraphRefused(409, problem);
-		await placeUnder(client, groupId, Number(node.id), parent === null ? null : Number(parent.id), position);
+		await placeUnder(client, groupId, Number(node.id), parentId, position);
+		return twins;
 	});
+};
+
+// Where a new asset goes (stage G4b): at the top (null), in a folder or under an asset of the group. Returns its parent
+// node and the asset it would be a subasset of (null: a root asset), or why it cannot go there.
+export const newAssetPlace = async (
+	groupId: number,
+	parentNodeUid: unknown,
+	nature: "physical" | "conceptual"
+): Promise<{ parentUid: string | null; rootAssetId: number | null; rootNature: "physical" | "conceptual" | null }> => {
+	if (parentNodeUid === null || parentNodeUid === undefined) return { parentUid: null, rootAssetId: null, rootNature: null };
+	const graph = await loadGraph(groupId);
+	const parent = nodeOf(graph, parentNodeUid, "The place of the asset");
+	const parentId = Number(parent.id);
+	// the asset above the place (the place itself when it is an asset)
+	let root: NodeRow | undefined;
+	for (let id: number | undefined = parentId; id !== undefined; id = graph.rules.parentOf.get(id)) {
+		const row = graph.rows.find((r) => Number(r.id) === id);
+		if (row?.kind === "asset") root = row;
+		if (root) break;
+	}
+	const rootNature = root ? (root.nature === "conceptual" ? "conceptual" : "physical") : null;
+	// a new node, as the rules see it
+	const NEW = -1;
+	graph.rules.nodes.set(NEW, { id: NEW, kind: "asset", label: "The new asset", hasTwin: false, nature: rootNature ?? nature });
+	const problem = moveProblem(graph.rules, NEW, parentId);
+	if (problem) throw new AssetGraphRefused(409, problem);
+	return { parentUid: parent.nodeUid, rootAssetId: root ? Number(root.assetId) : null, rootNature };
+};
+
+// The node of an asset
+export const nodeUidOfAsset = async (assetId: number): Promise<string | null> => {
+	const r = await pool.query<{ nodeUid: string }>(`SELECT node_uid AS "nodeUid" FROM grafanadb.asset_graph_node WHERE asset_id = $1`, [assetId]);
+	return r.rows[0]?.nodeUid ?? null;
 };
 
 // Deletes a folder: empty, or lifting its children to its parent

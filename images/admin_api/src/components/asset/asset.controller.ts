@@ -1,3 +1,5 @@
+import { createDefaultTwin, removeTwin, rootAssetsWithoutTwin } from "../digitalTwin/defaultTwin";
+import { AssetGraphRefused, moveNode, newAssetPlace, nodeUidOfAsset } from "../assetGraph/assetGraphDAL";
 import { applyAssetTemplate } from "../template/templateColumns";
 import {
 	copyProgressOfAsset,
@@ -69,7 +71,6 @@ import {
 } from "./organizationOverview";
 import { isThisUserOrgAdmin } from "../user/userDAL";
 import infoLogger from "../../utils/logger/infoLogger";
-import { deleteDashboard } from "../group/dashboardDAL";
 import CreateAssetTypeDto from "./assetType.dto";
 import IAssetType from "./assetType.interface";
 import HttpException from "../../exceptions/HttpException";
@@ -79,7 +80,7 @@ import { measurementsProblems } from "../../utils/measurements/measurements";
 import { createTopic } from "../topic/topicDAL";
 import { assetTopicDescription, assetTopicsRefProblems } from "./assetTopicRefs";
 import IAssetTopic from "./assetTopic.interface";
-import { deleteTopicsOfDT, getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
+import { getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import {
 	ASSET_STATE_SNAPSHOT_MAX_MINUTES,
 	getAssetStateHistorySettings,
@@ -679,13 +680,16 @@ class AssetController implements IController {
 				() => expensiveResourcesOfAsset(asset.id),
 				() => topicsOfAsset(asset.id)
 			);
+			// its digital twin goes with it, with its calculations, topics, dashboard and files (stage G4b)
 			const digitalTwin = await getDigitalTwinByProp("asset_id", asset.id);
-			if (digitalTwin) {
-				await deleteTopicsOfDT(digitalTwin.id);
-				await deleteDashboard(digitalTwin.dashboardId);
-			}
+			if (digitalTwin) await removeTwin(digitalTwin);
 			await deleteAssetTopics(asset.id);
 			await deleteAssetByPropName(propName, propValue);
+			// its subassets are root assets now: each one gets its digital twin (stage G4b)
+			for (const root of await rootAssetsWithoutTwin(Number(req.group.id))) {
+				const sub = await getAssetByPropName("id", root.assetId);
+				if (sub) await createDefaultTwin(req.group, sub).catch((): null => null);
+			}
 			const message = { message: "Asset deleted successfully" };
 			res.status(200).json(message);
 		} catch (error) {
@@ -800,6 +804,34 @@ class AssetController implements IController {
 			const assetData: CreateAssetDto = req.body;
 			assetData.description = (assetData.description || "").trim();
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
+			// its place in the asset graph (stage G4b): under an asset it is a subasset, of its root's nature and
+			// without a digital twin, its template's subtree or subassets of its own
+			const parentNodeUid = assetData.parentNodeUid ?? null;
+			delete assetData.parentNodeUid;
+			const place = await newAssetPlace(Number(req.group.id), parentNodeUid, assetData.nature === "conceptual" ? "conceptual" : "physical").catch(
+				(e) => {
+					if (e instanceof AssetGraphRefused) throw new HttpException(req, res, e.status, e.message);
+					throw e;
+				}
+			);
+			const isSubasset = place.rootAssetId !== null;
+			if (isSubasset) {
+				assetData.nature = place.rootNature ?? "physical";
+				assetData.withTwin = false;
+				assetData.withSubtree = false;
+			}
+			// without topics and sensors of its own (the asset graph): those of its template, or none
+			if (assetData.topicsRef === undefined && assetData.sensorsRef === undefined) {
+				const template = assetData.assetTypeId
+					? await getAssetTypeByPropName(Number(req.group.orgId), "id", Number(assetData.assetTypeId))
+					: null;
+				const structure = parseStructure(template?.structure);
+				assetData.topicsRef = (structure?.topicsRef ?? []).map((t) => ({ ...t, messageSchema: t.messageSchema ?? "{}" }));
+				assetData.sensorsRef = (structure?.sensorsRef ?? []).map((s) => ({ ...s, measurements: s.measurements ?? "{}" }));
+				if (structure?.devices.length && assetData.devices === undefined) assetData.devices = structure.devices;
+			}
+			assetData.topicsRef = assetData.topicsRef ?? [];
+			assetData.sensorsRef = assetData.sensorsRef ?? [];
 			// without a nature of its own, the asset is of its template's (stage G3a)
 			if (assetData.nature === undefined && assetData.assetTypeId) {
 				const template = await getAssetTypeByPropName(Number(req.group.orgId), "id", Number(assetData.assetTypeId));
@@ -815,6 +847,14 @@ class AssetController implements IController {
 				}
 			} else {
 				assetData.nature = "physical";
+				// a subasset without position: that of its root asset
+				if (isSubasset && assetData.longitude === 0 && assetData.latitude === 0) {
+					const root = await getAssetByPropName("id", Number(place.rootAssetId));
+					if (root) {
+						assetData.longitude = Number(root.longitude);
+						assetData.latitude = Number(root.latitude);
+					}
+				}
 				await checkInitialAssetGeolocation(req.group, assetData);
 			}
 			await this.checkNotControlRoomType(req, res, assetData.assetTypeId);
@@ -851,6 +891,13 @@ class AssetController implements IController {
 			const templateTwin = withTwin && assetData.assetTypeId ? await getTemplateTwin(Number(assetData.assetTypeId)) : null;
 			const newAsset = await createNewAsset(req.group, assetData);
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
+			// in its place of the asset graph
+			const nodeUid = await nodeUidOfAsset(Number(newAsset.id));
+			if (place.parentUid && nodeUid) {
+				await moveNode(Number(req.group.id), nodeUid, place.parentUid, null).catch((e) =>
+					warnings.push(`It is at the top of the asset graph: ${e instanceof Error ? e.message : String(e)}`)
+				);
+			}
 			// its folders and subassets (stage G3e), from the template
 			if (withSubtree && assetData.assetTypeId) {
 				const template = await getAssetTypeByPropName(Number(req.group.orgId), "id", Number(assetData.assetTypeId));
@@ -877,13 +924,24 @@ class AssetController implements IController {
 					warnings.push(`Its digital twin could not be made: ${error instanceof Error ? error.message : String(error)}`);
 				}
 			}
+			// a root asset without its template's twin gets the default one (stage G4b): the default pipeline, which
+			// stores its measurements, and an empty viewer
+			if (!isSubasset && digitalTwinId === null) {
+				try {
+					const twin = await createDefaultTwin(req.group, newAsset);
+					digitalTwinId = twin ? Number(twin.id) : null;
+				} catch (error) {
+					warnings.push(`Its digital twin could not be made: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
 			const notes = [twinNote, ...warnings].filter(Boolean);
 			const message = {
 				message: notes.length ? `A new asset has been created. ${notes.join(". ")}` : `A new asset has been created`,
 				assetId: newAsset.id,
-				// its twin made from the template, whose copy asset_twin_copy follows
+				nodeUid,
+				// its twin (made from the template, whose copy asset_twin_copy follows, or the default one)
 				digitalTwinId,
-				twinFiles: digitalTwinId ? templateTwin.twin.files : 0,
+				twinFiles: digitalTwinId && templateTwin?.twin ? templateTwin.twin.files : 0,
 			};
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

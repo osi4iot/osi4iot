@@ -1,3 +1,4 @@
+import { createMissingRootTwins } from "./components/digitalTwin/defaultTwin";
 /* istanbul ignore file */
 import "reflect-metadata";
 import { ensureSlideModelTable, migrateFemGltfFiles, migrateRootModels } from "./components/digitalTwin/slideModels";
@@ -208,6 +209,16 @@ const main = async (): Promise<void> => {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The nodes of the asset graph could not be created: %s", message);
+			}
+		}
+		// a digital twin for each root asset (asset graph G4b): those of older versions get the default one
+		if (process_env.REPLICA === "1") {
+			try {
+				const made = await createMissingRootTwins((message) => logger.log("warn", message));
+				if (made > 0) logger.log("info", `Default digital twins made for ${made} root assets`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The digital twins of the root assets could not be made: %s", message);
 			}
 		}
 		// the row of each asset in the IoT DB's asset states (assets of older versions)

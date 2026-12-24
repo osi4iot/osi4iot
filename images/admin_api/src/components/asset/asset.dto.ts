@@ -27,13 +27,23 @@ class CreateAssetDto {
 	@IsIn(["physical", "conceptual"])
 	public nature?: "physical" | "conceptual";
 
+	// its topics and sensors; left out (the asset graph, stage G4b): those of its template's structure, or none (they
+	// are added in the graph)
+	@IsOptional()
 	@ValidateNested({ each: true })
 	@Type(() => CreateAssetTopicsRefDto)
-	public topicsRef: CreateAssetTopicsRefDto[];
+	public topicsRef?: CreateAssetTopicsRefDto[];
 
+	@IsOptional()
 	@ValidateNested({ each: true })
 	@Type(() => CreateAssetSensorsRefDto)
-	public sensorsRef: CreateAssetSensorsRefDto[];
+	public sensorsRef?: CreateAssetSensorsRefDto[];
+
+	// where it goes in the asset graph (stage G4b): a folder or an asset of the group (a subasset); null or left
+	// out: at the top
+	@IsOptional()
+	@IsString()
+	public parentNodeUid?: string | null;
 
 	// the devices of its template (stage G3b): [{ name, topicsRef: [...] }], each with some of its device topics
 	@IsOptional()

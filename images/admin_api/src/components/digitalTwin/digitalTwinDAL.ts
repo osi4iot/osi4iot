@@ -933,14 +933,16 @@ export const createDigitalTwin = async (
 	asset: IAsset,
 	digitalTwinInput: CreateDigitalTwinDto,
 	dashboardId: number | null = null,
-	isDefault = false
+	isDefault = false,
+	// the twins made by themselves with their asset (asset graph G4b) have no Grafana dashboard: the dashboards go
+	withDashboard = true
 ): Promise<IDigitalTwin | null> => {
 	const groupId = group.id;
 	const assetId = asset.id;
 	const digitalTwinUid = digitalTwinInput.digitalTwinUid;
 
 	let digitalTwinDashboardId = dashboardId;
-	if (!dashboardId) {
+	if (!dashboardId && withDashboard) {
 		const dashboardTitle = `DT_${digitalTwinUid}`;
 		if (group.isAdminGroup && asset.description === "System monitoring") {
 			digitalTwinDashboardId = await createSystemMonitoringDashboard(group, dashboardTitle);
