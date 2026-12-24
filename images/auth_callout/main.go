@@ -163,6 +163,32 @@ func run() error {
 
 		userName := connOpts.Username
 		password := connOpts.Password
+		if userName != "" && password != "" && IsDeviceLogin(userName) {
+			// a device of the asset graph (device.go): only its own topics
+			perms, refused := authModel.AuthenticateDevice(userName, password)
+			if refused != "" {
+				slog.Warn("device refused", slog.String("username", userName), slog.String("reason", refused))
+				respondMsg(req, userName, userNkey, serverId, "", refused)
+				return
+			}
+			uc := jwt.NewUserClaims(rc.UserNkey)
+			uc.Name = userName
+			uc.Audience = "APP"
+			uc.Permissions = perms
+			vr := jwt.CreateValidationResults()
+			uc.Validate(vr)
+			if len(vr.Errors()) > 0 {
+				respondMsg(req, userName, userNkey, serverId, "", "error validating device claims")
+				return
+			}
+			ejwt, err := uc.Encode(issuerKeyPair)
+			if err != nil {
+				respondMsg(req, userName, userNkey, serverId, "", "error signing device JWT")
+				return
+			}
+			respondMsg(req, userName, userNkey, serverId, ejwt, "")
+			return
+		}
 		if userName != "" && password != "" {
 			if len(userName) >= 4 && userName[:4] == "jwt_" {
 				userName = userName[4:]
