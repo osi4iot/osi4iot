@@ -34,6 +34,9 @@ export const ensureTemplateColumns = async (): Promise<void> => {
 		// an asset template says whether its assets are physical or conceptual (§18)
 		await client.query(`ALTER TABLE grafanadb.asset_type
 			ADD COLUMN IF NOT EXISTS nature varchar(16) NOT NULL DEFAULT 'physical'`);
+		// and what its assets get: topics, sensors and devices (stage G3b, templateStructure.ts)
+		await client.query(`ALTER TABLE grafanadb.asset_type
+			ADD COLUMN IF NOT EXISTS structure jsonb NOT NULL DEFAULT '{}'::jsonb`);
 		await client.query(`DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_asset_type_nature') THEN
 				ALTER TABLE grafanadb.asset_type ADD CONSTRAINT chk_asset_type_nature CHECK (nature IN ('physical', 'conceptual'));

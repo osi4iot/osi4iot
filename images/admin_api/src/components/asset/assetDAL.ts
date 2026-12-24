@@ -26,8 +26,8 @@ import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOf
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
 		type, icon_svg_file_name, icon_svg_string, geolocation_mode, marker_svg_file_name,
-		marker_svg_string, is_predefined, asset_state_format, nature, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+		marker_svg_string, is_predefined, asset_state_format, nature, structure, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
 		RETURNING id, org_id AS "orgId",
 		asset_type_uid AS "assetTypeUid", type,
 		icon_svg_file_name AS "iconSvgFileName",
@@ -37,7 +37,7 @@ export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAsset
 		marker_svg_string  AS "markerSvgString",
         is_predefined AS "isPredefined",
 		asset_state_format AS "assetStateFormat",
-		nature, created, updated`;
+		nature, structure, created, updated`;
 
 	const result = await pool.query(queryString, [
 		assetTypeData.orgId,
@@ -51,9 +51,14 @@ export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAsset
 		assetTypeData.isPredefined || false,
 		assetTypeData.assetStateFormat,
 		assetTypeData.nature === "conceptual" ? "conceptual" : "physical",
+		structureJson(assetTypeData.structure) ?? "{}",
 	]);
 	return result.rows[0] as IAssetType;
 };
+
+// the structure of a template as stored (null: not given)
+const structureJson = (value: unknown): string | null =>
+	value === undefined || value === null || value === "" ? null : typeof value === "string" ? value : JSON.stringify(value);
 
 export const updateAssetTypeByPropName = async (
 	propName: string,
@@ -64,7 +69,7 @@ export const updateAssetTypeByPropName = async (
 	            icon_svg_file_name = $2, icon_svg_string = $3,
 				marker_svg_file_name = $4, marker_svg_string = $5,
 				geolocation_mode = $6, asset_state_format = $7,
-				nature = COALESCE($9, nature), updated = NOW()
+				nature = COALESCE($9, nature), structure = COALESCE($10::jsonb, structure), updated = NOW()
 				WHERE grafanadb.asset_type.${propName} = $8;`;
 	await pool.query(query, [
 		assetType.type,
@@ -76,6 +81,7 @@ export const updateAssetTypeByPropName = async (
 		assetType.assetStateFormat,
 		propValue,
 		assetType.nature === "conceptual" || assetType.nature === "physical" ? assetType.nature : null,
+		structureJson(assetType.structure),
 	]);
 };
 
@@ -104,6 +110,7 @@ export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
 		grafanadb.asset_type.nature,
+		grafanadb.asset_type.structure,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		ORDER BY grafanadb.asset_type.id  ASC;`
@@ -125,6 +132,7 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
 		grafanadb.asset_type.nature,
+		grafanadb.asset_type.structure,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.org_id = ANY($1::bigint[])
@@ -148,6 +156,7 @@ export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]>
 			grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 			grafanadb.asset_type.is_predefined AS "isPredefined",
 		grafanadb.asset_type.nature,
+		grafanadb.asset_type.structure,
 			grafanadb.asset_type.created, grafanadb.asset_type.updated
 			FROM grafanadb.asset_type
 			WHERE grafanadb.asset_type.org_id = $1
@@ -175,6 +184,7 @@ export const getAssetTypeByPropName = async (
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
 		grafanadb.asset_type.nature,
+		grafanadb.asset_type.structure,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.${propName} = $1 AND
@@ -198,6 +208,7 @@ export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): P
 		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
 		grafanadb.asset_type.is_predefined AS "isPredefined",
 		grafanadb.asset_type.nature,
+		grafanadb.asset_type.structure,
 		grafanadb.asset_type.created, grafanadb.asset_type.updated
 		FROM grafanadb.asset_type
 		WHERE grafanadb.asset_type.type = $1 AND

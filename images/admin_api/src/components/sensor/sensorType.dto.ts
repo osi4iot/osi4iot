@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, Matches } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches } from "class-validator";
 
 class CreateSensorTypeDto {
 	orgId: number;
@@ -15,11 +15,14 @@ class CreateSensorTypeDto {
 	@Matches(/<svg[\s>]/i, { message: "The icon of the sensor type must be an svg file" })
 	public iconSvgString: string;
 
+	// Obsolete since the sensors have no Grafana dashboards (docs/grafo_assets.md, G2c): accepted and kept, not asked
+	@IsOptional()
 	@IsString()
-	public dashboardRefreshString: string;
+	public dashboardRefreshString?: string;
 
+	@IsOptional()
 	@IsString()
-	public dashboardTimeWindow: string;
+	public dashboardTimeWindow?: string;
 
 	// Default measurements of its sensors (see utils/measurements.ts)
 	@IsOptional()
@@ -30,6 +33,11 @@ class CreateSensorTypeDto {
 	@IsOptional()
 	@IsString()
 	public defaultPayloadJsonSchema?: string;
+
+	// on an edit: copy the name and icon again to the sensors made with it (stage G3a)
+	@IsOptional()
+	@IsBoolean()
+	public applyToExisting?: boolean;
 
 	isPredefined: boolean;
 }

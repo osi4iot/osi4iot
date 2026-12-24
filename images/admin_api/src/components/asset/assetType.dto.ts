@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsIn, IsOptional, IsString } from "class-validator";
 
 class CreateAssetTypeDto {
 	orgId: number;
@@ -28,6 +28,16 @@ class CreateAssetTypeDto {
 	@IsOptional()
 	@IsIn(["physical", "conceptual"])
 	public nature?: string;
+
+	// on an edit: copy the template again to the assets made with it (stage G3a)
+	@IsOptional()
+	@IsBoolean()
+	public applyToExisting?: boolean;
+
+	// the topics, sensors and devices of an asset made with it, as JSON (stage G3b, template/templateStructure.ts)
+	@IsOptional()
+	@IsString()
+	public structure?: string;
 
 	isPredefined: boolean;
 }

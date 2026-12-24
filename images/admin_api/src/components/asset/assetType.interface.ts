@@ -12,6 +12,8 @@ export default interface IAssetType {
 	assetStateFormat: string;
 	// physical or conceptual: what the assets made with this template are by default
 	nature?: string;
+	// the topics, sensors and devices its assets get (stage G3b): JSON on input, an object as read
+	structure?: unknown;
 	created?: string;
 	updated?: string;
 }

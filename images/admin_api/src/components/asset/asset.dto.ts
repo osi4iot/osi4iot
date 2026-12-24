@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
+import { IsArray, IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
 import CreateAssetTopicsRefDto from "./createAssetTopicsRef.dto";
 import CreateAssetSensorsRefDto from "./createAssetSensorsRef.dto";
 
@@ -34,6 +34,11 @@ class CreateAssetDto {
 	@ValidateNested({ each: true })
 	@Type(() => CreateAssetSensorsRefDto)
 	public sensorsRef: CreateAssetSensorsRefDto[];
+
+	// the devices of its template (stage G3b): [{ name, topicsRef: [...] }], each with some of its device topics
+	@IsOptional()
+	@IsArray()
+	public devices?: unknown[];
 
 }
 

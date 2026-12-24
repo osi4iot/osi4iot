@@ -1,4 +1,5 @@
 import { applyAssetTemplate } from "../template/templateColumns";
+import { applyTemplateDevices, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -32,6 +33,7 @@ import {
 	getAssetTopicsByGroupsIdArray,
 	getAssetTopicsUsingAssetId,
 	getAssetTypeByPropName,
+	getAssetTypeByTypeAndOrgId,
 	getAssetTypesByOrgId,
 	getAssetTypesByOrgsIdArray,
 	getAssetsByGroupsIdArray,
@@ -167,6 +169,8 @@ class AssetController implements IController {
 			// the control room of a group or the overview of an organization (in its default group): its virtual
 			// asset and digital twin (controlRoom.ts; README, "Permissions": only the group's administrators)
 			.post(`/control_room/:groupId`, groupExists, groupAdminAuth, this.postControlRoom)
+			// Save as template: a template of the organization from an asset of the group (stage G3b)
+			.post(`${this.path}_type_from_asset/:groupId/:assetId`, groupExists, groupAdminAuth, this.postTemplateFromAsset)
 			// what the panels of a group's control room show (any member of the group)
 			.get(`/control_room/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.getControlRoomData)
 			// what the pipelines of the group logged in the last days (controlRoomLogs.ts; README, "Permissions": only the
@@ -477,7 +481,8 @@ class AssetController implements IController {
 				throw new HttpException(req, res, 400, `"${assetType.type}" is the type of the control rooms: it cannot be changed`);
 			}
 			const applyToExisting = (assetTypeData as { applyToExisting?: unknown }).applyToExisting === true;
-			assetType = { ...assetType, ...assetTypeData };
+			const structure = await this.checkedStructure(req, res, assetTypeData.structure, orgId);
+			assetType = { ...assetType, ...assetTypeData, structure: structure ?? null };
 			await updateAssetTypeByPropName(propName, propValue, assetType);
 			// what was made with the template keeps its copy, unless the editor asks to copy it again
 			const applied = applyToExisting ? await applyAssetTemplate(Number(assetType.id)) : 0;
@@ -487,6 +492,44 @@ class AssetController implements IController {
 					: "Asset template updated (the assets made with it keep what they copied)",
 				applied,
 			};
+			res.status(200).json(message);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// The structure of a template (stage G3b) checked for its organization, as JSON; undefined when not given
+	private checkedStructure = async (
+		req: Request,
+		res: Response,
+		value: unknown,
+		orgId: number
+	): Promise<string | undefined> => {
+		if (value === undefined || value === null || value === "") return undefined;
+		const structure = parseStructure(value);
+		if (!structure) {
+			throw new HttpException(req, res, 400, "The structure must be a JSON object with topicsRef, sensorsRef and devices");
+		}
+		const problems = await structureProblems(structure, orgId);
+		if (problems.length) throw new HttpException(req, res, 400, `The structure of the template: ${problems.join(". ")}`);
+		return JSON.stringify(structure);
+	};
+
+	// Save as template (stage G3b): a new template of the group's organization from one of its assets
+	private postTemplateFromAsset = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const asset = await this.assetOfRoute(req, res);
+			if (isVirtualContext(asset.context)) throw new HttpException(req, res, 400, "A control room is not made from a template");
+			const type = String((req.body as { type?: unknown })?.type ?? "").trim();
+			if (!type || type.length > 40) throw new HttpException(req, res, 400, "The name of the template is required (40 characters at most)");
+			if (isControlRoomAssetType(type)) throw new HttpException(req, res, 400, `"${type}" is the name of the control rooms' template`);
+			const orgId = Number(req.group.orgId);
+			if (await getAssetTypeByTypeAndOrgId(orgId, type)) {
+				throw new HttpException(req, res, 409, `The organization already has an asset template "${type}"`);
+			}
+			const template = await templateFromAsset(Number(req.group.id), orgId, Number(asset.id), type);
+			const message = { message: `The asset template "${type}" has been made from "${asset.description}"`, id: template.id };
+			infoLogger(req, res, 200, message.message);
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
@@ -504,9 +547,10 @@ class AssetController implements IController {
 			if (isControlRoomAssetType(assetTypeData.type?.trim())) {
 				throw new HttpException(req, res, 400, `"${assetTypeData.type}" is the name of the control rooms' type: choose another one`);
 			}
-			assetTypeData = { ...assetTypeData, orgId };
+			const structure = await this.checkedStructure(req, res, assetTypeData.structure, orgId);
+			assetTypeData = { ...assetTypeData, orgId, ...(structure !== undefined ? { structure } : {}) };
 			await createNewAssetType(assetTypeData);
-			const message = { message: `A new asset type has been created` };
+			const message = { message: `A new asset template has been created` };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
@@ -751,11 +795,22 @@ class AssetController implements IController {
 			// 400, not 401: a 401 makes the browser renew its session (and retry) as if the token had expired
 			const wrongSensorTypes = await checkSensorReferences(req.group, assetData);
 			if (wrongSensorTypes.length !== 0) {
-				const errorMessage = `The organization of the group has no sensor type for: ${wrongSensorTypes.join(", ")}`;
+				const errorMessage = `The organization of the group has no sensor template for: ${wrongSensorTypes.join(", ")}`;
 				throw new HttpException(req, res, 400, errorMessage);
 			}
-			await createNewAsset(req.group, assetData);
-			const message = { message: `A new asset has been created` };
+			// the devices of its template (stage G3b), checked against its topics before anything is made
+			const devices = parseStructure({ topicsRef: assetData.topicsRef ?? [], devices: assetData.devices ?? [] });
+			if (!devices) throw new HttpException(req, res, 400, "devices must be a list of { name, topicsRef }");
+			if (devices.devices.length) {
+				const problems = await structureProblems({ ...devices, sensorsRef: [] }, Number(req.group.orgId));
+				if (problems.length) throw new HttpException(req, res, 400, `The devices: ${problems.join(". ")}`);
+			}
+			delete assetData.devices;
+			const newAsset = await createNewAsset(req.group, assetData);
+			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
+			const message = {
+				message: warnings.length ? `A new asset has been created. ${warnings.join(". ")}` : `A new asset has been created`,
+			};
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
