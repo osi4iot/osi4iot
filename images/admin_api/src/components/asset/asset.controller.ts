@@ -1,4 +1,5 @@
 import { createDefaultTwin, removeTwin, rootAssetsWithoutTwin } from "../digitalTwin/defaultTwin";
+import { getSystemMetrics, isSystemMetricsView, SYSTEM_METRICS_VIEWS, SYSTEM_MONITORING_ASSET, systemMetricsQueryOf } from "./systemMetrics";
 import { AssetGraphRefused, moveNode, newAssetPlace, nodeUidOfAsset } from "../assetGraph/assetGraphDAL";
 import { applyAssetTemplate } from "../template/templateColumns";
 import {
@@ -189,7 +190,8 @@ class AssetController implements IController {
 			.get(`/control_room_logs/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.getControlRoomLogs)
 			// the indicators of the organization (organizationOverview.ts; README, "Permissions": only the organization's
 			// administrators and the platform's administrators, though the overview lives in the default group)
-			.get(`/organization_overview/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.getOrganizationOverview);
+			.get(`/organization_overview/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.getOrganizationOverview)
+			.get(`/system_metrics/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.getSystemMetrics);
 	}
 
 	private postControlRoom = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
@@ -273,6 +275,32 @@ class AssetController implements IController {
 				throw new HttpException(req, res, 400, `unavailable: at most ${MAX_UNAVAILABLE_STATUSES} statuses, separated by commas`);
 			}
 			res.status(200).json(await getOrganizationOverview(orgId, overviewPeriodOf(req.query.period), unavailable));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// The "System metrics" panel of the digital twin of "System monitoring" (G4e, systemMetrics.ts): for the members of
+	// the platform's group (that of the administrators), as its Grafana dashboards were
+	private getSystemMetrics = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			if (!req.group.isAdminGroup) {
+				throw new HttpException(req, res, 403, "The system metrics are only for the platform's group");
+			}
+			const digitalTwinId = parseInt(req.params.digitalTwinId, 10);
+			const digitalTwin = Number.isInteger(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
+			if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+				throw new ItemNotFoundException(req, res, "The digital twin", "id", req.params.digitalTwinId);
+			}
+			const asset = await getAssetByPropName("id", digitalTwin.assetId);
+			if (asset?.description !== SYSTEM_MONITORING_ASSET) {
+				throw new HttpException(req, res, 400, "This digital twin is not that of System monitoring");
+			}
+			const view = req.query.view ?? "overview";
+			if (!isSystemMetricsView(view)) throw new HttpException(req, res, 400, `view is one of ${SYSTEM_METRICS_VIEWS.join(", ")}`);
+			const query = systemMetricsQueryOf(req.query as Record<string, unknown>);
+			if (typeof query === "string") throw new HttpException(req, res, 400, query);
+			res.status(200).json(await getSystemMetrics(view, query));
 		} catch (error) {
 			next(error);
 		}

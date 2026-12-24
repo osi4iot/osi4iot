@@ -123,6 +123,7 @@ export const VIEWER_LAYOUT_MAX_BYTES = 10_000_000; // as the viewer configuratio
 // the settings of a chart (options, fieldConfig): JSON objects, at most this size and depth
 export const CHART_SETTINGS_MAX_BYTES = 20000;
 export const CHART_SETTINGS_MAX_DEPTH = 8;
+import { isSystemMetricsView, SYSTEM_METRICS_VIEWS, SystemMetricsView } from "../asset/systemMetrics";
 import { IViewerMap, validateMap } from "./mapPanelValidation";
 
 export const CHART_VIZ = ["timeseries", "barchart", "stat", "gauge", "bargauge", "table", "piechart", "statetimeline", "histogram"] as const;
@@ -147,6 +148,8 @@ export const VIEWER_PANEL_TYPES = [
 	"femRunnerLogs",
 	// the organization overview: its indicators (one per slide)
 	"orgOverview",
+	// the digital twin of "System monitoring": a view of the platform's metrics (systemMetrics.ts; view)
+	"systemMetrics",
 	// the digital twin's simulator (one per slide; docked or floating)
 	"simulator",
 	// a Map: a base map of the platform and layers over it (mapPanelValidation.ts)
@@ -702,6 +705,8 @@ export interface IViewerPanel {
 	staleMinutes?: number;
 	unavailableStatuses?: string[];
 	period?: (typeof ORG_OVERVIEW_PERIODS)[number];
+	// systemMetrics: its view (overview, hosts, containers, volumes, logs, wal)
+	view?: SystemMetricsView;
 	floating?: boolean;
 	// a translucent background: what is behind it (a canvas) shows through
 	translucent?: boolean;
@@ -1039,6 +1044,11 @@ const validatePanels = (
 		if (p.type === "orgOverview") {
 			const problem = validateOrgOverview(p, panel);
 			if (problem) return `${where}: ${problem}`;
+		}
+		if (p.view !== undefined) {
+			if (type !== "systemMetrics") return `${where}: only a System metrics panel has a view`;
+			if (!isSystemMetricsView(p.view)) return `${where}: view must be one of ${SYSTEM_METRICS_VIEWS.join(", ")}`;
+			panel.view = p.view;
 		}
 		// a translucent background (not the 3D model: it draws its own)
 		if (p.translucent !== undefined) {
