@@ -1,7 +1,7 @@
 // ===== Riverside estate: the wind around the buildings =====
 // The three outputs of the FEM Runner node of type cfd_wind come here: accepted, progress and the end. fem_runner_cfd
 // calculates with OpenFOAM a case for each direction around the warehouse and the buildings of OpenStreetMap, the first
-// time (minutes to an hour); then each forecast only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
+// time (minutes to an hour); then each wind asked for only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
 // set cfd_wind of the slide "buildings", and payload.result.probes has it at the door of the warehouse. This node writes
 // it for the slide (output 1, dtm2sim) and sends the strongest wind at the door to the Alarm node (output 2).
 // A job of comfort (the button Calculate the comfort) mixes the same cases with the wind climate of ERA5:

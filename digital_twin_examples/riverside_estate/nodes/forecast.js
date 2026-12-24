@@ -1,14 +1,13 @@
 // ===== Riverside estate: the forecast =====
 // The Weather node sends the forecast of Open-Meteo every hour (payload.series at the centre of its grid). This node
-// writes what the next 24 hours bring in the slide "site" (output 1, dtm2sim), sends the forecast on to the FEM Runner
-// nodes of type wind and cfd_wind with the warehouse as a probe (output 2: the wind adjusted to the terrain, and around
-// the buildings, with the door of the warehouse), and the worst gust and the rain of the day to the Alarm nodes
-// (output 3). It keeps the winds of the next hours in the twin's store, for the button of the slide "buildings".
+// writes what the next 24 hours bring in the slide "site" (output 1, dtm2sim) and sends the worst gust and the rain of
+// the day to the Alarm nodes (output 2). It calculates nothing: it keeps the forecast in the twin's store for the
+// buttons that do, "Calculate the local wind" of the slide "site" (node Local wind scenario: the whole forecast) and
+// "Calculate the forecast" of the slide "buildings" (node Wind scenario: the winds of the next hours).
 const SLIDE = "site";
-const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
-const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // a few metres south of the warehouse
-// the winds of the forecast for the button of the slide "buildings" (node Wind scenario), in the twin's store
+// the winds of the forecast for the button of the slide "buildings", and the forecast for that of the slide "site"
 const FORECAST_KEY = "riverside_cfd_forecast";
+const WIND_KEY = "riverside_wind_forecast";
 const HOURS = 24;
 
 const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
@@ -54,8 +53,9 @@ function process(msg) {
     const panel = { forecast: lines.join("\n") };
     const out = {}; // no $slide: every slide sees it, and the values of the other nodes stay
     out[SLIDE] = panel;
-    if (winds.length > 0) Go().KvStore().SetValue(FORECAST_KEY, JSON.stringify(winds));
-    const toWind = { topic: msg.topic, payload: Object.assign({}, p, { wind: { probes: [WAREHOUSE] }, cfd: { probes: [DOOR] } }) };
+    const kv = Go().KvStore();
+    if (winds.length > 0) kv.SetValue(FORECAST_KEY, JSON.stringify(winds));
+    kv.SetValue(WIND_KEY, JSON.stringify(p));
     const toAlarms = { topic: msg.topic, payload: { gust: Math.round(gust * 10) / 10, rain24: Math.round(rain * 10) / 10 } };
-    return [{ topic: msg.topic, payload: out }, toWind, toAlarms];
+    return [{ topic: msg.topic, payload: out }, toAlarms];
 }

@@ -178,12 +178,18 @@ func main() {
 	out := r.call("forecast", forecast, map[string]any{"source": "open-meteo", "issued": now.Format(time.RFC3339),
 		"lon": -0.417, "lat": 39.428, "series": series})
 	fmt.Println("forecast:\n" + text(out, "site", "forecast"))
-	wind, alarms := payloadOf(out, 1), payloadOf(out, 2)
+	check(len(out) == 2, "the forecast calculates nothing by itself: %d outputs", len(out))
+	alarms := payloadOf(out, 1)
+	check(alarms["gust"] == 22.0 && alarms["rain24"] == 8.0, "the alarms: %v", alarms)
+	// the local wind, with its button: the forecast kept
+	localWind := r.load(filepath.Join(dir, "local_wind.js"))
+	check(r.call("local wind", localWind, map[string]any{"$slide": "site", "simulate": 1}) == nil, "another button")
+	check(r.call("local wind", localWind, map[string]any{"$slide": "buildings", "wind": 1}) == nil, "another slide")
+	out = r.call("local wind", localWind, map[string]any{"$slide": "site", "wind": 1})
+	fmt.Println("local wind: " + text(out, "site", "wind"))
+	wind := payloadOf(out, 1)
 	probes, _ := wind["wind"].(map[string]any)["probes"].([]any)
 	check(len(probes) == 1 && wind["series"] != nil, "the wind job: %v", wind)
-	doors, _ := wind["cfd"].(map[string]any)["probes"].([]any)
-	check(len(doors) == 1, "the door for the wind around the buildings: %v", wind["cfd"])
-	check(alarms["gust"] == 22.0 && alarms["rain24"] == 8.0, "the alarms: %v", alarms)
 	check(r.call("forecast", forecast, map[string]any{"other": 1}) == nil, "a message that is not a forecast")
 
 	// the wind over the terrain, and the warehouse under it

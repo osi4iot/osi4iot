@@ -242,7 +242,7 @@ def pipeline():
         "source": "ign-mdt", "url": "", "center": "point", "lon": WAREHOUSE[0], "lat": WAREHOUSE[1], "radiusKm": 0.6,
         "resolutionM": 5, "variable": "elevation", "units": "m", "atStart": True, "everyHours": 0,
         "slide": BUILDINGS_SLIDE, "set": "terrain"}, outputs=1)
-    # the forecast, every hour; its wind over the terrain, and the warehouse under it
+    # the forecast, every hour; its wind over the terrain (with the button of the slide site), and the warehouse under it
     gust_alarm = alarm("Gust in the forecast", 760, 160, "payload.gust", 17, 25, "m/s",
                        "The worst gust of the next 24 h (Open-Meteo)")
     rain_alarm = alarm("Rain in the forecast", 760, 240, "payload.rain24", 40, 90, "mm",
@@ -254,7 +254,7 @@ def pipeline():
                      wires=[[publish["nodeUid"]], [pressure_alarm["nodeUid"]]], outputs=2)
     wind = node("FEM Runner: the local wind", "FemRunner", 760, 80, {
         "kind": "wind", "slide": SITE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
-        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "terrainSet": "terrain",
+        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "terrainSet": "terrain",
         "terrainVariable": "elevation", "windSet": "local_wind", "roughness": 0.3, "windHeights": "10, 30",
         "layers": 15, "verticalWeight": 1, "windHours": 48},
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
@@ -268,7 +268,7 @@ def pipeline():
                       wires=[[publish["nodeUid"]], [door_alarm["nodeUid"]]], outputs=2)
     cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
         "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True,
-        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdSource": "osm",
+        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "cfdSource": "osm",
         "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
         "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 600000,
@@ -277,10 +277,13 @@ def pipeline():
         "cfdTerrainSet": "terrain", "cfdTerrainVariable": "elevation", "cfdGroundRoughness": 0.05,
         "cfdScenes": json.dumps([{"slide": YARD_SLIDE, "lon": YARD[0], "lat": YARD[1], "bearing": 0}])},
         wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
+    # the forecast only informs and keeps itself: the calculations start with the buttons of the slides
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
-                       wires=[[publish["nodeUid"]], [wind["nodeUid"], cfd["nodeUid"]],
-                              [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
-                       outputs=3)
+                       wires=[[publish["nodeUid"]], [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
+                       outputs=2)
+    local_wind = node("Local wind scenario", "Function", 520, 80,
+                      {"onMessageScript": Literal(node_script("local_wind.js"))},
+                      wires=[[publish["nodeUid"]], [wind["nodeUid"]]], outputs=2)
     weather = node("Forecast (Open-Meteo)", "Weather", 280, 160, {
         "source": "open-meteo", "area": "esp", "model": "best_match",
         "variables": ["temperature_2m", "precipitation", "wind_10m", "wind_gusts_10m"], "center": "point",
@@ -304,7 +307,7 @@ def pipeline():
                          {"onMessageScript": Literal(node_script("wind_scenario.js"))},
                          wires=[[publish["nodeUid"]], [cfd["nodeUid"]]], outputs=2)
     listen_sim = node("Listen sim2dtm (simulator)", "Listen", 280, 440, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                      wires=[[scenario["nodeUid"], wind_scenario["nodeUid"]]])
+                      wires=[[scenario["nodeUid"], wind_scenario["nodeUid"], local_wind["nodeUid"]]])
     # the chat
     publish_llm = node("Publish llm2sim", "Publish", 760, 680, {"publishTo": "Topic reference", "topic": "llm2sim"},
                        outputs=0)
@@ -347,7 +350,7 @@ def pipeline():
     nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
              door_alarm, listen_sim, scenario, wind_scenario,
              flood, report, water_alarm, publish, listen_llm, agent, publish_llm, load_scenario, fem_loads, loads_report,
-             buildings_terrain, yard_scenario, fem_yard, yard_report]
+             buildings_terrain, yard_scenario, fem_yard, yard_report, local_wind]
     return {"nodes": nodes}
 
 
@@ -361,6 +364,7 @@ SIMULATOR = {
     "simulated": {"label": "Hours to simulate", "units": "h", "minValue": 2, "maxValue": 24, "defaultValue": 8,
                   "step": 1},
     "simulate": {"type": "button", "label": "Simulate the flood"},
+    "wind": {"type": "button", "label": "Calculate the local wind"},
 }
 
 ABOUT = """**An industrial estate beside a ravine.** A warehouse in an estate of Paiporta, beside the Barranco del Poyo,
@@ -368,9 +372,11 @@ which flooded the towns south of Valencia in October 2024 (the place is approxim
 panel of the platform can do:
 
 - **Terrain**: the MDT of the IGN around the estate, read by a Raster node when the pipeline starts.
-- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain.
-- **Local wind**: the forecast wind adjusted to the terrain by `fem_runner` (FEM Runner, type wind), and a portal
-  frame of the warehouse solved under its strongest hour (slide **Warehouse**).
+- **Forecast**: Open-Meteo every hour (Weather node), with alarms on its gusts and its rain. It calculates nothing by
+  itself: each calculation starts with its button.
+- **Local wind**: *Calculate the local wind* sends the last forecast to `fem_runner` (FEM Runner, type wind), which
+  adjusts its wind to the terrain, and a portal frame of the warehouse is solved under its strongest hour (slide
+  **Warehouse**).
 - **Wind around the buildings**: the same forecast around the warehouse, the buildings of OpenStreetMap and the tanks
   and canopy of a 3D scene, on the relief, with OpenFOAM (FEM Runner, type cfd_wind; slide **Buildings**): the wakes
   and the corners at 1.75 m, a pedestrian; its pressures load the warehouse (slide **Loads**) and the tanks and the
@@ -405,13 +411,13 @@ WIND_SIMULATOR = {
 
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
 OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gabled roof), the tanks and the canopy of
-the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends each forecast to
+the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends the wind asked for to
 `fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
 z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job
 takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the
 service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
-in seconds. Each forecast of Open-Meteo sends a job by itself, and the simulator one when asked: a wind chosen, or the
-last forecast again. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows
+in seconds. Nothing is calculated by itself: the simulator sends a job when asked, a wind chosen or the last forecast
+of Open-Meteo. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows
 OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at
 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each
 building, the speed-up at the corners and in the passages.

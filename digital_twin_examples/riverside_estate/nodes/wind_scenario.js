@@ -6,7 +6,7 @@
 // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
 // (output 1).
 const SLIDE = "buildings";
-const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // as in the node Forecast
+const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // a few metres south of the warehouse
 const FORECAST_KEY = "riverside_cfd_forecast";
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
