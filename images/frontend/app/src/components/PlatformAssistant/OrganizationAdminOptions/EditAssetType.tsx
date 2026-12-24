@@ -15,6 +15,12 @@ const APPLY_TO_EXISTING_OPTIONS = [
     { label: "No: the assets made with it keep their copy", value: "no" },
     { label: "Yes: copy the template again to the assets made with it", value: "yes" },
 ];
+// the twins already made with it are theirs: only new assets stop getting one
+const REMOVE_TWIN_OPTIONS = [
+    { label: "Keep it: new assets get a digital twin with its viewer data", value: "no" },
+    { label: "Remove it from the template (the twins already made stay)", value: "yes" },
+];
+import { twinSummaryText } from '../GroupAdminOptions/assetTemplateStructure';
 import { ASSET_TYPES_OPTIONS } from '../Utils/platformAssistantOptions';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
@@ -147,6 +153,7 @@ interface IFormikValues {
     nature: string;
     structure: string;
     applyToExisting: string;
+    removeTwin: string;
 }
 
 type FormikType = FormikProps<IFormikValues>
@@ -307,6 +314,8 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
             structure: values.structure?.trim() ? values.structure : "{}",
             // the assets made with it keep their copy, unless asked (stage G3a)
             applyToExisting: values.applyToExisting === "yes",
+            // the template no longer gives a digital twin (stage G3c)
+            ...(values.removeTwin === "yes" ? { removeTwin: true } : {}),
         }
 
         setIsSubmitting(true);
@@ -328,12 +337,16 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
             })
     }
 
+    // its digital twin (stage G3c): made with "Save as template" in the Asset graph page
+    const templateTwinText = twinSummaryText(assetTypes[assetTypeRowIndex]);
+
     const initialAssetTypeData = {
         type: assetTypes[assetTypeRowIndex].type,
         geolocationMode: assetTypes[assetTypeRowIndex].geolocationMode,
         assetStateFormat: JSON.stringify(assetTypes[assetTypeRowIndex].assetStateFormat),
         nature: assetTypes[assetTypeRowIndex].nature ?? "physical",
         applyToExisting: "no",
+        removeTwin: "no",
         structure: JSON.stringify(assetTypes[assetTypeRowIndex].structure ?? {}, null, 4),
     }
 
@@ -541,6 +554,15 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
                                         options={APPLY_TO_EXISTING_OPTIONS}
                                         type='text'
                                     />
+                                    {templateTwinText &&
+                                        <FormikControl
+                                            control='select'
+                                            label={`Digital twin of its assets: ${templateTwinText}`}
+                                            name='removeTwin'
+                                            options={REMOVE_TWIN_OPTIONS}
+                                            type='text'
+                                        />
+                                    }
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />
                             </Form>

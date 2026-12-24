@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { hasStructure, structureOf, structureSummary, templateDevices, templateFiles } from "./assetTemplateStructure";
+import {
+    hasStructure,
+    structureOf,
+    structureSummary,
+    templateDevices,
+    templateFiles,
+    twinSummaryOf,
+    twinSummaryText,
+} from "./assetTemplateStructure";
 
 const template = {
     structure: {
@@ -23,5 +31,15 @@ describe("the structure of an asset template (stage G3b)", () => {
         expect(templateDevices(template, [{ topicRef: "dev2pdb_1" }])).toEqual([{ name: "PLC", topicsRef: ["dev2pdb_1"] }]);
         expect(structureSummary(template)).toBe("2 topics · 1 sensor · 2 devices");
         expect(structureSummary({ structure: {} })).toBe("");
+    });
+});
+
+describe("the digital twin of an asset template (stage G3c)", () => {
+    it("summarizes what admin_api says of it, and nothing when it has none", () => {
+        const twin = { twinSummary: { files: 14, savedFrom: "abc", savedAt: "", description: "Pump 1", slides: 1 } };
+        expect(twinSummaryOf(twin)?.files).toBe(14);
+        expect(twinSummaryText(twin)).toBe("Twin of Pump 1 · 1 slide model · 14 files");
+        expect(twinSummaryText({ twinSummary: null })).toBe("");
+        expect(twinSummaryText(undefined)).toBe("");
     });
 });

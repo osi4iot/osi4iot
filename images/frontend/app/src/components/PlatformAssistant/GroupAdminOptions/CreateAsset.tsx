@@ -33,7 +33,12 @@ import JsonFileField, { mustBeArray } from "../../Tools/JsonFileField";
 import { checkAssetTopicsRef } from "../DigitalTwin3DViewer/Pipeline/assetTopics";
 import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
 import { toMeasurements } from "../../../tools/measurements";
-import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles } from "./assetTemplateStructure";
+import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles, twinSummaryText } from "./assetTemplateStructure";
+
+const WITH_TWIN_OPTIONS = [
+    { label: "Make it with the template's viewer data", value: "yes" },
+    { label: "No digital twin", value: "no" },
+];
 
 const AssetLocationContainerDiv = styled.div`
     border: 2px solid #2c3235;
@@ -186,6 +191,8 @@ interface InitialAssetData {
     topicsRefLastModified: string;
     sensorsRefFileName: string;
     sensorsRefLastModified: string;
+    // "yes" | "no": a digital twin with its template's viewer data (stage G3c)
+    withTwin: string;
 }
 
 type FormikType = FormikProps<InitialAssetData>;
@@ -252,6 +259,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
         topicsRefLastModified: storedText(storedAssetData, "topicsRefLastModified") ?? "-",
         sensorsRefFileName: storedText(storedAssetData, "sensorsRefFileName") ?? (initialFiles ? TEMPLATE_FILE_NAME : "Default"),
         sensorsRefLastModified: storedText(storedAssetData, "sensorsRefLastModified") ?? "-",
+        withTwin: storedText(storedAssetData, "withTwin") ?? "yes",
     };
 
     useEffect(() => {
@@ -381,6 +389,8 @@ const CreateAsset: FC<CreateAssetProps> = ({
             sensorsRef,
             // the template's devices, when its topics were taken (stage G3b)
             ...(devices.length ? { devices } : {}),
+            // the template's digital twin (stage G3c), when it has one
+            ...(twinSummaryText(template) ? { withTwin: values.withTwin !== "no" } : {}),
         };
 
         setIsSubmitting(true);
@@ -458,6 +468,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
                 topicsRefLastModified: initialAssetData.topicsRefLastModified,
                 sensorsRefFileName: initialAssetData.sensorsRefFileName,
                 sensorsRefLastModified: initialAssetData.sensorsRefLastModified,
+                withTwin: initialAssetData.withTwin,
             };
             if (group.featureIndex === 0) {
                 const warningMessage = "The group containing the asset does not have a defined space.";
@@ -522,6 +533,23 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                 )}
                                 <FormikControl control="input" label="Description" name="description" type="text" />
                                 <FormikControl control="select" label="Nature" name="nature" options={NATURE_OPTIONS} type="text" />
+                                {(() => {
+                                    // the digital twin of its template (stage G3c): the server makes it and copies its
+                                    // viewer data
+                                    const orgId = orgsOfGroupManaged.find((org) => org.acronym === formik.values.orgAcronym)?.id;
+                                    const template = assetTypes.find((item) => item.orgId === orgId && item.type === formik.values.assetType);
+                                    const text = twinSummaryText(template);
+                                    if (!text) return null;
+                                    return (
+                                        <FormikControl
+                                            control="select"
+                                            label={`Digital twin (${text})`}
+                                            name="withTwin"
+                                            options={WITH_TWIN_OPTIONS}
+                                            type="text"
+                                        />
+                                    );
+                                })()}
                                 {formik.values.nature === "conceptual" && (
                                     <NatureHint>
                                         The frame of a content (a topic of a course): no position, not on the maps, no geolocation

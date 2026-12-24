@@ -1,5 +1,5 @@
 import { FC, useState, useEffect } from 'react';
-import { structureSummary } from "../GroupAdminOptions/assetTemplateStructure";
+import { structureSummary, twinSummaryText } from "../GroupAdminOptions/assetTemplateStructure";
 import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
@@ -30,6 +30,8 @@ export interface IAssetType {
     nature?: string;
     // the topics, sensors and devices its assets get (stage G3b; GroupAdminOptions/assetTemplateStructure.ts)
     structure?: unknown;
+    // its digital twin's viewer data, summarized (stage G3c): null when it has none
+    twinSummary?: unknown;
 }
 
 interface IAssetTypeColumn extends IAssetType {
@@ -161,6 +163,14 @@ export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Colum
             disableFilters: true,
             disableSortBy: true,
             Cell: (props: any) => structureSummary(props.row.original ?? {}) || "—",
+        },
+        {
+            // the digital twin its assets get (stage G3c): its viewer data, copied by the server
+            Header: "Digital twin",
+            id: "twin",
+            disableFilters: true,
+            disableSortBy: true,
+            Cell: (props: any) => twinSummaryText(props.row.original ?? {}) || "—",
         },
         {
             Header: "Predefined",

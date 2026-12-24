@@ -55,6 +55,28 @@ export const templateDevices = (template: { structure?: unknown }, topicsRef: { 
 };
 
 // a short summary for the template table: "3 topics · 4 sensors · 2 devices"
+// its digital twin's viewer data (stage G3c), as admin_api summarizes it; null when it has none
+export interface TemplateTwinSummary {
+    files: number;
+    savedFrom: string;
+    savedAt: string;
+    description: string;
+    slides: number;
+}
+
+export const twinSummaryOf = (template: { twinSummary?: unknown } | null | undefined): TemplateTwinSummary | null => {
+    const t = template?.twinSummary;
+    return t && typeof t === "object" ? (t as TemplateTwinSummary) : null;
+};
+
+// "Twin of Pump 1 · 2 slide models · 14 files"
+export const twinSummaryText = (template: { twinSummary?: unknown } | null | undefined): string => {
+    const t = twinSummaryOf(template);
+    if (!t) return "";
+    const n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    return [t.description ? `Twin of ${t.description}` : "Digital twin", n(Number(t.slides) || 0, "slide model"), n(Number(t.files) || 0, "file")].join(" · ");
+};
+
 export const structureSummary = (template: { structure?: unknown }): string => {
     const s = structureOf(template);
     if (s.topicsRef.length === 0) return "";
