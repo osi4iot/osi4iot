@@ -826,3 +826,7 @@ podía editarlas); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner
 Imágenes (2026-12-24): admin_api 2.0.25 y frontend 2.0.33, con las plantillas G3c (el gemelo digital en la plantilla
 de asset: sus datos del visor copiados en el bucket, y Create asset hace el gemelo con ellos); pipelines sigue en
 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-24): admin_api 2.0.26 y frontend 2.0.34, con las plantillas G3c2 (descargar y cargar el .zip de una
+plantilla de asset para llevarla a otra organización o plataforma, y el progreso de la copia del gemelo en Create
+asset); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
