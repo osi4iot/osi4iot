@@ -163,6 +163,14 @@ describe("FEM Runner node", () => {
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdHeights: "10, 1.75" })[0]).toMatch(/growing/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdComfortYears: 50 })[0]).toMatch(/years of ERA5/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdComfortSet: "a b" })[0]).toMatch(/geo set of the comfort/);
+        const scenes = '[{"slide": "warehouse", "lon": -0.4186, "lat": 39.4266, "bearing": 0}, {"slide": "tanks", "lon": -0.4179, "lat": 39.4271, "z": 52}]';
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdSource: "scene", cfdScenes: scenes })).toEqual([]);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdScenes: "[{" })[0]).toMatch(/scenes are not JSON/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdScenes: '[{"slide": "a", "lon": 1}]' })[0]).toMatch(/scene 1 needs/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdScenes: '[{"slide": "a", "lon": 1, "lat": 2, "z": 20000}]' })[0]).toMatch(/elevation of the origin/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdScenes: '[{"slide": "a", "lon": 1, "lat": 2, "x": 1}]' })[0]).toMatch(/x is not known/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdTerrainSet: "a b" })[0]).toMatch(/terrain is the name/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdTerrainSet: "mdt" })).toEqual([]);
         expect(cfdHeightsOf("1.75, 10")).toEqual([1.75, 10]);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind around buildings")).toBe(true);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Comfort of the pedestrians")).toBe(true);
@@ -173,7 +181,10 @@ describe("FEM Runner node", () => {
         expect(screen.getByText("Buildings of the pressures")).toBeTruthy();
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdGeojson: "{nope" })[0]).toMatch(/not JSON/);
         expect(screen.getByLabelText("Comfort criteria")).toBeTruthy();
-        expect(screen.queryByLabelText("Terrain")).toBeNull();
+        // its own terrain, optional: the variable only with a set
+        expect(screen.getByLabelText("Terrain")).toBeTruthy();
+        expect(screen.queryByLabelText("Variable of the terrain")).toBeNull();
+        expect(screen.getByText("Scenes")).toBeTruthy();
         expect(screen.queryByLabelText("Model")).toBeNull();
     });
 });

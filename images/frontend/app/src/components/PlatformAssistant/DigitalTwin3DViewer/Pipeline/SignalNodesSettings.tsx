@@ -2614,7 +2614,19 @@ export const FemRunnerSettingsEditor: FC<{
                         placeholder={'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"height": 12}, "geometry": {"type": "Polygon", "coordinates": [[[lon, lat], ...]]}}]}'}
                         onChange={(v) => onChange("cfdGeojson", v)}
                     />
-                    {cfdSource === "scene" && (
+                    <JsonField
+                        label={cfdSource === "scene" ? "Scenes" : "Scenes of more buildings"}
+                        hint={
+                            "a list of 3D scenes of slides placed on the map: the longitude and latitude of the origin of each, the bearing of its y axis (° from the north) and, optionally, z: the elevation of its origin; without z each object stands on the terrain under it. " +
+                            (cfdSource === "scene"
+                                ? "Empty: the one scene below"
+                                : "Added to the other buildings; those of OpenStreetMap under them are left out")
+                        }
+                        value={settings.cfdScenes}
+                        placeholder={'[{"slide": "warehouse", "lon": -0.4186, "lat": 39.4266, "bearing": 0}, {"slide": "tanks", "lon": -0.4179, "lat": 39.4271, "bearing": 30, "z": 52}]'}
+                        onChange={(v) => onChange("cfdScenes", v)}
+                    />
+                    {cfdSource === "scene" && (settings.cfdScenes ?? "").trim() === "" && (
                         <>
                             <PathField
                                 label="Slide of the scene"
@@ -2643,6 +2655,22 @@ export const FemRunnerSettingsEditor: FC<{
                                 onChange={(v) => onChange("cfdSceneBearing", v)}
                             />
                         </>
+                    )}
+                    <PathField
+                        label="Terrain"
+                        hint="optional: a geo set of the slide with the elevation in metres (a Raster node saves one); the buildings and scenes stand on it. Objects of the scenes with cfd = ground are laid over it. Empty: a flat ground"
+                        value={settings.cfdTerrainSet}
+                        placeholder="flat"
+                        onChange={(v) => onChange("cfdTerrainSet", v)}
+                    />
+                    {(settings.cfdTerrainSet ?? "").trim() !== "" && (
+                        <PathField
+                            label="Variable of the terrain"
+                            hint="its elevation"
+                            value={settings.cfdTerrainVariable}
+                            placeholder="elevation"
+                            onChange={(v) => onChange("cfdTerrainVariable", v)}
+                        />
                     )}
                     <NumberField
                         label="Longitude of the centre"
@@ -2686,6 +2714,13 @@ export const FemRunnerSettingsEditor: FC<{
                         value={settings.cfdRoughness}
                         fallback={0.3}
                         onChange={(v) => onChange("cfdRoughness", v)}
+                    />
+                    <NumberField
+                        label="Roughness z0 between the buildings (m)"
+                        hint="of the ground of the site, whose buildings are drawn: 0.01 to 0.05 streets and yards; 0, that of the ground around"
+                        value={settings.cfdGroundRoughness}
+                        fallback={0}
+                        onChange={(v) => onChange("cfdGroundRoughness", v)}
                     />
                     <NumberField
                         label="Cells on the buildings (m)"

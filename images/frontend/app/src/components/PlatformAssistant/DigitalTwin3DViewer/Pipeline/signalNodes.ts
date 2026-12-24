@@ -683,6 +683,9 @@ export interface FemRunnerSettings {
     cfdSceneLon?: number;
     cfdSceneLat?: number;
     cfdSceneBearing?: number;
+    cfdScenes?: string;
+    cfdTerrainSet?: string;
+    cfdTerrainVariable?: string;
     cfdLon?: number;
     cfdLat?: number;
     cfdRadius?: number;
@@ -690,6 +693,7 @@ export interface FemRunnerSettings {
     cfdDirections?: number;
     cfdHeights?: string;
     cfdRoughness?: number;
+    cfdGroundRoughness?: number;
     cfdCellSize?: number;
     cfdMaxCells?: number;
     cfdIterations?: number;
@@ -816,6 +820,35 @@ export const femJsonProblems = (template: string, topicRefs: string[]): string[]
 
 export const FEM_RUNNER_NUM_OUTPUTS = 3;
 
+// The scenes of a wind around buildings, as pipelines reads them (femRunnerCfdTerrain.go, parseCfdScenes): a JSON list
+// of {slide, lon, lat, bearing?, z?}
+export const cfdScenesProblems = (text: string): { count: number; problems: string[] } => {
+    if (text.trim() === "") return { count: 0, problems: [] };
+    let list: unknown;
+    try {
+        list = JSON.parse(text);
+    } catch {
+        return { count: 0, problems: ["The scenes are not JSON: a list of {slide, lon, lat, bearing, z}."] };
+    }
+    if (!Array.isArray(list)) return { count: 0, problems: ["The scenes are a list of {slide, lon, lat, bearing, z}."] };
+    const problems: string[] = [];
+    if (list.length > 20) problems.push("At most 20 scenes.");
+    list.forEach((item: unknown, k: number) => {
+        const scene = (item ?? {}) as Record<string, unknown>;
+        const unknown = Object.keys(scene).filter((key) => !["slide", "lon", "lat", "bearing", "z"].includes(key));
+        if (typeof item !== "object" || Array.isArray(item)) problems.push(`The scene ${k + 1} is {slide, lon, lat, bearing, z}.`);
+        else if (unknown.length > 0) problems.push(`The scene ${k + 1}: ${unknown.join(", ")} is not known (slide, lon, lat, bearing, z).`);
+        else if (typeof scene.slide !== "string" || scene.slide.trim() === "" || typeof scene.lon !== "number" || typeof scene.lat !== "number")
+            problems.push(`The scene ${k + 1} needs its slide, lon and lat.`);
+        else if (!(scene.lon >= -180 && scene.lon <= 180 && scene.lat >= -85 && scene.lat <= 85))
+            problems.push(`The origin of the scene ${k + 1} is a longitude and a latitude.`);
+        else if (scene.bearing != null && typeof scene.bearing !== "number") problems.push(`The bearing of the scene ${k + 1} is a number of degrees.`);
+        else if (scene.z != null && !(typeof scene.z === "number" && scene.z >= -1000 && scene.z <= 10000))
+            problems.push(`The elevation of the origin of the scene ${k + 1} is from −1000 to 10 000 m.`);
+    });
+    return { count: list.length, problems };
+};
+
 // The checks of a wind around buildings, as pipelines makes them (femRunnerCfd.go, cfdConfig.check)
 const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     const problems: string[] = [];
@@ -836,12 +869,17 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (loadBuildings.length > 100) problems.push("The pressures are kept on 100 buildings at most.");
     const radiusOsm = s.cfdOsmRadius ?? 300;
     if (source === "osm" && !(radiusOsm >= 20 && radiusOsm <= 2000)) problems.push("The buildings of OpenStreetMap are taken from 20 to 2000 m around the centre.");
-    if (source === "scene") {
+    const scenes = cfdScenesProblems(s.cfdScenes ?? "");
+    problems.push(...scenes.problems);
+    if (source === "scene" && scenes.count === 0) {
         const lon = s.cfdSceneLon ?? 0;
         const lat = s.cfdSceneLat ?? 0;
         if (!(lon >= -180 && lon <= 180 && lat >= -85 && lat <= 85) || (lon === 0 && lat === 0))
             problems.push("Say where the origin of the scene is: its longitude and latitude.");
     }
+    const terrainSet = (s.cfdTerrainSet ?? "").trim();
+    if (terrainSet !== "" && !/^[A-Za-z0-9_-]{1,40}$/.test(terrainSet)) problems.push("The terrain is the name of a geo set of the slide.");
+    if (terrainSet !== "" && (s.cfdTerrainVariable ?? "elevation").trim() === "") problems.push("Say the variable of the terrain's elevation.");
     const lon = s.cfdLon ?? 0;
     const lat = s.cfdLat ?? 0;
     if (!(lon >= -180 && lon <= 180 && lat >= -85 && lat <= 85)) problems.push("The centre of the area is a longitude and a latitude.");
@@ -855,6 +893,8 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (cfdHeightsOf(s.cfdHeights ?? "1.75, 10") === null) problems.push("The heights of the wind are from 0 to 500 m above the ground, growing, 8 at most (\"1.75, 10\").");
     const z0 = s.cfdRoughness ?? 0.3;
     if (!(z0 > 0 && z0 <= 5)) problems.push("The roughness length z0 of the ground around is from 0 to 5 m (0.03 open land, 0.3 suburbs, 1 a city).");
+    const groundZ0 = s.cfdGroundRoughness ?? 0;
+    if (!(groundZ0 >= 0 && groundZ0 <= 5)) problems.push("The roughness length z0 of the ground between the buildings is from 0 to 5 m (0: that of the ground around; 0.01 to 0.05 streets and yards).");
     const size = s.cfdCellSize ?? 1;
     if (!(size >= 0.1 && size <= 50)) problems.push("The cells on the buildings are from 0.1 to 50 m.");
     const maxCells = s.cfdMaxCells ?? 3_000_000;
@@ -1569,6 +1609,9 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdSceneLon: 0,
         cfdSceneLat: 0,
         cfdSceneBearing: 0,
+        cfdScenes: "",
+        cfdTerrainSet: "",
+        cfdTerrainVariable: "elevation",
         cfdLon: 0,
         cfdLat: 0,
         cfdRadius: 200,
@@ -1576,6 +1619,7 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdDirections: 12,
         cfdHeights: "1.75, 10",
         cfdRoughness: 0.3,
+        cfdGroundRoughness: 0,
         cfdCellSize: 1,
         cfdMaxCells: 3000000,
         cfdIterations: 1500,
