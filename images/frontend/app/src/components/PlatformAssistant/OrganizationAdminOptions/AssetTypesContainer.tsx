@@ -6,6 +6,7 @@ import { Create_ASSET_TYPES_COLUMNS, IAssetType } from '../TableColumns/assetTyp
 import { setAssetTypesOptionToShow, useAssetTypesDispatch, useAssetTypesOptionToShow } from '../../../contexts/assetTypesOptions';
 import CreateAssetType from './CreateAssetType';
 import EditAssetType from './EditAssetType';
+import { LoadTemplateZip } from './AssetTemplateZip';
 
 interface AssetTypesContainerProps {
     assetTypes: IAssetType[];
@@ -48,6 +49,7 @@ const AssetTypesContainer: FC<AssetTypesContainerProps> = ({
                     columnsTable={Create_ASSET_TYPES_COLUMNS(refreshAssetTypes)}
                     componentName="asset template"
                     reloadTable={refreshAssetTypes}
+                    extraButtons={<LoadTemplateZip reload={refreshAssetTypes} />}
                     createComponent={() =>
                         setAssetTypesOptionToShow(
                             assetTypesDispatch,

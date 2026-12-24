@@ -33,6 +33,7 @@ import JsonFileField, { mustBeArray } from "../../Tools/JsonFileField";
 import { checkAssetTopicsRef } from "../DigitalTwin3DViewer/Pipeline/assetTopics";
 import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
 import { toMeasurements } from "../../../tools/measurements";
+import { followTwinCopy } from "./twinCopyProgress";
 import { hasStructure, TEMPLATE_FILE_NAME, templateDevices, templateFiles, twinSummaryText } from "./assetTemplateStructure";
 
 const WITH_TWIN_OPTIONS = [
@@ -399,6 +400,15 @@ const CreateAsset: FC<CreateAssetProps> = ({
             .then((response: AxiosResponse<any, any>) => {
                 const data = response.data;
                 toast.success(data.message);
+                // the server copies the viewer data of its template's digital twin (stage G3c2)
+                if (data.digitalTwinId && data.twinFiles > 0) {
+                    followTwinCopy(async () =>
+                        (await getAxiosInstance(refreshToken, authDispatch).get(
+                            `${protocol}://${domainName}/admin_api/asset_twin_copy/${groupId}/${data.assetId}`,
+                            config,
+                        )).data,
+                    );
+                }
                 const assetsOptionToShow = { assetsOptionToShow: ASSETS_OPTIONS.TABLE };
                 setIsSubmitting(false);
                 setAssetsOptionToShow(assetsDispatch, assetsOptionToShow);

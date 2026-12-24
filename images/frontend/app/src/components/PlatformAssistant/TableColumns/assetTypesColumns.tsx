@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
 import EditIcon from '../Utils/EditIcon';
+import { DownloadTemplateZip } from '../OrganizationAdminOptions/AssetTemplateZip';
 import DeleteIcon from '../Utils/DeleteIcon';
 import DeleteModal from '../../Tools/DeleteModal';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
@@ -35,6 +36,7 @@ export interface IAssetType {
 }
 
 interface IAssetTypeColumn extends IAssetType {
+    download: string;
     edit: string;
     delete: string;
 }
@@ -176,6 +178,18 @@ export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Colum
             Header: "Predefined",
             accessor: "isPredefinedString",
             filter: 'equals'
+        },
+        {
+            // its .zip, to load it in another organization or platform (stage G3c2)
+            Header: "",
+            accessor: "download",
+            disableFilters: true,
+            disableSortBy: true,
+            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
+                const rowIndex = parseInt(props.row.id, 10);
+                const row = props.rows.filter(row => row.index === rowIndex)[0];
+                return <DownloadTemplateZip assetTypeId={row?.cells[0]?.value} orgId={row?.cells[1]?.value} rowIndex={rowIndex} />
+            }
         },
         {
             Header: "",

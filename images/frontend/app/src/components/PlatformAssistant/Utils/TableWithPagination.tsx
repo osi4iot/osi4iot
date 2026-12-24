@@ -1,4 +1,4 @@
-import { FC, useMemo, useState } from "react";
+import { FC, ReactNode, useMemo, useState } from "react";
 import { useTable } from "@tanstack/react-table";
 import styled from "styled-components";
 import { FaSearch, FaRedo } from "react-icons/fa";
@@ -441,6 +441,8 @@ type TableProps<T extends object> = {
     componentName: string;
     reloadTable?: () => void;
     createComponent?: () => void;
+    // more buttons after "New …" (Load template (.zip) of the asset templates)
+    extraButtons?: ReactNode;
 };
 
 const TableWithPagination: FC<TableProps<any>> = ({
@@ -449,6 +451,7 @@ const TableWithPagination: FC<TableProps<any>> = ({
     componentName,
     reloadTable,
     createComponent,
+    extraButtons,
 }) => {
     const columns = useLegacyColumns(columnsTable);
     const data = useMemo(() => dataTable, [dataTable]);
@@ -590,6 +593,7 @@ const TableWithPagination: FC<TableProps<any>> = ({
                 {componentName !== "" && (
                     <NewComponentButton onClick={handleClick}>New {componentName}</NewComponentButton>
                 )}
+                {extraButtons}
             </TableOptionsContainer>
             <TableStyles columnsWidth={columnsWidth} columnsMaxWidth={columnsMaxWidth}>
                 <table role="table">

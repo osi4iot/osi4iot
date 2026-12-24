@@ -62,6 +62,8 @@ export interface TemplateTwinSummary {
     savedAt: string;
     description: string;
     slides: number;
+    // false while the files of a template loaded from a .zip are being uploaded (stage G3c2)
+    complete?: boolean;
 }
 
 export const twinSummaryOf = (template: { twinSummary?: unknown } | null | undefined): TemplateTwinSummary | null => {
@@ -74,7 +76,8 @@ export const twinSummaryText = (template: { twinSummary?: unknown } | null | und
     const t = twinSummaryOf(template);
     if (!t) return "";
     const n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
-    return [t.description ? `Twin of ${t.description}` : "Digital twin", n(Number(t.slides) || 0, "slide model"), n(Number(t.files) || 0, "file")].join(" · ");
+    const parts = [t.description ? `Twin of ${t.description}` : "Digital twin", n(Number(t.slides) || 0, "slide model"), n(Number(t.files) || 0, "file")];
+    return [...parts, ...(t.complete === false ? ["still loading"] : [])].join(" · ");
 };
 
 export const structureSummary = (template: { structure?: unknown }): string => {
