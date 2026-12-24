@@ -368,6 +368,8 @@ interface HeaderProps {
     handleSetActiveViewer: (viewer: "3D" | "pipeline") => void;
     handlePipelineLogsOpen: () => void;
     handleOpenGrafanaDashboard: () => void;
+    // the twin has a Grafana dashboard (those of before G4d, until they are deleted): its button
+    hasDashboard?: boolean;
     handleDigitalTwinStateShield: () => void;
     handleDeployPipeline: () => void;
     handleStopPipeline: () => void;
@@ -464,6 +466,7 @@ export const Header: FC<HeaderProps> = ({
     handlePipelineLogsOpen,
     canEditPipeline = true,
     handleOpenGrafanaDashboard,
+    hasDashboard = true,
     handleDigitalTwinStateShield,
     handleDeployPipeline,
     handleStopPipeline,
@@ -614,7 +617,7 @@ export const Header: FC<HeaderProps> = ({
             <Spacer />
 
             {activeViewer === "3D" && workspaceControls}
-            {activeViewer === "3D" && <Group>{dashboardButton}</Group>}
+            {activeViewer === "3D" && hasDashboard && <Group>{dashboardButton}</Group>}
 
             {activeViewer === "pipeline" && (
                 <Group>
@@ -666,7 +669,7 @@ export const Header: FC<HeaderProps> = ({
                             {logsButton}
                         </>
                     )}
-                    {showOnlyPipelineViewer && dashboardButton}
+                    {showOnlyPipelineViewer && hasDashboard && dashboardButton}
                 </Group>
             )}
 

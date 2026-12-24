@@ -45,20 +45,20 @@ describe("menú lateral del asistente", () => {
         act(() => useSessionStore.getState().setUserRole({ userRole: "PlatformAdmin" }));
         renderAt("/platform_assistant", "home");
         fireEvent.click(screen.getByRole("button", { name: "Group admin" }));
-        fireEvent.click(screen.getByRole("button", { name: "Sensors" }));
-        expect(useUiStore.getState().values["group.optionToShow"]).toBe("Sensors");
+        fireEvent.click(screen.getByRole("button", { name: "Asset graph" }));
+        expect(useUiStore.getState().values["group.optionToShow"]).toBe("Asset graph");
         expect(screen.getByTestId("path")).toHaveTextContent("/platform_assistant/group");
     });
 
     it("marca la sección activa y la muestra en la barra superior", () => {
         act(() => {
             useSessionStore.getState().setUserRole({ userRole: "GroupAdmin" });
-            useUiStore.getState().setValue("group.optionToShow", "Topics");
+            useUiStore.getState().setValue("group.optionToShow", "Skills");
         });
         renderAt("/platform_assistant/group", "group");
-        expect(screen.getByRole("button", { name: "Topics" })).toHaveAttribute("aria-current", "page");
+        expect(screen.getByRole("button", { name: "Skills" })).toHaveAttribute("aria-current", "page");
         expect(screen.getByRole("banner")).toHaveTextContent("Group admin");
-        expect(screen.getByRole("banner")).toHaveTextContent("Topics");
+        expect(screen.getByRole("banner")).toHaveTextContent("Skills");
     });
 
     it("añade el gemelo digital abierto a la capa principal", () => {

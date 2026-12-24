@@ -18,6 +18,7 @@ import { DataChartOptions, dataChartOfSurface, dataChartTopics, defaultDataChart
 import { MapOptions, mapTopics, sanitizeMap } from "./map/mapPanel";
 import { AssetStateField, sanitizeAssetStateSettings } from "./assetStatePanel";
 import { OrgOverviewPeriod, sanitizeOrgOverviewSettings } from "./orgOverview";
+import { isSystemMetricsView, SYSTEM_METRICS_VIEW_LABELS, SYSTEM_METRICS_VIEWS, SystemMetricsView } from "./systemMetrics";
 
 export const WORKSPACE_LAYOUT_VERSION = 2;
 export const MAX_SLIDES = 100;
@@ -52,7 +53,8 @@ export type PanelType =
     | "femRunnerLogs"
     | "orgOverview"
     | "simulator"
-    | "map";
+    | "map"
+    | "systemMetrics";
 // the text of a Text panel (markdown, LaTeX and {{topicRef.path}} values): at most these characters
 export const MARKDOWN_MAX_LENGTH = 200000;
 // how an Image panel shows the frames of its source: as a video (live, with pause) or as a photo (the last
@@ -93,6 +95,8 @@ export const DEFAULT_FLOAT: FloatRect = { x: 0.66, y: 0.04, w: 0.32, h: 0.62 };
 export const CONTROL_ROOM_PANEL_TYPES: PanelType[] = ["health", "pipelineLogs"];
 // the panels of the organization overview only (orgOverview.ts)
 export const ORGANIZATION_PANEL_TYPES: PanelType[] = ["orgOverview"];
+// the panels of the digital twin of "System monitoring" only (systemMetrics.ts, G4e)
+export const SYSTEM_MONITORING_PANEL_TYPES: PanelType[] = ["systemMetrics"];
 
 // a series of a chart: a field of a sensor of the asset (an item, for an array field)
 export interface ChartSeriesRef {
@@ -185,6 +189,8 @@ export interface WorkspacePanel {
     // orgOverview: the statuses that are not available ("Alarm" when none) and the period it opens with
     unavailableStatuses?: string[];
     period?: OrgOverviewPeriod;
+    // systemMetrics: the view of the platform's metrics it shows (overview, hosts, containers, volumes, logs, wal)
+    view?: SystemMetricsView;
     // simulator: floating over the slide (its window: float) instead of in its place of the grid
     floating?: boolean;
     // a translucent background (blurred): what is behind it shows through (a canvas, the panels under it)
@@ -336,6 +342,8 @@ export interface WorkspaceContext {
     controlRoom?: boolean;
     // the organization overview: its automatic layout shows the indicators of the organization
     organization?: boolean;
+    // the digital twin of "System monitoring": its automatic layout has a slide for each view of the System metrics
+    systemMonitoring?: boolean;
     // the twin has a simulator format: its automatic layout has a floating simulator
     hasSimulator?: boolean;
 }
@@ -358,6 +366,7 @@ const NEW_PANEL_SIZE: Record<PanelType, { w: number; h: number }> = {
     orgOverview: { w: 12, h: 12 },
     simulator: { w: 4, h: 8 },
     map: { w: 6, h: 7 },
+    systemMetrics: { w: 12, h: 12 },
 };
 const MIN_SIZE: Record<PanelType, { w: number; h: number }> = {
     model: { w: 3, h: 3 },
@@ -376,6 +385,7 @@ const MIN_SIZE: Record<PanelType, { w: number; h: number }> = {
     orgOverview: { w: 6, h: 6 },
     simulator: { w: 3, h: 4 },
     map: { w: 3, h: 3 },
+    systemMetrics: { w: 4, h: 4 },
 };
 
 export const minSizeOf = (type: PanelType) => MIN_SIZE[type];
@@ -397,6 +407,7 @@ const PANEL_TYPES: PanelType[] = [
     "orgOverview",
     "simulator",
     "map",
+    "systemMetrics",
 ];
 export const PICTURE_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\.(png|jpe?g|webp|gif|svg)$/i;
 const PANEL_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -485,8 +496,20 @@ export const organizationWorkspaceLayout = (): WorkspaceLayout => ({
     slides: [{ id: "slide-1", title: "Overview", tag: "Slide_1", panels: [{ id: "overview", type: "orgOverview", x: 0, y: 0, w: GRID_COLS, h: 24 }] }],
 });
 
-export const defaultWorkspaceLayout = ({ hasModel, hasCamera, controlRoom, organization, hasSimulator }: WorkspaceContext): WorkspaceLayout => {
+// the digital twin of "System monitoring": a slide for each view of the platform's metrics (its old Grafana dashboards)
+export const systemMonitoringWorkspaceLayout = (): WorkspaceLayout => ({
+    version: WORKSPACE_LAYOUT_VERSION,
+    slides: SYSTEM_METRICS_VIEWS.map((view, i) => ({
+        id: `slide-${i + 1}`,
+        title: SYSTEM_METRICS_VIEW_LABELS[view],
+        tag: `Slide_${i + 1}`,
+        panels: [{ id: `metrics-${view}`, type: "systemMetrics" as PanelType, view, x: 0, y: 0, w: GRID_COLS, h: PAGE_ROWS }],
+    })),
+});
+
+export const defaultWorkspaceLayout = ({ hasModel, hasCamera, controlRoom, organization, systemMonitoring, hasSimulator }: WorkspaceContext): WorkspaceLayout => {
     if (organization) return organizationWorkspaceLayout();
+    if (systemMonitoring) return systemMonitoringWorkspaceLayout();
     if (controlRoom) return controlRoomWorkspaceLayout();
     const panels: WorkspacePanel[] = [];
     if (hasModel && hasCamera) {
@@ -775,6 +798,7 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
         }
         if (p.type === "assetState") Object.assign(panel, sanitizeAssetStateSettings(p));
         if (p.type === "orgOverview") Object.assign(panel, sanitizeOrgOverviewSettings(p));
+        if (p.type === "systemMetrics") panel.view = isSystemMetricsView(p.view) ? p.view : "overview";
         if (FLOATING_PANEL_TYPES.includes(type)) {
             const float = sanitizeFloat(p.float);
             if (float) panel.float = float;
@@ -862,6 +886,8 @@ export const newPanelId = (panels: WorkspacePanel[], type: PanelType): string =>
 
 export interface NewPanel {
     type: PanelType;
+    // systemMetrics: its view
+    view?: SystemMetricsView;
     source?: string;
     display?: ImageDisplay;
     text?: string;
@@ -904,6 +930,7 @@ export const addPanel = <T extends WorkspacePage>(layout: T, spec: NewPanel): T 
         panel.data = dataChartOfSurface(defaultSurface());
     }
     if (spec.type === "dataChart") panel.data = defaultDataChart();
+    if (spec.type === "systemMetrics") panel.view = isSystemMetricsView(spec.view) ? spec.view : "overview";
     if (spec.type === "chart") {
         const series = sanitizeChartSeries(spec.series);
         if (series.length === 0) return layout;
@@ -1174,6 +1201,7 @@ export const panelTitle = (panel: WorkspacePanel): string => {
     if (panel.type === "pipelineLogs") return "Pipeline logs";
     if (panel.type === "femRunnerLogs") return "FEM runner logs";
     if (panel.type === "orgOverview") return "Organization overview";
+    if (panel.type === "systemMetrics") return `System metrics · ${SYSTEM_METRICS_VIEW_LABELS[panel.view ?? "overview"]}`;
     if (panel.type === "simulator") return "Simulator";
     const kind = imageDisplayOf(panel) === "photo" ? "Photo" : "Video";
     return panel.source && panel.source !== ANY_IMAGE_SOURCE ? `${kind} · ${imageSourceLabel(panel.source)}` : kind;

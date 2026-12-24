@@ -155,6 +155,8 @@ import {
 } from "../Workspace/ControlRoomPanels";
 import { controlRoomApi, controlRoomLogsApi, scopeOfDigitalTwin } from "../Workspace/controlRoom";
 import { orgOverviewApi } from "../Workspace/orgOverview";
+import { SYSTEM_MONITORING_ASSET, systemMetricsApi } from "../Workspace/systemMetrics";
+import { SystemMetricsPanel } from "../Workspace/SystemMetricsPanel";
 import { OrgOverviewEditor, OrgOverviewPanel } from "../Workspace/OrgOverviewPanel";
 import { assetStateApi } from "../Workspace/assetStateApi";
 import { chartSeriesOptions, sourceSeriesOptions } from "../Workspace/chartSeries";
@@ -469,6 +471,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 : scopeOfDigitalTwin(digitalTwinSelected, assetsForScope),
         [digitalTwinGltfData?.assetContext, digitalTwinSelected, assetsForScope],
     );
+    // the digital twin of "System monitoring" (the platform's group): its System metrics panels (G4e); admin_api checks
+    // the group and the asset again
+    const systemMonitoring = useMemo(() => {
+        if (dtScope !== "asset" || !digitalTwinSelected) return false;
+        const asset = assetsForScope.find((a) => a.id === digitalTwinSelected.assetId);
+        return asset?.description === SYSTEM_MONITORING_ASSET;
+    }, [dtScope, digitalTwinSelected, assetsForScope]);
     // the group's editors and administrators always have the Viewer page: to load its Viewer data
     const groupsManagedForViewer = useTable("groupsManaged");
     const isTwinEditor = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId);
@@ -478,7 +487,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // a twin made of panels, without a model nor a camera (a presentation with its Canvas, charts…): its Viewer page
     // is what there is to see, for everybody
     const twinHasSlides = layoutHasSlides(savedLayout?.layout);
-    const viewerAvailable = twinHasModels || viewerHasImage || twinHasSlides || dtScope !== "asset" || isTwinEditor;
+    const viewerAvailable = twinHasModels || viewerHasImage || twinHasSlides || dtScope !== "asset" || isTwinEditor || systemMonitoring;
     const showOnlyPipelineViewer = !viewerAvailable;
     // the panel shown full page (by everybody, without editing the layout)
     const [maximizedPanel, setMaximizedPanel] = useState<string | null>(memory.workspaceMaximized ?? null);
@@ -1751,10 +1760,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             hasCamera: viewerHasImage,
             controlRoom: dtScope === "group",
             organization: dtScope === "organization",
+            systemMonitoring,
             // the simulator floats over the automatic layout, and over the layouts saved before simulator panels
             hasSimulator: dtScope === "asset" && Object.keys(digitalTwinGltfData.digitalTwinSimulationFormat ?? {}).length > 0,
         }),
-        [twinHasModels, canSaveLayout, viewerHasImage, dtScope, digitalTwinGltfData.digitalTwinSimulationFormat],
+        [twinHasModels, canSaveLayout, viewerHasImage, dtScope, systemMonitoring, digitalTwinGltfData.digitalTwinSimulationFormat],
     );
     const { layout: shownLayout, origin: layoutOrigin } = useMemo(
         () => effectiveWorkspaceLayout(localLayout, savedLayout?.layout, workspaceContext),
@@ -1861,6 +1871,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const loadControlRoom = useMemo(() => controlRoomApi(layoutAuth), [layoutAuth]);
     const loadControlRoomLogs = useMemo(() => controlRoomLogsApi(layoutAuth), [layoutAuth]);
     const loadOrgOverview = useMemo(() => orgOverviewApi(layoutAuth), [layoutAuth]);
+    const loadSystemMetrics = useMemo(() => systemMetricsApi(layoutAuth), [layoutAuth]);
     // the subjects of a control room (states, pipelines' status and logs), with the JSON of each message
     const controlRoomLive = useMemo(() => {
         if (!natsClient || !dtGroup?.groupUid) return undefined;
@@ -3624,6 +3635,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     hasModel={!!workspaceContext.modelPanels}
                     controlRoom={dtScope === "group"}
                     organization={dtScope === "organization"}
+                    systemMonitoring={systemMonitoring}
                     imageSources={imageSources}
                     chartOptions={chartSeriesChoices}
                     maximizedId={maximizedPanel}
@@ -3758,6 +3770,18 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 onGetLastMeasurements={handlers.handleGetLastMeasurementsButton}
                                 canEdit={canSaveLayout}
                             />
+                            )
+                        ) : panel.type === "systemMetrics" ? (
+                            systemMonitoring && digitalTwinSelected ? (
+                                <SystemMetricsPanel
+                                    view={panel.view ?? "overview"}
+                                    groupId={digitalTwinSelected.groupId}
+                                    digitalTwinId={digitalTwinSelected.id}
+                                    load={loadSystemMetrics}
+                                    paused={!inViewer}
+                                />
+                            ) : (
+                                <OrganizationScopeNotice systemMetricsPanel />
                             )
                         ) : panel.type === "orgOverview" ? (
                             dtScope === "organization" && digitalTwinSelected ? (
@@ -3956,6 +3980,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     handleSetActiveViewer={handlers.handleSetActiveViewer}
                     handlePipelineLogsOpen={handlers.handlePipelineLogsOpen}
                     handleOpenGrafanaDashboard={handlers.handleOpenGrafanaDashboard}
+                    hasDashboard={!!digitalTwinSelected?.dashboardUrl && !digitalTwinSelected.dashboardUrl.startsWith("Warning")}
                     handleDigitalTwinStateShield={handlers.handleDigitalTwinStateShield}
                     handleDeployPipeline={handleDeployPipeline}
                     handleStopPipeline={handleStopPipeline}

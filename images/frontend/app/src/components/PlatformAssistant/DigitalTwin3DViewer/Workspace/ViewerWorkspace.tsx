@@ -7,13 +7,14 @@
 // the others, which are only hidden. A panel can also go full screen (the Fullscreen API: on Android it hides
 // the browser and the status bar too); where the browser does not allow it (Safari on the iPhone) the panel covers
 // the page instead.
+import { SYSTEM_METRICS_VIEW_HINTS, SYSTEM_METRICS_VIEW_LABELS, SYSTEM_METRICS_VIEWS, SystemMetricsView } from "./systemMetrics";
 import { CSSProperties, FC, ReactNode, PointerEvent as ReactPointerEvent, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styled, { css } from "styled-components";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import GridLayout, { getCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Blend, Presentation, Activity, Building2, HeartPulse, PictureInPicture2, SlidersHorizontal, ScrollText, ChartScatter, Map as MapIcon, BellRing, Box, ChartBar, FileImage, FileText, Image as ImageIcon, Video, ChartColumn, ChartColumnBig, ChartGantt, ChartLine, ChartPie, ClipboardCheck, Gauge, Hash, Table2, GripVertical, Info, Maximize, Maximize2, Minimize, Minimize2, Pencil, Plus, Upload, X } from "lucide-react";
+import { Blend, Presentation, Activity, Building2, HeartPulse, PictureInPicture2, SlidersHorizontal, ScrollText, ChartScatter, Map as MapIcon, BellRing, Box, ChartBar, FileImage, FileText, Image as ImageIcon, Video, ChartColumn, ChartColumnBig, ChartGantt, ChartLine, ChartPie, ClipboardCheck, Gauge, Hash, Table2, GripVertical, Info, Maximize, Maximize2, Minimize, Minimize2, Pencil, Plus, Upload, X, Server } from "lucide-react";
 import { ChartSeriesOption, defaultChartTitle } from "./chartSeries";
 import { PanelLinks } from "./charts/Links";
 import ImageSourceField from "./ImageSourceField";
@@ -695,6 +696,8 @@ interface AddPanelDialogProps {
     // the organization overview: its indicators panel (one on a page)
     organization?: boolean;
     canAddOrgOverview?: boolean;
+    // the digital twin of "System monitoring": its System metrics panels (systemMetrics.ts)
+    systemMonitoring?: boolean;
     // the digital twin's simulator (one on a page; not in control rooms nor in the organization overview)
     canAddSimulator?: boolean;
     // a canvas behind the panels of the slide (one; not in control rooms nor in the organization overview)
@@ -780,6 +783,7 @@ type DialogType =
     | "pipelineLogs"
     | "femRunnerLogs"
     | "orgOverview"
+    | "systemMetrics"
     | "simulator"
     | "canvas";
 
@@ -794,6 +798,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
     canAddFemRunnerLogs = true,
     organization = false,
     canAddOrgOverview = true,
+    systemMonitoring = false,
     canAddSimulator = true,
     canAddCanvas = false,
     onAddCanvas,
@@ -809,6 +814,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
     const [sourceOk, setSourceOk] = useState(true);
     const [title, setTitle] = useState("");
     const [chosen, setChosen] = useState<string[]>([]);
+    const [metricsView, setMetricsView] = useState<SystemMetricsView>("overview");
     const titleId = useId();
     const firstRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
@@ -910,6 +916,17 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                   },
               ]
             : []),
+        ...(systemMonitoring
+            ? [
+                  {
+                      value: "systemMetrics" as const,
+                      label: "System metrics",
+                      hint: "Nodes, containers, volumes, logs and WAL archiver of the platform",
+                      icon: <Server />,
+                      disabled: false,
+                  },
+              ]
+            : []),
         ...(organization
             ? [
                   {
@@ -927,7 +944,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
             ? canAddModel
             : type === "chart"
               ? chosen.length > 0
-              : type === "markdown" || type === "picture" || type === "dataChart" || type === "map"
+              : type === "markdown" || type === "picture" || type === "dataChart" || type === "map" || type === "systemMetrics"
                 ? true
                 : type === "alarms"
                 ? canAddAlarms
@@ -979,6 +996,8 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                   ? "FEM runner logs"
                   : type === "orgOverview"
                   ? "Organization overview"
+                  : type === "systemMetrics"
+                  ? `System metrics · ${SYSTEM_METRICS_VIEW_LABELS[metricsView]}`
                   : type === "simulator"
                   ? "Simulator"
                   : "Approvals";
@@ -1012,7 +1031,8 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                                 index === undefined ? { sensor, field } : { sensor, field, index },
                             ),
                         });
-                    } else onAdd({ type, title });
+                    } else if (type === "systemMetrics") onAdd({ type, view: metricsView, title });
+                    else onAdd({ type, title });
                 }}
             >
                 <h2 id={titleId}>Add panel</h2>
@@ -1097,6 +1117,18 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                         The FEM calculations of this digital twin in fem_runner, the service of the long ones: the log of the one going on, as it
                         is written, and those that ended, each with its log.
                     </Hint>
+                )}
+                {type === "systemMetrics" && (
+                    <label>
+                        <span>View</span>
+                        <select aria-label="View" value={metricsView} onChange={(e) => setMetricsView(e.target.value as SystemMetricsView)}>
+                            {SYSTEM_METRICS_VIEWS.map((v) => (
+                                <option key={v} value={v}>
+                                    {SYSTEM_METRICS_VIEW_LABELS[v]}: {SYSTEM_METRICS_VIEW_HINTS[v]}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
                 )}
                 {type === "orgOverview" && (
                     <Hint>
@@ -1205,6 +1237,8 @@ export interface ViewerWorkspaceProps {
     controlRoom?: boolean;
     // the organization overview: it may add the Organization overview panel
     organization?: boolean;
+    // the digital twin of "System monitoring": it may add System metrics panels
+    systemMonitoring?: boolean;
     // the slides (arrows, tabs, filters) above the panels
     slideBar?: ReactNode;
     // shown over the slide bar and the panels (e.g. all the slides)
@@ -1238,6 +1272,8 @@ const panelIcon = (panel: WorkspacePanel) =>
         <ScrollText aria-hidden="true" />
     ) : panel.type === "orgOverview" ? (
         <Building2 aria-hidden="true" />
+    ) : panel.type === "systemMetrics" ? (
+        <Server aria-hidden="true" />
     ) : panel.type === "simulator" ? (
         <SlidersHorizontal aria-hidden="true" />
     ) : panel.type === "markdown" ? (
@@ -1283,6 +1319,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
     hasModel,
     controlRoom = false,
     organization = false,
+    systemMonitoring = false,
     onLoadViewerData,
     imageSources,
     chartOptions = [],
@@ -1855,6 +1892,7 @@ const ViewerWorkspace: FC<ViewerWorkspaceProps> = ({
                     canAddFemRunnerLogs={canAddPanelType(layout, "femRunnerLogs", hasModel, insertFrame)}
                     organization={organization}
                     canAddOrgOverview={canAddPanelType(layout, "orgOverview", hasModel, insertFrame)}
+                    systemMonitoring={systemMonitoring}
                     canAddSimulator={canAddPanelType(layout, "simulator", hasModel, insertFrame)}
                     canAddCanvas={!layout.canvas && !!onAddCanvas}
                     onAddCanvas={

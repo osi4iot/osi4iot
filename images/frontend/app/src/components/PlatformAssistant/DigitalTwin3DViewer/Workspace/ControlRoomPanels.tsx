@@ -644,10 +644,15 @@ export const PipelineLogsPanel: FC<ControlRoomPanelProps> = ({ groupId, digitalT
 
 // the panels of an organization overview come with its indicators
 // a panel of a group in the organization overview, or the organization's panel elsewhere
-export const OrganizationScopeNotice: FC<{ organizationPanel?: boolean }> = ({ organizationPanel = false }) => (
+export const OrganizationScopeNotice: FC<{ organizationPanel?: boolean; systemMetricsPanel?: boolean }> = ({
+    organizationPanel = false,
+    systemMetricsPanel = false,
+}) => (
     <Wrap>
         <Muted>
-            {organizationPanel
+            {systemMetricsPanel
+                ? "This panel shows the metrics of the platform: it works only in the digital twin of System monitoring, in the platform's group."
+                : organizationPanel
                 ? "This panel shows the indicators of the organization: it works only in the organization overview."
                 : "This panel shows a group's data. In the organization overview, the Organization overview panel shows the indicators of every group."}
         </Muted>

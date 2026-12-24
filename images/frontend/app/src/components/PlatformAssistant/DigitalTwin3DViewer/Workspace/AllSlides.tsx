@@ -5,7 +5,7 @@
 // for the user) as every other change of the layout. While searching, the order cannot be changed.
 import { DragEvent, FC, KeyboardEvent, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { BellRing, Box, ChartLine, FileImage, FileText, Image as ImageIcon, Video, ClipboardCheck, Eye, EyeOff, GripVertical, Search, X, ChartScatter, Activity, HeartPulse, ScrollText, Building2, SlidersHorizontal, Map as MapIcon } from "lucide-react";
+import { BellRing, Box, ChartLine, FileImage, FileText, Image as ImageIcon, Video, ClipboardCheck, Eye, EyeOff, GripVertical, Search, X, ChartScatter, Activity, HeartPulse, ScrollText, Building2, SlidersHorizontal, Map as MapIcon, Server } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { PanelType, WorkspaceSlide, gridOf, panelTitle, searchSlides } from "./workspaceLayout";
 
@@ -322,6 +322,7 @@ const BLOCK_COLOR: Record<PanelType, string> = {
     orgOverview: "#26343f",
     simulator: "#2e3a26",
     map: "#223f33",
+    systemMetrics: "#2b3440",
 };
 
 const blockIcon = (type: PanelType, photo = false) =>
@@ -351,6 +352,8 @@ const blockIcon = (type: PanelType, photo = false) =>
         <SlidersHorizontal aria-hidden="true" />
     ) : type === "map" ? (
         <MapIcon aria-hidden="true" />
+    ) : type === "systemMetrics" ? (
+        <Server aria-hidden="true" />
     ) : (
         <ChartLine aria-hidden="true" />
     );
