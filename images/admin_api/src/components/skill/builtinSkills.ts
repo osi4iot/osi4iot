@@ -1760,8 +1760,8 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
 
 const ASSET_GRAPH_SKILL_MD = `---
 name: asset-graph
-description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
-version: "1.3"
+description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, which sensors measure an asset, what is left without data if a device fails, or a figure over all the assets of a folder."
+version: "1.4"
 tags: [assets, fleet, organisation, sensors]
 requires_mcp: [asset_graph]
 ---
@@ -1816,13 +1816,30 @@ A subasset is of the nature of its root asset.
 - asset_graph__get-node for one node: where it is, what it holds, its
   position or base, and the sensors that measure it; for a topic its type
   and uid, for a sensor its reference, type and uid. A node is found by
-  its node uid or by the uid of its asset, device, topic or sensor.
+  its node uid, by the uid of its asset, device, topic or sensor, or by
+  its path (North/Electric/Taxi 0123; the last levels are enough).
+- asset_graph__impact for what depends on a node: if a device or topic
+  stops, which topics and sensors are left without data and which assets
+  they measure; for an asset or folder, everything below it.
 
 Name an asset by its uid when you pass it to other tools
 (sensor_history, asset_state, geo_data): the uid is unique, the name may
-repeat. list-sensors and list-asset-states show the path of each asset.
+repeat; its path (North/Electric/Taxi 0123) works too. list-sensors and
+list-asset-states show the path of each asset.
 
-## 3. Answering
+## 3. Folders in the data tools
+
+- sensor_history__list-sensors and asset_state__list-asset-states take
+  'under': only what is below a folder or an asset (its subassets too).
+- sensor_history__folder-statistics gives one field over all the sensors
+  below a folder or an asset: each sensor and all of them together ("the
+  average speed of the taxis of the north zone", "which machine of line 1
+  was hottest"). Give sensor_type when sensors of several kinds share the
+  field name.
+- A sensor measures one asset: its own, unless an administrator chose
+  another of its tree (get-node says which).
+
+## 4. Answering
 
 - Say where a node is with its path (Taxi company / North / Electric).
 - Count from the tools, not from memory; say when a list was cut short.

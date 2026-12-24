@@ -6,6 +6,7 @@
 // controlRoomLogs.ts.
 import pool from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
+import { createMissingGraphNodes } from "../assetGraph/assetGraphDAL";
 
 // how far back the last message of a topic is looked for (older: "no data in that time")
 export const LAST_DATA_DAYS = 7;
@@ -13,10 +14,22 @@ export const LAST_DATA_DAYS = 7;
 // once; the states are always read fresh (the panels read again when pipelines says one changed)
 const LAST_DATA_CACHE_MS = 15_000;
 
-export interface IControlRoomDevice {
+// a topic of a device, with when it last stored a message
+export interface IControlRoomDeviceTopic {
 	topicRef: string;
 	topicType: string;
 	lastMessage: string | null;
+}
+
+// a device of the asset graph under the asset (docs/grafo_assets.md, G2d): its last message is the newest of the
+// topics it sends by; a disabled one cannot connect
+export interface IControlRoomDevice {
+	deviceUid: string;
+	name: string;
+	isDisabled: boolean;
+	hasCredentials: boolean;
+	lastMessage: string | null;
+	topics: IControlRoomDeviceTopic[];
 }
 
 export interface IControlRoomDigitalTwin {
@@ -64,9 +77,13 @@ interface AssetRow {
 
 interface TopicRow {
 	assetId: number;
-	topicRef: string;
-	topicType: string;
-	topicUid: string;
+	deviceUid: string;
+	deviceName: string;
+	isDisabled: boolean;
+	hasCredentials: boolean;
+	topicRef: string | null;
+	topicType: string | null;
+	topicUid: string | null;
 }
 
 interface TwinRow {
@@ -105,8 +122,8 @@ const iso = (d: Date | string | null | undefined): string | null => (d ? new Dat
 export const natsSubject = (topicType: string, groupUid: string, topicUid: string): string =>
 	`${topicType}.Group_${groupUid}.Topic_${topicUid}`;
 
-// device topics: what devices send (their last message says whether they are connected)
-const DEVICE_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm"];
+// the topics a device sends by (their last message says whether it is connected); dtm2dev, its commands, does not count
+const SENDING_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim"];
 
 const lastDataCache = new Map<string, { at: number; last: Map<string, string | null> }>();
 
@@ -133,6 +150,8 @@ const lastMessages = async (groupUid: string, topicUids: string[]): Promise<Map<
 };
 
 export const getControlRoomData = async (groupId: number, groupUid: string, canSeeLogs = false): Promise<IControlRoomData> => {
+	// the devices of the assets are those of the asset graph: what it lacks is made first (cheap when nothing is)
+	await createMissingGraphNodes(groupId).catch((): number => 0);
 	const assets = await pool.query<AssetRow>(
 		`SELECT a.id, a.asset_uid AS "assetUid", a.description, t.type AS "assetType", a.nature
 		 FROM grafanadb.asset a INNER JOIN grafanadb.asset_type t ON t.id = a.asset_type_id
@@ -142,12 +161,22 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 	);
 	const assetIds = assets.rows.map((a) => a.id);
 	const [topics, twins, s3, states] = await Promise.all([
+		// the devices of each asset in the asset graph, with their topics
 		pool.query<TopicRow>(
-			`SELECT at.asset_id AS "assetId", at.topic_ref AS "topicRef", t.topic_type AS "topicType", t.topic_uid AS "topicUid"
-			 FROM grafanadb.asset_topic at INNER JOIN grafanadb.topic t ON t.id = at.topic_id
-			 WHERE at.asset_id = ANY($1::bigint[]) AND t.topic_type = ANY($2::text[])
-			 ORDER BY at.topic_ref`,
-			[assetIds, DEVICE_TOPIC_TYPES]
+			`SELECT an.asset_id AS "assetId", d.device_uid AS "deviceUid", d.name AS "deviceName",
+			        d.is_disabled AS "isDisabled", (d.secret_hash IS NOT NULL) AS "hasCredentials",
+			        COALESCE(at.topic_ref, t.topic_type) AS "topicRef", t.topic_type AS "topicType", t.topic_uid AS "topicUid"
+			 FROM grafanadb.asset_graph_node an
+			 JOIN grafanadb.asset_graph_edge e1 ON e1.parent_id = an.id AND e1.relation = 'contains'
+			 JOIN grafanadb.asset_graph_node dn ON dn.id = e1.child_id AND dn.kind = 'device'
+			 JOIN grafanadb.device d ON d.id = dn.device_id
+			 LEFT JOIN grafanadb.asset_graph_edge e2 ON e2.parent_id = dn.id AND e2.relation = 'contains'
+			 LEFT JOIN grafanadb.asset_graph_node tn ON tn.id = e2.child_id AND tn.kind = 'topic'
+			 LEFT JOIN grafanadb.topic t ON t.id = tn.topic_id
+			 LEFT JOIN grafanadb.asset_topic at ON at.topic_id = t.id AND at.asset_id = an.asset_id
+			 WHERE an.asset_id = ANY($1::bigint[])
+			 ORDER BY d.name, at.topic_ref`,
+			[assetIds]
 		),
 		pool.query<TwinRow>(
 			`SELECT dt.id, dt.asset_id AS "assetId", dt.digital_twin_uid AS "digitalTwinUid", dt.description, dt.type,
@@ -173,7 +202,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 
 	const lastOf = await lastMessages(
 		groupUid,
-		topics.rows.map((t) => t.topicUid)
+		[...new Set(topics.rows.filter((t) => t.topicUid && SENDING_TOPIC_TYPES.includes(t.topicType ?? "")).map((t) => t.topicUid))]
 	);
 	const stateOf = new Map(states.rows.map((r) => [r.assetUid, r]));
 	const s3Of = new Map(s3.rows.map((r) => [Number(r.assetId), r]));
@@ -185,9 +214,25 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 		lastDataDays: LAST_DATA_DAYS,
 		canSeeLogs,
 		assets: assets.rows.map((a) => {
-			const devices = topics.rows
-				.filter((t) => Number(t.assetId) === Number(a.id))
-				.map((t) => ({ topicRef: t.topicRef, topicType: t.topicType, lastMessage: lastOf.get(t.topicUid) ?? null }));
+			const byDevice = new Map<string, IControlRoomDevice>();
+			for (const t of topics.rows.filter((row) => Number(row.assetId) === Number(a.id))) {
+				const device = byDevice.get(t.deviceUid) ?? {
+					deviceUid: t.deviceUid,
+					name: t.deviceName,
+					isDisabled: !!t.isDisabled,
+					hasCredentials: !!t.hasCredentials,
+					lastMessage: null,
+					topics: [],
+				};
+				if (t.topicUid && t.topicType) {
+					const sending = SENDING_TOPIC_TYPES.includes(t.topicType);
+					const lastMessage = sending ? (lastOf.get(t.topicUid) ?? null) : null;
+					device.topics.push({ topicRef: t.topicRef ?? t.topicType, topicType: t.topicType, lastMessage });
+					if (lastMessage && (!device.lastMessage || lastMessage > device.lastMessage)) device.lastMessage = lastMessage;
+				}
+				byDevice.set(t.deviceUid, device);
+			}
+			const devices = [...byDevice.values()];
 			const lastData = devices.reduce<string | null>((m, d) => (d.lastMessage && (!m || d.lastMessage > m) ? d.lastMessage : m), null);
 			const twinsOfAsset = new Map<number, IControlRoomDigitalTwin>();
 			for (const t of twins.rows.filter((row) => Number(row.assetId) === Number(a.id))) {

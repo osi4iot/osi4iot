@@ -61,7 +61,7 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		name: "sensor_history",
 		label: "Sensor history",
 		description:
-			"Historical data of the sensors of the digital twin's group, from the IoT database: sensors and their fields, statistics, history by intervals or raw, latest values, and charts shown with the answer: evolution with thresholds, frequency spectrum, histogram and box plots, correlation, comparison bars and heat maps (sensor_history__*).",
+			"Historical data of the sensors of the digital twin's group, from the IoT database: sensors and their fields, statistics, history by intervals or raw, latest values, the statistics of a field over all the sensors of a folder, and charts shown with the answer: evolution with thresholds, frequency spectrum, histogram and box plots, correlation, comparison bars and heat maps (sensor_history__*).",
 		condition: "",
 	},
 	{
@@ -75,7 +75,7 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		name: "asset_graph",
 		label: "Asset graph",
 		description:
-			"The asset graph of the digital twin's group: its folders, assets and subassets, devices, topics and sensors, what contains what and which sensors measure which assets (asset_graph__graph-overview, asset_graph__list-nodes, asset_graph__get-node). With the skill asset-graph.",
+			"The asset graph of the digital twin's group: its folders, assets and subassets, devices, topics and sensors, what contains what and which sensors measure which assets and what depends on a node (asset_graph__graph-overview, asset_graph__list-nodes, asset_graph__get-node, asset_graph__impact). With the skill asset-graph.",
 		condition: "",
 	},
 	{

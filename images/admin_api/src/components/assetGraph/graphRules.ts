@@ -155,6 +155,27 @@ export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number |
 	return null;
 };
 
+// Why a sensor cannot measure an asset (stage G2d), or null if it can: an asset of the same tree as the asset the
+// sensor belongs to (its root asset and the subassets of that root), not a control room
+export const measuresProblem = (graph: RuleGraph, sensorId: number, assetId: number): string | null => {
+	const sensor = graph.nodes.get(sensorId);
+	const asset = graph.nodes.get(assetId);
+	if (sensor?.kind !== "sensor") return "The node is not a sensor";
+	if (asset?.kind !== "asset") return "A sensor measures an asset";
+	if (asset.virtual) return `"${asset.label}" is a control room: it is measured by no sensor`;
+	const own = assetAbove(graph, graph.parentOf, sensorId);
+	if (!own) return "The sensor is not under an asset";
+	const rootOfAsset = (id: number): number => {
+		let root = id;
+		for (const a of ancestorsOf(graph.parentOf, id)) if (graph.nodes.get(a)?.kind === "asset") root = a;
+		return root;
+	};
+	if (rootOfAsset(own.id) !== rootOfAsset(assetId)) {
+		return `"${sensor.label}" belongs to "${own.label}": it measures an asset of its tree (its root asset or a subasset of it)`;
+	}
+	return null;
+};
+
 // Why a folder cannot be created under a parent (null: a folder of the group, at the top), or null if it can
 export const newFolderProblem = (graph: RuleGraph, parentId: number | null, name: string): string | null => {
 	if (parentId === null) return folderNameProblem(name);

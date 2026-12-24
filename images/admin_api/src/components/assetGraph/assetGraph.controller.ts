@@ -31,6 +31,8 @@
 //   DELETE /asset_graph/:groupId/device/:nodeUid
 //       Deletes a device without topics (an Admin).
 // A device topic moves to another device of its asset with /move.
+//   PUT    /asset_graph/:groupId/measures/:nodeUid
+//       { assetNodeUid } the asset the sensor measures: one of the tree of its own asset (an Admin).
 //
 // The answers of the writes are the graph of the group, as GET gives it. 409: what the rules do not allow
 // (graphRules.ts), with the reason.
@@ -54,6 +56,7 @@ import {
 	getSubassets,
 	moveNode,
 	newDevicePassword,
+	setMeasures,
 	ROUTE_MAX_HOURS,
 	updateDevice,
 	updateNode,
@@ -90,7 +93,8 @@ class AssetGraphController implements IController {
 			.post(`${this.path}/:groupId/device`, groupExists, groupAdminAuth, this.createDevice)
 			.patch(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.patchDevice)
 			.post(`${this.path}/:groupId/device/:nodeUid/password`, groupExists, groupAdminAuth, this.devicePassword)
-			.delete(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.deleteDevice);
+			.delete(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.deleteDevice)
+			.put(`${this.path}/:groupId/measures/:nodeUid`, groupExists, groupAdminAuth, this.putMeasures);
 	}
 
 	// a refusal of the rules as its HTTP answer
@@ -103,6 +107,18 @@ class AssetGraphController implements IController {
 		const nodeUid = req.params.nodeUid;
 		if (!NODE_UID.test(nodeUid ?? "")) throw new HttpException(req, res, 400, "Not the uid of a node");
 		return nodeUid;
+	};
+
+	private putMeasures = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const body = (req.body ?? {}) as { assetNodeUid?: unknown };
+			const groupId = Number(req.group.id);
+			await setMeasures(groupId, nodeUid, body.assetNodeUid).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
 	};
 
 	private createDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {

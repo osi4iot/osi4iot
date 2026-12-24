@@ -14,6 +14,7 @@ import { passwordGenerator } from "../../utils/passwordGenerator";
 import {
 	EdgeRelation,
 	folderNameProblem,
+	measuresProblem,
 	moveProblem,
 	newFolderProblem,
 	NodeKind,
@@ -830,6 +831,25 @@ export const deleteFolder = async (groupId: number, nodeUid: string, liftChildre
 		}
 		await client.query(`DELETE FROM grafanadb.asset_graph_node WHERE id = $1`, [id]);
 		for (const child of children) await placeUnder(client, groupId, child, parentId, null);
+	});
+};
+
+// The asset a sensor measures (stage G2d): by default its own, set when its node is made; an administrator may give
+// another asset of its tree (a sensor of the fleet's root that measures a taxi, a sensor of a taxi that measures the
+// fleet)
+export const setMeasures = async (groupId: number, sensorNodeUid: unknown, assetNodeUid: unknown): Promise<void> => {
+	await withGraphLock(groupId, async (client, graph) => {
+		const sensor = nodeOf(graph, sensorNodeUid, "The sensor");
+		const asset = nodeOf(graph, assetNodeUid, "The asset");
+		const problem = measuresProblem(graph.rules, Number(sensor.id), Number(asset.id));
+		if (problem) throw new AssetGraphRefused(409, problem);
+		await client.query(`DELETE FROM grafanadb.asset_graph_edge WHERE parent_id = $1 AND relation = 'measures'`, [
+			Number(sensor.id),
+		]);
+		await client.query(
+			`INSERT INTO grafanadb.asset_graph_edge (group_id, parent_id, child_id, relation) VALUES ($1, $2, $3, 'measures')`,
+			[groupId, Number(sensor.id), Number(asset.id)]
+		);
 	});
 };
 
