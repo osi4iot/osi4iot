@@ -157,6 +157,12 @@ export const cancelFemJob = async (groupId: number, jobId: string, auth: ApiAuth
     return response.data as FemJob;
 };
 
+// cancels all the jobs queued or running of a digital twin (before its viewer data are loaded again); how many
+export const cancelFemJobsOfTwin = async (ref: TwinRef, auth: ApiAuth): Promise<number> => {
+    const response = await axiosOf(auth).post(`${base}/fem_jobs_cancel/${ref.groupId}/${ref.digitalTwinId}`, {}, axiosAuth(auth.accessToken) as any);
+    return Number((response.data as { cancelled?: unknown }).cancelled) || 0;
+};
+
 // a part of the log of a job: lines of one of its attempts, from the number `from`
 export interface FemJobLogChunk {
     id: number;

@@ -45,7 +45,7 @@ import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
 import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
 import EmptyModelPanel, { FEM_FILES, ServerFemJob } from "../Workspace/EmptyModelPanel";
-import { FEM_JOB_ACTIVE, FemJob, FemJobInput, femJobError, femJobInputOfFile, femJobSummary, getFemJob, submitFemJob } from "../Workspace/femJobsApi";
+import { FEM_JOB_ACTIVE, FemJob, FemJobInput, cancelFemJobsOfTwin, femJobError, femJobInputOfFile, femJobSummary, getFemJob, submitFemJob } from "../Workspace/femJobsApi";
 import ModelRemovalDialog from "../Workspace/ModelRemovalDialog";
 import { LostModel, lostModels } from "../Workspace/slideModelFiles";
 import { hasSlideModel, loadSlideModel, sameView, slideModelKey, useSlideModel } from "./slideModel";
@@ -2143,6 +2143,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         const states: ItemState[] = all.map((item) => ({ status: items.includes(item) ? "waiting" : "done" }));
         setViewerDataStates(states);
         setViewerDataBusy("Loading viewer data…");
+        // a new pipeline or layout: the calculations of the old one stop (queued and running)
+        if (items.some((item) => item.part === "pipeline" || item.part === "config")) {
+            try {
+                const cancelled = await cancelFemJobsOfTwin(twinRef, layoutAuth);
+                if (cancelled > 0) toast.info(`${cancelled} FEM job(s) of this digital twin cancelled`);
+            } catch {
+                toast.warning("The FEM jobs of this digital twin could not be cancelled: they go on");
+            }
+        }
         const { loaded } = await applyViewerData(twinRef, items, {
             auth: layoutAuth,
             // a model without a slide of its own (a .zip of an older version): the first slide with a 3D Model panel
