@@ -2824,12 +2824,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const mapAssets = useMemo<MapAsset[]>(
         () =>
             (assetsForScope ?? [])
-                // the root assets of the group (the subassets are the layers of scope subassets: useFleet)
+                // the root assets of the group (the subassets are the layers of scope subassets: useFleet); the
+                // conceptual ones have no position (docs/grafo_assets.md §18)
                 .filter(
                     (a) =>
                         digitalTwinSelected &&
                         a.groupId === digitalTwinSelected.groupId &&
                         (a.context ?? "asset") === "asset" &&
+                        a.nature !== "conceptual" &&
                         (a.parentAssetId == null || a.id === digitalTwinSelected.assetId),
                 )
                 .map((a) => ({

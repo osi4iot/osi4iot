@@ -410,7 +410,8 @@ export const HealthTable: FC<{
                 </thead>
                 <tbody>
                     {data.assets.map((a) => {
-                        const stale = isDataStale(a.lastData, now);
+                        const conceptual = a.nature === "conceptual";
+                        const stale = !conceptual && isDataStale(a.lastData, now);
                         const alive = devicesAlive(a.devices, now);
                         const twins = a.digitalTwins.length ? a.digitalTwins : [null];
                         return twins.map((twin, i) => {
@@ -432,7 +433,15 @@ export const HealthTable: FC<{
                                                 style={{ color: stale ? TONE_COLORS.warning.fg : undefined }}
                                                 title={a.lastData ? clockTime(a.lastData, now) : undefined}
                                             >
-                                                {a.lastData ? timeAgo(a.lastData, now) : `none in ${data.lastDataDays} days`}
+                                                {a.lastData ? (
+                                                    timeAgo(a.lastData, now)
+                                                ) : conceptual ? (
+                                                    <span className="muted" title="A conceptual asset: the frame of a content, without devices of its own">
+                                                        — (conceptual)
+                                                    </span>
+                                                ) : (
+                                                    `none in ${data.lastDataDays} days`
+                                                )}
                                             </td>
                                             <td rowSpan={twins.length} className="nowrap">
                                                 {a.devices.length === 0 ? (

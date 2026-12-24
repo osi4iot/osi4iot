@@ -1105,6 +1105,7 @@ export const OrgOverviewContent: FC<{
                 <Muted>
                     {data.totals.groups} {data.totals.groups === 1 ? "group" : "groups"} · {data.totals.assets}{" "}
                     {data.totals.assets === 1 ? "asset" : "assets"}
+                    {data.totals.conceptualAssets ? ` (and ${data.totals.conceptualAssets} conceptual)` : ""}
                     {loading ? " · reading…" : ""}
                 </Muted>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

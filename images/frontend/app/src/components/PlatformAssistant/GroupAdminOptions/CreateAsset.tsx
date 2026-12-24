@@ -25,6 +25,7 @@ import {
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
+import { NATURE_OPTIONS } from "../TableColumns/assetsColumns";
 import SvgComponent from "../../Tools/SvgComponent";
 import { AxiosError, AxiosResponse } from "axios";
 
@@ -161,6 +162,13 @@ const findAssetTypeArray = (
     return assetTypeArray;
 };
 
+const NatureHint = styled.div`
+    font-size: 12px;
+    color: #9aa3ad;
+    margin: -6px 0 10px;
+    max-width: 420px;
+`;
+
 interface InitialAssetData {
     orgAcronym: string;
     groupAcronym: string;
@@ -168,6 +176,7 @@ interface InitialAssetData {
     description: string;
     longitude: number;
     latitude: number;
+    nature: "physical" | "conceptual";
     iconRadio: number;
     iconSizeFactor: number;
     topicsRef: string;
@@ -227,6 +236,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
         description: storedAssetData.description,
         longitude: storedAssetData.longitude,
         latitude: storedAssetData.latitude,
+        nature: storedAssetData.nature ?? ("physical" as const),
         iconRadio: storedAssetData.iconRadio,
         iconSizeFactor: storedAssetData.iconSizeFactor,
         // the files chosen before going to "Select location" are kept (with their names)
@@ -334,13 +344,16 @@ const CreateAsset: FC<CreateAssetProps> = ({
             delete sensorRef.payloadJsonSchema;
         }
 
+        // a conceptual asset (the frame of a content) has no position: docs/grafo_assets.md §18
+        const conceptual = values.nature === "conceptual";
         const assetData = {
             assetTypeId,
             description: values.description,
             iconRadio: values.iconRadio,
             iconSizeFactor: values.iconSizeFactor,
-            longitude: values.longitude,
-            latitude: values.latitude,
+            longitude: conceptual ? 0 : values.longitude,
+            latitude: conceptual ? 0 : values.latitude,
+            nature: conceptual ? "conceptual" : "physical",
             topicsRef,
             sensorsRef,
         };
@@ -483,10 +496,21 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                     </SvgIconPreviewContainerDiv>
                                 )}
                                 <FormikControl control="input" label="Description" name="description" type="text" />
-                                <FormSection title="Asset location and icon size">
+                                <FormikControl control="select" label="Nature" name="nature" options={NATURE_OPTIONS} type="text" />
+                                {formik.values.nature === "conceptual" && (
+                                    <NatureHint>
+                                        The frame of a content (a topic of a course): no position, not on the maps, no geolocation
+                                        sensors. It may have folders, subassets, other sensors and a digital twin.
+                                    </NatureHint>
+                                )}
+                                <FormSection title={formik.values.nature === "conceptual" ? "Icon size" : "Asset location and icon size"}>
                                 <AssetLocationContainerDiv>
-                                    <FormikControl control="input" label="Longitude" name="longitude" type="text" />
-                                    <FormikControl control="input" label="Latitude" name="latitude" type="text" />
+                                    {formik.values.nature !== "conceptual" && (
+                                        <>
+                                            <FormikControl control="input" label="Longitude" name="longitude" type="text" />
+                                            <FormikControl control="input" label="Latitude" name="latitude" type="text" />
+                                        </>
+                                    )}
                                     <FormikControl control="input" label="Icon ratio" name="iconRadio" type="text" />
                                     <FormikControl
                                         control="input"
@@ -494,14 +518,16 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                         name="iconSizeFactor"
                                         type="text"
                                     />
-                                    <SelectAssetLocationDivButtonContainer>
-                                        <SelectLocationButton
-                                            type="button"
-                                            onClick={() => selectLocation(formik.values)}
-                                        >
-                                            Select location
-                                        </SelectLocationButton>
-                                    </SelectAssetLocationDivButtonContainer>
+                                    {formik.values.nature !== "conceptual" && (
+                                        <SelectAssetLocationDivButtonContainer>
+                                            <SelectLocationButton
+                                                type="button"
+                                                onClick={() => selectLocation(formik.values)}
+                                            >
+                                                Select location
+                                            </SelectLocationButton>
+                                        </SelectAssetLocationDivButtonContainer>
+                                    )}
                                 </AssetLocationContainerDiv>
                                 </FormSection>
                                 <JsonFileField

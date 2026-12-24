@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AssetGraph, GraphNode, countsOf, dropProblem, filteredRows, graphLayout, measuresOf, treeRows } from "./assetGraphModel";
+import { AssetGraph, GraphNode, countsOf, dropProblem, filteredRows, graphLayout, measuresOf, treeRows, withNature } from "./assetGraphModel";
 
 const node = (nodeUid: string, kind: GraphNode["kind"], name: string, parentUid: string | null, over: Partial<GraphNode> = {}): GraphNode => ({
     nodeUid,
@@ -23,7 +23,7 @@ const graph: AssetGraph = {
         node("nd_dev", "device", "GPS 0123", "nd_t1"),
         node("nd_topic", "topic", "gps", "nd_dev"),
         node("nd_sensor", "sensor", "Position", "nd_topic"),
-        node("nd_room", "asset", "Control room", null, { context: "virtual", position: 1 }),
+        node("nd_room", "asset", "Control room", null, { context: "group", position: 1 }),
         node("nd_free", "asset", "Bus 1", null, { position: 2 }),
     ],
     edges: [{ parentUid: "nd_t1", childUid: "nd_sensor", relation: "measures", position: 0 }],
@@ -60,13 +60,50 @@ describe("the asset graph of a group", () => {
         expect(dropProblem(graph, "nd_free", "nd_electric")).toBeNull();
         // a subasset becomes a root asset
         expect(dropProblem(graph, "nd_t2", null)).toBeNull();
-        expect(dropProblem(graph, "nd_north", null)).toMatch(/Only an asset/);
+        // a folder goes to the top: a folder of the group (its taxi becomes a root asset)
+        expect(dropProblem(graph, "nd_north", null)).toBeNull();
+        expect(dropProblem(graph, "nd_dev", null)).toMatch(/Only an asset or a folder/);
         expect(dropProblem(graph, "nd_company", "nd_free")).toMatch(/digital twin/);
         expect(dropProblem(graph, "nd_free", "nd_t1")).toMatch(/1 level/);
         expect(dropProblem(graph, "nd_north", "nd_electric")).toMatch(/inside itself/);
         expect(dropProblem(graph, "nd_room", "nd_company")).toMatch(/control room/i);
         expect(dropProblem(graph, "nd_free", "nd_room")).toMatch(/control room/i);
         expect(dropProblem(graph, "nd_dev", "nd_north")).toMatch(/folder cannot contain a device/);
+    });
+
+    it("keeps folders of the group above root assets and subassets of the nature of their root", () => {
+        const course: AssetGraph = {
+            groupId: 2,
+            nodes: [
+                node("nd_course", "folder", "Structures II", null),
+                node("nd_block", "folder", "Dynamics", "nd_course"),
+                node("nd_modal", "asset", "Modal analysis", "nd_block", { nature: "conceptual", digitalTwinIds: [5] }),
+                node("nd_case", "asset", "Footbridge case", "nd_modal", { nature: "conceptual", isSubasset: true }),
+                node("nd_energy", "asset", "Potential energy", null, { nature: "conceptual", digitalTwinIds: [6], position: 1 }),
+                node("nd_lab", "asset", "Shaking table", null, { position: 2 }),
+                node("nd_room", "asset", "Course room", null, { context: "group", position: 3 }),
+            ],
+            edges: [],
+        };
+        // a root asset with its digital twin into a folder of the group: still a root
+        expect(dropProblem(course, "nd_energy", "nd_block")).toBeNull();
+        expect(dropProblem(course, "nd_energy", "nd_course")).toBeNull();
+        // a control room in folders of the group, never under an asset
+        expect(dropProblem(course, "nd_room", "nd_course")).toBeNull();
+        expect(dropProblem(course, "nd_room", "nd_modal")).toMatch(/control room/i);
+        // the natures do not mix under a root
+        expect(dropProblem(course, "nd_lab", "nd_modal")).toMatch(/nature/);
+        // a folder of the group into an asset: its root assets would become subassets
+        expect(dropProblem(course, "nd_block", "nd_lab")).toMatch(/digital twin/);
+        expect(countsOf(course)).toMatchObject({ asset: 5, conceptual: 3, folder: 2 });
+        expect(withNature(course, "conceptual").nodes.map((n) => n.name)).toEqual([
+            "Structures II",
+            "Dynamics",
+            "Modal analysis",
+            "Footbridge case",
+            "Potential energy",
+        ]);
+        expect(withNature(course, "physical").nodes.map((n) => n.name)).toEqual(["Shaking table", "Course room"]);
     });
 
     it("knows what a sensor measures and counts the kinds", () => {

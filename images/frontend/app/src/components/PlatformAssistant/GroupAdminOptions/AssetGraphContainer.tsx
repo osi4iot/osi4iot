@@ -6,7 +6,7 @@
 import { DragEvent, FC, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import { AxiosError } from "axios";
-import { ChevronDown, ChevronRight, Folder, FolderPlus, ListTree, Network, Package, Pencil, Radio, RefreshCw, Rss, Thermometer, Trash2 } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, Folder, FolderPlus, ListTree, Network, Package, Pencil, Radio, RefreshCw, Rss, Thermometer, Trash2 } from "lucide-react";
 import { Background, Controls, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -20,8 +20,12 @@ import {
     GraphNode,
     KIND_LABELS,
     NODE_KINDS,
+    NatureFilter,
     NodeKind,
     colorOf,
+    isConceptualNode,
+    isControlRoomNode,
+    withNature,
     countsOf,
     dropProblem,
     filteredRows,
@@ -210,6 +214,7 @@ const AssetGraphContainer: FC = () => {
     const [view, setView] = useState<"tree" | "graph">("tree");
     const [query, setQuery] = useState("");
     const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(new Set(NODE_KINDS));
+    const [nature, setNature] = useState<NatureFilter>("all");
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
     const [selectedUid, setSelectedUid] = useState<string | null>(null);
     const [dragUid, setDragUid] = useState<string | null>(null);
@@ -278,22 +283,25 @@ const AssetGraphContainer: FC = () => {
         }
     };
 
+    // the graph with the natures chosen (Physical / Conceptual): what the tree and the graph show
+    const shown = useMemo(() => (graph ? withNature(graph, nature) : null), [graph, nature]);
     const rows = useMemo(() => {
-        if (!graph) return [];
+        if (!shown) return [];
         const filtering = query.trim() !== "" || kinds.size !== NODE_KINDS.length;
-        return filtering ? filteredRows(graph, query, kinds) : treeRows(graph, collapsed);
-    }, [graph, query, kinds, collapsed]);
+        return filtering ? filteredRows(shown, query, kinds) : treeRows(shown, collapsed);
+    }, [shown, query, kinds, collapsed]);
     const selected = graph?.nodes.find((n) => n.nodeUid === selectedUid) ?? null;
     const byUid = useMemo(() => new Map((graph?.nodes ?? []).map((n) => [n.nodeUid, n])), [graph]);
     const counts = graph ? countsOf(graph) : null;
 
-    const newFolder = () => {
-        if (!groupId || !selected) return;
-        const name = window.prompt(`Name of the new folder in ${selected.name}`)?.trim();
+    // a folder in the node chosen, or (parent null) a folder of the group, at the top: it classifies root assets
+    const newFolder = (parent: GraphNode | null) => {
+        if (!groupId) return;
+        const name = window.prompt(parent ? `Name of the new folder in ${parent.name}` : "Name of the new folder of the group (at the top)")?.trim();
         if (!name) return;
         void write(
-            () => http().post(`${api(groupId)}/folder`, { parentNodeUid: selected.nodeUid, name }, axiosAuth(accessToken) as any),
-            (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? selected.nodeUid),
+            () => http().post(`${api(groupId)}/folder`, { parentNodeUid: parent?.nodeUid ?? null, name }, axiosAuth(accessToken) as any),
+            (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? parent?.nodeUid ?? null),
         );
     };
     const rename = () => {
@@ -354,12 +362,12 @@ const AssetGraphContainer: FC = () => {
     const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset");
 
     const flow = useMemo(() => {
-        if (!graph || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
-        const places = graphLayout(graph);
-        const nodes: Node[] = graph.nodes.map((n) => ({
+        if (!shown || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
+        const places = graphLayout(shown);
+        const nodes: Node[] = shown.nodes.map((n) => ({
             id: n.nodeUid,
             position: places.get(n.nodeUid) ?? { x: 0, y: 0 },
-            data: { label: `${KIND_LABELS[n.kind]} · ${n.name}` },
+            data: { label: `${isConceptualNode(n) ? "Conceptual asset" : KIND_LABELS[n.kind]} · ${n.name}` },
             selected: n.nodeUid === selectedUid,
             style: {
                 width: 200,
@@ -371,7 +379,7 @@ const AssetGraphContainer: FC = () => {
             sourcePosition: "right" as never,
             targetPosition: "left" as never,
         }));
-        const edges: Edge[] = graph.edges.map((e) => ({
+        const edges: Edge[] = shown.edges.map((e) => ({
             id: `${e.relation}-${e.parentUid}-${e.childUid}`,
             source: e.relation === "measures" ? e.childUid : e.parentUid,
             target: e.relation === "measures" ? e.parentUid : e.childUid,
@@ -380,7 +388,7 @@ const AssetGraphContainer: FC = () => {
             style: e.relation === "measures" ? { stroke: c.accentText, strokeDasharray: "4 3" } : { stroke: c.textMuted },
         }));
         return { nodes, edges };
-    }, [graph, view, selectedUid]);
+    }, [shown, view, selectedUid]);
 
     const kindsShown = (kind: NodeKind, on: boolean) =>
         setKinds((k) => {
@@ -410,9 +418,19 @@ const AssetGraphContainer: FC = () => {
                 <button type="button" onClick={() => setReloads((n) => n + 1)}>
                     <RefreshCw size={14} /> Refresh
                 </button>
+                {isAdmin && (
+                    <button type="button" onClick={() => newFolder(null)} title="A folder of the group, at the top: it classifies root assets (a course and its blocks, the zones of a company)">
+                        <FolderPlus size={14} /> New group folder
+                    </button>
+                )}
             </Toolbar>
             <Toolbar>
                 <input type="search" aria-label="Search the graph" placeholder="Search by name or uid" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <select aria-label="Nature of the assets" value={nature} onChange={(e) => setNature(e.target.value as NatureFilter)}>
+                    <option value="all">Physical and conceptual</option>
+                    <option value="physical">Physical</option>
+                    <option value="conceptual">Conceptual</option>
+                </select>
                 {NODE_KINDS.map((kind) => (
                     <label key={kind} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                         <input type="checkbox" checked={kinds.has(kind)} onChange={(e) => kindsShown(kind, e.target.checked)} />
@@ -421,7 +439,7 @@ const AssetGraphContainer: FC = () => {
                 ))}
                 {counts && (
                     <Counts>
-                        {counts.asset} assets ({counts.subassets} subassets), {counts.folder} folders, {counts.device} devices, {counts.topic} topics,{" "}
+                        {counts.asset} assets ({counts.subassets} subassets{counts.conceptual > 0 ? `, ${counts.conceptual} conceptual` : ""}), {counts.folder} folders, {counts.device} devices, {counts.topic} topics,{" "}
                         {counts.sensor} sensors
                     </Counts>
                 )}
@@ -455,12 +473,12 @@ const AssetGraphContainer: FC = () => {
                         <div role="tree">
                             {isAdmin && dragUid && (
                                 <Top $target={targetUid === null} onDragOver={(e) => onDragOver(e, null)} onDrop={(e) => onDrop(e, null)}>
-                                    Drop here to make it a root asset
+                                    Drop here to put it at the top: a root asset, or a folder of the group
                                 </Top>
                             )}
                             {rows.length === 0 && <Message style={{ padding: 12 }}>Nothing matches.</Message>}
                             {rows.map(({ node, depth, hasChildren }) => {
-                                const Icon = KIND_ICONS[node.kind];
+                                const Icon = isConceptualNode(node) ? BookOpen : KIND_ICONS[node.kind];
                                 const open = !collapsed.has(node.nodeUid);
                                 return (
                                     <Row
@@ -503,6 +521,8 @@ const AssetGraphContainer: FC = () => {
                                         <Icon size={14} color={colorOf(node) ?? (node.kind === "asset" ? c.accentText : c.textMuted)} />
                                         <span className="name">{node.name}</span>
                                         {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
+                                        {isConceptualNode(node) && <span className="tag">conceptual</span>}
+                                        {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
                                         {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
                                     </Row>
                                 );
@@ -514,7 +534,8 @@ const AssetGraphContainer: FC = () => {
                     {!selected || !graph ? (
                         <Message>
                             Choose a node to see it.
-                            {isAdmin && " Drag an asset onto another to make it its subasset, or onto a folder to put it there."}
+                            {isAdmin &&
+                                " Drag an asset onto another to make it its subasset, or onto a folder to put it there. Folders at the top are the group's: they classify root assets."}
                         </Message>
                     ) : (
                         <NodeDetails
@@ -523,7 +544,7 @@ const AssetGraphContainer: FC = () => {
                             parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
                             isAdmin={isAdmin}
                             isEditor={isEditor}
-                            onNewFolder={newFolder}
+                            onNewFolder={() => newFolder(selected)}
                             onRename={rename}
                             onDelete={remove}
                             onColor={setColor}
@@ -553,13 +574,27 @@ const NodeDetails: FC<{
     const color = colorOf(node);
     const measures = measuresOf(graph, node.nodeUid);
     const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
-    const canHoldFolders = node.kind === "folder" || (node.kind === "asset" && node.context !== "virtual");
+    const canHoldFolders = node.kind === "folder" || (node.kind === "asset" && !isControlRoomNode(node));
     return (
         <>
             <h2>{node.name}</h2>
             <dl>
                 <dt>Kind</dt>
-                <dd>{node.kind === "asset" && node.isSubasset ? "Subasset" : KIND_LABELS[node.kind]}</dd>
+                <dd>
+                    {node.kind === "asset" && node.isSubasset
+                        ? "Subasset"
+                        : isControlRoomNode(node)
+                          ? "Control room"
+                          : node.kind === "folder" && node.parentUid === null
+                            ? "Folder of the group"
+                            : KIND_LABELS[node.kind]}
+                </dd>
+                {node.kind === "asset" && !isControlRoomNode(node) && (
+                    <>
+                        <dt>Nature</dt>
+                        <dd>{isConceptualNode(node) ? "Conceptual (without position)" : "Physical"}</dd>
+                    </>
+                )}
                 {parent && (
                     <>
                         <dt>In</dt>
@@ -582,7 +617,7 @@ const NodeDetails: FC<{
                         <dd>{node.assetType}</dd>
                     </>
                 )}
-                {node.kind === "asset" && Number.isFinite(node.longitude) && Number.isFinite(node.latitude) && (
+                {node.kind === "asset" && !isConceptualNode(node) && Number.isFinite(node.longitude) && Number.isFinite(node.latitude) && (
                     <>
                         <dt>{node.isSubasset ? "Base" : "Position"}</dt>
                         <dd>
@@ -639,7 +674,7 @@ const NodeDetails: FC<{
                             </button>
                         </>
                     )}
-                    {(node.kind === "folder" || node.kind === "asset") && (
+                    {(node.kind === "folder" || node.kind === "asset") && node.parentUid !== null && (
                         <>
                             <button type="button" aria-label="Move up" onClick={() => onReorder(-1)}>
                                 ↑

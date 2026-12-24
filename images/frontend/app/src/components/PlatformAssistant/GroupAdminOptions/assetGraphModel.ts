@@ -36,7 +36,10 @@ export interface GraphNode {
     assetId?: number;
     assetUid?: string;
     assetType?: string;
+    // asset: a real one; group / organization: a control room
     context?: string;
+    // physical (a thing in a place) or conceptual (the frame of a content, without position): §18
+    nature?: string;
     longitude?: number;
     latitude?: number;
     digitalTwinIds?: number[];
@@ -128,30 +131,68 @@ const ancestors = (graph: AssetGraph, uid: string | null): GraphNode[] => {
     return out;
 };
 
-// Why a node may not go under another (null: it may; the server has the last word)
+// a control room: a virtual asset of context group or organization (ControlRoomButton)
+export const isControlRoomNode = (n: GraphNode | undefined): boolean =>
+    n?.kind === "asset" && !!n.context && n.context !== "asset";
+
+export const isConceptualNode = (n: GraphNode | undefined): boolean => n?.kind === "asset" && n.nature === "conceptual";
+
+const natureOf = (n: GraphNode): string => (n.nature === "conceptual" ? "conceptual" : "physical");
+
+// Why a node may not go under another (null: at the top, a root asset or a folder of the group), or null if it may;
+// the server has the last word (admin_api graphRules.ts, moveProblem)
 export const dropProblem = (graph: AssetGraph, nodeUid: string, parentUid: string | null): string | null => {
     const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
     const node = byUid.get(nodeUid);
     if (!node) return "The node is not in the graph";
-    if (parentUid === null) return node.kind === "asset" ? null : "Only an asset can be at the top";
-    const parent = byUid.get(parentUid);
-    if (!parent) return "The place is not in the graph";
     if (parentUid === node.parentUid) return null;
-    if (!CONTAINS[parent.kind].includes(node.kind)) return `A ${parent.kind} cannot contain a ${node.kind}`;
-    if (ancestors(graph, parentUid).some((a) => a.nodeUid === nodeUid)) return "A node cannot go inside itself";
-    if (node.kind === "asset") {
-        if ((node.digitalTwinIds?.length ?? 0) > 0) return "An asset with a digital twin is a root asset: it cannot be a subasset";
-        if (node.context === "virtual") return "A control room is always a root asset";
-        const assetsAbove = ancestors(graph, parentUid).filter((a) => a.kind === "asset");
-        if (assetsAbove.length === 0) return "An asset in a folder must be under an asset";
-        if (assetsAbove.length > MAX_ASSET_LEVELS) return `Only ${MAX_ASSET_LEVELS} level of subassets`;
-        const below = (uid: string): boolean =>
-            graph.nodes.some((n) => n.parentUid === uid && (n.kind === "asset" || (n.kind === "folder" && below(n.nodeUid))));
-        if (below(nodeUid)) return "An asset with subassets cannot be a subasset";
-        if (assetsAbove.some((a) => a.context === "virtual")) return "A control room has no subassets";
+    if (parentUid === null) {
+        if (node.kind !== "asset" && node.kind !== "folder") return "Only an asset or a folder can be at the top";
+    } else {
+        const parent = byUid.get(parentUid);
+        if (!parent) return "The place is not in the graph";
+        if (!CONTAINS[parent.kind].includes(node.kind)) return `A ${parent.kind} cannot contain a ${node.kind}`;
+        if (ancestors(graph, parentUid).some((a) => a.nodeUid === nodeUid)) return "A node cannot go inside itself";
+        if ((node.kind === "asset" || node.kind === "folder") && ancestors(graph, parentUid).some(isControlRoomNode)) {
+            return node.kind === "asset" ? "A control room has no subassets" : "A control room has no folders";
+        }
     }
-    if (node.kind === "folder" && ancestors(graph, parentUid).some((a) => a.kind === "asset" && a.context === "virtual")) {
-        return "A control room has no folders";
+    // the graph as it would be: each asset of what moves, with the assets above it
+    const parentOf = new Map(graph.nodes.map((n) => [n.nodeUid, n.parentUid]));
+    parentOf.set(nodeUid, parentUid);
+    const assetsAbove = (uid: string): GraphNode[] => {
+        const out: GraphNode[] = [];
+        const seen = new Set<string>([uid]);
+        let p = parentOf.get(uid) ?? null;
+        while (p && !seen.has(p)) {
+            seen.add(p);
+            const n = byUid.get(p);
+            if (n?.kind === "asset") out.push(n);
+            p = parentOf.get(p) ?? null;
+        }
+        return out;
+    };
+    const subtree: GraphNode[] = [];
+    const stack = [node];
+    while (stack.length > 0) {
+        const n = stack.pop() as GraphNode;
+        subtree.push(n);
+        stack.push(...graph.nodes.filter((c) => c.parentUid === n.nodeUid));
+    }
+    for (const n of subtree) {
+        if (n.kind !== "asset") continue;
+        const above = assetsAbove(n.nodeUid);
+        if (above.length === 0) continue;
+        if (isControlRoomNode(n)) return "A control room is always a root asset (it may be in folders of the group)";
+        if (above.length > MAX_ASSET_LEVELS) {
+            return n === node ? `Only ${MAX_ASSET_LEVELS} level of subassets` : "An asset with subassets cannot be a subasset";
+        }
+        if ((n.digitalTwinIds?.length ?? 0) > 0) {
+            return `"${n.name}" has a digital twin: only a root asset has one`;
+        }
+        if (natureOf(above[0]) !== natureOf(n)) {
+            return `"${n.name}" is ${natureOf(n)} and "${above[0].name}" is ${natureOf(above[0])}: a subasset is of the nature of its root`;
+        }
     }
     return null;
 };
@@ -173,13 +214,47 @@ export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode
 };
 
 // How many of each kind
-export const countsOf = (graph: AssetGraph): Record<NodeKind, number> & { subassets: number } => {
-    const counts = { folder: 0, asset: 0, device: 0, topic: 0, sensor: 0, subassets: 0 };
+export const countsOf = (graph: AssetGraph): Record<NodeKind, number> & { subassets: number; conceptual: number } => {
+    const counts = { folder: 0, asset: 0, device: 0, topic: 0, sensor: 0, subassets: 0, conceptual: 0 };
     for (const n of graph.nodes) {
         counts[n.kind] += 1;
         if (n.kind === "asset" && n.isSubasset) counts.subassets += 1;
+        if (isConceptualNode(n)) counts.conceptual += 1;
     }
     return counts;
+};
+
+// Which natures of assets are shown (the Physical / Conceptual filter): the folders and the nodes under a hidden asset
+// go with it, the group folders stay when something of theirs is shown
+export type NatureFilter = "all" | "physical" | "conceptual";
+
+export const withNature = (graph: AssetGraph, nature: NatureFilter): AssetGraph => {
+    if (nature === "all") return graph;
+    const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
+    const assetOf = (n: GraphNode): GraphNode | undefined => {
+        const seen = new Set<string>();
+        let cur: GraphNode | undefined = n;
+        while (cur && !seen.has(cur.nodeUid)) {
+            if (cur.kind === "asset") return cur;
+            seen.add(cur.nodeUid);
+            cur = cur.parentUid ? byUid.get(cur.parentUid) : undefined;
+        }
+        return undefined;
+    };
+    const shown = new Set<string>();
+    for (const n of graph.nodes) {
+        const a = assetOf(n);
+        if (!a || natureOf(a) !== nature) continue;
+        // it and the group folders above it
+        let cur: GraphNode | undefined = n;
+        while (cur && !shown.has(cur.nodeUid)) {
+            shown.add(cur.nodeUid);
+            cur = cur.parentUid ? byUid.get(cur.parentUid) : undefined;
+        }
+    }
+    const nodes = graph.nodes.filter((n) => shown.has(n.nodeUid));
+    const edges = graph.edges.filter((e) => shown.has(e.parentUid) && shown.has(e.childUid));
+    return { ...graph, nodes, edges };
 };
 
 export const GRAPH_DX = 230;

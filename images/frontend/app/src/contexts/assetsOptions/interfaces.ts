@@ -16,6 +16,8 @@ export interface IAssetInputData {
 	longitude: number;
 	latitude: number;
 	iconSvgString: string;
+	// physical (by default) or conceptual: without position (docs/grafo_assets.md §18)
+	nature?: "physical" | "conceptual";
 }
 
 export interface AssetsContextProps {

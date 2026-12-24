@@ -14,7 +14,8 @@ import DigitalTwin3DViewer from "../DigitalTwin3DViewer/Main/DigitalTwin3DViewer
 import { toast } from "react-toastify";
 import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 import SceneLoader from "../../Tools/SceneLoader";
-import { IAsset } from "../TableColumns/assetsColumns";
+import { IAsset, isConceptualAsset } from "../TableColumns/assetsColumns";
+import ContentsPanel from "../Contents/ContentsPanel";
 import { ISensor } from "../TableColumns/sensorsColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
 import fetchFemResFileCode from "../../../webWorkers/fetchFemResFileCode";
@@ -262,8 +263,9 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const assetTypesTable = useTable("assetTypes");
     const allAssetsTable = useTable("assets");
     // the Geolocation page shows the root assets: the subassets of a fleet are seen on the Map panel of their root's
-    // digital twin (docs/grafo_assets.md)
-    const assetsTable = useMemo(() => allAssetsTable.filter((asset) => asset.parentAssetId == null), [allAssetsTable]);
+    // digital twin (docs/grafo_assets.md); the conceptual ones, without position, in the Contents view (§18.6)
+    const rootAssets = useMemo(() => allAssetsTable.filter((asset) => asset.parentAssetId == null), [allAssetsTable]);
+    const assetsTable = useMemo(() => rootAssets.filter((asset) => !isConceptualAsset(asset)), [rootAssets]);
     const sensorTypesTable = useTable("sensorTypes");
     const sensorsTable = useTable("sensors");
     const digitalTwinsQuery = useTableQuery("digitalTwins");
@@ -400,7 +402,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
             switcherOpen
                 ? buildSwitcherEntries(
                       {
-                          assets: assetsTable,
+                          assets: rootAssets,
                           digitalTwins: digitalTwinsTable,
                           groups: groupsManagedTable,
                           orgs: orgsOfGroupsManagedTable,
@@ -414,7 +416,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                 : [],
         [
             switcherOpen,
-            assetsTable,
+            rootAssets,
             digitalTwinsTable,
             groupsManagedTable,
             orgsOfGroupsManagedTable,
@@ -471,6 +473,24 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
             openDigitalTwin3DViewer,
             setAssetWithCameraSelected,
         });
+    };
+
+    // a digital twin of a conceptual asset, from the Contents view: opened as from the switcher (its org and group)
+    const openFromContents = (asset: IAsset, digitalTwin: IDigitalTwin) => {
+        const [entry] = buildSwitcherEntries(
+            {
+                assets: [asset],
+                digitalTwins: digitalTwinsTable,
+                groups: groupsManagedTable,
+                orgs: orgsOfGroupsManagedTable,
+                buildings: buildingsFiltered,
+                floors: floorsFiltered,
+                digitalTwinsState,
+                sensorsState,
+            },
+            recentTwins,
+        );
+        if (entry) openFromSwitcher(entry, { digitalTwin, lastUsedAt: null });
     };
 
     // the twin open, opened again: its Viewer data changed (a 3D model, FEM results, its layout...)
@@ -583,6 +603,14 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     <span>Go to an asset or digital twin…</span>
                                     <kbd aria-hidden="true">Ctrl K</kbd>
                                 </MapSearchPill>
+                            )}
+                            {optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION && (
+                                <ContentsPanel
+                                    groups={groupsManagedTable}
+                                    assets={allAssetsTable}
+                                    digitalTwins={digitalTwinsTable}
+                                    onOpen={openFromContents}
+                                />
                             )}
                             {optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION && Object.keys(assetOfSubject).length !== 0 && (
                                 <LiveAssetPositions assetOfSubject={assetOfSubject} onPositions={addLivePositions} />

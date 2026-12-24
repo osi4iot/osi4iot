@@ -85,7 +85,13 @@ const Container = styled.div`
     }
 `;
 
-const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boolean }> = ({ groupId, assetId, subasset = false }) => {
+// conceptual: an asset without position (docs/grafo_assets.md §18), without route
+const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boolean; conceptual?: boolean }> = ({
+    groupId,
+    assetId,
+    subasset = false,
+    conceptual = false,
+}) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const [stored, setStored] = useState<AssetStateHistorySettings | null>(null);
@@ -124,7 +130,7 @@ const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boole
     const save = () => {
         setSaving(true);
         getAxiosInstance(refreshToken, authDispatch)
-            .put(url, subasset ? { statusChanges, snapshotMinutes } : { statusChanges, snapshotMinutes, geolocation }, axiosAuth(accessToken))
+            .put(url, subasset || conceptual ? { statusChanges, snapshotMinutes } : { statusChanges, snapshotMinutes, geolocation }, axiosAuth(accessToken))
             .then((response) => {
                 show(response.data as AssetStateHistorySettings);
                 toast.success("State history saved");
@@ -159,7 +165,7 @@ const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boole
                             ))}
                         </select>
                     </label>
-                    {subasset ? (
+                    {conceptual ? null : subasset ? (
                         <span className="help">
                             The route of this subasset is kept when its root asset keeps it, for the whole fleet (its State
                             history).

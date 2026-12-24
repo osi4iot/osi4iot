@@ -60,7 +60,10 @@ export const orgOverviewSettingsProblems = (s: OrgOverviewSettings): string[] =>
 export interface OrgOverviewGroup {
     id: number;
     name: string;
+    // the physical assets (availability, MTBF, MTTR and the time without data are theirs) and, apart, the conceptual
+    // ones (docs/grafo_assets.md §18); older servers do not send them
     assets: number;
+    conceptualAssets?: number;
     assetsWithHistory: number;
     inactiveAssets: number;
     availability: number | null;

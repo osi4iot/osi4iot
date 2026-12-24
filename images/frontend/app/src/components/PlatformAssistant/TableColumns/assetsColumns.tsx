@@ -43,7 +43,18 @@ export interface IAsset {
     context?: "asset" | "group" | "organization";
     // the asset above it in the asset graph (null: a root asset; docs/grafo_assets.md)
     parentAssetId?: number | null;
+    // physical: a thing in a place; conceptual: the frame of a content (a topic of a course), without position (§18)
+    nature?: AssetNature;
 }
+
+export type AssetNature = "physical" | "conceptual";
+
+export const NATURE_OPTIONS = [
+    { label: "Physical (a thing in a place)", value: "physical" },
+    { label: "Conceptual (the frame of a content, without position)", value: "conceptual" },
+];
+
+export const isConceptualAsset = (asset: { nature?: string } | null | undefined): boolean => asset?.nature === "conceptual";
 
 
 interface IAssetColumn extends IAsset {
@@ -178,6 +189,11 @@ export const Create_ASSETS_COLUMNS = (
             accessor: "description"
         },
         {
+            Header: "Nature",
+            accessor: "nature",
+            Cell: (props: any) => (isConceptualAsset(props.row?.original) ? "Conceptual" : "Physical"),
+        },
+        {
             // the asset that holds it in the asset graph (Group admin → Asset graph); empty: a root asset
             Header: "Parent",
             accessor: "parentAssetId",
@@ -221,11 +237,13 @@ export const Create_ASSETS_COLUMNS = (
             Cell: (props: any) => {
                 const rowIndex = parseInt(props.row.id, 10);
                 const row = props.rows.filter((row: any) => row.index === rowIndex)[0];
-                const assetId = row?.cells[0]?.value;
-                const orgId = row?.cells[1]?.value;
-                const assetType = row?.cells[4]?.value;
+                // by the row's data, not by the position of its cells (which moves when a column is added)
+                const asset = (row?.original ?? {}) as IAsset;
+                const assetId = asset.id;
+                const orgId = asset.orgId;
+                const assetType = asset.assetType;
                 const orgAcronym = orgsOfGroupManaged.filter((org: any) => org.id === orgId)[0].acronym;
-                const groupId = row?.cells[2]?.value;
+                const groupId = asset.groupId;
                 const groupAcronym = groupsManaged.filter((group: any) => group.id === groupId)[0].acronym;
                 const iconSvgString = assetTypes.filter((item: any) => item.orgId === orgId && item.type === assetType)[0].iconSvgString;
                 const assetInputData = {
@@ -233,14 +251,15 @@ export const Create_ASSETS_COLUMNS = (
                     orgId,
                     groupAcronym,
                     groupId,
-                    assetUid: row?.cells[3]?.value,
+                    assetUid: asset.assetUid,
                     assetType,
-                    description: row?.cells[5]?.value,
-                    iconRadio: row?.cells[6]?.value,
-                    iconSizeFactor: row?.cells[7]?.value,
-                    longitude: row?.cells[8]?.value,
-                    latitude: row?.cells[9]?.value,
-                    iconSvgString
+                    description: asset.description,
+                    iconRadio: asset.iconRadio,
+                    iconSizeFactor: asset.iconSizeFactor,
+                    longitude: asset.longitude,
+                    latitude: asset.latitude,
+                    iconSvgString,
+                    nature: asset.nature ?? "physical",
                 }
                 return <EditAsset assetId={assetId} rowIndex={rowIndex} assetInputData={assetInputData} />
             }
@@ -253,8 +272,8 @@ export const Create_ASSETS_COLUMNS = (
             Cell: (props: { row: { id: string; }; rows: any[]; }) => {
                 const rowIndex = parseInt(props.row.id, 10);
                 const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const assetId = row?.cells[0]?.value;
-                const groupId = row?.cells[2]?.value;
+                const assetId = row?.original?.id;
+                const groupId = row?.original?.groupId;
                 return <DeleteAssetModal assetId={assetId} groupId={groupId} rowIndex={rowIndex} refreshAssets={refreshAssets} />
             }
         }

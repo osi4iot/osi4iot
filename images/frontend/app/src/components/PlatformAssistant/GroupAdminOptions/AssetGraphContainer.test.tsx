@@ -49,9 +49,19 @@ describe("Group admin → Asset graph", () => {
         vi.spyOn(window, "prompt").mockReturnValue("South");
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi company"));
-        fireEvent.click(screen.getByRole("button", { name: /New folder/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^New folder/ }));
         await waitFor(() => expect(screen.getAllByText("South").length).toBeGreaterThan(0));
         expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/folder$/), { parentNodeUid: "nd_company01", name: "South" }, expect.anything());
+    });
+
+    it("creates a folder of the group, at the top", async () => {
+        post.mockResolvedValue({ data: { nodeUid: "nd_course01", graph } });
+        vi.spyOn(window, "prompt").mockReturnValue("Structures II");
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByRole("button", { name: /New group folder/ }));
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/folder$/), { parentNodeUid: null, name: "Structures II" }, expect.anything()),
+        );
     });
 
     it("lets a viewer look but not change", async () => {

@@ -11,7 +11,7 @@ import FormButtonsProps from "../../Tools/FormButtons";
 import FormTitle from "../../Tools/FormTitle";
 import { useAssetsDispatch, useAssetIdToEdit, useAssetRowIndexToEdit, setAssetsOptionToShow, useAssetInputData } from '../../../contexts/assetsOptions';
 import { ASSETS_OPTIONS, ASSETS_PREVIOUS_OPTIONS } from '../Utils/platformAssistantOptions';
-import { IAsset } from '../TableColumns/assetsColumns';
+import { IAsset, NATURE_OPTIONS } from '../TableColumns/assetsColumns';
 import { IAssetInputData } from '../../../contexts/assetsOptions/interfaces';
 import {
     setAssetBuildingId,
@@ -133,10 +133,17 @@ const assetInitInputFormData = {
     iconSvgString: ""
 }
 
+const NatureNote = styled.div`
+    font-size: 12px;
+    color: #f0b44c;
+    margin: -6px 0 10px;
+    max-width: 420px;
+`;
+
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-type FormikType = FormikProps<IAssetInputData>
+type FormikType = FormikProps<IAssetInputData & { nature: "physical" | "conceptual" }>
 
 interface EditAssetProps {
     orgsOfGroupManaged: IOrgOfGroupsManaged[];
@@ -163,7 +170,8 @@ const EditAsset: FC<EditAssetProps> = ({
     const assetsDispatch = useAssetsDispatch();
     const assetId = useAssetIdToEdit();
     const assetRowIndex = useAssetRowIndexToEdit();
-    const initialAssetData = useAssetInputData();
+    const storedAssetData = useAssetInputData();
+    const initialAssetData = { ...storedAssetData, nature: storedAssetData.nature ?? "physical" };
     const orgId = initialAssetData.orgId;
     const groupId = assets[assetRowIndex].groupId;
     const group = groupsManaged.filter(groupManaged => groupManaged.id === groupId)[0];
@@ -178,6 +186,10 @@ const EditAsset: FC<EditAssetProps> = ({
     const assetsTypeArray = assetTypesFiltered.map(item => item.type);
     const assetTypeOptions = convertArrayToOptions(assetsTypeArray);
     const initialAssetType = assetTypesFiltered.filter(item => item.type === initialAssetData.assetType)[0];
+    // the nature (docs/grafo_assets.md §18.5): changed on a root asset (its subassets change with it), never on a
+    // subasset nor on a control room
+    const subasset = assets[assetRowIndex].parentAssetId != null;
+    const savedNature = assets[assetRowIndex].nature ?? "physical";
     const [iconSvgString, setIconSvgString] = useState(initialAssetType.iconSvgString);
 
     useEffect(() => {
@@ -207,13 +219,15 @@ const EditAsset: FC<EditAssetProps> = ({
 
         const assetTypeId = assetTypesFiltered.filter(item => item.type === values.assetType)[0].id;
 
+        const conceptual = values.nature === "conceptual";
         const assetEditData = {
             description: values.description,
             assetTypeId,
             iconRadio: values.iconRadio,
             iconSizeFactor: values.iconSizeFactor,
-            longitude: values.longitude,
-            latitude: values.latitude,
+            longitude: conceptual ? 0 : values.longitude,
+            latitude: conceptual ? 0 : values.latitude,
+            ...(virtual || subasset ? {} : { nature: values.nature }),
         }
 
         getAxiosInstance(refreshToken, authDispatch)
@@ -326,20 +340,47 @@ const EditAsset: FC<EditAssetProps> = ({
                                             </SvgComponentContainerDiv>
                                         </SvgIconPreviewContainerDiv>
                                     }
-                                    <FormSection title="Asset location and icon size">
+                                    {!virtual && (subasset ? (
+                                        <FieldContainer>
+                                            <label>Nature</label>
+                                            <div>{savedNature === "conceptual" ? "Conceptual" : "Physical"} (that of its root asset)</div>
+                                        </FieldContainer>
+                                    ) : (
+                                        <>
+                                            <FormikControl
+                                                control='select'
+                                                label='Nature'
+                                                name='nature'
+                                                options={NATURE_OPTIONS}
+                                                type='text'
+                                            />
+                                            {formik.values.nature !== savedNature && (
+                                                <NatureNote>
+                                                    {formik.values.nature === "conceptual"
+                                                        ? "Conceptual: the asset and its subassets lose their position and leave the maps. It must have no geolocation sensors nor the route of its fleet on."
+                                                        : "Physical: give its position; its subassets start at it."}
+                                                </NatureNote>
+                                            )}
+                                        </>
+                                    ))}
+                                    <FormSection title={formik.values.nature === "conceptual" ? "Icon size" : "Asset location and icon size"}>
                                     <AssetLocationContainer>
-                                        <FormikControl
-                                            control='input'
-                                            label='Longitude'
-                                            name='longitude'
-                                            type='text'
-                                        />
-                                        <FormikControl
-                                            control='input'
-                                            label='Latitude'
-                                            name='latitude'
-                                            type='text'
-                                        />
+                                        {formik.values.nature !== "conceptual" && (
+                                            <>
+                                                <FormikControl
+                                                    control='input'
+                                                    label='Longitude'
+                                                    name='longitude'
+                                                    type='text'
+                                                />
+                                                <FormikControl
+                                                    control='input'
+                                                    label='Latitude'
+                                                    name='latitude'
+                                                    type='text'
+                                                />
+                                            </>
+                                        )}
                                         <FormikControl
                                             control='input'
                                             label='Icon radio (m)'
@@ -352,18 +393,20 @@ const EditAsset: FC<EditAssetProps> = ({
                                             name='iconSizeFactor'
                                             type='text'
                                         />
-                                        <SelectAssetLocationButtonContainer >
-                                            <SelectLocationButton type='button' onClick={() => selectLocation(formik.values)}>
-                                                Select location
-                                            </SelectLocationButton>
-                                        </SelectAssetLocationButtonContainer>
+                                        {formik.values.nature !== "conceptual" && (
+                                            <SelectAssetLocationButtonContainer >
+                                                <SelectLocationButton type='button' onClick={() => selectLocation(formik.values)}>
+                                                    Select location
+                                                </SelectLocationButton>
+                                            </SelectAssetLocationButtonContainer>
+                                        )}
                                     </AssetLocationContainer>
                                     </FormSection>
                                     <FormSection title="Topics for computed sensors">
                                         <ComputedTopics groupId={groupId} assetId={assetId} />
                                     </FormSection>
                                     <FormSection title="State history">
-                                        <AssetStateHistory groupId={groupId} assetId={assetId} subasset={assets[assetRowIndex].parentAssetId != null} />
+                                        <AssetStateHistory groupId={groupId} assetId={assetId} subasset={subasset} conceptual={savedNature === "conceptual"} />
                                     </FormSection>
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

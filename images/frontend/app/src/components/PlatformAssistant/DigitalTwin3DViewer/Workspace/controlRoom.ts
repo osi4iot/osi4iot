@@ -40,6 +40,8 @@ export interface ControlRoomAsset {
     assetUid: string;
     description: string;
     assetType: string;
+    // conceptual: the frame of a content, without position nor devices of its own; it is not "without data"
+    nature?: "physical" | "conceptual";
     state: Record<string, unknown>;
     lastUpdated: string | null;
     lastData: string | null;
