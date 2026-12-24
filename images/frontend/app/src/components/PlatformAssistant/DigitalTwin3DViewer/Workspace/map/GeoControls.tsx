@@ -178,6 +178,50 @@ export const LayerMenu: FC<{ layers: MapLayer[]; onShow: (id: string, shown: boo
     );
 };
 
+const FleetBox = styled(Menu)`
+    top: 44px;
+`;
+
+// The folders of the subassets of a Map panel (fleet.ts): a colour each, shown or hidden while looking
+export const FleetLegend: FC<{
+    folders: { key: string; color: string; count: number }[];
+    hidden: ReadonlySet<string>;
+    onShow: (key: string, shown: boolean) => void;
+}> = ({ folders, hidden, onShow }) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const away = (e: MouseEvent) => {
+            if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+        };
+        document.addEventListener("mousedown", away);
+        return () => document.removeEventListener("mousedown", away);
+    }, [open]);
+    if (folders.length === 0) return null;
+    const total = folders.reduce((n, f) => n + f.count, 0);
+    return (
+        <FleetBox ref={box}>
+            <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+                Subassets ({total})
+            </button>
+            {open && (
+                <ul aria-label="Folders of the subassets">
+                    {folders.map((f) => (
+                        <li key={f.key}>
+                            <label>
+                                <input type="checkbox" checked={!hidden.has(f.key)} onChange={(e) => onShow(f.key, e.target.checked)} />
+                                <span style={{ width: 10, height: 10, borderRadius: 5, background: f.color, display: "inline-block" }} />
+                                {f.key === "" ? "Not in a folder" : f.key} ({f.count})
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </FleetBox>
+    );
+};
+
 const Legends = styled.div`
     position: absolute;
     left: 10px;

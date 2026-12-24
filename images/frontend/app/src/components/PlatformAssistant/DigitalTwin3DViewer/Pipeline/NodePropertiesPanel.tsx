@@ -1561,7 +1561,8 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                     (formData.setStateMode === "state_from_payload" ||
                                         formData.action === "Get state of current asset" ||
                                         formData.action === "Get states of assets in current group" ||
-                                        formData.action === "Update geolocation of current asset")
+                                        formData.action === "Update geolocation of current asset" ||
+                                        formData.action === "Update geolocation of subassets")
                                 ),
                         )
                         .map((tab) => (
@@ -1604,7 +1605,17 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                         <option value="Update geolocation of current asset">
                                             Update geolocation of current asset
                                         </option>
+                                        <option value="Update geolocation of subassets">Update geolocation of subassets</option>
                                     </Select>
+                                    {formData.action === "Update geolocation of subassets" && (
+                                        <div style={{ color: "#9a9a9a", fontSize: 12, marginTop: 6, lineHeight: 1.45 }}>
+                                            Keeps the position of each subasset of this asset (a fleet) in its own state, from the
+                                            messages of a Listen node with Geolocation of subassets (payload.assetUid says whose; or
+                                            payload.assetDescription, its name, from a Function node that simulates the fleet). The
+                                            same throttle as the asset's own; the route is kept when this asset keeps it (Edit asset,
+                                            State history). No output.
+                                        </div>
+                                    )}
                                     {formData.action === "Update geolocation of current asset" && (
                                         <div style={{ color: "#9a9a9a", fontSize: 12, marginTop: 6, lineHeight: 1.45 }}>
                                             Keeps the latitude and longitude of each message (a Mobile geolocation or Geolocation
@@ -1831,8 +1842,17 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                 <option value="Topic reference">Topic reference</option>
                                 <option value="Generic nats">Generic nats</option>
                                 <option value="Generic mqtt">Generic mqtt</option>
+                                <option value="Geolocation of subassets">Geolocation of subassets</option>
                             </Select>
+                            {formData.listenTo === "Geolocation of subassets" && (
+                                <div style={{ color: "#9a9a9a", fontSize: 12, marginTop: 6, lineHeight: 1.45 }}>
+                                    Listens to the geolocation sensors of all the subassets of this asset (Group admin, Asset
+                                    graph) and adds to each message assetUid, assetDescription and path (its folders). Follows the
+                                    graph when it changes.
+                                </div>
+                            )}
                         </FormGroup>
+                        {formData.listenTo !== "Geolocation of subassets" && (
                         <FormGroup>
                             <Label>Topic</Label>
                             {formData.listenTo === "Topic reference" ? (
@@ -1908,6 +1928,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                 />
                             )}
                         </FormGroup>
+                        )}
                     </>
                 );
 

@@ -36,8 +36,23 @@ describe("State history of an asset (Edit asset)", () => {
         expect(save.disabled).toBe(false);
         fireEvent.click(save);
         await waitFor(() => expect(put).toHaveBeenCalled());
-        expect(put.mock.calls[0][1]).toEqual({ statusChanges: true, snapshotMinutes: 15 });
+        expect(put.mock.calls[0][1]).toEqual({ statusChanges: true, snapshotMinutes: 15, geolocation: false });
         await waitFor(() => expect((screen.getByText("Save state history") as HTMLButtonElement).disabled).toBe(true));
+    });
+
+    it("keeps the route on a root asset, for its fleet; a subasset says so instead", async () => {
+        get.mockResolvedValue({ data: { statusChanges: false, snapshotMinutes: 0, geolocation: false, rows: 0, lastRecorded: null } });
+        put.mockResolvedValue({ data: { statusChanges: false, snapshotMinutes: 0, geolocation: true, rows: 0, lastRecorded: null } });
+        put.mockClear();
+        const { unmount } = render(<AssetStateHistory groupId={3} assetId={5} />);
+        fireEvent.click(await screen.findByLabelText("Keep the route of this asset and of its subassets"));
+        fireEvent.click(screen.getByText("Save state history"));
+        await waitFor(() => expect(put).toHaveBeenCalled());
+        expect(put.mock.calls[0][1]).toEqual({ statusChanges: false, snapshotMinutes: 0, geolocation: true });
+        unmount();
+        render(<AssetStateHistory groupId={3} assetId={6} subasset />);
+        await screen.findByText(/when its root asset keeps it/);
+        expect(screen.queryByLabelText("Keep the route of this asset and of its subassets")).toBeNull();
     });
 
     it("says how much is kept", async () => {

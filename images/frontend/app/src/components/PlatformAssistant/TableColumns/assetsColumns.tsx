@@ -41,6 +41,8 @@ export interface IAsset {
     geolocationMode: string;
     // asset: a real one; group / organization: the virtual asset of a control room (ControlRoomButton)
     context?: "asset" | "group" | "organization";
+    // the asset above it in the asset graph (null: a root asset; docs/grafo_assets.md)
+    parentAssetId?: number | null;
 }
 
 
@@ -174,6 +176,18 @@ export const Create_ASSETS_COLUMNS = (
         {
             Header: "Description",
             accessor: "description"
+        },
+        {
+            // the asset that holds it in the asset graph (Group admin → Asset graph); empty: a root asset
+            Header: "Parent",
+            accessor: "parentAssetId",
+            Cell: (props: any) => {
+                const parentId = props.row?.original?.parentAssetId;
+                if (parentId == null) return "";
+                const rows = (props.data ?? []) as IAsset[];
+                const parent = rows.find((a) => a.id === parentId);
+                return parent ? parent.description || parent.assetUid : `#${parentId}`;
+            },
         },
         {
             Header: () => <div style={{ backgroundColor: '#202226' }}>Icon<br />radio</div>,

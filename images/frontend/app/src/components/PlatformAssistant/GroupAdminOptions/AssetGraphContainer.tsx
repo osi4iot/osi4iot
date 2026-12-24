@@ -1,0 +1,659 @@
+// Group admin → Asset graph (docs/grafo_assets.md): the folders, assets, subassets, devices, topics and sensors of a
+// group as a tree (and as a graph), searched and filtered by kind, with the details of the node chosen. Its
+// administrators create, rename, move and delete folders and make assets subassets by dragging them (admin_api
+// asset_graph, graphRules.ts); its editors change the colour of a node; the viewers look. It is read again when
+// anyone changes the graph (NATS assetgraph.Group_<uid>).
+import { DragEvent, FC, useCallback, useEffect, useMemo, useState } from "react";
+import styled from "styled-components";
+import { AxiosError } from "axios";
+import { ChevronDown, ChevronRight, Folder, FolderPlus, ListTree, Network, Package, Pencil, Radio, RefreshCw, Rss, Thermometer, Trash2 } from "lucide-react";
+import { Background, Controls, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
+import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
+import { getAxiosInstance } from "../../../tools/axiosIntance";
+import { useTable } from "../../../state";
+import { useNatsConnection } from "../DigitalTwin3DViewer/Utils/customHooks";
+import { focusRing, panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
+import {
+    AssetGraph,
+    GraphNode,
+    KIND_LABELS,
+    NODE_KINDS,
+    NodeKind,
+    colorOf,
+    countsOf,
+    dropProblem,
+    filteredRows,
+    graphLayout,
+    measuresOf,
+    treeRows,
+} from "./assetGraphModel";
+
+const domainName = getDomainName();
+const protocol = getProtocol();
+const api = (groupId: number) => `${protocol}://${domainName}/admin_api/asset_graph/${groupId}`;
+
+const KIND_ICONS: Record<NodeKind, FC<{ size?: number; color?: string }>> = {
+    folder: Folder,
+    asset: Package,
+    device: Radio,
+    topic: Rss,
+    sensor: Thermometer,
+};
+
+const Page = styled.div`
+    width: 100%;
+    max-width: 1400px;
+    box-sizing: border-box;
+    padding: 16px 20px 24px;
+    color: ${c.text};
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    flex: 1;
+
+    h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0;
+        margin-right: auto;
+    }
+    button,
+    select,
+    input {
+        font-size: 13px;
+        color: ${c.text};
+        background: ${c.field};
+        border: 1px solid ${c.border};
+        border-radius: 6px;
+        padding: 5px 9px;
+        ${focusRing}
+    }
+    button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        background: ${c.raised};
+    }
+    button:hover:not(:disabled) {
+        background: ${c.hover};
+    }
+    button:disabled {
+        color: ${c.textDisabled};
+        cursor: default;
+    }
+`;
+
+const Toolbar = styled.div`
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+`;
+
+const Body = styled.div`
+    display: flex;
+    gap: 12px;
+    flex: 1;
+    min-height: 420px;
+`;
+
+const Main = styled.div`
+    flex: 1;
+    min-width: 0;
+    border: 1px solid ${c.border};
+    border-radius: 8px;
+    background: ${c.surfaceSolid};
+    overflow: auto;
+    position: relative;
+`;
+
+const Side = styled.aside`
+    flex: 0 0 300px;
+    border: 1px solid ${c.border};
+    border-radius: 8px;
+    background: ${c.surfaceSolid};
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+
+    h2 {
+        font-size: 15px;
+        margin: 0;
+        word-break: break-word;
+    }
+    dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 10px;
+        margin: 0;
+    }
+    dt {
+        color: ${c.textMuted};
+    }
+    dd {
+        margin: 0;
+        word-break: break-word;
+    }
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+`;
+
+const Row = styled.div<{ $depth: number; $selected: boolean; $target: boolean }>`
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px 3px ${(p) => 8 + p.$depth * 20}px;
+    cursor: pointer;
+    background: ${(p) => (p.$target ? c.accentSoft : p.$selected ? c.selected : "transparent")};
+    outline: ${(p) => (p.$target ? `1px dashed ${c.accent}` : "none")};
+    &:hover {
+        background: ${(p) => (p.$selected ? c.selected : c.hover)};
+    }
+    .toggle {
+        width: 16px;
+        display: inline-flex;
+        color: ${c.textMuted};
+    }
+    .name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .tag {
+        color: ${c.textMuted};
+        font-size: 11px;
+    }
+`;
+
+const Top = styled.div<{ $target: boolean }>`
+    padding: 6px 10px;
+    color: ${c.textMuted};
+    font-size: 12px;
+    border-bottom: 1px solid ${c.divider};
+    background: ${(p) => (p.$target ? c.accentSoft : "transparent")};
+`;
+
+const Message = styled.p<{ $error?: boolean }>`
+    margin: 0;
+    color: ${(p) => (p.$error ? c.danger : c.textMuted)};
+`;
+
+const Counts = styled.span`
+    color: ${c.textMuted};
+    font-size: 12px;
+`;
+
+const AssetGraphContainer: FC = () => {
+    const { accessToken, refreshToken } = useAuthState();
+    const authDispatch = useAuthDispatch();
+    const groupsManaged = useTable("groupsManaged");
+    const { natsClient } = useNatsConnection();
+    const [groupId, setGroupId] = useState<number | null>(null);
+    const group = groupsManaged.find((g) => g.id === groupId) ?? null;
+    const role = group?.roleInGroup ?? "Admin";
+    const isAdmin = role === "Admin";
+    const isEditor = isAdmin || role === "Editor";
+    const [graph, setGraph] = useState<AssetGraph | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [reloads, setReloads] = useState(0);
+    const [view, setView] = useState<"tree" | "graph">("tree");
+    const [query, setQuery] = useState("");
+    const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(new Set(NODE_KINDS));
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    const [selectedUid, setSelectedUid] = useState<string | null>(null);
+    const [dragUid, setDragUid] = useState<string | null>(null);
+    const [targetUid, setTargetUid] = useState<string | null | undefined>(undefined);
+
+    useEffect(() => {
+        if (groupId === null && groupsManaged.length > 0) setGroupId(groupsManaged[0].id);
+    }, [groupId, groupsManaged]);
+
+    const http = useCallback(() => getAxiosInstance(refreshToken, authDispatch), [refreshToken, authDispatch]);
+    const reason = (e: unknown): string => {
+        const data = (e as AxiosError<{ message?: string }>)?.response?.data;
+        return data?.message || (e as Error)?.message || "The asset graph could not be changed";
+    };
+
+    useEffect(() => {
+        if (groupId === null) return;
+        let live = true;
+        http()
+            .get(api(groupId), axiosAuth(accessToken) as any)
+            .then((response) => {
+                if (!live) return;
+                setGraph(response.data as AssetGraph);
+                setError(null);
+            })
+            .catch((e: unknown) => {
+                if (live) setError(reason(e));
+            });
+        return () => {
+            live = false;
+        };
+    }, [groupId, reloads, accessToken, http]);
+
+    // anyone changed the graph of the group: read it again
+    const groupUid = group?.groupUid ?? "";
+    useEffect(() => {
+        if (!natsClient || !groupUid) return;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const sub = natsClient.subscribe(`assetgraph.Group_${groupUid}`);
+        (async () => {
+            for await (const _msg of sub) {
+                if (timer === null) {
+                    timer = setTimeout(() => {
+                        timer = null;
+                        setReloads((n) => n + 1);
+                    }, 1000);
+                }
+            }
+        })().catch(() => undefined);
+        return () => {
+            if (timer !== null) clearTimeout(timer);
+            sub.unsubscribe();
+        };
+    }, [natsClient, groupUid]);
+
+    // a write: the answer is the graph as it is now
+    const write = async (fn: () => Promise<{ data: unknown }>, done?: (data: any) => void) => {
+        setNotice(null);
+        try {
+            const { data } = await fn();
+            const next = (data as { graph?: AssetGraph }).graph ?? (data as AssetGraph);
+            if (next && Array.isArray(next.nodes)) setGraph(next);
+            done?.(data);
+        } catch (e) {
+            setNotice(reason(e));
+        }
+    };
+
+    const rows = useMemo(() => {
+        if (!graph) return [];
+        const filtering = query.trim() !== "" || kinds.size !== NODE_KINDS.length;
+        return filtering ? filteredRows(graph, query, kinds) : treeRows(graph, collapsed);
+    }, [graph, query, kinds, collapsed]);
+    const selected = graph?.nodes.find((n) => n.nodeUid === selectedUid) ?? null;
+    const byUid = useMemo(() => new Map((graph?.nodes ?? []).map((n) => [n.nodeUid, n])), [graph]);
+    const counts = graph ? countsOf(graph) : null;
+
+    const newFolder = () => {
+        if (!groupId || !selected) return;
+        const name = window.prompt(`Name of the new folder in ${selected.name}`)?.trim();
+        if (!name) return;
+        void write(
+            () => http().post(`${api(groupId)}/folder`, { parentNodeUid: selected.nodeUid, name }, axiosAuth(accessToken) as any),
+            (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? selected.nodeUid),
+        );
+    };
+    const rename = () => {
+        if (!groupId || !selected || selected.kind !== "folder") return;
+        const name = window.prompt("New name of the folder", selected.name)?.trim();
+        if (!name || name === selected.name) return;
+        void write(() => http().patch(`${api(groupId)}/node/${selected.nodeUid}`, { name }, axiosAuth(accessToken) as any));
+    };
+    const remove = () => {
+        if (!groupId || !selected || selected.kind !== "folder") return;
+        const empty = !graph?.nodes.some((n) => n.parentUid === selected.nodeUid);
+        if (!window.confirm(empty ? `Delete the folder ${selected.name}?` : `Delete the folder ${selected.name}? What it holds goes to the folder above.`)) return;
+        void write(
+            () => http().delete(`${api(groupId)}/node/${selected.nodeUid}${empty ? "" : "?liftChildren=true"}`, axiosAuth(accessToken) as any),
+            () => setSelectedUid(selected.parentUid),
+        );
+    };
+    const setColor = (color: string | null) => {
+        if (!groupId || !selected) return;
+        const props = { ...selected.props };
+        if (color) props.color = color;
+        else delete props.color;
+        void write(() => http().patch(`${api(groupId)}/node/${selected.nodeUid}/props`, { props }, axiosAuth(accessToken) as any));
+    };
+    const reorder = (step: -1 | 1) => {
+        if (!groupId || !selected || !graph) return;
+        const siblings = graph.nodes.filter((n) => n.parentUid === selected.parentUid).sort((a, b) => a.position - b.position);
+        const at = siblings.findIndex((n) => n.nodeUid === selected.nodeUid);
+        const to = at + step;
+        if (to < 0 || to >= siblings.length) return;
+        void write(() =>
+            http().post(`${api(groupId)}/move`, { nodeUid: selected.nodeUid, parentNodeUid: selected.parentUid, position: to }, axiosAuth(accessToken) as any),
+        );
+    };
+
+    // dragging a node onto another (or onto the top: a root asset)
+    const problem = dragUid && graph && targetUid !== undefined ? dropProblem(graph, dragUid, targetUid) : null;
+    const onDragOver = (e: DragEvent, uid: string | null) => {
+        if (!dragUid || !graph) return;
+        if (dropProblem(graph, dragUid, uid) === null) e.preventDefault();
+        setTargetUid(uid);
+    };
+    const onDrop = (e: DragEvent, uid: string | null) => {
+        e.preventDefault();
+        const nodeUid = dragUid;
+        setDragUid(null);
+        setTargetUid(undefined);
+        if (!groupId || !graph || !nodeUid) return;
+        const node = byUid.get(nodeUid);
+        if (!node || node.parentUid === uid) return;
+        const why = dropProblem(graph, nodeUid, uid);
+        if (why) {
+            setNotice(why);
+            return;
+        }
+        void write(() => http().post(`${api(groupId)}/move`, { nodeUid, parentNodeUid: uid }, axiosAuth(accessToken) as any));
+    };
+    const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset");
+
+    const flow = useMemo(() => {
+        if (!graph || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
+        const places = graphLayout(graph);
+        const nodes: Node[] = graph.nodes.map((n) => ({
+            id: n.nodeUid,
+            position: places.get(n.nodeUid) ?? { x: 0, y: 0 },
+            data: { label: `${KIND_LABELS[n.kind]} · ${n.name}` },
+            selected: n.nodeUid === selectedUid,
+            style: {
+                width: 200,
+                fontSize: 12,
+                background: c.raised,
+                color: c.text,
+                border: `1px solid ${colorOf(n) ?? (n.kind === "asset" ? c.accent : c.border)}`,
+            },
+            sourcePosition: "right" as never,
+            targetPosition: "left" as never,
+        }));
+        const edges: Edge[] = graph.edges.map((e) => ({
+            id: `${e.relation}-${e.parentUid}-${e.childUid}`,
+            source: e.relation === "measures" ? e.childUid : e.parentUid,
+            target: e.relation === "measures" ? e.parentUid : e.childUid,
+            animated: e.relation === "measures",
+            label: e.relation === "measures" ? "measures" : undefined,
+            style: e.relation === "measures" ? { stroke: c.accentText, strokeDasharray: "4 3" } : { stroke: c.textMuted },
+        }));
+        return { nodes, edges };
+    }, [graph, view, selectedUid]);
+
+    const kindsShown = (kind: NodeKind, on: boolean) =>
+        setKinds((k) => {
+            const next = new Set(k);
+            if (on) next.add(kind);
+            else next.delete(kind);
+            return next;
+        });
+
+    return (
+        <Page>
+            <Toolbar>
+                <h1>Asset graph</h1>
+                <select aria-label="Group" value={groupId ?? ""} onChange={(e) => setGroupId(Number(e.target.value))}>
+                    {groupsManaged.map((g) => (
+                        <option key={g.id} value={g.id}>
+                            {g.acronym ? `${g.acronym} · ${g.name}` : g.name}
+                        </option>
+                    ))}
+                </select>
+                <button type="button" aria-pressed={view === "tree"} onClick={() => setView("tree")}>
+                    <ListTree size={14} /> Tree
+                </button>
+                <button type="button" aria-pressed={view === "graph"} onClick={() => setView("graph")}>
+                    <Network size={14} /> Graph
+                </button>
+                <button type="button" onClick={() => setReloads((n) => n + 1)}>
+                    <RefreshCw size={14} /> Refresh
+                </button>
+            </Toolbar>
+            <Toolbar>
+                <input type="search" aria-label="Search the graph" placeholder="Search by name or uid" value={query} onChange={(e) => setQuery(e.target.value)} />
+                {NODE_KINDS.map((kind) => (
+                    <label key={kind} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <input type="checkbox" checked={kinds.has(kind)} onChange={(e) => kindsShown(kind, e.target.checked)} />
+                        {KIND_LABELS[kind]}s
+                    </label>
+                ))}
+                {counts && (
+                    <Counts>
+                        {counts.asset} assets ({counts.subassets} subassets), {counts.folder} folders, {counts.device} devices, {counts.topic} topics,{" "}
+                        {counts.sensor} sensors
+                    </Counts>
+                )}
+            </Toolbar>
+            {error && <Message $error>{error}</Message>}
+            {notice && (
+                <Message $error role="alert">
+                    {notice}
+                </Message>
+            )}
+            <Body>
+                <Main aria-label={view === "tree" ? "Tree of the asset graph" : "Graph of the assets"}>
+                    {!graph ? (
+                        <Message style={{ padding: 12 }}>{groupsManaged.length === 0 ? "You are in no group." : "Loading…"}</Message>
+                    ) : view === "graph" ? (
+                        <div style={{ position: "absolute", inset: 0 }}>
+                            <ReactFlow
+                                nodes={flow.nodes}
+                                edges={flow.edges}
+                                fitView
+                                nodesDraggable={false}
+                                nodesConnectable={false}
+                                onNodeClick={(_e, node) => setSelectedUid(node.id)}
+                                colorMode="dark"
+                            >
+                                <Background />
+                                <Controls showInteractive={false} />
+                            </ReactFlow>
+                        </div>
+                    ) : (
+                        <div role="tree">
+                            {isAdmin && dragUid && (
+                                <Top $target={targetUid === null} onDragOver={(e) => onDragOver(e, null)} onDrop={(e) => onDrop(e, null)}>
+                                    Drop here to make it a root asset
+                                </Top>
+                            )}
+                            {rows.length === 0 && <Message style={{ padding: 12 }}>Nothing matches.</Message>}
+                            {rows.map(({ node, depth, hasChildren }) => {
+                                const Icon = KIND_ICONS[node.kind];
+                                const open = !collapsed.has(node.nodeUid);
+                                return (
+                                    <Row
+                                        key={node.nodeUid}
+                                        role="treeitem"
+                                        aria-selected={node.nodeUid === selectedUid}
+                                        aria-expanded={hasChildren ? open : undefined}
+                                        $depth={depth}
+                                        $selected={node.nodeUid === selectedUid}
+                                        $target={!!dragUid && targetUid === node.nodeUid && problem === null}
+                                        draggable={draggable(node)}
+                                        onDragStart={(e) => {
+                                            e.dataTransfer.effectAllowed = "move";
+                                            setDragUid(node.nodeUid);
+                                        }}
+                                        onDragEnd={() => {
+                                            setDragUid(null);
+                                            setTargetUid(undefined);
+                                        }}
+                                        onDragOver={(e) => onDragOver(e, node.nodeUid)}
+                                        onDrop={(e) => onDrop(e, node.nodeUid)}
+                                        onClick={() => setSelectedUid(node.nodeUid)}
+                                        title={dragUid && targetUid === node.nodeUid && problem ? problem : undefined}
+                                    >
+                                        <span
+                                            className="toggle"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!hasChildren) return;
+                                                setCollapsed((s) => {
+                                                    const next = new Set(s);
+                                                    if (open) next.add(node.nodeUid);
+                                                    else next.delete(node.nodeUid);
+                                                    return next;
+                                                });
+                                            }}
+                                        >
+                                            {hasChildren ? open ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
+                                        </span>
+                                        <Icon size={14} color={colorOf(node) ?? (node.kind === "asset" ? c.accentText : c.textMuted)} />
+                                        <span className="name">{node.name}</span>
+                                        {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
+                                        {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
+                                    </Row>
+                                );
+                            })}
+                        </div>
+                    )}
+                </Main>
+                <Side aria-label="Details of the node">
+                    {!selected || !graph ? (
+                        <Message>
+                            Choose a node to see it.
+                            {isAdmin && " Drag an asset onto another to make it its subasset, or onto a folder to put it there."}
+                        </Message>
+                    ) : (
+                        <NodeDetails
+                            node={selected}
+                            graph={graph}
+                            parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
+                            isAdmin={isAdmin}
+                            isEditor={isEditor}
+                            onNewFolder={newFolder}
+                            onRename={rename}
+                            onDelete={remove}
+                            onColor={setColor}
+                            onReorder={reorder}
+                            onSelect={setSelectedUid}
+                        />
+                    )}
+                </Side>
+            </Body>
+        </Page>
+    );
+};
+
+const NodeDetails: FC<{
+    node: GraphNode;
+    graph: AssetGraph;
+    parent: GraphNode | null;
+    isAdmin: boolean;
+    isEditor: boolean;
+    onNewFolder: () => void;
+    onRename: () => void;
+    onDelete: () => void;
+    onColor: (color: string | null) => void;
+    onReorder: (step: -1 | 1) => void;
+    onSelect: (uid: string) => void;
+}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect }) => {
+    const color = colorOf(node);
+    const measures = measuresOf(graph, node.nodeUid);
+    const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
+    const canHoldFolders = node.kind === "folder" || (node.kind === "asset" && node.context !== "virtual");
+    return (
+        <>
+            <h2>{node.name}</h2>
+            <dl>
+                <dt>Kind</dt>
+                <dd>{node.kind === "asset" && node.isSubasset ? "Subasset" : KIND_LABELS[node.kind]}</dd>
+                {parent && (
+                    <>
+                        <dt>In</dt>
+                        <dd>
+                            <a href="#" onClick={(e) => (e.preventDefault(), onSelect(parent.nodeUid))} style={{ color: c.accentText }}>
+                                {parent.name}
+                            </a>
+                        </dd>
+                    </>
+                )}
+                {node.assetUid && (
+                    <>
+                        <dt>Uid</dt>
+                        <dd>{node.assetUid}</dd>
+                    </>
+                )}
+                {node.assetType && (
+                    <>
+                        <dt>Type</dt>
+                        <dd>{node.assetType}</dd>
+                    </>
+                )}
+                {node.kind === "asset" && Number.isFinite(node.longitude) && Number.isFinite(node.latitude) && (
+                    <>
+                        <dt>{node.isSubasset ? "Base" : "Position"}</dt>
+                        <dd>
+                            {node.latitude?.toFixed(5)}, {node.longitude?.toFixed(5)}
+                        </dd>
+                    </>
+                )}
+                {node.kind === "asset" && (
+                    <>
+                        <dt>Digital twin</dt>
+                        <dd>{(node.digitalTwinIds?.length ?? 0) > 0 ? "Yes" : node.isSubasset ? "No (that of its root asset)" : "No"}</dd>
+                    </>
+                )}
+                <dt>Holds</dt>
+                <dd>{children}</dd>
+                {measures.sensors.length > 0 && (
+                    <>
+                        <dt>Measured by</dt>
+                        <dd>{measures.sensors.map((s) => s.name).join(", ")}</dd>
+                    </>
+                )}
+                {measures.assets.length > 0 && (
+                    <>
+                        <dt>Measures</dt>
+                        <dd>{measures.assets.map((a) => a.name).join(", ")}</dd>
+                    </>
+                )}
+            </dl>
+            {isEditor && (
+                <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    Colour
+                    <input type="color" aria-label="Colour of the node" value={color ?? "#3d82f0"} onChange={(e) => onColor(e.target.value)} />
+                    {color && (
+                        <button type="button" onClick={() => onColor(null)}>
+                            None
+                        </button>
+                    )}
+                </label>
+            )}
+            {isAdmin && (
+                <div className="actions">
+                    {canHoldFolders && (
+                        <button type="button" onClick={onNewFolder}>
+                            <FolderPlus size={14} /> New folder
+                        </button>
+                    )}
+                    {node.kind === "folder" && (
+                        <>
+                            <button type="button" onClick={onRename}>
+                                <Pencil size={14} /> Rename
+                            </button>
+                            <button type="button" onClick={onDelete}>
+                                <Trash2 size={14} /> Delete
+                            </button>
+                        </>
+                    )}
+                    {(node.kind === "folder" || node.kind === "asset") && (
+                        <>
+                            <button type="button" aria-label="Move up" onClick={() => onReorder(-1)}>
+                                ↑
+                            </button>
+                            <button type="button" aria-label="Move down" onClick={() => onReorder(1)}>
+                                ↓
+                            </button>
+                        </>
+                    )}
+                </div>
+            )}
+            {!isAdmin && <Message>Only the group's administrators change the folders and the subassets.</Message>}
+        </>
+    );
+};
+
+export default AssetGraphContainer;

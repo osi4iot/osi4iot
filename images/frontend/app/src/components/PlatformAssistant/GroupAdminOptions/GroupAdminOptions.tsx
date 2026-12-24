@@ -29,6 +29,7 @@ import KnowledgeContainer from "./KnowledgeContainer";
 import AlarmHistoryContainer from "./AlarmHistoryContainer";
 import ApprovalHistoryContainer from "./ApprovalHistoryContainer";
 import GroupAiUsageContainer from "./GroupAiUsageContainer";
+import AssetGraphContainer from "./AssetGraphContainer";
 import SkillsContainer from "../Utils/SkillsContainer";
 import { reloadTable, TableName, usePersistentState, useTable, useTablesPending } from "../../../state";
 
@@ -242,6 +243,7 @@ const GroupAdminOptions: FC<{}> = () => {
                             <ApprovalHistoryContainer groupsManaged={groupsManagedTable} digitalTwins={digitalTwinsTable} />
                         )}
                         {optionToShow === GROUP_ADMIN_OPTIONS.AI_USAGE && <GroupAiUsageContainer />}
+                        {optionToShow === GROUP_ADMIN_OPTIONS.ASSET_GRAPH && <AssetGraphContainer />}
                     </>
                 )}
             </ContentContainer>

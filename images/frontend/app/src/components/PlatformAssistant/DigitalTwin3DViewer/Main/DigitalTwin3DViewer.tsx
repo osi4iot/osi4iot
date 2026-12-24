@@ -279,6 +279,7 @@ import { useBaseMaps } from "../Workspace/map/baseMapsApi";
 import { useGeoSets } from "../Workspace/map/geoSets";
 import { defaultMap, mapTopics } from "../Workspace/map/mapPanel";
 import type { MapAsset } from "../Workspace/map/mapOverlays";
+import { useFleet } from "../Workspace/map/fleetApi";
 import { ASSET_STATE_SOURCE, dataChartSources, dataChartTopics } from "../Workspace/dataChart/dataChart";
 import { useWithAssetState, withAssetStateOf } from "../Workspace/dataChart/assetStateSource";
 import { OtherFrameNotice } from "../Workspace/OtherFrameNotice";
@@ -2823,7 +2824,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const mapAssets = useMemo<MapAsset[]>(
         () =>
             (assetsForScope ?? [])
-                .filter((a) => digitalTwinSelected && a.groupId === digitalTwinSelected.groupId && (a.context ?? "asset") === "asset")
+                // the root assets of the group (the subassets are the layers of scope subassets: useFleet)
+                .filter(
+                    (a) =>
+                        digitalTwinSelected &&
+                        a.groupId === digitalTwinSelected.groupId &&
+                        (a.context ?? "asset") === "asset" &&
+                        (a.parentAssetId == null || a.id === digitalTwinSelected.assetId),
+                )
                 .map((a) => ({
                     name: a.description || a.assetUid,
                     lon: Number(a.longitude),
@@ -2832,6 +2840,21 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 })),
         [assetsForScope, digitalTwinSelected],
     );
+    // the subassets of the digital twin's asset, when a map of the slide (or the one edited) draws them
+    const fleetHours = useMemo(() => {
+        const maps = [...currentSlide.panels, ...(editingPanel ? [editingPanel] : [])].flatMap((p) => (p.type === "map" && p.map ? p.map.layers : []));
+        const layers = maps.filter((l) => l.type === "assets" && l.scope === "subassets");
+        if (layers.length === 0) return null;
+        return Math.max(0, ...layers.map((l) => (l.type === "assets" ? (l.trailHours ?? 0) : 0)));
+    }, [currentSlide.panels, editingPanel]);
+    const fleetTarget = useMemo(
+        () =>
+            fleetHours !== null && digitalTwinSelected && dtGroup?.groupUid
+                ? { groupId: digitalTwinSelected.groupId, groupUid: dtGroup.groupUid, assetId: digitalTwinSelected.assetId, trailHours: fleetHours }
+                : null,
+        [fleetHours, digitalTwinSelected, dtGroup?.groupUid],
+    );
+    const { fleet, now: fleetNow } = useFleet(fleetTarget, layoutAuth, natsClient);
     // the panels of a frame of a canvas see the messages of that frame ("$slide": "<slide>:<frame>") too
     const frameStores = useMemo(() => new Map<string, { live: LiveValueStore; data: LiveValueStore }>(), [liveStore, dataChartStore]);
     const storesOfPanel = (panel: WorkspacePanel): { live: LiveValueStore; data: LiveValueStore } => {
@@ -3846,6 +3869,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 baseMapsLoaded={baseMaps.loaded}
                                 store={storesOfPanel(panel).live}
                                 assets={mapAssets}
+                                fleet={fleet}
+                                fleetNow={fleetNow}
                                 label={panel.title ?? "Map"}
                                 geoSets={geoSets.sets}
                             />
@@ -4114,6 +4139,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         baseMapsLoaded={baseMaps.loaded}
                         baseMapsError={baseMaps.error}
                         assets={mapAssets}
+                        fleet={fleet}
+                        fleetNow={fleetNow}
                         geoSets={geoSets.sets}
                         onApply={applyPanel}
                         onDiscard={() => setEditingPanelId(null)}

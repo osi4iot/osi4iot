@@ -6,6 +6,7 @@ import type { LayerSpecification, SourceSpecification, StyleSpecification } from
 import { LABEL_FONT } from "./mapStyle";
 import { RADAR_MAX_ZOOM, RAINVIEWER_ATTRIBUTION } from "./radar";
 import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, floodAsField, parseGeoJson, pointText } from "./mapPanel";
+import { Fleet, fleetFeatures } from "./fleet";
 
 // what a field layer shows now: the corners of its grid, its picture and its isolines (MapView.tsx)
 export interface FieldShown {
@@ -27,12 +28,26 @@ export const sourceId = (layer: MapLayer) => `layer-${layer.id}`;
 const PREFIX = "layer-";
 export const isOverlay = (id: string) => id.startsWith(PREFIX);
 
-export const assetsData = (assets: MapAsset[], layer: Extract<MapLayer, { type: "assets" }>): FeatureCollection => ({
+// the subassets of the digital twin's asset as a layer draws them: the fleet, the folders hidden, and now (who is quiet)
+export interface FleetDraw {
+    fleet: Fleet;
+    hidden: ReadonlySet<string>;
+    now: number;
+}
+
+export const assetsData = (assets: MapAsset[], layer: Extract<MapLayer, { type: "assets" }>, fleet?: FleetDraw): FeatureCollection => ({
     type: "FeatureCollection",
-    features: assets
-        .filter((a) => layer.scope === "group" || a.twin)
-        .filter((a) => Number.isFinite(a.lon) && Number.isFinite(a.lat) && !(a.lon === 0 && a.lat === 0))
-        .map((a) => ({ type: "Feature", properties: { text: a.name, twin: a.twin }, geometry: { type: "Point", coordinates: [a.lon, a.lat] } })),
+    features: [
+        ...assets
+            .filter((a) => layer.scope === "group" || a.twin)
+            .filter((a) => Number.isFinite(a.lon) && Number.isFinite(a.lat) && !(a.lon === 0 && a.lat === 0))
+            .map((a) => ({
+                type: "Feature" as const,
+                properties: { text: a.name, twin: a.twin, kind: "asset" },
+                geometry: { type: "Point" as const, coordinates: [a.lon, a.lat] },
+            })),
+        ...(layer.scope === "subassets" && fleet ? fleetFeatures(fleet.fleet, layer.color, fleet.hidden, fleet.now, (layer.trailHours ?? 0) > 0) : []),
+    ],
 });
 
 export const pointsData = (points: MapPoint[], units?: string): FeatureCollection => ({
@@ -45,8 +60,8 @@ export const pointsData = (points: MapPoint[], units?: string): FeatureCollectio
 });
 
 // the data a layer starts with: the assets, the GeoJSON written in the panel; the messages' come later
-export const initialData = (layer: MapLayer, assets: MapAsset[]): FeatureCollection => {
-    if (layer.type === "assets") return assetsData(assets, layer);
+export const initialData = (layer: MapLayer, assets: MapAsset[], fleet?: FleetDraw): FeatureCollection => {
+    if (layer.type === "assets") return assetsData(assets, layer, fleet);
     if (layer.type === "geojson" && !layer.topicRef && layer.geojson) {
         const parsed = parseGeoJson(layer.geojson);
         return "error" in parsed ? EMPTY : parsed;
@@ -165,19 +180,47 @@ export const overlayStyle = (
         }
         sources[source] = { type: "geojson", data: dataOf(layer) };
         if (layer.type === "assets") {
+            // the subassets: the trail of each one, its base (a ring) when it is away, then the points
+            layers.push({
+                id: `${source}-trail`,
+                type: "line",
+                source,
+                filter: ["==", ["get", "kind"], "trail"] as never,
+                layout: { visibility, "line-join": "round", "line-cap": "round" },
+                paint: { "line-color": ["coalesce", ["get", "color"], layer.color] as never, "line-width": 2, "line-opacity": 0.7 },
+            });
+            layers.push({
+                id: `${source}-base`,
+                type: "circle",
+                source,
+                filter: ["==", ["get", "kind"], "base"] as never,
+                layout: { visibility },
+                paint: {
+                    "circle-radius": 4,
+                    "circle-color": "rgba(0,0,0,0)",
+                    "circle-stroke-color": ["coalesce", ["get", "color"], layer.color] as never,
+                    "circle-stroke-width": 1.5,
+                },
+            });
             layers.push({
                 id: `${source}-circle`,
                 type: "circle",
                 source,
+                filter: ["any", ["==", ["get", "kind"], "asset"], ["==", ["get", "kind"], "fleet"], ["!", ["has", "kind"]]] as never,
                 layout: { visibility },
                 paint: {
-                    "circle-radius": ["case", ["get", "twin"], 8, 6],
-                    "circle-color": layer.color,
+                    "circle-radius": ["case", ["==", ["get", "twin"], true], 8, ["==", ["get", "kind"], "fleet"], 5, 6] as never,
+                    "circle-color": ["coalesce", ["get", "color"], layer.color] as never,
+                    "circle-opacity": ["case", ["==", ["get", "stale"], true], 0.4, 1] as never,
                     "circle-stroke-color": "#ffffff",
-                    "circle-stroke-width": ["case", ["get", "twin"], 2.5, 1.5],
+                    "circle-stroke-opacity": ["case", ["==", ["get", "stale"], true], 0.4, 1] as never,
+                    "circle-stroke-width": ["case", ["==", ["get", "twin"], true], 2.5, 1.5] as never,
                 },
             });
-            layers.push(label(`${source}-label`, source, ["get", "text"], dark, visibility));
+            layers.push({
+                ...label(`${source}-label`, source, ["get", "text"], dark, visibility),
+                filter: ["any", ["==", ["get", "kind"], "asset"], ["==", ["get", "kind"], "fleet"], ["!", ["has", "kind"]]],
+            } as LayerSpecification);
         } else if (layer.type === "points") {
             layers.push({
                 id: `${source}-circle`,

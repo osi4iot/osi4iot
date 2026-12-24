@@ -3,6 +3,8 @@
 // state at most every so many minutes, taken when the state is written. Both off by default, so that the asset of a
 // digital twin used for teaching keeps nothing. The ground of the indicators of availability, MTBF/MTTR and time in
 // each status. Editors and administrators of the group set it (admin_api asset_state_history/:groupId/:assetId).
+// The route (a row at each position that moved) is set on a root asset for itself and its whole fleet of subassets
+// (docs/grafo_assets.md): a subasset says so instead.
 import { FC, useEffect, useState } from "react";
 import styled from "styled-components";
 import { toast } from "react-toastify";
@@ -19,6 +21,8 @@ export const SNAPSHOT_CHOICES = [0, 5, 15, 30, 60, 240, 1440];
 export interface AssetStateHistorySettings {
     statusChanges: boolean;
     snapshotMinutes: number;
+    // the route of the asset and of its subassets
+    geolocation?: boolean;
     rows: number;
     lastRecorded: string | null;
 }
@@ -81,12 +85,13 @@ const Container = styled.div`
     }
 `;
 
-const AssetStateHistory: FC<{ groupId: number; assetId: number }> = ({ groupId, assetId }) => {
+const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boolean }> = ({ groupId, assetId, subasset = false }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const [stored, setStored] = useState<AssetStateHistorySettings | null>(null);
     const [statusChanges, setStatusChanges] = useState(false);
     const [snapshotMinutes, setSnapshotMinutes] = useState(0);
+    const [geolocation, setGeolocation] = useState(false);
     const [saving, setSaving] = useState(false);
     const url = `${getProtocol()}://${getDomainName()}/admin_api/asset_state_history/${groupId}/${assetId}`;
 
@@ -94,6 +99,7 @@ const AssetStateHistory: FC<{ groupId: number; assetId: number }> = ({ groupId, 
         setStored(settings);
         setStatusChanges(settings.statusChanges);
         setSnapshotMinutes(settings.snapshotMinutes);
+        setGeolocation(!!settings.geolocation);
     };
 
     useEffect(() => {
@@ -111,12 +117,14 @@ const AssetStateHistory: FC<{ groupId: number; assetId: number }> = ({ groupId, 
         };
     }, [url, accessToken, refreshToken, authDispatch]);
 
-    const changed = !!stored && (stored.statusChanges !== statusChanges || stored.snapshotMinutes !== snapshotMinutes);
+    const changed =
+        !!stored &&
+        (stored.statusChanges !== statusChanges || stored.snapshotMinutes !== snapshotMinutes || !!stored.geolocation !== geolocation);
 
     const save = () => {
         setSaving(true);
         getAxiosInstance(refreshToken, authDispatch)
-            .put(url, { statusChanges, snapshotMinutes }, axiosAuth(accessToken))
+            .put(url, subasset ? { statusChanges, snapshotMinutes } : { statusChanges, snapshotMinutes, geolocation }, axiosAuth(accessToken))
             .then((response) => {
                 show(response.data as AssetStateHistorySettings);
                 toast.success("State history saved");
@@ -151,6 +159,17 @@ const AssetStateHistory: FC<{ groupId: number; assetId: number }> = ({ groupId, 
                             ))}
                         </select>
                     </label>
+                    {subasset ? (
+                        <span className="help">
+                            The route of this subasset is kept when its root asset keeps it, for the whole fleet (its State
+                            history).
+                        </span>
+                    ) : (
+                        <label>
+                            <input type="checkbox" checked={geolocation} onChange={(e) => setGeolocation(e.target.checked)} />
+                            Keep the route of this asset and of its subassets
+                        </label>
+                    )}
                     <span className="kept">
                         {stored.rows === 0
                             ? "Nothing kept yet."

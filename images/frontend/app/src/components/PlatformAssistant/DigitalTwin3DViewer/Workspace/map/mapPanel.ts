@@ -1,6 +1,7 @@
 // A Map panel (docs/mapas.md, §6): a base map of the platform (a PMTiles archive in the bucket, osi4iot maps add) and
 // over it layers, from bottom to top:
-//   - assets: the assets of the digital twin, or of its group, where they are
+//   - assets: the assets of the digital twin, or of its group (its root assets), where they are; or the subassets of the
+//     digital twin's asset (a fleet, docs/grafo_assets.md), live, with a legend of their folders and their trail
 //   - points: points of a message ({{topicRef}}: a list of items with their longitude, latitude and a value), as they
 //     arrive, coloured by their value when a scale is given
 //   - geojson: polygons, lines and points, written in the panel or carried by a message
@@ -69,9 +70,11 @@ interface MapLayerBase {
 }
 export interface MapAssetsLayer extends MapLayerBase {
     type: "assets";
-    // the digital twin's asset, or every asset of its group
-    scope: "twin" | "group";
+    // the digital twin's asset, every root asset of its group, or the subassets of the digital twin's asset (live)
+    scope: "twin" | "group" | "subassets";
     color: string;
+    // the subassets: the hours of route drawn behind each one (none: no trail)
+    trailHours?: number;
 }
 export interface MapPointsLayer extends MapLayerBase {
     type: "points";
@@ -258,6 +261,7 @@ export const withShown = (options: MapOptions, shown: Record<string, boolean>): 
 export const MAP_EXAGGERATION: [number, number] = [0.1, 10];
 
 export const DEFAULT_MAP_VIEW: MapView = { center: [-3.7, 40.4], zoom: 5, bearing: 0, pitch: 0 };
+export const TRAIL_MAX_HOURS = 168;
 export const LAYER_COLORS = ["#2f7cf6", "#e8590c", "#2b8a3e", "#ae3ec9", "#f59f00", "#0c8599"];
 
 export const defaultMap = (basemap?: string): MapOptions => ({
@@ -333,8 +337,13 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
     if (title) base.title = title;
     if (l.hidden === true) base.hidden = true;
     switch (l.type) {
-        case "assets":
-            return { ...base, type: "assets", scope: l.scope === "twin" ? "twin" : "group", color: color(l.color, LAYER_COLORS[0]) };
+        case "assets": {
+            const scope = l.scope === "twin" || l.scope === "subassets" ? l.scope : "group";
+            const layer: MapAssetsLayer = { ...base, type: "assets", scope, color: color(l.color, LAYER_COLORS[0]) };
+            const hours = Number(l.trailHours);
+            if (scope === "subassets" && Number.isFinite(hours) && hours >= 1 && hours <= TRAIL_MAX_HOURS) layer.trailHours = hours;
+            return layer;
+        }
         case "points": {
             if (typeof l.topicRef !== "string" || !TOPIC_REF.test(l.topicRef)) return null;
             const lon = path(l.lon);

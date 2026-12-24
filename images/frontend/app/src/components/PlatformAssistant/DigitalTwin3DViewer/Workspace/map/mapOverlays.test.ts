@@ -31,6 +31,8 @@ describe("the layers of a Map panel in MapLibre", () => {
         expect((style.sources["layer-g"] as { data: { features: unknown[] } }).data.features).toHaveLength(1);
         expect(style.layers.map((l) => l.id)).toEqual([
             "layer-r-raster",
+            "layer-a-trail",
+            "layer-a-base",
             "layer-a-circle",
             "layer-a-label",
             "layer-p-circle",
@@ -42,7 +44,7 @@ describe("the layers of a Map panel in MapLibre", () => {
         ]);
         expect(style.layers.filter((l) => l.id.startsWith("layer-g")).every((l) => (l.layout as { visibility: string }).visibility === "none")).toBe(true);
         // the points: coloured by their value from 0 (blue) to 10 (red)
-        const color = (style.layers[3].paint as Record<string, unknown>)["circle-color"] as unknown[];
+        const color = (style.layers[5].paint as Record<string, unknown>)["circle-color"] as unknown[];
         expect(JSON.stringify(color)).toContain('"interpolate"');
         expect(JSON.stringify(color)).toContain("#3b4cc0");
     });

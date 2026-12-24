@@ -9,7 +9,8 @@ import type { FeatureCollection } from "geojson";
 import type { GeoJSONSource, ImageSource, Map as MapLibreMap, RasterTileSource, StyleSpecification } from "maplibre-gl";
 import type { LiveValueStore } from "../liveValues";
 import type { BaseMap } from "./baseMapsApi";
-import { EMPTY, FieldShown, MapAsset, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
+import { EMPTY, FieldShown, FleetDraw, MapAsset, assetsData, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
+import { EMPTY_FLEET, Fleet, folderColors, folderKey } from "./fleet";
 import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt, withShown } from "./mapPanel";
 import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
 import { radarFrameAt, radarTileUrl, useRadarFrames } from "./radar";
@@ -17,7 +18,7 @@ import { DEM_PROTOCOL, DemSource, demMaxZoom, demProtocol, registerDem, withTerr
 import { GeoSetAccess, bilinear, indexOf, readGeoTime, variableOf } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
-import { FieldLegends, LayerMenu, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
+import { FieldLegends, FleetLegend, LayerMenu, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
 import { BACKGROUND, baseMapSourceUrl, mapStyle, pmtilesProtocol } from "./mapStyle";
 
 type MapLibre = typeof import("maplibre-gl");
@@ -110,6 +111,9 @@ export interface MapViewProps {
     geoSets?: GeoSetAccess[];
     // the menu to show and hide the layers while looking (the editor has its own list)
     layerMenu?: boolean;
+    // the subassets of the digital twin's asset (layers of assets with the scope subassets; fleetApi.ts), and now
+    fleet?: Fleet;
+    fleetNow?: number;
 }
 
 // the values of the geo layers at a point, as text
@@ -143,6 +147,8 @@ export const MapView: FC<MapViewProps> = ({
     baseMapsLoaded = true,
     geoSets = NO_SETS,
     layerMenu = true,
+    fleet = EMPTY_FLEET,
+    fleetNow,
 }) => {
     const [shown, setShown] = useState<Record<string, boolean>>({});
     const options = useMemo(() => withShown(panelOptions, shown), [panelOptions, shown]);
@@ -158,6 +164,11 @@ export const MapView: FC<MapViewProps> = ({
     goToRef.current = goTo;
     // the last data of each layer of messages, for when the style is built again
     const latest = useRef(new Map<string, FeatureCollection>());
+    // the subassets: the folders hidden while looking, and what the layers draw of them
+    const [hiddenFolders, setHiddenFolders] = useState<ReadonlySet<string>>(new Set());
+    const fleetDraw = useMemo<FleetDraw>(() => ({ fleet, hidden: hiddenFolders, now: fleetNow ?? Date.now() }), [fleet, hiddenFolders, fleetNow]);
+    const fleetRef = useRef(fleetDraw);
+    fleetRef.current = fleetDraw;
     const base = baseMaps.find((m) => m.name === options.basemap);
     const missingBase = !!options.basemap && baseMapsLoaded && !base;
 
@@ -227,7 +238,7 @@ export const MapView: FC<MapViewProps> = ({
     }, []);
 
     const style = useMemo<StyleSpecification>(() => {
-        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets), fieldOf, (layer) => radarRef.current(layer));
+        const overlays = overlayStyle(options, (layer) => latest.current.get(layer.id) ?? initialData(layer, assets, fleetRef.current), fieldOf, (layer) => radarRef.current(layer));
         const baseStyle = mapStyle(base, options.theme);
         return withOverlays(dem && terrain ? withTerrain(baseStyle, dem, terrain, options.theme) : baseStyle, overlays);
         // the URL of the base map is not part of its style (mapStyle.ts): a new one does not change it; the pictures of
@@ -300,6 +311,27 @@ export const MapView: FC<MapViewProps> = ({
     useEffect(() => {
         if (mapRef.current && goTo) go(mapRef.current, goTo);
     }, [goTo]);
+
+    // the layers of subassets: their sources change as the fleet moves (once a second at most: fleetApi.ts)
+    useEffect(() => {
+        const map = mapRef.current;
+        for (const layer of options.layers) {
+            if (layer.type !== "assets" || layer.scope !== "subassets") continue;
+            const data = assetsData(assets, layer, fleetDraw);
+            latest.current.set(layer.id, data);
+            (map?.getSource(sourceId(layer)) as GeoJSONSource | undefined)?.setData(data);
+        }
+    }, [fleetDraw, assets, options.layers, loaded]);
+    const fleetLayer = options.layers.find(
+        (l): l is Extract<MapLayer, { type: "assets" }> => l.type === "assets" && l.scope === "subassets" && !l.hidden,
+    );
+    const fleetFolders = useMemo(() => {
+        if (!fleetLayer || fleet.assets.length === 0) return [];
+        const colors = folderColors(fleet, fleetLayer.color);
+        const counts = new Map<string, number>();
+        for (const a of fleet.assets) counts.set(folderKey(a.path), (counts.get(folderKey(a.path)) ?? 0) + 1);
+        return [...colors].map(([key, color]) => ({ key, color, count: counts.get(key) ?? 0 }));
+    }, [fleet, fleetLayer]);
 
     // the layers of messages: their sources change as messages arrive (4 times a second at most)
     const topics = mapTopics(options).join(",");
@@ -445,6 +477,18 @@ export const MapView: FC<MapViewProps> = ({
             ))}
             <FieldLegends states={geoStates} radar={options.layers.some((l) => l.type === "radar" && !l.hidden) ? radarFrame?.time : undefined} />
             {layerMenu && <LayerMenu layers={options.layers} onShow={(id, on) => setShown((s) => ({ ...s, [id]: on }))} />}
+            <FleetLegend
+                folders={fleetFolders}
+                hidden={hiddenFolders}
+                onShow={(key, on) =>
+                    setHiddenFolders((h) => {
+                        const next = new Set(h);
+                        if (on) next.delete(key);
+                        else next.add(key);
+                        return next;
+                    })
+                }
+            />
             {tip && <ValueTip at={tip} lines={tip.lines} />}
             {series && <SeriesView series={{ ...series, now: shownTime }} onClose={() => setSeries(null)} />}
             {time.timeline.length > 0 && (

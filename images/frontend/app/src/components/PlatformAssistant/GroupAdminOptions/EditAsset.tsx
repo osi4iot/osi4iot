@@ -363,7 +363,7 @@ const EditAsset: FC<EditAssetProps> = ({
                                         <ComputedTopics groupId={groupId} assetId={assetId} />
                                     </FormSection>
                                     <FormSection title="State history">
-                                        <AssetStateHistory groupId={groupId} assetId={assetId} />
+                                        <AssetStateHistory groupId={groupId} assetId={assetId} subasset={assets[assetRowIndex].parentAssetId != null} />
                                     </FormSection>
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

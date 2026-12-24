@@ -260,7 +260,10 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const orgsOfGroupsManagedTable = useTable("orgsOfGroupsViewable");
     const groupsManagedTable = useTable("groupsViewable");
     const assetTypesTable = useTable("assetTypes");
-    const assetsTable = useTable("assets");
+    const allAssetsTable = useTable("assets");
+    // the Geolocation page shows the root assets: the subassets of a fleet are seen on the Map panel of their root's
+    // digital twin (docs/grafo_assets.md)
+    const assetsTable = useMemo(() => allAssetsTable.filter((asset) => asset.parentAssetId == null), [allAssetsTable]);
     const sensorTypesTable = useTable("sensorTypes");
     const sensorsTable = useTable("sensors");
     const digitalTwinsQuery = useTableQuery("digitalTwins");

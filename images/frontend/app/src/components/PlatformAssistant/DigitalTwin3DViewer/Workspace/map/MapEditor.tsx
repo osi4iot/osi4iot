@@ -37,6 +37,7 @@ import {
     parseGeoJson,
     rasterUrlProblem,
 } from "./mapPanel";
+import type { Fleet } from "./fleet";
 
 const { Backdrop, Dialog, Head, Body, Column, Preview, Help, Actions, Secondary, Primary, Close } = EditorParts;
 
@@ -227,6 +228,9 @@ export interface MapEditorProps {
     baseMapsLoaded: boolean;
     baseMapsError?: string | null;
     assets: MapAsset[];
+    // the subassets of the digital twin's asset (fleetApi.ts), for the preview
+    fleet?: Fleet;
+    fleetNow?: number;
     // the geo sets of the slide (the field and vectors layers)
     geoSets?: GeoSetAccess[];
     onApply: (panel: WorkspacePanel) => void;
@@ -235,7 +239,20 @@ export interface MapEditorProps {
 
 const NO_SETS: GeoSetAccess[] = [];
 
-export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, baseMapsLoaded, baseMapsError, assets, geoSets = NO_SETS, onApply, onDiscard }) => {
+export const MapEditor: FC<MapEditorProps> = ({
+    panel,
+    store,
+    topics,
+    baseMaps,
+    baseMapsLoaded,
+    baseMapsError,
+    assets,
+    fleet,
+    fleetNow,
+    geoSets = NO_SETS,
+    onApply,
+    onDiscard,
+}) => {
     const titleId = useId();
     const [title, setTitle] = useState(panel.title ?? "");
     const [options, setOptions] = useState<MapOptions>(() => panel.map ?? defaultMap(baseMaps[0]?.name));
@@ -646,12 +663,37 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                             <select
                                 aria-label={`Assets of layer ${n}`}
                                 value={layer.scope}
-                                onChange={(e) => setLayer(i, { ...layer, scope: e.target.value === "twin" ? "twin" : "group" })}
+                                onChange={(e) => {
+                                    const scope = e.target.value === "twin" || e.target.value === "subassets" ? e.target.value : "group";
+                                    const { trailHours: _trail, ...rest } = layer;
+                                    setLayer(i, scope === "subassets" ? { ...layer, scope } : { ...rest, scope });
+                                }}
                             >
-                                <option value="group">Every asset of the group</option>
+                                <option value="group">Every root asset of the group</option>
                                 <option value="twin">The digital twin's asset</option>
+                                <option value="subassets">The subassets of the digital twin's asset (live)</option>
                             </select>
                         </label>
+                        {layer.scope === "subassets" && (
+                            <label style={{ flex: "0 0 130px" }}>
+                                <span>Trail</span>
+                                <select
+                                    aria-label={`Trail of layer ${n}`}
+                                    value={layer.trailHours ?? 0}
+                                    onChange={(e) => {
+                                        const hours = Number(e.target.value);
+                                        const { trailHours: _trail, ...rest } = layer;
+                                        setLayer(i, hours > 0 ? { ...layer, trailHours: hours } : rest);
+                                    }}
+                                >
+                                    <option value={0}>None</option>
+                                    <option value={1}>Last hour</option>
+                                    <option value={6}>Last 6 h</option>
+                                    <option value={24}>Last 24 h</option>
+                                    <option value={168}>Last 7 days</option>
+                                </select>
+                            </label>
+                        )}
                         <label style={{ flex: "0 0 70px" }}>
                             <span>Colour</span>
                             <input aria-label={`Colour of layer ${n}`} type="color" value={layer.color} onChange={(e) => setLayer(i, { ...layer, color: e.target.value })} />
@@ -1138,6 +1180,8 @@ export const MapEditor: FC<MapEditorProps> = ({ panel, store, topics, baseMaps, 
                                 baseMapsLoaded={baseMapsLoaded}
                                 store={store}
                                 assets={assets}
+                                fleet={fleet}
+                                fleetNow={fleetNow}
                                 onViewChange={setView}
                                 goTo={goTo}
                                 label="Preview of the map"
