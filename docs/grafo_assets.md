@@ -857,3 +857,76 @@ Etapas:
     organizaciones (el `UPDATE`/`DELETE` no filtraba por organización); ahora es por id.
   - No se renombran las tablas (`asset_type`, `sensor_type`): el nombre interno no se ve y cambiarlo tocaría pipelines
     y Grafana sin ganar nada.
+- **G3e** (escrita, sin probar en una plataforma):
+  - **El subárbol en la plantilla**: la estructura añade `folders` (por su ruta desde el asset, cada una después de su
+    carpeta madre; hasta 50 y 5 niveles) y `subassets` (nombre, carpeta, plantilla de su aspecto por nombre, y sus
+    topics, sensores y dispositivos, como los del asset; hasta 100). *Save as template* los lee del grafo (un subasset
+    se guarda con su nombre sin el del asset delante). Create asset los crea (opción *Folders and subassets*, sí por
+    defecto): las carpetas bajo el asset, y cada subasset donde está el asset y de su naturaleza, con la plantilla de
+    su nombre en la organización (o de la plataforma) o la del asset si no hay ninguna, colocado en su carpeta. Se
+    llama como en la plantilla, porque los pipelines del gemelo pueden nombrarlo así («Taxi 01»), o «<asset> · <nombre>»
+    si el grupo ya tiene un asset con ese nombre. Lo que no se puede crear es un aviso, no un fallo. La plantilla de
+    `taxi_fleet` lleva sus seis taxis en *Electric* e *Hybrid*.
+  - **El progreso de la copia en el visor**: `GET /digital_twin_template_copy/:groupId/:digitalTwinId` (un Viewer); el
+    menú *Viewer data* dice cuánto lleva mientras el servidor copia (y no deja cargar ni descargar), y un aviso dice
+    cuándo acaba, para abrir el gemelo otra vez.
+
+## 22. G4: todo desde el grafo (diseño, 2026-12-24, por aprobar)
+
+Decisión del usuario (2026-12-24): los assets, carpetas, subassets, dispositivos, topics y sensores se crean y se
+editan desde el grafo, y se dejan de mostrar sus tablas. La página **Asset graph** pasa a ser la del grupo para todo
+lo que tiene.
+
+### 22.1 La página
+
+- Dos columnas: el árbol (o el grafo dibujado) a la izquierda y un **panel** a la derecha, más ancho que hoy, con el
+  detalle del nodo elegido o el formulario que se está llenando. Desaparecen los `window.prompt` y `window.confirm`.
+- **Crear donde se está**: cada fila tiene un botón **+** (y el menú del botón derecho) con lo que ese nodo puede
+  contener según las reglas (§4): en una carpeta, *Folder* y *Asset*; en un asset raíz, *Folder*, *Subasset*,
+  *Device* y *Topic* (del gemelo); en un subasset, lo mismo sin *Subasset*; en un dispositivo, *Topic*; en un topic,
+  *Sensor*. Arriba, *Asset* y *Folder* del grupo. Lo que no cabe no se ofrece; el panel abre el formulario con el
+  padre ya puesto.
+- **Detalle editable**: el panel enseña lo de hoy (§7) y lo que se puede cambiar se cambia allí (nombre o
+  descripción, icono y color, posición del asset, medidas del sensor, esquema y control de acceso del topic,
+  contraseña y estado del dispositivo). *Delete* dice antes lo que se lleva (sus hijos, su gemelo, sus datos).
+- **Varios a la vez**: selección con Ctrl/Mayús para mover o borrar varios nodos.
+- Las **medidas** (hoy la página *Measurements*) pasan a una pestaña del detalle del sensor y del topic: sus últimos
+  mensajes, paginados, y su descarga.
+- Un Viewer ve el grafo y los detalles sin los botones de cambiar; un Editor, lo de hoy (icono, color, orden).
+
+### 22.2 Los formularios
+
+- Los de siempre (`CreateAsset`, `EditAsset`, `CreateTopic`, `EditTopic`, `CreateSensor`, `EditSensor`) se separan de
+  las tablas: reciben el padre y devuelven el nodo hecho, sin el estado de la tabla (`backToTable`, contextos de
+  opciones). Se ven dentro del panel.
+- **Asset**: el de Create asset, con la plantilla, su estructura, su gemelo y su subárbol (G3). Un subasset toma la
+  naturaleza de su raíz y, si es físico, su posición por defecto.
+- **Topic**: en un dispositivo, de dispositivo (`dev2pdb`, `dev2dtm`…); en un asset, del gemelo. La referencia
+  (`dev2pdb_3`) la propone el formulario.
+- **Sensor**: en un topic: su asset es el del topic, que se puede cambiar por otro del mismo árbol (`measures`, G2d).
+
+### 22.3 admin_api
+
+- Rutas del grafo que crean y colocan en una sola operación, con el bloqueo del grupo, para que nada se vea a medio
+  hacer: `POST /asset_graph/:groupId/asset` (con `parentNodeUid`: raíz, carpeta o subasset), `…/topic` (en un
+  dispositivo o un asset) y `…/sensor` (en un topic). Por dentro usan lo de siempre (`createNewAsset`, `createTopic`,
+  `createNewSensor`); las rutas actuales se quedan para la CLI, los scripts y el agente.
+- Editar y borrar siguen en las rutas de cada entidad; el grafo se avisa como hoy (`assetGraph update`).
+
+### 22.4 Lo que hoy no está en el grafo
+
+- **Topics sin asset** (hechos en la página Topics, sin `asset_topic`): no tienen nodo. Propuesta: cuelgan de la sala
+  de control del grupo (el asset virtual, §18), que ya es raíz y no tiene gemelo propio. Así todo topic está en el
+  grafo y la página Topics no hace falta.
+- **Gemelos digitales**: su tabla se queda; el detalle del asset tiene *Create / Edit / Open digital twin*.
+
+### 22.5 Etapas
+
+- **G4a**: el panel y el botón **+**: carpetas y dispositivos con formularios en el panel (sin prompts), menú del
+  botón derecho, borrar diciendo lo que se lleva, selección múltiple.
+- **G4b**: assets y subassets desde el grafo: Create asset y Edit asset en el panel con el padre, ruta
+  `asset_graph/…/asset`, borrar un asset.
+- **G4c**: topics y sensores desde el grafo: crear, editar y borrar en el panel, rutas `…/topic` y `…/sensor`, las
+  medidas en el detalle.
+- **G4d**: los topics sin asset en la sala de control; se quitan del menú *Assets*, *Topics*, *Sensors* y
+  *Measurements* (y su código cuando esté probado).
