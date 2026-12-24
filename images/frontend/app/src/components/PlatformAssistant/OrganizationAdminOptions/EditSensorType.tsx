@@ -8,6 +8,12 @@ import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
 import FormTitle from "../../Tools/FormTitle";
+
+// a sensor made with a template keeps a copy of its name and icon (its measurements are its own)
+const APPLY_TO_EXISTING_OPTIONS = [
+    { label: "No: the sensors made with it keep their copy", value: "no" },
+    { label: "Yes: copy the name and icon again to the sensors made with it", value: "yes" },
+];
 import { SENSOR_TYPES_OPTIONS } from '../Utils/platformAssistantOptions';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
@@ -251,7 +257,7 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
     const onSubmit = (values: any, actions: any) => {
         // The icon is how the sensor is drawn around its asset.
         if (!iconSvgString || iconSvgString.trim() === "") {
-            toast.error("Select the icon svg file of the sensor type");
+            toast.error("Select the icon svg file of the sensor template");
             actions.setSubmitting(false);
             return;
         }
@@ -264,7 +270,9 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
             iconSvgString,
             dashboardRefreshString: values.dashboardRefresh,
             dashboardTimeWindow: values.dashboardTimeWindow,
-            defaultMeasurements: JSON.stringify(toMeasurements(values.defaultMeasurements))
+            defaultMeasurements: JSON.stringify(toMeasurements(values.defaultMeasurements)),
+            // the sensors made with it keep their copy, unless asked (stage G3a)
+            applyToExisting: values.applyToExisting === "yes",
         }
 
         setIsSubmitting(true);
@@ -291,6 +299,7 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
         dashboardRefresh: sensorTypes[sensorTypeRowIndex].dashboardRefreshString,
         dashboardTimeWindow: sensorTypes[sensorTypeRowIndex].dashboardTimeWindow,
         defaultMeasurements: measurementsText(sensorTypes[sensorTypeRowIndex].defaultMeasurements),
+        applyToExisting: "no",
     }
 
     const validationSchema = Yup.object().shape({
@@ -328,7 +337,7 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
 
     return (
         <>
-            <FormTitle isSubmitting={isSubmitting}>Edit sensor type</FormTitle>
+            <FormTitle isSubmitting={isSubmitting}>Edit sensor template</FormTitle>
             <StaticFormContainer>
                 <Formik initialValues={initialSensorTypeData} validationSchema={validationSchema} onSubmit={onSubmit} >
                     {
@@ -411,6 +420,13 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
                                         label='Default measurements'
                                         name='defaultMeasurements'
                                         textAreaSize='Small'
+                                    />
+                                    <FormikControl
+                                        control='select'
+                                        label='Copy the name and icon to the sensors made with it?'
+                                        name='applyToExisting'
+                                        options={APPLY_TO_EXISTING_OPTIONS}
+                                        type='text'
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

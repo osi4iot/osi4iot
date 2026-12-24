@@ -1,3 +1,4 @@
+import { findAssetType } from "../Geolocation/typeLookup";
 import { FC, useEffect, useState, useCallback, Suspense, useMemo } from "react";
 import styled from "styled-components";
 import { PLATFORM_ASSISTANT_HOME_OPTIONS } from "../Utils/platformAssistantOptions";
@@ -140,14 +141,12 @@ const MapSearchPill = styled.button`
     }
 `;
 
-const findAssetsWithMarker = (assetTypes: IAssetType[], assets: IAsset[]) => {
-    const assetTypesWithMarker = assetTypes.filter(
-        (item) => item.geolocationMode === "dynamic" && item.markerSvgString !== "",
-    );
-    const assetTypesIdArray = assetTypesWithMarker.map((item) => item.id);
-    const assetsWithMarker = assets.filter((asset) => assetTypesIdArray.includes(asset.assetTypeId));
-    return assetsWithMarker;
-};
+// the assets drawn with a marker: those that move and have one (their own copy of their template's)
+const findAssetsWithMarker = (assetTypes: IAssetType[], assets: IAsset[]) =>
+    assets.filter((asset) => {
+        const look = findAssetType(assetTypes, asset);
+        return look.geolocationMode === "dynamic" && !!look.markerSvgString;
+    });
 
 const filterAssetWithMarker = (
     assetsWithMarker: IAsset[],
@@ -563,9 +562,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const handleCloseViewer = () => {
         selectAsset(null);
         if (assetSelected) {
-            const assetTypeId = assetSelected.assetTypeId;
-            const assetType = assetTypesTable.find((at) => at.id === assetTypeId);
-            if (assetType?.geolocationMode === "dynamic") {
+            if (findAssetType(assetTypesTable, assetSelected).geolocationMode === "dynamic") {
                 resetBuildingSelection();
                 setOuterBounds(initialOuterBounds);
                 setUiValue(MAP_VIEW_KEY, null); // el mapa vuelve a encuadrarse, no a la vista anterior

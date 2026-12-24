@@ -380,7 +380,11 @@ const CreateSensor: FC<CreateSensorProps> = ({ backToTable, refreshSensors }) =>
         const url = `${protocol}://${domainName}/admin_api/sensor/${groupId}/${assetId}`;
         const config = axiosAuth(accessToken);
         const topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === values.topicRef)[0].topicId;
-        const sensorTypeId = sensorTypes.filter((sensorType) => sensorType.type === values.sensorType)[0].id;
+        // the template of the group's organization (template names are per organization)
+        const orgOfGroup = groupsManaged.filter((group) => group.acronym === values.groupAcronym)[0].orgId;
+        const sensorTypeId = sensorTypes.filter(
+            (sensorType) => sensorType.orgId === orgOfGroup && sensorType.type === values.sensorType,
+        )[0].id;
         const sensorData = {
             topicId,
             description: values.description,
@@ -463,7 +467,7 @@ const CreateSensor: FC<CreateSensorProps> = ({ backToTable, refreshSensors }) =>
                                 </FieldContainer>
                                 <FormikControl
                                     control="select"
-                                    label="Sensor type"
+                                    label="Sensor template"
                                     name="sensorType"
                                     options={sensorTypeOptions}
                                     type="text"

@@ -110,15 +110,20 @@ const EditSensor: FC<EdiSensorProps> = ({ sensors, backToTable, refreshSensors }
     const sensorAsset = assets.filter((asset) => asset.id === assetId)[0];
     const assetName = `Asset_${sensorAsset.assetUid}`;
     const assetDescription = sensorAsset.description;
+    // its template, by id (stage G3a): the sensor keeps a copy of it, and it may have been renamed or deleted since
     const sensorTypeId = storedSensor.sensorTypeId;
-    const initSensorType = sensorTypes.filter((sensorType) => sensorType.id === sensorTypeId)[0];
-    const [iconSvgString, setIconSvgString] = useState(initSensorType.iconSvgString);
+    const initSensorType = sensorTypes.find((sensorType) => sensorType.id === sensorTypeId);
+    const [iconSvgString, setIconSvgString] = useState(storedSensor.iconSvgString || initSensorType?.iconSvgString || "");
     const [sensorTypeOptions, setSensorTypeOptions] = useState<IOption[]>([]);
     const [topicRefOptions, setTopicRefOptions] = useState<IOption[]>([]);
 
     useEffect(() => {
         const sensorTypesFiltered = sensorTypes.filter((sensorType) => sensorType.orgId === orgId);
         const sensorTypeArray = findSensorTypeArray(sensorTypesFiltered);
+        // without its template, its own copy is kept while another template is not chosen
+        if (!initSensorType && storedSensor.sensorType && !sensorTypeArray.includes(storedSensor.sensorType)) {
+            sensorTypeArray.unshift(storedSensor.sensorType);
+        }
         setSensorTypeOptions(convertArrayToOptions(sensorTypeArray));
         const assetTopicsFiltered = assetTopics.filter((assetTopic) => assetTopic.assetId === assetId);
         const topicRefArray = findTopicRefArray(assetTopicsFiltered);
@@ -128,7 +133,11 @@ const EditSensor: FC<EdiSensorProps> = ({ sensors, backToTable, refreshSensors }
     const handleChangeSensorType = (e: { value: string }, formik: FormikType) => {
         const sensorType = e.value;
         formik.setFieldValue("sensorType", sensorType);
-        const sensorTypeSelected = sensorTypesFiltered.filter((item) => item.type === sensorType)[0];
+        const sensorTypeSelected = sensorTypesFiltered.find((item) => item.type === sensorType);
+        if (!sensorTypeSelected) {
+            setIconSvgString(storedSensor.iconSvgString ?? "");
+            return;
+        }
         setIconSvgString(sensorTypeSelected.iconSvgString);
         const measurements = measurementsText(sensorTypeSelected.defaultMeasurements);
         formik.setFieldValue("measurements", measurements);
@@ -140,7 +149,8 @@ const EditSensor: FC<EdiSensorProps> = ({ sensors, backToTable, refreshSensors }
         setIsSubmitting(true);
 
         const topicId = assetTopicsFiltered.filter((assetTopic) => assetTopic.topicRef === values.topicRef)[0].topicId;
-        const sensorTypeId = sensorTypesFiltered.filter((sensorType) => sensorType.type === values.sensorType)[0].id;
+        // the template chosen; the same one (or none, if it was deleted) keeps the sensor's copy
+        const sensorTypeId = sensorTypesFiltered.find((sensorType) => sensorType.type === values.sensorType)?.id ?? initSensorType?.id ?? null;
         const sensorData = {
             topicId,
             description: values.description,
@@ -168,7 +178,7 @@ const EditSensor: FC<EdiSensorProps> = ({ sensors, backToTable, refreshSensors }
 
     const initialSensorData = {
         topicRef: assetTopicsFiltered.filter((assetTopic) => assetTopic.topicId === storedSensor.topicId)[0].topicRef,
-        sensorType: sensorTypesFiltered.filter((sensorType) => sensorType.id === storedSensor.sensorTypeId)[0].type,
+        sensorType: initSensorType?.type ?? storedSensor.sensorType,
         description: storedSensor.description,
         measurements: measurementsText(storedSensor.measurements),
     };
@@ -228,7 +238,7 @@ const EditSensor: FC<EdiSensorProps> = ({ sensors, backToTable, refreshSensors }
                                 />
                                 <FormikControl
                                     control="select"
-                                    label="Sensor type"
+                                    label="Sensor template"
                                     name="sensorType"
                                     options={sensorTypeOptions}
                                     type="text"

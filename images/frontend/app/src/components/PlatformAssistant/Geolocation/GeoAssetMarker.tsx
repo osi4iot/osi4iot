@@ -1,3 +1,4 @@
+import { findAssetType } from "./typeLookup";
 import { FC, useEffect, useState } from "react";
 import { Marker } from "react-leaflet";
 import { StyledTooltip as Tooltip } from "./Tooltip";
@@ -75,7 +76,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
             eventHandlers={{ click: clickHandler }}
             icon={AssetIconMarker(
                 status,
-                assetTypes.filter((item) => item.id === asset.assetTypeId)[0].markerSvgString
+                findAssetType(assetTypes, asset).markerSvgString
             )}
         >
             <Tooltip sticky opacity={1}>

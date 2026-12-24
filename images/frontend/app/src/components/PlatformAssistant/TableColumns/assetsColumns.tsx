@@ -1,3 +1,4 @@
+import { findAssetType } from "../Geolocation/typeLookup";
 import { FC, useState, useEffect } from 'react';
 import { deleteConfirmingDataLoss } from "../../../tools/deleteConfirmingDataLoss";
 import { reloadTable } from "../../../state";
@@ -31,9 +32,13 @@ export interface IAsset {
     orgId: number;
     groupId: number;
     assetUid: string;
-    assetTypeId: number;
+    // the template it was made with (null: it was deleted; the asset keeps its copy)
+    assetTypeId: number | null;
     description: string;
+    // copied from its template (stage G3a): the name, icon, marker and geolocation mode
     assetType: string;
+    iconSvgString?: string;
+    markerSvgString?: string;
     iconRadio: number;
     iconSizeFactor: number;
     latitude: number;
@@ -245,7 +250,7 @@ export const Create_ASSETS_COLUMNS = (
                 const orgAcronym = orgsOfGroupManaged.filter((org: any) => org.id === orgId)[0].acronym;
                 const groupId = asset.groupId;
                 const groupAcronym = groupsManaged.filter((group: any) => group.id === groupId)[0].acronym;
-                const iconSvgString = assetTypes.filter((item: any) => item.orgId === orgId && item.type === assetType)[0].iconSvgString;
+                const iconSvgString = findAssetType(assetTypes, asset).iconSvgString;
                 const assetInputData = {
                     orgAcronym,
                     orgId,

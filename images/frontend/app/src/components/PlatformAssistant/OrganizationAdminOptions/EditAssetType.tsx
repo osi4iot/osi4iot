@@ -8,6 +8,13 @@ import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
 import FormTitle from "../../Tools/FormTitle";
+import { NATURE_OPTIONS } from "../TableColumns/assetsColumns";
+
+// an asset made with a template keeps a copy of it: its icon, marker, geolocation mode and state format
+const APPLY_TO_EXISTING_OPTIONS = [
+    { label: "No: the assets made with it keep their copy", value: "no" },
+    { label: "Yes: copy the template again to the assets made with it", value: "yes" },
+];
 import { ASSET_TYPES_OPTIONS } from '../Utils/platformAssistantOptions';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
@@ -137,6 +144,8 @@ interface IFormikValues {
     type: string;
     geolocationMode: string;
     assetStateFormat: string;
+    nature: string;
+    applyToExisting: string;
 }
 
 type FormikType = FormikProps<IFormikValues>
@@ -291,7 +300,10 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
             geolocationMode: values.geolocationMode,
             markerSvgFileName,
             markerSvgString,
-            assetStateFormat: values.assetStateFormat
+            assetStateFormat: values.assetStateFormat,
+            nature: values.nature,
+            // the assets made with it keep their copy, unless asked (stage G3a)
+            applyToExisting: values.applyToExisting === "yes",
         }
 
         setIsSubmitting(true);
@@ -317,6 +329,8 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
         type: assetTypes[assetTypeRowIndex].type,
         geolocationMode: assetTypes[assetTypeRowIndex].geolocationMode,
         assetStateFormat: JSON.stringify(assetTypes[assetTypeRowIndex].assetStateFormat),
+        nature: assetTypes[assetTypeRowIndex].nature ?? "physical",
+        applyToExisting: "no",
     }
 
     const validationSchema = Yup.object().shape({
@@ -363,7 +377,7 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
 
     return (
         <>
-            <FormTitle isSubmitting={isSubmitting}>Create asset type</FormTitle>
+            <FormTitle isSubmitting={isSubmitting}>Edit asset template</FormTitle>
             <StaticFormContainer>
                 <Formik initialValues={initialAssetTypeData} validationSchema={validationSchema} onSubmit={onSubmit} >
                     {
@@ -493,6 +507,20 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
                                         label='Asset state json format'
                                         name='assetStateFormat'
                                         textAreaSize='Small'
+                                    />
+                                    <FormikControl
+                                        control='select'
+                                        label='Nature of its new assets'
+                                        name='nature'
+                                        options={NATURE_OPTIONS}
+                                        type='text'
+                                    />
+                                    <FormikControl
+                                        control='select'
+                                        label='Copy the changes to the assets made with it?'
+                                        name='applyToExisting'
+                                        options={APPLY_TO_EXISTING_OPTIONS}
+                                        type='text'
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

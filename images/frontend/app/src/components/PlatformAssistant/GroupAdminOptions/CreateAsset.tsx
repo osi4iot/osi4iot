@@ -288,10 +288,11 @@ const CreateAsset: FC<CreateAssetProps> = ({
         const assetType = e.value;
         const orgAcronym = formik.values.orgAcronym;
         const orgId = orgsOfGroupManaged.filter((org) => org.acronym === orgAcronym)[0].id;
-        const iconSvgString = assetTypes.filter((item) => item.orgId === orgId && item.type === assetType)[0]
-            .iconSvgString;
-        setIconSvgString(iconSvgString);
+        const template = assetTypes.filter((item) => item.orgId === orgId && item.type === assetType)[0];
+        setIconSvgString(template.iconSvgString);
         formik.setFieldValue("assetType", assetType);
+        // the asset copies its template (stage G3a): its nature too, which can still be changed here
+        formik.setFieldValue("nature", template.nature === "conceptual" ? "conceptual" : "physical");
     };
 
     useEffect(() => {
@@ -476,7 +477,7 @@ const CreateAsset: FC<CreateAssetProps> = ({
                                 />
                                 <FormikControl
                                     control="select"
-                                    label="Asset type"
+                                    label="Asset template"
                                     name="assetType"
                                     options={assetTypeOptions}
                                     type="text"

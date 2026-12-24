@@ -6,6 +6,7 @@ import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
 import { IOption, axiosAuth, convertArrayToOptions, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
+import { NATURE_OPTIONS } from "../TableColumns/assetsColumns";
 import FormButtonsProps from "../../Tools/FormButtons";
 import FormTitle from "../../Tools/FormTitle";
 import { ASSET_TYPES_OPTIONS } from '../Utils/platformAssistantOptions';
@@ -137,6 +138,7 @@ interface IFormikValues {
     type: string;
     geolocationMode: string;
     assetStateFormat: string;
+    nature: string;
 }
 
 type FormikType = FormikProps<IFormikValues>
@@ -297,7 +299,8 @@ const CreateAssetType: FC<CreateAssetTypeProps> = ({
             geolocationMode,
             markerSvgFileName,
             markerSvgString,
-            assetStateFormat: values.assetStateFormat
+            assetStateFormat: values.assetStateFormat,
+            nature: values.nature,
         }
 
         setIsSubmitting(true);
@@ -323,7 +326,8 @@ const CreateAssetType: FC<CreateAssetTypeProps> = ({
         orgAcronym: initialOrg.acronym,
         type: "",
         geolocationMode: "static",
-        assetStateFormat: "{}"
+        assetStateFormat: "{}",
+        nature: "physical",
     }
 
     const validationSchema = Yup.object().shape({
@@ -370,7 +374,7 @@ const CreateAssetType: FC<CreateAssetTypeProps> = ({
 
     return (
         <>
-            <FormTitle isSubmitting={isSubmitting}>Create asset type</FormTitle>
+            <FormTitle isSubmitting={isSubmitting}>Create asset template</FormTitle>
             <StaticFormContainer>
                 <Formik initialValues={initialAssetTypeData} validationSchema={validationSchema} onSubmit={onSubmit} >
                     {
@@ -439,6 +443,13 @@ const CreateAssetType: FC<CreateAssetTypeProps> = ({
                                         </DataFileContainer>
                                     </FileSelectionContainer>
                                     </FormSection>
+                                    <FormikControl
+                                        control='select'
+                                        label='Nature of its assets'
+                                        name='nature'
+                                        options={NATURE_OPTIONS}
+                                        type='text'
+                                    />
                                     <FormikControl
                                         control='select'
                                         label='Geolocation mode'

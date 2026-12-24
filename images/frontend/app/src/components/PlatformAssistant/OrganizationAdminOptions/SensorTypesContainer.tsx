@@ -51,7 +51,7 @@ const SensorTypesContainer: FC<SensorTypesContainerProps> = ({
                 <TableWithPagination
                     dataTable={sensorTypes}
                     columnsTable={Create_SENSOR_TYPES_COLUMNS(refreshSensorTypes) as Column<any>[]}
-                    componentName="sensor type"
+                    componentName="sensor template"
                     reloadTable={refreshSensorTypes}
                     createComponent={() =>
                         setSensorTypesOptionToShow(

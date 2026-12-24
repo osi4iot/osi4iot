@@ -265,7 +265,7 @@ const CreateSensorType: FC<CreateSensorTypeProps> = ({
     const onSubmit = (values: any, actions: any) => {
         // The icon is how the sensor is drawn around its asset.
         if (!iconSvgString || iconSvgString.trim() === "") {
-            toast.error("Select the icon svg file of the sensor type");
+            toast.error("Select the icon svg file of the sensor template");
             actions.setSubmitting(false);
             return;
         }
@@ -346,7 +346,7 @@ const CreateSensorType: FC<CreateSensorTypeProps> = ({
 
     return (
         <>
-            <FormTitle isSubmitting={isSubmitting}>Create sensor type</FormTitle>
+            <FormTitle isSubmitting={isSubmitting}>Create sensor template</FormTitle>
             <StaticFormContainer>
                 <Formik initialValues={initialSensorTypeData} validationSchema={validationSchema} onSubmit={onSubmit} >
                     {

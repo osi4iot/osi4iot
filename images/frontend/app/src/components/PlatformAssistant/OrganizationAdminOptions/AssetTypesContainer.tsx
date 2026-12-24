@@ -46,7 +46,7 @@ const AssetTypesContainer: FC<AssetTypesContainerProps> = ({
                 <TableWithPagination
                     dataTable={assetTypes}
                     columnsTable={Create_ASSET_TYPES_COLUMNS(refreshAssetTypes)}
-                    componentName="asset type"
+                    componentName="asset template"
                     reloadTable={refreshAssetTypes}
                     createComponent={() =>
                         setAssetTypesOptionToShow(

@@ -171,8 +171,15 @@ const EditAsset: FC<EditAssetProps> = ({
     const assetId = useAssetIdToEdit();
     const assetRowIndex = useAssetRowIndexToEdit();
     const storedAssetData = useAssetInputData();
-    const initialAssetData = { ...storedAssetData, nature: storedAssetData.nature ?? "physical" };
-    const orgId = initialAssetData.orgId;
+    const editedAsset = assets[assetRowIndex];
+    const orgId = storedAssetData.orgId;
+    // its template, by id (stage G3a): the asset keeps a copy of it, and it may have been renamed or deleted since
+    const ownTemplate = assetTypes.find(item => item.id === editedAsset.assetTypeId && item.orgId === orgId);
+    const initialAssetData = {
+        ...storedAssetData,
+        assetType: ownTemplate?.type ?? storedAssetData.assetType,
+        nature: storedAssetData.nature ?? "physical",
+    };
     const groupId = assets[assetRowIndex].groupId;
     const group = groupsManaged.filter(groupManaged => groupManaged.id === groupId)[0];
     const groupAcronym = group.acronym;
@@ -184,13 +191,14 @@ const EditAsset: FC<EditAssetProps> = ({
         item => item.orgId === orgId && (virtual ? item.type === initialAssetData.assetType : !isControlRoomAssetType(item.type))
     );
     const assetsTypeArray = assetTypesFiltered.map(item => item.type);
+    // without its template, its own copy is kept while another template is not chosen
+    if (!ownTemplate && !assetsTypeArray.includes(initialAssetData.assetType)) assetsTypeArray.unshift(initialAssetData.assetType);
     const assetTypeOptions = convertArrayToOptions(assetsTypeArray);
-    const initialAssetType = assetTypesFiltered.filter(item => item.type === initialAssetData.assetType)[0];
     // the nature (docs/grafo_assets.md §18.5): changed on a root asset (its subassets change with it), never on a
     // subasset nor on a control room
     const subasset = assets[assetRowIndex].parentAssetId != null;
     const savedNature = assets[assetRowIndex].nature ?? "physical";
-    const [iconSvgString, setIconSvgString] = useState(initialAssetType.iconSvgString);
+    const [iconSvgString, setIconSvgString] = useState(editedAsset.iconSvgString ?? ownTemplate?.iconSvgString ?? "");
 
     useEffect(() => {
         const assetsPreviousOption = { assetsPreviousOption: ASSETS_PREVIOUS_OPTIONS.EDIT_ASSET };
@@ -217,7 +225,8 @@ const EditAsset: FC<EditAssetProps> = ({
             (values as any).iconSizeFactor = parseFloat((values as any).iconSizeFactor);
         }
 
-        const assetTypeId = assetTypesFiltered.filter(item => item.type === values.assetType)[0].id;
+        // the template chosen; the same one (or none, if it was deleted) keeps the asset's copy
+        const assetTypeId = assetTypesFiltered.find(item => item.type === values.assetType)?.id ?? ownTemplate?.id ?? null;
 
         const conceptual = values.nature === "conceptual";
         const assetEditData = {
@@ -287,8 +296,8 @@ const EditAsset: FC<EditAssetProps> = ({
 
     const handleChangeAssetType = (e: { value: string }, formik: FormikType) => {
         const assetType = e.value;
-        const iconSvgString = assetTypesFiltered.filter(item => item.type === assetType)[0].iconSvgString;
-        setIconSvgString(iconSvgString);
+        const template = assetTypesFiltered.find(item => item.type === assetType);
+        setIconSvgString(template ? template.iconSvgString : editedAsset.iconSvgString ?? "");
         formik.setFieldValue("assetType", assetType);
     }
 

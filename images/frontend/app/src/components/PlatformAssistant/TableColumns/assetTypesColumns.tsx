@@ -25,6 +25,8 @@ export interface IAssetType {
     isPredefined: boolean;
     isPredefinedString: string;
     assetStateFormat: string;
+    // physical or conceptual: the nature of the assets made with this template (stage G3a)
+    nature?: string;
 }
 
 interface IAssetTypeColumn extends IAssetType {
@@ -46,7 +48,7 @@ const DeleteAssetTypeModal: FC<DeleteAssetTypeModalProps> = ({ rowIndex, orgId, 
     const [isAssetTypeDeleted, setIsAssetTypeDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE ASSET TYPE";
-    const question = "Are you sure to delete this asset type?";
+    const question = "Are you sure to delete this asset template? The assets made with it keep what they copied.";
     const consequences = "Icon and marker svg data are going to be lost.";
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
@@ -143,6 +145,11 @@ export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Colum
             Header: () => <div style={{ backgroundColor: '#202226' }}>Geolocation<br />mode</div>,
             accessor: "geolocationMode",
             disableFilters: true,
+        },
+        {
+            Header: "Nature",
+            accessor: "nature",
+            filter: 'equals'
         },
         {
             Header: "Predefined",
