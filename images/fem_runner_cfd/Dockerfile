@@ -10,7 +10,7 @@
 
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS builder
 ARG TARGETARCH
-ARG FEM_GO_LIB_VERSION=v0.35.0
+ARG FEM_GO_LIB_VERSION=v0.36.0
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
