@@ -782,6 +782,19 @@ Etapas:
   - Frontend: *Asset templates* y *Sensor templates*; la naturaleza en la plantilla de asset (columna y formularios);
     *Copy the changes…* al editar; `typeLookup.ts` dibuja con la copia de la cosa; los formularios de edición
     conservan la copia si la plantilla se borró.
-- **G3b**: el subárbol en la plantilla y *Save as template*.
+- **G3b** (escrita, sin probar en una plataforma):
+  - `asset_type.structure` (jsonb): `{ topicsRef, sensorsRef, devices: [{ name, topicsRef }] }`
+    (`template/templateStructure.ts`: `parseStructure`, `structureProblems` —referencias, tipos de topic, medidas,
+    plantillas de sensor de la organización, dispositivos con topics de dispositivo, sin repetir—). Se valida al crear
+    y editar la plantilla.
+  - *Create asset* rellena sus ficheros de topics y sensores con los de la plantilla (editables) y manda `devices`;
+    admin_api los comprueba antes de crear nada y, tras crear el asset, hace cada dispositivo "<asset> · <nombre>" con
+    sus topics (`applyTemplateDevices`; el dispositivo por defecto se borra si queda vacío, o se usa si se llama igual).
+  - *Save as template*: `POST /asset_type_from_asset/:groupId/:assetId` `{ type }` (un Admin del grupo):
+    `templateFromAsset` copia el aspecto, la naturaleza y `structureOfAsset` (topics sin la marca del asset que los
+    creó, el esquema de los que escribe el usuario, sensores con sus medidas, dispositivos del grafo sin el nombre del
+    asset delante). En la página del grafo, en el detalle de un asset.
+  - Las plantillas de sensor ya no piden el refresco ni la ventana del dashboard (opcionales en admin_api).
+  - Corrige G3a: los DTO de las plantillas aceptan `applyToExisting` (la validación rechazaba la edición).
 - **G3c**: el gemelo en la plantilla (zip en el bucket, aplicado en el servidor; subir y bajar el `.zip`).
 - **G3d**: los ejemplos como plantillas; renombrar las tablas si hace falta.
