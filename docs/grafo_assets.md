@@ -1,0 +1,471 @@
+# El grafo de los assets: carpetas, subassets, dispositivos, topics y sensores (diseño, 2026-12-24)
+
+Un grafo por grupo que ordena lo que hoy son listas sueltas: los assets y sus subassets (una flota de camiones, de
+taxis o de aviones bajo el asset de su parking, su empresa o su aeropuerto), carpetas que solo clasifican, los
+dispositivos conectados que publican los datos, sus topics y los sensores de cada topic. Los tipos de asset y de
+sensor dejan de ser tablas con comportamiento y pasan a ser una biblioteca de plantillas.
+
+Estado: diseño, con las preguntas abiertas respondidas (2026-12-24, §16), por revisar. Se hace en tres etapas (§15), cada una desplegable por sí sola.
+
+## 1. Decisiones tomadas (2026-12-24)
+
+| Tema | Decisión |
+|---|---|
+| Estructura | Un **grafo** desde ya, no una columna padre en `asset`: nodos de varios tipos y aristas con relación, guardados en PostgreSQL (`patroni_admin`, esquema `grafanadb`), sin base de datos de grafos |
+| Tipos de nodo | `folder` (solo clasifica u ordena), `asset`, `device`, `topic`, `sensor` |
+| Forma de hoy | Un **árbol** de relaciones `contains` (un solo padre por nodo) más aristas `measures` de sensor a asset; un solo nivel de subassets. Las reglas que lo limitan están en admin_api y se relajan sin cambiar el esquema (§4.4) |
+| Gemelo digital | **Uno por asset raíz**, con su pipeline. Los subassets no tienen gemelo: el pipeline del padre escucha y escribe por ellos |
+| Grupo | Todo el árbol, el padre y sus subassets, en el **mismo grupo** |
+| Página Geolocation | Muestra **solo los assets raíz** (sin asset por encima). Los subassets se ven en el panel Map del gemelo del padre |
+| Posición y recorrido | Sin almacenamiento nuevo: la posición en `iot_data.assetState` (sección `geolocation`), el recorrido en `iot_data.asset_state_history` con la causa `geolocation` (§10) |
+| Activar el recorrido | **En el asset raíz, para toda la flota**: una casilla que vale para todos sus subassets, los de ahora y los que se añadan (§10) |
+| Posición fija del subasset | Un subasset **conserva su posición fija** (su base, su aparcamiento, su hangar) además de la viva (§10) |
+| Recuentos | Las salas de control, la salud, la disponibilidad y los contadores del grupo **cuentan los subassets** como assets (§4.1) |
+| Dashboards de Grafana por sensor | **Desaparecen** en G2 (§15) |
+| Topics | Debajo de su **dispositivo**; los que escribe el pipeline del gemelo (sin dispositivo físico) debajo del **asset** del gemelo |
+| Sensores | Debajo del **topic** que leen; una arista `measures` dice qué asset miden, aunque esté en otra rama (la pasarela de una línea que lee varias máquinas) |
+| Dispositivo | El extremo conectado (PLC, pasarela de borde, PC industrial, sensor con red propia, un móvil) y **la identidad con la que se conecta a NATS/MQTT**: sus credenciales y sus permisos en `auth_callout` (§11) |
+| Tipos | `asset_type` y `sensor_type` pasan a ser una **biblioteca de plantillas** (icono y valores por defecto, que se copian al crear el nodo) |
+| Visor y editor | Una página del **grupo** con el grafo entero, para verlo y editarlo (§7) |
+| Agente de IA | **Conoce el grafo**: un servidor MCP nuevo `asset_graph` para recorrerlo, un resumen en su contexto y las herramientas de datos que ya tiene resolviendo por el grafo (§9) |
+
+## 2. Lo que existe hoy
+
+- `grafanadb.asset`: `group_id`, `asset_uid`, `asset_type_id`, `description` (única en el grupo), `geolocation POINT`
+  (su posición fija), `icon_radio`, `icon_size_factor` y `context` (`asset`, o el asset virtual de una sala de control:
+  `group`, `organization`; `components/asset/controlRoom.ts`). No hay relación entre assets.
+- `grafanadb.asset_type`: icono, marcador, `geolocation_mode` (`static` / `dynamic`), `asset_state_format` (el formato
+  del estado del asset), `is_predefined`; por organización. Los tipos de las salas de control son predefinidos y no se
+  editan.
+- `grafanadb.sensor_type`: icono, `default_measurements` (los campos que mide), refresco y ventana de su dashboard de
+  Grafana; por organización.
+- `grafanadb.topic`: del grupo, con `topic_type` (`dev2pdb`, `dtm2pdb`, `sim2dtm`…), su esquema de mensaje y su
+  control de acceso MQTT. `grafanadb.asset_topic` los ata a un asset con una referencia (`topic_ref`).
+- `grafanadb.sensor`: de un asset (`asset_id`, el que mide) y de un topic (`topic_id`, el que lee), con su tipo, sus
+  `measurements` y su dashboard.
+- `grafanadb.digital_twin` (uno por asset, `asset_id`), con los topics y sensores que usa (`digital_twin_topic`,
+  `digital_twin_sensor`).
+- No hay dispositivos: un equipo publica con las credenciales de un usuario de la plataforma (`auth_callout`,
+  `user.go`), o como servicio NATS (`svc_<hash>`, `svc.go`). Las partes antiguas del `README.md` (§ MQTT, el formato
+  `.../Device_<hash>/...` y los certificados de cliente) describen una generación anterior de la plataforma que sí tenía
+  dispositivos.
+- La posición de los assets que se mueven: la escribe el nodo AssetState (*Update geolocation of current asset*,
+  `pipelines/nodes/assetGeolocation.go`: como mucho cada 5 s, si se movió 2 m, y un refresco por minuto) en
+  `assetState.geolocation`, pasando por `execWithHistory` (`pipelines/iotdb/assetState.go`). La página Geolocation la
+  lee de admin_api (`measurement_last_of_assets_geolocation`) con los subjects NATS de los sensores de geolocalización
+  del asset y la mueve en vivo (`Geolocation/liveAssetPositions.ts`). El panel Map usa solo la posición fija.
+
+## 3. El modelo
+
+Un ejemplo con todos los tipos de nodo:
+
+```
+Taxis Valencia (asset raíz, con gemelo)
+├─ dtm2pdb_1 (topic del gemelo)
+│  └─ Taxis en servicio (sensor calculado)
+├─ Zona norte (folder)
+│  ├─ Eléctricos (folder)
+│  │  └─ Taxi 0123 (asset)
+│  │     └─ Móvil del taxi 0123 (device)
+│  │        └─ dev2pdb_1 (topic)
+│  │           └─ GPS (sensor) ──measures──▶ Taxi 0123
+│  └─ Taxi 0789 (asset)
+└─ Zona sur (folder)
+   └─ Taxi 0999 (asset)
+
+Línea 1 (asset raíz, con gemelo)
+├─ Pasarela L1 (device)
+│  └─ dev2pdb_1 (topic)
+│     ├─ Temp. motor M3 (sensor) ──measures──▶ Máquina 3
+│     └─ Vibración M5 (sensor)  ──measures──▶ Máquina 5
+├─ Máquina 3 (asset)
+└─ Máquina 5 (asset)
+```
+
+### 3.1 Los nodos
+
+El grafo es la **estructura**; los datos de cada cosa siguen en su tabla (`asset`, `device`, `topic`, `sensor`), a
+la que el nodo apunta. Así el resto de la plataforma (pipelines, la ingesta, los históricos, las alarmas) sigue
+leyendo las mismas tablas, y el grafo se añade sin reescribirla.
+
+| Tipo | Apunta a | Lo propio del nodo |
+|---|---|---|
+| `folder` | nada | su nombre; color, icono y orden (`props`) |
+| `asset` | `grafanadb.asset` | icono, color y orden en el árbol (`props`) |
+| `device` | `grafanadb.device` (nueva, §11) | íd. |
+| `topic` | `grafanadb.topic` | íd. |
+| `sensor` | `grafanadb.sensor` | íd. |
+
+### 3.2 Las aristas
+
+| Relación | De → a | Qué dice | Hoy |
+|---|---|---|---|
+| `contains` | padre → hijo | dónde está cada cosa: el árbol | un solo padre por nodo |
+| `measures` | sensor → asset | qué asset mide el sensor | uno por sensor; el asset, del mismo árbol |
+
+Las aristas tienen un `position` (el orden entre hermanos, para el editor y la leyenda del mapa).
+
+### 3.3 Qué puede contener qué (`contains`)
+
+| Padre | Hijos |
+|---|---|
+| `folder` | `folder`, `asset` |
+| `asset` | `folder`, `asset` (subasset), `device`, `topic` (solo los del gemelo, §3.4) |
+| `device` | `topic` (solo los de dispositivo, §3.4) |
+| `topic` | `sensor` |
+| `sensor` | — |
+
+La matriz está en un solo sitio de admin_api (`components/assetGraph/graphRules.ts`): una regla nueva es una línea.
+
+### 3.4 Los topics según su tipo
+
+- **De dispositivo**, debajo de su `device`: los que el equipo publica o recibe (`dev2pdb`, `dev2pdb_wt`,
+  `dev2pdb_ma`, `dev2dtm`, `dev2sim`, `dtm2dev`).
+- **Del gemelo**, debajo del `asset` del gemelo: los que escribe o lee su pipeline y su visor (`dtm2pdb`, `sim2dtm`,
+  `dtm2sim`, `sim2llm`, `llm2sim`, `dtmlog`, `sim2state`, `state2sim`, `inject`, `approval`). Los valores calculados de
+  las salas de control son de este grupo.
+
+## 4. Reglas
+
+### 4.1 Las de hoy
+
+1. **Árbol**: cada nodo tiene como mucho un padre `contains` (un índice único parcial lo garantiza); así no hay
+   ciclos.
+2. **Raíz**: un nodo sin padre es siempre un `asset` (un asset raíz). Una carpeta, un dispositivo, un topic o un
+   sensor siempre tienen padre.
+3. **Un nivel de subassets**: un asset que es hijo (directo o a través de carpetas) de otro asset es un **subasset**;
+   un subasset no contiene assets ni carpetas con assets. Sí contiene sus dispositivos, topics y sensores.
+4. **Mismo grupo**: todos los nodos de un árbol, y los dos extremos de cada arista, del mismo grupo.
+5. **`measures`**: de un sensor a un asset de su mismo árbol (la raíz o uno de sus subassets), uno por sensor.
+6. **Gemelo**: solo un asset raíz tiene gemelo. Hacer subasset un asset con gemelo se rechaza (que se borre o se pase
+   su gemelo antes); crear el gemelo de un subasset, también.
+7. **Salas de control**: sus assets virtuales (`context` `group` / `organization`) son siempre raíz y no tienen
+   subassets ni carpetas.
+8. **Recuentos**: un subasset es un asset a todos los efectos de las salas de control del grupo y de la organización
+   (estado, alarmas, aprobaciones, disponibilidad, MTBF/MTTR, salud, «assets sin datos») y de los contadores del
+   grupo. Solo la página Geolocation y el alcance `group` del panel Map los dejan fuera (§10).
+
+### 4.2 Los nodos de cada asset, siempre
+
+Todo asset tiene su nodo: admin_api lo crea con el asset (en la misma transacción) y lo borra con él. Un asset recién
+creado es raíz; hacerlo subasset es moverlo debajo de otro asset o de una de sus carpetas.
+
+### 4.3 Borrar
+
+| Se borra | Pasa |
+|---|---|
+| un asset raíz | sus dispositivos, topics y sensores se borran con él, como hoy; sus subassets **no**: pasan a ser raíz (con sus dispositivos), como las carpetas vacías que quedan, que se borran |
+| un subasset | igual que un asset: con sus dispositivos, topics y sensores |
+| una carpeta | se rechaza si tiene hijos, salvo que se pida *subir los hijos* (pasan al padre de la carpeta) |
+| un dispositivo | con sus topics y sus sensores (lo que hoy hace borrar los topics de un asset) |
+| un topic, un sensor | como hoy |
+
+`utils/permissions/deletePolicy.ts` decide como hoy quién puede borrar qué y cuándo hay que confirmar la pérdida de
+datos medidos; el grafo solo añade los nodos que caen con cada cosa.
+
+### 4.4 Lo que se relajará después (sin cambiar el esquema)
+
+- Varios padres por nodo en relaciones de clasificación (una relación `classified_in`: un taxi en *Zona norte* y en
+  *Eléctricos*), comprobando que no se forman ciclos con una consulta recursiva antes de insertar.
+- Varios niveles de assets (una aerolínea → sus aeropuertos → sus aviones) y gemelos en niveles intermedios.
+- Más relaciones (`depends_on`, `feeds`, `powers`…), para el análisis de causas y de impacto.
+- Carpetas a nivel de grupo, sin asset raíz, para ordenar la página Geolocation y las listas de assets.
+
+## 5. El esquema
+
+```sql
+CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_node (
+    id          bigserial    PRIMARY KEY,
+    group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+    node_uid    varchar(40)  NOT NULL UNIQUE,
+    kind        varchar(16)  NOT NULL CHECK (kind IN ('folder', 'asset', 'device', 'topic', 'sensor')),
+    asset_id    bigint       REFERENCES grafanadb.asset(id)  ON DELETE CASCADE,
+    device_id   bigint       REFERENCES grafanadb.device(id) ON DELETE CASCADE,
+    topic_id    bigint       REFERENCES grafanadb.topic(id)  ON DELETE CASCADE,
+    sensor_id   bigint       REFERENCES grafanadb.sensor(id) ON DELETE CASCADE,
+    name        varchar(190),                 -- solo folder
+    props       jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    created     timestamptz  NOT NULL DEFAULT now(),
+    updated     timestamptz  NOT NULL DEFAULT now(),
+    -- exactamente la referencia de su tipo
+    CONSTRAINT chk_graph_node_ref CHECK (
+        (kind = 'folder' AND name IS NOT NULL AND num_nonnulls(asset_id, device_id, topic_id, sensor_id) = 0) OR
+        (kind = 'asset'  AND asset_id  IS NOT NULL AND num_nonnulls(device_id, topic_id, sensor_id) = 0) OR
+        (kind = 'device' AND device_id IS NOT NULL AND num_nonnulls(asset_id, topic_id, sensor_id) = 0) OR
+        (kind = 'topic'  AND topic_id  IS NOT NULL AND num_nonnulls(asset_id, device_id, sensor_id) = 0) OR
+        (kind = 'sensor' AND sensor_id IS NOT NULL AND num_nonnulls(asset_id, device_id, topic_id) = 0))
+);
+-- un nodo por cosa
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_asset  ON grafanadb.asset_graph_node (asset_id)  WHERE asset_id  IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_device ON grafanadb.asset_graph_node (device_id) WHERE device_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_topic  ON grafanadb.asset_graph_node (topic_id)  WHERE topic_id  IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_sensor ON grafanadb.asset_graph_node (sensor_id) WHERE sensor_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_graph_node_group ON grafanadb.asset_graph_node (group_id, kind);
+
+CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_edge (
+    id          bigserial    PRIMARY KEY,
+    group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+    parent_id   bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
+    child_id    bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
+    relation    varchar(32)  NOT NULL DEFAULT 'contains',
+    position    integer      NOT NULL DEFAULT 0,
+    created     timestamptz  NOT NULL DEFAULT now(),
+    CONSTRAINT chk_graph_edge_not_self CHECK (parent_id <> child_id),
+    UNIQUE (parent_id, child_id, relation)
+);
+-- hoy: un solo padre contains (el árbol) y un solo measures por sensor; quitar estos índices relaja la regla
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_parent   ON grafanadb.asset_graph_edge (child_id)  WHERE relation = 'contains';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_measures ON grafanadb.asset_graph_edge (parent_id) WHERE relation = 'measures';
+CREATE INDEX IF NOT EXISTS idx_graph_edge_child ON grafanadb.asset_graph_edge (child_id, relation);
+```
+
+- En `measures` el origen (`parent_id`) es el sensor y el destino (`child_id`) el asset: el índice único dice un
+  asset medido por sensor.
+- Los subárboles se leen con `WITH RECURSIVE` por `contains`; con unos miles de nodos por grupo es inmediato. Si un
+  día hace falta, una tabla de cierre (ancestro, descendiente, profundidad) se añade sin tocar estas.
+- Las tablas se crean en `migration.ts` (plataformas nuevas) y en un `ensureAssetGraph()` idempotente llamado desde
+  `index.ts` (las existentes); el relleno de los nodos de lo que ya hay (§14) solo en `REPLICA === "1"`.
+
+## 6. admin_api
+
+`components/assetGraph/`: el controlador, el DAL y las reglas (`graphRules.ts`, la matriz de §3.3 y las reglas de
+§4.1). Cada escritura comprueba las reglas dentro de la transacción (con el bloqueo del árbol: `SELECT … FOR UPDATE`
+sobre los nodos afectados) y publica el mensaje de administración (`component: "assetGraph"`, `action`, el
+`node_uid` de la raíz) para que pipelines y los visores lo vean.
+
+| Ruta | Rol | Qué |
+|---|---|---|
+| `GET /asset_graph/:groupId?root=<assetId>&kinds=` | Viewer | El grafo del grupo (o el árbol de un asset raíz, o solo unos tipos de nodo): nodos con su tipo, nombre, icono, referencia y `props`; aristas |
+| `GET /asset_graph/:groupId/search?q=` | Viewer | Los nodos cuyo nombre o descripción contiene el texto, con su ruta (el buscador del visor y el agente) |
+| `POST /asset_graph/:groupId/folder` | Admin | `{ parentNodeUid, name, props }` crea una carpeta |
+| `PATCH /asset_graph/:groupId/node/:nodeUid` | Admin | Renombra la carpeta o cambia `props` |
+| `POST /asset_graph/:groupId/move` | Admin | `{ nodeUid, parentNodeUid, position }` mueve un nodo (hacer subasset, clasificar, reordenar) |
+| `PUT /asset_graph/:groupId/measures/:sensorNodeUid` | Admin | `{ assetNodeUid }` el asset que mide un sensor |
+| `DELETE /asset_graph/:groupId/node/:nodeUid?liftChildren=` | Admin | Borra una carpeta (§4.3); los demás nodos se borran con su cosa |
+| `GET /asset_graph/:groupId/subassets/:assetId` | Viewer | Los subassets de un asset raíz con su ruta de carpetas, su posición guardada y los subjects de sus sensores de geolocalización (el panel Map, §10) |
+
+Todas con `groupExists` y la comprobación de que los nodos y assets de la ruta son del grupo
+(`middleware/groupOwnership.ts`). Las rutas actuales de assets, topics y sensores siguen como están y mantienen el
+grafo al crear y borrar.
+
+## 7. El visor y editor del grafo del grupo
+
+Una página nueva del grupo, **Group → Asset graph** (en el menú del grupo, junto a assets, topics y sensores), con
+el grafo entero del grupo: todos sus árboles, uno por asset raíz.
+
+- **Vistas**: árbol plegable (la principal: carpetas, assets, dispositivos, topics y sensores con su icono, y un
+  contador de hijos en lo plegado) y grafo dibujado (nodos y aristas, con las `measures` como flechas discontinuas,
+  disposición automática por niveles). Un filtro por tipo de nodo (p. ej. solo assets y carpetas) y un buscador que
+  abre la rama del nodo encontrado.
+- **Detalle del nodo** a un lado: lo que es (el asset con su tipo y su posición, el dispositivo con su estado de
+  conexión, el topic con su tipo y su subject, el sensor con sus medidas y el asset que mide), su ruta, su estado vivo
+  (el estado del asset, el último mensaje del topic) y enlaces a su edición en las páginas de siempre y a su gemelo.
+- **Editor** (Admin del grupo; el Editor solo icono, color y orden): crear, renombrar y borrar carpetas; arrastrar
+  un nodo a otro padre (hacer subasset, clasificar, mover un dispositivo, pasar un sensor a otro topic); reordenar
+  hermanos; asignar el asset que mide un sensor arrastrando la flecha; crear en un nodo sus hijos (un asset, un
+  dispositivo, un topic, un sensor) con los formularios de siempre. Lo que las reglas (§4) no permiten no se puede
+  soltar, y el motivo sale al pasar por encima; admin_api lo comprueba igualmente.
+- **Varias personas a la vez**: cada cambio publica el mensaje `assetGraph` y la página lo recibe por NATS y se
+  recarga; un movimiento sobre un nodo que otro acaba de cambiar se rechaza con el árbol nuevo.
+- La misma vista, filtrada al árbol de un asset raíz, sale en la edición de ese asset y en el gemelo (el panel Map,
+  la leyenda de subassets).
+- Hecho con React Flow, que el editor de pipelines ya usa (`Pipeline/Flow.tsx`), para la vista de grafo, y la lista
+  de árbol de la tabla de assets para la principal.
+
+## 8. El gemelo digital y su pipeline
+
+- El gemelo de un asset raíz ve **su subárbol**: los topics y sensores de sus subassets y dispositivos se ofrecen en
+  sus nodos como hoy los del asset (`Topic reference`, los sensores del gemelo). `digital_twin_topic` y
+  `digital_twin_sensor` siguen siendo la selección del gemelo; dejan de poder apuntar fuera de su subárbol.
+- **Listen**, opción nueva *Geolocation of subassets*: se suscribe a los topics de los sensores de geolocalización de
+  todos los subassets del gemelo y entrega cada mensaje con `assetUid` (el subasset) y `path` (sus carpetas, p. ej.
+  `["Zona norte", "Eléctricos"]`). Rehace las suscripciones con el mensaje de administración `assetGraph`
+  (`flows_manager/listen.go`).
+- **AssetState**, acción nueva *Update geolocation of subassets*: escribe la posición del `assetUid` del mensaje con el
+  mismo filtro que hoy (uno por subasset) y rechaza un asset que no sea subasset de su gemelo.
+- Los demás nodos (alarmas, agentes, consultas DuckDB) reciben los mensajes con `assetUid` y `path`, y pueden
+  agrupar por carpeta (alarmas por zona, por modelo de avión…). Las herramientas de datos de los agentes
+  (`agentdata`) ganan el filtro por subárbol.
+
+## 9. El agente de IA
+
+El agente de un gemelo tiene que entender qué hay y cómo se relaciona («¿qué taxis de la zona norte llevan una hora
+parados?», «¿qué sensor mide la temperatura del motor de la máquina 3 y por qué topic llega?», «si cae la pasarela de
+la línea 1, ¿qué máquinas se quedan sin datos?»). Todo el texto que ve el agente (descripciones de herramientas,
+resultados), en inglés.
+
+- **Servidor MCP `asset_graph`** (en `pipelines/mcp_servers/asset_graph`, como `asset_state`: lee por el endpoint de
+  datos de agentes, `agentdata`, con el token del gemelo; solo lectura). Herramientas:
+  - `graph-overview`: el resumen del alcance (raíces, carpetas, cuántos assets, dispositivos, topics y sensores por
+    carpeta);
+  - `list-nodes`: nodos filtrados por tipo, carpeta o ruta, nombre o texto, con su ruta;
+  - `get-node`: un nodo por su uid, nombre o ruta: su ruta, sus hijos, sus `measures` (en los dos sentidos), y lo
+    vivo de lo que es (el estado y la posición de un asset, el último mensaje de un topic, las medidas de un sensor);
+  - `impact`: lo que cuelga de un nodo o depende de él (los sensores y assets medidos que se quedan sin datos si cae
+    un dispositivo o un topic).
+- **Alcance**: el gemelo de un asset raíz ve su árbol; el de la sala de control del grupo, el grafo entero del grupo;
+  el de la vista de la organización, los de sus grupos. El límite lo pone `agentdata` con el token, como hoy el grupo.
+- **Contexto**: el prompt de sistema del agente recibe un resumen corto del grafo de su alcance (la raíz, las
+  carpetas de primer nivel con sus cuentas, los dispositivos), acotado (unos 1500 caracteres) y regenerado cuando
+  llega el mensaje `assetGraph`; el detalle, con las herramientas.
+- **Las herramientas que ya tiene** resuelven por el grafo: `list-sensors` y `list-asset-states` devuelven la ruta de
+  cada sensor y asset (y si es subasset y de quién); `sensor-history`, `sensor-statistics`, `latest-values`,
+  `get-asset-state` y las de gráficos aceptan un sensor o un asset por su ruta (`Zona norte/Eléctricos/Taxi 0123`) y
+  una carpeta para pedir todos los de dentro («la velocidad media de los taxis de la zona norte»).
+- **Una skill integrada** (`builtinSkills.ts`) que explica el modelo (tipos de nodo, `contains` y `measures`,
+  subassets, topics de dispositivo y del gemelo) y cuándo usar cada herramienta.
+- **Escribir en el grafo**: no en estas etapas. Más adelante, el agente del grupo podrá proponer cambios (mover a una
+  carpeta, crear un dispositivo) como aprobaciones que un Admin acepta.
+
+## 10. Posición y recorrido (y el panel Map)
+
+- **Posición**: la de cada subasset en su fila de `iot_data.assetState`, sección `geolocation`, como hoy la del asset
+  del gemelo.
+- **Posición fija**: la de `grafanadb.asset.geolocation`, que tiene todo asset, también un subasset: su base (el
+  aparcamiento de cada camión, el hangar de cada avión). Se edita como hoy en *Edit asset*. El panel Map la usa
+  mientras el subasset no tiene posición viva (aún no ha enviado ninguna) y puede mostrarla como una marca de base,
+  más discreta, unida a la posición viva; el agente la ve en `get-node` («¿qué camiones están fuera de su base?»).
+- **Recorrido**: `asset_state_history` con la causa nueva `geolocation` y `state` = solo la sección `geolocation`,
+  escrita en la misma transacción que la posición. **Se activa en el asset raíz para toda la flota**: una columna más
+  junto a las de historial, `history_geolocation BOOLEAN NOT NULL DEFAULT false`, en la fila de `iot_data.assetState`
+  del asset raíz (*Edit asset* del raíz: «Keep the route of its subassets»). Vale para todos sus subassets, los de
+  ahora y los que se añadan, y para el propio raíz si se mueve. El nodo AssetState *Update geolocation of subassets*
+  lee la casilla de su raíz (guardada en memoria y releída con el mensaje de administración del asset) y escribe la
+  fila de cada posición que pasa el filtro; los refrescos sin movimiento no dejan fila. Retención: la de la tabla (2
+  años). Una excepción por subasset («como la flota», sí, no) se podrá añadir después sin cambiar lo guardado.
+- **Página Geolocation**: solo los assets raíz; `measurement_last_of_assets_geolocation` deja fuera los subassets.
+- **Panel Map** (`docs/mapas.md`, M8): la capa `assets` gana el alcance `subassets` (el padre en su posición fija, sus
+  subassets en vivo, la leyenda en árbol con una casilla por carpeta, colores por carpeta, agrupación de marcadores,
+  estela opcional, atenuados los que llevan un rato sin posición). El alcance `group` muestra solo los assets raíz.
+
+## 11. El dispositivo como identidad
+
+`grafanadb.device`:
+
+```sql
+CREATE TABLE IF NOT EXISTS grafanadb.device (
+    id            bigserial    PRIMARY KEY,
+    group_id      bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+    device_uid    varchar(40)  NOT NULL UNIQUE,
+    name          varchar(190) NOT NULL,
+    description   text         NOT NULL DEFAULT '',
+    secret_hash   text,                       -- la contraseña, como la de los usuarios (password.go)
+    secret_salt   text,
+    is_disabled   boolean      NOT NULL DEFAULT false,
+    props         jsonb        NOT NULL DEFAULT '{}'::jsonb,  -- fabricante, modelo, firmware, IP… (libre)
+    created       timestamptz  NOT NULL DEFAULT now(),
+    updated       timestamptz  NOT NULL DEFAULT now(),
+    UNIQUE (group_id, name)
+);
+```
+
+- **Conexión**: usuario `dev_<deviceUid>` y su contraseña, por NATS o MQTT. `auth_callout` lo reconoce por el prefijo
+  (como `svc_`), comprueba la contraseña y que no esté desactivado, y le da permisos **solo sobre los subjects de los
+  topics que cuelgan de él**: publicar en los de tipo `dev2*`, suscribirse a los `dtm2dev`. Nada más del grupo.
+- La contraseña se genera al crear el dispositivo y se enseña **una vez**; se puede regenerar (la anterior deja de
+  valer) y desactivar el dispositivo.
+- Los usuarios siguen pudiendo publicar con sus credenciales como hoy (la página de móvil, las pruebas): el dispositivo
+  es la forma recomendada para los equipos, no la única.
+- Última conexión: `auth_callout` no escribe en la base de datos; la salud del gemelo ya cuenta los dispositivos que
+  enviaron datos en la hora, ahora por dispositivo y no por topic.
+
+## 12. Plantillas en lugar de tipos
+
+`grafanadb.node_template` sustituye a `asset_type` y `sensor_type`:
+
+```sql
+CREATE TABLE IF NOT EXISTS grafanadb.node_template (
+    id            bigserial    PRIMARY KEY,
+    org_id        bigint       REFERENCES grafanadb.org(id) ON DELETE CASCADE,  -- null: predefinida
+    template_uid  varchar(40)  NOT NULL UNIQUE,
+    kind          varchar(16)  NOT NULL CHECK (kind IN ('folder', 'asset', 'device', 'sensor')),
+    name          varchar(60)  NOT NULL,
+    icon_svg      text,
+    marker_svg    text,
+    defaults      jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    is_locked     boolean      NOT NULL DEFAULT false,  -- las de las salas de control
+    created       timestamptz  NOT NULL DEFAULT now(),
+    updated       timestamptz  NOT NULL DEFAULT now(),
+    UNIQUE (org_id, kind, name)
+);
+```
+
+- Al crear un nodo desde una plantilla se **copian** su icono, su marcador y sus valores por defecto; a partir de ahí
+  el nodo es independiente y cambiar la plantilla no cambia lo creado (como hoy no lo hacen los sensores ya creados al
+  cambiar `default_measurements`). También se puede crear un nodo sin plantilla, eligiendo solo el icono.
+- Lo que era de los tipos pasa a la cosa:
+  - asset: `icon_svg`, `marker_svg`, `geolocation_mode`, `state_format` (columnas nuevas de `grafanadb.asset`);
+  - sensor: `icon_svg` y sus `measurements` (que ya tiene); el refresco y la ventana del dashboard **no pasan**: los
+    dashboards de Grafana por sensor desaparecen en G2 (§15), como pide la arquitectura de cuentas
+    (`docs/arquitectura_cuentas.md`);
+  - carpeta y dispositivo: su icono en `props`.
+- Las plantillas predefinidas son las de los tipos predefinidos de hoy; las de las salas de control, bloqueadas.
+- `asset_type_id` y `sensor_type_id` se quedan, vacíos para lo nuevo, hasta que nada los lea; entonces se borran las
+  columnas y las tablas.
+
+## 13. Permisos
+
+- Ver el grafo (la página del grupo, la vista del gemelo): Viewer del grupo.
+- Crear y mover carpetas, hacer subassets, asignar `measures`, crear dispositivos y regenerar sus credenciales: Admin
+  del grupo (quien hoy crea assets, topics y sensores). Cambiar el icono, el color o el orden: Editor.
+- Plantillas: el administrador de la organización (quien hoy crea tipos); las predefinidas, el de la plataforma.
+- `auth_callout`: los permisos del dispositivo (§11). Los de usuarios y servicios no cambian.
+- Se actualiza la sección *Permissions* del `README.md` en las mismas entregas.
+
+## 14. Migración de las plataformas existentes
+
+Idempotente, en `REPLICA === "1"`, una etapa cada vez:
+
+- **G1**: un nodo `asset` por cada asset (todos raíz). Nada más cambia.
+- **G2**: por cada asset con topics de dispositivo, un dispositivo **sin credenciales** (`<descripción del asset> ·
+  device`) que cuelga del asset y del que cuelgan esos topics; los topics del gemelo, del asset; cada sensor, de su
+  topic, con `measures` a su `asset_id`. Los equipos siguen publicando como hasta ahora (con usuario) hasta que se les
+  den credenciales de dispositivo. `sensor.asset_id` y `asset_topic` se mantienen al día desde el grafo mientras haya
+  código que los lea.
+- **G3**: una plantilla por cada tipo; los valores de cada tipo copiados a sus assets y sensores.
+
+## 15. Etapas
+
+### G1. El grafo con assets y carpetas (la flota)
+
+- Las tablas `asset_graph_node` y `asset_graph_edge`, el relleno, las rutas de §6 sin `measures`, y el nodo de cada
+  asset nuevo.
+- Frontend: el visor y editor del grafo del grupo (§7) con carpetas y assets; su vista filtrada en la edición del
+  asset raíz. En la tabla de assets, su asset padre.
+- Página Geolocation: solo los assets raíz.
+- Pipelines: Listen *Geolocation of subassets* y AssetState *Update geolocation of subassets*; el mensaje
+  `assetGraph`.
+- El recorrido: `history_geolocation` en el asset raíz y la causa `geolocation` (§10).
+- El panel Map: el alcance `subassets` con la leyenda en árbol (M8 de `docs/mapas.md`).
+- El agente: el servidor MCP `asset_graph` con assets y carpetas, el resumen en el contexto, las rutas en
+  `list-sensors` y `list-asset-states`, la skill integrada.
+- Un gemelo de ejemplo: una flota con su parking, sus carpetas y unos vehículos simulados.
+
+### G2. Dispositivos, topics y sensores en el grafo
+
+- `grafanadb.device`, los nodos `device`, `topic` y `sensor`, las aristas `measures`, la migración.
+- `auth_callout`: `dev_<uid>`, sus permisos por los topics de su subárbol; la regeneración y la desactivación.
+- Frontend: los dispositivos en el editor del árbol (crear, ver sus credenciales una vez, regenerarlas), los topics y
+  sensores bajo ellos; la creación de un asset con sus topics pasa a crear su dispositivo.
+- La salud del gemelo por dispositivo.
+- **Sin dashboards de Grafana por sensor**: los sensores nuevos ya no crean el suyo; la migración borra los que hay
+  (en Grafana y en `grafanadb.dashboard`) y las columnas `sensor.dashboard_id` y `sensor.dashboard_url`; el enlace
+  al dashboard sale de las tablas y de la página Geolocation. Los datos se ven en el visor del gemelo y en el
+  detalle del nodo (§7).
+- El visor y editor con dispositivos, topics, sensores y las flechas `measures`.
+- El agente: dispositivos, topics y sensores en `asset_graph`, la herramienta `impact`, y las herramientas de datos
+  aceptando rutas y carpetas.
+
+### G3. Plantillas
+
+- `node_template`, las columnas nuevas de `asset` y `sensor`, la copia de los tipos.
+- Frontend: los formularios de asset y sensor eligen plantilla o icono; las páginas de tipos pasan a ser la biblioteca
+  de plantillas (unos 45 ficheros del frontend y 20 de admin_api tocan los tipos hoy).
+- Al final, sin lectores, se borran `asset_type`, `sensor_type` y sus columnas.
+
+## 16. Preguntas respondidas (2026-12-24)
+
+1. ¿Dónde se activa el recorrido? En el asset raíz, para toda la flota (§10).
+2. ¿Siguen los dashboards de Grafana por sensor? No: desaparecen en G2 (§15).
+3. ¿Cuentan los subassets en las salas de control y los contadores del grupo? Sí (§4.1, regla 8).
+4. ¿Puede un subasset tener su propia posición fija? Sí, su base, además de la viva (§10).
