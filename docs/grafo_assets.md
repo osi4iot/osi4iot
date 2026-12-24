@@ -733,5 +733,17 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
   el frontend: sin columnas de dashboard en la tabla de sensores; pulsar un sensor en Geolocation avisa de que sus
   datos se ven en el gemelo, y en el modelo 3D el marcador abre o cierra su tarjeta. Un admin_api anterior
   falla con los sensores de una base así migrada (volver a él pide recrear las columnas).
-- **G2d**: la salud del gemelo por dispositivo, la herramienta `impact` del agente y las herramientas de datos con
-  rutas y carpetas; asignar `measures` a mano (`PUT /measures/:sensorNodeUid`).
+- **G2d** (escrita, sin probar en una plataforma):
+  - Salud: el panel Health cuenta los dispositivos del grafo de cada asset (`controlRoomData.ts`: cada uno con sus
+    topics; vivo si alguno de los que envía, `dev2*`, guardó un mensaje en la hora; los desactivados no cuentan).
+  - `measures` a mano: `PUT /asset_graph/:groupId/measures/:sensorNodeUid` `{ assetNodeUid }` (un Admin), un asset
+    del árbol del asset del sensor (su raíz y los subassets de la raíz), nunca una sala de control
+    (`measuresProblem`); el sensor sigue siendo de su asset (`sensor.asset_id`), solo cambia la arista. En la página
+    del grafo, un desplegable en el detalle del sensor.
+  - El agente: `asset_graph__impact` (`graphtext/impact.go`); los nodos y los assets de las herramientas de datos por
+    su ruta (`North/Electric/Taxi 0123`, bastan los últimos niveles); `under` en `list-sensors` y
+    `list-asset-states` (un sensor entra si su asset o el que mide está debajo); `sensor_history__folder-statistics`
+    (`POST /v1/agentdata/folder_statistics`: un campo en todos los sensores de una carpeta, cada uno y el total, como
+    mucho 100 sensores). Skill `asset-graph` 1.4.
+  - Queda para más adelante: las herramientas de gráficos con carpetas (una serie por sensor de la carpeta) y los
+    nodos de los pipelines con `path`.
