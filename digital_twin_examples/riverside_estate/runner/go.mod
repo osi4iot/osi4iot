@@ -8,7 +8,7 @@ replace pipelines => ../../../images/pipelines
 
 require (
 	github.com/dop251/goja v0.0.0-20250630131328-58d95d85e994
-	github.com/osi4iot/fem_go_lib v0.37.0
+	github.com/osi4iot/fem_go_lib v0.38.0
 )
 
 require (
