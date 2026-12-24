@@ -64,6 +64,13 @@ func FemJobSubjects(groupUID string) string {
 	return "femjob.Group_" + groupUID + ".*"
 }
 
+// AssetGraphSubject is where admin_api says that the asset graph of the group changed (docs/grafo_assets.md): the
+// graph editor and the Map panel read it again, the Listen nodes of subassets subscribe again. Every member may
+// subscribe; only admin_api publishes there.
+func AssetGraphSubject(groupUID string) string {
+	return "assetgraph.Group_" + groupUID
+}
+
 // PipelineLogSubjects are the pipeline logs of the group's digital twins (dtmlog): only its editors and
 // administrators read them (README, "Permissions"), so a Viewer gets them in its Sub.Deny (Deny wins over the
 // Allow of the group's topics). They tell how the pipelines work inside, the nodes' errors and what the AI
@@ -89,7 +96,8 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 	var subSubjectArray []string = []string{}
 	if (g.MQTTAccessControl == "Pub & Sub" || g.MQTTAccessControl == "Sub") && (g.OrgMQTTAccessControl == "Pub & Sub" || g.OrgMQTTAccessControl == "Sub") {
 		subSubjectArray = append(subSubjectArray, defaultSubjectArray...)
-		subSubjectArray = append(subSubjectArray, AssetStateSubjects(g.GroupUID), FemJobSubjects(g.GroupUID))
+		subSubjectArray = append(subSubjectArray, AssetStateSubjects(g.GroupUID), FemJobSubjects(g.GroupUID),
+			AssetGraphSubject(g.GroupUID))
 	}
 
 	var respPermission *jwt.ResponsePermission = &jwt.ResponsePermission{}

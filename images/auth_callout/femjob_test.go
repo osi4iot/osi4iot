@@ -15,3 +15,13 @@ func TestFemJobSubjects(t *testing.T) {
 		t.Fatalf("permissions %+v", p)
 	}
 }
+
+func TestAssetGraphSubject(t *testing.T) {
+	if got := AssetGraphSubject("g1"); got != "assetgraph.Group_g1" {
+		t.Fatalf("AssetGraphSubject = %q", got)
+	}
+	// it is not a topic type: members may follow it but not publish there
+	if slices.Contains(topicTypeArray, "assetgraph") {
+		t.Fatal("assetgraph must not be a topic type")
+	}
+}
