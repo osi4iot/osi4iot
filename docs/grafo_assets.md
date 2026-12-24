@@ -721,7 +721,17 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
   `/move` solo a otro dispositivo de su asset; los del gemelo se quedan bajo el asset; `asset_topic` no cambia (el topic
   sigue siendo del mismo asset). Los permisos se calculan al conectar: desactivar o cambiar la contraseña no corta una
   conexión abierta (queda para más adelante, con `$SYS.REQ.SERVER.PING.CONNZ` o `kick`).
-- **G2c**: sin dashboards de Grafana por sensor. Borra datos en las plataformas (los dashboards de Grafana y sus filas):
-  se confirmará antes de escribirla.
+- **G2c** (escrita, confirmada por el usuario, sin probar en una plataforma): sin dashboards de Grafana por sensor. Un
+  sensor nuevo no crea el suyo; `removeSensorDashboards` (`sensor/sensorDashboardsMigration.ts`, réplica 1, una vez:
+  no hace nada sin la columna) toma los dashboards de los sensores, borra las columnas `sensor.dashboard_id` y
+  `dashboard_url` **antes** de borrarlos (su clave ajena era `ON DELETE CASCADE`: borraría el sensor) y luego los borra
+  de `grafanadb.dashboard` con sus filas de `dashboard_tag`, `dashboard_version`, `dashboard_acl`, `star`, `alert` y
+  `annotation`, en una transacción. Se conservan los de los gemelos y los de monitorización de la plataforma (los
+  sensores de tipo `Service logs`, `Host metrics`, `Container metrics`, `Volume metrics`, `WAL archiver metrics`),
+  que siguen creándose en la carpeta del grupo principal, pero sin enlace con su sensor. El estado de los sensores
+  (que salía de las alertas de Grafana de su dashboard) pasa a ser nulo; la página Geolocation los da por buenos. En
+  el frontend: sin columnas de dashboard en la tabla de sensores; pulsar un sensor en Geolocation avisa de que sus
+  datos se ven en el gemelo, y en el modelo 3D el marcador abre o cierra su tarjeta. Un admin_api anterior
+  falla con los sensores de una base así migrada (volver a él pide recrear las columnas).
 - **G2d**: la salud del gemelo por dispositivo, la herramienta `impact` del agente y las herramientas de datos con
   rutas y carpetas; asignar `measures` a mano (`PUT /measures/:sensorNodeUid`).
