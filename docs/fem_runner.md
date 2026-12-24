@@ -765,3 +765,8 @@ admin_api 2.0.17 y frontend 2.0.20; la CLI las despliega.
 Las presiones de OpenFOAM en muros y cubiertas como cargas de modelos FEM (`cases.pressures`, `cfd.PressureLoads`,
 docs/cfd_viento.md §13): fem_go_lib v0.34.0. Imágenes (2026-12-23): fem_runner y fem_runner_cfd 2.0.30 con
 `FEM_GO_LIB_VERSION=v0.34.0`, pipelines 2.0.26 y frontend 2.0.21; la CLI las despliega.
+
+El relieve, las escenas geolocalizadas y la rugosidad del suelo del sitio en el viento con OpenFOAM (`cases.terrain`,
+`buildings[k].base`, `cases.groundRoughness`, docs/cfd_viento.md §14 y §15): fem_go_lib v0.35.0. Imágenes
+(2026-12-24): fem_runner y fem_runner_cfd 2.0.31 con `FEM_GO_LIB_VERSION=v0.35.0`, pipelines 2.0.27 y frontend
+2.0.22; la CLI las despliega.
