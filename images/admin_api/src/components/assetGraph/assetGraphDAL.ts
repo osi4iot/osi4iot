@@ -3,11 +3,14 @@
 // the structure: the data of each thing stays in its own table (grafanadb.asset…), which the node points to. Every
 // asset has its node (created with it, and here for the assets of before the graph); a node without a parent is a root
 // asset or a folder of the group, which classifies root assets (§18). The rules are in graphRules.ts; the writes take a lock of the group's graph, check them and tell pipelines.
+import crypto from "crypto";
+import { nanoid } from "nanoid";
 import { PoolClient } from "pg";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
+import { passwordGenerator } from "../../utils/passwordGenerator";
 import {
 	EdgeRelation,
 	folderNameProblem,
@@ -398,8 +401,11 @@ export interface IGraphNode {
 	latitude?: number;
 	digitalTwinIds?: number[];
 	isSubasset?: boolean;
-	// a device
+	// a device: it connects as dev_<deviceUid> once it has a password (auth_callout, device.go)
 	deviceUid?: string;
+	deviceDescription?: string;
+	deviceDisabled?: boolean;
+	deviceHasCredentials?: boolean;
 	// a topic
 	topicUid?: string;
 	topicType?: string;
@@ -442,6 +448,9 @@ interface NodeRow {
 	digitalTwinIds: string[] | null;
 	deviceUid: string | null;
 	deviceName: string | null;
+	deviceDescription: string | null;
+	deviceDisabled: boolean | null;
+	deviceHasCredentials: boolean | null;
 	topicUid: string | null;
 	topicType: string | null;
 	topicRef: string | null;
@@ -474,7 +483,8 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 			t.icon_svg_string AS "iconSvgString", a.context, a.nature, t.geolocation_mode AS "geolocationMode",
 			a.geolocation[0] AS longitude, a.geolocation[1] AS latitude,
 			(SELECT array_agg(d.id ORDER BY d.id) FROM grafanadb.digital_twin d WHERE d.asset_id = n.asset_id) AS "digitalTwinIds",
-			dv.device_uid AS "deviceUid", dv.name AS "deviceName",
+			dv.device_uid AS "deviceUid", dv.name AS "deviceName", dv.description AS "deviceDescription",
+			dv.is_disabled AS "deviceDisabled", (dv.secret_hash IS NOT NULL) AS "deviceHasCredentials",
 			tp.topic_uid AS "topicUid", tp.topic_type AS "topicType", tp.description AS "topicDescription",
 			COALESCE((SELECT at.topic_ref FROM grafanadb.asset_topic at WHERE at.topic_id = n.topic_id ORDER BY at.asset_id LIMIT 1),
 				(SELECT dtt.topic_ref FROM grafanadb.digital_twin_topic dtt WHERE dtt.topic_id = n.topic_id LIMIT 1)) AS "topicRef",
@@ -505,6 +515,7 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 			hasTwin: (row.digitalTwinIds?.length ?? 0) > 0,
 			virtual: row.kind === "asset" && row.context !== null && row.context !== "asset",
 			nature: row.nature === "conceptual" ? "conceptual" : "physical",
+			deviceTopic: row.kind === "topic" && DEVICE_TOPIC_TYPES.includes(row.topicType ?? ""),
 		};
 		rules.nodes.set(node.id, node);
 		byUid.set(row.nodeUid, row);
@@ -590,7 +601,14 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 				isSubasset: isSub,
 			});
 		}
-		if (row.kind === "device") Object.assign(node, { deviceUid: row.deviceUid ?? "" });
+		if (row.kind === "device") {
+			Object.assign(node, {
+				deviceUid: row.deviceUid ?? "",
+				deviceDescription: row.deviceDescription ?? "",
+				deviceDisabled: row.deviceDisabled === true,
+				deviceHasCredentials: row.deviceHasCredentials === true,
+			});
+		}
 		if (row.kind === "topic") {
 			Object.assign(node, { topicUid: row.topicUid ?? "", topicType: row.topicType ?? "", topicRef: row.topicRef ?? "" });
 		}
@@ -812,6 +830,128 @@ export const deleteFolder = async (groupId: number, nodeUid: string, liftChildre
 		}
 		await client.query(`DELETE FROM grafanadb.asset_graph_node WHERE id = $1`, [id]);
 		for (const child of children) await placeUnder(client, groupId, child, parentId, null);
+	});
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The devices (stage G2b, docs/grafo_assets.md §11): one is made for each asset with device topics; an administrator
+// adds others under an asset, moves the device topics among the devices of their asset, gives a device its password
+// (it then connects as dev_<deviceUid>, by NATS or MQTT, and only to its own topics), disables or renames it.
+
+export const DEVICE_NAME_MAX = 180;
+export const DEVICE_DESCRIPTION_MAX = 1000;
+
+const deviceNodeRow = (graph: LoadedGraph, nodeUid: unknown): NodeRow => {
+	const row = nodeOf(graph, nodeUid, "The device");
+	if (row.kind !== "device") throw new AssetGraphRefused(400, "The node is not a device");
+	return row;
+};
+
+const deviceNameProblem = (name: unknown): string | null => {
+	if (typeof name !== "string" || name.trim() === "") return "name is the name of the device";
+	if (name.trim().length > DEVICE_NAME_MAX) return `The name of a device has at most ${DEVICE_NAME_MAX} characters`;
+	return null;
+};
+
+const descriptionOf = (description: unknown): string => {
+	if (description === undefined || description === null) return "";
+	if (typeof description !== "string" || description.length > DEVICE_DESCRIPTION_MAX) {
+		throw new AssetGraphRefused(400, `description is a text of at most ${DEVICE_DESCRIPTION_MAX} characters`);
+	}
+	return description;
+};
+
+// A new device without password under an asset. Answers its node uid.
+export const createDevice = async (
+	groupId: number,
+	assetNodeUid: unknown,
+	name: unknown,
+	description: unknown
+): Promise<string> => {
+	const problem = deviceNameProblem(name);
+	if (problem) throw new AssetGraphRefused(400, problem);
+	const text = descriptionOf(description);
+	return withGraphLock(groupId, async (client, graph) => {
+		const asset = nodeOf(graph, assetNodeUid, "The asset");
+		if (asset.kind !== "asset") throw new AssetGraphRefused(400, "A device goes under an asset");
+		const created = await client.query<{ id: string }>(
+			`INSERT INTO grafanadb.device (group_id, device_uid, name, description)
+			VALUES ($1, substr(replace(gen_random_uuid()::text, '-', ''), 1, 20), $2, $3)
+			ON CONFLICT (group_id, name) DO NOTHING RETURNING id`,
+			[groupId, (name as string).trim(), text]
+		);
+		if (!created.rows[0]) throw new AssetGraphRefused(409, `The group already has a device called "${(name as string).trim()}"`);
+		const node = await client.query<{ id: string; nodeUid: string }>(
+			`INSERT INTO grafanadb.asset_graph_node (group_id, node_uid, kind, device_id)
+			VALUES ($1, ${NEW_NODE_UID}, 'device', $2) RETURNING id, node_uid AS "nodeUid"`,
+			[groupId, Number(created.rows[0].id)]
+		);
+		await appendChild(client, groupId, Number(asset.id), Number(node.rows[0].id));
+		return node.rows[0].nodeUid;
+	});
+};
+
+// Renames a device, changes its description or disables it (a disabled device cannot connect)
+export const updateDevice = async (
+	groupId: number,
+	nodeUid: unknown,
+	changes: { name?: unknown; description?: unknown; isDisabled?: unknown }
+): Promise<void> => {
+	if (changes.name !== undefined) {
+		const problem = deviceNameProblem(changes.name);
+		if (problem) throw new AssetGraphRefused(400, problem);
+	}
+	if (changes.isDisabled !== undefined && typeof changes.isDisabled !== "boolean") {
+		throw new AssetGraphRefused(400, "isDisabled is true or false");
+	}
+	const description = changes.description === undefined ? undefined : descriptionOf(changes.description);
+	await withGraphLock(groupId, async (client, graph) => {
+		const row = deviceNodeRow(graph, nodeUid);
+		const result = await client.query(
+			`UPDATE grafanadb.device SET name = COALESCE($2, name), description = COALESCE($3, description),
+				is_disabled = COALESCE($4, is_disabled), updated = NOW()
+			WHERE device_uid = $1 AND group_id = $5
+			AND NOT EXISTS (SELECT 1 FROM grafanadb.device o WHERE o.group_id = $5 AND o.name = $2 AND o.device_uid <> $1)`,
+			[
+				row.deviceUid,
+				typeof changes.name === "string" ? changes.name.trim() : null,
+				description ?? null,
+				changes.isDisabled ?? null,
+				groupId,
+			]
+		);
+		if (!result.rowCount) throw new AssetGraphRefused(409, `The group already has a device called "${String(changes.name)}"`);
+	});
+};
+
+// A new password for a device (the earlier one stops working). Answers the username and the password, which is not
+// kept: it is shown once.
+export const newDevicePassword = async (
+	groupId: number,
+	nodeUid: unknown
+): Promise<{ username: string; password: string }> => {
+	return withGraphLock(groupId, async (client, graph) => {
+		const row = deviceNodeRow(graph, nodeUid);
+		const password = passwordGenerator(24);
+		const salt = nanoid(16).replace(/-/g, "x").replace(/_/g, "X");
+		const hash = crypto.pbkdf2Sync(password, salt, 10000, 50, "sha256").toString("hex");
+		await client.query(
+			`UPDATE grafanadb.device SET secret_hash = $2, secret_salt = $3, updated = NOW() WHERE device_uid = $1 AND group_id = $4`,
+			[row.deviceUid, hash, salt, groupId]
+		);
+		return { username: `dev_${row.deviceUid ?? ""}`, password };
+	});
+};
+
+// Deletes a device without topics (its topics go first to another device of its asset)
+export const deleteDevice = async (groupId: number, nodeUid: unknown): Promise<void> => {
+	await withGraphLock(groupId, async (client, graph) => {
+		const row = deviceNodeRow(graph, nodeUid);
+		const id = Number(row.id);
+		if ([...graph.rules.parentOf.values()].includes(id)) {
+			throw new AssetGraphRefused(409, "The device has topics: move them to another device of its asset first");
+		}
+		await client.query(`DELETE FROM grafanadb.device WHERE device_uid = $1 AND group_id = $2`, [row.deviceUid, groupId]);
 	});
 };
 

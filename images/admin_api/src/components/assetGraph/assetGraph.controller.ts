@@ -21,6 +21,16 @@
 //       folder, reorders (an Admin).
 //   DELETE /asset_graph/:groupId/node/:nodeUid?liftChildren=true
 //       Deletes a folder: empty, or lifting its contents to its parent (an Admin).
+//   POST   /asset_graph/:groupId/device
+//       { assetNodeUid, name, description? } a new device without password under an asset (an Admin). Answers
+//       { nodeUid, graph }.
+//   PATCH  /asset_graph/:groupId/device/:nodeUid
+//       { name?, description?, isDisabled? } (an Admin). A disabled device cannot connect.
+//   POST   /asset_graph/:groupId/device/:nodeUid/password
+//       A new password for the device (an Admin): { username: "dev_<deviceUid>", password }, shown only once.
+//   DELETE /asset_graph/:groupId/device/:nodeUid
+//       Deletes a device without topics (an Admin).
+// A device topic moves to another device of its asset with /move.
 //
 // The answers of the writes are the graph of the group, as GET gives it. 409: what the rules do not allow
 // (graphRules.ts), with the reason.
@@ -35,13 +45,17 @@ import { getGeolocationSensorsOfAssets } from "../sensor/sensorDAL";
 import { getLastGeolocationMeasurementsFromSensorsArray } from "../mesurement/measurementDAL";
 import {
 	AssetGraphRefused,
+	createDevice,
 	createFolder,
+	deleteDevice,
 	deleteFolder,
 	getAssetGraph,
 	getRoutes,
 	getSubassets,
 	moveNode,
+	newDevicePassword,
 	ROUTE_MAX_HOURS,
+	updateDevice,
 	updateNode,
 } from "./assetGraphDAL";
 
@@ -72,7 +86,11 @@ class AssetGraphController implements IController {
 			.patch(`${this.path}/:groupId/node/:nodeUid/props`, groupExists, groupEditorAuth, this.patchProps)
 			.patch(`${this.path}/:groupId/node/:nodeUid`, groupExists, groupAdminAuth, this.patchNode)
 			.post(`${this.path}/:groupId/move`, groupExists, groupAdminAuth, this.move)
-			.delete(`${this.path}/:groupId/node/:nodeUid`, groupExists, groupAdminAuth, this.deleteNode);
+			.delete(`${this.path}/:groupId/node/:nodeUid`, groupExists, groupAdminAuth, this.deleteNode)
+			.post(`${this.path}/:groupId/device`, groupExists, groupAdminAuth, this.createDevice)
+			.patch(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.patchDevice)
+			.post(`${this.path}/:groupId/device/:nodeUid/password`, groupExists, groupAdminAuth, this.devicePassword)
+			.delete(`${this.path}/:groupId/device/:nodeUid`, groupExists, groupAdminAuth, this.deleteDevice);
 	}
 
 	// a refusal of the rules as its HTTP answer
@@ -85,6 +103,52 @@ class AssetGraphController implements IController {
 		const nodeUid = req.params.nodeUid;
 		if (!NODE_UID.test(nodeUid ?? "")) throw new HttpException(req, res, 400, "Not the uid of a node");
 		return nodeUid;
+	};
+
+	private createDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const body = (req.body ?? {}) as { assetNodeUid?: unknown; name?: unknown; description?: unknown };
+			const groupId = Number(req.group.id);
+			const nodeUid = await createDevice(groupId, body.assetNodeUid, body.name, body.description).catch((e) =>
+				this.refused(req, res, e)
+			);
+			res.status(200).json({ nodeUid, graph: await getAssetGraph(groupId) });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private patchDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const body = (req.body ?? {}) as { name?: unknown; description?: unknown; isDisabled?: unknown };
+			const groupId = Number(req.group.id);
+			await updateDevice(groupId, nodeUid, body).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private devicePassword = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const credentials = await newDevicePassword(Number(req.group.id), nodeUid).catch((e) => this.refused(req, res, e));
+			res.status(200).json(credentials);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private deleteDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const nodeUid = this.nodeUidOf(req, res);
+			const groupId = Number(req.group.id);
+			await deleteDevice(groupId, nodeUid).catch((e) => this.refused(req, res, e));
+			res.status(200).json(await getAssetGraph(groupId));
+		} catch (error) {
+			next(error);
+		}
 	};
 
 	private getGraph = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {

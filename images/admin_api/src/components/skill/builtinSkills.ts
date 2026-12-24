@@ -1759,7 +1759,7 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
 const ASSET_GRAPH_SKILL_MD = `---
 name: asset-graph
 description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, or which sensors measure an asset."
-version: "1.2"
+version: "1.3"
 tags: [assets, fleet, organisation, sensors]
 requires_mcp: [asset_graph]
 ---
@@ -1782,8 +1782,12 @@ The group's assets form a graph of nodes:
   blocks, the zones of a company) and classify root assets: an asset
   inside group folders is still a root asset, with its own digital twin.
 - device: what connects to the platform and sends the messages (a
-  gateway, a PLC, a phone, a GPS tracker). Today each asset with device
-  topics has one, named "<asset> · device", made from its topics.
+  gateway, a PLC, a phone, a GPS tracker). Each asset with device topics
+  has one, named "<asset> · device", made from its topics; administrators
+  add others. A device with a password connects as dev_<deviceUid> and
+  may only publish to the device topics under it and receive its dtm2dev
+  commands. get-node says whether it is disabled or has no password yet
+  (then it cannot connect).
 - topic: a stream of messages of a device (or of the digital twin).
 - sensor: a measured quantity of a topic; a sensor measures an asset.
 

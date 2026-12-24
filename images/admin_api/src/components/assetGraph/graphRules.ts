@@ -32,6 +32,8 @@ export interface RuleNode {
 	virtual?: boolean;
 	// physical (a thing in a place) or conceptual (the frame of a content, without position)
 	nature?: "physical" | "conceptual";
+	// a topic that a device publishes or receives (dev2*, dtm2dev): it goes under a device of its asset
+	deviceTopic?: boolean;
 	label: string;
 }
 
@@ -96,9 +98,19 @@ const natureOf = (n: RuleNode): string => n.nature ?? "physical";
 export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number | null): string | null => {
 	const node = graph.nodes.get(nodeId);
 	if (!node) return "The node is not in this group";
-	// stage G2a: the devices, topics and sensors follow their asset (they are made from its topics and sensors)
-	if (node.kind === "device" || node.kind === "topic" || node.kind === "sensor") {
+	// stage G2: the devices and sensors follow their asset (they are made from its topics and sensors); a device topic
+	// may change to another device of its asset, the other topics stay under it
+	if (node.kind === "device" || node.kind === "sensor") {
 		return `A ${node.kind} goes with its asset: it is not moved in the graph`;
+	}
+	if (node.kind === "topic") {
+		if (!node.deviceTopic) return "A topic of the digital twin stays under its asset";
+		const parent = parentId === null ? undefined : graph.nodes.get(parentId);
+		if (parent?.kind !== "device") return "A device topic goes under a device";
+		const own = assetAbove(graph, graph.parentOf, nodeId);
+		const target = assetAbove(graph, graph.parentOf, parent.id);
+		if (!own || own.id !== target?.id) return "A device topic goes only to another device of its asset";
+		return null;
 	}
 	if (parentId === null) {
 		// a root asset, or a folder of the group (what it holds up to the first asset is of the group's level)
