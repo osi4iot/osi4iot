@@ -2,8 +2,10 @@
 // group as a tree (and as a graph), searched and filtered by kind, with the details of the node chosen. Its
 // administrators create, rename, move and delete folders and make assets subassets by dragging them (admin_api
 // asset_graph, graphRules.ts); its editors change the colour of a node; the viewers look. It is read again when
-// anyone changes the graph (NATS assetgraph.Group_<uid>).
-import { DragEvent, FC, useCallback, useEffect, useMemo, useState } from "react";
+// anyone changes the graph (NATS assetgraph.Group_<uid>). Stage G4a (§22): the whole width of the page, the forms in
+// the side panel, the + button of each row and the menu of the right button with what can be made in a node, and
+// several nodes chosen at once (Ctrl, Shift) to move or delete them.
+import { DragEvent, FC, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import { AxiosError } from "axios";
 import {
@@ -12,7 +14,9 @@ import {
     ChevronDown,
     ChevronRight,
     Copy,
+    ExternalLink,
     Folder,
+    MoreHorizontal,
     FolderPlus,
     KeyRound,
     ListTree,
@@ -22,6 +26,7 @@ import {
     Plus,
     Radio,
     RefreshCw,
+    Settings,
     Rss,
     Thermometer,
     Trash2,
@@ -54,7 +59,25 @@ import {
     isDeviceTopic,
     measuresCandidates,
     treeRows,
+    addOptions,
+    AddKind,
+    assetOfNode,
 } from "./assetGraphModel";
+import { Confirmation, ConfirmPanel, MenuAction, NameForm, NameFormProps, NodeMenu } from "./AssetGraphPanels";
+import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
+import GraphTwinSettings from "./GraphTwinSettings";
+import { requestOpenTwin } from "./openTwinRequest";
+import { useNavigate } from "react-router";
+
+// the form of the side panel: a name to give, a change to confirm, an asset, the settings of a digital twin
+type PanelForm =
+    | ({ type: "name" } & NameFormProps)
+    | { type: "confirm"; confirmation: Confirmation; onDone: () => void }
+    | { type: "asset"; mode: AssetFormMode }
+    | { type: "twin"; digitalTwinId: number };
+
+// what is made from the + button so far (topics and sensors come in G4c)
+const MAKES: ReadonlySet<AddKind> = new Set<AddKind>(["folder", "device", "asset", "subasset"]);
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -70,9 +93,8 @@ const KIND_ICONS: Record<NodeKind, FC<{ size?: number; color?: string }>> = {
 
 const Page = styled.div`
     width: 100%;
-    max-width: 1400px;
     box-sizing: border-box;
-    padding: 16px 20px 24px;
+    padding: 12px 16px 16px;
     color: ${c.text};
     font-size: 13px;
     display: flex;
@@ -138,8 +160,8 @@ const Main = styled.div`
     position: relative;
 `;
 
-const Side = styled.aside`
-    flex: 0 0 300px;
+const Side = styled.aside<{ $wide?: boolean }>`
+    flex: 0 0 ${(p) => (p.$wide ? "min(760px, 55%)" : "clamp(340px, 30%, 620px)")};
     border: 1px solid ${c.border};
     border-radius: 8px;
     background: ${c.surfaceSolid};
@@ -199,6 +221,19 @@ const Row = styled.div<{ $depth: number; $selected: boolean; $target: boolean }>
         color: ${c.textMuted};
         font-size: 11px;
     }
+    .more {
+        margin-left: auto;
+        padding: 0 4px;
+        border: none;
+        background: transparent;
+        opacity: 0;
+    }
+    &:hover .more,
+    &:focus-within .more,
+    .more[aria-expanded="true"],
+    .more:focus-visible {
+        opacity: 1;
+    }
 `;
 
 const Top = styled.div<{ $target: boolean }>`
@@ -243,6 +278,11 @@ const AssetGraphContainer: FC = () => {
     // the password of a device, shown once after it is made
     const [credentials, setCredentials] = useState<{ device: string; username: string; password: string } | null>(null);
     const [targetUid, setTargetUid] = useState<string | null | undefined>(undefined);
+    // the nodes chosen besides the selected one (Ctrl, Shift), the form of the side panel and the menu of a node
+    const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+    const [panel, setPanel] = useState<PanelForm | null>(null);
+    const [menu, setMenu] = useState<{ x: number; y: number; uid: string | null } | null>(null);
+    const navigate = useNavigate();
 
     useEffect(() => {
         if (groupId === null && groupsManaged.length > 0) setGroupId(groupsManaged[0].id);
@@ -294,17 +334,28 @@ const AssetGraphContainer: FC = () => {
         };
     }, [natsClient, groupUid]);
 
-    // a write: the answer is the graph as it is now
-    const write = async (fn: () => Promise<{ data: unknown }>, done?: (data: any) => void) => {
+    // a write: the answer is the graph as it is now; what went wrong is returned (the forms of the panel say it)
+    const send = async (fn: () => Promise<{ data: unknown }>, done?: (data: any) => void): Promise<string | null> => {
         setNotice(null);
         try {
             const { data } = await fn();
             const next = (data as { graph?: AssetGraph }).graph ?? (data as AssetGraph);
             if (next && Array.isArray(next.nodes)) setGraph(next);
             done?.(data);
+            return null;
         } catch (e) {
-            setNotice(reason(e));
+            return reason(e);
         }
+    };
+    // a write from a button: what went wrong goes to the notice
+    const write = async (fn: () => Promise<{ data: unknown }>, done?: (data: any) => void) => {
+        const problem = await send(fn, done);
+        if (problem) setNotice(problem);
+    };
+    const select = (uid: string | null) => {
+        setSelectedUid(uid);
+        setChosen(new Set());
+        setPanel(null);
     };
 
     // the graph with the natures chosen (Physical / Conceptual): what the tree and the graph show
@@ -318,30 +369,109 @@ const AssetGraphContainer: FC = () => {
     const byUid = useMemo(() => new Map((graph?.nodes ?? []).map((n) => [n.nodeUid, n])), [graph]);
     const counts = graph ? countsOf(graph) : null;
 
-    // a folder in the node chosen, or (parent null) a folder of the group, at the top: it classifies root assets
+    // a folder in a node, or (parent null) a folder of the group, at the top: it classifies root assets
     const newFolder = (parent: GraphNode | null) => {
         if (!groupId) return;
-        const name = window.prompt(parent ? `Name of the new folder in ${parent.name}` : "Name of the new folder of the group (at the top)")?.trim();
-        if (!name) return;
-        void write(
-            () => http().post(`${api(groupId)}/folder`, { parentNodeUid: parent?.nodeUid ?? null, name }, axiosAuth(accessToken) as any),
-            (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? parent?.nodeUid ?? null),
-        );
+        setPanel({
+            type: "name",
+            title: parent ? `New folder in ${parent.name}` : "New folder of the group",
+            help: parent ? undefined : "At the top: it classifies root assets (a course and its blocks, the zones of a company).",
+            label: "Name",
+            submit: "Create",
+            onSubmit: (name) =>
+                send(
+                    () => http().post(`${api(groupId)}/folder`, { parentNodeUid: parent?.nodeUid ?? null, name }, axiosAuth(accessToken) as any),
+                    (data) => select((data as { nodeUid?: string }).nodeUid ?? parent?.nodeUid ?? null),
+                ),
+        });
     };
-    const rename = () => {
-        if (!groupId || !selected || selected.kind !== "folder") return;
-        const name = window.prompt("New name of the folder", selected.name)?.trim();
-        if (!name || name === selected.name) return;
-        void write(() => http().patch(`${api(groupId)}/node/${selected.nodeUid}`, { name }, axiosAuth(accessToken) as any));
+    const rename = (node: GraphNode) => {
+        if (!groupId || node.kind !== "folder") return;
+        setPanel({
+            type: "name",
+            title: `Rename the folder ${node.name}`,
+            label: "Name",
+            initial: node.name,
+            submit: "Rename",
+            onSubmit: (name) => send(() => http().patch(`${api(groupId)}/node/${node.nodeUid}`, { name }, axiosAuth(accessToken) as any), () => setPanel(null)),
+        });
     };
-    const remove = () => {
-        if (!groupId || !selected || selected.kind !== "folder") return;
-        const empty = !graph?.nodes.some((n) => n.parentUid === selected.nodeUid);
-        if (!window.confirm(empty ? `Delete the folder ${selected.name}?` : `Delete the folder ${selected.name}? What it holds goes to the folder above.`)) return;
-        void write(
-            () => http().delete(`${api(groupId)}/node/${selected.nodeUid}${empty ? "" : "?liftChildren=true"}`, axiosAuth(accessToken) as any),
-            () => setSelectedUid(selected.parentUid),
-        );
+    // deleting nodes: what each one takes with it, said before
+    const deletion = (nodes: GraphNode[]): { ok: GraphNode[]; refused: string[]; takes: string[] } => {
+        const ok: GraphNode[] = [];
+        const refused: string[] = [];
+        const takes: string[] = [];
+        for (const n of nodes) {
+            const kids = graph?.nodes.filter((k) => k.parentUid === n.nodeUid) ?? [];
+            if (n.kind === "folder") {
+                ok.push(n);
+                const up = n.parentUid ? (byUid.get(n.parentUid)?.name ?? "the folder above") : "the top of the group";
+                if (kids.length) takes.push(`${n.name}: what it holds (${kids.map((k) => k.name).join(", ")}) goes to ${up}`);
+                else takes.push(`${n.name}: empty`);
+            } else if (n.kind === "device") {
+                if (kids.length) refused.push(`${n.name}: it has topics; move them to another device first`);
+                else {
+                    ok.push(n);
+                    takes.push(`${n.name}: its credentials stop working`);
+                }
+            } else if (n.kind === "asset" && !isControlRoomNode(n)) {
+                ok.push(n);
+                const subs = graph?.nodes.filter((k) => k.kind === "asset" && k.isSubasset && assetOfNode(graph, k.nodeUid)?.nodeUid === n.nodeUid) ?? [];
+                const parts = [
+                    (n.digitalTwinIds?.length ?? 0) > 0 ? "its digital twin with its files" : "",
+                    "its devices, topics and sensors, and the measurements they stored",
+                    subs.length ? `its subassets (${subs.map((k) => k.name).join(", ")}) become root assets, each with its own digital twin` : "",
+                ].filter(Boolean);
+                takes.push(`${n.name}: ${parts.join("; ")}`);
+            } else if (n.kind === "asset") refused.push(`${n.name}: a control room is deleted from its group`);
+            else refused.push(`${n.name}: a ${KIND_LABELS[n.kind].toLowerCase()} is deleted soon here (stage G4c)`);
+        }
+        return { ok, refused, takes };
+    };
+    const askDelete = (nodes: GraphNode[]) => {
+        if (!groupId) return;
+        const { ok, refused, takes } = deletion(nodes);
+        if (ok.length === 0) {
+            setNotice(refused.join(" · ") || "Nothing to delete");
+            return;
+        }
+        setPanel({
+            type: "confirm",
+            confirmation: {
+                title: ok.length === 1 ? `Delete ${ok[0].name}?` : `Delete ${ok.length} nodes?`,
+                text: refused.length ? `These stay: ${refused.join(" · ")}` : "This is what it takes:",
+                takes,
+                action: "Delete",
+                danger: true,
+                run: async () => {
+                    for (const n of ok) {
+                        if (n.kind === "asset") {
+                            // the asset's own route; the confirmation of this panel covers the measurements it loses
+                            try {
+                                await http().delete(
+                                    `${protocol}://${domainName}/admin_api/asset/${groupId}/id/${n.assetId}?confirmDataLoss=true`,
+                                    axiosAuth(accessToken) as any,
+                                );
+                                ["assets", "digitalTwins", "sensors", "topics", "assetTopics"].forEach((t) => reloadTable(t as never));
+                                setReloads((k) => k + 1);
+                            } catch (e) {
+                                return `${n.name}: ${reason(e)}`;
+                            }
+                            continue;
+                        }
+                        const empty = !graph?.nodes.some((k) => k.parentUid === n.nodeUid);
+                        const url =
+                            n.kind === "device"
+                                ? `${api(groupId)}/device/${n.nodeUid}`
+                                : `${api(groupId)}/node/${n.nodeUid}${empty ? "" : "?liftChildren=true"}`;
+                        const problem = await send(() => http().delete(url, axiosAuth(accessToken) as any));
+                        if (problem) return `${n.name}: ${problem}`;
+                    }
+                    return null;
+                },
+            },
+            onDone: () => select(ok.length === 1 ? ok[0].parentUid : null),
+        });
     };
     // the asset a sensor measures (stage G2d)
     const setMeasures = (assetNodeUid: string) => {
@@ -352,63 +482,121 @@ const AssetGraphContainer: FC = () => {
     // Save as template (stage G3b): a template of the organization with this asset's look, topics, sensors and devices
     const saveAsTemplate = () => {
         if (!groupId || !selected || selected.kind !== "asset" || !selected.assetId) return;
-        const type = window.prompt(`Name of the new asset template of the organization, made from ${selected.name}`, selected.name)?.trim();
-        if (!type) return;
-        setNotice(null);
-        http()
-            .post(`${protocol}://${domainName}/admin_api/asset_type_from_asset/${groupId}/${selected.assetId}`, { type }, axiosAuth(accessToken) as any)
-            .then(({ data }) => {
-                toast.success((data as { message?: string }).message ?? "Template saved");
-                reloadTable("assetTypes");
-            })
-            .catch((e) => setNotice(reason(e)));
+        const asset = selected;
+        setPanel({
+            type: "name",
+            title: `Save ${asset.name} as a template`,
+            help: "A template of the organization with its look, topics, sensors, devices, folders, subassets and digital twin.",
+            label: "Name of the template",
+            initial: asset.name.slice(0, 40),
+            maxLength: 40,
+            submit: "Save",
+            allowInitial: true,
+            onSubmit: async (type) => {
+                try {
+                    const { data } = await http().post(
+                        `${protocol}://${domainName}/admin_api/asset_type_from_asset/${groupId}/${asset.assetId}`,
+                        { type },
+                        axiosAuth(accessToken) as any,
+                    );
+                    toast.success((data as { message?: string }).message ?? "Template saved");
+                    reloadTable("assetTypes");
+                    setPanel(null);
+                    return null;
+                } catch (e) {
+                    return reason(e);
+                }
+            },
+        });
     };
 
     // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
     const deviceUrl = (n: GraphNode) => `${api(groupId as number)}/device/${n.nodeUid}`;
     const deviceActions: DeviceActions = {
-        create: () => {
-            if (!groupId || !selected || selected.kind !== "asset") return;
-            const name = window.prompt(`Name of the new device of ${selected.name}`)?.trim();
-            if (!name) return;
-            void write(
-                () => http().post(`${api(groupId)}/device`, { assetNodeUid: selected.nodeUid, name }, axiosAuth(accessToken) as any),
-                (data) => setSelectedUid((data as { nodeUid?: string }).nodeUid ?? selected.nodeUid),
-            );
+        create: (asset?: GraphNode) => {
+            const parent = asset ?? selected;
+            if (!groupId || !parent || parent.kind !== "asset") return;
+            setPanel({
+                type: "name",
+                title: `New device of ${parent.name}`,
+                help: "It connects with its own credentials (Give a password) and publishes in the topics under it.",
+                label: "Name",
+                initial: `${parent.name} · `,
+                maxLength: 180,
+                submit: "Create",
+                onSubmit: (name) =>
+                    send(
+                        () => http().post(`${api(groupId)}/device`, { assetNodeUid: parent.nodeUid, name }, axiosAuth(accessToken) as any),
+                        (data) => select((data as { nodeUid?: string }).nodeUid ?? parent.nodeUid),
+                    ),
+            });
         },
         rename: () => {
             if (!groupId || !selected || selected.kind !== "device") return;
-            const name = window.prompt("New name of the device", selected.name)?.trim();
-            if (!name || name === selected.name) return;
-            void write(() => http().patch(deviceUrl(selected), { name }, axiosAuth(accessToken) as any));
+            const device = selected;
+            setPanel({
+                type: "name",
+                title: `Rename the device ${device.name}`,
+                label: "Name",
+                initial: device.name,
+                maxLength: 180,
+                submit: "Rename",
+                onSubmit: (name) => send(() => http().patch(deviceUrl(device), { name }, axiosAuth(accessToken) as any), () => setPanel(null)),
+            });
         },
         toggleDisabled: () => {
             if (!groupId || !selected || selected.kind !== "device") return;
-            const isDisabled = !selected.deviceDisabled;
-            if (isDisabled && !window.confirm(`Disable ${selected.name}? It will not be able to connect.`)) return;
-            void write(() => http().patch(deviceUrl(selected), { isDisabled }, axiosAuth(accessToken) as any));
+            const device = selected;
+            const isDisabled = !device.deviceDisabled;
+            const run = () => send(() => http().patch(deviceUrl(device), { isDisabled }, axiosAuth(accessToken) as any));
+            if (!isDisabled) {
+                void write(() => http().patch(deviceUrl(device), { isDisabled }, axiosAuth(accessToken) as any));
+                return;
+            }
+            setPanel({
+                type: "confirm",
+                confirmation: {
+                    title: `Disable ${device.name}?`,
+                    text: "It will not be able to connect (a connection it has open goes on until it reconnects).",
+                    action: "Disable",
+                    danger: true,
+                    run,
+                },
+                onDone: () => setPanel(null),
+            });
         },
         password: () => {
             if (!groupId || !selected || selected.kind !== "device") return;
-            if (selected.deviceHasCredentials && !window.confirm(`A new password for ${selected.name}? The one it has stops working.`)) return;
             const device = selected;
-            setNotice(null);
-            http()
-                .post(`${deviceUrl(device)}/password`, {}, axiosAuth(accessToken) as any)
-                .then(({ data }) => {
+            const give = async (): Promise<string | null> => {
+                try {
+                    const { data } = await http().post(`${deviceUrl(device)}/password`, {}, axiosAuth(accessToken) as any);
                     const { username, password } = data as { username: string; password: string };
                     setCredentials({ device: device.name, username, password });
                     setReloads((n) => n + 1);
-                })
-                .catch((e: unknown) => setNotice(reason(e)));
+                    return null;
+                } catch (e) {
+                    return reason(e);
+                }
+            };
+            if (!device.deviceHasCredentials) {
+                void give().then((problem) => problem && setNotice(problem));
+                return;
+            }
+            setPanel({
+                type: "confirm",
+                confirmation: {
+                    title: `A new password for ${device.name}?`,
+                    text: "The one it has stops working.",
+                    action: "New password",
+                    danger: true,
+                    run: give,
+                },
+                onDone: () => setPanel(null),
+            });
         },
         remove: () => {
-            if (!groupId || !selected || selected.kind !== "device") return;
-            if (!window.confirm(`Delete the device ${selected.name}?`)) return;
-            void write(
-                () => http().delete(deviceUrl(selected), axiosAuth(accessToken) as any),
-                () => setSelectedUid(selected.parentUid),
-            );
+            if (selected?.kind === "device") askDelete([selected]);
         },
     };
 
@@ -428,6 +616,41 @@ const AssetGraphContainer: FC = () => {
         void write(() =>
             http().post(`${api(groupId)}/move`, { nodeUid: selected.nodeUid, parentNodeUid: selected.parentUid, position: to }, axiosAuth(accessToken) as any),
         );
+    };
+
+    // a move; a root asset made a subasset loses its digital twin: one with work in it is confirmed first (stage G4b)
+    const moveNode = async (node: GraphNode, parentUid: string | null, position?: number, dropTwins = false): Promise<string | null> => {
+        if (!groupId) return null;
+        try {
+            const { data } = await http().post(
+                `${api(groupId)}/move`,
+                { nodeUid: node.nodeUid, parentNodeUid: parentUid, ...(position !== undefined ? { position } : {}), ...(dropTwins ? { dropTwins } : {}) },
+                axiosAuth(accessToken) as any,
+            );
+            if (data && Array.isArray((data as AssetGraph).nodes)) setGraph(data as AssetGraph);
+            const warnings = (data as { warnings?: string[] }).warnings;
+            if (warnings?.length) setNotice(warnings.join(" · "));
+            reloadTable("digitalTwins");
+            return null;
+        } catch (e) {
+            const data = (e as AxiosError<{ message?: string; twins?: string[] }>)?.response?.data;
+            if (data?.twins?.length) {
+                setPanel({
+                    type: "confirm",
+                    confirmation: {
+                        title: `Make ${node.name} a subasset?`,
+                        text: "A subasset has no digital twin of its own: these go, with their pipelines, viewers and files.",
+                        takes: data.twins,
+                        action: "Delete them and move",
+                        danger: true,
+                        run: () => moveNode(node, parentUid, position, true),
+                    },
+                    onDone: () => setPanel(null),
+                });
+                return null;
+            }
+            return reason(e);
+        }
     };
 
     // dragging a node onto another (or onto the top: a root asset)
@@ -450,9 +673,109 @@ const AssetGraphContainer: FC = () => {
             setNotice(why);
             return;
         }
-        void write(() => http().post(`${api(groupId)}/move`, { nodeUid, parentNodeUid: uid }, axiosAuth(accessToken) as any));
+        // several chosen: each one that may go there, in order
+        if (chosen.has(nodeUid) || (several && chosenNodes.some((n) => n.nodeUid === nodeUid))) {
+            const moving = chosenNodes.filter((n) => n.parentUid !== uid && dropProblem(graph, n.nodeUid, uid) === null);
+            void (async () => {
+                const problems: string[] = [];
+                for (const n of moving) {
+                    const problem = await moveNode(n, uid);
+                    if (problem) problems.push(`${n.name}: ${problem}`);
+                }
+                const left = chosenNodes.length - moving.length;
+                if (problems.length || left) setNotice([...problems, ...(left ? [`${left} of the nodes chosen cannot go there`] : [])].join(" · "));
+            })();
+            return;
+        }
+        void moveNode(node, uid).then((problem) => problem && setNotice(problem));
     };
     const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n));
+
+    // the nodes chosen: the selected one and those added with Ctrl or Shift
+    const chosenNodes = useMemo(() => {
+        const uids = new Set(chosen);
+        if (selectedUid) uids.add(selectedUid);
+        return [...uids].map((u) => byUid.get(u)).filter((n): n is GraphNode => !!n);
+    }, [chosen, selectedUid, byUid]);
+    const clickRow = (e: ReactMouseEvent, uid: string) => {
+        if (e.ctrlKey || e.metaKey) {
+            setPanel(null);
+            setChosen((now) => {
+                const next = new Set(now);
+                if (selectedUid && selectedUid !== uid) next.add(selectedUid);
+                if (next.has(uid)) next.delete(uid);
+                else next.add(uid);
+                return next;
+            });
+            setSelectedUid(null);
+            return;
+        }
+        if (e.shiftKey && (selectedUid || chosen.size)) {
+            setPanel(null);
+            const anchor = selectedUid ?? [...chosen][chosen.size - 1];
+            const order = rows.map((r) => r.node.nodeUid);
+            const a = order.indexOf(anchor);
+            const b = order.indexOf(uid);
+            if (a >= 0 && b >= 0) {
+                setChosen(new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)));
+                setSelectedUid(null);
+                return;
+            }
+        }
+        select(uid);
+    };
+    const several = chosenNodes.length > 1;
+
+    // the menu of a node (the + button, the right button) or of the top (uid null)
+    const openMenu = (e: ReactMouseEvent, uid: string | null) => {
+        if (!isAdmin || !graph) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (uid && !chosen.has(uid)) {
+            setSelectedUid(uid);
+            setChosen(new Set());
+            setPanel(null);
+        }
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const atButton = e.type === "click";
+        setMenu({ x: atButton ? r.right - 170 : e.clientX, y: atButton ? r.bottom + 2 : e.clientY, uid });
+    };
+    const add = (kind: AddKind, parent: GraphNode | null) => {
+        if (!groupId || !graph) return;
+        if (kind === "folder") newFolder(parent);
+        else if (kind === "device" && parent?.kind === "asset") deviceActions.create(parent);
+        else if (kind === "asset" || kind === "subasset") {
+            const rootAsset = parent === null ? null : parent.kind === "asset" ? parent : (assetOfNode(graph, parent.nodeUid) ?? null);
+            setChosen(new Set());
+            setPanel({ type: "asset", mode: { type: "create", groupId, parent, rootAsset } });
+        }
+    };
+    const editAsset = (node: GraphNode) => groupId && setPanel({ type: "asset", mode: { type: "edit", groupId, node } });
+    const openTwin = (node: GraphNode) => {
+        const twinId = node.digitalTwinIds?.[0];
+        if (!twinId || !node.assetId) return;
+        requestOpenTwin(Number(node.assetId), twinId);
+        navigate("/platform_assistant");
+    };
+    const twinSettings = (node: GraphNode) => {
+        const twinId = node.digitalTwinIds?.[0];
+        if (twinId) setPanel({ type: "twin", digitalTwinId: twinId });
+    };
+    const menuActions = (node: GraphNode | null): MenuAction[] => {
+        if (!node) return [];
+        if (several && chosen.has(node.nodeUid)) {
+            return [{ label: `Delete the ${chosenNodes.length} nodes chosen…`, run: () => askDelete(chosenNodes) }];
+        }
+        const out: MenuAction[] = [];
+        if (node.kind === "folder") out.push({ label: "Rename…", run: () => rename(node) });
+        if (node.kind === "asset" && !isControlRoomNode(node)) out.push({ label: "Edit…", run: () => editAsset(node) });
+        if (node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0) out.push({ label: "Open the digital twin", run: () => openTwin(node) });
+        if (node.kind === "folder" || node.kind === "device" || node.kind === "asset") {
+            const { ok, refused } = deletion([node]);
+            out.push({ label: "Delete…", run: () => askDelete([node]), disabled: ok.length ? undefined : refused[0] });
+        }
+        return out;
+    };
 
     const flow = useMemo(() => {
         if (!shown || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
@@ -512,9 +835,14 @@ const AssetGraphContainer: FC = () => {
                     <RefreshCw size={14} /> Refresh
                 </button>
                 {isAdmin && (
-                    <button type="button" onClick={() => newFolder(null)} title="A folder of the group, at the top: it classifies root assets (a course and its blocks, the zones of a company)">
-                        <FolderPlus size={14} /> New group folder
-                    </button>
+                    <>
+                        <button type="button" onClick={() => newFolder(null)} title="A folder of the group, at the top: it classifies root assets (a course and its blocks, the zones of a company)">
+                            <FolderPlus size={14} /> New group folder
+                        </button>
+                        <button type="button" aria-haspopup="menu" onClick={(e) => openMenu(e, null)} title="What can be made at the top of the group">
+                            <Plus size={14} /> New
+                        </button>
+                    </>
                 )}
             </Toolbar>
             <Toolbar>
@@ -544,7 +872,7 @@ const AssetGraphContainer: FC = () => {
                 </Message>
             )}
             <Body>
-                <Main aria-label={view === "tree" ? "Tree of the asset graph" : "Graph of the assets"}>
+                <Main aria-label={view === "tree" ? "Tree of the asset graph" : "Graph of the assets"} onContextMenu={(e) => openMenu(e, null)}>
                     {!graph ? (
                         <Message style={{ padding: 12 }}>{groupsManaged.length === 0 ? "You are in no group." : "Loading…"}</Message>
                     ) : view === "graph" ? (
@@ -555,7 +883,8 @@ const AssetGraphContainer: FC = () => {
                                 fitView
                                 nodesDraggable={false}
                                 nodesConnectable={false}
-                                onNodeClick={(_e, node) => setSelectedUid(node.id)}
+                                onNodeClick={(e, node) => clickRow(e as unknown as ReactMouseEvent, node.id)}
+                                onNodeContextMenu={(e, node) => openMenu(e as unknown as ReactMouseEvent, node.id)}
                                 colorMode="dark"
                             >
                                 <Background />
@@ -577,10 +906,10 @@ const AssetGraphContainer: FC = () => {
                                     <Row
                                         key={node.nodeUid}
                                         role="treeitem"
-                                        aria-selected={node.nodeUid === selectedUid}
+                                        aria-selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
                                         aria-expanded={hasChildren ? open : undefined}
                                         $depth={depth}
-                                        $selected={node.nodeUid === selectedUid}
+                                        $selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
                                         $target={!!dragUid && targetUid === node.nodeUid && problem === null}
                                         draggable={draggable(node)}
                                         onDragStart={(e) => {
@@ -593,7 +922,8 @@ const AssetGraphContainer: FC = () => {
                                         }}
                                         onDragOver={(e) => onDragOver(e, node.nodeUid)}
                                         onDrop={(e) => onDrop(e, node.nodeUid)}
-                                        onClick={() => setSelectedUid(node.nodeUid)}
+                                        onClick={(e) => clickRow(e, node.nodeUid)}
+                                        onContextMenu={(e) => openMenu(e, node.nodeUid)}
                                         title={dragUid && targetUid === node.nodeUid && problem ? problem : undefined}
                                     >
                                         <span
@@ -619,13 +949,25 @@ const AssetGraphContainer: FC = () => {
                                         {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
                                         {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
                                         {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                className="more"
+                                                aria-label={`Make or do in ${node.name}`}
+                                                aria-haspopup="menu"
+                                                aria-expanded={menu?.uid === node.nodeUid}
+                                                onClick={(e) => openMenu(e, node.nodeUid)}
+                                            >
+                                                <MoreHorizontal size={14} />
+                                            </button>
+                                        )}
                                     </Row>
                                 );
                             })}
                         </div>
                     )}
                 </Main>
-                <Side aria-label="Details of the node">
+                <Side aria-label="Details of the node" $wide={panel?.type === "twin"}>
                     {credentials && (
                         <Credentials role="dialog" aria-label="Credentials of the device">
                             <strong>{credentials.device}</strong>
@@ -644,11 +986,52 @@ const AssetGraphContainer: FC = () => {
                             </button>
                         </Credentials>
                     )}
-                    {!selected || !graph ? (
+                    {panel?.type === "asset" ? (
+                        <GraphAssetForm
+                            key={JSON.stringify(panel.mode.type === "create" ? [panel.mode.parent?.nodeUid, panel.mode.rootAsset?.nodeUid] : panel.mode.node.nodeUid)}
+                            mode={panel.mode}
+                            onCancel={() => setPanel(null)}
+                            onDone={(nodeUid) => {
+                                setReloads((n) => n + 1);
+                                if (nodeUid) select(nodeUid);
+                                else setPanel(null);
+                            }}
+                        />
+                    ) : panel?.type === "twin" ? (
+                        <GraphTwinSettings digitalTwinId={panel.digitalTwinId} onClose={() => setPanel(null)} />
+                    ) : panel?.type === "name" ? (
+                        <NameForm key={panel.title} {...panel} onCancel={() => setPanel(null)} />
+                    ) : panel?.type === "confirm" ? (
+                        <ConfirmPanel key={panel.confirmation.title} confirmation={panel.confirmation} onDone={panel.onDone} onCancel={() => setPanel(null)} />
+                    ) : several ? (
+                        <>
+                            <h2>{chosenNodes.length} nodes chosen</h2>
+                            <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 260, overflow: "auto" }}>
+                                {chosenNodes.map((n) => (
+                                    <li key={n.nodeUid}>
+                                        {n.name} <span style={{ color: c.textMuted }}>({KIND_LABELS[n.kind].toLowerCase()})</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            {isAdmin && (
+                                <>
+                                    <Message>Drag one of them to move all those that may go there.</Message>
+                                    <div className="actions">
+                                        <button type="button" onClick={() => askDelete(chosenNodes)} disabled={deletion(chosenNodes).ok.length === 0}>
+                                            <Trash2 size={14} /> Delete…
+                                        </button>
+                                        <button type="button" onClick={() => setChosen(new Set())}>
+                                            Clear the choice
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </>
+                    ) : !selected || !graph ? (
                         <Message>
                             Choose a node to see it.
                             {isAdmin &&
-                                " Drag an asset onto another to make it its subasset, or onto a folder to put it there; a device topic onto another device of its asset. Folders at the top are the group's: they classify root assets."}
+                                " Make things with the … button of a row or the right button (New at the top). Drag an asset onto another to make it its subasset, or onto a folder to put it there; a device topic onto another device of its asset. Ctrl or Shift choose several. Folders at the top are the group's: they classify root assets."}
                         </Message>
                     ) : (
                         <NodeDetails
@@ -658,24 +1041,39 @@ const AssetGraphContainer: FC = () => {
                             isAdmin={isAdmin}
                             isEditor={isEditor}
                             onNewFolder={() => newFolder(selected)}
-                            onRename={rename}
-                            onDelete={remove}
+                            onRename={() => rename(selected)}
+                            onDelete={() => askDelete([selected])}
                             onColor={setColor}
                             onReorder={reorder}
                             onSelect={setSelectedUid}
                             device={deviceActions}
                             onMeasures={setMeasures}
                             onSaveTemplate={saveAsTemplate}
+                            onEditAsset={() => editAsset(selected)}
+                            onOpenTwin={() => openTwin(selected)}
+                            onTwinSettings={() => twinSettings(selected)}
                         />
                     )}
                 </Side>
             </Body>
+            {menu && graph && (
+                <NodeMenu
+                    x={menu.x}
+                    y={menu.y}
+                    title={menu.uid ? (byUid.get(menu.uid)?.name ?? "") : "The top of the group"}
+                    options={several && menu.uid && chosen.has(menu.uid) ? [] : addOptions(graph, menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
+                    canMake={(kind) => MAKES.has(kind)}
+                    onAdd={(kind) => add(kind, menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
+                    actions={menuActions(menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
+                    onClose={() => setMenu(null)}
+                />
+            )}
         </Page>
     );
 };
 
 interface DeviceActions {
-    create: () => void;
+    create: (asset?: GraphNode) => void;
     rename: () => void;
     toggleDisabled: () => void;
     password: () => void;
@@ -726,7 +1124,28 @@ const NodeDetails: FC<{
     device: DeviceActions;
     onMeasures: (assetNodeUid: string) => void;
     onSaveTemplate: () => void;
-}> = ({ node, graph, parent, isAdmin, isEditor, onNewFolder, onRename, onDelete, onColor, onReorder, onSelect, device, onMeasures, onSaveTemplate }) => {
+    onEditAsset: () => void;
+    onOpenTwin: () => void;
+    onTwinSettings: () => void;
+}> = ({
+    node,
+    graph,
+    parent,
+    isAdmin,
+    isEditor,
+    onNewFolder,
+    onRename,
+    onDelete,
+    onColor,
+    onReorder,
+    onSelect,
+    device,
+    onMeasures,
+    onSaveTemplate,
+    onEditAsset,
+    onOpenTwin,
+    onTwinSettings,
+}) => {
     const color = colorOf(node);
     const measures = measuresOf(graph, node.nodeUid);
     const children = graph.nodes.filter((n) => n.parentUid === node.nodeUid).length;
@@ -868,8 +1287,25 @@ const NodeDetails: FC<{
                     )}
                 </label>
             )}
+            {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && (
+                <div className="actions">
+                    <button type="button" onClick={onOpenTwin}>
+                        <ExternalLink size={14} /> Open the digital twin
+                    </button>
+                    {isEditor && (
+                        <button type="button" onClick={onTwinSettings}>
+                            <Settings size={14} /> Its settings
+                        </button>
+                    )}
+                </div>
+            )}
             {isAdmin && (
                 <div className="actions">
+                    {node.kind === "asset" && !isControlRoomNode(node) && (
+                        <button type="button" onClick={onEditAsset}>
+                            <Pencil size={14} /> Edit
+                        </button>
+                    )}
                     {canHoldFolders && (
                         <button type="button" onClick={onNewFolder}>
                             <FolderPlus size={14} /> New folder
@@ -877,11 +1313,14 @@ const NodeDetails: FC<{
                     )}
                     {node.kind === "asset" && !isControlRoomNode(node) && (
                         <>
-                            <button type="button" onClick={device.create}>
+                            <button type="button" onClick={() => device.create()}>
                                 <Plus size={14} /> New device
                             </button>
                             <button type="button" onClick={onSaveTemplate} title="A template of the organization with its look, topics, sensors and devices">
                                 <Copy size={14} /> Save as template
+                            </button>
+                            <button type="button" onClick={onDelete}>
+                                <Trash2 size={14} /> Delete…
                             </button>
                         </>
                     )}
@@ -896,11 +1335,14 @@ const NodeDetails: FC<{
                             <button type="button" onClick={device.toggleDisabled}>
                                 <Ban size={14} /> {node.deviceDisabled ? "Enable" : "Disable"}
                             </button>
-                            {children === 0 && (
-                                <button type="button" onClick={device.remove}>
-                                    <Trash2 size={14} /> Delete
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                onClick={device.remove}
+                                disabled={children > 0}
+                                title={children > 0 ? "It has topics: move them to another device of its asset first" : undefined}
+                            >
+                                <Trash2 size={14} /> Delete…
+                            </button>
                         </>
                     )}
                     {node.kind === "folder" && (
@@ -909,7 +1351,7 @@ const NodeDetails: FC<{
                                 <Pencil size={14} /> Rename
                             </button>
                             <button type="button" onClick={onDelete}>
-                                <Trash2 size={14} /> Delete
+                                <Trash2 size={14} /> Delete…
                             </button>
                         </>
                     )}

@@ -1,4 +1,5 @@
 import { findAssetType } from "../Geolocation/typeLookup";
+import { OPEN_TWIN_REQUEST_KEY } from "../GroupAdminOptions/openTwinRequest";
 import { FC, useEffect, useState, useCallback, Suspense, useMemo } from "react";
 import styled from "styled-components";
 import { PLATFORM_ASSISTANT_HOME_OPTIONS } from "../Utils/platformAssistantOptions";
@@ -491,6 +492,21 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         );
         if (entry) openFromSwitcher(entry, { digitalTwin, lastUsedAt: null });
     };
+
+    // a digital twin asked to open from another page (the Asset graph's Open, stage G4b): opened as from Contents
+    const [openTwinRequest, setOpenTwinRequest] = usePersistentState<{ assetId: number; digitalTwinId: number } | null>(
+        OPEN_TWIN_REQUEST_KEY,
+        null,
+    );
+    useEffect(() => {
+        if (!openTwinRequest) return;
+        const asset = allAssetsTable.find((a) => a.id === openTwinRequest.assetId);
+        const digitalTwin = digitalTwinsTable.find((dt) => dt.id === openTwinRequest.digitalTwinId);
+        if (!asset || !digitalTwin) return;
+        setOpenTwinRequest(null);
+        openFromContents(asset, digitalTwin);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openTwinRequest, allAssetsTable, digitalTwinsTable]);
 
     // the twin open, opened again: its Viewer data changed (a 3D model, FEM results, its layout...)
     const reloadDigitalTwin = () => {

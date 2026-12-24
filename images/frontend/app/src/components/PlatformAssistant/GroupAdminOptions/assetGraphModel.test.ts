@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AssetGraph, GraphNode, countsOf, dropProblem, filteredRows, graphLayout, measuresOf, treeRows, withNature } from "./assetGraphModel";
+import { AssetGraph, GraphNode, addOptions, countsOf, dropProblem, filteredRows, graphLayout, measuresOf, treeRows, withNature } from "./assetGraphModel";
 
 const node = (nodeUid: string, kind: GraphNode["kind"], name: string, parentUid: string | null, over: Partial<GraphNode> = {}): GraphNode => ({
     nodeUid,
@@ -138,5 +138,38 @@ describe("the asset graph of a group", () => {
         const t1 = places.get("nd_t1")!.y;
         const t2 = places.get("nd_t2")!.y;
         expect(places.get("nd_company")!.y).toBe((t1 + t2) / 2);
+    });
+});
+
+describe("what can be made in a node (stage G4a)", () => {
+    const n = (nodeUid: string, kind: GraphNode["kind"], parentUid: string | null, extra: Partial<GraphNode> = {}): GraphNode =>
+        ({ nodeUid, kind, name: nodeUid, props: {}, parentUid, position: 0, ...extra }) as GraphNode;
+    const g: AssetGraph = {
+        groupId: 1,
+        nodes: [
+            n("course", "folder", null),
+            n("root", "asset", "course"),
+            n("zone", "folder", "root"),
+            n("sub", "asset", "zone", { isSubasset: true }),
+            n("subfolder", "folder", "sub"),
+            n("dev", "device", "root"),
+            n("t", "topic", "dev", { topicType: "dev2pdb" }),
+            n("s", "sensor", "t"),
+            n("room", "asset", null, { context: "group" }),
+        ],
+        edges: [],
+    };
+    const kinds = (uid: string | null) => addOptions(g, uid ? (g.nodes.find((x) => x.nodeUid === uid) ?? null) : null).map((o) => o.kind);
+    it("follows the rules of the graph", () => {
+        expect(kinds(null)).toEqual(["folder", "asset"]);
+        expect(kinds("course")).toEqual(["folder", "asset"]);
+        expect(kinds("root")).toEqual(["folder", "subasset", "device", "topic"]);
+        expect(kinds("zone")).toEqual(["folder", "subasset"]);
+        expect(kinds("sub")).toEqual(["folder", "device", "topic"]);
+        expect(kinds("subfolder")).toEqual(["folder"]);
+        expect(kinds("dev")).toEqual(["topic"]);
+        expect(kinds("t")).toEqual(["sensor"]);
+        expect(kinds("s")).toEqual([]);
+        expect(kinds("room")).toEqual(["device", "topic"]);
     });
 });

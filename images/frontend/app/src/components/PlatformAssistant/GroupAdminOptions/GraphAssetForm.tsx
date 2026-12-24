@@ -1,0 +1,317 @@
+// The asset forms of the side panel of the asset graph (stage G4b, docs/grafo_assets.md §22.2): a new asset where it
+// was asked (at the top, in a folder, or a subasset of an asset) and the changes of an asset. No topic or sensor files:
+// a new asset gets those of its template (the server applies them) and the others are added in the graph. A new
+// root asset gets its digital twin (its template's, or the default one); a subasset has none and takes the nature
+// and, without a position of its own, the place of its root asset.
+import { FC, FormEvent, useMemo, useState } from "react";
+import styled from "styled-components";
+import { AxiosError } from "axios";
+import { toast } from "react-toastify";
+import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
+import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
+import { getAxiosInstance } from "../../../tools/axiosIntance";
+import { reloadTable, useTable } from "../../../state";
+import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
+import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
+import { isControlRoomAssetType } from "./ControlRoomButton";
+import { structureSummary, subtreeSummaryText, twinSummaryText } from "./assetTemplateStructure";
+import { followTwinCopy } from "./twinCopyProgress";
+import { GraphNode } from "./assetGraphModel";
+import ComputedTopics from "./ComputedTopics";
+import SvgComponent from "../../Tools/SvgComponent";
+import AssetStateHistory from "./AssetStateHistory";
+
+const domainName = getDomainName();
+const protocol = getProtocol();
+
+export type AssetFormMode =
+    | { type: "create"; groupId: number; parent: GraphNode | null; rootAsset: GraphNode | null }
+    | { type: "edit"; groupId: number; node: GraphNode };
+
+const Form = styled.form`
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    h2 {
+        font-size: 15px;
+        margin: 0;
+    }
+    p,
+    .hint {
+        margin: 0;
+        color: ${c.textMuted};
+        font-size: 12px;
+    }
+    label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        color: ${c.textMuted};
+    }
+    .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .icon svg {
+        width: 48px;
+        height: 48px;
+    }
+    .buttons {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+    }
+    .error {
+        color: ${c.danger};
+    }
+    details summary {
+        cursor: pointer;
+        color: ${c.text};
+    }
+`;
+
+const num = (v: string): number => (v.trim() === "" ? NaN : Number(v));
+
+const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null) => void; onCancel: () => void }> = ({
+    mode,
+    onDone,
+    onCancel,
+}) => {
+    const { accessToken, refreshToken } = useAuthState();
+    const authDispatch = useAuthDispatch();
+    const groupsManaged = useTable("groupsManaged");
+    const assetTypes = useTable("assetTypes") as IAssetType[];
+    const assets = useTable("assets");
+    const group = groupsManaged.find((g) => g.id === mode.groupId);
+    const orgId = group?.orgId;
+    const editing = mode.type === "edit" ? assets.find((a) => a.id === Number(mode.node.assetId)) : undefined;
+    const isSubasset = mode.type === "create" ? mode.rootAsset !== null : !!mode.node.isSubasset;
+    const isVirtual = mode.type === "edit" && !!editing?.context && editing.context !== "asset";
+    // the templates of the organization and of the platform (not those of the control rooms)
+    const templates = useMemo(
+        () => assetTypes.filter((t) => isTemplateOfOrg(t, orgId) && !isControlRoomAssetType(t.type)).sort((a, b) => a.type.localeCompare(b.type)),
+        [assetTypes, orgId],
+    );
+    const firstTemplate = mode.type === "edit" ? templates.find((t) => t.id === editing?.assetTypeId) : templates[0];
+    const [templateId, setTemplateId] = useState<number | null>(firstTemplate?.id ?? null);
+    const template = templates.find((t) => t.id === templateId) ?? null;
+    const rootNature = mode.type === "create" ? mode.rootAsset?.nature : undefined;
+    const [description, setDescription] = useState(editing?.description ?? "");
+    const [nature, setNature] = useState<"physical" | "conceptual">(
+        (editing?.nature ?? rootNature ?? firstTemplate?.nature ?? "physical") === "conceptual" ? "conceptual" : "physical",
+    );
+    const [longitude, setLongitude] = useState(editing && editing.longitude !== 0 ? String(editing.longitude) : "");
+    const [latitude, setLatitude] = useState(editing && editing.latitude !== 0 ? String(editing.latitude) : "");
+    const [iconRadio, setIconRadio] = useState(String(editing?.iconRadio ?? 1));
+    const [iconSizeFactor, setIconSizeFactor] = useState(String(editing?.iconSizeFactor ?? 1));
+    const [withTwin, setWithTwin] = useState(true);
+    const [withSubtree, setWithSubtree] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const conceptual = nature === "conceptual";
+    const twinText = !isSubasset && mode.type === "create" ? twinSummaryText(template) : "";
+    const subtreeText = !isSubasset && mode.type === "create" ? subtreeSummaryText(template) : "";
+    const gives = template ? structureSummary(template) : "";
+
+    const problem = (): string | null => {
+        if (!description.trim()) return "Write its name";
+        if (description.trim().length > 190) return "At most 190 characters in its name";
+        if (mode.type === "create" && !template) return "Choose its template";
+        if (!conceptual && (longitude.trim() !== "" || latitude.trim() !== "")) {
+            const lon = num(longitude);
+            const lat = num(latitude);
+            if (!(lon > -180 && lon < 180) || !(lat > -90 && lat < 90)) return "The longitude goes from -180 to 180 and the latitude from -90 to 90";
+        }
+        const r = num(iconRadio);
+        const f = num(iconSizeFactor);
+        if (!(r >= 0.2 && r <= 2)) return "The icon ratio goes from 0.2 to 2";
+        if (!(f >= 0.1 && f <= 2)) return "The icon size factor goes from 0.1 to 2";
+        return null;
+    };
+
+    const send = async (e: FormEvent) => {
+        e.preventDefault();
+        const wrong = problem();
+        if (wrong) return setError(wrong);
+        setError(null);
+        setBusy(true);
+        const position = conceptual || (longitude.trim() === "" && latitude.trim() === "") ? { longitude: 0, latitude: 0 } : { longitude: num(longitude), latitude: num(latitude) };
+        const http = getAxiosInstance(refreshToken, authDispatch);
+        const config = axiosAuth(accessToken) as any;
+        try {
+            if (mode.type === "create") {
+                const body = {
+                    assetTypeId: template?.id,
+                    description: description.trim(),
+                    iconRadio: num(iconRadio),
+                    iconSizeFactor: num(iconSizeFactor),
+                    ...position,
+                    nature,
+                    parentNodeUid: mode.parent?.nodeUid ?? null,
+                    ...(twinText ? { withTwin } : {}),
+                    ...(subtreeText ? { withSubtree } : {}),
+                };
+                const { data } = await http.post(`${protocol}://${domainName}/admin_api/asset/${mode.groupId}`, body, config);
+                toast.success(data.message);
+                if (data.digitalTwinId && data.twinFiles > 0) {
+                    followTwinCopy(async () =>
+                        (await http.get(`${protocol}://${domainName}/admin_api/asset_twin_copy/${mode.groupId}/${data.assetId}`, config)).data,
+                    );
+                }
+                ["assets", "digitalTwins", "assetTopics", "sensors", "topics"].forEach((t) => reloadTable(t as never));
+                onDone(data.nodeUid ?? null);
+            } else {
+                const body = {
+                    description: description.trim(),
+                    assetTypeId: template?.id ?? editing?.assetTypeId ?? null,
+                    iconRadio: num(iconRadio),
+                    iconSizeFactor: num(iconSizeFactor),
+                    ...position,
+                    ...(isVirtual || isSubasset ? {} : { nature }),
+                };
+                const { data } = await http.patch(`${protocol}://${domainName}/admin_api/asset/${mode.groupId}/id/${mode.node.assetId}`, body, config);
+                toast.success(data.message);
+                reloadTable("assets");
+                onDone(mode.node.nodeUid);
+            }
+        } catch (err) {
+            const data = (err as AxiosError<{ message?: string }>)?.response?.data;
+            setError(data?.message || (err as Error)?.message || "The asset could not be saved");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const title =
+        mode.type === "edit"
+            ? `Edit ${mode.node.name}`
+            : isSubasset
+              ? `New subasset of ${mode.rootAsset?.name}`
+              : mode.parent
+                ? `New asset in ${mode.parent.name}`
+                : "New asset of the group";
+
+    return (
+        <Form onSubmit={(e) => void send(e)} aria-label={title} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+            <h2>{title}</h2>
+            {mode.type === "create" && isSubasset && (
+                <p>
+                    A subasset of {mode.rootAsset?.name}: {rootNature === "conceptual" ? "conceptual" : "physical"} as it, without a digital twin of its
+                    own (that of {mode.rootAsset?.name} speaks for it).
+                </p>
+            )}
+            <label>
+                Template
+                <select value={templateId ?? ""} onChange={(e) => {
+                    const t = templates.find((x) => x.id === Number(e.target.value));
+                    setTemplateId(t?.id ?? null);
+                    if (t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
+                }} disabled={isVirtual}>
+                    {mode.type === "edit" && !firstTemplate && <option value="">{editing?.assetType ?? "—"} (its own copy)</option>}
+                    {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                            {t.type}
+                            {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            {template?.iconSvgString && (
+                <div className="icon" aria-hidden="true">
+                    <SvgComponent svgString={template.iconSvgString} imgWidth="48" imgHeight="48" backgroundColor="transparent" />
+                </div>
+            )}
+            {mode.type === "create" && <span className="hint">{gives ? `It gives the asset: ${gives}` : "It gives no topics nor sensors: add them in the graph"}</span>}
+            <label>
+                Name
+                <input value={description} maxLength={190} onChange={(e) => setDescription(e.target.value)} autoFocus />
+            </label>
+            {!isSubasset && !isVirtual && (
+                <label>
+                    Nature
+                    <select value={nature} onChange={(e) => setNature(e.target.value === "conceptual" ? "conceptual" : "physical")}>
+                        <option value="physical">Physical (a thing in a place)</option>
+                        <option value="conceptual">Conceptual (the frame of a content, without position)</option>
+                    </select>
+                </label>
+            )}
+            {twinText && (
+                <label>
+                    Digital twin ({twinText})
+                    <select value={withTwin ? "yes" : "no"} onChange={(e) => setWithTwin(e.target.value === "yes")}>
+                        <option value="yes">With the template's viewer data</option>
+                        <option value="no">The default one (empty viewer)</option>
+                    </select>
+                </label>
+            )}
+            {subtreeText && (
+                <label>
+                    Folders and subassets ({subtreeText})
+                    <select value={withSubtree ? "yes" : "no"} onChange={(e) => setWithSubtree(e.target.value === "yes")}>
+                        <option value="yes">Make them under the asset</option>
+                        <option value="no">Only the asset</option>
+                    </select>
+                </label>
+            )}
+            {!conceptual && (
+                <>
+                    <div className="row">
+                        <label>
+                            Latitude
+                            <input value={latitude} inputMode="decimal" onChange={(e) => setLatitude(e.target.value)} placeholder="—" />
+                        </label>
+                        <label>
+                            Longitude
+                            <input value={longitude} inputMode="decimal" onChange={(e) => setLongitude(e.target.value)} placeholder="—" />
+                        </label>
+                    </div>
+                    {mode.type === "create" && (
+                        <span className="hint">
+                            {isSubasset ? `Empty: the place of ${mode.rootAsset?.name}.` : "Empty: the centre of the group's area."}
+                        </span>
+                    )}
+                </>
+            )}
+            <div className="row">
+                <label>
+                    Icon ratio (m)
+                    <input value={iconRadio} inputMode="decimal" onChange={(e) => setIconRadio(e.target.value)} />
+                </label>
+                <label>
+                    Icon size factor
+                    <input value={iconSizeFactor} inputMode="decimal" onChange={(e) => setIconSizeFactor(e.target.value)} />
+                </label>
+            </div>
+            {error && (
+                <span className="error" role="alert">
+                    {error}
+                </span>
+            )}
+            <div className="buttons">
+                <button type="button" onClick={onCancel}>
+                    Cancel
+                </button>
+                <button type="submit" disabled={busy}>
+                    {mode.type === "create" ? "Create" : "Save"}
+                </button>
+            </div>
+            {mode.type === "edit" && editing && (
+                <>
+                    <details>
+                        <summary>Topics for computed sensors</summary>
+                        <ComputedTopics groupId={mode.groupId} assetId={editing.id} />
+                    </details>
+                    <details>
+                        <summary>State history</summary>
+                        <AssetStateHistory groupId={mode.groupId} assetId={editing.id} subasset={isSubasset} conceptual={editing.nature === "conceptual"} />
+                    </details>
+                </>
+            )}
+        </Form>
+    );
+};
+
+export default GraphAssetForm;

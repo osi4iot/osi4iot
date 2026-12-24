@@ -5,15 +5,39 @@ const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
 const put = vi.fn();
-vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch, put, delete: vi.fn() }) }));
+const del = vi.fn();
+vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, post, patch, put, delete: del }) }));
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessToken: "a", refreshToken: "r" }), useAuthDispatch: () => vi.fn() }));
 vi.mock("../DigitalTwin3DViewer/Utils/customHooks", () => ({ useNatsConnection: () => ({ natsClient: null }) }));
 let role = "Admin";
-vi.mock("../../../state", () => ({ useTable: () => [{ id: 7, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }], reloadTable: vi.fn() }));
+const tables: Record<string, unknown[]> = {
+    assetTypes: [
+        { id: 3, orgId: 1, type: "Taxi", nature: "physical", iconSvgString: "", structure: {} },
+        { id: 4, orgId: null, type: "Course topic", nature: "conceptual", iconSvgString: "", structure: {} },
+    ],
+    assets: [],
+    digitalTwins: [],
+};
+vi.mock("../../../state", () => ({
+    useTable: (name: string) => (name === "groupsManaged" ? [{ id: 7, orgId: 1, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] : (tables[name] ?? [])),
+    reloadTable: vi.fn(),
+}));
+const navigate = vi.fn();
+vi.mock("react-router", () => ({ useNavigate: () => navigate }));
+const requestOpenTwin = vi.fn();
+vi.mock("./openTwinRequest", () => ({ requestOpenTwin: (...a: unknown[]) => requestOpenTwin(...a) }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@xyflow/react", () => ({ ReactFlow: () => null, Background: () => null, Controls: () => null }));
 
 import AssetGraphContainer from "./AssetGraphContainer";
+
+// the name form of the side panel: writes the name and sends it
+const giveName = (form: string, name: string, submit: string) => {
+    const box = screen.getByRole("form", { name: form });
+    const input = box.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: name } });
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+};
 
 const graph = {
     groupId: 7,
@@ -41,6 +65,7 @@ describe("Group admin → Asset graph", () => {
         get.mockReset().mockResolvedValue({ data: graph });
         post.mockReset();
         patch.mockReset();
+        del.mockReset();
         role = "Admin";
     });
 
@@ -61,19 +86,19 @@ describe("Group admin → Asset graph", () => {
                 graph: { ...graph, nodes: [...graph.nodes, { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: "nd_company01", position: 1 }] },
             },
         });
-        vi.spyOn(window, "prompt").mockReturnValue("South");
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi company"));
         fireEvent.click(screen.getByRole("button", { name: /^New folder/ }));
+        giveName("New folder in Taxi company", "South", "Create");
         await waitFor(() => expect(screen.getAllByText("South").length).toBeGreaterThan(0));
         expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/folder$/), { parentNodeUid: "nd_company01", name: "South" }, expect.anything());
     });
 
     it("creates a folder of the group, at the top", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_course01", graph } });
-        vi.spyOn(window, "prompt").mockReturnValue("Structures II");
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByRole("button", { name: /New group folder/ }));
+        giveName("New folder of the group", "Structures II", "Create");
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/folder$/), { parentNodeUid: null, name: "Structures II" }, expect.anything()),
         );
@@ -82,7 +107,6 @@ describe("Group admin → Asset graph", () => {
     it("gives a device a password and shows it once; disables it", async () => {
         post.mockResolvedValue({ data: { username: "dev_dv1", password: "s3cret-pass" } });
         patch.mockResolvedValue({ data: graph });
-        vi.spyOn(window, "confirm").mockReturnValue(true);
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi company · device"));
         expect(screen.getByText("dev_dv1")).toBeInTheDocument();
@@ -94,6 +118,8 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
         expect(screen.queryByText("s3cret-pass")).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: /Disable/ }));
+        expect(screen.getByRole("form", { name: "Disable Taxi company · device?" })).toHaveTextContent(/will not be able to connect/);
+        fireEvent.click(screen.getByRole("button", { name: "Disable" }));
         await waitFor(() =>
             expect(patch).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device\/nd_device001$/), { isDisabled: true }, expect.anything()),
         );
@@ -126,10 +152,10 @@ describe("Group admin → Asset graph", () => {
         const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
         get.mockResolvedValue({ data: withIds });
         post.mockResolvedValue({ data: { message: "saved", id: 3 } });
-        vi.spyOn(window, "prompt").mockReturnValue("Taxi company model");
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi company"));
         fireEvent.click(screen.getByText("Save as template"));
+        giveName("Save Taxi company as a template", "Taxi company model", "Save");
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_type_from_asset\/7\/42$/), { type: "Taxi company model" }, expect.anything()),
         );
@@ -137,13 +163,100 @@ describe("Group admin → Asset graph", () => {
 
     it("creates a device under an asset", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
-        vi.spyOn(window, "prompt").mockReturnValue("Tablet");
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi 0123"));
         fireEvent.click(screen.getByRole("button", { name: /New device/ }));
+        giveName("New device of Taxi 0123", "Tablet", "Create");
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device$/), { assetNodeUid: "nd_taxi00001", name: "Tablet" }, expect.anything()),
         );
+    });
+
+    it("offers in the menu of a row what can be made there", async () => {
+        post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company");
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
+        const menu = screen.getByRole("menu", { name: "Taxi company" });
+        const items = [...menu.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim());
+        expect(items).toEqual(["New folder", "New subasset", "New device", "New topic", "Edit…", "Open the digital twin", "Delete…"]);
+        expect(screen.getByRole("menuitem", { name: /New topic/ })).toBeDisabled();
+        fireEvent.click(screen.getByRole("menuitem", { name: /New device/ }));
+        giveName("New device of Taxi company", "Taxi company · Radio", "Create");
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device$/), { assetNodeUid: "nd_company01", name: "Taxi company · Radio" }, expect.anything()),
+        );
+    });
+
+    it("chooses several nodes and says what deleting them takes", async () => {
+        del.mockResolvedValue({ data: graph });
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("North"));
+        fireEvent.click(screen.getByText("Taxi company · device"), { ctrlKey: true });
+        expect(screen.getByText("2 nodes chosen")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Delete…/ }));
+        const form = screen.getByRole("form", { name: "Delete 2 nodes?" });
+        expect(form).toHaveTextContent("North: what it holds (Taxi 0123) goes to Taxi company");
+        expect(form).toHaveTextContent("Taxi company · device: its credentials stop working");
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await waitFor(() => expect(del).toHaveBeenCalledTimes(2));
+        expect(del).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/node\/nd_north0001\?liftChildren=true$/), expect.anything());
+        expect(del).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/device\/nd_device001$/), expect.anything());
+    });
+
+    it("creates a subasset of an asset in the panel, without topic files", async () => {
+        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: 9, nodeUid: "nd_taxi00002", digitalTwinId: null } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company");
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /New subasset/ }));
+        const form = screen.getByRole("form", { name: "New subasset of Taxi company" });
+        expect(form).toHaveTextContent(/without a digital twin of its own/);
+        expect(screen.queryByText(/Topic references/)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText("Nature")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Taxi 0124" } });
+        fireEvent.change(screen.getByLabelText("Template"), { target: { value: "3" } });
+        fireEvent.click(screen.getByRole("button", { name: "Create" }));
+        expect(screen.queryByRole("alert")).toBeNull();
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith(
+                expect.stringMatching(/admin_api\/asset\/7$/),
+                expect.objectContaining({ assetTypeId: 3, description: "Taxi 0124", parentNodeUid: "nd_company01", longitude: 0, latitude: 0 }),
+                expect.anything(),
+            ),
+        );
+        expect(post.mock.calls[0][1]).not.toHaveProperty("topicsRef");
+    });
+
+    it("asks before a move takes away a digital twin with work in it", async () => {
+        post.mockRejectedValueOnce({ response: { data: { message: "has a digital twin", twins: ["Taxi 0123"] } } }).mockResolvedValueOnce({ data: graph });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi 0123");
+        const row = screen.getByText("Taxi 0123").closest('[role="treeitem"]') as HTMLElement;
+        const target = screen.getByText("Taxi company").closest('[role="treeitem"]') as HTMLElement;
+        fireEvent.dragStart(row, { dataTransfer: { effectAllowed: "" } });
+        fireEvent.dragOver(target);
+        fireEvent.drop(target);
+        const form = await screen.findByRole("form", { name: "Make Taxi 0123 a subasset?" });
+        expect(form).toHaveTextContent("Taxi 0123");
+        fireEvent.click(screen.getByRole("button", { name: "Delete them and move" }));
+        await waitFor(() =>
+            expect(post).toHaveBeenLastCalledWith(
+                expect.stringMatching(/asset_graph\/7\/move$/),
+                { nodeUid: "nd_taxi00001", parentNodeUid: "nd_company01", dropTwins: true },
+                expect.anything(),
+            ),
+        );
+    });
+
+    it("opens the digital twin of an asset in the viewer", async () => {
+        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
+        get.mockResolvedValue({ data: withIds });
+        render(<AssetGraphContainer />);
+        fireEvent.click(await screen.findByText("Taxi company"));
+        fireEvent.click(screen.getByRole("button", { name: /Open the digital twin/ }));
+        expect(requestOpenTwin).toHaveBeenCalledWith(42, 1);
+        expect(navigate).toHaveBeenCalledWith("/platform_assistant");
     });
 
     it("lets a viewer look but not change", async () => {
@@ -153,5 +266,6 @@ describe("Group admin → Asset graph", () => {
         expect(screen.queryByRole("button", { name: /Rename/ })).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Colour of the node")).not.toBeInTheDocument();
         expect(screen.getByText(/Only the group's administrators/)).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Make or do in/ })).not.toBeInTheDocument();
     });
 });

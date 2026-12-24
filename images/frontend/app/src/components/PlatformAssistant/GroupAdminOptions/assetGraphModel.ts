@@ -331,3 +331,51 @@ export const graphLayout = (graph: AssetGraph): Map<string, { x: number; y: numb
     }
     return places;
 };
+
+// What can be made in a node (stage G4a, the + button and the menu of the right button), or at the top (null): what
+// the rules allow (docs/grafo_assets.md §4, §22). "asset" in an asset is a subasset; in a folder, a root asset or a
+// subasset by what is above it.
+export type AddKind = "folder" | "asset" | "subasset" | "device" | "topic" | "sensor";
+
+export interface AddOption {
+    kind: AddKind;
+    label: string;
+}
+
+const ADD_LABELS: Record<AddKind, string> = {
+    folder: "Folder",
+    asset: "Asset",
+    subasset: "Subasset",
+    device: "Device",
+    topic: "Topic",
+    sensor: "Sensor",
+};
+
+export const addOptions = (graph: AssetGraph, node: GraphNode | null): AddOption[] => {
+    const option = (kind: AddKind): AddOption => ({ kind, label: ADD_LABELS[kind] });
+    if (node === null) return [option("folder"), option("asset")];
+    const above = ancestors(graph, node.nodeUid).filter((a) => a.nodeUid !== node.nodeUid);
+    const assetsAbove = above.filter((a) => a.kind === "asset");
+    switch (node.kind) {
+        case "folder": {
+            if (above.some(isControlRoomNode)) return [];
+            const out = [option("folder")];
+            if (assetsAbove.length === 0) out.push(option("asset"));
+            else if (assetsAbove.length <= MAX_ASSET_LEVELS) out.push(option("subasset"));
+            return out;
+        }
+        case "asset": {
+            if (isControlRoomNode(node)) return [option("device"), option("topic")];
+            const out = [option("folder")];
+            if (assetsAbove.length < MAX_ASSET_LEVELS) out.push(option("subasset"));
+            out.push(option("device"), option("topic"));
+            return out;
+        }
+        case "device":
+            return [option("topic")];
+        case "topic":
+            return [option("sensor")];
+        default:
+            return [];
+    }
+};
