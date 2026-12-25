@@ -32,6 +32,8 @@ export interface EchartsViewProps {
     onClick?: (params: { seriesIndex?: number; dataIndex?: number; value?: unknown; name?: string }, clientX: number, clientY: number) => void;
     // filled with where the pointer is over the chart (the tooltip of the time series)
     pointer?: ChartPointer;
+    // the charts of the same group show their tooltips together, at the same value of x, and hide the same series
+    group?: string;
 }
 
 // A legend of many series wraps onto more lines in a narrow chart: the plot starts below it (its grid's top is moved
@@ -56,7 +58,7 @@ const makeRoomForLegend = (chart: echarts.ECharts, option: Record<string, unknow
     }
 };
 
-const EchartsView: FC<EchartsViewProps> = ({ option, label, onSize, onClick, pointer }) => {
+const EchartsView: FC<EchartsViewProps> = ({ option, label, onSize, onClick, pointer, group }) => {
     const ref = useRef<HTMLDivElement>(null);
     const chartRef = useRef<echarts.ECharts | null>(null);
     const sizeRef = useRef(onSize);
@@ -138,6 +140,12 @@ const EchartsView: FC<EchartsViewProps> = ({ option, label, onSize, onClick, poi
             }
         };
     }, []);
+
+    useEffect(() => {
+        if (!chartRef.current || !group) return;
+        chartRef.current.group = group;
+        echarts.connect(group);
+    }, [group]);
 
     const optionRef = useRef(option);
     optionRef.current = option;

@@ -52,6 +52,8 @@ interface GeoFloorProps {
     selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
+    // opens the Viewer of the digital twin of an asset; false: it has none
+    openAsset: (asset: IAsset) => boolean;
     openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
     setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
     setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;

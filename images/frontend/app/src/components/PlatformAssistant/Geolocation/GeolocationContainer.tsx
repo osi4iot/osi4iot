@@ -103,6 +103,8 @@ interface GeolocationContainerProps {
     outerBounds: number[][];
     setNewOuterBounds: (outerBounds: number[][]) => void;
     resetBuildingSelection: () => void;
+    // opens the Viewer of the digital twin of an asset; false: it has none
+    openAsset: (asset: IAsset) => boolean;
     openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
     setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
     digitalTwinsState: IDigitalTwinState[];
@@ -155,6 +157,7 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         outerBounds,
         setNewOuterBounds,
         resetBuildingSelection,
+        openAsset,
         openDigitalTwin3DViewer,
         setGlftDataLoading,
         digitalTwinsState,
@@ -323,6 +326,7 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     resetBuildingSelection={resetBuildingSelection}
                     digitalTwinsState={digitalTwinsState}
                     sensorsState={sensorsState}
+                    openAsset={openAsset}
                     openDigitalTwin3DViewer={openDigitalTwin3DViewer}
                     setGlftDataLoading={setGlftDataLoading}
                     setGltfFileDownloadProgress={setGltfFileDownloadProgress}

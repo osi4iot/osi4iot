@@ -29,6 +29,8 @@ interface GeoAssetProps {
     selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
+    // opens the Viewer of the digital twin of an asset; false: it has none
+    openAsset: (asset: IAsset) => boolean;
     openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
     setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
     setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
@@ -50,6 +52,7 @@ const GeoAsset: FC<GeoAssetProps> = ({
     selectDigitalTwin,
     digitalTwinsState,
     sensorsState,
+    openAsset,
     openDigitalTwin3DViewer,
     setGlftDataLoading,
     setGltfFileDownloadProgress,
@@ -109,6 +112,8 @@ const GeoAsset: FC<GeoAssetProps> = ({
         if (tooltipRef.current?._map) {
             tooltipRef.current._map.closeTooltip(tooltipRef.current);
         }
+        if (openAsset(assetData)) return;
+        // without a digital twin: the map goes to it, with its sensors around
         selectAsset(assetData);
         selectDigitalTwin(null);
         map.fitBounds(outerBounds as LatLngTuple[]);

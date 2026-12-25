@@ -505,6 +505,14 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         if (entry) openFromSwitcher(entry, { digitalTwin, lastUsedAt: null });
     };
 
+    // the icon of an asset on the map: its digital twin, opened as from Contents (closed, the map is where it was)
+    const openAssetOfMap = (asset: IAsset): boolean => {
+        const digitalTwin = digitalTwinsTable.find((dt) => dt.assetId === asset.id);
+        if (!digitalTwin) return false;
+        openFromContents(asset, digitalTwin);
+        return true;
+    };
+
     // a digital twin asked to open from another page (the Asset graph's Open, stage G4b): opened as from Contents
     const [openTwinRequest, setOpenTwinRequest] = usePersistentState<{ assetId: number; digitalTwinId: number } | null>(
         OPEN_TWIN_REQUEST_KEY,
@@ -682,6 +690,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     outerBounds={outerBounds}
                                     setNewOuterBounds={setNewOuterBounds}
                                     resetBuildingSelection={resetBuildingSelection}
+                                    openAsset={openAssetOfMap}
                                     openDigitalTwin3DViewer={openDigitalTwin3DViewer}
                                     setGlftDataLoading={(glftDataLoading) => setGlftDataLoading(glftDataLoading)}
                                     digitalTwinsState={digitalTwinsState}

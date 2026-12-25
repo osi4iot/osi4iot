@@ -1,7 +1,7 @@
 // The System metrics panel (systemMetrics.ts): one view of the platform's metrics (overview, hosts, containers,
 // volumes, logs or the WAL archiver), its figures, tables and charts, with its own time range and filters; read
 // again every 30 s while it is visible.
-import { FC, ReactNode, useEffect, useMemo, useState } from "react";
+import { createContext, FC, ReactNode, useContext, useEffect, useId, useMemo, useState } from "react";
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
 import EchartsView from "./charts/EchartsView";
@@ -74,9 +74,10 @@ const Box = styled.div`
     .card span {
         color: ${c.textMuted};
     }
+    /* one under another, over the same times: what each one says at an instant is on the same vertical */
     .charts {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
     }
     .chart {
@@ -196,14 +197,18 @@ const Table: FC<{ title: string; rows: Row[] | undefined; columns: Column[] }> =
     </section>
 );
 
+// the charts of a panel share their pointer: on one of them, all show their values at that instant
+const ChartsGroup = createContext<string | undefined>(undefined);
+
 const Chart: FC<{ title: string; series: MetricsSeries[] | undefined; unit: MetricUnit; from: number; to: number }> = ({ title, series, unit, from, to }) => {
+    const group = useContext(ChartsGroup);
     const option = useMemo(() => (series?.length ? seriesChartOption(series, unit, from, to) : null), [series, unit, from, to]);
     return (
         <div className="chart">
             <h4>{title}</h4>
             {option ? (
                 <div className="plot">
-                    <EchartsView option={option} label={title} />
+                    <EchartsView option={option} label={title} group={group} />
                 </div>
             ) : (
                 <p className="notice">No data in this range</p>
@@ -463,6 +468,7 @@ export const SystemMetricsPanel: FC<{
     const [filters, setFilters] = useState<SystemMetricsFilters>({});
     const [data, setData] = useState<SystemMetricsData | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const chartsGroup = useId();
     const filtersKey = JSON.stringify(filters);
     useEffect(() => {
         if (paused || !load) return;
@@ -517,7 +523,9 @@ export const SystemMetricsPanel: FC<{
                     {view === "wal" ? "The WAL archiver is not on in this platform." : "This platform does not keep these metrics yet."} ({data.missing})
                 </p>
             ) : data && data.view === view ? (
-                <ViewBody data={data} filters={filters} setFilters={setFilters} />
+                <ChartsGroup.Provider value={chartsGroup}>
+                    <ViewBody data={data} filters={filters} setFilters={setFilters} />
+                </ChartsGroup.Provider>
             ) : (
                 !error && <p className="notice">Loading…</p>
             )}

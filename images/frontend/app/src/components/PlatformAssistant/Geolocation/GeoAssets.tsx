@@ -23,6 +23,8 @@ interface GeoAssetsProps {
     selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
+    // opens the Viewer of the digital twin of an asset; false: it has none
+    openAsset: (asset: IAsset) => boolean;
     openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
     setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
     setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
@@ -46,6 +48,7 @@ const GeoAssets: FC<GeoAssetsProps> = (
         selectDigitalTwin,
         digitalTwinsState,
         sensorsState,
+        openAsset,
         openDigitalTwin3DViewer,
         setGlftDataLoading,
         setGltfFileDownloadProgress,
@@ -72,6 +75,7 @@ const GeoAssets: FC<GeoAssetsProps> = (
                         selectDigitalTwin={selectDigitalTwin}
                         digitalTwinsState={digitalTwinsState}
                         sensorsState={sensorsState}
+                        openAsset={openAsset}
                         openDigitalTwin3DViewer={openDigitalTwin3DViewer}
                         setGlftDataLoading={setGlftDataLoading}
                         setGltfFileDownloadProgress={setGltfFileDownloadProgress}

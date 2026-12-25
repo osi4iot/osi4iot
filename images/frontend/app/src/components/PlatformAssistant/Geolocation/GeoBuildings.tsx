@@ -31,6 +31,7 @@ interface GeoBuildingsProps {
     selectAsset: (assetSelected: IAsset | null) => void;
     assetMarkerSelected: boolean;
     selectAssetMarker: (select: boolean) => void;
+    openAsset: (asset: IAsset) => boolean;
 }
 
 const GeoBuildings: FC<GeoBuildingsProps> = ({
@@ -50,7 +51,8 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
     assetsWithMarker,
     selectAsset,
     assetMarkerSelected,
-    selectAssetMarker
+    selectAssetMarker,
+    openAsset,
 }) => {
     const map = useMap();
 
@@ -89,6 +91,7 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
                         siteId={spots[asset.id]?.siteId ?? null}
                         selectAsset={selectAsset}
                         selectAssetMarker={selectAssetMarker}
+                        openAsset={openAsset}
                         assetTypes={assetTypes}
                         selectPlace={selectPlace}
                         groupsManaged={groupsManaged}

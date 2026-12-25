@@ -17,6 +17,8 @@ interface GeoAssetMarkerProps {
     asset: IAsset;
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
+    // opens the Viewer of its digital twin; false: it has none
+    openAsset: (asset: IAsset) => boolean;
     assetTypes: IAssetType[];
     places: MapPlaces;
     // its site: that of the floor it starts in, or the main one of its organization
@@ -31,6 +33,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     asset,
     selectAsset,
     selectAssetMarker,
+    openAsset,
     assetTypes,
     places,
     siteId,
@@ -52,6 +55,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     }, [asset, digitalTwinsState, sensorStateFiltered]);
 
     const clickHandler = () => {
+        if (openAsset(asset)) return;
         const floors = floorsOfSite(own, siteId ?? undefined);
         const floor = floors.find((f) => f.floor.id === asset.floorId) ?? floors[0];
         selectPlace(assetOrg ?? null, own?.sites.find((site) => site.id === siteId) ?? null, floor?.floor ?? null);
