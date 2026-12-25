@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import SimulatorPanel, { SimulationParameter } from "./SimulatorPanel";
+import SimulatorPanel, { PRESSED_MS, SimulationParameter } from "./SimulatorPanel";
 
 const format: Record<string, SimulationParameter> = {
     temperature: { label: "Temperature", units: "ºC", minValue: 0, maxValue: 50, defaultValue: 20, step: 1 },
@@ -55,6 +55,27 @@ describe("Simulator panel", () => {
         expect(onPress).toHaveBeenCalledWith("save");
         fireEvent.click(screen.getByRole("button", { name: "Reset to default values" }));
         expect(p.onChange).toHaveBeenLastCalledWith({ temperature: 20, pressure: 1, save: 0 });
+    });
+
+    it("marks a button for a moment after each press", () => {
+        vi.useFakeTimers();
+        try {
+            const buttons: Record<string, SimulationParameter> = { start: { type: "button", label: "Start" }, stop: { type: "button", label: "Stop" } };
+            render(<SimulatorPanel {...props()} format={buttons} onPress={vi.fn()} simulating />);
+            const start = screen.getByRole("button", { name: "Start" });
+            fireEvent.click(start);
+            expect(start).toHaveAttribute("data-pressed", "true");
+            expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("data-pressed", "false");
+            // pressed again: the moment begins again
+            act(() => void vi.advanceTimersByTime(PRESSED_MS - 100));
+            fireEvent.click(start);
+            act(() => void vi.advanceTimersByTime(PRESSED_MS - 100));
+            expect(start).toHaveAttribute("data-pressed", "true");
+            act(() => void vi.advanceTimersByTime(100));
+            expect(start).toHaveAttribute("data-pressed", "false");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("starts and stops the simulation", () => {

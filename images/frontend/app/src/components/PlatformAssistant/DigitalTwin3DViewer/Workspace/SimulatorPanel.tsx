@@ -4,9 +4,9 @@
 // One per slide, in its place of the grid; it can float over a panel in full screen (ViewerWorkspace). The group's
 // editors and administrators write (SimulatorFormatEditor), load and download its format with the icons of its bar
 // (DigitalTwin3DViewer).
-import { FC } from "react";
+import { FC, ReactNode, useEffect, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
-import { MousePointerClick, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { Check, MousePointerClick, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { SelectField, SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
 
@@ -142,6 +142,45 @@ const IconOnly = styled(Button)`
     justify-content: center;
 `;
 
+// how long a button of the format is green after it is pressed
+export const PRESSED_MS = 1200;
+
+const PressButton = styled(Button)`
+    transition: background-color 0.25s;
+
+    &[data-pressed="true"],
+    &[data-pressed="true"]:hover:not(:disabled) {
+        background-color: #2b8a3e;
+        border-color: ${c.okText};
+        color: #ffffff;
+    }
+`;
+
+// A button of the format: green for a moment after each press, so that it is seen that it was sent
+const FormatButton: FC<{ id: string; disabled: boolean; title: string; onPress: () => void; children: ReactNode }> = ({
+    id,
+    disabled,
+    title,
+    onPress,
+    children,
+}) => {
+    const [pressed, setPressed] = useState(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    const press = () => {
+        onPress();
+        setPressed(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setPressed(false), PRESSED_MS);
+    };
+    return (
+        <PressButton type="button" id={id} disabled={disabled} title={title} data-pressed={pressed} onClick={press}>
+            {pressed ? <Check aria-hidden="true" /> : <MousePointerClick aria-hidden="true" />}
+            {children}
+        </PressButton>
+    );
+};
+
 // a button of the format: its own row, as the sliders
 const ButtonRow = styled.div`
     display: flex;
@@ -210,16 +249,14 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                     if (isButtonParameter(p)) {
                         return (
                             <ButtonRow key={name}>
-                                <Button
-                                    type="button"
+                                <FormatButton
                                     id={id}
                                     disabled={!simulating || !onPress}
                                     title={simulating ? `Send ${name} = 1 once` : "Start the simulation to send it"}
-                                    onClick={() => onPress?.(name)}
+                                    onPress={() => onPress?.(name)}
                                 >
-                                    <MousePointerClick aria-hidden="true" />
                                     {p.label ?? name}
-                                </Button>
+                                </FormatButton>
                             </ButtonRow>
                         );
                     }
