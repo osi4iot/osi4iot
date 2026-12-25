@@ -5,11 +5,11 @@ import CreateFloorDto from "./floor.dto";
 import IFloor from "./floor.interface";
 
 export const createBuilding = async (buildingInput: CreateBuildingDto): Promise<IBuiliding> => {
-	const result = await pool.query(`INSERT INTO grafanadb.building (name, geodata,
+	const result = await pool.query(`INSERT INTO grafanadb.building (name, kind, geodata,
 		outer_bounds, address, city, zip_code, state, country,
 		geolocation, building_file_name, building_file_last_modif_date, created, updated)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
-        RETURNING  id, name, geodata AS "geoJsonData", outer_bounds AS "outerBounds",
+        VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+        RETURNING  id, name, kind, geodata AS "geoJsonData", outer_bounds AS "outerBounds",
         geolocation[0] AS longitude, geolocation[1] AS latitude,
         building_file_name AS "buildingFileName",
 		building_file_last_modif_date AS "buildingFileLastModifDate",
@@ -25,14 +25,15 @@ export const createBuilding = async (buildingInput: CreateBuildingDto): Promise<
 		buildingInput.country,
 		`(${buildingInput.longitude},${buildingInput.latitude})`,
 		buildingInput.buildingFileName,
-		buildingInput.buildingFileLastModifDate
+		buildingInput.buildingFileLastModifDate,
+		buildingInput.kind ?? "building"
 	]);
 	return result.rows[0] as IBuiliding;
 };
 
 export const getBuildingByProp = async (propName: string, propValue: (string | number)): Promise<IBuiliding> => {
 	const response = await readQuery(`
-		SELECT id, name, geodata AS "geoJsonData",
+		SELECT id, name, kind, geodata AS "geoJsonData",
 		outer_bounds[1:2][1:2] AS "outerBounds",
 		geolocation[0] AS longitude, geolocation[1] AS latitude,
 		address, city, zip_code AS "zipCode", state, country,
@@ -47,7 +48,7 @@ export const getBuildingByProp = async (propName: string, propValue: (string | n
 
 export const getBuildingByOrgId = async (orgId: number): Promise<IBuiliding> => {
 	const response = await readQuery(`
-		SELECT grafanadb.building.id, grafanadb.building.name,
+		SELECT grafanadb.building.id, grafanadb.building.name, grafanadb.building.kind,
 		grafanadb.building.geodata AS "geoJsonData",
 		grafanadb.building.outer_bounds[1:2][1:2] AS "outerBounds",
 		grafanadb.building.geolocation[0] AS longitude,
@@ -59,7 +60,7 @@ export const getBuildingByOrgId = async (orgId: number): Promise<IBuiliding> => 
 		AGE(NOW(), grafanadb.building.updated) AS "updatedAtAge"
 		FROM grafanadb.building
 		INNER JOIN grafanadb.org ON grafanadb.building.id = grafanadb.org.building_id
-		WHERE grafanadb.org.building_id = $1`, [orgId]);
+		WHERE grafanadb.org.id = $1`, [orgId]);
 	return response.rows[0] as IBuiliding;
 };
 
@@ -74,6 +75,7 @@ export const getFloorByBuildingIdAndFloorNumber = async (buildingId: number, flo
 		SELECT grafanadb.floor.id, grafanadb.floor.building_id AS "buildingId",
 		grafanadb.building.name AS "buildingName",
 		grafanadb.floor.floor_number AS "floorNumber",
+		grafanadb.floor.name,
 		grafanadb.floor.geodata AS "geoJsonData",
 		grafanadb.floor.outer_bounds AS "outerBounds",
 		grafanadb.floor.floor_file_name AS "floorFileName",
@@ -88,7 +90,7 @@ export const getFloorByBuildingIdAndFloorNumber = async (buildingId: number, flo
 
 export const getFloorById = async (floorId: number): Promise<IFloor> => {
 	const response = await readQuery(`
-		SELECT id, building_id AS "buildingId", floor_number AS "floorNumber",
+		SELECT id, building_id AS "buildingId", floor_number AS "floorNumber", name,
 		geodata AS "geoJsonData",
 		outer_bounds AS "outerBounds",
 		grafanadb.floor.floor_file_name AS "floorFileName",
@@ -105,6 +107,7 @@ export const getFloorByOrgIdAndFloorNumber = async (orgId: number, floorNumber: 
 		SELECT grafanadb.floor.id,
 		grafanadb.floor.building_id AS "buildingId",
 		grafanadb.floor.floor_number AS "floorNumber",
+		grafanadb.floor.name,
 		grafanadb.floor.geodata AS "geoJsonData",
 		grafanadb.floor.outer_bounds AS "outerBounds",
 		grafanadb.floor.floor_file_name AS "floorFileName",
@@ -121,11 +124,11 @@ export const getFloorByOrgIdAndFloorNumber = async (orgId: number, floorNumber: 
 
 
 export const createFloor = async (floorInput: CreateFloorDto): Promise<IFloor> => {
-	const result = await pool.query(`INSERT INTO grafanadb.floor (building_id, floor_number, 
+	const result = await pool.query(`INSERT INTO grafanadb.floor (building_id, floor_number, name,
 		geodata, outer_bounds, floor_file_name, floor_file_last_modif_date, 
 		created, updated)
-        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-        RETURNING  id, building_id AS "buildingId", floor_number AS "floorNumber", geodata AS "geoJsonData",
+        VALUES ($1, $2, $7, $3, $4, $5, $6, NOW(), NOW())
+        RETURNING  id, building_id AS "buildingId", floor_number AS "floorNumber", name, geodata AS "geoJsonData",
         outer_bounds[1:2][1:2] AS "outerBounds",
 		floor_file_name AS "floorFileName",
 		floor_file_last_modif_date AS "floorFileLastModifDate",
@@ -136,7 +139,8 @@ export const createFloor = async (floorInput: CreateFloorDto): Promise<IFloor> =
 		floorInput.geoJsonData,
 		floorInput.outerBounds,
 		floorInput.floorFileName,
-		floorInput.floorFileLastModifDate
+		floorInput.floorFileLastModifDate,
+		floorInput.name?.trim() || null
 	]);
 	return result.rows[0] as IFloor;
 };
@@ -181,7 +185,7 @@ export const updateBuildingById = async (buildingId: number, building: IBuilidin
 export const updateFloorById = async (floorId: number, floor: IFloor): Promise<IFloor> => {
 	const query = `UPDATE grafanadb.floor SET building_id = $1,
 				floor_number = $2, geodata= $3, outer_bounds = $4,
-				floor_file_name = $5, floor_file_last_modif_date = $6, 
+				floor_file_name = $5, floor_file_last_modif_date = $6, name = $8,
 				updated = NOW()
 				WHERE id = $7
 				RETURNING *;`;
@@ -192,14 +196,15 @@ export const updateFloorById = async (floorId: number, floor: IFloor): Promise<I
 		floor.outerBounds,
 		floor.floorFileName,
 		floor.floorFileLastModifDate,
-		floorId
+		floorId,
+		floor.name?.trim() || null
 	]);
 	return response.rows[0] as IFloor;
 };
 
 export const getAllBuildings = async (): Promise<IBuiliding[]> => {
 	const response = await readQuery(`
-		SELECT id, name,
+		SELECT id, name, kind,
 		geolocation[0] AS longitude, geolocation[1] AS latitude,
 		geodata AS "geoJsonData",
 		outer_bounds[1:2][1:2] AS "outerBounds",
@@ -215,7 +220,7 @@ export const getAllBuildings = async (): Promise<IBuiliding[]> => {
 
 export const getBuildingsFromOrgIdArray = async (orgIdArray: number[]): Promise<IBuiliding[]> => {
 	const response = await readQuery(`
-		SELECT DISTINCT grafanadb.building.id, grafanadb.building.name,
+		SELECT DISTINCT grafanadb.building.id, grafanadb.building.name, grafanadb.building.kind,
 		grafanadb.building.geodata AS "geoJsonData",
 		grafanadb.building.outer_bounds AS "outerBounds",
 		grafanadb.building.geolocation[0] AS longitude, grafanadb.building.geolocation[1] AS latitude,
@@ -230,8 +235,8 @@ export const getBuildingsFromOrgIdArray = async (orgIdArray: number[]): Promise<
 		AGE(NOW(), grafanadb.building.created) AS "createdAtAge",
 		AGE(NOW(), grafanadb.building.updated) AS "updatedAtAge"
 		FROM grafanadb.building
-		INNER JOIN grafanadb.org ON grafanadb.org.building_id = grafanadb.building.id
-		WHERE grafanadb.org.id = ANY($1::integer[])
+		INNER JOIN grafanadb.org_building ON grafanadb.org_building.building_id = grafanadb.building.id
+		WHERE grafanadb.org_building.org_id = ANY($1::integer[])
 		ORDER BY id ASC;`, [orgIdArray]);
 	return response.rows as IBuiliding[];
 };
@@ -241,6 +246,7 @@ export const getAllFloors = async (): Promise<IFloor[]> => {
 		SELECT grafanadb.floor.id, grafanadb.floor.building_id AS "buildingId",
 		grafanadb.building.name AS "buildingName",
 		grafanadb.floor.floor_number AS "floorNumber",
+		grafanadb.floor.name,
 		grafanadb.floor.geodata AS "geoJsonData",
 		grafanadb.floor.outer_bounds AS "outerBounds",
 		grafanadb.floor.floor_file_name AS "floorFileName",
@@ -261,6 +267,7 @@ export const getAllFloorsFromOrgIdArray = async (orgIdArray: number[]): Promise<
 		grafanadb.floor.building_id AS "buildingId",
 		grafanadb.building.name AS "buildingName",
 		grafanadb.floor.floor_number AS "floorNumber",
+		grafanadb.floor.name,
 		grafanadb.floor.geodata AS "geoJsonData",
 		grafanadb.floor.outer_bounds AS "outerBounds",
 		grafanadb.floor.floor_file_name AS "floorFileName",
@@ -269,8 +276,8 @@ export const getAllFloorsFromOrgIdArray = async (orgIdArray: number[]): Promise<
 		AGE(NOW(), grafanadb.floor.updated) AS "updatedAtAge"
 		FROM grafanadb.floor
 		INNER JOIN grafanadb.building ON grafanadb.building.id = grafanadb.floor.building_id
-		INNER JOIN grafanadb.org ON grafanadb.org.building_id = grafanadb.building.id
-		WHERE grafanadb.org.id = ANY($1::integer[])
+		INNER JOIN grafanadb.org_building ON grafanadb.org_building.building_id = grafanadb.building.id
+		WHERE grafanadb.org_building.org_id = ANY($1::integer[])
 		ORDER BY grafanadb.floor.id ASC,
 				grafanadb.floor.building_id ASC,
 				grafanadb.floor.floor_number ASC;`, [orgIdArray]);

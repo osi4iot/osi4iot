@@ -23,6 +23,9 @@ export default interface IAsset {
 	iconSvgFileName?: string;
 	markerSvgString?: string;
 	geolocationMode?: string;
+	// where it is: a floor and, if it is in one, a space of its group (docs/lugares_y_espacios.md)
+	floorId?: number | null;
+	spaceId?: number | null;
 	// asset: a real asset; group / organization: the virtual asset of a group's control room or of an
 	// organization's overview (controlRoom.ts)
 	context?: AssetContext;

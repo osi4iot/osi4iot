@@ -1,4 +1,4 @@
-import { IsNumber, IsString } from "class-validator";
+import { IsBoolean, IsNumber, IsOptional, IsString, MaxLength } from "class-validator";
 
 class CreateFloorDto {
 	@IsNumber()
@@ -6,6 +6,16 @@ class CreateFloorDto {
 
 	@IsNumber()
 	public floorNumber: number;
+
+	@IsOptional()
+	@IsString()
+	@MaxLength(80)
+	public name?: string;
+
+	// what is in use may be left without its place (docs/lugares_y_espacios.md §6)
+	@IsOptional()
+	@IsBoolean()
+	public confirm?: boolean;
 
 	@IsString()
 	public geoJsonData: string;

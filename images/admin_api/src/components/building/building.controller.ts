@@ -17,6 +17,8 @@ import IFloor from "./floor.interface";
 import { findBuildingBounds, findFloorBounds, findGeographicCoordinates } from "../../utils/geolocation.ts/geolocation";
 import { logger } from "../../config/winston";
 import infoLogger from "../../utils/logger/infoLogger";
+import { IFeature, ISiteFile, parseFloorFile, parseSiteFile } from "../place/placeGeometry";
+import { checkSpacesOfFloor, orgsWithMainBuilding, PlaceRefused, saveSiteFloors, saveSpacesOfFloor, usesOfSite } from "../place/placeDAL";
 
 class BuildingController implements IController {
 	public path = "/building";
@@ -161,6 +163,24 @@ class BuildingController implements IController {
 	};
 
 
+	// A site is refused with the reason of its places (docs/lugares_y_espacios.md)
+	private refused = (req: Request, res: Response, error: unknown): unknown =>
+		error instanceof PlaceRefused ? new HttpException(req, res, error.status, error.message) : error;
+
+	// the file of a site: its outline (what the building keeps) and its floors
+	private siteOf = (req: Request, res: Response, data: Pick<CreateBuildingDto, "geoJsonData" | "kind">): ISiteFile => {
+		const site = parseSiteFile(data.geoJsonData, data.kind ?? "building");
+		if (typeof site === "string") throw new HttpException(req, res, 400, site);
+		if (site.floors) data.geoJsonData = JSON.stringify({ type: "FeatureCollection", features: [site.outline] });
+		return site;
+	};
+
+	private floorOf = (req: Request, res: Response, geoJsonData: unknown): IFeature[] => {
+		const features = parseFloorFile(geoJsonData);
+		if (typeof features === "string") throw new HttpException(req, res, 400, features);
+		return features;
+	};
+
 	private createBuilding = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const buildingData: CreateBuildingDto = req.body;
@@ -169,6 +189,7 @@ class BuildingController implements IController {
 				logger.error(`409 || ${res.statusMessage} - ${req.originalUrl} - ${req.method} - ${req.ip}`);
 				throw new AlreadyExistingItemException(req, res, "A", "building", ["name"], [buildingData.name]);
 			}
+			const site = buildingData.geoJsonData ? this.siteOf(req, res, buildingData) : null;
 			if (buildingData.geoJsonData) {
 				buildingData.outerBounds = findBuildingBounds(buildingData.geoJsonData);
 				if (buildingData.longitude === 0 && buildingData.latitude === 0) {
@@ -177,11 +198,18 @@ class BuildingController implements IController {
 			}
 			const building = await createBuilding(buildingData);
 			if (!building) throw new HttpException(req, res, 500, "Could not be created a new building");
+			if (site) {
+				const file = { name: buildingData.buildingFileName, date: buildingData.buildingFileLastModifDate };
+				await saveSiteFloors(building.id, site, file).catch(async (error) => {
+					await deleteBuildingById(building.id);
+					throw error;
+				});
+			}
 			const message = { message: "A new building has been created" };
 			infoLogger(req, res, 200, message.message);
 			res.status(201).send(message);
 		} catch (error) {
-			next(error);
+			next(this.refused(req, res, error));
 		}
 	};
 
@@ -209,19 +237,33 @@ class BuildingController implements IController {
 					[buildingId.toString(), floorNumber.toString()]
 				);
 			}
+			if (existBuilding.kind === "land") {
+				throw new HttpException(req, res, 400, "A land has only its ground: its spaces are in the GeoJSON of the land");
+			}
+			let features: IFeature[] | null = null;
 			if (floorData.geoJsonData) {
+				features = this.floorOf(req, res, floorData.geoJsonData);
+				floorData.geoJsonData = JSON.stringify({ type: "FeatureCollection", features });
 				floorData.outerBounds = findFloorBounds(floorData.geoJsonData);
 			}
 			const Floor = await createFloor(floorData);
 			if (!Floor) throw new HttpException(req, res, 500, "Could not be created a new building floor");
+			if (features) await saveSpacesOfFloor(Floor.id, features, false);
 			const message = { message: "A new building floor has been created" };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
-			next(error);
+			next(this.refused(req, res, error));
 		}
 	};
 
+
+	// a site or floor with groups or assets in it is deleted only when it is confirmed (?confirm=true)
+	private checkUnused = async (req: Request, res: Response, what: { buildingId?: number; floorId?: number }): Promise<void> => {
+		if (req.query.confirm === "true") return;
+		const uses = await usesOfSite(what);
+		if (uses) throw new HttpException(req, res, 409, uses);
+	};
 
 	private removeFloorById = async (
 		req: Request,
@@ -237,6 +279,7 @@ class BuildingController implements IController {
 			if (existFloor.id === 1) {
 				throw new HttpException(req, res, 500, "The platform default floor can not be deleted.");
 			}
+			await this.checkUnused(req, res, { floorId: existFloor.id });
 			const response = await deleteFloorById(parseInt(floorId, 10));
 			if (!response) throw new HttpException(req, res, 500, "The building floor could not be deleted");
 			const message = { message: `Building floor deleted succesfully` }
@@ -260,7 +303,7 @@ class BuildingController implements IController {
 			}
 			const updatedFloor = { ...existFloor, ...FloorData };
 			const existUpdatedFloor = await getFloorByBuildingIdAndFloorNumber(updatedFloor.buildingId, updatedFloor.floorNumber);
-			if (existFloor.id !== existUpdatedFloor.id) {
+			if (existUpdatedFloor && existFloor.id !== existUpdatedFloor.id) {
 				throw new AlreadyExistingItemException(
 					req,
 					res,
@@ -270,14 +313,21 @@ class BuildingController implements IController {
 					[updatedFloor.buildingId.toString(), updatedFloor.floorNumber.toString()]
 				);
 			}
-			updatedFloor.outerBounds = findFloorBounds(updatedFloor.geoJsonData);
+			// (without a file, the one it had: already parsed)
+			const features = FloorData.geoJsonData ? this.floorOf(req, res, FloorData.geoJsonData) : null;
+			if (features) {
+				updatedFloor.geoJsonData = JSON.stringify({ type: "FeatureCollection", features });
+				updatedFloor.outerBounds = findFloorBounds(updatedFloor.geoJsonData);
+				await checkSpacesOfFloor(existFloor.id, features, FloorData.confirm === true);
+			}
 			const response = await updateFloorById(parseInt(floorId, 10), updatedFloor);
 			if (!response) throw new HttpException(req, res, 500, "The building floor could not be updated");
+			if (features) await saveSpacesOfFloor(existFloor.id, features, FloorData.confirm === true);
 			const message = { message: `Building floor updated succesfully.` }
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
-			next(error);
+			next(this.refused(req, res, error));
 		}
 	};
 
@@ -347,20 +397,27 @@ class BuildingController implements IController {
 				throw new ItemNotFoundException(req, res, "The building", "id", buildingId);
 			}
 
-			if ((buildingData.longitude === 0 && buildingData.latitude === 0) ||
-				buildingData.geoJsonData !== existBuilding.geoJsonData
-			) {
+			if (buildingData.kind && buildingData.kind !== existBuilding.kind) {
+				throw new HttpException(req, res, 400, "A building does not become a land, nor a land a building: make another site");
+			}
+			buildingData.kind = existBuilding.kind;
+			const site = buildingData.geoJsonData ? this.siteOf(req, res, buildingData) : null;
+			if (site) {
 				[buildingData.longitude, buildingData.latitude] = findGeographicCoordinates(buildingData.geoJsonData);
 			}
 			const updatedBuilding = { ...existBuilding, ...buildingData };
-			updatedBuilding.outerBounds = findBuildingBounds(updatedBuilding.geoJsonData);
+			if (site) {
+				updatedBuilding.outerBounds = findBuildingBounds(updatedBuilding.geoJsonData);
+				const file = { name: updatedBuilding.buildingFileName, date: updatedBuilding.buildingFileLastModifDate };
+				await saveSiteFloors(existBuilding.id, site, file, { confirm: buildingData.confirm === true });
+			}
 			const response = await updateBuildingById(parseInt(buildingId, 10), updatedBuilding);
 			if (!response) throw new HttpException(req, res, 500, "The building could not be updated");
 			const message = { message: `Building updated succesfully.` }
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
-			next(error);
+			next(this.refused(req, res, error));
 		}
 	};
 
@@ -374,6 +431,9 @@ class BuildingController implements IController {
 			if (existBuilding.id === 1) {
 				throw new HttpException(req, res, 500, "The plattorm default building can not be deleted");
 			}
+			const orgs = await orgsWithMainBuilding(existBuilding.id);
+			if (orgs.length) throw new HttpException(req, res, 409, `It is the main site of: ${orgs.join(", ")}`);
+			await this.checkUnused(req, res, { buildingId: existBuilding.id });
 			const response = await deleteBuildingById(parseInt(buildingId, 10));
 			if (!response) throw new HttpException(req, res, 500, "The building could not be deleted");
 			const message = { message: `Building deleted succesfully` }

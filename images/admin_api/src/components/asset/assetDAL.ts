@@ -9,6 +9,7 @@ import IAsset, { AssetContext } from "./asset.interface";
 import IAssetType from "./assetType.interface";
 import CreateAssetTypeDto from "./assetType.dto";
 import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
+import { setAssetPlace } from "../place/placeDAL";
 import { getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
 import { createTopic } from "../topic/topicDAL";
 import ITopic from "../topic/topic.interface";
@@ -318,6 +319,10 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 		assetData.geolocationMode ?? "static",
 	]);
 	const newAsset = result.rows[0] as IAsset;
+	// the floor and space its position is in, of those of its group
+	await setAssetPlace(Number(newAsset.groupId), Number(newAsset.id)).catch((error) =>
+		logger.log("error", `The place of the asset ${newAsset.id} was not found: %s`, error instanceof Error ? error.message : String(error))
+	);
 	// its row in the IoT DB's asset states, with the default state (OK, no alarms)
 	await createAssetStateRowOfAsset(newAsset.groupId, newAsset.assetUid);
 	// its node of the asset graph: a root asset (docs/grafo_assets.md)
@@ -520,6 +525,7 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		grafanadb.asset.asset_type_id AS "assetTypeId",
 		grafanadb.asset.icon_svg_string AS "iconSvgString",
 		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
 		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
@@ -547,6 +553,7 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		grafanadb.asset.asset_type_id AS "assetTypeId",
 		grafanadb.asset.icon_svg_string AS "iconSvgString",
 		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
 		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
@@ -578,6 +585,7 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		grafanadb.asset.asset_type_id AS "assetTypeId",
 		grafanadb.asset.icon_svg_string AS "iconSvgString",
 		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
 		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
@@ -606,6 +614,7 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		grafanadb.asset.asset_type_id AS "assetTypeId",
 		grafanadb.asset.icon_svg_string AS "iconSvgString",
 		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
 		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
@@ -643,6 +652,7 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		grafanadb.asset.asset_type_id AS "assetTypeId",
 		grafanadb.asset.icon_svg_string AS "iconSvgString",
 		grafanadb.asset.marker_svg_string AS "markerSvgString",
+		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
 		grafanadb.asset.geolocation_mode AS "geolocationMode",
 		grafanadb.asset.icon_radio AS "iconRadio",
 		grafanadb.asset.icon_size_factor AS "iconSizeFactor",

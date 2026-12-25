@@ -10,6 +10,7 @@ import {
 	templateOrgOf,
 	twinFromTemplate,
 } from "../template/templateTwin";
+import { checkedAssetPlace, PlaceRefused, setAssetPlace } from "../place/placeDAL";
 import { CUSTOM_TYPE, iconProblem, markerOfIcon, normalizedIcon } from "../../utils/svgIcon";
 import { applyTemplateDevices, applyTemplateSubtree, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
@@ -749,8 +750,13 @@ class AssetController implements IController {
 			delete assetData.context;
 			const look = this.customLook(req, res, asset, assetData);
 			const nature = await this.natureChange(req, res, asset, assetData);
+			const place = await this.placeAsked(req, res, assetData);
+			const before = { longitude: Number(asset.longitude), latitude: Number(asset.latitude) };
 			asset = { ...asset, ...assetData };
 			await updateAssetByPropName(propName, propValue, asset, look);
+			const moved = Number(asset.longitude) !== before.longitude || Number(asset.latitude) !== before.latitude;
+			if (asset.nature === "conceptual") await setAssetPlace(Number(asset.groupId), Number(asset.id), null);
+			else if (place !== undefined || moved) await setAssetPlace(Number(asset.groupId), Number(asset.id), place);
 			if (nature) {
 				await setNatureOfSubassets(Number(asset.groupId), nature.subassetIds, nature.to, asset.longitude, asset.latitude);
 			}
@@ -758,6 +764,28 @@ class AssetController implements IController {
 			res.status(200).json(message);
 		} catch (error) {
 			next(error);
+		}
+	};
+
+	// The floor and space a request asks for an asset, checked and taken out of it: null, nowhere; undefined, it does not
+	// say (those its position is in). An asset without a position goes to the middle of them.
+	private placeAsked = async (
+		req: IRequestWithGroup,
+		res: Response,
+		assetData: Partial<CreateAssetDto>
+	): Promise<{ floorId: number; spaceId: number | null } | null | undefined> => {
+		const { floorId, spaceId } = assetData;
+		delete assetData.floorId;
+		delete assetData.spaceId;
+		if (floorId === undefined && spaceId === undefined) return undefined;
+		try {
+			const place = await checkedAssetPlace(Number(req.group.id), { floorId, spaceId });
+			if (place?.point && assetData.longitude === 0 && assetData.latitude === 0) {
+				[assetData.longitude, assetData.latitude] = place.point;
+			}
+			return place && { floorId: place.floorId, spaceId: place.spaceId };
+		} catch (error) {
+			throw error instanceof PlaceRefused ? new HttpException(req, res, error.status, error.message) : error;
 		}
 	};
 
@@ -872,6 +900,7 @@ class AssetController implements IController {
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
 			assetData.assetTypeId = assetData.assetTypeId ?? null;
 			const look = this.customLook(req, res, null, assetData);
+			const sitePlace = await this.placeAsked(req, res, assetData);
 			// its place in the asset graph (stage G4b): under an asset it is a subasset, of its root's nature and
 			// without a digital twin, its template's subtree or subassets of its own
 			const parentNodeUid = assetData.parentNodeUid ?? null;
@@ -962,6 +991,9 @@ class AssetController implements IController {
 			delete assetData.withSubtree;
 			const templateTwin = withTwin && assetData.assetTypeId ? await getTemplateTwin(Number(assetData.assetTypeId)) : null;
 			const newAsset = await createNewAsset(req.group, { ...assetData, ...(look ?? {}) } as CreateAssetDto);
+			if (sitePlace !== undefined && assetData.nature !== "conceptual") {
+				await setAssetPlace(Number(req.group.id), Number(newAsset.id), sitePlace);
+			}
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
 			// in its place of the asset graph
 			const nodeUid = await nodeUidOfAsset(Number(newAsset.id));

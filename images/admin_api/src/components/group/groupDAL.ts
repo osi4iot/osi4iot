@@ -31,6 +31,7 @@ import INotificationChannel from "./interfaces/NotificationChannel";
 import INotificationChannelData from "../../GrafanaApi/interfaces/NotificationChannel";
 import IMembershipInGroups from "./interfaces/MembershipInGroups.interface";
 import { findGroupBounds, findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
+import { derivePlaces } from "../place/placeDAL";
 import { getBuildingByOrgId, getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
 import arrayCompare from "../../utils/helpers/arrayCompare";
 import process_env from "../../config/api_config";
@@ -217,6 +218,8 @@ export const createGroup = async (
 	if (!isMainOrgDefaultGroup) {
 		await natsClient.jsPublish("group", "create", group.id);
 	}
+	// its places, from the floor and feature of its form
+	await derivePlaces(Number(group.id));
 	group.folderPermission = folderPermission;
 	try {
 		await sendGroupAdminInvitationEmail(orgName, group, groupInput.groupAdminDataArray);
@@ -240,6 +243,9 @@ export const updateGroup = async (newGroupData: UpdateGroupDto, existentGroup: I
 
 		if (!arrayCompare(groupData.outerBounds, existentGroup.outerBounds)) {
 			await updateGroupAssetsLocation(geoJsonDataString, groupData);
+		}
+		if (groupData.floorNumber !== existentGroup.floorNumber || featureIndex !== existentGroup.featureIndex) {
+			await derivePlaces(Number(existentGroup.id));
 		}
 	}
 	let hasGroupChange = false;

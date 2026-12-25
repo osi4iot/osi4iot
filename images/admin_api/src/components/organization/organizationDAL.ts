@@ -1,3 +1,4 @@
+import { followMainBuilding } from "../place/placeDAL";
 import pool, { readQuery } from "../../config/dbconfig";
 import CreateOrganizationDto from "./interfaces/organization.dto";
 import IOrganization, { IOrganizationWichTheLoggedUserIsUser } from "./interfaces/organization.interface";
@@ -72,6 +73,7 @@ export const updateOrganizationByProp = async (
 	];
 	const result = await pool.query(query, queryArray);
 	const orgId = result.rows[0].id as number;
+	await followMainBuilding(orgId);
 	if (action === "create") {
 		await natsClient.jsPublish("org", "create", orgId);
 	} else if (action === "update") {

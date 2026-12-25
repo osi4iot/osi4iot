@@ -57,6 +57,8 @@ import {
 } from "./components/chatAttachment/chatAttachmentDAL";
 import AssetGraphController from "./components/assetGraph/assetGraph.controller";
 import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
+import PlaceController from "./components/place/place.controller";
+import { ensurePlaceTables, migratePlaces } from "./components/place/placeDAL";
 import { ensureTemplateColumns } from "./components/template/templateColumns";
 import { removeSensorDashboards } from "./components/sensor/sensorDashboardsMigration";
 import { removePlatformDashboards } from "./components/group/dashboardsRemoval";
@@ -114,6 +116,18 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The template columns of the assets and sensors could not be added: %s", message);
+		}
+		// the sites, floors and spaces of the organizations, groups and assets (docs/lugares_y_espacios.md; every replica,
+		// before serving: the reads take them)
+		try {
+			await ensurePlaceTables();
+			if (process_env.REPLICA === "1") {
+				const { floors, groups } = await migratePlaces();
+				if (floors + groups > 0) logger.log("info", `Spaces made for ${floors} floors, and places for ${groups} groups`);
+			}
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The sites, floors and spaces could not be made ready: %s", message);
 		}
 		// the layouts of the Viewer page (one per digital twin, saved by group administrators)
 		try {
@@ -264,6 +278,7 @@ const main = async (): Promise<void> => {
 			new ApplicationController(),
 			new OrganizationController(),
 			new BuildingController(),
+			new PlaceController(),
 			new GroupController(),
 			new GroupKnowledgeController(),
 			new BaseMapController(),

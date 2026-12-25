@@ -9,6 +9,15 @@ class CreateAssetDto {
 	@IsNumber()
 	public assetTypeId?: number | null;
 
+	// The floor and the space it is in, of its group (docs/lugares_y_espacios.md); without them, those its position is in
+	@IsOptional()
+	@IsNumber()
+	public floorId?: number | null;
+
+	@IsOptional()
+	@IsNumber()
+	public spaceId?: number | null;
+
 	// Without a template (assetTypeId null; docs/grafo_assets.md §23): its own icon, and whether it moves (dynamic, with a
 	// marker on the map made from the icon) or not
 	@IsOptional()
