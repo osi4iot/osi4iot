@@ -34,6 +34,8 @@ export interface PlanCircle {
     latitude: number;
     longitude: number;
     radius: number;
+    // it is not drawn smaller than this
+    minPixels?: number;
 }
 
 // The names of the spaces, chosen again at each zoom. A name goes above or below what is drawn in the middle of its space
@@ -54,7 +56,7 @@ export const SpaceNames: FC<{ spaces: PlanSpace[]; avoid?: PlanCircle[] }> = ({ 
     const circles = avoid.map((a) => {
         const p = map.project([a.latitude, a.longitude], zoom);
         const north = map.project([a.latitude + a.radius / 111320, a.longitude], zoom);
-        return { x: p.x, y: p.y, r: Math.abs(p.y - north.y) };
+        return { x: p.x, y: p.y, r: Math.max(Math.abs(p.y - north.y), a.minPixels ?? 0) };
     });
     const placed = labels.flatMap((s) => {
         const p = map.project([s.at[1], s.at[0]], zoom);
@@ -109,8 +111,10 @@ const FloorPlan: FC<{
     // points it shows when it is opened, [latitude, longitude], besides the outline
     include?: [number, number][];
     height?: number | string;
+    // what the names of the spaces are not written over
+    avoid?: PlanCircle[];
     children?: ReactNode;
-}> = ({ plan, spaces, selected, onSelect, available, include, height = "100%", children }) => {
+}> = ({ plan, spaces, selected, onSelect, available, include, height = "100%", avoid, children }) => {
     // the largest first: a hall may surround rooms, which are clicked over it
     const ordered = useMemo(() => [...spaces].sort((a, b) => areaOf(b.geometry) - areaOf(a.geometry)), [spaces]);
     const outline = plan.features[0];
@@ -144,7 +148,7 @@ const FloorPlan: FC<{
                     </GeoJSON>
                 );
             })}
-            <SpaceNames spaces={spaces} />
+            <SpaceNames spaces={spaces} avoid={avoid} />
             {children}
         </MapContainer>
     );

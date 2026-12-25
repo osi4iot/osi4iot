@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centreOf, corridorOf, firstPlace, floorsOfGroup, movedTo, placeIn } from "./assetPlace";
+import { assetsOnPlan, centreOf, corridorOf, firstPlace, floorsOfGroup, movedTo, placeIn } from "./assetPlace";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ type: "Polygon", coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] });
 const plan = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: box(0, 0, 10, 10) }] };
@@ -51,5 +51,34 @@ describe("the place of an asset", () => {
         expect(firstPlace(group("restricted", [{ floorId: 9 }, { spaceId: 101 }]), { siteId: 1, floorNumber: 0, featureIndex: 2 })).toEqual({ floorId: 10, spaceId: 101 });
         expect(firstPlace(group("restricted", [{ spaceId: 110 }]), {})).toEqual({ floorId: 11, spaceId: 110 });
         expect(firstPlace([], {})).toBeNull();
+    });
+});
+
+describe("the assets already on a plan", () => {
+    const asset = (id: number, longitude: number, o = {}) => ({ id, orgId: 1, longitude, latitude: 5, floorId: 10, ...o });
+    const seen = (floorId: number | null, exceptId?: number) =>
+        assetsOnPlan(
+            [
+                asset(2, 3, { parentAssetId: 9 }),
+                asset(9, 3),
+                asset(3, 4, { floorId: 11 }),
+                asset(4, 5, { floorId: null }),
+                asset(5, 50, { floorId: null }),
+                asset(6, 6, { nature: "conceptual" }),
+                asset(7, 7, { context: "group" }),
+                asset(8, 8, { orgId: 2 }),
+                asset(10, 0, { latitude: 0 }),
+            ] as never[],
+            1,
+            floorId,
+            box(0, 0, 10, 10) as never,
+            exceptId,
+        ).map((list) => list.map((a) => a.id));
+    it("are those of the floor, the root asset first where several share a position", () => {
+        expect(seen(10)).toEqual([[9, 2], [4]]);
+        expect(seen(10, 9)).toEqual([[2], [4]]);
+    });
+    it("without floors, all those of the building", () => {
+        expect(seen(null)).toEqual([[9, 2], [3], [4]]);
     });
 });

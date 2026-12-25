@@ -53,6 +53,12 @@ const giveName = (form: string, name: string, submit: string) => {
     fireEvent.click(screen.getByRole("button", { name: submit }));
 };
 
+// the tree starts with its nodes closed
+const expandAll = async () => {
+    await screen.findByText("Taxi company");
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+};
+
 const graph = {
     groupId: 7,
     nodes: [
@@ -85,12 +91,34 @@ describe("Group admin → Asset graph", () => {
 
     it("shows the tree of the group and the details of a node", async () => {
         render(<AssetGraphContainer />);
+        await expandAll();
         expect(await screen.findByText("Taxi 0123")).toBeInTheDocument();
         expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/admin_api\/asset_graph\/7$/), expect.anything());
         expect(screen.getByText("subasset")).toBeInTheDocument();
         fireEvent.click(screen.getByText("North"));
         expect(screen.getByRole("button", { name: /Rename/ })).toBeInTheDocument();
         expect(screen.getByText(/1 assets|2 assets/)).toBeInTheDocument();
+    });
+
+    it("starts closed, opens by hand and shows a node just made", async () => {
+        const west = { nodeUid: "nd_west00001", kind: "folder", name: "West", props: {}, parentUid: "nd_north0001", position: 1 };
+        post.mockResolvedValue({ data: { nodeUid: west.nodeUid, graph: { ...graph, nodes: [...graph.nodes, west] } } });
+        render(<AssetGraphContainer />);
+        const company = (await screen.findByText("Taxi company")).closest('[role="treeitem"]') as HTMLElement;
+        expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+        expect(company).toHaveAttribute("aria-expanded", "false");
+        fireEvent.doubleClick(company);
+        expect(screen.getByText("North")).toBeInTheDocument();
+        expect(screen.queryByText("Taxi 0123")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in North" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /New folder/ }));
+        giveName("New folder in North", "West", "Create");
+        await waitFor(() => expect(screen.getAllByText("West").length).toBeGreaterThan(1));
+        expect(screen.getByText("Taxi 0123")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+        expect(screen.getAllByRole("treeitem")).toHaveLength(1);
+        fireEvent.change(screen.getByLabelText("Search the graph"), { target: { value: "0123" } });
+        expect(screen.getAllByRole("treeitem")).toHaveLength(3);
     });
 
     it("creates a folder in the node chosen and shows the graph it answers", async () => {
@@ -122,6 +150,7 @@ describe("Group admin → Asset graph", () => {
         post.mockResolvedValue({ data: { username: "dev_dv1", password: "s3cret-pass" } });
         patch.mockResolvedValue({ data: graph });
         render(<AssetGraphContainer />);
+        await expandAll();
         fireEvent.click(await screen.findByText("Taxi company · device"));
         expect(screen.getByText("dev_dv1")).toBeInTheDocument();
         expect(screen.getByText(/None yet/)).toBeInTheDocument();
@@ -152,6 +181,7 @@ describe("Group admin → Asset graph", () => {
         get.mockResolvedValue({ data: withSensor });
         put.mockResolvedValue({ data: withSensor });
         render(<AssetGraphContainer />);
+        await expandAll();
         fireEvent.click(await screen.findByText("Load"));
         const select = screen.getByLabelText("Asset the sensor measures") as HTMLSelectElement;
         expect(select.value).toBe("nd_company01");
@@ -181,15 +211,16 @@ describe("Group admin → Asset graph", () => {
             },
         });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Load");
         fireEvent.click(screen.getByRole("button", { name: "Graph" }));
         const drawn = () => screen.getByTestId("flow").textContent!.split(" ");
         expect(drawn()).toContain("measures-nd_taxi00001-nd_other");
         expect(drawn()).not.toContain("measures-nd_company01-nd_own");
-        expect(drawn()).not.toContain("nd_sim");
-        // the topics of the digital twin are in a node of their own, closed at first
-        fireEvent.click(screen.getByRole("button", { name: "Open Digital twin topics" }));
+        // the topics of the digital twin are in a node of their own
         expect(drawn()).toContain("nd_sim");
+        fireEvent.click(screen.getByRole("button", { name: "Close Digital twin topics" }));
+        expect(drawn()).not.toContain("nd_sim");
         fireEvent.click(screen.getByRole("button", { name: "Close North" }));
         expect(drawn()).toContain("nd_north0001");
         expect(drawn()).not.toContain("nd_taxi00001");
@@ -206,6 +237,7 @@ describe("Group admin → Asset graph", () => {
         const south = { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: null, position: 2 };
         post.mockResolvedValue({ data: { nodeUid: south.nodeUid, graph: { ...graph, nodes: [...graph.nodes, bus, south] } } });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Taxi 0123");
         const roots = screen.getByLabelText("Root asset or folder") as HTMLSelectElement;
         expect([...roots.options].map((o) => o.text)).toEqual(["All root assets and folders", "Bus 1", "Taxi company"]);
@@ -233,6 +265,7 @@ describe("Group admin → Asset graph", () => {
     it("creates a device under an asset", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
         render(<AssetGraphContainer />);
+        await expandAll();
         fireEvent.click(await screen.findByText("Taxi 0123"));
         fireEvent.click(screen.getByRole("button", { name: /New device/ }));
         giveName("New device of Taxi 0123", "Tablet", "Create");
@@ -259,6 +292,7 @@ describe("Group admin → Asset graph", () => {
     it("chooses several nodes and says what deleting them takes", async () => {
         del.mockResolvedValue({ data: graph });
         render(<AssetGraphContainer />);
+        await expandAll();
         fireEvent.click(await screen.findByText("North"));
         fireEvent.click(screen.getByText("Taxi company · device"), { ctrlKey: true });
         expect(screen.getByText("2 nodes chosen")).toBeInTheDocument();
@@ -325,6 +359,7 @@ describe("Group admin → Asset graph", () => {
         const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
         get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)), topic] } });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Taxi company");
         fireEvent.click(await screen.findByRole("button", { name: "Make or do in Speed topic" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /sensor/i }));
@@ -348,6 +383,7 @@ describe("Group admin → Asset graph", () => {
     it("asks before a move takes away a digital twin with work in it", async () => {
         post.mockRejectedValueOnce({ response: { data: { message: "has a digital twin", twins: ["Taxi 0123"] } } }).mockResolvedValueOnce({ data: graph });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Taxi 0123");
         const row = screen.getByText("Taxi 0123").closest('[role="treeitem"]') as HTMLElement;
         const target = screen.getByText("Taxi company").closest('[role="treeitem"]') as HTMLElement;
@@ -379,6 +415,7 @@ describe("Group admin → Asset graph", () => {
     it("creates a topic of a device in the panel; the server gives its reference", async () => {
         post.mockResolvedValue({ data: { message: "The topic dev2pdb_1 has been created", nodeUid: "nd_topic0001", topicRef: "dev2pdb_1", graph } });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Taxi company · device");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company · device" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /New topic/ }));
@@ -409,6 +446,7 @@ describe("Group admin → Asset graph", () => {
         get.mockResolvedValue({ data: withSpeed });
         del.mockResolvedValue({ data: {} });
         render(<AssetGraphContainer />);
+        await expandAll();
         await screen.findByText("Speed sensor");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Speed sensor" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /Delete/ }));
@@ -421,6 +459,7 @@ describe("Group admin → Asset graph", () => {
     it("lets a viewer look but not change", async () => {
         role = "Viewer";
         render(<AssetGraphContainer />);
+        await expandAll();
         fireEvent.click(await screen.findByText("North"));
         expect(screen.queryByRole("button", { name: /Rename/ })).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Colour of the node")).not.toBeInTheDocument();

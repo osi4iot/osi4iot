@@ -170,7 +170,7 @@ L5 debe desplegarse con L3 o antes: la página de hoy no sabe dibujar un grupo c
 (`PlatformAdminOptions/SitesContainer.tsx`); los lugares de cada organización se eligen en su formulario. El plano con
 los nombres (`Utils/FloorPlan.tsx`) sirve también para L3, L4 y L5. Los
 de cada grupo, en el suyo (`GroupPlacesField.tsx`); `GET /places_of_groups/user_viewable/` da los de todos los grupos del
-usuario, para L4 y L5. El de un asset, en el formulario del grafo (`AssetPlaceField.tsx`, `assetPlace.ts`); un subasset
+usuario, para L4 y L5. El de un asset, en el formulario del grafo (`AssetLocator.tsx`, `assetPlace.ts`: *Geolocate asset* abre el plano sobre el árbol, con los assets que ya hay en la planta (`assetsOnPlan`), y nada cambia hasta *Accept*); un subasset
 sin posición propia toma el lugar de su asset raíz. Geolocation, en `Geolocation/mapPlaces.ts` (qué lugares ve el usuario y
 dónde está cada asset) y `GeoFloor.tsx`; el estado de un espacio cuenta también sus subassets, que no se dibujan. Los agentes reciben los lugares del grupo con su grafo
 (`placesOfGraph`; `places` en `GET /asset_graph/:groupId`) y los leen con la herramienta `list-places`

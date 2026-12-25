@@ -13,6 +13,8 @@ import {
     BookOpen,
     ChevronDown,
     ChevronRight,
+    ChevronsDownUp,
+    ChevronsUpDown,
     Copy,
     ExternalLink,
     Folder,
@@ -246,6 +248,14 @@ const Body = styled.div`
     min-height: 420px;
 `;
 
+// the tree or the graph and, over them, the map where an asset is placed (AssetLocator)
+const Left = styled.div`
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+`;
+
 const Main = styled.div`
     flex: 1;
     min-width: 0;
@@ -372,8 +382,8 @@ const AssetGraphContainer: FC = () => {
     // the root asset or folder shown alone (null: all of them)
     const [rootUid, setRootUid] = useState<string | null>(null);
     const [nature, setNature] = useState<NatureFilter>("all");
-    // the nodes closed or opened by hand: all start open but the topics of the digital twins
-    const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+    // the nodes opened: all start closed, only the roots are seen
+    const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
     const [selectedUid, setSelectedUid] = useState<string | null>(null);
     const [dragUid, setDragUid] = useState<string | null>(null);
     // the password of a device, shown once after it is made
@@ -382,6 +392,7 @@ const AssetGraphContainer: FC = () => {
     // the nodes chosen besides the selected one (Ctrl, Shift), the form of the side panel and the menu of a node
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
     const [panel, setPanel] = useState<PanelForm | null>(null);
+    const [mapArea, setMapArea] = useState<HTMLElement | null>(null);
     const [menu, setMenu] = useState<{ x: number; y: number; uid: string | null } | null>(null);
     const navigate = useNavigate();
 
@@ -469,8 +480,8 @@ const AssetGraphContainer: FC = () => {
     const searching = query.trim() !== "";
     // a search opens what it finds
     const closed = useMemo(
-        () => new Set(searching ? [] : (whole?.nodes ?? []).filter((n) => isTwinTopics(n) !== toggled.has(n.nodeUid)).map((n) => n.nodeUid)),
-        [whole, toggled, searching],
+        () => new Set(searching ? [] : (whole?.nodes ?? []).filter((n) => !opened.has(n.nodeUid)).map((n) => n.nodeUid)),
+        [whole, opened, searching],
     );
     const rows = useMemo(() => (shown ? treeRows(shown, closed) : []), [shown, closed]);
     const held = useMemo(() => (shown ? heldCounts(shown) : new Map<string, number>()), [shown]);
@@ -491,11 +502,20 @@ const AssetGraphContainer: FC = () => {
     const toggle = (uid: string) => {
         const y = flow.nodes.find((n) => n.id === uid)?.position.y;
         anchor.current = y === undefined ? null : { uid, y };
-        setToggled((now) => {
+        setOpened((now) => {
             const next = new Set(now);
             if (!next.delete(uid)) next.add(uid);
             return next;
         });
+    };
+    const openNodes = (uids: string[]) => setOpened((now) => (uids.every((u) => now.has(u)) ? now : new Set([...now, ...uids])));
+    // all those shown, at once: the graph view fits again
+    const fitNext = useRef(false);
+    const allOpen = [...held.keys()].every((uid) => !closed.has(uid));
+    const toggleAll = () => {
+        fitNext.current = view === "graph";
+        if (allOpen) setOpened((now) => new Set([...now].filter((uid) => !held.has(uid))));
+        else openNodes([...held.keys()]);
     };
 
     // the node chosen is seen: one just made in a closed node opens it, one out of the root shown shows them all
@@ -510,14 +530,8 @@ const AssetGraphContainer: FC = () => {
         revealed.current = selectedUid;
         const above = ancestors(whole, selectedUid);
         if (rootUid && !above.some((n) => n.nodeUid === rootUid)) setRootUid(null);
-        const shut = above.slice(1).filter((n) => isTwinTopics(n) !== toggled.has(n.nodeUid));
-        if (shut.length === 0) return;
-        setToggled((now) => {
-            const next = new Set(now);
-            for (const n of shut) if (!next.delete(n.nodeUid)) next.add(n.nodeUid);
-            return next;
-        });
-    }, [selectedUid, whole, rootUid, toggled]);
+        openNodes(above.slice(1).map((n) => n.nodeUid));
+    }, [selectedUid, whole, rootUid]);
 
     // a folder in a node, or (parent null) a folder of the group, at the top: it classifies root assets
     const newFolder = (parent: GraphNode | null) => {
@@ -806,6 +820,8 @@ const AssetGraphContainer: FC = () => {
                 axiosAuth(accessToken) as any,
             );
             if (data && Array.isArray((data as AssetGraph).nodes)) setGraph(data as AssetGraph);
+            // where it went is seen
+            if (parentUid) openNodes([parentUid]);
             const warnings = (data as { warnings?: string[] }).warnings;
             if (warnings?.length) setNotice(warnings.join(" · "));
             reloadTable("digitalTwins");
@@ -1073,7 +1089,9 @@ const AssetGraphContainer: FC = () => {
         fittedKey.current = shownKey;
         // only one node came in or went (one made or deleted): the view stays
         const changes = [...now].filter((id) => !before.has(id)).length + [...before].filter((id) => !now.has(id)).length;
-        if (changes <= 1) return;
+        const asked = fitNext.current;
+        fitNext.current = false;
+        if (changes <= 1 && !asked) return;
         // by its places: the fitView of React Flow waits for a change of the nodes that does not come here
         const xs = flow.nodes.map((n) => n.position.x);
         const ys = flow.nodes.map((n) => n.position.y);
@@ -1115,6 +1133,9 @@ const AssetGraphContainer: FC = () => {
                 <button type="button" aria-pressed={view === "graph"} onClick={() => setView("graph")}>
                     <Network size={14} /> Graph
                 </button>
+                <button type="button" onClick={toggleAll} disabled={searching || held.size === 0} title="Open or close all the nodes shown">
+                    {allOpen ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />} {allOpen && held.size > 0 ? "Collapse all" : "Expand all"}
+                </button>
                 <button type="button" onClick={() => setReloads((n) => n + 1)}>
                     <RefreshCw size={14} /> Refresh
                 </button>
@@ -1130,7 +1151,12 @@ const AssetGraphContainer: FC = () => {
                 )}
             </Toolbar>
             <Toolbar>
-                <select aria-label="Root asset or folder" value={root?.nodeUid ?? ""} onChange={(e) => setRootUid(e.target.value || null)} style={{ maxWidth: 280 }}>
+                <select aria-label="Root asset or folder" value={root?.nodeUid ?? ""} onChange={(e) => {
+                        setRootUid(e.target.value || null);
+                        // the one shown alone, with what it holds
+                        if (e.target.value) openNodes([e.target.value]);
+                    }}
+                    style={{ maxWidth: 280 }}>
                     <option value="">All root assets and folders</option>
                     {roots.map((n) => (
                         <option key={n.nodeUid} value={n.nodeUid}>
@@ -1166,117 +1192,122 @@ const AssetGraphContainer: FC = () => {
                 </Message>
             )}
             <Body>
-                <Main aria-label={view === "tree" ? "Tree of the asset graph" : "Graph of the assets"} onContextMenu={(e) => openMenu(e, null)}>
-                    {!graph ? (
-                        <Message style={{ padding: 12 }}>{groupsManaged.length === 0 ? "You are in no group." : "Loading…"}</Message>
-                    ) : view === "graph" ? (
-                        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column" }}>
-                            <ReactFlow
-                                style={{ flex: 1, minHeight: 0 }}
-                                nodes={flow.nodes}
-                                edges={flow.edges}
-                                fitView
-                                nodesDraggable={false}
-                                nodesConnectable={false}
-                                onNodeClick={(e, node) => clickRow(e as unknown as ReactMouseEvent, node.id)}
-                                onNodeContextMenu={(e, node) => openMenu(e as unknown as ReactMouseEvent, node.id)}
-                                onInit={(instance) => {
-                                    flowRef.current = instance;
-                                }}
-                                colorMode="dark"
-                            >
-                                <Background />
-                                <Controls showInteractive={false} />
-                            </ReactFlow>
-                            {flow.nodes.length === 0 && <Message style={{ position: "absolute", top: 0, left: 0, padding: 12 }}>Nothing matches.</Message>}
-                            <Legend role="note" aria-label="Legend of the graph">
-                                {LEGEND_KINDS.map((kind) => (
-                                    <span key={kind}>
-                                        <KindIcon kind={kind} /> {kind === "subasset" ? "Subasset" : KIND_LABELS[kind]}
-                                    </span>
-                                ))}
-                                <span>
-                                    <i style={{ borderTop: `1px solid ${c.textMuted}` }} /> contains
-                                </span>
-                                <span>
-                                    <i style={{ borderTop: `2px dashed ${c.accentText}` }} /> measures another asset
-                                </span>
-                                <span>
-                                    <i style={{ height: 8, borderRadius: 2, boxShadow: `0 0 0 2px ${SELECTED_COLOR}` }} /> selected
-                                </span>
-                            </Legend>
-                        </div>
-                    ) : (
-                        <div role="tree">
-                            {isAdmin && dragUid && (
-                                <Top $target={targetUid === null} onDragOver={(e) => onDragOver(e, null)} onDrop={(e) => onDrop(e, null)}>
-                                    Drop here to put it at the top: a root asset, or a folder of the group
-                                </Top>
-                            )}
-                            {rows.length === 0 && <Message style={{ padding: 12 }}>Nothing matches.</Message>}
-                            {rows.map(({ node, depth, hasChildren }) => {
-                                const open = !closed.has(node.nodeUid);
-                                return (
-                                    <Row
-                                        key={node.nodeUid}
-                                        role="treeitem"
-                                        aria-selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
-                                        aria-expanded={hasChildren ? open : undefined}
-                                        $depth={depth}
-                                        $selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
-                                        $target={!!dragUid && targetUid === node.nodeUid && problem === null}
-                                        draggable={draggable(node)}
-                                        onDragStart={(e) => {
-                                            e.dataTransfer.effectAllowed = "move";
-                                            setDragUid(node.nodeUid);
-                                        }}
-                                        onDragEnd={() => {
-                                            setDragUid(null);
-                                            setTargetUid(undefined);
-                                        }}
-                                        onDragOver={(e) => onDragOver(e, node.nodeUid)}
-                                        onDrop={(e) => onDrop(e, node.nodeUid)}
-                                        onClick={(e) => clickRow(e, node.nodeUid)}
-                                        onContextMenu={(e) => openMenu(e, node.nodeUid)}
-                                        title={dragUid && targetUid === node.nodeUid && problem ? problem : isTwinTopics(node) ? TWIN_TOPICS_HELP : undefined}
-                                    >
-                                        <span
-                                            className="toggle"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                if (!hasChildren) return;
-                                                toggle(node.nodeUid);
-                                            }}
-                                        >
-                                            {hasChildren ? open ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
+                <Left>
+                    <Main aria-label={view === "tree" ? "Tree of the asset graph" : "Graph of the assets"} onContextMenu={(e) => openMenu(e, null)}>
+                        {!graph ? (
+                            <Message style={{ padding: 12 }}>{groupsManaged.length === 0 ? "You are in no group." : "Loading…"}</Message>
+                        ) : view === "graph" ? (
+                            <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column" }}>
+                                <ReactFlow
+                                    style={{ flex: 1, minHeight: 0 }}
+                                    nodes={flow.nodes}
+                                    edges={flow.edges}
+                                    fitView
+                                    fitViewOptions={{ maxZoom: 1 }}
+                                    nodesDraggable={false}
+                                    nodesConnectable={false}
+                                    onNodeClick={(e, node) => clickRow(e as unknown as ReactMouseEvent, node.id)}
+                                    onNodeContextMenu={(e, node) => openMenu(e as unknown as ReactMouseEvent, node.id)}
+                                    onInit={(instance) => {
+                                        flowRef.current = instance;
+                                    }}
+                                    colorMode="dark"
+                                >
+                                    <Background />
+                                    <Controls showInteractive={false} />
+                                </ReactFlow>
+                                {flow.nodes.length === 0 && <Message style={{ position: "absolute", top: 0, left: 0, padding: 12 }}>Nothing matches.</Message>}
+                                <Legend role="note" aria-label="Legend of the graph">
+                                    {LEGEND_KINDS.map((kind) => (
+                                        <span key={kind}>
+                                            <KindIcon kind={kind} /> {kind === "subasset" ? "Subasset" : KIND_LABELS[kind]}
                                         </span>
-                                        <NodeIcon node={node} icons={icons} size={14} />
-                                        <span className="name">{node.name}</span>
-                                        {isTwinTopics(node) && <span className="tag">{held.get(node.nodeUid)}</span>}
-                                        {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
-                                        {isConceptualNode(node) && <span className="tag">conceptual</span>}
-                                        {node.kind === "topic" && node.topicType && <span className="tag">{node.topicType}</span>}
-                                        {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
-                                        {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
-                                        {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
-                                        {isAdmin && !isTwinTopics(node) && (
-                                            <button
-                                                type="button"
-                                                className="more"
-                                                aria-label={`Make or do in ${node.name}`}
-                                                aria-haspopup="menu"
-                                                aria-expanded={menu?.uid === node.nodeUid}
-                                                onClick={(e) => openMenu(e, node.nodeUid)}
+                                    ))}
+                                    <span>
+                                        <i style={{ borderTop: `1px solid ${c.textMuted}` }} /> contains
+                                    </span>
+                                    <span>
+                                        <i style={{ borderTop: `2px dashed ${c.accentText}` }} /> measures another asset
+                                    </span>
+                                    <span>
+                                        <i style={{ height: 8, borderRadius: 2, boxShadow: `0 0 0 2px ${SELECTED_COLOR}` }} /> selected
+                                    </span>
+                                </Legend>
+                            </div>
+                        ) : (
+                            <div role="tree">
+                                {isAdmin && dragUid && (
+                                    <Top $target={targetUid === null} onDragOver={(e) => onDragOver(e, null)} onDrop={(e) => onDrop(e, null)}>
+                                        Drop here to put it at the top: a root asset, or a folder of the group
+                                    </Top>
+                                )}
+                                {rows.length === 0 && <Message style={{ padding: 12 }}>Nothing matches.</Message>}
+                                {rows.map(({ node, depth, hasChildren }) => {
+                                    const open = !closed.has(node.nodeUid);
+                                    return (
+                                        <Row
+                                            key={node.nodeUid}
+                                            role="treeitem"
+                                            aria-selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
+                                            aria-expanded={hasChildren ? open : undefined}
+                                            $depth={depth}
+                                            $selected={node.nodeUid === selectedUid || chosen.has(node.nodeUid)}
+                                            $target={!!dragUid && targetUid === node.nodeUid && problem === null}
+                                            draggable={draggable(node)}
+                                            onDragStart={(e) => {
+                                                e.dataTransfer.effectAllowed = "move";
+                                                setDragUid(node.nodeUid);
+                                            }}
+                                            onDragEnd={() => {
+                                                setDragUid(null);
+                                                setTargetUid(undefined);
+                                            }}
+                                            onDragOver={(e) => onDragOver(e, node.nodeUid)}
+                                            onDrop={(e) => onDrop(e, node.nodeUid)}
+                                            onClick={(e) => clickRow(e, node.nodeUid)}
+                                            onDoubleClick={() => hasChildren && !isTwinTopics(node) && toggle(node.nodeUid)}
+                                            onContextMenu={(e) => openMenu(e, node.nodeUid)}
+                                            title={dragUid && targetUid === node.nodeUid && problem ? problem : isTwinTopics(node) ? TWIN_TOPICS_HELP : undefined}
+                                        >
+                                            <span
+                                                className="toggle"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (!hasChildren) return;
+                                                    toggle(node.nodeUid);
+                                                }}
                                             >
-                                                <MoreHorizontal size={14} />
-                                            </button>
-                                        )}
-                                    </Row>
-                                );
-                            })}
-                        </div>
-                    )}
-                </Main>
+                                                {hasChildren ? open ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
+                                            </span>
+                                            <NodeIcon node={node} icons={icons} size={14} />
+                                            <span className="name">{node.name}</span>
+                                            {isTwinTopics(node) && <span className="tag">{held.get(node.nodeUid)}</span>}
+                                            {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
+                                            {isConceptualNode(node) && <span className="tag">conceptual</span>}
+                                            {node.kind === "topic" && node.topicType && <span className="tag">{node.topicType}</span>}
+                                            {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
+                                            {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
+                                            {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
+                                            {isAdmin && !isTwinTopics(node) && (
+                                                <button
+                                                    type="button"
+                                                    className="more"
+                                                    aria-label={`Make or do in ${node.name}`}
+                                                    aria-haspopup="menu"
+                                                    aria-expanded={menu?.uid === node.nodeUid}
+                                                    onClick={(e) => openMenu(e, node.nodeUid)}
+                                                >
+                                                    <MoreHorizontal size={14} />
+                                                </button>
+                                            )}
+                                        </Row>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </Main>
+                    <div ref={setMapArea} />
+                </Left>
                 <Side aria-label="Details of the node" $wide={panel?.type === "twin" || panel?.type === "measurements"}>
                     {credentials && (
                         <Credentials role="dialog" aria-label="Credentials of the device">
@@ -1300,6 +1331,7 @@ const AssetGraphContainer: FC = () => {
                         <GraphAssetForm
                             key={JSON.stringify(panel.mode.type === "create" ? [panel.mode.parent?.nodeUid, panel.mode.rootAsset?.nodeUid] : panel.mode.node.nodeUid)}
                             mode={panel.mode}
+                            mapArea={mapArea}
                             onCancel={() => setPanel(null)}
                             onDone={(nodeUid) => {
                                 setReloads((n) => n + 1);

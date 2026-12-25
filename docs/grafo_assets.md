@@ -1040,6 +1040,10 @@ Decisiones del usuario (2026-12-24):
   (`openGraph`; uno cerrado dice cuántos tiene); los topics propios del gemelo cuelgan de **Digital twin topics**,
   cerrado al principio (`withTwinTopics`: solo se dibuja, en la base de datos siguen bajo su asset); los assets y los
   sensores llevan su propio icono.
+- **El árbol, contraído** (2026-12-25, sin desplegar): todos los nodos empiezan cerrados, en el árbol y en *Graph*
+  (`opened` en `AssetGraphContainer.tsx`); se abren con su flecha o con doble clic, y todos con *Expand all*. Una
+  búsqueda, un nodo recién hecho, el destino de un arrastre o una raíz elegida sola abren lo necesario. La posición de un
+  asset se elige con *Geolocate asset*, en un mapa grande sobre el árbol (`AssetLocator.tsx`).
 
 ### 22.7 El visor de *System monitoring*
 

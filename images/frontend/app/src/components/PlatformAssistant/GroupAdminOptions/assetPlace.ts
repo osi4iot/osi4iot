@@ -3,6 +3,7 @@
 import { areaOf, contains, PlaceShape, pointIn } from "../../../tools/placeGeometry";
 import { GroupPlacesRow, markOfFloor, markOfSpace } from "../OrganizationAdminOptions/groupPlacesModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
+import { IAsset } from "../TableColumns/assetsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { ISpace } from "../TableColumns/spaces";
 
@@ -97,4 +98,22 @@ export const firstPlace = (floors: GroupFloor[], first: { siteId?: number; floor
     const space = f.spaces.find((s) => s.featureIndex === first.featureIndex) ?? (f.whole ? undefined : f.spaces[0]);
     // (the middle of a whole floor may be in one of its spaces)
     return space ? { floorId: f.floor.id, spaceId: space.id } : (placeIn(f, centreOf(f, null)) ?? { floorId: f.floor.id, spaceId: null });
+};
+
+// what is drawn at one point of a plan: the first one gives its icon
+export type AssetsAtPoint = IAsset[];
+
+// The assets already in a floor (or, without floors, in a building: floorId null), those that share a position together:
+// a subasset without one of its own has that of its root asset, which goes first. One without a floor is seen if its
+// position is in the outline.
+export const assetsOnPlan = (assets: IAsset[], orgId: number | undefined, floorId: number | null, outline: PlaceShape, exceptId?: number): AssetsAtPoint[] => {
+    const points = new Map<string, IAsset[]>();
+    for (const a of assets) {
+        if (a.orgId !== orgId || a.id === exceptId || a.nature === "conceptual" || (a.context && a.context !== "asset")) continue;
+        if (!a.latitude && !a.longitude) continue;
+        if (a.floorId && floorId !== null ? a.floorId !== floorId : !contains(outline, [a.longitude, a.latitude])) continue;
+        const key = `${a.latitude.toFixed(7)} ${a.longitude.toFixed(7)}`;
+        points.set(key, [...(points.get(key) ?? []), a]);
+    }
+    return [...points.values()].map((list) => list.sort((a, b) => Number(!!a.parentAssetId) - Number(!!b.parentAssetId) || a.id - b.id));
 };

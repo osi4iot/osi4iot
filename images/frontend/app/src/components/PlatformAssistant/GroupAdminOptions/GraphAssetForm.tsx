@@ -5,7 +5,9 @@
 // root asset gets its digital twin (its template's, or the default one); a subasset has none and takes the nature
 // and, without a position of its own, the place of its root asset.
 import { FC, FormEvent, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import styled from "styled-components";
+import { MapPin } from "lucide-react";
 import { AxiosError } from "axios";
 import { toast } from "react-toastify";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -22,9 +24,9 @@ import ComputedTopics from "./ComputedTopics";
 import SvgComponent from "../../Tools/SvgComponent";
 import AssetStateHistory from "./AssetStateHistory";
 import IconField from "./IconField";
-import AssetPlaceField, { useGroupFloors } from "./AssetPlaceField";
+import AssetLocator, { useGroupFloors } from "./AssetLocator";
 import { AssetPlace, placeIn } from "./assetPlace";
-import PositionMap from "./PositionMap";
+import { floorLabel } from "../PlatformAdminOptions/sitesModel";
 import { DEFAULT_ICON, LibraryIcon, ownIcons } from "./iconLibrary";
 
 const domainName = getDomainName();
@@ -83,8 +85,15 @@ export { Form as GraphForm };
 
 const num = (v: string): number => (v.trim() === "" ? NaN : Number(v));
 
-const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null) => void; onCancel: () => void }> = ({
+const GraphAssetForm: FC<{
+    mode: AssetFormMode;
+    // where the map to place the asset is opened: over the tree or the graph of the page
+    mapArea?: HTMLElement | null;
+    onDone: (nodeUid?: string | null) => void;
+    onCancel: () => void;
+}> = ({
     mode,
+    mapArea,
     onDone,
     onCancel,
 }) => {
@@ -135,6 +144,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const [iconSizeFactor, setIconSizeFactor] = useState(String(editing?.iconSizeFactor ?? 1));
     const [withTwin, setWithTwin] = useState(true);
     const [withSubtree, setWithSubtree] = useState(true);
+    const [mapOpen, setMapOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -147,6 +157,14 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const usualPlace = mode.type === "edit" ? placeOfAsset(editing) : isSubasset ? placeOfAsset(rootOf) : first;
     const place = chosenPlace === undefined ? usualPlace : chosenPlace;
     const building = useTable("buildings").find((b) => b.id === orgSiteId);
+    const locating = mapOpen && !conceptual;
+    const canLocate = floors.length > 0 || !!building?.geoJsonData?.features?.length;
+    const placeText = (): string => {
+        const f = floors.find((x) => x.floor.id === place?.floorId);
+        const space = f?.spaces.find((s) => s.id === place?.spaceId);
+        if (!f || !place || (place.spaceId === null ? !f.whole : !space)) return "Out of the places of the group";
+        return [f.site.name, floorLabel(f.floor), space?.name].filter(Boolean).join(" · ");
+    };
     // a position written: the place it is in, in its floor or else in the only other one that has it
     const write = (lat: string, lon: string) => {
         setLatitude(lat);
@@ -257,7 +275,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                 : "New asset of the group";
 
     return (
-        <Form onSubmit={(e) => void send(e)} aria-label={title} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+        <Form onSubmit={(e) => void send(e)} aria-label={title} onKeyDown={(e) => e.key === "Escape" && (locating ? setMapOpen(false) : onCancel())}>
             <h2>{title}</h2>
             {mode.type === "create" && isSubasset && (
                 <p>
@@ -358,38 +376,43 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                         <option value="static">Static (it stays in its place)</option>
                         <option value="dynamic">Dynamic (it moves)</option>
                     </select>
-                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation: the place below is where it starts.</span>}
+                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation: this place is where it starts.</span>}
                 </label>
             )}
             {!conceptual && (
                 <>
-                    {floors.length > 0 ? (
-                        <AssetPlaceField
-                            floors={floors}
-                            place={place}
-                            position={given}
-                            fallback={chosenPlace === undefined ? basePosition : null}
-                            icon={mapIcon}
-                            onChange={(to, p) => {
-                                setChosenPlace(to);
-                                setLatitude(p.latitude.toFixed(7));
-                                setLongitude(p.longitude.toFixed(7));
-                            }}
-                        />
-                    ) : building?.geoJsonData?.features?.length ? (
-                        <PositionMap
-                            plan={building.geoJsonData}
-                            spaces={[]}
-                            spaceId={null}
-                            position={given ?? basePosition ?? { latitude: building.latitude, longitude: building.longitude }}
-                            given={given !== null}
-                            icon={mapIcon}
-                            onChange={(p) => {
-                                setLatitude(p.latitude.toFixed(7));
-                                setLongitude(p.longitude.toFixed(7));
-                                return true;
-                            }}
-                        />
+                    {canLocate ? (
+                        <>
+                            {floors.length > 0 && <span className={placeText().startsWith("Out") ? "error" : undefined}>{placeText()}</span>}
+                            <button type="button" onClick={() => setMapOpen(true)} disabled={locating} style={{ justifyContent: "center" }}>
+                                <MapPin size={14} /> Geolocate asset
+                            </button>
+                            {locating &&
+                                createPortal(
+                                    <AssetLocator
+                                        name={description.trim() || (mode.type === "create" ? "New asset" : mode.node.name)}
+                                        orgId={orgId}
+                                        assetId={editing?.id}
+                                        floors={floors}
+                                        building={building}
+                                        place={place}
+                                        position={given}
+                                        fallback={chosenPlace === undefined ? basePosition : null}
+                                        icon={mapIcon}
+                                        iconRadio={num(iconRadio) > 0 ? num(iconRadio) : 1}
+                                        iconSizeFactor={num(iconSizeFactor) > 0 ? num(iconSizeFactor) : 1}
+                                        onCancel={() => setMapOpen(false)}
+                                        onAccept={(chosen) => {
+                                            setMapOpen(false);
+                                            if (!chosen) return;
+                                            if (chosen.place) setChosenPlace(chosen.place);
+                                            setLatitude(chosen.position.latitude.toFixed(7));
+                                            setLongitude(chosen.position.longitude.toFixed(7));
+                                        }}
+                                    />,
+                                    mapArea ?? document.body,
+                                )}
+                        </>
                     ) : (
                         <span className="hint">The organization has no building with a plan: write the latitude and the longitude.</span>
                     )}
@@ -429,7 +452,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                 <button type="button" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" disabled={busy}>
+                <button type="submit" disabled={busy || locating} title={locating ? "Accept or cancel the place on the map first" : undefined}>
                     {mode.type === "create" ? "Create" : "Save"}
                 </button>
             </div>
