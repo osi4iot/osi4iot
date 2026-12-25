@@ -861,3 +861,7 @@ Imágenes (2026-12-25): admin_api 2.0.32, frontend 2.0.41 y pipelines 2.0.35, co
 Imágenes (2026-12-25): admin_api 2.0.33, que corrige el primer arranque de una plataforma nueva (en 2.0.32 fallaba al
 crear el grupo principal); frontend sigue en 2.0.41, pipelines en 2.0.35, auth_callout en 2.0.3 y fem_runner y
 fem_runner_cfd en 2.0.34. La CLI 2.0.74 las despliega.
+
+Imágenes (2026-12-25): pipelines 2.0.36 (el pipeline de un asset sin topics arranca y sigue los que se le añaden) y frontend
+2.0.42 (*Geolocate asset* en un mapa grande y el árbol de assets contraído); admin_api sigue en 2.0.33, auth_callout en
+2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.75 las despliega.
