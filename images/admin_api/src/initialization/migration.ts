@@ -43,6 +43,8 @@ import process_env from "../config/api_config";
 import { ensureAssetContextColumn } from "../components/asset/controlRoom";
 import { ensureAssetGraphTables } from "../components/assetGraph/assetGraphDAL";
 import { ensureTemplateColumns } from "../components/template/templateColumns";
+import { ensurePlaceTables } from "../components/place/placeDAL";
+import { SPACE_NAME_MAX } from "../components/place/placeGeometry";
 import { ensureDigitalTwinChatLanguageColumns, ensureDigitalTwinViewerSettingsColumn } from "../components/digitalTwin/digitalTwinDAL";
 import { ensureGroupChatAttachmentsColumn } from "../components/chatAttachment/chatAttachmentDAL";
 import { ensureGroupTokenLimitColumns } from "../components/llmUsage/llmUsageDAL";
@@ -202,6 +204,7 @@ export const dataBaseInitialization = async () => {
 				CREATE TABLE IF NOT EXISTS ${tableBuilding}(
 					id serial PRIMARY KEY,
 					name VARCHAR(190) UNIQUE,
+					kind VARCHAR(16) NOT NULL DEFAULT 'building',
 					geolocation POINT,
 					geodata jsonb NOT NULL DEFAULT '{}'::jsonb,
 					address VARCHAR(255),
@@ -277,6 +280,7 @@ export const dataBaseInitialization = async () => {
 					id serial PRIMARY KEY,
 					building_id bigint,
 					floor_number integer,
+					name VARCHAR(${SPACE_NAME_MAX}),
 					geodata jsonb NOT NULL DEFAULT '{}'::jsonb,
 					outer_bounds float8[2][2],
 					floor_file_name VARCHAR(100),
@@ -1188,12 +1192,13 @@ export const dataBaseInitialization = async () => {
 				}
 
 				// what the platform added to its schema since these tables were written (columns of the assets, asset types,
-				// sensors and digital twins, the asset graph, the viewer layouts): the default rows below are written with
+				// sensors and digital twins, the asset graph, the places, the viewer layouts): the default rows below are written with
 				// the DAL, which uses them. index.ts runs the same functions again on every start (idempotent).
 				try {
 					await ensureAssetContextColumn();
 					await ensureAssetGraphTables();
 					await ensureTemplateColumns();
+					await ensurePlaceTables();
 					await ensureDigitalTwinViewerSettingsColumn();
 					await ensureDigitalTwinChatLanguageColumns();
 					await ensureGroupChatAttachmentsColumn();

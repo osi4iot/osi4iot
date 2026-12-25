@@ -122,8 +122,8 @@ export const ensurePlaceTables = async (): Promise<void> =>
 			ADD COLUMN IF NOT EXISTS space_id integer REFERENCES grafanadb.space(id) ON DELETE SET NULL`);
 	});
 
-// The first start of a platform makes its organization, group and assets before these tables: migratePlaces completes
-// them afterwards
+// The first start of a platform makes its organization and its group before these tables (initialization/migration.ts):
+// migratePlaces completes them afterwards
 let ready = false;
 const tablesReady = async (): Promise<boolean> => {
 	if (ready) return true;
