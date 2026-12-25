@@ -873,3 +873,7 @@ fem_runner_cfd en 2.0.34. La CLI 2.0.76 las despliega.
 Imágenes (2026-12-25): frontend 2.0.44 (el panel Map dibuja cada subasset con su icono, del color de su carpeta);
 admin_api sigue en 2.0.34, pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI
 2.0.77 las despliega.
+
+Imágenes (2026-12-25): frontend 2.0.45 (el icono de un asset en Geolocation abre su Viewer, los botones del simulador se
+marcan al pulsarlos y las gráficas de System metrics van a todo el ancho); admin_api sigue en 2.0.34, pipelines en 2.0.37,
+auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.78 las despliega.
