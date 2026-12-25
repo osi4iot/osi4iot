@@ -18,7 +18,6 @@ import (
 type IotDbParams struct {
 	Action      string
 	GroupUID    string
-	TopicMap    map[string]*common.Topic
 	InsertTopic string
 	ReadQuery   string
 	Variables   map[string]any
@@ -62,12 +61,8 @@ func CreateIoTDbNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 	group := fm.GetGroup(p.GetGroupId())
 	groupUid := group.GroupUID
 	assetId := p.GetAssetId()
+	// (an asset may have no topics yet: in the asset graph they are added after it)
 	topicMap := fm.GetTopicsByAssetId(assetId)
-
-	if len(topicMap) == 0 {
-		fm.Log().Errorf("IoTDbNode %s: no topics found for asset ID %d", node.NodeUid, assetId)
-		return nil, fmt.Errorf("no topics found for asset ID %d", assetId)
-	}
 
 	if queryMode == "static_query" {
 		action, ok = node.Settings["action"].(string)
@@ -127,7 +122,6 @@ func CreateIoTDbNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 		Params: IotDbParams{
 			Action:      action,
 			GroupUID:    groupUid,
-			TopicMap:    topicMap,
 			InsertTopic: insertTopic,
 			ReadQuery:   readQuery,
 		},
@@ -198,7 +192,6 @@ func (n *IoTDbNode) processMessage(msg common.Message, log *logger.Logger) error
 			Action:      sqlData.Action,
 			GroupUID:    n.Params.GroupUID,
 			ReadQuery:   readQuery,
-			TopicMap:    n.Params.TopicMap,
 			InsertTopic: sqlData.InsertTopic,
 			Variables:   variables,
 		}
@@ -245,8 +238,9 @@ func (n *IoTDbNode) processInsertQuery(msg common.Message, params IotDbParams, l
 
 func (n *IoTDbNode) processReadQuery(msg common.Message, params IotDbParams, log *logger.Logger) error {
 	sqlTemplate := iotdb.SQLTemplate{
-		Query:     params.ReadQuery,
-		TopicMap:  params.TopicMap,
+		Query: params.ReadQuery,
+		// the topics the asset has now: some may have been added after this node was created
+		TopicMap:  n.Fm.GetTopicsByAssetId(n.Pipeline.GetAssetId()),
 		Variables: params.Variables,
 	}
 

@@ -120,6 +120,12 @@ func (fm *FlowsManager) CreatePipelineInDigitalTwin(ctx context.Context, digital
 }
 
 func (fm *FlowsManager) UpdatePipelineInDigitalTwin(ctx context.Context, digitalTwinId int) {
+	fm.remakePipelineInDigitalTwin(ctx, digitalTwinId, true)
+}
+
+// remakePipelineInDigitalTwin makes the pipeline of a digital twin again from its data; start: and starts it (else it is
+// left stopped)
+func (fm *FlowsManager) remakePipelineInDigitalTwin(ctx context.Context, digitalTwinId int, start bool) {
 	fm.log.Infof("Updating pipeline for digital twin %d", digitalTwinId)
 
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
@@ -150,7 +156,11 @@ func (fm *FlowsManager) UpdatePipelineInDigitalTwin(ctx context.Context, digital
 	}
 	digitalTwin.Pipeline = fm.createPipeline(ctx, digitalTwin, org, "update")
 	digitalTwin.PipelineStatusSubscription = fm.SetPipelineStatusSubscription(ctx, digitalTwin)
-	digitalTwin.Pipeline.Start(ctx, false)
+	if start {
+		digitalTwin.Pipeline.Start(ctx, false)
+	} else {
+		digitalTwin.Pipeline.SetStatus(ctx, common.PipelineStatusStopped)
+	}
 	digitalTwin.Pipeline.StartStatusPublisher(ctx)
 }
 

@@ -218,3 +218,12 @@ func (fm *FlowsManager) GetAssetsByGroupId(groupId int) []*common.Asset {
 func makeAssetTopicRefKey(assetId int, topicRef string) string {
 	return fmt.Sprintf("asset:%d:topicRef:%s", assetId, topicRef)
 }
+
+func parseAssetTopicRefKey(key string) (assetId int, topicRef string, ok bool) {
+	parts := strings.SplitN(key, ":", 4)
+	if len(parts) != 4 {
+		return 0, "", false
+	}
+	assetId, err := strconv.Atoi(parts[1])
+	return assetId, parts[3], err == nil
+}

@@ -162,7 +162,15 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 					fm.UpdateTopic(topic)
 				}
 			case "delete":
+				topicType := ""
+				if topic := fm.GetTopic(adminMsg.Id); topic != nil {
+					topicType = topic.TopicType
+				}
+				refs := fm.deleteAssetRefsOfTopic(adminMsg.Id)
 				fm.DeleteTopic(adminMsg.Id)
+				for _, ref := range refs {
+					fm.refreshPipelinesOfAssetTopic(ctx, ref.AssetId, ref.TopicRef, topicType)
+				}
 			default:
 				fm.log.Errorf("Unknown action: %s for component: %s", adminMsg.Action, adminMsg.Component)
 				return
@@ -173,6 +181,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 				topicId := int(adminMsg.Context["topicId"].(float64))
 				topicRef := adminMsg.Context["topicRef"].(string)
 				fm.AddAssetTopicRef(adminMsg.Id, topicId, topicRef)
+				if topic := fm.GetTopic(topicId); topic != nil {
+					fm.refreshPipelinesOfAssetTopic(ctx, adminMsg.Id, topicRef, topic.TopicType)
+				}
 			case "delete":
 				topicRef := adminMsg.Context["topicRef"].(string)
 				fm.DeleteAssetTopicRef(adminMsg.Id, topicRef)
