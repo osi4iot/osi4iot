@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AssetGraph, GraphNode, addOptions, countsOf, dropProblem, filteredRows, graphLayout, measuresOf, treeRows, withNature } from "./assetGraphModel";
+import { AssetGraph, GraphNode, addOptions, countsOf, dropProblem, filteredGraph, graphLayout, measuresAnother, measuresOf, nodeColor, treeRows, withNature, withTwinTopics, rootsOf, treeOf, openGraph, heldCounts, NODE_KINDS } from "./assetGraphModel";
 
 const node = (nodeUid: string, kind: GraphNode["kind"], name: string, parentUid: string | null, over: Partial<GraphNode> = {}): GraphNode => ({
     nodeUid,
@@ -48,11 +48,78 @@ describe("the asset graph of a group", () => {
         expect(closed[1].hasChildren).toBe(true);
     });
 
-    it("finds by name and kind, with the ancestors of what it finds", () => {
-        expect(filteredRows({ ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_sensor" ? { ...n, sensorUid: "sn77" } : n)) }, "sn77", new Set(["sensor"])).map((r) => r.node.name)).toContain("Position");
-        const rows = filteredRows(graph, "0123", new Set(["asset"]));
-        expect(rows.map((r) => r.node.name)).toEqual(["Taxi company", "North", "Electric", "Taxi 0123"]);
-        expect(filteredRows(graph, "", new Set(["sensor"])).map((r) => r.node.name)).toContain("Position");
+    it("finds by name and uid, with what is above what it finds", () => {
+        const all = new Set(NODE_KINDS);
+        const names = (g: AssetGraph) => treeRows(g, new Set()).map((r) => `${r.depth}:${r.node.name}`);
+        expect(filteredGraph(graph, " ", all)).toBe(graph);
+        const withUid = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_sensor" ? { ...n, sensorUid: "sn77" } : n)) };
+        expect(names(filteredGraph(withUid, "SN77", all)).at(-1)).toBe("6:Position");
+        const found = filteredGraph(graph, "taxi 0123", all);
+        expect(names(found)).toEqual(["0:Taxi company", "1:North", "2:Electric", "3:Taxi 0123"]);
+        expect(found.edges.map((e) => e.childUid)).toEqual(["nd_north", "nd_electric", "nd_t1"]);
+        expect(filteredGraph(graph, "nothing like it", all).nodes).toEqual([]);
+    });
+
+    it("leaves out a kind and hangs what it held from what stays above", () => {
+        const g = filteredGraph(graph, "", new Set(["asset", "sensor"] as const));
+        expect(treeRows(g, new Set()).map((r) => `${r.depth}:${r.node.name}`)).toEqual([
+            "0:Taxi company",
+            "1:Taxi 0123",
+            "2:Position",
+            "1:Taxi 0789",
+            "0:Control room",
+            "0:Bus 1",
+        ]);
+        expect(g.edges).toContainEqual(expect.objectContaining({ parentUid: "nd_t1", childUid: "nd_sensor", relation: "contains" }));
+        // the graph itself is as it was
+        expect(graph.nodes.find((n) => n.nodeUid === "nd_sensor")?.parentUid).toBe("nd_topic");
+    });
+
+    it("holds the topics of a digital twin in a node, not those of the devices", () => {
+        const g = withTwinTopics({
+            ...graph,
+            nodes: [
+                ...graph.nodes.map((n) => (n.nodeUid === "nd_topic" ? { ...n, topicType: "dev2pdb" } : n)),
+                node("nd_sim", "topic", "sim2dtm", "nd_company", { topicType: "sim2dtm" }),
+                node("nd_calc", "topic", "dtm2pdb_1", "nd_company", { topicType: "dtm2pdb" }),
+                node("nd_mean", "sensor", "Mean speed", "nd_calc"),
+            ],
+            edges: [{ parentUid: "nd_company", childUid: "nd_sim", relation: "contains", position: 0 }],
+        });
+        const held = "twin-topics:nd_company";
+        expect(g.nodes.filter((n) => n.group).map((n) => [n.nodeUid, n.name, n.parentUid])).toEqual([[held, "Digital twin topics", "nd_company"]]);
+        const parent = (uid: string) => g.nodes.find((n) => n.nodeUid === uid)?.parentUid;
+        expect([parent("nd_sim"), parent("nd_calc"), parent("nd_mean"), parent("nd_topic")]).toEqual([held, held, "nd_calc", "nd_dev"]);
+        expect(g.edges.map((e) => `${e.parentUid}>${e.childUid}`).sort()).toEqual([`nd_company>${held}`, `${held}>nd_calc`, `${held}>nd_sim`]);
+        expect(heldCounts(g).get(held)).toBe(3);
+        // closed, nothing of it is seen; a search does not find the node itself
+        const seen = openGraph(g, new Set([held])).nodes.map((n) => n.nodeUid);
+        expect(seen).toContain(held);
+        expect(seen).not.toContain("nd_sim");
+        expect(filteredGraph(g, "digital twin", new Set(NODE_KINDS)).nodes).toEqual([]);
+        expect(filteredGraph(g, "sim2dtm", new Set(NODE_KINDS)).nodes.map((n) => n.nodeUid)).toEqual(["nd_company", held, "nd_sim"]);
+        expect(withTwinTopics({ ...graph, nodes: [node("a", "asset", "A", null)], edges: [] }).nodes).toHaveLength(1);
+    });
+
+    it("shows one root asset or folder alone, chosen by name", () => {
+        expect(rootsOf(graph).map((n) => n.name)).toEqual(["Bus 1", "Control room", "Taxi company"]);
+        expect(treeOf(graph, "nd_free").nodes.map((n) => n.name)).toEqual(["Bus 1"]);
+        const company = treeOf(graph, "nd_company");
+        expect(company.nodes).toHaveLength(8);
+        expect(company.edges).toHaveLength(1);
+        expect(treeOf(graph, null)).toBe(graph);
+    });
+
+    it("tells a sensor that measures an asset other than its own", () => {
+        expect(measuresAnother(graph, "nd_sensor")).toBeNull();
+        const other: AssetGraph = { ...graph, edges: [{ parentUid: "nd_company", childUid: "nd_sensor", relation: "measures", position: 0 }] };
+        expect(measuresAnother(other, "nd_sensor")?.name).toBe("Taxi company");
+    });
+
+    it("gives each kind its colour, and a node its own", () => {
+        const colors = ["nd_north", "nd_company", "nd_t1", "nd_dev", "nd_topic", "nd_sensor"].map((uid) => nodeColor(graph.nodes.find((n) => n.nodeUid === uid)!));
+        expect(new Set(colors).size).toBe(6);
+        expect(nodeColor(node("x", "asset", "x", null, { props: { color: "#123456" } }))).toBe("#123456");
     });
 
     it("says at once where a node cannot be dropped", () => {

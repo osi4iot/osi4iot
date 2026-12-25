@@ -55,6 +55,8 @@ export interface GraphNode {
     sensorUid?: string;
     sensorRef?: string;
     sensorType?: string;
+    // not a node of the graph: what the page draws to hold the topics of a digital twin (withTwinTopics)
+    group?: "twinTopics";
 }
 
 export interface GraphEdge {
@@ -109,28 +111,54 @@ export const treeRows = (graph: AssetGraph, collapsed: ReadonlySet<string>): Tre
     return rows;
 };
 
-// The rows that match the text and kinds, with their ancestors (so that they are seen where they are)
-export const filteredRows = (graph: AssetGraph, query: string, kinds: ReadonlySet<NodeKind>): TreeRow[] => {
-    const all = treeRows(graph, new Set());
+// The part of the graph with the kinds and the text chosen, the same for the tree and the graph view. A kind left out
+// goes, and what it held is shown under the nearest node above that stays (without devices and topics, the sensors
+// are under their asset); with a text, what matches it and what is above, so that it is seen where it is. The parents
+// it gives are to be shown: the rules and the changes use those of the whole graph.
+export const filteredGraph = (graph: AssetGraph, query: string, kinds: ReadonlySet<NodeKind>): AssetGraph => {
     const text = query.trim().toLowerCase();
-    if (!text && kinds.size === NODE_KINDS.length) return all;
-    const parentOf = new Map(graph.nodes.map((n) => [n.nodeUid, n.parentUid]));
-    const keep = new Set<string>();
-    for (const row of all) {
-        const n = row.node;
-        const uids = [n.assetUid, n.deviceUid, n.topicUid, n.sensorUid].join(" ").toLowerCase();
-        const matches = kinds.has(n.kind) && (!text || n.name.toLowerCase().includes(text) || uids.includes(text));
-        if (!matches) continue;
-        let uid: string | null | undefined = n.nodeUid;
-        while (uid && !keep.has(uid)) {
-            keep.add(uid);
-            uid = parentOf.get(uid);
+    if (!text && kinds.size === NODE_KINDS.length) return graph;
+    const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
+    const shownParent = (n: GraphNode): string | null => {
+        const seen = new Set<string>([n.nodeUid]);
+        let up = n.parentUid ? byUid.get(n.parentUid) : undefined;
+        while (up && !seen.has(up.nodeUid)) {
+            if (kinds.has(up.kind)) return up.nodeUid;
+            seen.add(up.nodeUid);
+            up = up.parentUid ? byUid.get(up.parentUid) : undefined;
         }
+        return null;
+    };
+    // the position is the place in the whole tree: what goes up keeps its order
+    let nodes = treeRows(graph, new Set())
+        .map((row, position) => ({ ...row.node, position }))
+        .filter((n) => kinds.has(n.kind))
+        .map((n) => ({ ...n, parentUid: shownParent(n) }));
+    if (text) {
+        const parentOf = new Map(nodes.map((n) => [n.nodeUid, n.parentUid]));
+        const keep = new Set<string>();
+        for (const n of nodes) {
+            if (isTwinTopics(n)) continue;
+            const uids = [n.assetUid, n.deviceUid, n.topicUid, n.sensorUid].join(" ").toLowerCase();
+            if (!n.name.toLowerCase().includes(text) && !uids.includes(text)) continue;
+            let uid: string | null | undefined = n.nodeUid;
+            while (uid && !keep.has(uid)) {
+                keep.add(uid);
+                uid = parentOf.get(uid);
+            }
+        }
+        nodes = nodes.filter((n) => keep.has(n.nodeUid));
     }
-    return all.filter((row) => keep.has(row.node.nodeUid));
+    const shown = new Set(nodes.map((n) => n.nodeUid));
+    const edges: GraphEdge[] = [
+        ...nodes.flatMap((n) => (n.parentUid ? [{ parentUid: n.parentUid, childUid: n.nodeUid, relation: "contains" as const, position: n.position }] : [])),
+        ...graph.edges.filter((e) => e.relation === "measures" && shown.has(e.parentUid) && shown.has(e.childUid)),
+    ];
+    return { ...graph, nodes, edges };
 };
 
-const ancestors = (graph: AssetGraph, uid: string | null): GraphNode[] => {
+// a node and what is above it, from the node up
+export const ancestors = (graph: AssetGraph, uid: string | null): GraphNode[] => {
     const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
     const out: GraphNode[] = [];
     const seen = new Set<string>();
@@ -157,6 +185,80 @@ const natureOf = (n: GraphNode): string => (n.nature === "conceptual" ? "concept
 export const DEVICE_TOPIC_TYPES = ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev"];
 
 export const isDeviceTopic = (n: GraphNode): boolean => n.kind === "topic" && DEVICE_TOPIC_TYPES.includes(n.topicType ?? "");
+
+// The topics of the digital twin of an asset (sim2dtm, dtm2sim, dtm2pdb…: those its pipeline and its viewer use, not
+// those of a device) are shown inside a "Digital twin topics" node, closed at first. It is only drawn: in admin_api
+// they are under the asset, so nothing is made, moved or deleted by it.
+export const TWIN_TOPICS_NAME = "Digital twin topics";
+export const isTwinTopics = (n: GraphNode | undefined): boolean => n?.group === "twinTopics";
+const twinTopicsUid = (assetNodeUid: string): string => `twin-topics:${assetNodeUid}`;
+
+export const withTwinTopics = (graph: AssetGraph): AssetGraph => {
+    const assets = new Map(graph.nodes.filter((n) => n.kind === "asset").map((n) => [n.nodeUid, n]));
+    const last = new Map<string, number>();
+    for (const n of graph.nodes) if (n.parentUid) last.set(n.parentUid, Math.max(last.get(n.parentUid) ?? 0, n.position));
+    const groups = new Map<string, GraphNode>();
+    const moved = new Set<string>();
+    const nodes = graph.nodes.map((n) => {
+        if (n.kind !== "topic" || isDeviceTopic(n) || !n.parentUid || !assets.has(n.parentUid)) return n;
+        const nodeUid = twinTopicsUid(n.parentUid);
+        if (!groups.has(nodeUid)) {
+            // after the rest of what the asset holds
+            const position = (last.get(n.parentUid) ?? 0) + 1;
+            groups.set(nodeUid, { nodeUid, kind: "topic", name: TWIN_TOPICS_NAME, props: {}, parentUid: n.parentUid, position, group: "twinTopics" });
+        }
+        moved.add(n.nodeUid);
+        return { ...n, parentUid: nodeUid };
+    });
+    if (groups.size === 0) return graph;
+    const contains = (n: GraphNode): GraphEdge => ({ parentUid: n.parentUid as string, childUid: n.nodeUid, relation: "contains", position: n.position });
+    return {
+        ...graph,
+        nodes: [...nodes, ...groups.values()],
+        edges: [
+            ...graph.edges.filter((e) => e.relation !== "contains" || !moved.has(e.childUid)),
+            ...[...nodes.filter((n) => moved.has(n.nodeUid)), ...groups.values()].map(contains),
+        ],
+    };
+};
+
+const withOnly = (graph: AssetGraph, shown: ReadonlySet<string>): AssetGraph => ({
+    ...graph,
+    nodes: graph.nodes.filter((n) => shown.has(n.nodeUid)),
+    edges: graph.edges.filter((e) => shown.has(e.parentUid) && shown.has(e.childUid)),
+});
+
+// What is at the top (root assets and folders of the group), by name: one of them may be shown alone
+export const rootsOf = (graph: AssetGraph): GraphNode[] =>
+    (childrenIndex(graph).get(null) ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+export const treeOf = (graph: AssetGraph, rootUid: string | null): AssetGraph => {
+    if (rootUid === null) return graph;
+    const index = childrenIndex(graph);
+    const shown = new Set<string>();
+    const stack = [rootUid];
+    while (stack.length > 0) {
+        const uid = stack.pop() as string;
+        if (shown.has(uid)) continue;
+        shown.add(uid);
+        stack.push(...(index.get(uid) ?? []).map((n) => n.nodeUid));
+    }
+    return withOnly(graph, shown);
+};
+
+// The graph without what is under the closed nodes
+export const openGraph = (graph: AssetGraph, closed: ReadonlySet<string>): AssetGraph =>
+    withOnly(graph, new Set(treeRows(graph, closed).map((row) => row.node.nodeUid)));
+
+// How many nodes each one has under it (all the levels)
+export const heldCounts = (graph: AssetGraph): Map<string, number> => {
+    const counts = new Map<string, number>();
+    // from the last row up: the children before their parent
+    for (const { node } of treeRows(graph, new Set()).reverse()) {
+        if (node.parentUid) counts.set(node.parentUid, (counts.get(node.parentUid) ?? 0) + 1 + (counts.get(node.nodeUid) ?? 0));
+    }
+    return counts;
+};
 
 // the nearest asset above a node
 export const assetOfNode = (graph: AssetGraph, uid: string): GraphNode | undefined =>
@@ -233,6 +335,19 @@ export const colorOf = (node: GraphNode): string | null => {
     return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null;
 };
 
+// the colour of each kind, that of a node without one of its own
+export const KIND_COLORS: Record<NodeKind | "subasset", string> = {
+    folder: "#d9a441",
+    asset: "#4d8df6",
+    subasset: "#35b8c9",
+    device: "#4fb477",
+    topic: "#a585e8",
+    sensor: "#e5779b",
+};
+
+export const nodeColor = (node: GraphNode): string =>
+    colorOf(node) ?? KIND_COLORS[node.kind === "asset" && node.isSubasset ? "subasset" : node.kind];
+
 // The sensors that measure an asset (measures edges) and the assets a sensor measures
 export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode[]; assets: GraphNode[] } => {
     const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
@@ -241,6 +356,13 @@ export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode
         sensors: edges.filter((e) => e.parentUid === uid).flatMap((e) => byUid.get(e.childUid) ?? []),
         assets: edges.filter((e) => e.childUid === uid).flatMap((e) => byUid.get(e.parentUid) ?? []),
     };
+};
+
+// The asset a sensor measures when it is not the one it belongs to (a PLC of a line that measures a machine), or null:
+// only then is its measures edge drawn
+export const measuresAnother = (graph: AssetGraph, sensorUid: string): GraphNode | null => {
+    const own = assetOfNode(graph, sensorUid);
+    return measuresOf(graph, sensorUid).assets.find((a) => a.nodeUid !== own?.nodeUid) ?? null;
 };
 
 // The assets a sensor may measure (asset graph G2d): those of the tree of its own asset (its root asset and the

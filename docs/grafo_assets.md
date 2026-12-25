@@ -1027,6 +1027,17 @@ Decisiones del usuario (2026-12-24):
   - El menú del grupo pierde *Assets*, *Sensors*, *Topics*, *Measurements*, *Digital twins* y *Dashboards*; su código
     sigue hasta que se pruebe el grafo en una plataforma (entonces se borra).
 
+- **Correcciones tras la primera prueba en una plataforma** (2026-12-25, sin desplegar): el buscador y las casillas
+  valen también en la vista *Graph* (`filteredGraph`: un tipo quitado desaparece y lo que tenía cuelga del nodo
+  visible de encima); `measures` solo se dibuja cuando el sensor mide un asset distinto del suyo
+  (`measuresAnother`, «Measures another asset» en su detalle); un color por tipo (`KIND_COLORS`, los subassets el
+  suyo), marco blanco en lo elegido y leyenda.
+- **El grafo, segunda tanda** (2026-12-25, sin desplegar): un selector con *All root assets and folders* y las raíces
+  por orden alfabético (`rootsOf`, `treeOf`); se abre y se cierra cualquier nodo también en la vista *Graph*
+  (`openGraph`; uno cerrado dice cuántos tiene); los topics propios del gemelo cuelgan de **Digital twin topics**,
+  cerrado al principio (`withTwinTopics`: solo se dibuja, en la base de datos siguen bajo su asset); los assets y los
+  sensores llevan su propio icono.
+
 ### 22.7 El visor de *System monitoring*
 
 El asset *System monitoring* (del grupo por defecto de la organización principal, la plataforma) tiene hoy seis
@@ -1069,3 +1080,20 @@ Propuesta:
 - Los paneles `health` y `pipelineLogs` siguen siendo de las salas de control: no se añaden en este gemelo.
 - Probado contra Postgres 16 con las tablas `observability.*` de `init_metrics.sql.template`: todas las vistas, las
   tasas de red y los fallos del WAL.
+
+## 23. Lo siguiente: formularios sin plantilla, y lugares y espacios (decisiones, 2026-12-25)
+
+**Formularios** (siguiente paso): un campo *Asset settings* con *Custom asset* (icono de una biblioteca o un SVG
+subido, estático o dinámico, posición arrastrando en un mapa) y *From template* (un clon para no definirlo de nuevo); lo mismo en el
+sensor (*Custom sensor*: icono y JSON de *measurements*). Primero se define el asset con su grafo y su gemelo, y de él se
+hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
+
+**Lugares y espacios** (por diseñar antes de escribir nada):
+- Un nivel más, los **espacios** (*Spaces*): las subdivisiones (*features*) del GeoJSON de una planta, con un nombre que
+  se ve en Geolocation. Hoy un grupo es una sola *feature* de una planta.
+- El edificio se abstrae para que quepa un terreno sin construir donde localizar assets.
+- Una organización puede tener varios edificios (hoy, uno: `org.building_id`). En la arquitectura multi-cuenta, el
+  administrador de la cuenta crea los edificios y decide a cuáles accede cada organización.
+- El administrador de la organización asigna a cada grupo sus espacios: por defecto, todos los de la organización; si se
+  restringe, edificios completos, plantas completas o grupos de espacios de una planta.
+- Un asset elige su espacio entre los de su grupo.

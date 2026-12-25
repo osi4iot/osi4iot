@@ -1,5 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// the names of the root nodes are also in the selector of the root
+configure({ defaultIgnore: "script, style, option" });
 
 const get = vi.fn();
 const post = vi.fn();
@@ -30,7 +34,14 @@ vi.mock("react-router", () => ({ useNavigate: () => navigate }));
 const requestOpenTwin = vi.fn();
 vi.mock("./openTwinRequest", () => ({ requestOpenTwin: (...a: unknown[]) => requestOpenTwin(...a) }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@xyflow/react", () => ({ ReactFlow: () => null, Background: () => null, Controls: () => null }));
+vi.mock("@xyflow/react", () => ({ ReactFlow: (props: { nodes: { id: string; data: { label: ReactNode } }[]; edges: { id: string }[] }) => (
+        <div>
+            <div data-testid="flow">{[...props.nodes, ...props.edges].map((x) => x.id).join(" ")}</div>
+            {props.nodes.map((n) => (
+                <div key={n.id}>{n.data.label}</div>
+            ))}
+        </div>
+    ), Background: () => null, Controls: () => null }));
 
 import AssetGraphContainer from "./AssetGraphContainer";
 
@@ -144,11 +155,66 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(await screen.findByText("Load"));
         const select = screen.getByLabelText("Asset the sensor measures") as HTMLSelectElement;
         expect(select.value).toBe("nd_company01");
-        expect([...select.options].map((o) => o.text)).toEqual(["Taxi company", "Taxi 0123 (subasset)"]);
+        expect([...select.options].map((o) => o.text)).toEqual(["Taxi company (its own asset)", "Taxi 0123 (subasset)"]);
         fireEvent.change(select, { target: { value: "nd_taxi00001" } });
         await waitFor(() =>
             expect(put).toHaveBeenCalledWith(expect.stringMatching(/asset_graph\/7\/measures\/nd_sensor001$/), { assetNodeUid: "nd_taxi00001" }, expect.anything()),
         );
+    });
+
+    it("searches and filters the graph view too, and draws measures only for another asset", async () => {
+        const sensor = (uid: string, name: string) => ({ nodeUid: uid, kind: "sensor", name, props: {}, parentUid: "nd_topic0001", position: 0 });
+        get.mockResolvedValue({
+            data: {
+                ...graph,
+                nodes: [
+                    ...graph.nodes,
+                    { nodeUid: "nd_topic0001", kind: "topic", name: "dev2pdb_1", props: {}, parentUid: "nd_device001", position: 0, topicType: "dev2pdb" },
+                    { nodeUid: "nd_sim", kind: "topic", name: "sim2dtm", props: {}, parentUid: "nd_company01", position: 2, topicType: "sim2dtm" },
+                    sensor("nd_own", "Load"),
+                    sensor("nd_other", "Speed"),
+                ],
+                edges: [
+                    { parentUid: "nd_company01", childUid: "nd_own", relation: "measures", position: 0 },
+                    { parentUid: "nd_taxi00001", childUid: "nd_other", relation: "measures", position: 0 },
+                ],
+            },
+        });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Load");
+        fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+        const drawn = () => screen.getByTestId("flow").textContent!.split(" ");
+        expect(drawn()).toContain("measures-nd_taxi00001-nd_other");
+        expect(drawn()).not.toContain("measures-nd_company01-nd_own");
+        expect(drawn()).not.toContain("nd_sim");
+        // the topics of the digital twin are in a node of their own, closed at first
+        fireEvent.click(screen.getByRole("button", { name: "Open Digital twin topics" }));
+        expect(drawn()).toContain("nd_sim");
+        fireEvent.click(screen.getByRole("button", { name: "Close North" }));
+        expect(drawn()).toContain("nd_north0001");
+        expect(drawn()).not.toContain("nd_taxi00001");
+        fireEvent.click(screen.getByRole("button", { name: "Open North" }));
+        fireEvent.click(screen.getByLabelText("Topics"));
+        expect(drawn()).not.toContain("nd_topic0001");
+        fireEvent.change(screen.getByLabelText("Search the graph"), { target: { value: "0123" } });
+        expect(drawn().filter((id) => !id.includes("-"))).toEqual(["nd_company01", "nd_north0001", "nd_taxi00001"]);
+    });
+
+    it("shows one root alone, and all of them when what is chosen is out of it", async () => {
+        const bus = { nodeUid: "nd_bus000001", kind: "asset", name: "Bus 1", props: {}, parentUid: null, position: 1 };
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, bus] } });
+        const south = { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: null, position: 2 };
+        post.mockResolvedValue({ data: { nodeUid: south.nodeUid, graph: { ...graph, nodes: [...graph.nodes, bus, south] } } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi 0123");
+        const roots = screen.getByLabelText("Root asset or folder") as HTMLSelectElement;
+        expect([...roots.options].map((o) => o.text)).toEqual(["All root assets and folders", "Bus 1", "Taxi company"]);
+        fireEvent.change(roots, { target: { value: "nd_bus000001" } });
+        expect(screen.queryByText("Taxi 0123")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /New group folder/ }));
+        giveName("New folder of the group", "South", "Create");
+        expect(await screen.findByText("Taxi 0123")).toBeInTheDocument();
+        expect(roots.value).toBe("");
     });
 
     it("saves an asset as a template of the organization", async () => {
