@@ -1760,8 +1760,8 @@ geo_data__area-summary with a variable and an area: the whole set, bbox
 
 const ASSET_GRAPH_SKILL_MD = `---
 name: asset-graph
-description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, which sensors measure an asset, what is left without data if a device fails, or a figure over all the assets of a folder."
-version: "1.4"
+description: "Understand how the assets of the digital twin's group are organised: root assets and their subassets (a fleet of vehicles, the machines of a line), the folders that classify them, physical and conceptual assets, and the devices, topics and sensors under each asset. Use it whenever the question is about which assets there are, where one is in the organisation, what belongs to what, how many there are of a kind, which sensors measure an asset, what is left without data if a device fails, what is in a room, a floor or a building, or a figure over all the assets of a folder."
+version: "1.5"
 tags: [assets, fleet, organisation, sensors]
 requires_mcp: [asset_graph]
 ---
@@ -1818,6 +1818,7 @@ A subasset is of the nature of its root asset.
   and uid, for a sensor its reference, type and uid. A node is found by
   its node uid, by the uid of its asset, device, topic or sensor, or by
   its path (North/Electric/Taxi 0123; the last levels are enough).
+- asset_graph__list-places for what is in a place: see section 3.
 - asset_graph__impact for what depends on a node: if a device or topic
   stops, which topics and sensors are left without data and which assets
   they measure; for an asset or folder, everything below it.
@@ -1827,7 +1828,26 @@ Name an asset by its uid when you pass it to other tools
 repeat; its path (North/Electric/Taxi 0123) works too. list-sensors and
 list-asset-states show the path of each asset.
 
-## 3. Folders in the data tools
+## 3. Places
+
+The group has sites (buildings and lands), their floors and the spaces
+of each floor, with a name (a room, a workshop, a yard). A physical asset
+may be in a floor and in one of its spaces. Places are not folders: a
+folder classifies, a place is where the thing is.
+
+- asset_graph__list-places: the places and the assets in each one; with
+  'place', one of them ("what is in room 2.14?"). A place is found by its
+  name or a part of it, or by its path (Building C/Floor 0/Workshop).
+- asset_graph__list-nodes takes 'place' too: the sensors in a room are
+  those with kind sensor and that place.
+- asset_graph__get-node says the place of an asset.
+- An asset that moves has the place where it starts. Say so, and give
+  where it is now by its position.
+- Only the assets of this group are known: a room may have those of other
+  groups. An asset out of the spaces of its floor is in a corridor or a
+  common area.
+
+## 4. Folders in the data tools
 
 - sensor_history__list-sensors and asset_state__list-asset-states take
   'under': only what is below a folder or an asset (its subassets too).
@@ -1839,9 +1859,10 @@ list-asset-states show the path of each asset.
 - A sensor measures one asset: its own, unless an administrator chose
   another of its tree (get-node says which).
 
-## 4. Answering
+## 5. Answering
 
-- Say where a node is with its path (Taxi company / North / Electric).
+- Say where a node is with its path (Taxi company / North / Electric),
+  and where an asset is physically with its place.
 - Count from the tools, not from memory; say when a list was cut short.
 - A folder is not an asset: it has no state, position or sensors.
 - Say the nature of an asset when it matters: "a conceptual asset (a

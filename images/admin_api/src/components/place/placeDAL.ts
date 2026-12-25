@@ -757,6 +757,54 @@ export const copyAssetPlace = async (fromId: number, toId: number): Promise<void
 	);
 };
 
+export interface IGraphPlaces {
+	floors: {
+		floorId: number;
+		siteId: number;
+		site: string;
+		siteKind: string;
+		floorNumber: number;
+		name: string;
+		// the whole floor, or only these spaces of it
+		whole: boolean;
+		spaces: { id: number; name: string }[];
+	}[];
+	assets: { assetId: number; floorId: number; spaceId: number | null }[];
+}
+
+// The places of a group with their names and where its assets are: what the AI agents know of them (stage L6)
+export const placesOfGraph = async (groupId: number): Promise<IGraphPlaces | null> => {
+	if (!(await tablesReady())) return null;
+	const client = await pool.connect();
+	try {
+		const own = new Map((await floorsOfGroup(client, groupId)).map((f) => [f.floorId, f]));
+		const floors = await client.query<Omit<IGraphPlaces["floors"][number], "whole">>(
+			`SELECT f.id AS "floorId", b.id AS "siteId", b.name AS site, b.kind AS "siteKind", f.floor_number AS "floorNumber",
+				COALESCE(f.name, '') AS name,
+				COALESCE((SELECT json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.feature_index)
+					FROM grafanadb.space s WHERE s.floor_id = f.id), '[]') AS spaces
+			FROM grafanadb.floor f JOIN grafanadb.building b ON b.id = f.building_id
+			WHERE f.id = ANY($1::int[]) ORDER BY b.name, f.floor_number`,
+			[[...own.keys()]]
+		);
+		const assets = await client.query<IGraphPlaces["assets"][number]>(
+			`SELECT id::int AS "assetId", floor_id AS "floorId", space_id AS "spaceId" FROM grafanadb.asset
+			WHERE group_id = $1 AND floor_id IS NOT NULL ORDER BY id`,
+			[groupId]
+		);
+		return {
+			floors: floors.rows.map((f) => {
+				const { whole, spaces } = own.get(f.floorId);
+				const ids = new Set(spaces.map((s) => s.id));
+				return { ...f, whole, spaces: f.spaces.filter((s) => ids.has(s.id)) };
+			}),
+			assets: assets.rows,
+		};
+	} finally {
+		client.release();
+	}
+};
+
 // ── the platforms of before ──────────────────────────────────
 
 // Completes what an older version left, and what the first start of a platform makes: the spaces of the floors, the

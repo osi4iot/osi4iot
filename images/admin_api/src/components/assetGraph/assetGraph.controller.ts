@@ -45,6 +45,8 @@ import groupExists from "../../middleware/groupExists.middleware";
 import { groupAdminAuth, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
 import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
 import { getAssetByPropName } from "../asset/assetDAL";
+import { placesOfGraph } from "../place/placeDAL";
+import { logger } from "../../config/winston";
 import { getGeolocationSensorsOfAssets } from "../sensor/sensorDAL";
 import { getLastGeolocationMeasurementsFromSensorsArray } from "../mesurement/measurementDAL";
 import {
@@ -227,7 +229,13 @@ class AssetGraphController implements IController {
 					throw new HttpException(req, res, 404, "The asset is not in this group");
 				}
 			}
-			res.status(200).json(await getAssetGraph(groupId, rootAssetId));
+			const graph = await getAssetGraph(groupId, rootAssetId);
+			// (the graph is given without them if they cannot be read)
+			const places = await placesOfGraph(groupId).catch((e): null => {
+				logger.log("error", `The places of the group ${groupId} could not be read: ${e instanceof Error ? e.message : String(e)}`);
+				return null;
+			});
+			res.status(200).json(places ? { ...graph, places } : graph);
 		} catch (error) {
 			next(error);
 		}

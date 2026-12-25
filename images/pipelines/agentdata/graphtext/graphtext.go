@@ -17,21 +17,23 @@ import (
 
 // Node is a node of the graph, as admin_api gives it.
 type Node struct {
-	NodeUid        string         `json:"nodeUid"`
-	Kind           string         `json:"kind"`
-	Name           string         `json:"name"`
-	Props          map[string]any `json:"props"`
-	ParentUid      *string        `json:"parentUid"`
-	Position       int            `json:"position"`
-	AssetId        int            `json:"assetId,omitempty"`
-	AssetUid       string         `json:"assetUid,omitempty"`
-	AssetType      string         `json:"assetType,omitempty"`
-	Context        string         `json:"context,omitempty"`
-	Nature         string         `json:"nature,omitempty"`
-	Longitude      *float64       `json:"longitude,omitempty"`
-	Latitude       *float64       `json:"latitude,omitempty"`
-	DigitalTwinIds []int          `json:"digitalTwinIds,omitempty"`
-	IsSubasset     bool           `json:"isSubasset,omitempty"`
+	NodeUid   string         `json:"nodeUid"`
+	Kind      string         `json:"kind"`
+	Name      string         `json:"name"`
+	Props     map[string]any `json:"props"`
+	ParentUid *string        `json:"parentUid"`
+	Position  int            `json:"position"`
+	AssetId   int            `json:"assetId,omitempty"`
+	AssetUid  string         `json:"assetUid,omitempty"`
+	AssetType string         `json:"assetType,omitempty"`
+	Context   string         `json:"context,omitempty"`
+	Nature    string         `json:"nature,omitempty"`
+	Longitude *float64       `json:"longitude,omitempty"`
+	Latitude  *float64       `json:"latitude,omitempty"`
+	// dynamic: it moves (its position comes from a sensor)
+	GeolocationMode string `json:"geolocationMode,omitempty"`
+	DigitalTwinIds  []int  `json:"digitalTwinIds,omitempty"`
+	IsSubasset      bool   `json:"isSubasset,omitempty"`
 	// a device (stage G2: one per asset with device topics, made from them)
 	DeviceUid            string `json:"deviceUid,omitempty"`
 	DeviceDisabled       bool   `json:"deviceDisabled,omitempty"`
@@ -59,6 +61,8 @@ type Graph struct {
 	GroupId int    `json:"groupId"`
 	Nodes   []Node `json:"nodes"`
 	Edges   []Edge `json:"edges"`
+	// its sites, floors and spaces, and the assets in them
+	Places *Places `json:"places,omitempty"`
 }
 
 // Kinds are the kinds of nodes, from the top of the tree down.
@@ -325,7 +329,7 @@ func PromptSection(g *Graph, ownAssetUid string) string {
 		"How the group's assets are organised: root assets, their subassets (they have no digital twin of their " +
 		"own: the root's twin looks after them) and the folders that classify them (the group's folders at the top " +
 		"classify root assets). A conceptual asset is the frame of a content, without position. The asset_graph " +
-		"tools give it in full and up to date.\n" + Overview(g, ownAssetUid, PromptMax)
+		"tools give it in full and up to date.\n" + placesLine(g) + Overview(g, ownAssetUid, PromptMax)
 }
 
 // Find resolves a reference to a node: its node uid, the uid of its asset, device, topic or sensor, its path
@@ -376,16 +380,28 @@ func (n *Node) hasUid(ref string) bool {
 }
 
 // List writes the nodes of a kind ("" any), under a node (nil: the whole
-// graph) and whose name contains query ("" any), at most limit, each with its
-// path and node uid.
-func List(g *Graph, kind string, under *Node, query string, limit int) string {
+// graph), of the assets in a place (nil: anywhere) and whose name contains
+// query ("" any), at most limit, each with its path and node uid.
+func List(g *Graph, kind string, under *Node, place *Place, query string, limit int) string {
 	ix := newIndex(g)
+	spots := g.Places.spots()
+	inPlace := func(n *Node) bool {
+		if place == nil {
+			return true
+		}
+		a := ix.assetOf(n)
+		if a == nil {
+			return false
+		}
+		s, ok := spots[a.AssetId]
+		return ok && place.holds(s.floor, s.spaceId)
+	}
 	q := strings.ToLower(strings.TrimSpace(query))
 	var found []*Node
 	var walk func(parent string)
 	walk = func(parent string) {
 		for _, n := range ix.children[parent] {
-			if (kind == "" || n.Kind == kind) && (q == "" || strings.Contains(strings.ToLower(n.Name), q) ||
+			if (kind == "" || n.Kind == kind) && inPlace(n) && (q == "" || strings.Contains(strings.ToLower(n.Name), q) ||
 				strings.Contains(strings.ToLower(n.uids()), q)) {
 				found = append(found, n)
 			}
@@ -403,7 +419,7 @@ func List(g *Graph, kind string, under *Node, query string, limit int) string {
 	var b strings.Builder
 	for i, n := range found {
 		if i == limit {
-			fmt.Fprintf(&b, "… and %d more: narrow the search (kind, under, query).\n", len(found)-limit)
+			fmt.Fprintf(&b, "… and %d more: narrow the search (kind, under, place, query).\n", len(found)-limit)
 			break
 		}
 		fmt.Fprintf(&b, "- %s [node %s]", n.label(), n.NodeUid)
@@ -443,6 +459,13 @@ func Describe(g *Graph, n *Node, ownAssetUid string) string {
 				what = "Base (fixed position)"
 			}
 			fmt.Fprintf(&b, "%s: latitude %.6f, longitude %.6f\n", what, *n.Latitude, *n.Longitude)
+		}
+		if s, ok := g.Places.spots()[n.AssetId]; ok && !n.IsConceptual() {
+			fmt.Fprintf(&b, "Place: %s", s)
+			if n.moves() {
+				fmt.Fprintf(&b, " (%s)", movesNote)
+			}
+			b.WriteString("\n")
 		}
 	}
 	switch n.Kind {

@@ -77,14 +77,14 @@ func TestFindListDescribe(t *testing.T) {
 		t.Fatal("unknown node")
 	}
 	company, _ := Find(g, "nd_company")
-	l := List(g, "asset", company, "", 10)
+	l := List(g, "asset", company, nil, "", 10)
 	if !strings.Contains(l, `subasset "Taxi 0123" [uid a_t1] [node nd_t1], in Taxi company / North`) || strings.Contains(l, "Control room") {
 		t.Errorf("list:\n%s", l)
 	}
-	if l := List(g, "sensor", nil, "pos", 10); !strings.Contains(l, "Position") {
+	if l := List(g, "sensor", nil, nil, "pos", 10); !strings.Contains(l, "Position") {
 		t.Errorf("sensors:\n%s", l)
 	}
-	if l := List(g, "", nil, "", 2); !strings.Contains(l, "and 6 more") {
+	if l := List(g, "", nil, nil, "", 2); !strings.Contains(l, "and 6 more") {
 		t.Errorf("limit:\n%s", l)
 	}
 	t1, _ := Find(g, "nd_t1")
