@@ -432,7 +432,7 @@ class BuildingController implements IController {
 				throw new HttpException(req, res, 500, "The plattorm default building can not be deleted");
 			}
 			const orgs = await orgsWithMainBuilding(existBuilding.id);
-			if (orgs.length) throw new HttpException(req, res, 409, `It is the main site of: ${orgs.join(", ")}`);
+			if (orgs.length) throw new HttpException(req, res, 400, `It is the main site of: ${orgs.join(", ")}`);
 			await this.checkUnused(req, res, { buildingId: existBuilding.id });
 			const response = await deleteBuildingById(parseInt(buildingId, 10));
 			if (!response) throw new HttpException(req, res, 500, "The building could not be deleted");

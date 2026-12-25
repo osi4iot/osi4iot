@@ -24,7 +24,9 @@ export interface IOrgAdminData {
 export interface IOrgInputData {
     name: string;
     acronym: string;
+    // its main site and all of them
     buildingId: number;
+    buildingIds?: number[];
     // The form's LLM provider fields (see CreateOrganization).
     llmProviderType?: string;
     llmProviderUrl?: string;

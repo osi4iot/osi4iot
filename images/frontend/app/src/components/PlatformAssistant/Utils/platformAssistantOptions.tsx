@@ -22,8 +22,7 @@ export const PLATFORM_ASSISTANT_HOME_OPTIONS = {
 
 export const PLATFORM_ADMIN_OPTIONS = {
     ORGS: "Organizations",
-    BUILDINGS: "Buildings",
-    FLOORS: "Floors",
+    SITES: "Sites",
     GLOBAL_USERS: "Global users",
     REFRESH_TOKENS: "Refresh tokens",
     SKILLS: "Skills",
@@ -34,18 +33,6 @@ export const ORGS_OPTIONS = {
     TABLE: "Table",
     CREATE_ORG: "Create org",
     EDIT_ORG: "Edit org",
-}
-
-export const BUILDINGS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_BUILDING: "Create building",
-    EDIT_BUILDING: "Edit building",
-}
-
-export const FLOORS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_FLOOR: "Create floor",
-    EDIT_FLOOR: "Edit floor",
 }
 
 export const NODERED_INSTANCES_OPTIONS = {

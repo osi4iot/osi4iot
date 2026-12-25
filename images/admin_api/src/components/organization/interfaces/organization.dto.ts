@@ -17,6 +17,12 @@ class CreateOrganizationDto {
 	@IsNumber()
 	public buildingId: number;
 
+	// its other sites, apart from the main one (docs/lugares_y_espacios.md)
+	@IsOptional()
+	@IsArray()
+	@IsInt({ each: true })
+	public buildingIds?: number[];
+
 	@ValidateIf((obj) => obj.orgHash !== undefined)
 	@IsString()
 	public orgHash: string;

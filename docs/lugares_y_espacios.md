@@ -166,9 +166,10 @@ Cada una se puede desplegar sola.
 
 L5 debe desplegarse con L3 o antes: la página de hoy no sabe dibujar un grupo con varios espacios.
 
-**Estado.** L1 escrita el 2026-12-25 (`admin_api/src/components/place/`), sin desplegar. Mientras no lleguen L2 y L3, los
-formularios de hoy siguen valiendo: el del edificio ya acepta el fichero único, y el de un grupo le da el espacio elegido.
-Volver a subir una planta sin un espacio en uso se rechaza diciendo quién lo usa; confirmarlo desde la página llega en L2.
+**Estado.** L1 (76217e81) y L2 escritas el 2026-12-25, sin desplegar. *Sites* sustituye a *Buildings* y *Floors*
+(`PlatformAdminOptions/SitesContainer.tsx`); los lugares de cada organización se eligen en su formulario. El plano con
+los nombres (`Utils/FloorPlan.tsx`) sirve también para L3, L4 y L5. Hasta L3, el formulario de un grupo le da un solo
+espacio, por su planta y su número.
 
 Fuera de este diseño: trazar o retocar polígonos a mano en la plataforma (vienen del GeoJSON), los planos en imagen o BIM, y los
 espacios en el panel Map del visor.

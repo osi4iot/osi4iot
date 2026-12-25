@@ -4,7 +4,6 @@
 // A floor is a FeatureCollection: its first feature is its outline and each other one a space, with its name in the
 // property "name". The file of a site may have it all: each feature says what it is (properties kind: building, land,
 // floor or space) and the floors and spaces, their floor number (property floor).
-import pointOnFeature from "@turf/point-on-feature";
 
 export type Point = [number, number]; // longitude, latitude
 
@@ -78,10 +77,49 @@ const inRing = ([x, y]: Point, ring: number[][]): boolean => {
 export const contains = (g: IGeometry, p: Point): boolean =>
 	parts(g).some((rings) => inRing(p, rings[0]) && !rings.slice(1).some((hole) => inRing(p, hole)));
 
-// a point inside a shape (its centre, when it is in it)
+// A point well inside a shape, far from its walls: the best of the middles of what some horizontal lines cut of it. (The
+// point of turf is a corner of the shape when its centre is out of it, as in an L.)
 export const pointIn = (g: IGeometry): Point => {
-	const p = pointOnFeature({ type: "Feature", properties: {}, geometry: g } as never);
-	return p.geometry.coordinates as Point;
+	const rings = parts(g).flat();
+	const ys = rings.flat().map((p) => p[1]);
+	const [south, north] = [ys.reduce((a, b) => Math.min(a, b)), ys.reduce((a, b) => Math.max(a, b))];
+	const shrink = Math.cos((south * Math.PI) / 180);
+	const clearance = (x: number, y: number): number => {
+		let best = Infinity;
+		for (const ring of rings) {
+			for (let i = 1; i < ring.length; i++) {
+				const [ax, ay] = [(ring[i - 1][0] - x) * shrink, ring[i - 1][1] - y];
+				const [dx, dy] = [(ring[i][0] - ring[i - 1][0]) * shrink, ring[i][1] - ring[i - 1][1]];
+				const length = dx * dx + dy * dy;
+				const t = length > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length)) : 0;
+				best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+			}
+		}
+		return best;
+	};
+	let point: Point = [rings[0][0][0], rings[0][0][1]];
+	let most = -1;
+	const LINES = 31;
+	for (let k = 0; k < LINES; k++) {
+		const y = south + ((k + 0.5) / LINES) * (north - south);
+		const cuts: number[] = [];
+		for (const ring of rings) {
+			for (let i = 1; i < ring.length; i++) {
+				const [[x1, y1], [x2, y2]] = [ring[i - 1], ring[i]];
+				if (y1 > y !== y2 > y) cuts.push(x1 + ((x2 - x1) * (y - y1)) / (y2 - y1));
+			}
+		}
+		cuts.sort((a, b) => a - b);
+		for (let i = 1; i < cuts.length; i += 2) {
+			const x = (cuts[i - 1] + cuts[i]) / 2;
+			const space = clearance(x, y);
+			if (space > most) {
+				most = space;
+				point = [x, y];
+			}
+		}
+	}
+	return point;
 };
 
 // [[south, west], [north, east]], as Leaflet takes them

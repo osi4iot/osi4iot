@@ -562,6 +562,16 @@ export const getOrgBuildings = async (orgId: number): Promise<{ buildingIds: num
 	return { buildingIds: rows.rows.map((r) => r.id), mainBuildingId: main.rows[0]?.id };
 };
 
+// those of every organization: which ones have a site
+export const getAllOrgBuildings = async () => {
+	const result = await pool.query<{ orgId: number; orgName: string; buildingIds: number[]; mainBuildingId: number }>(
+		`SELECT o.id::int AS "orgId", o.name AS "orgName", o.building_id::int AS "mainBuildingId",
+			COALESCE(array_agg(b.building_id ORDER BY b.building_id) FILTER (WHERE b.building_id IS NOT NULL), '{}') AS "buildingIds"
+		FROM grafanadb.org o LEFT JOIN grafanadb.org_building b ON b.org_id = o.id GROUP BY o.id, o.name, o.building_id ORDER BY o.name`
+	);
+	return result.rows;
+};
+
 export const setOrgBuildings = async (orgId: number, buildingIds: number[], mainBuildingId: number, confirm: boolean): Promise<void> => {
 	const wanted = [...new Set(buildingIds)];
 	if (!wanted.includes(mainBuildingId)) throw new PlaceRefused(400, "The main site of the organization is one of its sites");

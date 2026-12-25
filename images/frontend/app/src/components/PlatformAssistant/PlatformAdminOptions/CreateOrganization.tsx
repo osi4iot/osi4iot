@@ -1,3 +1,4 @@
+import OrgSitesField from "./OrgSitesField";
 import { FC, useState, SyntheticEvent } from "react";
 import { reloadTable } from "../../../state";
 import styled from "styled-components";
@@ -124,7 +125,6 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
-        buildingId: Yup.number().positive().integer().required("Required"),
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
             then: (schema) => schema.url("Enter a valid url").required("Required"),
@@ -173,10 +173,6 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const onSubmit = (values: {}, actions: any) => {
         const url = `${protocol}://${domainName}/admin_api/organization`;
         const config = axiosAuth(accessToken);
-
-        if (typeof (values as any).buildingId === "string") {
-            (values as any).buildingId = parseInt((values as any).buildingId, 10);
-        }
 
         // The allowed models are edited as text, one id per line.
         const { llmAllowedModelsText, ...orgData } = values as any;
@@ -269,12 +265,18 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             type="select"
                                             options={roleOptions}
                                         />
-                                        <FormikControl
-                                            control="input"
-                                            label="Building Id"
-                                            name="buildingId"
-                                            type="text"
-                                        />
+                                        <FormSection title="Sites">
+                                            <OrgSitesField
+                                                value={{
+                                                    buildingIds: formik.values.buildingIds ?? [formik.values.buildingId],
+                                                    mainBuildingId: formik.values.buildingId,
+                                                }}
+                                                onChange={(value) => {
+                                                    void formik.setFieldValue("buildingIds", value.buildingIds);
+                                                    void formik.setFieldValue("buildingId", value.mainBuildingId);
+                                                }}
+                                            />
+                                        </FormSection>
                                         <FormikControl
                                             control="select"
                                             label="Mqtt access control"

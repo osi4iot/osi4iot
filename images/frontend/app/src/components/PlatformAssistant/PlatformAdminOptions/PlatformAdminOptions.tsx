@@ -8,10 +8,7 @@ import { PLATFORM_ADMIN_OPTIONS } from '../Utils/platformAssistantOptions';
 import { OrgsProvider } from '../../../contexts/orgsOptions';
 import { GlobalUsersProvider } from '../../../contexts/globalUsersOptions';
 import GlobalUsersContainer from './GlobalUsersContainer';
-import { BuildingsProvider } from '../../../contexts/buildingsOptions';
-import BuildingsContainer from './BuildingsContainer';
-import { FloorsProvider } from '../../../contexts/floorsOptions';
-import FloorsContainer from './FloorsContainer';
+import SitesContainer from './SitesContainer';
 import { reloadTable, usePersistentState, useTable, useTablesPending } from '../../../state';
 import OrgsContainer from './OrgContainer';
 import { Column } from '../Utils/platformTable';
@@ -62,17 +59,13 @@ const ContentContainer = styled.div`
 const PlatformAdminOptions: FC<{}> = () => {
     // en esta capa (LayerScope "admin") los edificios y las plantas son todos los de la plataforma
     const organizationsTable = useTable("organizations");
-    const buildingsTable = useTable("buildings");
-    const floorsTable = useTable("floors");
     const globalUsersTable = useTable("globalUsers");
     const refreshTokensTable = useTable("refreshTokens");
-    const loading = useTablesPending(["organizations", "buildings", "floors", "globalUsers", "refreshTokens"]);
+    const loading = useTablesPending(["organizations", "buildings", "floors", "spaces", "globalUsers", "refreshTokens"]);
     // sección abierta: la elige el menú lateral y se conserva al cambiar de capa
-    const [optionToShow] = usePersistentState("admin.optionToShow", PLATFORM_ADMIN_OPTIONS.BUILDINGS);
+    const [optionToShow] = usePersistentState("admin.optionToShow", PLATFORM_ADMIN_OPTIONS.SITES);
 
     const refreshOrgs = useCallback(() => reloadTable("organizations"), []);
-    const refreshBuildings = useCallback(() => reloadTable("buildings"), []);
-    const refreshFloors = useCallback(() => reloadTable("floors"), []);
     const refreshGlobalUsers = useCallback(() => reloadTable("globalUsers"), []);
     const refreshRefreshTokens = useCallback(() => reloadTable("refreshTokens"), []);
 
@@ -90,16 +83,7 @@ const PlatformAdminOptions: FC<{}> = () => {
                                     <OrgsContainer organizations={organizationsTable} refreshOrgs={refreshOrgs} />
                                 </OrgsProvider>
                             }                          
-                            {optionToShow === PLATFORM_ADMIN_OPTIONS.BUILDINGS &&
-                                <BuildingsProvider>
-                                    <BuildingsContainer buildings={buildingsTable} refreshBuildings={refreshBuildings} />
-                                </BuildingsProvider>
-                            }
-                            {optionToShow === PLATFORM_ADMIN_OPTIONS.FLOORS &&
-                                <FloorsProvider>
-                                    <FloorsContainer floors={floorsTable} refreshFloors={refreshFloors} />
-                                </FloorsProvider>
-                            }
+                            {optionToShow === PLATFORM_ADMIN_OPTIONS.SITES && <SitesContainer />}
                             {optionToShow === PLATFORM_ADMIN_OPTIONS.GLOBAL_USERS &&
                                 <GlobalUsersProvider>
                                     <GlobalUsersContainer globalUsers={globalUsersTable} refreshGlobalUsers={refreshGlobalUsers} />

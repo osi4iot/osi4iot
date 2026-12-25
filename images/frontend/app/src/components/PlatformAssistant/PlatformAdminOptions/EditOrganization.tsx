@@ -1,4 +1,6 @@
-import { FC, SyntheticEvent, useState } from "react";
+import OrgSitesField, { OrgSitesValue, sameSites } from "./OrgSitesField";
+import { useAdminApi } from "../Utils/useAdminApi";
+import { FC, SyntheticEvent, useEffect, useState } from "react";
 import { reloadTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from "formik";
@@ -93,6 +95,24 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
     const [changeLlmProviderApiKey, setChangeLlmProviderApiKey] = useState(false);
     const [telegramEnabled, setTelegramEnabled] = useState(organizations[orgRowIndex].telegramEnabled);
     const [changeTelegramSettings, setChangeTelegramSettings] = useState(false);
+    // its sites, saved before the rest of the form (null: they could not be read, and are left as they are)
+    const { send } = useAdminApi();
+    const [savedSites, setSavedSites] = useState<OrgSitesValue | null>(null);
+    const [sites, setSites] = useState<OrgSitesValue | null>(null);
+    const [sitesProblem, setSitesProblem] = useState<string | null>(null);
+    const [sitesConfirmed, setSitesConfirmed] = useState(false);
+    useEffect(() => {
+        let mounted = true;
+        void send<OrgSitesValue>("get", `organization_buildings/${orgId}`).then((answer) => {
+            if (!mounted) return;
+            if (answer.problem) toast.error(answer.problem);
+            setSavedSites(answer.data ?? null);
+            setSites(answer.data ?? null);
+        });
+        return () => {
+            mounted = false;
+        };
+    }, [send, orgId]);
     const changeTelegramSettingsOptions = [
         { label: "Yes", value: true },
         { label: "No", value: false },
@@ -124,7 +144,6 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
-        buildingId: Yup.number().integer().positive().required("Required"),
 
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
@@ -146,7 +165,7 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
         }),
     });
 
-    const onSubmit = (values: {}, actions: any) => {
+    const onSubmit = async (values: {}, actions: any) => {
         const llmEnabled = (values as any).llmEnabled as boolean;
         const changeLlmProviderApiKey = (values as any).changeLlmProviderApiKey as boolean;
         const llmProviderApiKey = (values as any).llmProviderApiKey as string;
@@ -169,12 +188,24 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
             }
         }
 
+        if (sites && savedSites && !sameSites(sites, savedSites)) {
+            const answer = await send("put", `organization_buildings/${orgId}`, { ...sites, confirm: sitesConfirmed });
+            if (answer.problem) {
+                if (answer.status === 409) setSitesProblem(answer.problem);
+                else toast.error(answer.problem);
+                actions.setSubmitting(false);
+                return;
+            }
+            setSavedSites(sites);
+            reloadTable("buildings");
+            reloadTable("floors");
+            reloadTable("spaces");
+        }
+
         const url = `${protocol}://${domainName}/admin_api/organization/id/${orgId}`;
         const config = axiosAuth(accessToken);
 
-        if (typeof (values as any).buildingId === "string") {
-            (values as any).buildingId = parseInt((values as any).buildingId, 10);
-        }
+        if (sites) (values as any).buildingId = sites.mainBuildingId;
 
         // The allowed models are edited as text, one id per line.
         const { llmAllowedModelsText, ...orgData } = values as any;
@@ -264,7 +295,21 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                     type="select"
                                     options={roleOptions}
                                 />
-                                <FormikControl control="input" label="Building Id" name="buildingId" type="text" />
+                                {sites && (
+                                    <FormSection title="Sites">
+                                        <OrgSitesField
+                                            value={sites}
+                                            onChange={(value) => {
+                                                setSites(value);
+                                                setSitesProblem(null);
+                                                setSitesConfirmed(false);
+                                            }}
+                                            problem={sitesProblem}
+                                            confirmed={sitesConfirmed}
+                                            onConfirm={setSitesConfirmed}
+                                        />
+                                    </FormSection>
+                                )}
                                 <FormikControl
                                     control="select"
                                     label="Mqtt access control"

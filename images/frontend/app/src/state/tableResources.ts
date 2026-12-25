@@ -4,6 +4,7 @@
 // de la plataforma, que son todos (el resto de capas ve los de sus grupos gestionados).
 import { IBuilding } from "../components/PlatformAssistant/TableColumns/buildingsColumns";
 import { IFloor } from "../components/PlatformAssistant/TableColumns/floorsColumns";
+import { ISpace } from "../components/PlatformAssistant/TableColumns/spaces";
 import { IGlobalUser } from "../components/PlatformAssistant/TableColumns/globalUsersColumns";
 import { IGroupMember } from "../components/PlatformAssistant/TableColumns/groupMemberColumns";
 import { IGroup } from "../components/PlatformAssistant/TableColumns/groupsColumns";
@@ -47,6 +48,7 @@ export interface TableTypes {
     organizations: IOrganization[];
     buildings: IBuilding[];
     floors: IFloor[];
+    spaces: ISpace[];
     globalUsers: IGlobalUser[];
     refreshTokens: IRefreshToken[];
     orgsManaged: IOrgManaged[];
@@ -167,6 +169,8 @@ export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> }
         path: (scope) => (scope === "admin" ? "building_floors" : "building_floors/user_groups_managed/"),
         transform: formatCreatedUpdated,
     },
+    // the spaces of the floors (docs/lugares_y_espacios.md): those of the same organizations as the buildings
+    spaces: { path: "building_spaces/user_groups_managed/" },
     globalUsers: { path: "application/global_users", transform: globalUsersTransform },
     refreshTokens: { path: "auth/refresh_tokens", transform: formatCreatedUpdated },
     orgsManaged: { path: "organizations/user_managed/" },

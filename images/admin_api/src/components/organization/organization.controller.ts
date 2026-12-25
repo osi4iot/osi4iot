@@ -1,3 +1,5 @@
+import { logger } from "../../config/winston";
+import { setOrgBuildings } from "../place/placeDAL";
 import { Router, NextFunction, Request, Response } from "express";
 import { deleteHistoryOfOrg } from "../../utils/eventHistory/eventHistory";
 import { point, polygon } from "@turf/helpers";
@@ -384,6 +386,12 @@ class OrganizationController implements IController {
 					organizationData.hashedTelegramWebhookSecretToken = encrypt(telegramWebhookSecretToken);
 				}
 				await updateOrganizationByProp("id", orgId, organizationData, "create");
+				if (organizationData.buildingIds?.length) {
+					const main = organizationData.buildingId;
+					await setOrgBuildings(orgId, [main, ...organizationData.buildingIds], main, true).catch((error) =>
+						logger.log("error", `The sites of the organization ${orgId} were not saved: %s`, error instanceof Error ? error.message : String(error))
+					);
+				}
 				const apyKeyName = `ApiKey_${organizationData.acronym.replace(/"/g, "")}`;
 				const apiKeyData = { name: apyKeyName, role: "Admin" };
 				await grafanaApi.switchOrgContextForAdmin(orgId);

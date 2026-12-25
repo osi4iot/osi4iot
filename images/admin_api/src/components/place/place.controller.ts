@@ -5,7 +5,9 @@
 //   GET    /building_spaces/user_groups_managed/    the spaces of the organizations of the user (as its buildings)
 //   PATCH  /building_space/:spaceId                 { name }
 //   GET    /building_geojson/:buildingId            the site in one file, with its floors and spaces
-//   POST   /building_geojson/:buildingId/check      { geoJsonData }: what that file would change in its floors
+//   POST   /building_geojson/:buildingId/check      { geoJsonData, floorNumber? }: what that file, of the site or of one
+//                                                   of its floors, would change
+//   GET    /organization_buildings                  those of every organization
 //   GET    /organization_buildings/:orgId           { buildingIds, mainBuildingId }
 //   PUT    /organization_buildings/:orgId           the same and confirm
 //   GET    /group_places/:groupId                   { mode: all | restricted, places: [{ buildingId | floorId | spaceId }] }
@@ -26,6 +28,7 @@ import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import { getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import {
+	getAllOrgBuildings,
 	getGroupPlaces,
 	getOrgBuildings,
 	getSiteFile,
@@ -38,7 +41,7 @@ import {
 	setGroupPlaces,
 	setOrgBuildings,
 } from "./placeDAL";
-import { parseSiteFile } from "./placeGeometry";
+import { ISiteFile, parseFloorFile, parseSiteFile } from "./placeGeometry";
 
 const idOf = (value: unknown): number | null => {
 	const n = typeof value === "string" ? Number(value) : value;
@@ -72,6 +75,7 @@ class PlaceController implements IController {
 			.patch("/building_space/:spaceId", superAdminAuth, this.route(this.patchSpace))
 			.get("/building_geojson/:buildingId", superAdminAuth, this.route(this.getFile))
 			.post("/building_geojson/:buildingId/check", superAdminAuth, this.route(this.checkFile))
+			.get("/organization_buildings", superAdminAuth, this.route(this.getAllBuildings))
 			.get("/organization_buildings/:orgId", organizationAdminAuth, organizationExists, this.route(this.getBuildings))
 			.put("/organization_buildings/:orgId", superAdminAuth, organizationExists, this.route(this.putBuildings))
 			.get("/group_places/:groupId", groupExists, groupViewerAuth, this.route(this.getPlaces))
@@ -117,9 +121,20 @@ class PlaceController implements IController {
 		const id = idOf(req.params.buildingId);
 		const building = id === null ? null : await getBuildingByProp("id", id);
 		if (!building) throw new PlaceRefused(404, "The site does not exist");
-		const site = parseSiteFile((req.body as { geoJsonData?: unknown })?.geoJsonData, building.kind ?? "building");
+		const { geoJsonData, floorNumber } = (req.body ?? {}) as { geoJsonData?: unknown; floorNumber?: unknown };
+		let site: ISiteFile | string;
+		if (floorNumber === undefined) site = parseSiteFile(geoJsonData, building.kind ?? "building");
+		else {
+			if (!Number.isInteger(floorNumber)) throw new PlaceRefused(400, "floorNumber is an integer");
+			const features = parseFloorFile(geoJsonData);
+			site = typeof features === "string" ? features : { outline: null, floors: [{ floorNumber: Number(floorNumber), name: null, features }] };
+		}
 		if (typeof site === "string") throw new PlaceRefused(400, site);
 		res.status(200).json({ floors: await saveSiteFloors(id, site, { name: "-", date: "-" }, { dryRun: true }) });
+	};
+
+	private getAllBuildings = async (_req: Request, res: Response): Promise<void> => {
+		res.status(200).json(await getAllOrgBuildings());
 	};
 
 	private getBuildings = async (req: Request, res: Response): Promise<void> => {
