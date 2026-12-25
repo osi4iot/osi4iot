@@ -423,7 +423,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     fetchFemResFileWorker,
     refreshDigitalTwins,
     assetWithCameraSelected,
-    sensorWithCameraSelected,
     assetName,
     onOpenAssetSwitcher,
     onReloadDigitalTwin,
@@ -1640,10 +1639,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const openedViewerFor = useRef<string | null>(null);
     useEffect(() => {
         if (!digitalTwinSelected) return;
-        const key = `${digitalTwinSelected.id}:${sensorWithCameraSelected ? "camera" : ""}:${dtScope}`;
+        const key = `${digitalTwinSelected.id}:${dtScope}`;
         if (openedViewerFor.current === key) return;
         const viewer = openingViewer({
-            fromCamera: !!sensorWithCameraSelected,
+            systemMonitoring,
             scope: dtScope,
             hasModels: twinHasModels,
             hasImage: viewerHasImage,
@@ -1652,11 +1651,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         });
         if (viewer === "wait") return;
         if (viewer) handlers.handleSetActiveViewer(viewer);
-        // opened from a camera: its image full page (the 3D model one click away)
-        if (sensorWithCameraSelected) setMaximizeFirstImage(true);
         openedViewerFor.current = key;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [digitalTwinSelected, sensorWithCameraSelected, dtScope, savedLayoutLoaded, twinHasSlides]);
+    }, [digitalTwinSelected, systemMonitoring, dtScope, savedLayoutLoaded, twinHasSlides]);
 
     // El editor de pipelines (Flow) registra aquí la función que coloca con el ratón los nodos importados
     const pipelineImportRef = useRef<((nodes: any[], edges: any[]) => void) | null>(null);
@@ -1705,7 +1702,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [pendingImages, setPendingImages] = useState<PackageImage[] | null>(null);
     const [configLighting, setConfigLighting] = useState<{ before: LightingOptions } | null>(null);
     const [workspacePhone, setWorkspacePhone] = useState(false);
-    const [maximizeFirstImage, setMaximizeFirstImage] = useState(false);
     // the editors and administrators of the group (README, "Permissions") save the layout for the whole group, act on
     // the alarms and requests and edit the pipeline; the viewers change the layout only for themselves
     const canSaveLayout =
@@ -1836,18 +1832,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [canvasStartAtEnd, setCanvasStartAtEnd] = useState(false);
     // all the slides as thumbnails (search, order)
     const [slidesOverview, setSlidesOverview] = useState(false);
-    // opened from a camera: its image full page (the other panels one click away)
-    useEffect(() => {
-        if (!maximizeFirstImage) return;
-        const slide = shownLayout.slides.find((sl) => sl.panels.some((panel) => panel.type === "image"));
-        const image = slide?.panels.find((panel) => panel.type === "image");
-        if (slide && image) {
-            setHiddenSlides((ids) => ids.filter((id) => id !== slide.id));
-            setSlideId(slide.id);
-            setMaximizedPanel(image.id);
-        }
-        setMaximizeFirstImage(false);
-    }, [maximizeFirstImage, shownLayout]);
     // the topics an Image panel can show, and those that have sent images
     const [liveImageSources, setLiveImageSources] = useState<string[]>([]);
     useEffect(() => frameStore.subscribeSources(setLiveImageSources), [frameStore]);

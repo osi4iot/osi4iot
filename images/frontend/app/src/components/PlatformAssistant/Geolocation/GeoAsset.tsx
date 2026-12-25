@@ -5,37 +5,20 @@ import { LatLngTuple } from "leaflet";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import { findOutStatus, STATUS_ALERTING, STATUS_OK, STATUS_PENDING } from "./statusTools";
 import calcGeoBounds from "../../../tools/calcGeoBounds";
-import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
-import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 import { IAsset } from "../TableColumns/assetsColumns";
-import { ISensor } from "../TableColumns/sensorsColumns";
 
-import GeoSensors from "./GeoSensors";
 import { AssetSvgImages } from "./AssetSvgImages";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
-import { ISensorType } from "../TableColumns/sensorTypesColumns";
 
 interface GeoAssetProps {
     assetTypeData: IAssetType;
     assetData: IAsset;
     assetSelected: IAsset | null;
     selectAsset: (assetSelected: IAsset | null) => void;
-    sensorTypeDataArray: ISensorType[];
-    sensorDataArray: ISensor[];
-    sensorSelected: ISensor | null;
-    selectSensor: (sensorSelected: ISensor | null) => void;
-    digitalTwins: IDigitalTwin[];
-    digitalTwinSelected: IDigitalTwin | null;
-    selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
     // opens the Viewer of the digital twin of an asset; false: it has none
     openAsset: (asset: IAsset) => boolean;
-    openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
-    setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
-    setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
-    setAssetWithCameraSelected: (selected: boolean) => void;
-    setSensorWithCameraSelected: (selected: boolean) => void;
 }
 
 const GeoAsset: FC<GeoAssetProps> = ({
@@ -43,29 +26,13 @@ const GeoAsset: FC<GeoAssetProps> = ({
     assetData,
     assetSelected,
     selectAsset,
-    sensorTypeDataArray,
-    sensorDataArray,
-    sensorSelected,
-    selectSensor,
-    digitalTwins,
-    digitalTwinSelected,
-    selectDigitalTwin,
     digitalTwinsState,
     sensorsState,
     openAsset,
-    openDigitalTwin3DViewer,
-    setGlftDataLoading,
-    setGltfFileDownloadProgress,
-    setAssetWithCameraSelected,
-    setSensorWithCameraSelected,
 }) => {
     const [status, setStatus] = useState("unknown");
     const [fillColor, setFillColor] = useState(STATUS_OK);
     const map = useMap();
-    const digitalTwinFiltered = digitalTwins.filter((digitalTwin) => digitalTwin.assetId === assetSelected?.id)[0];
-    const digitalTwinStateFiltered = digitalTwinsState.filter((digitalTwin) => digitalTwin.assetId === assetData.id)[0];
-    const sensorsFiltered = sensorDataArray.filter((sensor) => sensor.assetId === assetData.id);
-    sensorsFiltered.sort((a: any, b: any) => a.sensorRef.slice(7) - b.sensorRef.slice(7));
     const sensorStateFiltered = sensorsState.filter((sensor) => sensor.assetId === assetData.id);
     const tooltipRef = useRef<any>(null);
     const isSelected = assetSelected?.id === assetData.id;
@@ -113,9 +80,8 @@ const GeoAsset: FC<GeoAssetProps> = ({
             tooltipRef.current._map.closeTooltip(tooltipRef.current);
         }
         if (openAsset(assetData)) return;
-        // without a digital twin: the map goes to it, with its sensors around
+        // without a digital twin: the map goes to it
         selectAsset(assetData);
-        selectDigitalTwin(null);
         map.fitBounds(outerBounds as LatLngTuple[]);
     };
 
@@ -154,27 +120,6 @@ const GeoAsset: FC<GeoAssetProps> = ({
                 <br />
                 Status: <span style={{ fontWeight: "bold" }}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>
             </Tooltip>
-
-            {isSelected && (
-                <GeoSensors
-                    key={status}
-                    assetSelected={assetSelected}
-                    sensorTypes={sensorTypeDataArray}
-                    sensors={sensorsFiltered}
-                    sensorSelected={sensorSelected}
-                    selectSensor={selectSensor}
-                    digitalTwin={digitalTwinFiltered}
-                    digitalTwinSelected={digitalTwinSelected}
-                    selectDigitalTwin={selectDigitalTwin}
-                    digitalTwinState={digitalTwinStateFiltered}
-                    sensorsState={sensorStateFiltered}
-                    openDigitalTwin3DViewer={openDigitalTwin3DViewer}
-                    setGlftDataLoading={setGlftDataLoading}
-                    setGltfFileDownloadProgress={setGltfFileDownloadProgress}
-                    setAssetWithCameraSelected={setAssetWithCameraSelected}
-                    setSensorWithCameraSelected={setSensorWithCameraSelected}
-                />
-            )}
         </Circle>
     );
 };

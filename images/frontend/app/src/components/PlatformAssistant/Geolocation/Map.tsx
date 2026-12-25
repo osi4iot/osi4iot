@@ -12,7 +12,6 @@ import iconShadow from "leaflet/dist/images/marker-shadow.png";
 import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
-import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import GeoBuildings from "./GeoBuildings";
 import { IBuilding } from "../TableColumns/buildingsColumns";
@@ -20,12 +19,9 @@ import { IFloor } from "../TableColumns/floorsColumns";
 import GeoFloor from "./GeoFloor";
 import { boundsOfChoice, floorsOfSite, floorToEnter, groupHasFloor, MapPlaces, placesOfOrg, Spots, statusOfAssets } from "./mapPlaces";
 import { floorLabel } from "../PlatformAdminOptions/sitesModel";
-import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 import { useWindowWidth } from "@react-hook/window-size";
 import { IAsset } from "../TableColumns/assetsColumns";
-import { ISensor } from "../TableColumns/sensorsColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
-import { ISensorType } from "../TableColumns/sensorTypesColumns";
 import { getUiValue, setUiValue } from "../../../state/uiStore";
 
 const MapContainerStyled = styled(MapContainer)`
@@ -441,9 +437,6 @@ interface MapProps {
     assetTypes: IAssetType[];
     assets: IAsset[];
     assetsWithMarker: IAsset[];
-    sensorTypes: ISensorType[];
-    sensors: ISensor[];
-    digitalTwins: IDigitalTwin[];
     buildingSelected: IBuilding | null;
     floorSelected: IFloor | null;
     orgSelected: IOrgOfGroupsManaged | null;
@@ -454,10 +447,6 @@ interface MapProps {
     assetMarkerSelected: boolean;
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
-    sensorSelected: ISensor | null;
-    selectSensor: (sensorSelected: ISensor | null) => void;
-    digitalTwinSelected: IDigitalTwin | null;
-    selectDigitalTwin: (digitalTwinsSelected: IDigitalTwin | null) => void;
     refreshBuildings: () => void;
     refreshFloors: () => void;
     refreshOrgsOfGroupsManaged: () => void;
@@ -478,11 +467,6 @@ interface MapProps {
     sensorsState: ISensorState[];
     // opens the Viewer of the digital twin of an asset; false: it has none
     openAsset: (asset: IAsset) => boolean;
-    openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
-    setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
-    setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
-    setAssetWithCameraSelected: (selected: boolean) => void;
-    setSensorWithCameraSelected: (selected: boolean) => void;
 }
 
 const Map: FC<MapProps> = ({
@@ -494,9 +478,6 @@ const Map: FC<MapProps> = ({
     assetTypes,
     assets,
     assetsWithMarker,
-    sensorTypes,
-    sensors,
-    digitalTwins,
     buildingSelected,
     floorSelected,
     orgSelected,
@@ -507,10 +488,6 @@ const Map: FC<MapProps> = ({
     assetMarkerSelected,
     selectAsset,
     selectAssetMarker,
-    sensorSelected,
-    selectSensor,
-    digitalTwinSelected,
-    selectDigitalTwin,
     refreshBuildings,
     refreshFloors,
     refreshOrgsOfGroupsManaged,
@@ -530,11 +507,6 @@ const Map: FC<MapProps> = ({
     digitalTwinsState,
     sensorsState,
     openAsset,
-    openDigitalTwin3DViewer,
-    setGlftDataLoading,
-    setGltfFileDownloadProgress,
-    setAssetWithCameraSelected,
-    setSensorWithCameraSelected,
 }) => {
     const windowWidth = useWindowWidth();
     const isMobile = windowWidth < 768;
@@ -612,21 +584,9 @@ const Map: FC<MapProps> = ({
                     assetSelected={assetSelected}
                     selectAsset={selectAsset}
                     selectAssetMarker={selectAssetMarker}
-                    sensorTypes={sensorTypes}
-                    sensors={sensors}
-                    sensorSelected={sensorSelected}
-                    selectSensor={selectSensor}
-                    digitalTwins={digitalTwins}
-                    digitalTwinSelected={digitalTwinSelected}
-                    selectDigitalTwin={selectDigitalTwin}
                     digitalTwinsState={digitalTwinsState}
                     sensorsState={sensorsState}
                     openAsset={openAsset}
-                    openDigitalTwin3DViewer={openDigitalTwin3DViewer}
-                    setGlftDataLoading={setGlftDataLoading}
-                    setGltfFileDownloadProgress={setGltfFileDownloadProgress}
-                    setAssetWithCameraSelected={setAssetWithCameraSelected}
-                    setSensorWithCameraSelected={setSensorWithCameraSelected}
                 />
             )}
             <FrameChoice

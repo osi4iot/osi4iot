@@ -18,7 +18,6 @@ import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerU
 import SceneLoader from "../../Tools/SceneLoader";
 import { IAsset, isConceptualAsset } from "../TableColumns/assetsColumns";
 import ContentsPanel from "../Contents/ContentsPanel";
-import { ISensor } from "../TableColumns/sensorsColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
 import fetchFemResFileCode from "../../../webWorkers/fetchFemResFileCode";
 import HomeOptionsLoader from "../../Tools/HomeOptionsLoader";
@@ -39,6 +38,7 @@ import {
     SwitcherEntry,
     SwitcherTwin,
 } from "../AssetSwitcher/assetSwitcherData";
+import { rememberViewer } from "../../../state/viewerMemoryStore";
 import openDigitalTwin from "../Geolocation/openDigitalTwin";
 import { buildMapPlaces, groupHasFloor, spotOf, spotsOf } from "../Geolocation/mapPlaces";
 import { ISpace } from "../TableColumns/spaces";
@@ -218,7 +218,6 @@ const HOME_TABLES: TableName[] = [
     "groupsViewable",
     "assetTypes",
     "assets",
-    "sensorTypes",
     "sensors",
     "digitalTwins",
     "mlModels",
@@ -253,7 +252,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const rootAssets = useMemo(() => allAssetsTable.filter((asset) => asset.parentAssetId == null), [allAssetsTable]);
     const onMap = useCallback((assets: IAsset[]) => assets.filter((asset) => asset.parentAssetId == null && !isConceptualAsset(asset)), []);
     const assetsTable = useMemo(() => onMap(allAssetsTable), [onMap, allAssetsTable]);
-    const sensorTypesTable = useTable("sensorTypes");
     const sensorsTable = useTable("sensors");
     const digitalTwinsQuery = useTableQuery("digitalTwins");
     const digitalTwinsTable = useTable("digitalTwins");
@@ -335,7 +333,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const [orgSelected, setOrgSelected] = usePersistentState<IOrgOfGroupsManaged | null>("home.orgSelected", null);
     const [groupSelected, setGroupSelected] = usePersistentState<IGroupManaged | null>("home.groupSelected", null);
     const [assetSelected, setAssetSelected] = usePersistentState<IAsset | null>("home.assetSelected", null);
-    const [sensorSelected, setSensorSelected] = usePersistentState<ISensor | null>("home.sensorSelected", null);
     const [digitalTwinSelected, setDigitalTwinSelected] = usePersistentState<IDigitalTwin | null>(
         "home.digitalTwinSelected",
         null,
@@ -345,7 +342,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const [sensorsState, setSensorsState] = usePersistentState<ISensorState[]>("home.sensorsState", []);
     const [assetMarkerSelected, setAssetMarkerSelected] = usePersistentState("home.assetMarkerSelected", false);
     const [assetWithCameraSelected, setAssetWithCameraSelected] = usePersistentState("home.assetWithCameraSelected", false);
-    const [sensorWithCameraSelected, setSensorWithCameraSelected] = usePersistentState("home.sensorWithCameraSelected", false);
     // estado transitorio de la carga de un modelo 3D
     const [glftDataLoading, setGlftDataLoading] = useState(false);
     const [gltfFileDownloadProgress, setGltfFileDownloadProgress] = useState(0);
@@ -471,8 +467,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         // (the group is a filter of the map: that of another group would hide the asset)
         if (groupSelected && groupSelected.id !== entry.group?.id) setGroupSelected(null);
         setAssetSelected(entry.asset);
-        setSensorSelected(null);
-        setSensorWithCameraSelected(false);
         selectDigitalTwin(digitalTwin);
         setRecentTwins((recent) => rememberTwin(recent, digitalTwin.id, Date.now()));
         openDigitalTwin(digitalTwin, entry.asset, sensorsTable, {
@@ -509,6 +503,8 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const openAssetOfMap = (asset: IAsset): boolean => {
         const digitalTwin = digitalTwinsTable.find((dt) => dt.assetId === asset.id);
         if (!digitalTwin) return false;
+        // the Viewer page, also if its pipeline was what was seen last
+        rememberViewer(digitalTwin.digitalTwinUid, { activeViewer: "3D" });
         openFromContents(asset, digitalTwin);
         return true;
     };
@@ -569,10 +565,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
 
     const selectAsset = (asset: IAsset | null) => {
         setAssetSelected(asset);
-    };
-
-    const selectSensor = (sensor: ISensor | null) => {
-        setSensorSelected(sensor);
     };
 
     const selectDigitalTwin = (digitalTwin: IDigitalTwin | null) => {
@@ -656,9 +648,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     assetTypes={assetTypesTable}
                                     assets={onMap(assetsLive)}
                                     assetsWithMarker={assetsWithMarkerLive}
-                                    sensorTypes={sensorTypesTable}
-                                    sensors={sensorsTable}
-                                    digitalTwins={digitalTwinsTable}
                                     buildingSelected={buildingSelected}
                                     floorSelected={floorSelected}
                                     orgSelected={orgSelected}
@@ -669,10 +658,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     assetMarkerSelected={assetMarkerSelected}
                                     selectAsset={selectAsset}
                                     selectAssetMarker={selectAssetMarker}
-                                    sensorSelected={sensorSelected}
-                                    selectSensor={selectSensor}
-                                    digitalTwinSelected={digitalTwinSelected}
-                                    selectDigitalTwin={selectDigitalTwin}
                                     refreshBuildings={refreshBuildings}
                                     refreshFloors={() => {
                                         refreshFloors();
@@ -691,17 +676,10 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     setNewOuterBounds={setNewOuterBounds}
                                     resetBuildingSelection={resetBuildingSelection}
                                     openAsset={openAssetOfMap}
-                                    openDigitalTwin3DViewer={openDigitalTwin3DViewer}
-                                    setGlftDataLoading={(glftDataLoading) => setGlftDataLoading(glftDataLoading)}
                                     digitalTwinsState={digitalTwinsState}
                                     setDigitalTwinsState={setDigitalTwinsState}
                                     sensorsState={sensorsState}
                                     setSensorsState={setSensorsState}
-                                    setGltfFileDownloadProgress={(progress: number) =>
-                                        setGltfFileDownloadProgress(progress)
-                                    }
-                                    setAssetWithCameraSelected={setAssetWithCameraSelected}
-                                    setSensorWithCameraSelected={setSensorWithCameraSelected}
                                 />
                             )}
                             {optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.DIGITAL_TWINS && digitalTwinGltfData && (
@@ -718,7 +696,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                             fetchFemResFileWorker={fetchFemResFileWorker}
                                             refreshDigitalTwins={refreshDigitalTwins}
                                             assetWithCameraSelected={assetWithCameraSelected}
-                                            sensorWithCameraSelected={sensorWithCameraSelected}
                                             assetName={assetSelected?.description || assetSelected?.assetUid}
                                             onOpenAssetSwitcher={() => setSwitcherOpen(true)}
                                             onReloadDigitalTwin={reloadDigitalTwin}

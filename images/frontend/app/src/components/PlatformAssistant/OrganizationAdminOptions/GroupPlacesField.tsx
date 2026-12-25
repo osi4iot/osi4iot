@@ -14,6 +14,8 @@ import FloorPlan from "../Utils/FloorPlan";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { GroupPlace, GroupPlaces, Mark, markOfFloor, markOfSite, markOfSpace, PlaceTree, toggleFloor, toggleSite, toggleSpace } from "./groupPlacesModel";
 
+const PLAN_HEIGHT = 440;
+
 const Box = styled.div`
     border: 2px solid #2c3235;
     border-radius: 10px;
@@ -40,8 +42,47 @@ const Box = styled.div`
     .error {
         color: ${c.danger};
     }
+    /* the plan, and what is chosen at its right; above it when the box is narrow */
+    container-type: inline-size;
+    .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 12px;
+        align-items: start;
+    }
+    .choice,
+    .plan {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+    }
+    .choice {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .plan {
+        grid-column: 1;
+        grid-row: 1;
+    }
+    .columns.alone {
+        grid-template-columns: minmax(0, 1fr);
+        .choice {
+            grid-column: 1;
+        }
+    }
+    @container (max-width: 620px) {
+        .columns {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .choice,
+        .plan {
+            grid-column: 1;
+            grid-row: auto;
+        }
+    }
     .tree {
-        max-height: 260px;
+        max-height: ${PLAN_HEIGHT - 60}px;
         overflow: auto;
         border: 1px solid ${c.border};
         border-radius: 6px;
@@ -126,6 +167,7 @@ const GroupPlacesField: FC<{
         tree.floors.find((f) => markOfFloor(tree, places, f) === "all") ??
         tree.floors.find((f) => f.floorNumber === 0) ??
         tree.floors[0];
+    const hasPlan = !!shown?.geoJsonData?.features?.length;
     const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
     const fold = (id: number) =>
         setUnfolded((old) => {
@@ -136,7 +178,7 @@ const GroupPlacesField: FC<{
     const change = (next: GroupPlace[]) => onChange({ mode: "restricted", places: next });
 
     const shownSpaces = useMemo(() => tree.spaces.filter((s) => s.floorId === shown?.id), [tree, shown]);
-    const marked = useMemo(() => new Set(shownSpaces.filter((s) => markOfSpace(places, s) === "all").map((s) => s.id)), [shownSpaces, places]);
+    const marked = useMemo(() => new Set(shownSpaces.filter((s) => mode === "all" || markOfSpace(places, s) === "all").map((s) => s.id)), [shownSpaces, places, mode]);
     const clickSpace = (id: number) => {
         const space = shownSpaces.find((s) => s.id === id);
         if (space) change(toggleSpace(tree, places, space));
@@ -177,42 +219,46 @@ const GroupPlacesField: FC<{
 
     return (
         <Box role="group" aria-label="Places">
-            <label>
-                <input type="radio" checked={mode === "all"} onChange={() => onChange({ mode: "all", places })} />
-                All the places of the organization
-            </label>
-            <label>
-                <input type="radio" checked={mode === "restricted"} onChange={() => onChange({ mode: "restricted", places })} />
-                Only these
-            </label>
-            {mode === "restricted" && siteIds !== null && tree.sites.length === 0 && <p>The organization has no sites yet.</p>}
-            {mode === "restricted" && tree.sites.length > 0 && (
-                <>
-                    <div className="tree">
-                        {tree.sites.map((site) => (
-                            <div key={site.id}>
-                                {(site.kind !== "land" || !tree.floors.some((f) => f.buildingId === site.id)) && (
-                                    <Row $depth={0}>
-                                        <span style={{ width: 16 }} />
-                                        <label>
-                                            <Check mark={markOfSite(tree, places, site)} label={site.name} onToggle={() => change(toggleSite(tree, places, site))} />
-                                            {site.name}
-                                        </label>
-                                    </Row>
-                                )}
-                                {floorRows(site)}
-                            </div>
-                        ))}
-                    </div>
-                    {shown?.geoJsonData?.features?.length ? (
+            <div className={hasPlan ? "columns" : "columns alone"}>
+                <div className="choice">
+                    <label>
+                        <input type="radio" checked={mode === "all"} onChange={() => onChange({ mode: "all", places })} />
+                        All the places of the organization
+                    </label>
+                    <label>
+                        <input type="radio" checked={mode === "restricted"} onChange={() => onChange({ mode: "restricted", places })} />
+                        Only these
+                    </label>
+                    {mode === "restricted" && siteIds !== null && tree.sites.length === 0 && <p>The organization has no sites yet.</p>}
+                    {mode === "restricted" && tree.sites.length > 0 && (
                         <>
-                            <p>Click a space on the plan to give it to the group or to take it away.</p>
-                            <FloorPlan plan={shown.geoJsonData} spaces={shownSpaces} selected={marked} onSelect={clickSpace} height={340} />
+                            <div className="tree">
+                                {tree.sites.map((site) => (
+                                    <div key={site.id}>
+                                        {(site.kind !== "land" || !tree.floors.some((f) => f.buildingId === site.id)) && (
+                                            <Row $depth={0}>
+                                                <span style={{ width: 16 }} />
+                                                <label>
+                                                    <Check mark={markOfSite(tree, places, site)} label={site.name} onToggle={() => change(toggleSite(tree, places, site))} />
+                                                    {site.name}
+                                                </label>
+                                            </Row>
+                                        )}
+                                        {floorRows(site)}
+                                    </div>
+                                ))}
+                            </div>
+                            {places.length === 0 && <p className="error">Choose at least one site, floor or space</p>}
                         </>
-                    ) : null}
-                    {places.length === 0 && <p className="error">Choose at least one site, floor or space</p>}
-                </>
-            )}
+                    )}
+                </div>
+                {shown && hasPlan ? (
+                    <div className="plan">
+                        <p>{mode === "all" ? "The group has all the places of the organization." : "Click a space on the plan to give it to the group or to take it away."}</p>
+                        <FloorPlan plan={shown.geoJsonData} spaces={shownSpaces} selected={marked} onSelect={mode === "all" ? undefined : clickSpace} height={PLAN_HEIGHT} />
+                    </div>
+                ) : null}
+            </div>
             {problem && (
                 <>
                     <p className="error" role="alert">

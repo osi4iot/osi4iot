@@ -27,10 +27,10 @@ const groups = [{ id: 7, orgId: 1, name: "G", acronym: "G" }];
 vi.mock("../../../state", () => ({ useTable: (name: string) => tables[name] ?? [], reloadTable: vi.fn() }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("../Utils/FloorPlan", () => ({
-    default: (p: { spaces: { id: number; name: string }[]; selected: Set<number>; onSelect: (id: number) => void }) => (
+    default: (p: { spaces: { id: number; name: string }[]; selected: Set<number>; onSelect?: (id: number) => void }) => (
         <>
             {p.spaces.map((s) => (
-                <button type="button" key={s.id} onClick={() => p.onSelect(s.id)}>{`${s.name} ${p.selected.has(s.id) ? "in" : "out"}`}</button>
+                <button type="button" key={s.id} onClick={() => p.onSelect?.(s.id)}>{`${s.name} ${p.selected.has(s.id) ? "in" : "out"}`}</button>
             ))}
         </>
     ),
@@ -68,6 +68,9 @@ describe("the Places field", () => {
             return <GroupPlacesField orgId={1} value={value} onChange={setValue} />;
         };
         await act(async () => void render(<Form />));
+        // with all of them the plan is only seen
+        fireEvent.click(screen.getByText("Lab in"));
+        expect(seen).toHaveBeenLastCalledWith({ mode: "all", places: [] });
         fireEvent.click(screen.getByLabelText("Only these"));
         expect(screen.queryByText("Of others")).toBeNull();
         expect(screen.getByText("Choose at least one site, floor or space")).toBeTruthy();

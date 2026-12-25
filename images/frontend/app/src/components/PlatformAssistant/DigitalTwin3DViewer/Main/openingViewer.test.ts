@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutHasSlides, openingViewer } from "./openingViewer";
 
-const base = { fromCamera: false, scope: "asset", hasModels: false, hasImage: false, layoutLoaded: true, hasSlides: false };
+const base = { systemMonitoring: false, scope: "asset", hasModels: false, hasImage: false, layoutLoaded: true, hasSlides: false };
 
 describe("where a twin's viewer opens", () => {
     it("opens a twin of panels without a model (a presentation) on its Viewer page, once its layout is known", () => {
@@ -11,10 +11,10 @@ describe("where a twin's viewer opens", () => {
     it("opens a twin with nothing to see on its pipeline", () => {
         expect(openingViewer(base)).toBe("pipeline");
     });
-    it("leaves a twin with a model or a camera as the user left it, and opens cameras and control rooms on the Viewer", () => {
+    it("leaves a twin with a model or a camera as the user left it, and opens control rooms and System monitoring on the Viewer", () => {
         expect(openingViewer({ ...base, hasModels: true })).toBeNull();
         expect(openingViewer({ ...base, hasImage: true })).toBeNull();
-        expect(openingViewer({ ...base, fromCamera: true })).toBe("3D");
+        expect(openingViewer({ ...base, systemMonitoring: true, layoutLoaded: false })).toBe("3D");
         expect(openingViewer({ ...base, scope: "group", layoutLoaded: false })).toBe("3D");
     });
     it("counts a slide with panels or a Canvas", () => {

@@ -3,7 +3,6 @@ import Map, { MAP_VIEW_KEY } from './Map'
 import { IGroupManaged } from '../TableColumns/groupsManagedColumns';
 import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns';
 import SelectOrgOfGroupsManaged from './SelectOrgOfGroupsManaged';
-import { IDigitalTwin } from '../TableColumns/digitalTwinsColumns';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthDispatch, useAuthState } from '../../../contexts/authContext';
 import useInterval from '../../../tools/useInterval';
@@ -11,14 +10,11 @@ import { IBuilding } from '../TableColumns/buildingsColumns';
 import { IFloor } from '../TableColumns/floorsColumns';
 import { boundsOfChoice, floorToEnter, MapPlaces, placesOfOrg, seenInFloor, siteToEnter, Spots } from './mapPlaces';
 import { setUiValue } from '../../../state/uiStore';
-import { IDigitalTwinGltfData } from '../DigitalTwin3DViewer/ViewerTools/ViewerUtils';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { IAsset } from '../TableColumns/assetsColumns';
-import { ISensor } from '../TableColumns/sensorsColumns';
 import SelectAsset from './SelectAsset';
 import { IAssetType } from '../TableColumns/assetTypesColumns';
-import { ISensorType } from '../TableColumns/sensorTypesColumns';
 import { AxiosError, AxiosResponse } from 'axios';
 
 
@@ -72,9 +68,6 @@ interface GeolocationContainerProps {
     assetTypes: IAssetType[];
     assets: IAsset[];
     assetsWithMarker: IAsset[];
-    sensorTypes: ISensorType[];
-    sensors: ISensor[];
-    digitalTwins: IDigitalTwin[];
     buildingSelected: IBuilding | null;
     floorSelected: IFloor | null;
     orgSelected: IOrgOfGroupsManaged | null;
@@ -85,10 +78,6 @@ interface GeolocationContainerProps {
     assetMarkerSelected: boolean;
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
-    sensorSelected: ISensor | null;
-    selectSensor: (sensorSelected: ISensor | null) => void;
-    digitalTwinSelected: IDigitalTwin | null;
-    selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     refreshBuildings: () => void;
     refreshFloors: () => void;
     refreshOrgsOfGroupsManaged: () => void;
@@ -105,15 +94,10 @@ interface GeolocationContainerProps {
     resetBuildingSelection: () => void;
     // opens the Viewer of the digital twin of an asset; false: it has none
     openAsset: (asset: IAsset) => boolean;
-    openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
-    setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
     digitalTwinsState: IDigitalTwinState[];
     setDigitalTwinsState: (digitalTwinsState: IDigitalTwinState[]) => void;
     sensorsState: ISensorState[];
     setSensorsState: (sensorsState: ISensorState[]) => void;
-    setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
-    setAssetWithCameraSelected: (selected: boolean) => void;
-    setSensorWithCameraSelected: (selected: boolean) => void;
 }
 
 const GeolocationContainer: FC<GeolocationContainerProps> = (
@@ -126,9 +110,6 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         assetTypes,
         assets,
         assetsWithMarker,
-        sensorTypes,
-        sensors,
-        digitalTwins,
         buildingSelected,
         floorSelected,
         orgSelected,
@@ -139,10 +120,6 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         assetMarkerSelected,
         selectAsset,
         selectAssetMarker,
-        sensorSelected,
-        selectSensor,
-        selectDigitalTwin,
-        digitalTwinSelected,
         refreshBuildings,
         refreshFloors,
         refreshOrgsOfGroupsManaged,
@@ -158,15 +135,10 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         setNewOuterBounds,
         resetBuildingSelection,
         openAsset,
-        openDigitalTwin3DViewer,
-        setGlftDataLoading,
         digitalTwinsState,
         setDigitalTwinsState,
         sensorsState,
         setSensorsState,
-        setGltfFileDownloadProgress,
-        setAssetWithCameraSelected,
-        setSensorWithCameraSelected
     }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
@@ -291,9 +263,6 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     assetTypes={assetTypes}
                     assets={assets}
                     assetsWithMarker={assetsWithMarker}
-                    sensorTypes={sensorTypes}
-                    sensors={sensors}
-                    digitalTwins={digitalTwins}
                     buildingSelected={buildingSelected}
                     floorSelected={floorSelected}
                     orgSelected={orgSelected}
@@ -304,10 +273,6 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     assetMarkerSelected={assetMarkerSelected}
                     selectAsset={selectAsset}
                     selectAssetMarker={selectAssetMarker}
-                    sensorSelected={sensorSelected}
-                    selectSensor={selectSensor}
-                    selectDigitalTwin={selectDigitalTwin}
-                    digitalTwinSelected={digitalTwinSelected}
                     refreshBuildings={refreshBuildings}
                     refreshFloors={refreshFloors}
                     refreshOrgsOfGroupsManaged={refreshOrgsOfGroupsManaged}
@@ -327,11 +292,6 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     digitalTwinsState={digitalTwinsState}
                     sensorsState={sensorsState}
                     openAsset={openAsset}
-                    openDigitalTwin3DViewer={openDigitalTwin3DViewer}
-                    setGlftDataLoading={setGlftDataLoading}
-                    setGltfFileDownloadProgress={setGltfFileDownloadProgress}
-                    setAssetWithCameraSelected={setAssetWithCameraSelected}
-                    setSensorWithCameraSelected={setSensorWithCameraSelected}
                 />
             }
             {geolocationOptionToShow === GEOLOCATION_OPTIONS.SELECT_ORG &&

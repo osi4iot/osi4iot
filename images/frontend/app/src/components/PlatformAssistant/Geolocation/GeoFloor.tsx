@@ -6,13 +6,9 @@ import { GeoJSON, LayerGroup, useMap } from "react-leaflet";
 import { LatLngTuple } from "leaflet";
 import { areaOf } from "../../../tools/placeGeometry";
 import { GroupFloor } from "../GroupAdminOptions/assetPlace";
-import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
-import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { ISensor } from "../TableColumns/sensorsColumns";
-import { ISensorType } from "../TableColumns/sensorTypesColumns";
 import { SpaceNames } from "../Utils/FloorPlan";
 import GeoAssets from "./GeoAssets";
 import type { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
@@ -43,22 +39,10 @@ interface GeoFloorProps {
     assetSelected: IAsset | null;
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
-    sensorTypes: ISensorType[];
-    sensors: ISensor[];
-    sensorSelected: ISensor | null;
-    selectSensor: (sensorSelected: ISensor | null) => void;
-    digitalTwins: IDigitalTwin[];
-    digitalTwinSelected: IDigitalTwin | null;
-    selectDigitalTwin: (digitalTwinSelected: IDigitalTwin | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
     // opens the Viewer of the digital twin of an asset; false: it has none
     openAsset: (asset: IAsset) => boolean;
-    openDigitalTwin3DViewer: (digitalTwinGltfData: IDigitalTwinGltfData) => void;
-    setGlftDataLoading: (gtGlftDataLoading: boolean) => void;
-    setGltfFileDownloadProgress: (gltfFileDownloadProgress: number) => void;
-    setAssetWithCameraSelected: (selected: boolean) => void;
-    setSensorWithCameraSelected: (selected: boolean) => void;
 }
 
 const GeoFloor: FC<GeoFloorProps> = ({
@@ -74,8 +58,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
     assetSelected,
     selectAsset,
     selectAssetMarker,
-    sensorTypes,
-    sensors,
     ...ofAssets
 }) => {
     const { digitalTwinsState, sensorsState } = ofAssets;
@@ -86,7 +68,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
     const ofGroup = groupSelected ? places.floorsOfGroup[groupSelected.id]?.find((f) => f.floor.id === floorId) : undefined;
     const seen = (a: IAsset): boolean => a.orgId === orgId && (!groupSelected || a.groupId === groupSelected.id) && seenInFloor(spots[a.id], floor.floor);
     const assetTypesOfOrg = useMemo(() => assetTypes.filter((t) => isTemplateOfOrg(t, orgId)), [assetTypes, orgId]);
-    const sensorTypesOfOrg = useMemo(() => sensorTypes.filter((t) => t.orgId === orgId), [sensorTypes, orgId]);
 
     // (the one chosen by its marker, wherever it is)
     const drawn = assets.filter((a) => seen(a) || a.id === assetSelected?.id);
@@ -144,8 +125,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
                 assetDataArray={drawn}
                 assetSelected={assetSelected}
                 selectAsset={selectAsset}
-                sensorTypeDataArray={sensorTypesOfOrg}
-                sensorDataArray={sensors}
             />
         </LayerGroup>
     );
