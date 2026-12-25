@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Fleet, STALE_MS, fleetFeatures, folderColors, folderKey, trimTrails, withLivePosition } from "./fleet";
+import { colouredIcon, iconName } from "./fleetIcons";
 import { fleetAssetOf, subjectsOf } from "./fleetApi";
 import { assetsData } from "./mapOverlays";
 import { sanitizeMap } from "./mapPanel";
@@ -49,10 +50,24 @@ describe("the subassets on a Map panel", () => {
         expect(trimTrails(fleet, 0.025, now).trails.t1).toEqual([[-0.382, 39.482, now - 90_000]]);
     });
 
+    it("gives each one its icon once its picture is ready; without it, a point", () => {
+        const car = "<svg><path d='M0 0h1'/></svg>";
+        const truck = "<svg><path d='M0 0h2'/></svg>";
+        const withIcons: Fleet = { ...fleet, assets: fleet.assets.map((a, i) => ({ ...a, icon: [car, truck, car][i] })) };
+        const iconsOf = (ready?: Set<string>) =>
+            fleetFeatures(withIcons, "#123456", new Set(), now, false, ready)
+                .filter((f) => f.properties?.kind === "fleet")
+                .map((f) => f.properties?.icon);
+        expect(iconsOf()).toEqual([undefined, undefined, undefined]);
+        expect(iconsOf(new Set([iconName(car)]))).toEqual([colouredIcon(iconName(car), "#2f7cf6"), undefined, colouredIcon(iconName(car), "#e8590c")]);
+        expect(iconName(car)).not.toBe(iconName(truck));
+    });
+
     it("reads the subassets as admin_api gives them", () => {
         const row = {
             assetUid: "t1",
             description: "Taxi 0123",
+            iconSvgString: "<svg/>",
             path: ["North"],
             longitude: -0.37,
             latitude: 39.47,
@@ -62,6 +77,7 @@ describe("the subassets on a Map panel", () => {
         expect(fleetAssetOf(row)).toEqual({
             assetUid: "t1",
             name: "Taxi 0123",
+            icon: "<svg/>",
             path: ["North"],
             base: { lon: -0.37, lat: 39.47 },
             position: { lon: -0.38, lat: 39.48, at: now - 60_000 },

@@ -10,8 +10,8 @@ example's viewer_data.zip as it is: the browser reads it as the Viewer does and 
 it (frontend OrganizationAdminOptions/viewerDataTemplate.ts). Run it again after rebuilding an example's
 viewer_data.zip. The examples only name predefined sensor templates, which every organization has.
 
-What a template cannot carry: the subassets and folders of an example (the taxis of taxi_fleet) and the data its
-pipeline stores; an asset made with it starts empty of measurements. Its pipeline starts once the files are copied.
+The subassets and folders of an example (the taxis of taxi_fleet, with the icon of icons/taxi.svg) are in SUBTREES. What a
+template cannot carry: the data its pipeline stores; an asset made with it starts empty of measurements. Its pipeline starts once the files are copied.
 """
 
 import json
@@ -30,7 +30,7 @@ EXAMPLES = {
     "fem_lab": ("FEM lab", "physical", "A FEM lab: beam, frame, modes, plate, 3D solid, heat, earthquake, slab and water tank"),
     "fem_solvers": ("FEM solvers", "physical", "The solvers of fem_runner on a solid and a shell"),
     "riverside_estate": ("Riverside estate", "physical", "An industrial estate beside a ravine on the Map panel"),
-    "taxi_fleet": ("Taxi company", "physical", "A taxi company on the Map panel (its taxis are subassets: not in the template)"),
+    "taxi_fleet": ("Taxi company", "physical", "A taxi company on the Map panel and its six taxis, its subassets"),
     "class_dynamic_analysis": ("Class: dynamic analysis", "conceptual", "Class: dynamic analysis of a cart and of a bar"),
     "class_potential_energy": ("Class: potential energy", "conceptual", "Class: the principle of minimum total potential energy"),
     "class_thermomechanical_problems": ("Class: thermomechanical problems", "conceptual", "Class: thermal strains and thermomechanical coupling"),
@@ -80,12 +80,18 @@ def structure_of(folder):
     return {"topicsRef": topics, "sensorsRef": sensors, "devices": []}
 
 
+def subasset_icon(*path):
+    with open(os.path.join(HERE, *path), encoding="utf-8") as f:
+        return f.read().strip()
+
+
 # the subtree of an example's asset (stage G3e): folders and subassets, by example
 SUBTREES = {
     "taxi_fleet": {
         "folders": [{"path": ["Electric"]}, {"path": ["Hybrid"]}],
         "subassets": [
-            {"name": f"Taxi {i:02d}", "folder": ["Electric" if i in (1, 2, 5) else "Hybrid"], "template": "Taxi",
+            {"name": f"Taxi {i:02d}", "folder": ["Electric" if i in (1, 2, 5) else "Hybrid"], "template": "",
+             "iconSvgString": subasset_icon("taxi_fleet", "icons", "taxi.svg"), "geolocationMode": "dynamic",
              "topicsRef": [], "sensorsRef": [], "devices": []}
             for i in range(1, 7)
         ],

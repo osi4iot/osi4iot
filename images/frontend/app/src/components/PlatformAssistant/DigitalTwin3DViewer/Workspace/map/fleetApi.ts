@@ -34,6 +34,7 @@ export interface FleetTarget {
 interface SubassetRow {
     assetUid: string;
     description: string;
+    iconSvgString?: string;
     path?: string[];
     longitude: number;
     latitude: number;
@@ -49,6 +50,7 @@ export const fleetAssetOf = (row: SubassetRow): FleetAsset => {
     return {
         assetUid: row.assetUid,
         name: row.description || row.assetUid,
+        ...(row.iconSvgString ? { icon: row.iconSvgString } : {}),
         path: Array.isArray(row.path) ? row.path.filter((p) => typeof p === "string") : [],
         base: { lon: Number(row.longitude), lat: Number(row.latitude) },
         position: row.position ? { lon: Number(row.position.longitude), lat: Number(row.position.latitude), at: Number.isFinite(at) ? at : null } : null,

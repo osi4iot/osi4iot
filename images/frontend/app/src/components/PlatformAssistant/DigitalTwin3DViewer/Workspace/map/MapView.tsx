@@ -11,6 +11,7 @@ import type { LiveValueStore } from "../liveValues";
 import type { BaseMap } from "./baseMapsApi";
 import { EMPTY, FieldShown, FleetDraw, MapAsset, assetsData, contoursSourceId, initialData, overlayStyle, pointsData, sourceId, withOverlays } from "./mapOverlays";
 import { EMPTY_FLEET, Fleet, folderColors, folderKey } from "./fleet";
+import { colouredPicture, useIconPictures } from "./fleetIcons";
 import { MapGeoLayer, MapLayer, MapOptions, MapView as MapViewSettings, featuresOf, mapTopics, pointsOf, valueAt, withShown } from "./mapPanel";
 import { GeoLayerState, geoLayersOf, magnitude, useGeoLayerStates, useGeoTime } from "./geoLayers";
 import { radarFrameAt, radarTileUrl, useRadarFrames } from "./radar";
@@ -166,7 +167,13 @@ export const MapView: FC<MapViewProps> = ({
     const latest = useRef(new Map<string, FeatureCollection>());
     // the subassets: the folders hidden while looking, and what the layers draw of them
     const [hiddenFolders, setHiddenFolders] = useState<ReadonlySet<string>>(new Set());
-    const fleetDraw = useMemo<FleetDraw>(() => ({ fleet, hidden: hiddenFolders, now: fleetNow ?? Date.now() }), [fleet, hiddenFolders, fleetNow]);
+    const icons = useIconPictures(fleet);
+    const iconsRef = useRef(icons);
+    iconsRef.current = icons;
+    const fleetDraw = useMemo<FleetDraw>(
+        () => ({ fleet, hidden: hiddenFolders, now: fleetNow ?? Date.now(), icons }),
+        [fleet, hiddenFolders, fleetNow, icons],
+    );
     const fleetRef = useRef(fleetDraw);
     fleetRef.current = fleetDraw;
     const base = baseMaps.find((m) => m.name === options.basemap);
@@ -274,6 +281,11 @@ export const MapView: FC<MapViewProps> = ({
         map.addControl(new lib.ScaleControl({ unit: "metric" }), "bottom-left");
         map.on("moveend", () => onView.current?.(viewOf(map)));
         map.on("load", () => setLoaded(true));
+        // the icons of the subassets, when the map first needs each one (again if the style is built anew)
+        map.on("styleimagemissing", ({ id }) => {
+            const picture = map.hasImage(id) ? null : colouredPicture(id, iconsRef.current);
+            if (picture) map.addImage(id, picture);
+        });
         // a tile, a font or a service that fails: in the console, the map goes on with the rest
         map.on("error", (event) => console.warn("Map panel:", event.error?.message ?? event));
         mapRef.current = map;

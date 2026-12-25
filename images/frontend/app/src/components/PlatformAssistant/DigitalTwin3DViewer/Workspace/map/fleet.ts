@@ -1,13 +1,16 @@
 // The subassets of the digital twin's asset on a Map panel (docs/grafo_assets.md, docs/mapas.md M8): a fleet of trucks,
 // taxis or planes under the asset of its parking, company or airport. Each one where its last position says (the one
 // kept in its state, then live from its geolocation sensors), at its base (its own fixed position) while it has none;
-// coloured by its folder, dimmed when it has said nothing for a while, with the trail of its route when the root asset
+// with its icon in the colour of its folder, dimmed when it has said nothing for a while, with the trail of its route when the root asset
 // keeps it. Pure: the data come from fleetApi.ts, the panel draws them (mapOverlays.ts).
 import type { Feature, FeatureCollection } from "geojson";
+import { colouredIcon, iconName } from "./fleetIcons";
 
 export interface FleetAsset {
     assetUid: string;
     name: string;
+    // its icon (SVG)
+    icon?: string;
     // its folders, from the top
     path: string[];
     // its base (its fixed position)
@@ -55,8 +58,16 @@ const placed = (p: { lon: number; lat: number } | null | undefined): p is { lon:
     !!p && Number.isFinite(p.lon) && Number.isFinite(p.lat) && !(p.lon === 0 && p.lat === 0);
 
 // The features of the fleet: a point per subasset (kind "fleet"), its base when it is away (kind "base"), and its
-// trail (kind "trail"); the subassets of the hidden folders left out
-export const fleetFeatures = (fleet: Fleet, topColor: string, hidden: ReadonlySet<string>, now: number, trail: boolean): Feature[] => {
+// trail (kind "trail"); the subassets of the hidden folders left out. icons: the names of the pictures that are ready; a
+// subasset whose icon is not among them is a point without it
+export const fleetFeatures = (
+    fleet: Fleet,
+    topColor: string,
+    hidden: ReadonlySet<string>,
+    now: number,
+    trail: boolean,
+    icons?: { has: (name: string) => boolean },
+): Feature[] => {
     const colors = folderColors(fleet, topColor);
     const features: Feature[] = [];
     for (const a of fleet.assets) {
@@ -82,9 +93,10 @@ export const fleetFeatures = (fleet: Fleet, topColor: string, hidden: ReadonlySe
                 geometry: { type: "Point", coordinates: [a.base.lon, a.base.lat] },
             });
         }
+        const icon = a.icon && icons ? iconName(a.icon) : "";
         features.push({
             type: "Feature",
-            properties: { kind: "fleet", color, stale, text: a.name, folder },
+            properties: { kind: "fleet", color, stale, text: a.name, folder, ...(icon && icons?.has(icon) ? { icon: colouredIcon(icon, color) } : {}) },
             geometry: { type: "Point", coordinates: [where.lon, where.lat] },
         });
     }

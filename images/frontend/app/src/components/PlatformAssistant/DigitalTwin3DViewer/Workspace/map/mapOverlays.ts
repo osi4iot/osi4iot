@@ -7,6 +7,7 @@ import { LABEL_FONT } from "./mapStyle";
 import { RADAR_MAX_ZOOM, RAINVIEWER_ATTRIBUTION } from "./radar";
 import { MapGeoLayer, MapLayer, MapOptions, MapPoint, VALUE_SCALE, floodAsField, parseGeoJson, pointText } from "./mapPanel";
 import { Fleet, fleetFeatures } from "./fleet";
+import { ICON_PX } from "./fleetIcons";
 
 // what a field layer shows now: the corners of its grid, its picture and its isolines (MapView.tsx)
 export interface FieldShown {
@@ -28,11 +29,13 @@ export const sourceId = (layer: MapLayer) => `layer-${layer.id}`;
 const PREFIX = "layer-";
 export const isOverlay = (id: string) => id.startsWith(PREFIX);
 
-// the subassets of the digital twin's asset as a layer draws them: the fleet, the folders hidden, and now (who is quiet)
+// the subassets of the digital twin's asset as a layer draws them: the fleet, the folders hidden, now (who is quiet) and
+// the pictures of their icons that are ready (fleetIcons.ts)
 export interface FleetDraw {
     fleet: Fleet;
     hidden: ReadonlySet<string>;
     now: number;
+    icons?: { has: (name: string) => boolean };
 }
 
 export const assetsData = (assets: MapAsset[], layer: Extract<MapLayer, { type: "assets" }>, fleet?: FleetDraw): FeatureCollection => ({
@@ -46,7 +49,7 @@ export const assetsData = (assets: MapAsset[], layer: Extract<MapLayer, { type: 
                 properties: { text: a.name, twin: a.twin, kind: "asset" },
                 geometry: { type: "Point" as const, coordinates: [a.lon, a.lat] },
             })),
-        ...(layer.scope === "subassets" && fleet ? fleetFeatures(fleet.fleet, layer.color, fleet.hidden, fleet.now, (layer.trailHours ?? 0) > 0) : []),
+        ...(layer.scope === "subassets" && fleet ? fleetFeatures(fleet.fleet, layer.color, fleet.hidden, fleet.now, (layer.trailHours ?? 0) > 0, fleet.icons) : []),
     ],
 });
 
@@ -95,6 +98,9 @@ const label = (id: string, source: string, field: unknown, dark: boolean, visibi
         "text-halo-width": 1.4,
     },
 });
+
+// the radius of the point of an asset: that of a subasset with its icon, as given
+const circleRadius = (withIcon: number) => ["case", ["has", "icon"], withIcon, ["==", ["get", "twin"], true], 8, ["==", ["get", "kind"], "fleet"], 5, 6];
 
 const isType = (...types: string[]) => ["match", ["geometry-type"], types, true, false];
 
@@ -180,7 +186,8 @@ export const overlayStyle = (
         }
         sources[source] = { type: "geojson", data: dataOf(layer) };
         if (layer.type === "assets") {
-            // the subassets: the trail of each one, its base (a ring) when it is away, then the points
+            // the subassets: the trail of each one, its base (a ring) when it is away, then the points, with
+            // its icon over the point; smaller seen from afar
             layers.push({
                 id: `${source}-trail`,
                 type: "line",
@@ -209,16 +216,35 @@ export const overlayStyle = (
                 filter: ["any", ["==", ["get", "kind"], "asset"], ["==", ["get", "kind"], "fleet"], ["!", ["has", "kind"]]] as never,
                 layout: { visibility },
                 paint: {
-                    "circle-radius": ["case", ["==", ["get", "twin"], true], 8, ["==", ["get", "kind"], "fleet"], 5, 6] as never,
-                    "circle-color": ["coalesce", ["get", "color"], layer.color] as never,
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, circleRadius(7), 13, circleRadius(13)] as never,
+                    // (white under an icon, which has the colour, as the ring)
+                    "circle-color": ["case", ["has", "icon"], "#ffffff", ["coalesce", ["get", "color"], layer.color]] as never,
                     "circle-opacity": ["case", ["==", ["get", "stale"], true], 0.4, 1] as never,
-                    "circle-stroke-color": "#ffffff",
+                    "circle-stroke-color": ["case", ["has", "icon"], ["coalesce", ["get", "color"], layer.color], "#ffffff"] as never,
                     "circle-stroke-opacity": ["case", ["==", ["get", "stale"], true], 0.4, 1] as never,
                     "circle-stroke-width": ["case", ["==", ["get", "twin"], true], 2.5, 1.5] as never,
                 },
             });
             layers.push({
-                ...label(`${source}-label`, source, ["get", "text"], dark, visibility),
+                id: `${source}-icon`,
+                type: "symbol",
+                source,
+                filter: ["has", "icon"] as never,
+                layout: {
+                    visibility,
+                    "icon-image": ["get", "icon"] as never,
+                    // (of a picture of ICON_PX: 10 px on a circle of 14, 20 px on one of 26)
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 10 / ICON_PX, 13, 20 / ICON_PX] as never,
+                    // they are never left out, and leave no label out
+                    "icon-allow-overlap": true,
+                    "icon-ignore-placement": true,
+                },
+                paint: { "icon-opacity": ["case", ["==", ["get", "stale"], true], 0.5, 1] as never },
+            });
+            const names = label(`${source}-label`, source, ["get", "text"], dark, visibility);
+            layers.push({
+                ...names,
+                layout: { ...names.layout, "text-offset": ["case", ["has", "icon"], ["literal", [0, 1.3]], ["literal", [0, 1.1]]] },
                 filter: ["any", ["==", ["get", "kind"], "asset"], ["==", ["get", "kind"], "fleet"], ["!", ["has", "kind"]]],
             } as LayerSpecification);
         } else if (layer.type === "points") {
