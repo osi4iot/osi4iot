@@ -877,3 +877,7 @@ admin_api sigue en 2.0.34, pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runn
 Imágenes (2026-12-25): frontend 2.0.45 (el icono de un asset en Geolocation abre su Viewer, los botones del simulador se
 marcan al pulsarlos y las gráficas de System metrics van a todo el ancho); admin_api sigue en 2.0.34, pipelines en 2.0.37,
 auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.78 las despliega.
+
+Imágenes (2026-12-25): frontend 2.0.46 (los lugares de un grupo se eligen a la derecha del plano, Geolocation ya no dibuja
+el gemelo y los sensores alrededor del asset y System monitoring se abre en el Viewer); admin_api sigue en 2.0.34,
+pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.79 las despliega.
