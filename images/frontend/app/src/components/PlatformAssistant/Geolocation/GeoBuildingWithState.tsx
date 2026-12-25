@@ -1,9 +1,9 @@
-import { FC, useEffect, useRef } from "react";
+import { FC, useRef } from "react";
 import { GeoJSON, useMap } from 'react-leaflet';
 import { LatLngTuple } from 'leaflet';
-import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
-import { findOutStatus } from "./statusTools";
+import { floorToEnter, MapPlaces, placesOfOrg, Spots, statusOfAssets } from "./mapPlaces";
+import { IAsset } from "../TableColumns/assetsColumns";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import BuildingTooltip, { IOrgManagedWithStatus } from "./BuildingTooltip";
 import { IFloor } from "../TableColumns/floorsColumns";
@@ -27,17 +27,14 @@ const setOrgStyle = (isSelected: boolean) => {
 
 interface GeoBuildingWithStateProps {
     buildingData: IBuilding;
-    floorsData: IFloor[];
-    selectFloor: (floorSelected: IFloor) => void;
-    orgsInBuilding: IOrgOfGroupsManaged[];
+    places: MapPlaces;
+    spots: Spots;
+    // of all the organizations, the subassets included
+    allAssets: IAsset[];
     buildingSelected: IBuilding | null;
-    selectBuilding: (buildingSelected: IBuilding) => void;
     floorSelected: IFloor | null;
     orgSelected: IOrgOfGroupsManaged | null;
-    selectOrg: (orgSelected: IOrgOfGroupsManaged) => void;
-    groupsManaged: IGroupManaged[];
-    groupSelected: IGroupManaged | null;
-    selectGroup: (groupSelected: IGroupManaged) => void;
+    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
 }
@@ -45,84 +42,45 @@ interface GeoBuildingWithStateProps {
 const GeoBuildingWithState: FC<GeoBuildingWithStateProps> = (
     {
         buildingData,
-        orgsInBuilding,
-        floorsData,
-        selectFloor,
+        places,
+        spots,
+        allAssets,
         floorSelected,
         buildingSelected,
-        selectBuilding,
         orgSelected,
-        selectOrg,
-        groupsManaged,
-        groupSelected,
-        selectGroup,
+        selectPlace,
         digitalTwinsState,
         sensorsState,
     }) => {
     const geoJsonLayer = useRef(null);
     const map = useMap();
-    const digitalTwinsStateFiltered = digitalTwinsState.filter(item => orgsInBuilding.findIndex(org => org.id === item.orgId) !== -1);
-    const sensorsStateFiltered = sensorsState.filter(item => orgsInBuilding.findIndex(org => org.id === item.orgId) !== -1);
-    const buildingStatus = findOutStatus(digitalTwinsStateFiltered, sensorsStateFiltered);
-    const orgsInBuildingWithStatus: IOrgManagedWithStatus[] = orgsInBuilding.map(org => {
-        let orgStatus = "ok";
-        const dtWithNotOkStatus = digitalTwinsStateFiltered.filter(item =>
-            item.orgId === org.id && item.state !== "ok"
-        ).length !== 0;
-
-        const sensorsWithNotOkStatus = sensorsStateFiltered.filter(item =>
-            item.orgId === org.id && item.state !== "ok"
-        ).length !== 0;
-
-        if (dtWithNotOkStatus || sensorsWithNotOkStatus) {
-            const dtWithAlertingState = digitalTwinsStateFiltered.filter(item =>
-                item.orgId === org.id && item.state === "alerting"
-            ).length !== 0;
-
-            const sensorsWithAlertingState = sensorsStateFiltered.filter(item =>
-                item.orgId === org.id && item.state === "alerting"
-            ).length !== 0;
-
-            if (dtWithAlertingState || sensorsWithAlertingState) orgStatus = "alerting"
-            else orgStatus = "pending"
-        }
-        return { ...org, orgStatus };
-    });
-
-    useEffect(() => {
-        if (buildingSelected) {
-            map.fitBounds(buildingSelected.outerBounds as LatLngTuple[]);
-        }
-    }, [buildingSelected, map]);
+    // the organizations that have this site, each one with the state of its assets in it
+    const orgsInBuilding = places.orgs.filter(o => o.sites.some(site => site.id === buildingData.id)).map(o => o.org);
+    const assetsHere = allAssets.filter(asset => spots[asset.id]?.siteId === buildingData.id);
+    const buildingStatus = statusOfAssets(assetsHere, digitalTwinsState, sensorsState);
+    const orgsInBuildingWithStatus: IOrgManagedWithStatus[] = orgsInBuilding.map(org => ({
+        ...org,
+        orgStatus: statusOfAssets(assetsHere.filter(asset => asset.orgId === org.id), digitalTwinsState, sensorsState)
+    }));
+    const isSelected = buildingSelected?.id === buildingData.id;
+    const orgHere = orgsInBuilding.some(org => org.id === orgSelected?.id) ? orgSelected : null;
 
     const clickHandler = () => {
+        const org = orgHere ?? (orgsInBuilding.length === 1 ? orgsInBuilding[0] : null);
         map.fitBounds(buildingData.outerBounds as LatLngTuple[]);
-        selectBuilding(buildingData);
-        if (orgsInBuilding.length === 1) {
-            selectOrg(orgsInBuilding[0]);
-            const groupsFiltered = groupsManaged.filter(group => group.orgId === orgsInBuilding[0].id);
-            const floorNumbersArray = Array.from(new Set(groupsFiltered.map(group => group.floorNumber)));
-            if (floorNumbersArray.length === 1) {
-                const floorsFiltered = floorsData.filter(floor => floor.floorNumber === floorNumbersArray[0])
-                selectFloor(floorsFiltered[0]);
-                if (groupsFiltered.length === 1) {
-                    selectGroup(groupsFiltered[0]);
-                }
-            }
-        }
+        selectPlace(org, buildingData, org ? floorToEnter(placesOfOrg(places, org.id), buildingData.id) : null);
     }
 
     const styleGeoJson = (geoJsonFeature: any) => {
-        const isSelected = orgSelected?.buildingId === buildingData.id;
         return setOrgStyle(isSelected);
     }
 
     return (
         <GeoJSON ref={geoJsonLayer} data={buildingData.geoJsonData} style={styleGeoJson} eventHandlers={{ click: clickHandler }}>
             {
-                (orgsInBuilding.length !== 0 && !floorSelected) &&
+                (orgsInBuilding.length !== 0 && !(isSelected && floorSelected)) &&
                 <BuildingMarker
-                    key={`${buildingData}-${buildingStatus}`}
+                    key={`${buildingData.id}-${buildingStatus}`}
                     buildingStatus={buildingStatus}
                     clickHandler={clickHandler}
                     buildingLatitude={buildingData.latitude}
@@ -130,10 +88,10 @@ const GeoBuildingWithState: FC<GeoBuildingWithStateProps> = (
                     buildingName={buildingData.name}
                     orgsInBuilding={orgsInBuilding}
                     orgsInBuildingWithStatus={orgsInBuildingWithStatus}
-                    orgSelected={orgSelected}
+                    orgSelected={orgHere}
                 />
             }
-            <BuildingTooltip buildingName={buildingData.name} orgsInBuilding={orgsInBuildingWithStatus} orgSelected={orgSelected} />
+            <BuildingTooltip buildingName={buildingData.name} orgsInBuilding={orgsInBuildingWithStatus} orgSelected={orgHere} />
         </GeoJSON >
     )
 }

@@ -29,8 +29,15 @@ const measure = (() => {
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-// the names of the spaces, chosen again at each zoom
-const SpaceNames: FC<{ spaces: PlanSpace[] }> = ({ spaces }) => {
+// a circle drawn on the plan, its radius in metres
+export interface PlanCircle {
+    latitude: number;
+    longitude: number;
+    radius: number;
+}
+
+// The names of the spaces, chosen again at each zoom. A name goes above or below what is drawn in the middle of its space
+export const SpaceNames: FC<{ spaces: PlanSpace[]; avoid?: PlanCircle[] }> = ({ spaces, avoid = [] }) => {
     const map = useMap();
     const [zoom, setZoom] = useState(() => map.getZoom());
     useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
@@ -43,15 +50,27 @@ const SpaceNames: FC<{ spaces: PlanSpace[] }> = ({ spaces }) => {
             })),
         [spaces],
     );
+    const height = FONT + 4;
+    const circles = avoid.map((a) => {
+        const p = map.project([a.latitude, a.longitude], zoom);
+        const north = map.project([a.latitude + a.radius / 111320, a.longitude], zoom);
+        return { x: p.x, y: p.y, r: Math.abs(p.y - north.y) };
+    });
+    const placed = labels.flatMap((s) => {
+        const p = map.project([s.at[1], s.at[0]], zoom);
+        const over = (y: number) => circles.filter((q) => Math.hypot(Math.max(0, Math.abs(q.x - p.x) - s.width / 2), Math.max(0, Math.abs(q.y - y) - height / 2)) < q.r);
+        const shift = Math.max(0, ...over(p.y).map((q) => q.r + Math.abs(q.y - p.y))) + height / 2 + 2;
+        for (const y of [p.y, p.y - shift, p.y + shift]) {
+            if (over(y).length) continue;
+            const at = map.unproject([p.x, y], zoom);
+            const corner = map.unproject([p.x + s.width, y + height], zoom);
+            if (labelFits(s.geometry, [at.lng, at.lat], Math.abs(corner.lng - at.lng), Math.abs(corner.lat - at.lat))) return [{ ...s, at: [at.lng, at.lat] }];
+        }
+        return [];
+    });
     return (
         <>
-            {labels
-                .filter((s) => {
-                    const p = map.project([s.at[1], s.at[0]], zoom);
-                    const corner = map.unproject([p.x + s.width, p.y + FONT + 4], zoom);
-                    return labelFits(s.geometry, s.at, Math.abs(corner.lng - s.at[0]), Math.abs(corner.lat - s.at[1]));
-                })
-                .map((s) => (
+            {placed.map((s) => (
                     <Marker
                         key={`${s.id} ${s.name}`}
                         position={[s.at[1], s.at[0]]}

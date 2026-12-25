@@ -1,5 +1,4 @@
 import { FC, SyntheticEvent, useState } from 'react';
-import { useTable } from "../../../state";
 import styled from "styled-components";
 import FormTitle from "../../Tools/FormTitle";
 import TableWithPaginationAndRowSelection from '../Utils/TableWithPaginationAndRowSelection';
@@ -109,7 +108,8 @@ const addStateToAsset = (
 }
 
 interface SelectAssetProps {
-    groupId: number;
+    // those to choose from
+    assets: IAsset[];
     backToMap: () => void;
     assetSelected: IAsset | null;
     giveAssetSelected: (asset: IAsset) => void;
@@ -118,7 +118,7 @@ interface SelectAssetProps {
 }
 
 const SelectAsset: FC<SelectAssetProps> = ({
-    groupId,
+    assets,
     backToMap,
     assetSelected,
     giveAssetSelected,
@@ -126,15 +126,13 @@ const SelectAsset: FC<SelectAssetProps> = ({
     sensorsState,
 }) => {
     const [selectedAsset, setSelectedAsset] = useState<ISelectAsset | null>(null);
-    const assetsTable = useTable("assets");
-    const assetsFiltered = assetsTable.filter(asset => asset.groupId === groupId);
-    const selectAssetTable = useState(assetsFiltered.map(asset =>
+    const selectAssetTable = useState(assets.map(asset =>
         addStateToAsset(asset, digitalTwinsState, sensorsState)
     ))[0];
 
     const onSubmit = () => {
         if (selectedAsset) {
-            const assetsTableFiltered = assetsTable.filter(asset => asset.id === selectedAsset.id);
+            const assetsTableFiltered = assets.filter(asset => asset.id === selectedAsset.id);
             giveAssetSelected(assetsTableFiltered[0]);
         }
         backToMap();
@@ -149,7 +147,7 @@ const SelectAsset: FC<SelectAssetProps> = ({
 
     return (
         <>
-            <FormTitle>Select device</FormTitle>
+            <FormTitle>Select asset</FormTitle>
             <FormContainer>
                 <TableContainer>
                     <TableWithPaginationAndRowSelection

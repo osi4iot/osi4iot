@@ -5,11 +5,8 @@ import FormTitle from "../../Tools/FormTitle";
 import TableWithPaginationAndRowSelection from '../Utils/TableWithPaginationAndRowSelection';
 import { ISelectOrgOfGroupsManaged, SELECT_ORG_OF_GROUPS_MANAGED_COLUMNS } from '../TableColumns/selectOrgOfGroupsManagedColumns';
 import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns';
-import { IFloor } from '../TableColumns/floorsColumns';
-import { IBuilding } from '../TableColumns/buildingsColumns';
 import { IDigitalTwinState, ISensorState } from './GeolocationContainer';
 import { findOutStatus } from './statusTools';
-import { IGroupManaged } from '../TableColumns/groupsManagedColumns';
 import { Column } from '../Utils/platformTable';
 import { FormCard as FormContainer } from "../../Tools/FormTools";
 
@@ -106,12 +103,6 @@ interface SelectOrgOfGroupsManagedProps {
     backToMap: () => void;
     orgSelected: IOrgOfGroupsManaged | null;
     giveOrgOfGroupsManagedSelected: (orgManaged: IOrgOfGroupsManaged) => void;
-    buildings: IBuilding[];
-    giveBuildingSelected: (buildingSelected: IBuilding) => void;
-    floors: IFloor[];
-    giveFloorSelected: (floorSelected: IFloor) => void;
-    groupsManaged: IGroupManaged[];
-    giveGroupManagedSelected: (groupSelected: IGroupManaged) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
 }
@@ -120,13 +111,7 @@ const SelectOrgOfGroupsManaged: FC<SelectOrgOfGroupsManagedProps> = (
     {
         backToMap,
         giveOrgOfGroupsManagedSelected,
-        buildings,
-        giveBuildingSelected,
-        floors,
-        giveFloorSelected,
-        groupsManaged,
         orgSelected,
-        giveGroupManagedSelected,
         digitalTwinsState,
         sensorsState
     }
@@ -146,18 +131,6 @@ const SelectOrgOfGroupsManaged: FC<SelectOrgOfGroupsManagedProps> = (
         if (selectedOrgOfGroupsManaged) {
             const orgsOfGroupsManagedTableFiltered = orgsOfGroupsManagedTable.filter(org => org.id === selectedOrgOfGroupsManaged.id);
             giveOrgOfGroupsManagedSelected(orgsOfGroupsManagedTableFiltered[0]);
-            const buildingId = orgsOfGroupsManagedTableFiltered[0].buildingId;
-            const buildingsFiltered = buildings.filter(building => building.id === buildingId);
-            giveBuildingSelected(buildingsFiltered[0]);
-            const groupsFiltered = groupsManaged.filter(group => group.orgId === selectedOrgOfGroupsManaged.id);
-            const floorNumbersArray = Array.from(new Set(groupsFiltered.map(group => group.floorNumber)));
-            if (floorNumbersArray.length === 1) {
-                const floorsFiltered = floors.filter(floor => floor.buildingId === buildingId && floor.floorNumber === floorNumbersArray[0])
-                giveFloorSelected(floorsFiltered[0]);
-                if (groupsFiltered.length === 1) {
-                    giveGroupManagedSelected(groupsFiltered[0]);
-                }
-            }
         }
         backToMap();
     }

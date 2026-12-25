@@ -1,7 +1,6 @@
 import React, { FC, useCallback, useEffect, useState } from 'react'
-import Map from './Map'
+import Map, { MAP_VIEW_KEY } from './Map'
 import { IGroupManaged } from '../TableColumns/groupsManagedColumns';
-import SelectGroupManaged from './SelectGroupManaged';
 import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns';
 import SelectOrgOfGroupsManaged from './SelectOrgOfGroupsManaged';
 import { IDigitalTwin } from '../TableColumns/digitalTwinsColumns';
@@ -10,7 +9,8 @@ import { useAuthDispatch, useAuthState } from '../../../contexts/authContext';
 import useInterval from '../../../tools/useInterval';
 import { IBuilding } from '../TableColumns/buildingsColumns';
 import { IFloor } from '../TableColumns/floorsColumns';
-import SelectFloorWithState from './SelectFloorWithState';
+import { boundsOfChoice, floorToEnter, MapPlaces, placesOfOrg, seenInFloor, siteToEnter, Spots } from './mapPlaces';
+import { setUiValue } from '../../../state/uiStore';
 import { IDigitalTwinGltfData } from '../DigitalTwin3DViewer/ViewerTools/ViewerUtils';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
@@ -37,8 +37,6 @@ const arraysEqual = (a1: any, a2: any) => {
 export const GEOLOCATION_OPTIONS = {
     MAP: "Map",
     SELECT_ORG: "Select org",
-    SELECT_FLOOR: "Select floor",
-    SELECT_GROUP: "Select group",
     SELECT_ASSET: "Select asset",
     SELECT_SENSOR: "Select sensor",
 }
@@ -66,8 +64,10 @@ export interface ISensorState {
 
 interface GeolocationContainerProps {
     buildings: IBuilding[];
-    floors: IFloor[];
-    orgsOfGroupsManaged: IOrgOfGroupsManaged[];
+    places: MapPlaces;
+    spots: Spots;
+    // also the subassets and the conceptual ones: for the states
+    allAssets: IAsset[];
     groupsManaged: IGroupManaged[];
     assetTypes: IAssetType[];
     assets: IAsset[];
@@ -76,13 +76,11 @@ interface GeolocationContainerProps {
     sensors: ISensor[];
     digitalTwins: IDigitalTwin[];
     buildingSelected: IBuilding | null;
-    selectBuilding: (buildingSelected: IBuilding) => void;
     floorSelected: IFloor | null;
-    selectFloor: (floorSelected: IFloor) => void;
     orgSelected: IOrgOfGroupsManaged | null;
-    selectOrg: (orgSelected: IOrgOfGroupsManaged) => void;
+    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
     groupSelected: IGroupManaged | null;
-    selectGroup: (groupSelected: IGroupManaged) => void;
+    selectGroup: (groupSelected: IGroupManaged | null) => void;
     assetSelected: IAsset | null;
     assetMarkerSelected: boolean;
     selectAsset: (assetSelected: IAsset | null) => void;
@@ -119,8 +117,9 @@ interface GeolocationContainerProps {
 const GeolocationContainer: FC<GeolocationContainerProps> = (
     {
         buildings,
-        floors,
-        orgsOfGroupsManaged,
+        places,
+        spots,
+        allAssets,
         groupsManaged,
         assetTypes,
         assets,
@@ -129,11 +128,9 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         sensors,
         digitalTwins,
         buildingSelected,
-        selectBuilding,
         floorSelected,
-        selectFloor,
         orgSelected,
-        selectOrg,
+        selectPlace,
         groupSelected,
         selectGroup,
         assetSelected,
@@ -258,35 +255,23 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
         setGeolocationOptionToShow(GEOLOCATION_OPTIONS.SELECT_ORG);
     }, []);
 
-    const selectFloorOption = useCallback(() => {
-        setGeolocationOptionToShow(GEOLOCATION_OPTIONS.SELECT_FLOOR);
-    }, []);
-
-    const selectGroupOption = useCallback(() => {
-        setGeolocationOptionToShow(GEOLOCATION_OPTIONS.SELECT_GROUP);
-    }, []);
-
     const selectAssetOption = useCallback(() => {
         setGeolocationOptionToShow(GEOLOCATION_OPTIONS.SELECT_ASSET);
     }, []);
 
-    const giveBuildingSelected = useCallback((buildingSelected: IBuilding) => {
-        selectBuilding(buildingSelected);
-    }, [selectBuilding]);
-
-    const giveOrgOfGroupsManagedSelected = useCallback((orgSelected: IOrgOfGroupsManaged) => {
-        selectOrg(orgSelected);
-    }, [selectOrg]);
-
-    const giveFloorSelected = useCallback((floorSelected: IFloor) => {
-        selectFloor(floorSelected);
-    }, [selectFloor]);
-
-    const giveGroupManagedSelected = useCallback((groupSelected: IGroupManaged) => {
-        selectGroup(groupSelected);
-    }, [selectGroup]);
+    // chosen in a list, with the map closed: it opens where the choice is, not where it was
+    const giveOrgOfGroupsManagedSelected = useCallback((org: IOrgOfGroupsManaged) => {
+        const own = placesOfOrg(places, org.id);
+        const site = siteToEnter(own, buildingSelected);
+        const floor = floorToEnter(own, site?.id);
+        const bounds = boundsOfChoice(places, { orgId: org.id, siteId: site?.id, floorId: floor?.id });
+        if (bounds) setNewOuterBounds(bounds);
+        setUiValue(MAP_VIEW_KEY, null);
+        selectPlace(org, site, floor);
+    }, [places, buildingSelected, selectPlace, setNewOuterBounds]);
 
     const giveAssetSelected = useCallback((assetSelected: IAsset) => {
+        setUiValue(MAP_VIEW_KEY, null);
         selectAsset(assetSelected);
     }, [selectAsset]);
 
@@ -296,8 +281,9 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
             {geolocationOptionToShow === GEOLOCATION_OPTIONS.MAP &&
                 <Map
                     buildings={buildings}
-                    floors={floors}
-                    orgsOfGroupsManaged={orgsOfGroupsManaged}
+                    places={places}
+                    spots={spots}
+                    allAssets={allAssets}
                     groupsManaged={groupsManaged}
                     assetTypes={assetTypes}
                     assets={assets}
@@ -306,11 +292,9 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     sensors={sensors}
                     digitalTwins={digitalTwins}
                     buildingSelected={buildingSelected}
-                    selectBuilding={selectBuilding}
                     floorSelected={floorSelected}
-                    selectFloor={selectFloor}
                     orgSelected={orgSelected}
-                    selectOrg={selectOrg}
+                    selectPlace={selectPlace}
                     groupSelected={groupSelected}
                     selectGroup={selectGroup}
                     assetSelected={assetSelected}
@@ -334,9 +318,7 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                     initialOuterBounds={initialOuterBounds}
                     outerBounds={outerBounds}
                     setNewOuterBounds={setNewOuterBounds}
-                    selectFloorOption={selectFloorOption}
                     selectOrgOption={selectOrgOption}
-                    selectGroupOption={selectGroupOption}
                     selectAssetOption={selectAssetOption}
                     resetBuildingSelection={resetBuildingSelection}
                     digitalTwinsState={digitalTwinsState}
@@ -352,50 +334,22 @@ const GeolocationContainer: FC<GeolocationContainerProps> = (
                 <SelectOrgOfGroupsManaged
                     backToMap={backToMap}
                     giveOrgOfGroupsManagedSelected={giveOrgOfGroupsManagedSelected}
-                    buildings={buildings}
-                    giveBuildingSelected={giveBuildingSelected}
-                    floors={floors}
-                    giveFloorSelected={giveFloorSelected}
-                    groupsManaged={groupsManaged}
                     orgSelected={orgSelected}
-                    giveGroupManagedSelected={giveGroupManagedSelected}
                     digitalTwinsState={digitalTwinsState}
                     sensorsState={sensorsState}
                 />
             }
-            {(geolocationOptionToShow === GEOLOCATION_OPTIONS.SELECT_FLOOR && orgSelected) &&
-                <SelectFloorWithState
-                    buildingId={(buildingSelected as IBuilding).id}
-                    backToMap={backToMap}
-                    floorSelected={floorSelected}
-                    giveFloorSelected={giveFloorSelected}
-                    digitalTwinsState={digitalTwinsState.filter(digitalTwin => digitalTwin.orgId === orgSelected.id)}
-                    sensorsState={sensorsState.filter(sensor => sensor.orgId === orgSelected.id)}
-                    groupsData={groupsManaged.filter(group => group.orgId === orgSelected.id)}
-                    giveGroupManagedSelected={giveGroupManagedSelected}
-                />
-            }
-            {(geolocationOptionToShow === GEOLOCATION_OPTIONS.SELECT_GROUP && orgSelected && floorSelected) &&
-                <SelectGroupManaged
-                    orgId={(orgSelected as IOrgOfGroupsManaged).id}
-                    floorNumber={floorSelected.floorNumber}
-                    backToMap={backToMap}
-                    groupSelected={groupSelected}
-                    giveGroupManagedSelected={giveGroupManagedSelected}
-                    assets={assets}
-                    digitalTwinsState={digitalTwinsState.filter(digitalTwin => digitalTwin.orgId === orgSelected.id)}
-                    sensorsState={sensorsState.filter(sensorState => sensorState.orgId === orgSelected.id)}
-                />
-            }
-
             {(
                 geolocationOptionToShow === GEOLOCATION_OPTIONS.SELECT_ASSET &&
                 orgSelected &&
-                floorSelected &&
-                groupSelected
+                floorSelected
             ) &&
                 <SelectAsset
-                    groupId={(groupSelected as IGroupManaged).id}
+                    assets={assets.filter(asset =>
+                        asset.orgId === orgSelected.id &&
+                        (!groupSelected || asset.groupId === groupSelected.id) &&
+                        seenInFloor(spots[asset.id], floorSelected)
+                    )}
                     backToMap={backToMap}
                     assetSelected={assetSelected}
                     giveAssetSelected={giveAssetSelected}

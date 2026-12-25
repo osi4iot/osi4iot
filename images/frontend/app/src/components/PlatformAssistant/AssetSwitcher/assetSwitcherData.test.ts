@@ -28,9 +28,9 @@ const memoryStorage = (): Storage => {
 
 const tables = (): SwitcherTables => ({
     assets: [
-        { id: 1, orgId: 10, groupId: 100, assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
-        { id: 2, orgId: 10, groupId: 100, assetUid: "a2", description: "Cámara puerta", assetType: "Mobile" },
-        { id: 3, orgId: 10, groupId: 101, assetUid: "a3", description: "Bomba", assetType: "Pump" },
+        { id: 1, orgId: 10, groupId: 100, floorId: 50, spaceId: 500, assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
+        { id: 2, orgId: 10, groupId: 100, floorId: 50, assetUid: "a2", description: "Cámara puerta", assetType: "Mobile" },
+        { id: 3, orgId: 10, groupId: 101, floorId: 51, assetUid: "a3", description: "Bomba", assetType: "Pump" },
     ] as any,
     digitalTwins: [
         { id: 11, assetId: 1, description: "OC4 floating turbine", digitalTwinUid: "dt11", type: "Glb 3D model" },
@@ -47,6 +47,7 @@ const tables = (): SwitcherTables => ({
         { id: 50, buildingId: 5, floorNumber: 0 },
         { id: 51, buildingId: 5, floorNumber: 1 },
     ] as any,
+    spaces: [{ id: 500, floorId: 50, name: "Tank room" }] as any,
     digitalTwinsState: [{ orgId: 10, groupId: 101, assetId: 3, digitalTwinId: 99, state: "alerting" }],
     sensorsState: [{ orgId: 10, groupId: 100, assetId: 2, sensorId: 7, state: "pending" }],
 });
@@ -77,6 +78,7 @@ describe("asset switcher data", () => {
         expect(filterEntries(entries, "rotor", "all").map((e) => e.asset.id)).toEqual([1]);
         expect(filterEntries(entries, "hydraulics", "all").map((e) => e.asset.id)).toEqual([3]);
         expect(filterEntries(entries, "oc4 study", "all").map((e) => e.asset.id)).toEqual([1]);
+        expect(filterEntries(entries, "tank", "all").map((e) => e.asset.id)).toEqual([1]);
         expect(filterEntries(entries, "oc4 pump", "all")).toHaveLength(0);
     });
 

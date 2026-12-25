@@ -7,8 +7,8 @@ const entries = () =>
     buildSwitcherEntries(
         {
             assets: [
-                { id: 1, orgId: 10, groupId: 100, assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
-                { id: 2, orgId: 10, groupId: 100, assetUid: "a2", description: "Pump", assetType: "Pump" },
+                { id: 1, orgId: 10, groupId: 100, floorId: 50, assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
+                { id: 2, orgId: 10, groupId: 100, floorId: 50, assetUid: "a2", description: "Pump", assetType: "Pump" },
             ] as any,
             digitalTwins: [
                 { id: 11, assetId: 1, description: "OC4 floating turbine", digitalTwinUid: "dt11", type: "Glb 3D model" },
@@ -19,6 +19,7 @@ const entries = () =>
             orgs: [{ id: 10, name: "Lab", acronym: "LAB", buildingId: 5 }] as any,
             buildings: [{ id: 5, name: "Main building" }] as any,
             floors: [{ id: 50, buildingId: 5, floorNumber: 0 }] as any,
+            spaces: [],
             digitalTwinsState: [],
             sensorsState: [{ orgId: 10, groupId: 100, assetId: 2, sensorId: 7, state: "alerting" }],
         },

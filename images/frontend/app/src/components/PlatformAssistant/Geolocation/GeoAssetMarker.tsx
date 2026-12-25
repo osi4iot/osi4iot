@@ -10,6 +10,7 @@ import { IFloor } from "../TableColumns/floorsColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
+import { floorsOfSite, MapPlaces, placesOfOrg } from "./mapPlaces";
 import { findOutStatus } from "./statusTools";
 
 interface GeoAssetMarkerProps {
@@ -17,15 +18,11 @@ interface GeoAssetMarkerProps {
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
     assetTypes: IAssetType[];
-    buildings: IBuilding[];
-    selectBuilding: (buildingSelected: IBuilding) => void;
-    floors: IFloor[];
-    selectFloor: (floorSelected: IFloor) => void;
-    orgsData: IOrgOfGroupsManaged[];
-    selectOrg: (orgSelected: IOrgOfGroupsManaged) => void;
-    groupSelected: IGroupManaged | null;
+    places: MapPlaces;
+    // its site: that of the floor it starts in, or the main one of its organization
+    siteId: number | null;
+    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
     groupsManaged: IGroupManaged[];
-    selectGroup: (groupSelected: IGroupManaged) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
 }
@@ -35,23 +32,16 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     selectAsset,
     selectAssetMarker,
     assetTypes,
-    buildings,
-    selectBuilding,
-    floors,
-    selectFloor,
-    orgsData,
-    selectOrg,
+    places,
+    siteId,
+    selectPlace,
     groupsManaged,
-    selectGroup,
     digitalTwinsState,
     sensorsState,
 }) => {
-    const assetOrg = orgsData.filter((org) => org.id === asset.orgId)[0];
-    const assetBuilding = buildings.filter((item) => item.id === assetOrg.buildingId)[0];
-    const assetGroup = groupsManaged.filter((group) => group.id === asset.groupId)[0];
-    const assetFloor = floors.filter(
-        (floor) => floor.buildingId === assetBuilding.id && floor.floorNumber === assetGroup.floorNumber
-    )[0];
+    const own = placesOfOrg(places, asset.orgId);
+    const assetOrg = own?.org;
+    const assetGroup = groupsManaged.find((group) => group.id === asset.groupId);
     const [status, setStatus] = useState("unknown");
     const sensorStateFiltered = sensorsState.filter((sensor) => sensor.assetId === asset.id);
 
@@ -62,11 +52,10 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     }, [asset, digitalTwinsState, sensorStateFiltered]);
 
     const clickHandler = () => {
+        const floors = floorsOfSite(own, siteId ?? undefined);
+        const floor = floors.find((f) => f.floor.id === asset.floorId) ?? floors[0];
+        selectPlace(assetOrg ?? null, own?.sites.find((site) => site.id === siteId) ?? null, floor?.floor ?? null);
         selectAssetMarker(true);
-        selectBuilding(assetBuilding);
-        selectFloor(assetFloor);
-        selectOrg(assetOrg);
-        selectGroup(assetGroup);
         selectAsset(asset);
     };
 
@@ -82,7 +71,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
             <Tooltip sticky opacity={1}>
                 <span style={{ fontWeight: "bold" }}>{`Asset_${asset.assetUid}`}</span>
                 <br />
-                Org: {assetOrg.acronym} - Group: {assetGroup.acronym}
+                Org: {assetOrg?.acronym} - Group: {assetGroup?.acronym}
                 <br />
                 Description: {asset.description}
                 <br />

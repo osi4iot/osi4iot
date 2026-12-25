@@ -7,6 +7,8 @@ import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
+import { ISpace } from "../TableColumns/spaces";
+import { floorLabel } from "../PlatformAdminOptions/sitesModel";
 import { IDigitalTwinState, ISensorState } from "../Geolocation/GeolocationContainer";
 import { findOutStatus } from "../Geolocation/statusTools";
 
@@ -43,6 +45,7 @@ export interface SwitcherTables {
     orgs: IOrgOfGroupsManaged[];
     buildings: IBuilding[];
     floors: IFloor[];
+    spaces: ISpace[];
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
 }
@@ -62,26 +65,24 @@ export const normalizeText = (text: string): string =>
         .toLowerCase()
         .trim();
 
-export const placeOf = (building: IBuilding | null, floor: IFloor | null, group: IGroupManaged | null): string => {
+export const placeOf = (building: IBuilding | null, floor: IFloor | null): string => {
     if (!building) return NO_PLACE;
-    const floorNumber = floor ? floor.floorNumber : group?.floorNumber;
-    if (floorNumber === undefined || floorNumber === null) return building.name;
-    return `${building.name} · Floor ${floorNumber}`;
+    return floor ? `${building.name} · ${floorLabel(floor)}` : building.name;
 };
 
 const asStatus = (state: string): SwitcherStatus =>
     state === "alerting" ? "alerting" : state === "pending" ? "pending" : "ok";
 
 export const buildSwitcherEntries = (tables: SwitcherTables, recent: RecentTwins): SwitcherEntry[] => {
-    const { assets, digitalTwins, groups, orgs, buildings, floors, digitalTwinsState, sensorsState } = tables;
+    const { assets, digitalTwins, groups, orgs, buildings, floors, spaces, digitalTwinsState, sensorsState } = tables;
     return assets.map((asset) => {
         const org = orgs.find((o) => o.id === asset.orgId) || null;
         const group = groups.find((g) => g.id === asset.groupId) || null;
-        const building = org ? buildings.find((b) => b.id === org.buildingId) || null : null;
-        const floor =
-            building && group
-                ? floors.find((f) => f.buildingId === building.id && f.floorNumber === group.floorNumber) || null
-                : null;
+        // its floor or, without one (a conceptual asset), the main site of its organization
+        const own = floors.find((f) => f.id === asset.floorId);
+        const building = buildings.find((b) => b.id === (own?.buildingId ?? org?.buildingId)) || null;
+        const floor = (building && own) || null;
+        const space = spaces.find((s) => s.id === asset.spaceId);
         const twins: SwitcherTwin[] = digitalTwins
             .filter((dt) => dt.assetId === asset.id)
             .map((dt) => ({ digitalTwin: dt, lastUsedAt: recent[String(dt.id)] ?? null }))
@@ -100,7 +101,7 @@ export const buildSwitcherEntries = (tables: SwitcherTables, recent: RecentTwins
             (max, t) => (t.lastUsedAt !== null && (max === null || t.lastUsedAt > max) ? t.lastUsedAt : max),
             null,
         );
-        const place = placeOf(building, floor, group);
+        const place = placeOf(building, floor);
         const searchText = normalizeText(
             [
                 asset.description,
@@ -110,6 +111,7 @@ export const buildSwitcherEntries = (tables: SwitcherTables, recent: RecentTwins
                 group?.acronym,
                 org?.name,
                 place,
+                space?.name,
                 ...twins.map((t) => `${t.digitalTwin.description} ${t.digitalTwin.digitalTwinUid}`),
             ]
                 .filter(Boolean)

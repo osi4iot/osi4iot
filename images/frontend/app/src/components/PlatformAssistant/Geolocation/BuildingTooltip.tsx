@@ -40,7 +40,7 @@ const BuildingTooltip: FC<BuildingTooltipProps> = ({ buildingName, orgsInBuildin
                 (orgsInBuilding.length === 1 || orgSelected) ?
                     <Tooltip sticky opacity={1}>
                         <div>
-                            <span style={{ fontWeight: 600 }}>Building:</span>{` ${buildingName}`}
+                            <span style={{ fontWeight: 600 }}>Site:</span>{` ${buildingName}`}
                         </div>
                         <div>
                             <span style={{ fontWeight: 'bold' }}>Org:</span>
@@ -50,12 +50,12 @@ const BuildingTooltip: FC<BuildingTooltipProps> = ({ buildingName, orgsInBuildin
                     :
                     <Tooltip sticky opacity={1}>
                         <div>
-                            <span style={{ fontWeight: 600 }}>Building:</span>{` ${buildingName}`}
+                            <span style={{ fontWeight: 600 }}>Site:</span>{` ${buildingName}`}
                         </div>
                         {orgsInBuilding.length !== 0 ?
                             <>
                                 <div>
-                                    <span style={{ fontWeight: 600 }}>Orgs in building:</span>
+                                    <span style={{ fontWeight: 600 }}>Orgs in it:</span>
                                 </div>
                                 <Ul>
                                     {

@@ -40,6 +40,9 @@ import {
     SwitcherTwin,
 } from "../AssetSwitcher/assetSwitcherData";
 import openDigitalTwin from "../Geolocation/openDigitalTwin";
+import { buildMapPlaces, groupHasFloor, spotOf, spotsOf } from "../Geolocation/mapPlaces";
+import { ISpace } from "../TableColumns/spaces";
+import { GroupPlacesRow } from "../OrganizationAdminOptions/groupPlacesModel";
 import LiveAssetPositions from "../Geolocation/LiveAssetPositions";
 import { assetOfSubjects, LivePosition, withKeptPositions, withLivePositions } from "../Geolocation/liveAssetPositions";
 
@@ -149,27 +152,6 @@ const findAssetsWithMarker = (assetTypes: IAssetType[], assets: IAsset[]) =>
         return look.geolocationMode === "dynamic" && !!look.markerSvgString;
     });
 
-const filterAssetWithMarker = (
-    assetsWithMarker: IAsset[],
-    buildings: IBuilding[],
-    orgsOfGroupsManagedTable: IOrgOfGroupsManaged[],
-) => {
-    const assetsWithMarkerFiltered = assetsWithMarker.filter((asset) => {
-        const assetOrg = orgsOfGroupsManagedTable.filter((org) => org.id === asset.orgId)[0];
-        const assetBuilding = buildings.filter((building) => building.id === assetOrg.buildingId)[0];
-        const assetBuildingOuterBounds = assetBuilding.outerBounds;
-        if (
-            asset.latitude < assetBuildingOuterBounds[0][0] ||
-            asset.latitude > assetBuildingOuterBounds[1][0] ||
-            asset.longitude < assetBuildingOuterBounds[0][1] ||
-            asset.longitude > assetBuildingOuterBounds[1][1]
-        )
-            return true;
-        else return false;
-    });
-    return assetsWithMarkerFiltered;
-};
-
 const findBounds = (buildings: IBuilding[], assetsWithMarker: IAsset[]) => {
     let outerBounds: number[][] = [
         [35.55010533588552, -10.56884765625],
@@ -230,6 +212,8 @@ const findBounds = (buildings: IBuilding[], assetsWithMarker: IAsset[]) => {
 const HOME_TABLES: TableName[] = [
     "buildings",
     "floors",
+    "spaces",
+    "groupPlaces",
     "orgsOfGroupsViewable",
     "groupsViewable",
     "assetTypes",
@@ -257,6 +241,8 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     // ---- datos del servidor (TanStack Query, compartidos con el resto de capas)
     const buildingsTable = useTable("buildings");
     const floorsTable = useTable("floors");
+    const spacesTable = useTable("spaces") as ISpace[];
+    const groupPlacesTable = useTable("groupPlaces") as GroupPlacesRow[];
     // every group the user is a member of, whatever its role (the group admin layer: only those it manages)
     const orgsOfGroupsManagedTable = useTable("orgsOfGroupsViewable");
     const groupsManagedTable = useTable("groupsViewable");
@@ -265,7 +251,8 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     // the Geolocation page shows the root assets: the subassets of a fleet are seen on the Map panel of their root's
     // digital twin (docs/grafo_assets.md); the conceptual ones, without position, in the Contents view (§18.6)
     const rootAssets = useMemo(() => allAssetsTable.filter((asset) => asset.parentAssetId == null), [allAssetsTable]);
-    const assetsTable = useMemo(() => rootAssets.filter((asset) => !isConceptualAsset(asset)), [rootAssets]);
+    const onMap = useCallback((assets: IAsset[]) => assets.filter((asset) => asset.parentAssetId == null && !isConceptualAsset(asset)), []);
+    const assetsTable = useMemo(() => onMap(allAssetsTable), [onMap, allAssetsTable]);
     const sensorTypesTable = useTable("sensorTypes");
     const sensorsTable = useTable("sensors");
     const digitalTwinsQuery = useTableQuery("digitalTwins");
@@ -276,6 +263,20 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const buildingsFiltered = useMemo(() => filterBuildings(buildingsTable), [buildingsTable]);
     const floorsFiltered = useMemo(() => filterFloors(floorsTable), [floorsTable]);
 
+    // the sites, floors and spaces of the user, by organization and group (docs/lugares_y_espacios.md)
+    const places = useMemo(
+        () =>
+            buildMapPlaces({
+                orgs: orgsOfGroupsManagedTable,
+                groups: groupsManagedTable,
+                rows: groupPlacesTable,
+                buildings: buildingsFiltered,
+                floors: floorsFiltered,
+                spaces: spacesTable,
+            }),
+        [orgsOfGroupsManagedTable, groupsManagedTable, groupPlacesTable, buildingsFiltered, floorsFiltered, spacesTable],
+    );
+
     // Activos con marcador en el mapa: su última geolocalización se pide solo si hay activos de ese tipo
     const assetsWithMarkerCandidates = useMemo(
         () => findAssetsWithMarker(assetTypesTable, assetsTable),
@@ -285,18 +286,18 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         assetsWithMarkerCandidates.length !== 0 && buildingsFiltered.length !== 0 && orgsOfGroupsManagedTable.length !== 0;
     const lastGeolocationsQuery = useTableQuery("lastGeolocations", { enabled: lastGeolocationsEnabled });
     // The assets with the position kept in their state (the assets that move; the others, and those without one, at
-    // their own position). An asset that moves is shown with its marker on the map when it is out of its building,
-    // and on its floor plan (its group) when it is in it.
+    // their own position). An asset that moves is shown with its marker on the map when it is out of the sites of its organization,
+    // and on the plan of a floor when it is in one of them.
     const assetsKept = useMemo(
-        () => (lastGeolocationsEnabled && lastGeolocationsQuery.data ? withKeptPositions(assetsTable, lastGeolocationsQuery.data) : assetsTable),
-        [lastGeolocationsEnabled, lastGeolocationsQuery.data, assetsTable],
+        () => (lastGeolocationsEnabled && lastGeolocationsQuery.data ? withKeptPositions(allAssetsTable, lastGeolocationsQuery.data) : allAssetsTable),
+        [lastGeolocationsEnabled, lastGeolocationsQuery.data, allAssetsTable],
     );
     const markersOf = useCallback(
         (assets: IAsset[]) =>
             lastGeolocationsEnabled && lastGeolocationsQuery.data
-                ? filterAssetWithMarker(findAssetsWithMarker(assetTypesTable, assets), buildingsFiltered, orgsOfGroupsManagedTable)
+                ? findAssetsWithMarker(assetTypesTable, onMap(assets)).filter((asset) => spotOf(places, asset).outside)
                 : ([] as IAsset[]),
-        [lastGeolocationsEnabled, lastGeolocationsQuery.data, assetTypesTable, buildingsFiltered, orgsOfGroupsManagedTable],
+        [lastGeolocationsEnabled, lastGeolocationsQuery.data, assetTypesTable, onMap, places],
     );
     // at the kept positions: the bounds of the map
     const assetsWithMarker = useMemo(() => markersOf(assetsKept), [markersOf, assetsKept]);
@@ -324,6 +325,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     // a new reading of the kept positions replaces what came live before it
     useEffect(() => setLivePositions({}), [lastGeolocationsQuery.data]);
     const assetsLive = useMemo(() => withLivePositions(assetsKept, livePositions), [assetsKept, livePositions]);
+    const spots = useMemo(() => spotsOf(places, assetsLive), [places, assetsLive]);
     const assetsWithMarkerLive = useMemo(() => markersOf(assetsLive), [markersOf, assetsLive]);
     const computedOuterBounds = useMemo(() => findBounds(buildingsFiltered, assetsWithMarker), [buildingsFiltered, assetsWithMarker]);
     const [outerBounds, setOuterBounds] = usePersistentState("home.outerBounds", computedOuterBounds);
@@ -373,6 +375,10 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
 
     const refreshBuildings = useCallback(() => reloadTable("buildings"), []);
     const refreshFloors = useCallback(() => reloadTable("floors"), []);
+    const refreshSpaces = useCallback(() => {
+        reloadTable("spaces");
+        reloadTable("groupPlaces");
+    }, []);
     const refreshOrgsOfGroupsManaged = useCallback(() => reloadTable("orgsOfGroupsViewable"), []);
     const refreshGroupsManaged = useCallback(() => reloadTable("groupsViewable"), []);
     const refreshAssetTypes = useCallback(() => reloadTable("assetTypes"), []);
@@ -408,6 +414,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                           orgs: orgsOfGroupsManagedTable,
                           buildings: buildingsFiltered,
                           floors: floorsFiltered,
+                          spaces: spacesTable,
                           digitalTwinsState,
                           sensorsState,
                       },
@@ -422,6 +429,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
             orgsOfGroupsManagedTable,
             buildingsFiltered,
             floorsFiltered,
+            spacesTable,
             digitalTwinsState,
             sensorsState,
             recentTwins,
@@ -455,10 +463,13 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         const digitalTwin = twin.digitalTwin;
         if (isDigitalTwinViewerOpen && digitalTwinSelected?.id === digitalTwin.id) return;
         // the map keeps the place of the asset: building, floor, org, group and asset
-        if (entry.building) setBuildingSelected(entry.building);
-        if (entry.floor) setFloorSelected(entry.floor);
+        if (entry.building) {
+            setBuildingSelected(entry.building);
+            setFloorSelected(entry.floor);
+        }
         if (entry.org) setOrgSelected(entry.org);
-        if (entry.group) setGroupSelected(entry.group);
+        // (the group is a filter of the map: that of another group would hide the asset)
+        if (groupSelected && groupSelected.id !== entry.group?.id) setGroupSelected(null);
         setAssetSelected(entry.asset);
         setSensorSelected(null);
         setSensorWithCameraSelected(false);
@@ -485,6 +496,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                 orgs: orgsOfGroupsManagedTable,
                 buildings: buildingsFiltered,
                 floors: floorsFiltered,
+                spaces: spacesTable,
                 digitalTwinsState,
                 sensorsState,
             },
@@ -526,21 +538,19 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         setOuterBounds(outerBounds);
     };
 
-    const selectBuilding = (building: IBuilding) => {
-        setBuildingSelected(building);
-    };
-
-    const selectFloor = (floor: IFloor) => {
-        setFloorSelected(floor);
-    };
-
-    const selectOrg = (org: IOrgOfGroupsManaged) => {
+    // where the map is: null, not chosen
+    const selectPlace = (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => {
         setOrgSelected(org);
-        setGroupSelected(null);
+        setBuildingSelected(site);
+        setFloorSelected(floor);
+        // the group goes on being the filter if it has something there
+        const keepsGroup = groupSelected && groupSelected.orgId === org?.id && (!floor || groupHasFloor(places, groupSelected.id, floor.id));
+        if (!keepsGroup) setGroupSelected(null);
         setAssetSelected(null);
+        setAssetMarkerSelected(false);
     };
 
-    const selectGroup = (group: IGroupManaged) => {
+    const selectGroup = (group: IGroupManaged | null) => {
         setGroupSelected(group);
         setAssetSelected(null);
     };
@@ -631,21 +641,20 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                             {optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION && (
                                 <GeolocationContainer
                                     buildings={buildingsFiltered}
-                                    floors={floorsFiltered}
-                                    orgsOfGroupsManaged={orgsOfGroupsManagedTable}
+                                    places={places}
+                                    spots={spots}
+                                    allAssets={assetsLive}
                                     groupsManaged={groupsManagedTable}
                                     assetTypes={assetTypesTable}
-                                    assets={assetsLive}
+                                    assets={onMap(assetsLive)}
                                     assetsWithMarker={assetsWithMarkerLive}
                                     sensorTypes={sensorTypesTable}
                                     sensors={sensorsTable}
                                     digitalTwins={digitalTwinsTable}
                                     buildingSelected={buildingSelected}
-                                    selectBuilding={selectBuilding}
                                     floorSelected={floorSelected}
-                                    selectFloor={selectFloor}
                                     orgSelected={orgSelected}
-                                    selectOrg={selectOrg}
+                                    selectPlace={selectPlace}
                                     groupSelected={groupSelected}
                                     selectGroup={selectGroup}
                                     assetSelected={assetSelected}
@@ -657,7 +666,10 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     digitalTwinSelected={digitalTwinSelected}
                                     selectDigitalTwin={selectDigitalTwin}
                                     refreshBuildings={refreshBuildings}
-                                    refreshFloors={refreshFloors}
+                                    refreshFloors={() => {
+                                        refreshFloors();
+                                        refreshSpaces();
+                                    }}
                                     refreshOrgsOfGroupsManaged={refreshOrgsOfGroupsManaged}
                                     refreshGroupsManaged={refreshGroupsManaged}
                                     refreshAssetTypes={refreshAssetTypes}
@@ -691,7 +703,8 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                             digitalTwinGltfData={digitalTwinGltfData}
                                             assetS3Folders={assetS3Folders}
                                             orgSelected={orgSelected}
-                                            groupSelected={groupSelected}
+                                            // (that of the asset: the one of the map is only its filter)
+                                            groupSelected={groupsManagedTable.find((group) => group.id === assetSelected?.groupId) ?? groupSelected}
                                             close3DViewer={handleCloseViewer}
                                             fetchFemResFileWorker={fetchFemResFileWorker}
                                             refreshDigitalTwins={refreshDigitalTwins}

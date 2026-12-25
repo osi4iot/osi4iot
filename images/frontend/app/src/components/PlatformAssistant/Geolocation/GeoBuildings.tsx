@@ -1,6 +1,7 @@
 import { FC, useEffect } from "react";
 import { useMap, LayerGroup } from 'react-leaflet';
 import { LatLngTuple } from 'leaflet';
+import { MapPlaces, Spots } from "./mapPlaces";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import { IBuilding } from "../TableColumns/buildingsColumns";
@@ -15,17 +16,14 @@ import GeoAssetMarker from "./GeoAssetMarker";
 interface GeoBuildingsProps {
     outerBounds: number[][];
     buildings: IBuilding[];
+    places: MapPlaces;
+    spots: Spots;
+    allAssets: IAsset[];
     buildingSelected: IBuilding | null;
-    selectBuilding: (buildingSelected: IBuilding) => void;
-    floors: IFloor[];
     floorSelected: IFloor | null;
-    selectFloor: (floorSelected: IFloor) => void;
     orgSelected: IOrgOfGroupsManaged | null;
-    orgsData: IOrgOfGroupsManaged[];
-    selectOrg: (orgSelected: IOrgOfGroupsManaged) => void;
-    groupSelected: IGroupManaged | null;
+    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
     groupsManaged: IGroupManaged[];
-    selectGroup: (groupSelected: IGroupManaged) => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
     assetTypes: IAssetType[];
@@ -38,17 +36,14 @@ interface GeoBuildingsProps {
 const GeoBuildings: FC<GeoBuildingsProps> = ({
     outerBounds,
     buildings,
+    places,
+    spots,
+    allAssets,
     buildingSelected,
-    selectBuilding,
-    floors,
     floorSelected,
-    selectFloor,
     orgSelected,
-    orgsData,
-    selectOrg,
-    groupSelected,
+    selectPlace,
     groupsManaged,
-    selectGroup,
     digitalTwinsState,
     sensorsState,
     assetTypes,
@@ -71,18 +66,14 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
                 buildings.map(building =>
                     <GeoBuildingWithState
                         key={building.id}
-                        orgsInBuilding={orgsData.filter(org => org.buildingId === building.id)}
                         buildingData={building}
-                        floorsData={floors.filter(floor => floor.buildingId === building.id)}
-                        selectFloor={selectFloor}
+                        places={places}
+                        spots={spots}
+                        allAssets={allAssets}
                         floorSelected={floorSelected}
                         buildingSelected={buildingSelected}
-                        selectBuilding={selectBuilding}
                         orgSelected={orgSelected}
-                        selectOrg={selectOrg}
-                        groupsManaged={groupsManaged}
-                        groupSelected={groupSelected}
-                        selectGroup={selectGroup}
+                        selectPlace={selectPlace}
                         digitalTwinsState={digitalTwinsState}
                         sensorsState={sensorsState}
                     />
@@ -94,18 +85,13 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
                     <GeoAssetMarker
                         key={asset.id}
                         asset={asset}
+                        places={places}
+                        siteId={spots[asset.id]?.siteId ?? null}
                         selectAsset={selectAsset}
                         selectAssetMarker={selectAssetMarker}
                         assetTypes={assetTypes}
-                        buildings={buildings}
-                        selectBuilding={selectBuilding}
-                        floors={floors}
-                        selectFloor={selectFloor}
-                        orgsData={orgsData}
-                        selectOrg={selectOrg}
+                        selectPlace={selectPlace}
                         groupsManaged={groupsManaged}
-                        groupSelected={groupSelected}
-                        selectGroup={selectGroup}
                         digitalTwinsState={digitalTwinsState}
                         sensorsState={sensorsState}
                     />
