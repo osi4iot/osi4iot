@@ -881,3 +881,6 @@ auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.78 las
 Imágenes (2026-12-25): frontend 2.0.46 (los lugares de un grupo se eligen a la derecha del plano, Geolocation ya no dibuja
 el gemelo y los sensores alrededor del asset y System monitoring se abre en el Viewer); admin_api sigue en 2.0.34,
 pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.79 las despliega.
+
+Imágenes (2026-12-25): frontend 2.0.47 (el panel Map avisa cuando no tiene mapa base); admin_api sigue en 2.0.34,
+pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.80 las despliega.
