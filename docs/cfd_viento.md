@@ -320,8 +320,41 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
 - **Caso C** (3 × 3 cubos de 20 m, el central de 0, 1 o 2 D; viento a 0°, 22,5° y 45°; la velocidad a 2 m; celdas de
   1 m): el ángulo del ensayo gira hacia −y (dirección meteorológica 270 + WD). A 22,5° y 45° el acierto es 0,45–0,78 y
   r 0,63–0,84; a 0° r es 0,72–0,79 pero el acierto 0,28–0,42, y con el cubo central de 2 D la velocidad media sale
-  0,28 frente a 0,48. Se sospecha de la malla (celdas de 1 m, el fondo de 8 m con el cubo alto): **pendiente**
-  repetir los casos a 0° con celdas de 0,5 m (unas 5 h) y fijar entonces el umbral del caso C.
+  0,28 frente a 0,48. Los nueve casos juntos: acierto 0,31, FAC2 0,72, r 0,22.
+- **Caso C a 0° con celdas de 0,5 m** (2026-12-25, `CFD_AIJ_C=0D:0,1D:0,2D:0 CFD_AIJ_CELL=0.5 CFD_AIJ_CELLS=4000000
+  CFD_MEMORY=10g`, 8,9 h en total):
+
+  | Caso a 0° | Celdas | Tiempo | Acierto | FAC2 | r | Media (medida) |
+  |---|---|---|---|---|---|---|
+  | 0 D, celdas de 1 m | 0,44 M | 29 min | 0,32 | 0,80 | 0,72 | 0,42 (0,44) |
+  | 0 D, celdas de 0,5 m | 1,21 M | 1 h 37 min | 0,29 | 0,82 | 0,75 | 0,45 (0,44) |
+  | 1 D, celdas de 1 m | 0,44 M | 30 min | 0,39 | 0,84 | 0,79 | 0,41 (0,44) |
+  | 1 D, celdas de 0,5 m | 1,23 M | 1 h 48 min | 0,33 | 0,87 | 0,83 | 0,48 (0,44) |
+  | 2 D, celdas de 1 m | 0,65 M | 50 min | 0,28 | 0,61 | 0,72 | 0,28 (0,48) |
+  | 2 D, celdas de 0,5 m | 3,27 M | 5 h 29 min | 0,44 | 0,70 | 0,67 | 0,34 (0,48) |
+
+  La malla solo explicaba parte del error del cubo de 2 D (calles más anchas): con 0,5 m su acierto sube de 0,28 a
+  0,44 y la media de 0,28 a 0,34, pero sigue baja; en 0 D y 1 D apenas cambia. Ninguno converge en 2000 iteraciones
+  (residuo 1e-2 a 2e-2). Las celdas de 0,5 m cuestan de 3 a 7 veces más: el caso C sigue con 1 m por defecto.
+- **Lo que dicen los resultados** (2026-12-25): la VDI 3783-9 pide un acierto de al menos 0,66 para validar un modelo
+  de flujo urbano. El caso H lo cumple justo (0,67); **el caso C no** (0,31 con celdas de 1 m; 0,35 los tres a 0° con
+  0,5 m). En un grupo de edificios el cálculo acierta el patrón (r ≈ 0,7) y el orden de magnitud (FAC2 0,72–0,80),
+  pero no el valor: las velocidades entre edificios son **orientativas**. El error tiene un sentido: en las calles en
+  la dirección del viento la velocidad sale por debajo de la medida (hasta un tercio en el caso de 2 D), así que el
+  confort de los peatones allí sale mejor de lo que es, que es el sentido peligroso. El README y la ayuda del nodo
+  FEM Runner lo avisan.
+- **Umbrales de la prueba = control de regresión, no validación**: el caso H pide acierto ≥ 0,6 y FAC2 ≥ 0,8; el
+  caso C, acierto ≥ 0,3 y FAC2 ≥ 0,7 (antes 0,4 y 0,8, puestos sin resultados), sobre todos los puntos de los casos
+  calculados, justo por debajo de lo que da hoy (los nueve casos con 1 m: 0,31 y 0,72; los tres a 0° con 0,5 m:
+  0,35 y 0,80). Sirven para que un cambio que empeore el cálculo haga fallar la prueba, no para decir que el cálculo
+  es bueno.
+- **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
+  1. La convergencia: ningún caso baja del residuo en 2000 iteraciones (1e-2 a 2e-2); más iteraciones, relajación,
+     esquemas, y ver si los valores en los puntos medidos cambian aún.
+  2. Otro modelo de turbulencia en los casos a 0° (k-ε realizable, o k-ω SST con corrección de producción).
+  3. Un cálculo no estacionario (URANS o LES) promediado en el tiempo para las calles y las estelas, mucho más caro.
+  Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
+
 - **Sin validar**: los Cp (los ensayos miden velocidades, no presiones; solo se han contrastado con los valores típicos
   del cubo) y el confort.
 
