@@ -1088,6 +1088,19 @@ subido, estático o dinámico, posición arrastrando en un mapa) y *From templat
 sensor (*Custom sensor*: icono y JSON de *measurements*). Primero se define el asset con su grafo y su gemelo, y de él se
 hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
 
+*Escrito el 2026-12-25, sin probar en una plataforma.*
+- Un asset o sensor sin plantilla lleva `assetTypeId` / `sensorTypeId` `null`, el tipo `Custom` y su propio icono
+  (`iconSvgString`, `iconSvgFileName`; el asset, también `geolocationMode`). Pasar de plantilla a *custom* conserva el
+  aspecto que tenía; de *custom* a plantilla, copia el de la plantilla (los *triggers* de G3a).
+- La biblioteca es Material Design (`react-icons/md`), no Lucide: la plataforma dibuja los iconos por su relleno, y los
+  de Lucide, hechos de trazos, saldrían como manchas. También se ofrecen los iconos que ya usa la organización.
+- El marcador del mapa lo hace admin_api con el icono en un *pin*, siempre (también si es estático, por si se cambia).
+- Un SVG se rechaza, no se arregla, si lleva algo que no sea dibujo (`utils/svgIcon.ts`).
+- El gemelo de un asset dinámico nace guardando su posición aunque aún no tenga sensor de geolocalización.
+- Ese sensor tiene que venir de la plantilla *Geolocation* (o *Mobile geolocation*): la plataforma lo reconoce por el
+  nombre del tipo, así que uno *custom* no mueve el asset.
+- *Save as template* guarda los sensores y subassets *custom* con su icono (`sensorType: "Custom"`, `iconSvgString`).
+
 **Lugares y espacios** (por diseñar antes de escribir nada):
 - Un nivel más, los **espacios** (*Spaces*): las subdivisiones (*features*) del GeoJSON de una planta, con un nombre que
   se ve en Geolocation. Hoy un grupo es una sola *feature* de una planta.

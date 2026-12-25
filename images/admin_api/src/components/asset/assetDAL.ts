@@ -21,6 +21,7 @@ import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
 import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOfAsset, removeEmptyFolders, syncAssetGraph } from "../assetGraph/assetGraphDAL";
+import { CUSTOM_TYPE } from "../../utils/svgIcon";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
 	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
@@ -287,8 +288,9 @@ const positionOf = (asset: IAsset): string | null =>
 export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	const queryString = `INSERT INTO grafanadb.asset (group_id, asset_uid,
 		asset_type_id, description, geolocation, icon_radio, icon_size_factor,
-		context, nature, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+		context, nature, type_name, icon_svg_file_name, icon_svg_string, marker_svg_string, geolocation_mode,
+		created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
 		RETURNING id, group_id AS "groupId",
 		asset_uid AS "assetUid",
 		asset_type_id AS "assetTypeId",
@@ -308,6 +310,12 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 		assetData.iconSizeFactor,
 		assetData.context ?? "asset",
 		assetData.nature ?? "physical",
+		// with a template, the trigger copy_asset_template puts those of the template
+		CUSTOM_TYPE,
+		assetData.iconSvgFileName ?? null,
+		assetData.iconSvgString ?? null,
+		assetData.markerSvgString ?? null,
+		assetData.geolocationMode ?? "static",
 	]);
 	const newAsset = result.rows[0] as IAsset;
 	// its row in the IoT DB's asset states, with the default state (OK, no alarms)
@@ -329,10 +337,15 @@ const announceAssetToPipelines = async (action: "create" | "update", asset: IAss
 	}
 };
 
+// a sensor of a structure without a template: with its own icon (docs/grafo_assets.md §23)
+export const isCustomSensorRef = (sensorRef: { sensorType?: string; iconSvgString?: string }): boolean =>
+	sensorRef.sensorType === CUSTOM_TYPE && !!sensorRef.iconSvgString;
+
 // the sensors whose type the organization of the group does not have: "sensor_1 (Mobile motion)"
 export const checkSensorReferences = async (group: IGroup, assetData: CreateAssetDto): Promise<string[]> => {
 	const wrong: string[] = [];
 	for (const sensorRef of assetData.sensorsRef ?? []) {
+		if (isCustomSensorRef(sensorRef)) continue;
 		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
 		if (!sensorType) wrong.push(`${sensorRef.sensorRef} ("${sensorRef.sensorType}")`);
 	}
@@ -349,7 +362,7 @@ export const createNewAsset = async (
 	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const groupId = group.id;
 
-	const assetInput: IAsset = { ...assetData, groupId, assetUid, context };
+	const assetInput: IAsset = { ...assetData, assetTypeId: assetData.assetTypeId ?? null, groupId, assetUid, context };
 	const newAsset = await insertAsset(assetInput);
 
 	const topicsRef = assetData.topicsRef;
@@ -374,7 +387,8 @@ export const createNewAsset = async (
 		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
 		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
-		sensorRef.sensorTypeId = sensorType.id;
+		// (a custom sensor of a template has none: it has its own icon)
+		sensorRef.sensorTypeId = isCustomSensorRef(sensorRef) ? null : sensorType.id;
 		await createNewSensor(newAsset.id, sensorRef, sensorUid);
 	}
 
@@ -391,7 +405,7 @@ export const createSystemMonitoringAsset = async (
 	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const groupId = group.id;
 
-	const assetInput: IAsset = { ...assetData, groupId, assetUid, context: "asset" };
+	const assetInput: IAsset = { ...assetData, assetTypeId: assetData.assetTypeId ?? null, groupId, assetUid, context: "asset" };
 	const newAsset = await insertAsset(assetInput);
 
 	const topicsRef = assetData.topicsRef;
@@ -424,15 +438,29 @@ export const createSystemMonitoringAsset = async (
 	return newAsset;
 };
 
+export interface ICustomLook {
+	typeName?: string;
+	iconSvgString?: string;
+	iconSvgFileName?: string;
+	markerSvgString?: string;
+	geolocationMode?: string;
+}
+
 export const updateAssetByPropName = async (
 	propName: string,
 	propValue: string | number,
-	asset: IAsset
+	asset: IAsset,
+	// what changes in the look of a custom asset; null: it is not changed here (that of a template, by its trigger)
+	look: ICustomLook | null = null
 ): Promise<void> => {
 	const query = `UPDATE grafanadb.asset SET description = $1,
 				geolocation = $2, icon_radio = $3,
 				icon_size_factor = $4,
-				asset_type_id = $5, nature = $7, updated = NOW()
+				asset_type_id = $5, nature = $7,
+				type_name = COALESCE($8, type_name), icon_svg_string = COALESCE($9, icon_svg_string),
+				icon_svg_file_name = COALESCE($10, icon_svg_file_name),
+				marker_svg_string = COALESCE($11, marker_svg_string),
+				geolocation_mode = COALESCE($12, geolocation_mode), updated = NOW()
 				WHERE grafanadb.asset.${propName} = $6;`;
 	await pool.query(query, [
 		asset.description,
@@ -442,6 +470,11 @@ export const updateAssetByPropName = async (
 		asset.assetTypeId,
 		propValue,
 		asset.nature ?? "physical",
+		look?.typeName ?? null,
+		look?.iconSvgString ?? null,
+		look?.iconSvgFileName ?? null,
+		look?.markerSvgString ?? null,
+		look?.geolocationMode ?? null,
 	]);
 	await announceAssetToPipelines("update", asset);
 };

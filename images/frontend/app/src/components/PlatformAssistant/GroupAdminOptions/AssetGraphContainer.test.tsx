@@ -283,6 +283,7 @@ describe("Group admin → Asset graph", () => {
         expect(screen.queryByText(/Topic references/)).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Nature")).not.toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Taxi 0124" } });
+        fireEvent.change(screen.getByLabelText("Asset settings"), { target: { value: "template" } });
         fireEvent.change(screen.getByLabelText("Template"), { target: { value: "3" } });
         fireEvent.click(screen.getByRole("button", { name: "Create" }));
         expect(screen.queryByRole("alert")).toBeNull();
@@ -294,6 +295,54 @@ describe("Group admin → Asset graph", () => {
             ),
         );
         expect(post.mock.calls[0][1]).not.toHaveProperty("topicsRef");
+    });
+
+    it("creates a custom asset with an icon of the library or of a file", async () => {
+        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: 9, nodeUid: "nd_crane0001", digitalTwinId: 4 } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company");
+        fireEvent.click(screen.getByRole("button", { name: "New" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /New asset/ }));
+        expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Crane" } });
+        fireEvent.change(screen.getByLabelText("Mobility"), { target: { value: "dynamic" } });
+        fireEvent.change(screen.getByLabelText("Search an icon"), { target: { value: "forklift" } });
+        fireEvent.click(screen.getByRole("button", { name: "Forklift" }));
+        // a file that is not an SVG is refused and the icon stays
+        const upload = (name: string, text: string) =>
+            fireEvent.change(screen.getByLabelText("SVG file of the icon"), { target: { files: [Object.assign(new File([text], name), { text: async () => text })] } });
+        upload("photo.svg", "not an svg");
+        expect(await screen.findByRole("alert")).toHaveTextContent("It is not an SVG file");
+        fireEvent.click(screen.getByRole("button", { name: "Create" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        const body = post.mock.calls[0][1];
+        expect(body).toMatchObject({ assetTypeId: null, geolocationMode: "dynamic", iconSvgFileName: "Forklift", description: "Crane" });
+        expect(body.iconSvgString).toMatch(/^<svg [^>]*viewBox="0 0 24 24"><path d=/);
+    });
+
+    it("creates a custom sensor with its icon and measurements", async () => {
+        post.mockResolvedValue({ data: { message: "A new sensor has been created" } });
+        const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)), topic] } });
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company");
+        fireEvent.click(await screen.findByRole("button", { name: "Make or do in Speed topic" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /sensor/i }));
+        expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Oil pressure" } });
+        fireEvent.click(screen.getByRole("button", { name: "Compress" }));
+        const load = (text: string) =>
+            fireEvent.change(screen.getByLabelText("JSON file of the measurements"), {
+                target: { files: [Object.assign(new File([text], "m.json"), { text: async () => text })] },
+            });
+        load("{ wrong");
+        expect(await screen.findByRole("alert")).toHaveTextContent("m.json: It is not valid JSON");
+        load('{"p":{"type":"number","label":"Pressure","units":"bar"}}');
+        await waitFor(() => expect((screen.getByLabelText("Measurements") as HTMLTextAreaElement).value).toContain("bar"));
+        fireEvent.click(screen.getByRole("button", { name: "Create" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        expect(post.mock.calls[0][1]).toMatchObject({ sensorTypeId: null, iconSvgFileName: "Compress", description: "Oil pressure" });
+        expect(JSON.stringify(post.mock.calls[0][1].measurements)).toContain("bar");
     });
 
     it("asks before a move takes away a digital twin with work in it", async () => {

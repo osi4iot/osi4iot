@@ -1,4 +1,4 @@
-import { IsNumber, IsOptional, IsString } from "class-validator";
+import { IsNumber, IsOptional, IsString, MaxLength } from "class-validator";
 
 class UpdateSensorDto {
 	@IsNumber()
@@ -7,8 +7,20 @@ class UpdateSensorDto {
 	@IsString()
 	public description: string;
 
+	// its template; null: a custom sensor
+	@IsOptional()
 	@IsNumber()
-	public sensorTypeId: number;
+	public sensorTypeId?: number | null;
+
+	// its own icon, without a template (docs/grafo_assets.md §23)
+	@IsOptional()
+	@IsString()
+	public iconSvgString?: string;
+
+	@IsOptional()
+	@IsString()
+	@MaxLength(100)
+	public iconSvgFileName?: string;
 
 	// Fields it measures, with label and units (see utils/measurements.ts)
 	@IsOptional()

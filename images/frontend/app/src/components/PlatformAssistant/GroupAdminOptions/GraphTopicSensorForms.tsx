@@ -2,8 +2,9 @@
 // A topic is made in a device (the topics a device publishes or receives) or in an asset (those of its digital twin);
 // admin_api gives it the next free reference of its type in the asset (dev2pdb_3), which the pipelines find it by, so
 // its type and reference do not change afterwards. A sensor is made in a topic: it measures the topic's asset (another
-// of its tree is chosen in its details), with the measurements of its template, which can be written here.
-import { FC, FormEvent, useMemo, useState } from "react";
+// of its tree is chosen in its details). A custom sensor has its own icon and measurements (written, or a JSON file; §23);
+// one from a template starts with those of the template.
+import { ChangeEvent, FC, FormEvent, useMemo, useRef, useState } from "react";
 import { AxiosError } from "axios";
 import { toast } from "react-toastify";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -16,6 +17,8 @@ import { isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
 import { ISensorType } from "../TableColumns/sensorTypesColumns";
 import { GraphForm as Form } from "./GraphAssetForm";
 import { AssetGraph, assetOfNode, GraphNode } from "./assetGraphModel";
+import IconField from "./IconField";
+import { DEFAULT_ICON, LibraryIcon, ownIcons } from "./iconLibrary";
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -191,6 +194,9 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
     );
 };
 
+// what a custom sensor starts with, to be changed
+const MEASUREMENTS_EXAMPLE = measurementsText({ value: { type: "number", label: "Value", units: "-" } });
+
 export type SensorFormMode = { type: "create"; groupId: number; topic: GraphNode } | { type: "edit"; groupId: number; node: GraphNode };
 
 export const GraphSensorForm: FC<{
@@ -216,6 +222,14 @@ export const GraphSensorForm: FC<{
     );
     const first = mode.type === "edit" ? templates.find((t) => t.id === sensor?.sensorTypeId) : templates[0];
     const [templateId, setTemplateId] = useState<number | null>(first?.id ?? null);
+    const [settings, setSettings] = useState<"custom" | "template">(mode.type === "edit" && sensor?.sensorTypeId ? "template" : "custom");
+    const custom = settings === "custom";
+    const [icon, setIcon] = useState<LibraryIcon>(sensor?.iconSvgString ? { name: "Its icon", svg: sensor.iconSvgString } : DEFAULT_ICON.sensor);
+    const [iconChanged, setIconChanged] = useState(mode.type === "create");
+    const orgIcons = useMemo(
+        () => ownIcons([...templates.map((t) => ({ name: t.type, svg: t.iconSvgString })), ...sensors.filter((s) => s.orgId === orgId).map((s) => ({ name: s.description, svg: s.iconSvgString }))]),
+        [templates, sensors, orgId],
+    );
     const [description, setDescription] = useState(sensor?.description ?? "");
     const proposedRef = useMemo(
         () => nextSensorRef(sensors.filter((s) => s.assetId === Number(asset?.assetId)).map((s) => s.sensorRef)),
@@ -223,7 +237,7 @@ export const GraphSensorForm: FC<{
     );
     const [sensorRef, setSensorRef] = useState(proposedRef);
     const [measurements, setMeasurements] = useState(
-        sensor ? measurementsText(sensor.measurements) : measurementsText(first?.defaultMeasurements ?? {}),
+        sensor ? measurementsText(sensor.measurements) : MEASUREMENTS_EXAMPLE,
     );
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -235,11 +249,22 @@ export const GraphSensorForm: FC<{
         if (t && mode.type === "create") setMeasurements(measurementsText(t.defaultMeasurements));
     };
 
+    const file = useRef<HTMLInputElement>(null);
+    const readMeasurements = async (e: ChangeEvent<HTMLInputElement>) => {
+        const chosen = e.target.files?.[0];
+        e.target.value = "";
+        if (!chosen) return;
+        const text = await chosen.text();
+        const wrong = measurementsTextError(text);
+        setError(wrong ? `${chosen.name}: ${wrong}` : null);
+        if (!wrong) setMeasurements(measurementsText(toMeasurements(text)));
+    };
+
     const send = async (e: FormEvent) => {
         e.preventDefault();
         if (!description.trim()) return setError("Write its name");
         if (description.trim().length > 190) return setError("At most 190 characters in its name");
-        if (!templateId && mode.type === "create") return setError("Choose its template");
+        if (!custom && !templateId && mode.type === "create") return setError("Choose its template");
         if (mode.type === "create" && !/^[A-Za-z0-9_-]{1,100}$/.test(sensorRef)) return setError("Its reference has letters, digits, _ and -");
         const wrong = measurementsTextError(measurements);
         if (wrong) return setError(wrong);
@@ -247,6 +272,9 @@ export const GraphSensorForm: FC<{
         setBusy(true);
         const http = getAxiosInstance(refreshToken, authDispatch);
         const config = axiosAuth(accessToken) as any;
+        const look = custom
+            ? { sensorTypeId: null, ...(iconChanged ? { iconSvgString: icon.svg, iconSvgFileName: icon.name.slice(0, 100) } : {}) }
+            : null;
         try {
             if (mode.type === "create") {
                 const topicId = topics.find((t) => t.topicUid === mode.topic.topicUid)?.id;
@@ -256,7 +284,7 @@ export const GraphSensorForm: FC<{
                     {
                         topicId,
                         description: description.trim(),
-                        sensorTypeId: templateId,
+                        ...(look ?? { sensorTypeId: templateId }),
                         sensorRef,
                         measurements: JSON.stringify(toMeasurements(measurements)),
                     },
@@ -272,7 +300,7 @@ export const GraphSensorForm: FC<{
                     {
                         topicId: sensor.topicId,
                         description: description.trim(),
-                        sensorTypeId: templateId ?? sensor.sensorTypeId,
+                        ...(look ?? { sensorTypeId: templateId ?? sensor.sensorTypeId }),
                         measurements: JSON.stringify(toMeasurements(measurements)),
                     },
                     config,
@@ -294,17 +322,47 @@ export const GraphSensorForm: FC<{
             <h2>{title}</h2>
             {mode.type === "create" && <p>It measures {asset?.name ?? "the asset of the topic"}; another asset of its tree is chosen in its details.</p>}
             <label>
-                Template
-                <select value={templateId ?? ""} onChange={(e) => chooseTemplate(Number(e.target.value))}>
-                    {mode.type === "edit" && !first && <option value="">{sensor?.sensorType ?? "—"} (its own copy)</option>}
-                    {templates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                            {t.type}
-                            {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
-                        </option>
-                    ))}
+                Sensor settings
+                <select
+                    value={settings}
+                    onChange={(e) => {
+                        const next = e.target.value === "template" ? "template" : "custom";
+                        setSettings(next);
+                        if (next === "template" && templateId) chooseTemplate(templateId);
+                    }}
+                >
+                    <option value="custom">Custom sensor</option>
+                    <option value="template" disabled={templates.length === 0}>
+                        From template
+                    </option>
                 </select>
             </label>
+            {custom ? (
+                <IconField
+                    use="sensor"
+                    value={icon}
+                    own={orgIcons}
+                    onChange={(i) => {
+                        setIcon(i);
+                        setIconChanged(true);
+                        setError(null);
+                    }}
+                    onProblem={setError}
+                />
+            ) : (
+                <label>
+                    Template
+                    <select value={templateId ?? ""} onChange={(e) => chooseTemplate(Number(e.target.value))}>
+                        {mode.type === "edit" && !first && <option value="">{sensor?.sensorType ?? "—"} (its own copy)</option>}
+                        {templates.map((t) => (
+                            <option key={t.id} value={t.id}>
+                                {t.type}
+                                {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
             {mode.type === "create" && (
                 <label>
                     Reference
@@ -325,6 +383,12 @@ export const GraphSensorForm: FC<{
                     style={{ fontFamily: "monospace" }}
                 />
             </label>
+            <div>
+                <button type="button" onClick={() => file.current?.click()}>
+                    JSON file…
+                </button>
+                <input ref={file} type="file" accept=".json,application/json" aria-label="JSON file of the measurements" hidden onChange={(e) => void readMeasurements(e)} />
+            </div>
             <span className="hint">The fields of the topic's messages it measures, with their label and units.</span>
             <Buttons busy={busy} label={mode.type === "create" ? "Create" : "Save"} onCancel={onCancel} error={error} />
         </Form>

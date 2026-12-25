@@ -8,7 +8,10 @@ export default interface ISensor {
 	sensorUid: string;
 	sensorRef: string;
 	sensorType?: string;
-	sensorTypeId: number;
+	// its template; null: a custom sensor, or its template was deleted
+	sensorTypeId: number | null;
+	iconSvgString?: string;
+	iconSvgFileName?: string;
 	topicId: number;
 	topicUid: string;
 	topicType?: string; // e.g. "dev2pdb_wt" (only in some queries: the geolocation sensors)

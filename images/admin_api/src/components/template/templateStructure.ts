@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
-import { createNewAsset, getAssetTypeByTypeAndOrgId, insertAssetType } from "../asset/assetDAL";
+import { CUSTOM_TYPE, iconProblem, markerOfIcon } from "../../utils/svgIcon";
+import { createNewAsset, getAssetTypeByTypeAndOrgId, insertAssetType, isCustomSensorRef } from "../asset/assetDAL";
 import IAsset from "../asset/asset.interface";
 import IGroup from "../group/interfaces/Group.interface";
 import IAssetType from "../asset/assetType.interface";
@@ -39,9 +40,11 @@ export interface ITemplateTopic {
 export interface ITemplateSensor {
 	sensorRef: string;
 	topicRef: string;
+	// "Custom": without a template, with its own icon (§23)
 	sensorType: string;
 	description: string;
 	measurements?: string;
+	iconSvgString?: string;
 }
 
 export interface ITemplateDevice {
@@ -63,7 +66,10 @@ export interface ITemplateFolder {
 export interface ITemplateSubasset {
 	name: string;
 	folder: string[];
+	// "" or "Custom" with an icon: without a template, with its own look (§23)
 	template: string;
+	iconSvgString?: string;
+	geolocationMode?: string;
 	topicsRef: ITemplateTopic[];
 	sensorsRef: ITemplateSensor[];
 	devices: ITemplateDevice[];
@@ -124,12 +130,16 @@ export const parseStructure = (value: unknown): ITemplateStructure | null => {
 			const se = list(r.sensorsRef);
 			const d = list(r.devices);
 			if (!t || !se || !d) return null;
-			subs.push({ name: str(r.name).trim(), folder: pathOf(r.folder), template: str(r.template).trim(), ...ownPartsOf(t, se, d) });
+			subs.push({ name: str(r.name).trim(), folder: pathOf(r.folder), template: str(r.template).trim(), ...customLookOf(r), ...ownPartsOf(t, se, d) });
 		}
 		structure.subassets = subs;
 	}
 	return structure;
 };
+
+// the look of a subasset without template
+const customLookOf = (r: Record<string, unknown>): { iconSvgString?: string; geolocationMode?: string } =>
+	str(r.iconSvgString) ? { iconSvgString: str(r.iconSvgString), geolocationMode: r.geolocationMode === "dynamic" ? "dynamic" : "static" } : {};
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const text = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : typeof v === "string" ? v : JSON.stringify(v));
@@ -155,6 +165,7 @@ const ownPartsOf = (topics: unknown[], sensors: unknown[], devices: unknown[]): 
 				sensorType: str(r.sensorType),
 				description: str(r.description),
 				...(text(r.measurements) !== undefined ? { measurements: text(r.measurements) } : {}),
+				...(str(r.iconSvgString) ? { iconSvgString: str(r.iconSvgString) } : {}),
 			};
 		}),
 		devices: devices.map((d) => {
@@ -169,7 +180,11 @@ const ownPartsOf = (topics: unknown[], sensors: unknown[], devices: unknown[]): 
 
 // the sensor templates a structure names, its subassets' included
 export const sensorTypesOf = (structure: ITemplateStructure | null): string[] => [
-	...new Set([...(structure?.sensorsRef ?? []), ...(structure?.subassets ?? []).flatMap((s) => s.sensorsRef)].map((s) => s.sensorType)),
+	...new Set(
+		[...(structure?.sensorsRef ?? []), ...(structure?.subassets ?? []).flatMap((s) => s.sensorsRef)]
+			.filter((s) => !isCustomSensorRef(s))
+			.map((s) => s.sensorType)
+	),
 ];
 
 // What is wrong in a structure for an organization (empty: nothing)
@@ -190,10 +205,12 @@ export const structureProblems = async (structure: ITemplateStructure, orgId: nu
 		if (!s.sensorRef) problems.push("Each sensor needs its sensorRef");
 		if (sensorRefs.has(s.sensorRef)) problems.push(`Sensor reference ${s.sensorRef} is repeated`);
 		sensorRefs.add(s.sensorRef);
+		const icon = s.iconSvgString ? iconProblem(s.iconSvgString) : null;
+		if (icon) problems.push(`Sensor ${s.sensorRef}: ${icon}`);
 		const m = measurementsProblems(s.measurements);
 		if (m.length) problems.push(`Measurements of the sensor ${s.sensorRef}: ${m.join("; ")}`);
 	}
-	const types = [...new Set(structure.sensorsRef.map((s) => s.sensorType))];
+	const types = [...new Set(structure.sensorsRef.filter((s) => !isCustomSensorRef(s)).map((s) => s.sensorType))];
 	if (types.length) {
 		const known = await pool.query<{ type: string }>(
 			`SELECT type FROM grafanadb.sensor_type WHERE org_id = $1 AND type = ANY($2::text[])`,
@@ -254,6 +271,8 @@ const subtreeProblems = async (structure: ITemplateStructure, orgId: number): Pr
 		if (names.has(s.name.toLowerCase())) problems.push(`The subasset name "${s.name}" is repeated`);
 		names.add(s.name.toLowerCase());
 		if (!known.has(pathKey(s.folder))) problems.push(`Subasset "${s.name}": its folder ${s.folder.join(" / ")} is not in the folders`);
+		const icon = s.iconSvgString ? iconProblem(s.iconSvgString) : null;
+		if (icon) problems.push(`Subasset "${s.name}": ${icon}`);
 		const own = await structureProblems({ topicsRef: s.topicsRef, sensorsRef: s.sensorsRef, devices: s.devices }, orgId);
 		problems.push(...own.map((p) => `Subasset "${s.name}": ${p}`));
 	}
@@ -283,9 +302,10 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 		WHERE at.asset_id = $1 ORDER BY at.topic_ref`,
 		[assetId]
 	);
-	const sensors = await pool.query<{ sensorRef: string; topicRef: string; sensorType: string; description: string; measurements: unknown }>(
+	const sensors = await pool.query<{ sensorRef: string; topicRef: string; sensorType: string; description: string; measurements: unknown; iconSvgString: string | null }>(
 		`SELECT s.sensor_ref AS "sensorRef", at.topic_ref AS "topicRef", COALESCE(s.type_name, '') AS "sensorType",
-			s.description, s.measurements
+			s.description, s.measurements,
+			CASE WHEN s.sensor_type_id IS NULL THEN s.icon_svg_string END AS "iconSvgString"
 		FROM grafanadb.sensor s
 		JOIN grafanadb.asset_topic at ON at.topic_id = s.topic_id AND at.asset_id = s.asset_id
 		WHERE s.asset_id = $1 ORDER BY s.sensor_ref`,
@@ -307,9 +327,11 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 		sensorsRef: sensors.rows.map((s) => ({
 			sensorRef: s.sensorRef,
 			topicRef: s.topicRef,
-			sensorType: s.sensorType,
+			// without a template (custom, or it was deleted): with its own icon
+			sensorType: s.iconSvgString ? CUSTOM_TYPE : s.sensorType,
 			description: s.description ?? "",
 			measurements: JSON.stringify(s.measurements ?? {}),
+			...(s.iconSvgString ? { iconSvgString: s.iconSvgString } : {}),
 		})),
 		devices: [],
 	};
@@ -335,13 +357,20 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 						await walk(n.nodeUid, [...path, n.name]);
 					} else if (n.kind === "asset" && n.assetId) {
 						const own = await structureOfAsset(groupId, Number(n.assetId), false);
-						const type = await pool.query<{ typeName: string | null }>(`SELECT type_name AS "typeName" FROM grafanadb.asset WHERE id = $1`, [
-							n.assetId,
-						]);
+						const type = await pool.query<{ typeName: string | null; iconSvgString: string | null; geolocationMode: string }>(
+							`SELECT type_name AS "typeName", geolocation_mode AS "geolocationMode",
+								CASE WHEN asset_type_id IS NULL THEN icon_svg_string END AS "iconSvgString"
+							FROM grafanadb.asset WHERE id = $1`,
+							[n.assetId]
+						);
+						const ownLook = type.rows[0];
 						subassets.push({
 							name: deviceNameInTemplate(n.name, assetNode.name).slice(0, SUBASSET_NAME_MAX),
 							folder: path,
-							template: type.rows[0]?.typeName ?? "",
+							template: ownLook?.iconSvgString ? CUSTOM_TYPE : (ownLook?.typeName ?? ""),
+							...(ownLook?.iconSvgString
+								? { iconSvgString: ownLook.iconSvgString, geolocationMode: ownLook.geolocationMode }
+								: {}),
 							topicsRef: own.topicsRef,
 							sensorsRef: own.sensorsRef,
 							devices: own.devices,
@@ -393,9 +422,17 @@ export const applyTemplateSubtree = async (
 			continue;
 		}
 		try {
-			const own = s.template ? await getAssetTypeByTypeAndOrgId(Number(group.orgId), s.template) : null;
+			const custom = !!s.iconSvgString;
+			for (const icon of [s.iconSvgString, ...s.sensorsRef.map((x) => x.iconSvgString)]) {
+				const wrong = icon ? iconProblem(icon) : null;
+				if (wrong) throw new Error(wrong);
+			}
+			const own = s.template && !custom ? await getAssetTypeByTypeAndOrgId(Number(group.orgId), s.template) : null;
 			const sub = await createNewAsset(group, {
-				assetTypeId: Number(own?.id ?? parent.assetTypeId),
+				assetTypeId: custom ? null : Number(own?.id ?? parent.assetTypeId),
+				...(custom
+					? { iconSvgString: s.iconSvgString, markerSvgString: markerOfIcon(s.iconSvgString), geolocationMode: s.geolocationMode ?? "static" }
+					: {}),
 				description,
 				iconRadio: parent.iconRadio,
 				iconSizeFactor: parent.iconSizeFactor,

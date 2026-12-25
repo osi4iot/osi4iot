@@ -10,6 +10,7 @@ import {
 	templateOrgOf,
 	twinFromTemplate,
 } from "../template/templateTwin";
+import { CUSTOM_TYPE, iconProblem, markerOfIcon, normalizedIcon } from "../../utils/svgIcon";
 import { applyTemplateDevices, applyTemplateSubtree, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -32,6 +33,7 @@ import {
 	checkInitialAssetGeolocation,
 	checkSensorReferences,
 	createNewAsset,
+	ICustomLook,
 	createNewAssetType,
 	deleteAssetByPropName,
 	deleteAssetTopics,
@@ -745,9 +747,10 @@ class AssetController implements IController {
 				await this.checkNotControlRoomType(req, res, assetData.assetTypeId);
 			}
 			delete assetData.context;
+			const look = this.customLook(req, res, asset, assetData);
 			const nature = await this.natureChange(req, res, asset, assetData);
 			asset = { ...asset, ...assetData };
-			await updateAssetByPropName(propName, propValue, asset);
+			await updateAssetByPropName(propName, propValue, asset, look);
 			if (nature) {
 				await setNatureOfSubassets(Number(asset.groupId), nature.subassetIds, nature.to, asset.longitude, asset.latitude);
 			}
@@ -756,6 +759,41 @@ class AssetController implements IController {
 		} catch (error) {
 			next(error);
 		}
+	};
+
+	// The look of an asset without template: its icon checked, its marker made from it. On an edit (asset): what changes,
+	// or null when it has a template (its look is the template's)
+	private customLook = (
+		req: Request,
+		res: Response,
+		asset: IAsset | null,
+		assetData: Partial<CreateAssetDto>
+	): ICustomLook | null => {
+		const { iconSvgString, iconSvgFileName, geolocationMode } = assetData;
+		delete assetData.iconSvgString;
+		delete assetData.iconSvgFileName;
+		delete assetData.geolocationMode;
+		const templateId = assetData.assetTypeId === undefined ? asset?.assetTypeId : assetData.assetTypeId;
+		if (templateId || isVirtualContext(asset?.context)) return null;
+		if (geolocationMode !== undefined && geolocationMode !== "static" && geolocationMode !== "dynamic") {
+			throw new HttpException(req, res, 400, "geolocationMode is static or dynamic");
+		}
+		const look: ICustomLook = { geolocationMode };
+		if (iconSvgString) {
+			const problem = iconProblem(iconSvgString);
+			if (problem) throw new HttpException(req, res, 400, problem);
+			look.iconSvgString = normalizedIcon(iconSvgString);
+			look.iconSvgFileName = typeof iconSvgFileName === "string" ? iconSvgFileName.slice(0, 100) : "-";
+			look.markerSvgString = markerOfIcon(look.iconSvgString);
+		} else if (!asset) {
+			throw new HttpException(req, res, 400, "An asset without template needs its icon");
+		} else if (geolocationMode === "dynamic" && !asset.markerSvgString && !iconProblem(asset.iconSvgString)) {
+			// it starts to move: its marker, from the icon it has
+			look.markerSvgString = markerOfIcon(normalizedIcon(asset.iconSvgString));
+		}
+		// it leaves its template
+		if (asset?.assetTypeId) look.typeName = CUSTOM_TYPE;
+		return look;
 	};
 
 	// A change of nature (docs/grafo_assets.md §18.5): only on a root asset, its subassets with it. To conceptual: without
@@ -832,6 +870,8 @@ class AssetController implements IController {
 			const assetData: CreateAssetDto = req.body;
 			assetData.description = (assetData.description || "").trim();
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
+			assetData.assetTypeId = assetData.assetTypeId ?? null;
+			const look = this.customLook(req, res, null, assetData);
 			// its place in the asset graph (stage G4b): under an asset it is a subasset, of its root's nature and
 			// without a digital twin, its template's subtree or subassets of its own
 			const parentNodeUid = assetData.parentNodeUid ?? null;
@@ -892,6 +932,10 @@ class AssetController implements IController {
 				throw new HttpException(req, res, 400, topicProblems.join(". "));
 			}
 			for (const sensor of assetData.sensorsRef ?? []) {
+				if (sensor.iconSvgString) {
+					const wrong = iconProblem(sensor.iconSvgString);
+					if (wrong) throw new HttpException(req, res, 400, `Sensor ${sensor.sensorRef ?? ""}: ${wrong}`);
+				}
 				const problems = measurementsProblems(sensor.measurements ?? sensor.payloadJsonSchema);
 				if (problems.length !== 0) {
 					throw new HttpException(req, res, 400, `Measurements of the sensor ${sensor.sensorRef ?? ""}: ${problems.join("; ")}`);
@@ -917,7 +961,7 @@ class AssetController implements IController {
 			const withSubtree = assetData.withSubtree !== false;
 			delete assetData.withSubtree;
 			const templateTwin = withTwin && assetData.assetTypeId ? await getTemplateTwin(Number(assetData.assetTypeId)) : null;
-			const newAsset = await createNewAsset(req.group, assetData);
+			const newAsset = await createNewAsset(req.group, { ...assetData, ...(look ?? {}) } as CreateAssetDto);
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
 			// in its place of the asset graph
 			const nodeUid = await nodeUidOfAsset(Number(newAsset.id));

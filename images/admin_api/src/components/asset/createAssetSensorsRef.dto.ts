@@ -17,6 +17,11 @@ class CreateAssetSensorsRefDto {
 	@IsString()
 	public description: string;
 
+	// the icon of a sensor without template (sensorType "Custom")
+	@IsOptional()
+	@IsString()
+	public iconSvgString?: string;
+
 	// Fields it measures, with label and units (see utils/measurements.ts)
 	@IsOptional()
 	@IsString()

@@ -1,5 +1,6 @@
 // The asset forms of the side panel of the asset graph (stage G4b, docs/grafo_assets.md §22.2): a new asset where it
-// was asked (at the top, in a folder, or a subasset of an asset) and the changes of an asset. No topic or sensor files:
+// was asked (at the top, in a folder, or a subasset of an asset) and the changes of an asset. A custom asset has its own
+// icon and says whether it moves (§23); one from a template is a copy of it. No topic or sensor files:
 // a new asset gets those of its template (the server applies them) and the others are added in the graph. A new
 // root asset gets its digital twin (its template's, or the default one); a subasset has none and takes the nature
 // and, without a position of its own, the place of its root asset.
@@ -20,6 +21,9 @@ import { GraphNode } from "./assetGraphModel";
 import ComputedTopics from "./ComputedTopics";
 import SvgComponent from "../../Tools/SvgComponent";
 import AssetStateHistory from "./AssetStateHistory";
+import IconField from "./IconField";
+import PositionMap from "./PositionMap";
+import { DEFAULT_ICON, LibraryIcon, ownIcons } from "./iconLibrary";
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -99,11 +103,24 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     );
     const firstTemplate = mode.type === "edit" ? templates.find((t) => t.id === editing?.assetTypeId) : templates[0];
     const [templateId, setTemplateId] = useState<number | null>(firstTemplate?.id ?? null);
-    const template = templates.find((t) => t.id === templateId) ?? null;
+    // a custom asset (its own icon, static or dynamic) or a copy of a template (§23)
+    const [settings, setSettings] = useState<"custom" | "template">(mode.type === "edit" && editing?.assetTypeId ? "template" : "custom");
+    const custom = settings === "custom" && !isVirtual;
+    const template = custom ? null : (templates.find((t) => t.id === templateId) ?? null);
+    const [icon, setIcon] = useState<LibraryIcon>(
+        editing?.iconSvgString ? { name: "Its icon", svg: editing.iconSvgString } : DEFAULT_ICON.asset,
+    );
+    const [iconChanged, setIconChanged] = useState(mode.type === "create");
+    const [mobility, setMobility] = useState<"static" | "dynamic">(editing?.geolocationMode === "dynamic" ? "dynamic" : "static");
+    const orgIcons = useMemo(
+        () => ownIcons([...templates.map((t) => ({ name: t.type, svg: t.iconSvgString })), ...assets.filter((a) => a.orgId === orgId).map((a) => ({ name: a.description, svg: a.iconSvgString }))]),
+        [templates, assets, orgId],
+    );
+    const rootAsset = mode.type === "create" ? mode.rootAsset : null;
     const rootNature = mode.type === "create" ? mode.rootAsset?.nature : undefined;
     const [description, setDescription] = useState(editing?.description ?? "");
     const [nature, setNature] = useState<"physical" | "conceptual">(
-        (editing?.nature ?? rootNature ?? firstTemplate?.nature ?? "physical") === "conceptual" ? "conceptual" : "physical",
+        (editing?.nature ?? rootNature ?? "physical") === "conceptual" ? "conceptual" : "physical",
     );
     const [longitude, setLongitude] = useState(editing && editing.longitude !== 0 ? String(editing.longitude) : "");
     const [latitude, setLatitude] = useState(editing && editing.latitude !== 0 ? String(editing.latitude) : "");
@@ -115,6 +132,8 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const [error, setError] = useState<string | null>(null);
 
     const conceptual = nature === "conceptual";
+    // the position written or put on the map
+    const given = Math.abs(num(latitude)) < 90 && Math.abs(num(longitude)) < 180 ? { latitude: num(latitude), longitude: num(longitude) } : null;
     const twinText = !isSubasset && mode.type === "create" ? twinSummaryText(template) : "";
     const subtreeText = !isSubasset && mode.type === "create" ? subtreeSummaryText(template) : "";
     const gives = template ? structureSummary(template) : "";
@@ -122,7 +141,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const problem = (): string | null => {
         if (!description.trim()) return "Write its name";
         if (description.trim().length > 190) return "At most 190 characters in its name";
-        if (mode.type === "create" && !template) return "Choose its template";
+        if (mode.type === "create" && !custom && !template) return "Choose its template";
         if (!conceptual && (longitude.trim() !== "" || latitude.trim() !== "")) {
             const lon = num(longitude);
             const lat = num(latitude);
@@ -142,12 +161,20 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
         setError(null);
         setBusy(true);
         const position = conceptual || (longitude.trim() === "" && latitude.trim() === "") ? { longitude: 0, latitude: 0 } : { longitude: num(longitude), latitude: num(latitude) };
+        // what a custom asset is drawn with; admin_api makes its marker on the map from the icon
+        const look = custom
+            ? {
+                  assetTypeId: null,
+                  geolocationMode: conceptual ? "static" : mobility,
+                  ...(iconChanged ? { iconSvgString: icon.svg, iconSvgFileName: icon.name.slice(0, 100) } : {}),
+              }
+            : null;
         const http = getAxiosInstance(refreshToken, authDispatch);
         const config = axiosAuth(accessToken) as any;
         try {
             if (mode.type === "create") {
                 const body = {
-                    assetTypeId: template?.id,
+                    ...(look ?? { assetTypeId: template?.id }),
                     description: description.trim(),
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
@@ -169,7 +196,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
             } else {
                 const body = {
                     description: description.trim(),
-                    assetTypeId: template?.id ?? editing?.assetTypeId ?? null,
+                    ...(look ?? { assetTypeId: template?.id ?? editing?.assetTypeId ?? null }),
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
                     ...position,
@@ -206,28 +233,61 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                     own (that of {mode.rootAsset?.name} speaks for it).
                 </p>
             )}
-            <label>
-                Template
-                <select value={templateId ?? ""} onChange={(e) => {
-                    const t = templates.find((x) => x.id === Number(e.target.value));
-                    setTemplateId(t?.id ?? null);
-                    if (t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
-                }} disabled={isVirtual}>
-                    {mode.type === "edit" && !firstTemplate && <option value="">{editing?.assetType ?? "—"} (its own copy)</option>}
-                    {templates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                            {t.type}
-                            {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
+            {!isVirtual && (
+                <label>
+                    Asset settings
+                    <select
+                        value={settings}
+                        onChange={(e) => {
+                            const next = e.target.value === "template" ? "template" : "custom";
+                            setSettings(next);
+                            const t = templates.find((x) => x.id === templateId);
+                            if (next === "template" && t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
+                        }}
+                    >
+                        <option value="custom">Custom asset</option>
+                        <option value="template" disabled={templates.length === 0}>
+                            From template
                         </option>
-                    ))}
-                </select>
-            </label>
+                    </select>
+                </label>
+            )}
+            {custom ? (
+                <IconField
+                    use="asset"
+                    value={icon}
+                    own={orgIcons}
+                    onChange={(i) => {
+                        setIcon(i);
+                        setIconChanged(true);
+                        setError(null);
+                    }}
+                    onProblem={setError}
+                />
+            ) : (
+                <label>
+                    Template
+                    <select value={templateId ?? ""} onChange={(e) => {
+                        const t = templates.find((x) => x.id === Number(e.target.value));
+                        setTemplateId(t?.id ?? null);
+                        if (t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
+                    }} disabled={isVirtual}>
+                        {mode.type === "edit" && !firstTemplate && <option value="">{editing?.assetType ?? "—"} (its own copy)</option>}
+                        {templates.map((t) => (
+                            <option key={t.id} value={t.id}>
+                                {t.type}
+                                {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
             {template?.iconSvgString && (
                 <div className="icon" aria-hidden="true">
                     <SvgComponent svgString={template.iconSvgString} imgWidth="48" imgHeight="48" backgroundColor="transparent" />
                 </div>
             )}
-            {mode.type === "create" && <span className="hint">{gives ? `It gives the asset: ${gives}` : "It gives no topics nor sensors: add them in the graph"}</span>}
+            {mode.type === "create" && !custom && <span className="hint">{gives ? `It gives the asset: ${gives}` : "It gives no topics nor sensors: add them in the graph"}</span>}
             <label>
                 Name
                 <input value={description} maxLength={190} onChange={(e) => setDescription(e.target.value)} autoFocus />
@@ -259,8 +319,28 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                     </select>
                 </label>
             )}
+            {custom && !conceptual && (
+                <label>
+                    Mobility
+                    <select value={mobility} onChange={(e) => setMobility(e.target.value === "dynamic" ? "dynamic" : "static")}>
+                        <option value="static">Static (it stays in its place)</option>
+                        <option value="dynamic">Dynamic (it moves)</option>
+                    </select>
+                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation.</span>}
+                </label>
+            )}
             {!conceptual && (
                 <>
+                    <PositionMap
+                        groupId={mode.groupId}
+                        position={given}
+                        base={rootAsset && rootAsset.latitude && rootAsset.longitude ? { latitude: rootAsset.latitude, longitude: rootAsset.longitude } : null}
+                        icon={custom ? icon.svg : (template?.iconSvgString ?? editing?.iconSvgString ?? DEFAULT_ICON.asset.svg)}
+                        onChange={(p) => {
+                            setLatitude(p.latitude.toFixed(7));
+                            setLongitude(p.longitude.toFixed(7));
+                        }}
+                    />
                     <div className="row">
                         <label>
                             Latitude

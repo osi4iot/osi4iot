@@ -1,5 +1,5 @@
 import { applySensorTemplate } from "../template/templateColumns";
-import { Router, NextFunction, Response } from "express";
+import { Router, NextFunction, Request, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
 import { conceptualAssetSensorProblem } from "../asset/assetDAL";
 import { announceAssetGraph, syncAssetGraph } from "../assetGraph/assetGraphDAL";
@@ -37,6 +37,7 @@ import {
 	updateSensorTypeByPropName
 } from "./sensorDAL";
 import { nanoid } from "nanoid";
+import { CUSTOM_TYPE, iconProblem, normalizedIcon } from "../../utils/svgIcon";
 import ISensorState from "./sensorState.interface";
 import infoLogger from "../../utils/logger/infoLogger";
 import CreateSensorTypeDto from "./sensorType.dto";
@@ -427,6 +428,34 @@ class SensorController implements IController {
 		}
 	};
 
+	// The look of a sensor without template: its icon checked. On an edit (sensor): what changes, or null when it has a
+	// template (docs/grafo_assets.md §23)
+	private customLook = (
+		req: Request,
+		res: Response,
+		sensor: ISensor | null,
+		sensorData: Partial<CreateSensorDto>
+	): { typeName?: string; iconSvgString?: string; iconSvgFileName?: string } | null => {
+		const { iconSvgString, iconSvgFileName } = sensorData;
+		delete sensorData.iconSvgString;
+		delete sensorData.iconSvgFileName;
+		const templateId = sensorData.sensorTypeId === undefined ? sensor?.sensorTypeId : sensorData.sensorTypeId;
+		if (templateId) return null;
+		// it leaves its template
+		const typeName = sensor?.sensorTypeId ? CUSTOM_TYPE : undefined;
+		if (!iconSvgString) {
+			if (!sensor) throw new HttpException(req, res, 400, "A sensor without template needs its icon");
+			return { typeName };
+		}
+		const problem = iconProblem(iconSvgString);
+		if (problem) throw new HttpException(req, res, 400, problem);
+		return {
+			typeName,
+			iconSvgString: normalizedIcon(iconSvgString),
+			iconSvgFileName: typeof iconSvgFileName === "string" ? iconSvgFileName.slice(0, 100) : "-",
+		};
+	};
+
 	private updateSensorByProp = async (
 		req: IRequestWithGroup,
 		res: Response,
@@ -439,12 +468,13 @@ class SensorController implements IController {
 			this.checkMeasurements(req, res, sensorData.measurements ?? sensorData.payloadJsonSchema);
 			let sensor = await getSensorByPropName(propName, propValue);
 			if (!sensor) throw new ItemNotFoundException(req, res, "The sensor", propName, propValue);
+			const look = this.customLook(req, res, sensor, sensorData);
 			sensor = { ...sensor, ...sensorData };
 			const virtualProblem = await virtualAssetSensorProblem(Number(sensor.assetId), sensor.topicId);
 			if (virtualProblem) throw new HttpException(req, res, 400, virtualProblem);
 			const conceptualProblem = await conceptualAssetSensorProblem(Number(sensor.assetId), sensor.sensorTypeId);
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
-			await updateSensorByPropName(propName, propValue, sensor);
+			await updateSensorByPropName(propName, propValue, sensor, look);
 			await announceAssetGraph(Number(req.group.id));
 			const message = { message: "Sensor updated successfully" }
 			res.status(200).json(message);
@@ -468,7 +498,9 @@ class SensorController implements IController {
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 			// without a Grafana dashboard of its own (docs/grafo_assets.md, G2c): its data are seen in the digital twin
-			await createNewSensor(assetId, sensorData, sensorUid);
+			sensorData.sensorTypeId = sensorData.sensorTypeId ?? null;
+			const look = this.customLook(req, res, null, sensorData);
+			await createNewSensor(assetId, { ...sensorData, ...(look ?? {}) }, sensorUid);
 			// its node in the asset graph, under its topic, measuring its asset
 			await syncAssetGraph(Number(req.group.id));
 			const message = { message: `A new sensor has been created` };

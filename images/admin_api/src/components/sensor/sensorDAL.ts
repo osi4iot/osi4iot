@@ -8,6 +8,7 @@ import CreateSensorTypeDto from "./sensorType.dto";
 import natsClient from "../../config/natsConfig";
 import { sensorMeasurementsString, sensorTypeMeasurementsString } from "../../utils/measurements/measurements";
 import { refreshTopicsMessageSchema, topicIdsOfSensors } from "../topic/messageSchema";
+import { CUSTOM_TYPE } from "../../utils/svgIcon";
 
 export const insertSensorType = async (sensorTypeData: ISensorType): Promise<ISensorType> => {
 	const queryString = `INSERT INTO grafanadb.sensor_type (org_id, sensor_type_uid,
@@ -210,8 +211,8 @@ export const sensorName = (assetName: string, sensorType: string): string => {
 export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISensor> => {
 	const queryString = `INSERT INTO grafanadb.sensor (asset_id,
 		sensor_uid, sensor_type_id, sensor_ref, topic_id, description,
-		measurements, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+		measurements, type_name, icon_svg_file_name, icon_svg_string, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
 		RETURNING  id, asset_id AS "assetId", sensor_uid AS "sensorUid",
 		sensor_type_id AS "sensorTypeId", sensor_ref AS "sensorRef", 
 		topic_id AS "topicId", description,
@@ -226,6 +227,10 @@ export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISenso
 		sensorData.topicId,
 		sensorData.description,
 		sensorMeasurementsString(sensorData),
+		// with a template, the trigger copy_sensor_template puts those of the template
+		CUSTOM_TYPE,
+		sensorData.iconSvgFileName ?? null,
+		sensorData.iconSvgString ?? null,
 	]);
 	await refreshTopicsMessageSchema([sensorData.topicId]);
 	return result.rows[0] as ISensor;
@@ -234,12 +239,16 @@ export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISenso
 export const updateSensorByPropName = async (
 	propName: string,
 	propValue: string | number,
-	sensor: ISensor
+	sensor: ISensor,
+	// what changes in the look of a custom sensor; null: that of its template
+	look: { typeName?: string; iconSvgString?: string; iconSvgFileName?: string } | null = null
 ): Promise<void> => {
 	const previousTopicIds = await topicIdsOfSensors(`grafanadb.sensor.${propName} = $1`, [propValue]);
 	const query = `UPDATE grafanadb.sensor SET description = $1,
 				sensor_type_id = $2, topic_id = $3,
-				measurements = $4, updated = NOW()
+				measurements = $4, type_name = COALESCE($6, type_name),
+				icon_svg_string = COALESCE($7, icon_svg_string),
+				icon_svg_file_name = COALESCE($8, icon_svg_file_name), updated = NOW()
 				WHERE grafanadb.sensor.${propName} = $5;`;
 	await pool.query(query, [
 		sensor.description,
@@ -247,6 +256,9 @@ export const updateSensorByPropName = async (
 		sensor.topicId,
 		sensorMeasurementsString(sensor),
 		propValue,
+		look?.typeName ?? null,
+		look?.iconSvgString ?? null,
+		look?.iconSvgFileName ?? null,
 	]);
 	await refreshTopicsMessageSchema([...previousTopicIds, sensor.topicId]);
 };

@@ -1,11 +1,28 @@
 import { Type } from "class-transformer";
-import { IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
+import { IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, MaxLength, ValidateNested } from "class-validator";
 import CreateAssetTopicsRefDto from "./createAssetTopicsRef.dto";
 import CreateAssetSensorsRefDto from "./createAssetSensorsRef.dto";
 
 class CreateAssetDto {
+	// its template; null: a custom asset, with its own icon
+	@IsOptional()
 	@IsNumber()
-	public assetTypeId: number;
+	public assetTypeId?: number | null;
+
+	// Without a template (assetTypeId null; docs/grafo_assets.md §23): its own icon, and whether it moves (dynamic, with a
+	// marker on the map made from the icon) or not
+	@IsOptional()
+	@IsString()
+	public iconSvgString?: string;
+
+	@IsOptional()
+	@IsString()
+	@MaxLength(100)
+	public iconSvgFileName?: string;
+
+	@IsOptional()
+	@IsIn(["static", "dynamic"])
+	public geolocationMode?: string;
 
 	@IsString()
 	public description: string;

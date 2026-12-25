@@ -1095,8 +1095,15 @@ export const createDigitalTwin = async (
 	if (group.isAdminGroup && digitalTwin.description === "System monitoring") {
 		defaultPipelineData = createDefaultPipelineDataForSystemMonitoring();
 	} else {
-		// the position of the asset in its state when it has a Mobile geolocation or Geolocation sensor
-		defaultPipelineData = createDefaultPipelineDataForDigitalTwin(hasGeolocationSensor(sensorsInAsset));
+		// the position of the asset in its state when it has a Mobile geolocation or Geolocation sensor, or when it
+		// moves: its sensor may be added later (the messages without a position are let through)
+		const moves = await pool.query<{ moves: boolean }>(
+			`SELECT geolocation_mode = 'dynamic' AND nature <> 'conceptual' AS moves FROM grafanadb.asset WHERE id = $1`,
+			[assetId]
+		);
+		defaultPipelineData = createDefaultPipelineDataForDigitalTwin(
+			hasGeolocationSensor(sensorsInAsset) || moves.rows[0]?.moves === true
+		);
 	}
 	await createDigitalTwinPipeline(digitalTwin.id, defaultPipelineData, group.id, isDefault);
 

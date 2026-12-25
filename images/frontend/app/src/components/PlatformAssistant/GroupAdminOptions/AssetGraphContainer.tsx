@@ -206,6 +206,7 @@ const Page = styled.div`
     }
     button,
     select,
+    textarea,
     input {
         font-size: 13px;
         color: ${c.text};
