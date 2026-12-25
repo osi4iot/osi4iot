@@ -1,6 +1,8 @@
 import natsClient from "../../config/natsConfig";
 import { nanoid } from "nanoid";
+import pool from "../../config/dbconfig";
 import PipelineDto from "./pipeline.dto";
+import PipelineNodeDto from "./pipelineNode.dto";
 import {
 	ensureDigitalTwinPipelineTopics,
 	getDigitalTwinByProp,
@@ -178,10 +180,65 @@ export const GEOLOCATION_SENSOR_TYPES = ["Mobile geolocation", "Geolocation"];
 export const hasGeolocationSensor = (sensors: { sensorType?: string }[]): boolean =>
 	sensors.some((sensor) => GEOLOCATION_SENSOR_TYPES.includes(sensor.sensorType ?? ""));
 
-// The default pipeline of a digital twin: every dev2pdb message of its asset stored in the IoT DB and, when the asset
+// The default pipeline of a digital twin: every dev2pdb message of its asset and its subassets stored in the IoT DB and, when the asset
 // has a geolocation sensor (withGeolocation), its position kept in the asset state (section geolocation) for the map
 // the names of the pipelines a twin is made with (an edited one is saved as pipeline_<uid>.yml or with the name of its file)
 export const DEFAULT_PIPELINE_FILE_NAMES = ["pipeline_all_dev2pdb.yml", "-"];
+
+// The Listen node of the measurements of the subassets (pipelines nodes/listenSubassets.go). It is not the one of the
+// asset: that one also keeps the position of the asset
+const SUBASSETS_TOPIC_REF = "all_dev2pdb_subassets";
+const subassetsListener = (functionUid: string): PipelineNodeDto => ({
+	nodeUid: generateUid(),
+	name: "Listen subassets dev2pdb",
+	type: "Listen",
+	x: 30,
+	// below the node of the position of the asset, if there is one
+	y: 250,
+	numOutputs: 1,
+	settings: JSON.stringify({ listenTo: "Topic reference", topic: SUBASSETS_TOPIC_REF }),
+	wires: [[{ nodeEndUid: functionUid }]],
+});
+
+// The nodes of a default pipeline of before with that of the subassets; null: it has it, or it is not the default one
+export const withSubassetsListener = (nodes: PipelineNodeDto[]): PipelineNodeDto[] | null => {
+	const topicOf = (node: PipelineNodeDto): unknown => {
+		try {
+			return node.type === "Listen" ? JSON.parse(node.settings)?.topic : undefined;
+		} catch {
+			return undefined;
+		}
+	};
+	if (!Array.isArray(nodes) || nodes.some((node) => topicOf(node) === SUBASSETS_TOPIC_REF)) return null;
+	const wired = (nodes.find((node) => topicOf(node) === "all_dev2pdb")?.wires ?? []).flat();
+	const store = nodes.find((node) => node.name === "Set sql query" && node.type === "Function" && wired.some((w) => w.nodeEndUid === node.nodeUid));
+	return store ? [...nodes, subassetsListener(store.nodeUid)] : null;
+};
+
+// The default pipelines of before store also the measurements of the subassets (at start, one replica)
+export const migrateDefaultPipelines = async (log: (message: string) => void): Promise<number> => {
+	const twins = await pool.query<{ id: string; groupId: string; name: string; data: string }>(
+		`SELECT id, group_id AS "groupId", pipeline_file_name AS name, pipeline_file_data AS data
+		FROM grafanadb.digital_twin WHERE pipeline_file_name = $1 AND pipeline_file_data NOT LIKE $2 ORDER BY id`,
+		[DEFAULT_PIPELINE_FILE_NAMES[0], `%${SUBASSETS_TOPIC_REF}%`]
+	);
+	let changed = 0;
+	for (const twin of twins.rows) {
+		try {
+			const nodes = withSubassetsListener(JSON.parse(twin.data || "[]"));
+			if (!nodes) continue;
+			await updateDigitalTwinPipeline(
+				Number(twin.id),
+				{ pipelineFileName: twin.name, pipelineFileLastModifDate: new Date().toISOString(), nodes },
+				Number(twin.groupId)
+			);
+			changed++;
+		} catch (error) {
+			log(`The default pipeline of digital twin ${twin.id} was not changed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+	return changed;
+};
 
 export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false): PipelineDto => {
 	const defaultPipeline: PipelineDto = {
@@ -192,7 +249,7 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 
 	const nodeCommentUid: string = generateUid();
 	const nodeCommentSettings = {
-		comment: "Store all dev2pdb topics in IoT DB",
+		comment: "Store all dev2pdb topics of the asset and its subassets in IoT DB",
 	};
 
 	const nodeListenerUid: string = generateUid();
@@ -280,7 +337,8 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 			numOutputs: 0,
 			settings: JSON.stringify(nodeIoTDBSettings),
 			wires: [],
-		}
+		},
+		subassetsListener(nodeFunctionUid)
 	);
 
 	if (withGeolocation) {
@@ -303,7 +361,7 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 			wires: [[]],
 		});
 		const comment = defaultPipeline.nodes.find((node) => node.nodeUid === nodeCommentUid);
-		if (comment) comment.settings = JSON.stringify({ comment: "Store all dev2pdb topics in IoT DB, and the asset position in its state" });
+		if (comment) comment.settings = JSON.stringify({ comment: "Store all dev2pdb topics of the asset and its subassets in IoT DB, and the asset position in its state" });
 	}
 
 	return defaultPipeline;

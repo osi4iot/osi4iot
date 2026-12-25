@@ -20,6 +20,8 @@ type ListenNode struct {
 	BaseNode
 	ListenTo string
 	Topics   []string
+	// the measurements of the subassets (listenSubassets.go)
+	subassetsData bool
 }
 
 var posibleListenToForListenNode = []string{
@@ -61,7 +63,9 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 		topics = append(topics, singleTopic)
 	case "Topic reference":
 		topicRef := singleTopic
-		if topicRef == "all_dev2pdb" {
+		if topicRef == allDev2pdbOfSubassets {
+			// the subjects come from the subassets (listenSubassets.go)
+		} else if topicRef == "all_dev2pdb" {
 			topicsMap := fm.GetTopicsByAssetId(p.GetAssetId())
 			for _, topicInstance := range topicsMap {
 				if topicInstance != nil && strings.HasPrefix(topicInstance.TopicType, "dev2pdb") {
@@ -101,6 +105,7 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 	logSubject := utils.TopicToNatsSubject(logTopic.TopicType, logTopic.GroupUid, logTopic.TopicUid)
 
 	return &ListenNode{
+		subassetsData: listenTo == "Topic reference" && singleTopic == allDev2pdbOfSubassets,
 		BaseNode: BaseNode{
 			NodeUid:    node.NodeUid,
 			Name:       node.Name,
@@ -135,7 +140,7 @@ func (n *ListenNode) Start(ctx context.Context, log *logger.Logger, needReinitia
 	n.SetStatus(common.NodeStatusRunning)
 	log.Infof("Starting ListenNode with UID: %s", n.NodeUid)
 
-	if n.ListenTo == listenToSubassetsGeolocation {
+	if n.ListenTo == listenToSubassetsGeolocation || n.subassetsData {
 		n.wg.Add(1)
 		go n.runSubassets(nodectx, log)
 		return

@@ -3,10 +3,13 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"pipelines/common"
 	"pipelines/logger"
 	"pipelines/message"
+	"pipelines/utils"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,10 +27,37 @@ import (
 
 const listenToSubassetsGeolocation = "Geolocation of subassets"
 
+// The topic reference of the Listen node that listens to all the dev2pdb
+// topics of the subassets, as "all_dev2pdb" does with those of the asset. Their
+// messages go on as they came: their topic says whose they are. It is a
+// reference of its own: with "all_dev2pdb" the position of a subasset would be
+// taken for that of its root asset.
+const allDev2pdbOfSubassets = "all_dev2pdb_subassets"
+
 const (
-	subassetsRefresh       = 3 * time.Minute
+	subassetsRefresh = 3 * time.Minute
+	// their topics are announced with the graph: only in case something was missed
+	subassetsDataRefresh   = 10 * time.Minute
 	subassetsGraphDebounce = 2 * time.Second
+	// after a change (the topic just made may still be on its way in the admin
+	// messages) or a failure, once more
+	subassetsAgain = 15 * time.Second
 )
+
+// dev2pdbSubjects: the subject of each dev2pdb topic of the subassets
+func dev2pdbSubjects(subassets []common.Subasset, topicsOf func(assetId int) map[string]*common.Topic) map[string]subassetOfSubject {
+	out := map[string]subassetOfSubject{}
+	for _, s := range subassets {
+		for _, topic := range topicsOf(s.AssetId) {
+			if topic == nil || !strings.HasPrefix(topic.TopicType, "dev2pdb") {
+				continue
+			}
+			subject := utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid)
+			out[subject] = subassetOfSubject{AssetUid: s.AssetUid, Description: s.Description, Path: slices.Clone(s.Path)}
+		}
+	}
+	return out
+}
 
 // subassetOfSubject is what a message of a subject says of its subasset
 type subassetOfSubject struct {
@@ -99,36 +129,56 @@ func (n *ListenNode) runSubassets(ctx context.Context, log *logger.Logger) {
 		}
 	}
 
-	n.loadSubassets(ctx, log, l)
-	ticker := time.NewTicker(subassetsRefresh)
+	refresh := subassetsRefresh
+	if n.subassetsData {
+		refresh = subassetsDataRefresh
+	}
+	// (the pipelines of a platform start together: not all of them ask at once)
+	ticker := time.NewTicker(refresh + rand.N(refresh/5))
 	defer ticker.Stop()
+	again := time.NewTimer(subassetsAgain)
+	defer again.Stop()
+	if n.loadSubassets(ctx, log, l) {
+		again.Stop()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			n.loadSubassets(ctx, log, l)
+			if !n.loadSubassets(ctx, log, l) {
+				again.Reset(subassetsAgain)
+			}
+		case <-again.C:
+			if !n.loadSubassets(ctx, log, l) {
+				again.Reset(subassetsAgain)
+			}
 		case <-changed:
 			// several changes in a row: one load
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(subassetsGraphDebounce):
+			case <-time.After(subassetsGraphDebounce + rand.N(subassetsGraphDebounce/2)):
 			}
 			n.loadSubassets(ctx, log, l)
+			again.Reset(subassetsAgain)
 		}
 	}
 }
 
 // loadSubassets asks for the subassets and subscribes to the subjects of
-// their geolocation sensors (and leaves those no longer theirs)
-func (n *ListenNode) loadSubassets(ctx context.Context, log *logger.Logger, l *subassetListener) {
+// their geolocation sensors, or of all their dev2pdb topics (and leaves those
+// no longer theirs). It says whether they could be read.
+func (n *ListenNode) loadSubassets(ctx context.Context, log *logger.Logger, l *subassetListener) bool {
 	subassets, err := n.Fm.GetSubassets(ctx, n.Pipeline.GetGroupId(), n.Pipeline.GetAssetId())
 	if err != nil {
 		log.Warnf("ListenNode %s: the subassets could not be read: %v", n.NodeUid, err)
-		return
+		return false
 	}
 	wanted := subassetSubjects(subassets)
+	if n.subassetsData {
+		wanted = dev2pdbSubjects(subassets, n.Fm.GetTopicsByAssetId)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.of = wanted
@@ -158,7 +208,8 @@ func (n *ListenNode) loadSubassets(ctx context.Context, log *logger.Logger, l *s
 		}
 		l.subs[subject] = sub
 	}
-	log.Debugf("ListenNode %s: %d subassets, %d geolocation subjects", n.NodeUid, len(subassets), len(l.subs))
+	log.Debugf("ListenNode %s: %d subassets, %d subjects", n.NodeUid, len(subassets), len(l.subs))
+	return true
 }
 
 func (n *ListenNode) processSubassetMessage(msg *nats.Msg, log *logger.Logger, l *subassetListener) error {
@@ -167,6 +218,9 @@ func (n *ListenNode) processSubassetMessage(msg *nats.Msg, log *logger.Logger, l
 	l.mu.Unlock()
 	if !ok {
 		return nil // a subject just left
+	}
+	if n.subassetsData {
+		return n.processNatsMessage(msg, log)
 	}
 	outMsg, err := n.buildMessageFromNats(msg, "application/json", "object")
 	if err != nil {

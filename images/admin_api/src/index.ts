@@ -1,4 +1,5 @@
 import { createMissingRootTwins } from "./components/digitalTwin/defaultTwin";
+import { migrateDefaultPipelines } from "./components/digitalTwin/pipeline";
 /* istanbul ignore file */
 import "reflect-metadata";
 import { ensureSlideModelTable, migrateFemGltfFiles, migrateRootModels } from "./components/digitalTwin/slideModels";
@@ -244,6 +245,16 @@ const main = async (): Promise<void> => {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The digital twins of the root assets could not be made: %s", message);
+			}
+		}
+		// the default pipelines store also the measurements of the subassets: those of older versions, only of the asset
+		if (process_env.REPLICA === "1") {
+			try {
+				const changed = await migrateDefaultPipelines((message) => logger.log("warn", message));
+				if (changed > 0) logger.log("info", `${changed} default pipelines store now also the measurements of the subassets`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The default pipelines could not be completed: %s", message);
 			}
 		}
 		// the row of each asset in the IoT DB's asset states (assets of older versions)

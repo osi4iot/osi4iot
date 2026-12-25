@@ -1862,21 +1862,19 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                         handleInputChange("topic", e.target.value)
                                     }
                                 >
+                                    {/* also without topics yet: they may be added later */}
+                                    <optgroup label="Subscribe to all dev2pdb topics">
+                                        <option value="all_dev2pdb">all dev2pdb</option>
+                                        <option value="all_dev2pdb_subassets">all dev2pdb of the subassets</option>
+                                    </optgroup>
                                     {dev2pdbTopicsRef.length > 0 && (
-                                        <>
-                                            <optgroup label="Subscribe to all dev2pdb topics">
-                                                <option key="all dev2pdb" value="all_dev2pdb">
-                                                    all dev2pdb
+                                        <optgroup label="Select single dev2pdb topic">
+                                            {dev2pdbTopicsRef.map((topic) => (
+                                                <option key={topic} value={topic}>
+                                                    {topic}
                                                 </option>
-                                            </optgroup>
-                                            <optgroup label="Select single dev2pdb topic">
-                                                {dev2pdbTopicsRef.map((topic) => (
-                                                    <option key={topic} value={topic}>
-                                                        {topic}
-                                                    </option>
-                                                ))}
-                                            </optgroup>
-                                        </>
+                                            ))}
+                                        </optgroup>
                                     )}
                                     {dev2dtmTopicsRef.length > 0 && (
                                         <optgroup label="Select single dev2dtm topic">

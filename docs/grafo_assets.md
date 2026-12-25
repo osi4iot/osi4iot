@@ -974,6 +974,10 @@ Decisiones del usuario (2026-12-24):
   - **Topics añadidos después** (2026-12-25): el gemelo nace antes que los topics de su asset. El nodo IoTDb ya no exige
     que haya alguno, y pipelines rehace el pipeline cuando a su asset se le añade o borra un topic que usa algún nodo
     (`all_dev2pdb`, o su referencia en un ajuste; `flows_manager/asset_topics_change.go`). Uno parado sigue parado.
+  - **Medidas de los subassets** (2026-12-25): un subasset no tiene gemelo, así que las guarda el de su asset raíz: el
+    pipeline por defecto tiene un segundo nodo Listen con la referencia `all_dev2pdb_subassets`, que sigue el grafo
+    (`nodes/listenSubassets.go`). No va dentro de `all_dev2pdb`: la posición de un subasset pisaría la de su raíz. Los
+    pipelines por defecto de antes lo reciben al arrancar admin_api (`migrateDefaultPipelines`); los editados no cambian.
   - **Mover** (`POST /asset_graph/:groupId/move`): un asset raíz que pasa a subasset pierde su gemelo; si está sin
     tocar (`isUntouchedTwin`: el pipeline por defecto, sin layout guardado ni ficheros) se borra solo; si no, 409 con
     `twins` y el panel pide confirmar (`dropTwins: true`). Un subasset que pasa a raíz recibe el gemelo por defecto

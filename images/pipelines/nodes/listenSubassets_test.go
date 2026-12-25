@@ -49,3 +49,25 @@ func TestRoutePoint(t *testing.T) {
 		t.Fatal("a position that moved is a point of the route")
 	}
 }
+
+func TestDev2pdbSubjects(t *testing.T) {
+	topics := map[int]map[string]*common.Topic{
+		2: {
+			"dev2pdb_1":    {TopicType: "dev2pdb", GroupUid: "g", TopicUid: "a"},
+			"dev2pdb_wt_1": {TopicType: "dev2pdb_wt", GroupUid: "g", TopicUid: "b"},
+			"dev2dtm_1":    {TopicType: "dev2dtm", GroupUid: "g", TopicUid: "c"},
+		},
+		// not one of the subassets
+		9: {"dev2pdb_1": {TopicType: "dev2pdb", GroupUid: "g", TopicUid: "z"}},
+	}
+	got := dev2pdbSubjects([]common.Subasset{{AssetId: 2, AssetUid: "t2"}, {AssetId: 3, AssetUid: "t3"}},
+		func(id int) map[string]*common.Topic { return topics[id] })
+	if len(got) != 2 {
+		t.Fatalf("subjects %v", got)
+	}
+	for _, subject := range []string{"dev2pdb.Group_g.Topic_a", "dev2pdb_wt.Group_g.Topic_b"} {
+		if got[subject].AssetUid != "t2" {
+			t.Fatalf("%s: %v", subject, got)
+		}
+	}
+}
