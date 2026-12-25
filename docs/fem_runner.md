@@ -849,3 +849,7 @@ en 2.0.36, pipelines en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_
 Imágenes (2026-12-24): admin_api 2.0.30 y frontend 2.0.37, con el panel System metrics arreglado (cada gráfico
 dentro de su tarjeta, logs por varios niveles y sin códigos de color, contenedores sin la fila del nodo, volúmenes
 en bytes); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-25): frontend 2.0.38, con el aviso de precisión del viento alrededor de edificios en la ayuda del
+nodo FEM Runner (entre edificios las velocidades son orientativas; docs/cfd_viento.md §14); admin_api sigue en
+2.0.30, pipelines en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.

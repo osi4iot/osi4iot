@@ -1,2 +1,2 @@
-docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/frontend_nats:2.0.37 --push .
+docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/frontend_nats:2.0.38 --push .
 docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/frontend_nats:latest --push .
