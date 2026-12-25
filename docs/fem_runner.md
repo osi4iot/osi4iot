@@ -869,3 +869,7 @@ Imágenes (2026-12-25): pipelines 2.0.36 (el pipeline de un asset sin topics arr
 Imágenes (2026-12-25): admin_api 2.0.34, pipelines 2.0.37 y frontend 2.0.43 (el pipeline por defecto guarda también las
 medidas de los subassets, con la referencia `all_dev2pdb_subassets`); auth_callout sigue en 2.0.3 y fem_runner y
 fem_runner_cfd en 2.0.34. La CLI 2.0.76 las despliega.
+
+Imágenes (2026-12-25): frontend 2.0.44 (el panel Map dibuja cada subasset con su icono, del color de su carpeta);
+admin_api sigue en 2.0.34, pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI
+2.0.77 las despliega.
