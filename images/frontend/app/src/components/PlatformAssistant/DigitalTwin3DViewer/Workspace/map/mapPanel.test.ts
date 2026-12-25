@@ -11,6 +11,7 @@ import {
     sanitizeMap,
     sanitizeMapView,
 } from "./mapPanel";
+import { withoutBaseMap } from "./MapView";
 import { WorkspacePage, addPanel, sanitizeWorkspaceLayout, showsSimulation } from "../workspaceLayout";
 
 describe("sanitizeMap", () => {
@@ -137,5 +138,15 @@ describe("the field and vectors layers", () => {
             contourLevels: 10,
         });
         expect(newMapLayer("vectors", [])).toMatchObject({ type: "vectors", set: "", variable: "", particles: 2000, speed: 1 });
+    });
+});
+
+describe("the notice of a map without a base map", () => {
+    it("is shown unless a raster is seen in its place", () => {
+        const raster = { id: "r", type: "raster" as const, url: "https://t.example.com/{z}/{x}/{y}.png", tileSize: 256 as const, opacity: 1 };
+        expect(withoutBaseMap(defaultMap("valencia"))).toBe(false);
+        expect(withoutBaseMap(defaultMap())).toBe(true);
+        expect(withoutBaseMap({ ...defaultMap(), layers: [raster] })).toBe(false);
+        expect(withoutBaseMap({ ...defaultMap(), layers: [{ ...raster, hidden: true }] })).toBe(true);
     });
 });

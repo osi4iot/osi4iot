@@ -66,6 +66,18 @@ const Notice = styled.div`
     pointer-events: none;
 `;
 
+// a map without a base map nor anything that takes its place (a raster, tiles of a service): its layers float on a plain
+// background, and it says so at its foot, without covering them
+const FootNotice = styled(Notice)`
+    top: auto;
+    bottom: 34px;
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    font-size: 12px;
+`;
+
+export const withoutBaseMap = (options: MapOptions): boolean => !options.basemap && !options.layers.some((l) => l.type === "raster" && !l.hidden);
+
 export const viewOf = (map: MapLibreMap): MapViewSettings => {
     const c = map.getCenter();
     const round = (v: number, digits: number) => Number(v.toFixed(digits));
@@ -522,6 +534,8 @@ export const MapView: FC<MapViewProps> = ({
                 <Notice>Loading the map…</Notice>
             ) : missingBase ? (
                 <Notice>The base map {options.basemap} is not on the platform: add it with 'osi4iot maps add'</Notice>
+            ) : withoutBaseMap(options) ? (
+                <FootNotice role="status">No base map chosen: choose one in the settings of the panel</FootNotice>
             ) : null}
         </Wrap>
     );
