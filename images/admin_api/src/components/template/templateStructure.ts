@@ -1,3 +1,4 @@
+import { copyAssetPlace } from "../place/placeDAL";
 import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
 import { CUSTOM_TYPE, iconProblem, markerOfIcon } from "../../utils/svgIcon";
@@ -442,6 +443,7 @@ export const applyTemplateSubtree = async (
 				topicsRef: s.topicsRef.map((t) => ({ ...t, messageSchema: t.messageSchema ?? "{}" })),
 				sensorsRef: s.sensorsRef.map((x) => ({ ...x, measurements: x.measurements ?? "{}" })),
 			} as never);
+			await copyAssetPlace(Number(parent.id), Number(sub.id));
 			descriptions.add(description.toLowerCase());
 			warnings.push(...(await applyTemplateDevices(groupId, Number(sub.id), s.devices)).map((w) => `Subasset "${s.name}": ${w}`));
 			const now = await getAssetGraph(groupId);

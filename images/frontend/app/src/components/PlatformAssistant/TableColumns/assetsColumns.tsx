@@ -44,6 +44,9 @@ export interface IAsset {
     latitude: number;
     longitude: number;
     geolocationMode: string;
+    // the floor and the space it is in (docs/lugares_y_espacios.md; null: none)
+    floorId?: number | null;
+    spaceId?: number | null;
     // asset: a real one; group / organization: the virtual asset of a control room (ControlRoomButton)
     context?: "asset" | "group" | "organization";
     // the asset above it in the asset graph (null: a root asset; docs/grafo_assets.md)

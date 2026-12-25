@@ -568,14 +568,16 @@ export const checkPlacesOfOrg = async (orgId: number, wanted: IGroupPlaces, clie
 	}
 };
 
-// the places of several groups
-export const getPlacesOfGroups = async (groupIds: number[]): Promise<({ groupId: number } & IGroupPlaces)[]> => {
-	const groups = await pool.query<{ groupId: number; mode: "all" | "restricted"; places: IGroupPlace[] }>(
-		`SELECT g.id::int AS "groupId", CASE WHEN g.places_mode = 'restricted' THEN 'restricted' ELSE 'all' END AS mode,
+// the places of several groups, and the sites of their organizations
+export const getPlacesOfGroups = async (groupIds: number[]): Promise<({ groupId: number; siteIds: number[] } & IGroupPlaces)[]> => {
+	const groups = await pool.query<{ groupId: number; siteIds: number[]; mode: "all" | "restricted"; places: IGroupPlace[] }>(
+		`SELECT g.id::int AS "groupId",
+			ARRAY(SELECT b.building_id FROM grafanadb.org_building b WHERE b.org_id = g.org_id ORDER BY b.building_id) AS "siteIds",
+			CASE WHEN g.places_mode = 'restricted' THEN 'restricted' ELSE 'all' END AS mode,
 			COALESCE(json_agg(json_strip_nulls(json_build_object('buildingId', p.building_id, 'floorId', p.floor_id, 'spaceId', p.space_id))
 				ORDER BY p.id) FILTER (WHERE p.id IS NOT NULL AND g.places_mode = 'restricted'), '[]') AS places
 		FROM grafanadb.group g LEFT JOIN grafanadb.group_place p ON p.group_id = g.id
-		WHERE g.id = ANY($1::bigint[]) GROUP BY g.id, g.places_mode ORDER BY g.id`,
+		WHERE g.id = ANY($1::bigint[]) GROUP BY g.id, g.org_id, g.places_mode ORDER BY g.id`,
 		[groupIds]
 	);
 	return groups.rows;
@@ -711,7 +713,7 @@ const locateAssets = async (client: PoolClient, groupId: number, assetId: number
 export const checkedAssetPlace = async (
 	groupId: number,
 	wanted: { floorId?: number | null; spaceId?: number | null }
-): Promise<{ floorId: number; spaceId: number | null; point: Point | null } | null> => {
+): Promise<{ floorId: number; spaceId: number | null; point: Point | null; spaceOfPoint?: number | null } | null> => {
 	if (!wanted.spaceId && !wanted.floorId) return null;
 	const client = await pool.connect();
 	try {
@@ -724,7 +726,9 @@ export const checkedAssetPlace = async (
 		const floor = floors.find((f) => f.floorId === wanted.floorId);
 		if (!floor) throw new PlaceRefused(400, "The floor is not one of its group");
 		if (!floor.whole) throw new PlaceRefused(400, "Its group has only some spaces of the floor: choose one of them");
-		return { floorId: floor.floorId, spaceId: null, point: floor.outline ? pointIn(floor.outline) : null };
+		const point = floor.outline ? pointIn(floor.outline) : null;
+		// (the middle of the floor may be in one of its spaces)
+		return { floorId: floor.floorId, spaceId: null, point, spaceOfPoint: point ? locate([floor], point, null)?.spaceId ?? null : null };
 	} finally {
 		client.release();
 	}
@@ -742,6 +746,15 @@ export const setAssetPlace = async (
 		return;
 	}
 	await transaction((client) => locateAssets(client, groupId, assetId));
+};
+
+// A subasset without a place of its own is where its root asset is
+export const copyAssetPlace = async (fromId: number, toId: number): Promise<void> => {
+	if (!(await tablesReady())) return;
+	await pool.query(
+		`UPDATE grafanadb.asset a SET floor_id = r.floor_id, space_id = r.space_id FROM grafanadb.asset r WHERE r.id = $1 AND a.id = $2`,
+		[fromId, toId]
+	);
 };
 
 // ── the platforms of before ──────────────────────────────────

@@ -13,6 +13,8 @@ export interface GroupPlaces {
 
 export interface GroupPlacesRow extends GroupPlaces {
     groupId: number;
+    // those of its organization
+    siteIds: number[];
 }
 
 export interface PlaceTree {

@@ -10,7 +10,7 @@ import {
 	templateOrgOf,
 	twinFromTemplate,
 } from "../template/templateTwin";
-import { checkedAssetPlace, PlaceRefused, setAssetPlace } from "../place/placeDAL";
+import { checkedAssetPlace, copyAssetPlace, PlaceRefused, setAssetPlace } from "../place/placeDAL";
 import { CUSTOM_TYPE, iconProblem, markerOfIcon, normalizedIcon } from "../../utils/svgIcon";
 import { applyTemplateDevices, applyTemplateSubtree, parseStructure, structureProblems, templateFromAsset } from "../template/templateStructure";
 import { Router, NextFunction, Request, Response } from "express";
@@ -782,6 +782,7 @@ class AssetController implements IController {
 			const place = await checkedAssetPlace(Number(req.group.id), { floorId, spaceId });
 			if (place?.point && assetData.longitude === 0 && assetData.latitude === 0) {
 				[assetData.longitude, assetData.latitude] = place.point;
+				if (place.spaceId === null) place.spaceId = place.spaceOfPoint ?? null;
 			}
 			return place && { floorId: place.floorId, spaceId: place.spaceId };
 		} catch (error) {
@@ -912,6 +913,7 @@ class AssetController implements IController {
 				}
 			);
 			const isSubasset = place.rootAssetId !== null;
+			let atRoot = false;
 			if (isSubasset) {
 				assetData.nature = place.rootNature ?? "physical";
 				assetData.withTwin = false;
@@ -946,6 +948,7 @@ class AssetController implements IController {
 				assetData.nature = "physical";
 				// a subasset without position: that of its root asset
 				if (isSubasset && assetData.longitude === 0 && assetData.latitude === 0) {
+					atRoot = true;
 					const root = await getAssetByPropName("id", Number(place.rootAssetId));
 					if (root) {
 						assetData.longitude = Number(root.longitude);
@@ -993,7 +996,7 @@ class AssetController implements IController {
 			const newAsset = await createNewAsset(req.group, { ...assetData, ...(look ?? {}) } as CreateAssetDto);
 			if (sitePlace !== undefined && assetData.nature !== "conceptual") {
 				await setAssetPlace(Number(req.group.id), Number(newAsset.id), sitePlace);
-			}
+			} else if (atRoot) await copyAssetPlace(Number(place.rootAssetId), Number(newAsset.id));
 			const warnings = await applyTemplateDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
 			// in its place of the asset graph
 			const nodeUid = await nodeUidOfAsset(Number(newAsset.id));

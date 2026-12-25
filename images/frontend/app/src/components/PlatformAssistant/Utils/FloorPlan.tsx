@@ -1,7 +1,7 @@
 // The plan of a floor or of a land (docs/lugares_y_espacios.md §5): its outline and its spaces with their names, each
 // one when it fits in its space with the zoom there is (otherwise, in the tooltip). Without a base map: it works in
 // installations without Internet.
-import { FC, useEffect, useMemo, useState } from "react";
+import { FC, ReactNode, useEffect, useMemo, useState } from "react";
 import L, { LatLngBoundsExpression } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { FeatureCollection } from "geojson";
@@ -85,12 +85,20 @@ const FloorPlan: FC<{
     spaces: PlanSpace[];
     selected?: ReadonlySet<number>;
     onSelect?: (spaceId: number) => void;
+    // the others are drawn dim (all, if it is not said)
+    available?: ReadonlySet<number>;
+    // points it shows when it is opened, [latitude, longitude], besides the outline
+    include?: [number, number][];
     height?: number | string;
-}> = ({ plan, spaces, selected, onSelect, height = "100%" }) => {
+    children?: ReactNode;
+}> = ({ plan, spaces, selected, onSelect, available, include, height = "100%", children }) => {
     // the largest first: a hall may surround rooms, which are clicked over it
     const ordered = useMemo(() => [...spaces].sort((a, b) => areaOf(b.geometry) - areaOf(a.geometry)), [spaces]);
     const outline = plan.features[0];
-    const bounds = useMemo(() => L.geoJSON(outline).getBounds(), [outline]);
+    const own = useMemo(() => L.geoJSON(outline).getBounds(), [outline]);
+    // (as it was opened: a point that moves does not move the plan)
+    const [first] = useState(include ?? []);
+    const bounds = useMemo(() => first.reduce((b, p) => b.extend(p), L.latLngBounds(own.getSouthWest(), own.getNorthEast())), [own, first]);
     return (
         <MapContainer
             // (another plan: another map, with its own bounds)
@@ -105,11 +113,12 @@ const FloorPlan: FC<{
             <GeoJSON key={`outline ${spaces.length}`} data={outline} interactive={false} style={{ color: "#9c9a9a", weight: 2, fillColor: "#3e3f3b", fillOpacity: 0.2 }} />
             {ordered.map((s) => {
                 const chosen = selected?.has(s.id) ?? false;
+                const dim = available !== undefined && !available.has(s.id);
                 return (
                     <GeoJSON
                         key={`${s.id} ${JSON.stringify(s.geometry).length}`}
                         data={s.geometry}
-                        style={{ color: chosen ? c.accent : "#9c9a9a", weight: chosen ? 2 : 1, fillColor: chosen ? c.accent : "#5b6470", fillOpacity: chosen ? 0.35 : 0.2 }}
+                        style={{ color: chosen ? c.accent : "#9c9a9a", weight: chosen ? 2 : 1, fillColor: chosen ? c.accent : "#5b6470", fillOpacity: chosen ? 0.35 : dim ? 0 : 0.2, opacity: dim ? 0.35 : 1 }}
                         eventHandlers={{ click: () => onSelect?.(s.id) }}
                     >
                         <Tooltip sticky>{s.name}</Tooltip>
@@ -117,6 +126,7 @@ const FloorPlan: FC<{
                 );
             })}
             <SpaceNames spaces={spaces} />
+            {children}
         </MapContainer>
     );
 };

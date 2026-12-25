@@ -1,56 +1,36 @@
-// The position of an asset on a map of its building (docs/grafo_assets.md §23): its marker is dragged, or put with a
-// click. The space of the group is highlighted. Without a base map: it works in installations without Internet.
-import { FC, useEffect, useMemo } from "react";
-import L, { LatLngTuple } from "leaflet";
-import "leaflet/dist/leaflet.css";
-import { GeoJSON, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
-import { useTable } from "../../../state";
-import { filterBuildings } from "../../../tools/filterBuildings";
-import { filterFloors } from "../../../tools/filterFloors";
+// The position of an asset on the plan of its floor (docs/lugares_y_espacios.md §5): its marker is dragged, or put with
+// a click. The spaces the group does not have are dim, and the asset cannot be left out of what it has. Without a base
+// map: it works in installations without Internet.
+import { FC, useMemo, useRef } from "react";
+import L from "leaflet";
+import { FeatureCollection } from "geojson";
+import { Marker, useMapEvents } from "react-leaflet";
 import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
+import { ISpace } from "../TableColumns/spaces";
+import FloorPlan from "../Utils/FloorPlan";
+import { Position } from "./assetPlace";
 import { iconImage } from "./iconLibrary";
 
-export interface Position {
-    latitude: number;
-    longitude: number;
-}
-
-const inside = (bounds: number[][] | null | undefined): bounds is number[][] =>
-    Array.isArray(bounds) && bounds.length === 2 && bounds.every((p) => Array.isArray(p) && p.every(Number.isFinite));
-
-const Fit: FC<{ bounds: LatLngTuple[] }> = ({ bounds }) => {
-    const map = useMap();
-    useEffect(() => {
-        map.fitBounds(bounds, { padding: [8, 8] });
-        // only when the map is opened: afterwards the person moves it
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [map]);
-    return null;
-};
-
-const Clicks: FC<{ onChange: (p: Position) => void }> = ({ onChange }) => {
-    useMapEvents({ click: (e) => onChange({ latitude: e.latlng.lat, longitude: e.latlng.lng }) });
+const Clicks: FC<{ onClick: (p: Position) => void }> = ({ onClick }) => {
+    useMapEvents({ click: (e) => onClick({ latitude: e.latlng.lat, longitude: e.latlng.lng }) });
     return null;
 };
 
 const PositionMap: FC<{
-    groupId: number;
-    // null: none given yet, the marker is where the asset would be put
-    position: Position | null;
-    // where it goes without a position of its own (its root asset); null: the centre of the group's space
-    base: Position | null;
+    // its floor or, without floors, its building: the first feature is the outline
+    plan: FeatureCollection;
+    // all those of the floor
+    spaces: ISpace[];
+    // those of the group; undefined: all
+    available?: ReadonlySet<number>;
+    spaceId: number | null;
+    // where its marker is; given: false, it has no position of its own yet
+    position: Position;
+    given: boolean;
     icon: string;
-    onChange: (p: Position) => void;
-}> = ({ groupId, position, base, icon, onChange }) => {
-    const group = useTable("groupsManaged").find((g) => g.id === groupId);
-    const org = useTable("orgsOfGroupsManaged").find((o) => o.id === group?.orgId);
-    const buildings = useTable("buildings");
-    const floors = useTable("floors");
-    const building = useMemo(() => filterBuildings(buildings).find((b) => b.id === org?.buildingId), [buildings, org]);
-    const floor = useMemo(
-        () => filterFloors(floors).find((f) => f.buildingId === org?.buildingId && f.floorNumber === group?.floorNumber),
-        [floors, org, group],
-    );
+    // false: it cannot be there, and the marker goes back
+    onChange: (p: Position) => boolean;
+}> = ({ plan, spaces, available, spaceId, position, given, icon, onChange }) => {
     const marker = useMemo(
         () =>
             L.divIcon({
@@ -61,50 +41,29 @@ const PositionMap: FC<{
             }),
         [icon],
     );
-    const area = [group?.outerBounds, floor?.outerBounds, building?.outerBounds].find(inside);
-    const at = position ?? base ?? (area ? { latitude: (area[0][0] + area[1][0]) / 2, longitude: (area[0][1] + area[1][1]) / 2 } : null);
-    if (!at) return <span className="hint">The organization has no building with a plan: write the latitude and the longitude.</span>;
-    // the area and the asset, which may be out of it
-    const points: LatLngTuple[] = [...((area ?? []) as LatLngTuple[]), [at.latitude, at.longitude]];
-    if (points.length === 1) points.push([at.latitude + 0.0005, at.longitude + 0.0005], [at.latitude - 0.0005, at.longitude - 0.0005]);
+    const selected = useMemo(() => new Set(spaceId === null ? [] : [spaceId]), [spaceId]);
+    // (the click that ends a drag is not another one)
+    const dragged = useRef(0);
     return (
-        <>
-            <MapContainer
-                bounds={points}
-                maxZoom={30}
-                doubleClickZoom={false}
-                attributionControl={false}
-                style={{ height: 260, borderRadius: 6, border: `1px solid ${c.border}`, background: "#212121", zIndex: 0 }}
-            >
-                <Fit bounds={points} />
-                <Clicks onChange={onChange} />
-                {building && <GeoJSON data={building.geoJsonData} style={{ color: "#9c9a9a", weight: 2, fillColor: "#3e3f3b", fillOpacity: 0.2 }} />}
-                {floor && (
-                    <GeoJSON
-                        data={floor.geoJsonData}
-                        style={(feature) =>
-                            // (the first feature of a floor is its outline: the spaces come after it)
-                            floor.geoJsonData.features.indexOf(feature as never) === group?.featureIndex
-                                ? { color: c.accent, weight: 2, fillColor: c.accent, fillOpacity: 0.15 }
-                                : { color: "#9c9a9a", weight: 1, opacity: 0.5, fillOpacity: 0.05 }
-                        }
-                    />
-                )}
+        <div style={{ border: `1px solid ${c.border}`, borderRadius: 6 }}>
+            <FloorPlan plan={plan} spaces={spaces} selected={selected} available={available} include={given ? [[position.latitude, position.longitude]] : undefined} height={260}>
+                <Clicks onClick={(p) => Date.now() - dragged.current > 300 && onChange(p)} />
                 <Marker
-                    position={[at.latitude, at.longitude]}
+                    position={[position.latitude, position.longitude]}
                     icon={marker}
                     draggable
-                    opacity={position ? 1 : 0.6}
+                    opacity={given ? 1 : 0.6}
                     eventHandlers={{
                         dragend: (e) => {
-                            const p = (e.target as L.Marker).getLatLng();
-                            onChange({ latitude: p.lat, longitude: p.lng });
+                            dragged.current = Date.now();
+                            const m = e.target as L.Marker;
+                            const p = m.getLatLng();
+                            if (!onChange({ latitude: p.lat, longitude: p.lng })) m.setLatLng([position.latitude, position.longitude]);
                         },
                     }}
                 />
-            </MapContainer>
-            <span className="hint">Drag the asset to its place, or click there.</span>
-        </>
+            </FloorPlan>
+        </div>
     );
 };
 

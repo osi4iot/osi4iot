@@ -22,6 +22,8 @@ import ComputedTopics from "./ComputedTopics";
 import SvgComponent from "../../Tools/SvgComponent";
 import AssetStateHistory from "./AssetStateHistory";
 import IconField from "./IconField";
+import AssetPlaceField, { useGroupFloors } from "./AssetPlaceField";
+import { AssetPlace, placeIn } from "./assetPlace";
 import PositionMap from "./PositionMap";
 import { DEFAULT_ICON, LibraryIcon, ownIcons } from "./iconLibrary";
 
@@ -93,6 +95,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const assets = useTable("assets");
     const group = groupsManaged.find((g) => g.id === mode.groupId);
     const orgId = group?.orgId;
+    const orgSiteId = useTable("orgsOfGroupsManaged").find((o) => o.id === orgId)?.buildingId;
     const editing = mode.type === "edit" ? assets.find((a) => a.id === Number(mode.node.assetId)) : undefined;
     const isSubasset = mode.type === "create" ? mode.rootAsset !== null : !!mode.node.isSubasset;
     const isVirtual = mode.type === "edit" && !!editing?.context && editing.context !== "asset";
@@ -124,6 +127,10 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     );
     const [longitude, setLongitude] = useState(editing && editing.longitude !== 0 ? String(editing.longitude) : "");
     const [latitude, setLatitude] = useState(editing && editing.latitude !== 0 ? String(editing.latitude) : "");
+    // the floor and the space it is in, of those of its group (docs/lugares_y_espacios.md): undefined, those it has (or
+    // those of its root asset, or the first ones of the group); null, none
+    const { floors, first } = useGroupFloors(mode.groupId);
+    const [chosenPlace, setChosenPlace] = useState<AssetPlace | null | undefined>(undefined);
     const [iconRadio, setIconRadio] = useState(String(editing?.iconRadio ?? 1));
     const [iconSizeFactor, setIconSizeFactor] = useState(String(editing?.iconSizeFactor ?? 1));
     const [withTwin, setWithTwin] = useState(true);
@@ -134,6 +141,24 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
     const conceptual = nature === "conceptual";
     // the position written or put on the map
     const given = Math.abs(num(latitude)) < 90 && Math.abs(num(longitude)) < 180 ? { latitude: num(latitude), longitude: num(longitude) } : null;
+    const rootOf = assets.find((a) => a.id === Number(rootAsset?.assetId));
+    const placeOfAsset = (a: { floorId?: number | null; spaceId?: number | null } | undefined): AssetPlace | null =>
+        a?.floorId ? { floorId: a.floorId, spaceId: a.spaceId ?? null } : null;
+    const usualPlace = mode.type === "edit" ? placeOfAsset(editing) : isSubasset ? placeOfAsset(rootOf) : first;
+    const place = chosenPlace === undefined ? usualPlace : chosenPlace;
+    const building = useTable("buildings").find((b) => b.id === orgSiteId);
+    // a position written: the place it is in, in its floor or else in the only other one that has it
+    const write = (lat: string, lon: string) => {
+        setLatitude(lat);
+        setLongitude(lon);
+        if (floors.length === 0) return;
+        if (lat.trim() === "" && lon.trim() === "") return setChosenPlace(undefined);
+        const p = { latitude: num(lat), longitude: num(lon) };
+        if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) return;
+        const current = floors.find((f) => f.floor.id === place?.floorId);
+        const others = floors.map((f) => placeIn(f, p)).filter((x) => x !== null);
+        setChosenPlace((current && placeIn(current, p)) ?? (others.length === 1 ? others[0] : null));
+    };
     const twinText = !isSubasset && mode.type === "create" ? twinSummaryText(template) : "";
     const subtreeText = !isSubasset && mode.type === "create" ? subtreeSummaryText(template) : "";
     const gives = template ? structureSummary(template) : "";
@@ -161,6 +186,9 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
         setError(null);
         setBusy(true);
         const position = conceptual || (longitude.trim() === "" && latitude.trim() === "") ? { longitude: 0, latitude: 0 } : { longitude: num(longitude), latitude: num(latitude) };
+        // (a new root asset without a position goes to the middle of its place)
+        const sitePlace = mode.type === "create" && !isSubasset ? place : chosenPlace;
+        const where = conceptual || floors.length === 0 || sitePlace === undefined ? {} : { floorId: sitePlace?.floorId ?? null, spaceId: sitePlace?.spaceId ?? null };
         // what a custom asset is drawn with; admin_api makes its marker on the map from the icon
         const look = custom
             ? {
@@ -179,6 +207,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
                     ...position,
+                    ...where,
                     nature,
                     parentNodeUid: mode.parent?.nodeUid ?? null,
                     ...(twinText ? { withTwin } : {}),
@@ -200,6 +229,7 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
                     ...position,
+                    ...where,
                     ...(isVirtual || isSubasset ? {} : { nature }),
                 };
                 const { data } = await http.patch(`${protocol}://${domainName}/admin_api/asset/${mode.groupId}/id/${mode.node.assetId}`, body, config);
@@ -215,6 +245,8 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
         }
     };
 
+    const basePosition = rootAsset && rootAsset.latitude && rootAsset.longitude ? { latitude: rootAsset.latitude, longitude: rootAsset.longitude } : null;
+    const mapIcon = custom ? icon.svg : (template?.iconSvgString ?? editing?.iconSvgString ?? DEFAULT_ICON.asset.svg);
     const title =
         mode.type === "edit"
             ? `Edit ${mode.node.name}`
@@ -326,34 +358,54 @@ const GraphAssetForm: FC<{ mode: AssetFormMode; onDone: (nodeUid?: string | null
                         <option value="static">Static (it stays in its place)</option>
                         <option value="dynamic">Dynamic (it moves)</option>
                     </select>
-                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation.</span>}
+                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation: the place below is where it starts.</span>}
                 </label>
             )}
             {!conceptual && (
                 <>
-                    <PositionMap
-                        groupId={mode.groupId}
-                        position={given}
-                        base={rootAsset && rootAsset.latitude && rootAsset.longitude ? { latitude: rootAsset.latitude, longitude: rootAsset.longitude } : null}
-                        icon={custom ? icon.svg : (template?.iconSvgString ?? editing?.iconSvgString ?? DEFAULT_ICON.asset.svg)}
-                        onChange={(p) => {
-                            setLatitude(p.latitude.toFixed(7));
-                            setLongitude(p.longitude.toFixed(7));
-                        }}
-                    />
+                    {floors.length > 0 ? (
+                        <AssetPlaceField
+                            floors={floors}
+                            place={place}
+                            position={given}
+                            fallback={chosenPlace === undefined ? basePosition : null}
+                            icon={mapIcon}
+                            onChange={(to, p) => {
+                                setChosenPlace(to);
+                                setLatitude(p.latitude.toFixed(7));
+                                setLongitude(p.longitude.toFixed(7));
+                            }}
+                        />
+                    ) : building?.geoJsonData?.features?.length ? (
+                        <PositionMap
+                            plan={building.geoJsonData}
+                            spaces={[]}
+                            spaceId={null}
+                            position={given ?? basePosition ?? { latitude: building.latitude, longitude: building.longitude }}
+                            given={given !== null}
+                            icon={mapIcon}
+                            onChange={(p) => {
+                                setLatitude(p.latitude.toFixed(7));
+                                setLongitude(p.longitude.toFixed(7));
+                                return true;
+                            }}
+                        />
+                    ) : (
+                        <span className="hint">The organization has no building with a plan: write the latitude and the longitude.</span>
+                    )}
                     <div className="row">
                         <label>
                             Latitude
-                            <input value={latitude} inputMode="decimal" onChange={(e) => setLatitude(e.target.value)} placeholder="—" />
+                            <input value={latitude} inputMode="decimal" onChange={(e) => write(e.target.value, longitude)} placeholder="—" />
                         </label>
                         <label>
                             Longitude
-                            <input value={longitude} inputMode="decimal" onChange={(e) => setLongitude(e.target.value)} placeholder="—" />
+                            <input value={longitude} inputMode="decimal" onChange={(e) => write(latitude, e.target.value)} placeholder="—" />
                         </label>
                     </div>
                     {mode.type === "create" && (
                         <span className="hint">
-                            {isSubasset ? `Empty: the place of ${mode.rootAsset?.name}.` : "Empty: the centre of the group's area."}
+                            {isSubasset ? `Empty: the place of ${mode.rootAsset?.name}.` : "Empty: the middle of its place."}
                         </span>
                     )}
                 </>
