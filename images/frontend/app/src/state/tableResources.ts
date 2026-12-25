@@ -4,6 +4,7 @@
 // de la plataforma, que son todos (el resto de capas ve los de sus grupos gestionados).
 import { IBuilding } from "../components/PlatformAssistant/TableColumns/buildingsColumns";
 import { IFloor } from "../components/PlatformAssistant/TableColumns/floorsColumns";
+import { GroupPlacesRow } from "../components/PlatformAssistant/OrganizationAdminOptions/groupPlacesModel";
 import { ISpace } from "../components/PlatformAssistant/TableColumns/spaces";
 import { IGlobalUser } from "../components/PlatformAssistant/TableColumns/globalUsersColumns";
 import { IGroupMember } from "../components/PlatformAssistant/TableColumns/groupMemberColumns";
@@ -49,6 +50,7 @@ export interface TableTypes {
     buildings: IBuilding[];
     floors: IFloor[];
     spaces: ISpace[];
+    groupPlaces: GroupPlacesRow[];
     globalUsers: IGlobalUser[];
     refreshTokens: IRefreshToken[];
     orgsManaged: IOrgManaged[];
@@ -171,6 +173,8 @@ export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> }
     },
     // the spaces of the floors (docs/lugares_y_espacios.md): those of the same organizations as the buildings
     spaces: { path: "building_spaces/user_groups_managed/" },
+    // the places of each group of the user (any role)
+    groupPlaces: { path: "places_of_groups/user_viewable/" },
     globalUsers: { path: "application/global_users", transform: globalUsersTransform },
     refreshTokens: { path: "auth/refresh_tokens", transform: formatCreatedUpdated },
     orgsManaged: { path: "organizations/user_managed/" },

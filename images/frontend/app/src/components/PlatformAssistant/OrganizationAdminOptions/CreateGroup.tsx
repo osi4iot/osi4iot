@@ -1,6 +1,5 @@
 import { FC, useState, SyntheticEvent, useEffect } from "react";
 import { reloadTable } from "../../../state";
-import styled from "styled-components";
 import { Formik, Form, FormikProps } from "formik";
 import * as Yup from "yup";
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
@@ -12,17 +11,15 @@ import FormTitle from "../../Tools/FormTitle";
 import {
     useGroupsDispatch,
     setGroupsOptionToShow,
-    setGroupBuildingId,
-    setGroupsPreviousOption,
     setGroupInputData,
 } from "../../../contexts/groupsOptions";
-import { GROUPS_OPTIONS, GROUPS_PREVIOUS_OPTIONS } from "../Utils/platformAssistantOptions";
+import { GROUPS_OPTIONS } from "../Utils/platformAssistantOptions";
 import { ISelectOrgUser } from "../TableColumns/selectOrgUsersColumns";
+import GroupPlacesField from "./GroupPlacesField";
+import { withoutPlaces } from "./groupPlacesModel";
 import SelectOrgUsersOfOrgManaged from "./SelectOrgUsersOfOrgManaged";
 import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
-import { IFloor } from "../TableColumns/floorsColumns";
 import { IGroupInputData } from "../../../contexts/groupsOptions/interfaces";
-import { IBuilding } from "../TableColumns/buildingsColumns";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { AxiosError, AxiosResponse } from "axios";
@@ -32,48 +29,6 @@ import { browserTimeZone, timeZoneOptions } from "../../../tools/timeZones";
 // The AI agents show times in the user's time zone (the chat sends it);
 // the group's is for when it is not known (Telegram, voice notes).
 const timeZoneSelectOptions = timeZoneOptions();
-
-const GroupLocationContainer = styled.div`
-    border: 2px solid #2c3235;
-    border-radius: 10px;
-    padding: 10px;
-    width: 100%;
-    margin-bottom: 15px;
-`;
-
-const SelectGroupLocationButtonContainer = styled.div`
-    display: flex;
-    margin: 10px 0 10px;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
-    background-color: #202226;
-    width: 100%;
-`;
-
-const SelectSpaceButton = styled.button`
-    background-color: #3274d9;
-    padding: 5px 10px;
-    margin: 5px 10px;
-    color: white;
-    border: 1px solid #2c3235;
-    border-radius: 10px;
-    outline: none;
-    cursor: pointer;
-    box-shadow: 0 5px #173b70;
-    font-size: 14px;
-    width: 40%;
-
-    &:hover {
-        background-color: #2461c0;
-    }
-
-    &:active {
-        background-color: #2461c0;
-        box-shadow: 0 2px #173b70;
-        transform: translateY(4px);
-    }
-`;
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -126,8 +81,7 @@ const initialCreateGroupInputData = {
     folderPermission: "Viewer",
     telegramInvitationLink: "",
     telegramChatId: "",
-    floorNumber: 0,
-    featureIndex: 1,
+    groupPlaces: { mode: "all" as const, places: [] },
     mqttAccessControl: "Pub & Sub",
     llmEnabled: false,
     gpuUsageEnabled: false,
@@ -146,27 +100,16 @@ const initialCreateGroupInputData = {
 type FormikType = FormikProps<IGroupInputData>;
 
 interface CreateGroupProps {
-    buildings: IBuilding[];
-    floors: IFloor[];
-    selectFloor: (floorSelected: IFloor | null) => void;
     initialGroupData: IGroupInputData;
     orgsManagedTable: IOrgManaged[];
     backToTable: () => void;
-    selectSpaceOption: () => void;
     refreshGroups: () => void;
 }
 
-const floorNumberWarning = "Floor number must an integer greater or equal to 0";
-const featureIndexWarning = "Feature index must an integer greater or equal to 0";
-
 const CreateGroup: FC<CreateGroupProps> = ({
-    buildings,
-    floors,
-    selectFloor,
     initialGroupData,
     orgsManagedTable,
     backToTable,
-    selectSpaceOption,
     refreshGroups,
 }) => {
     const [selectedOrgId, setSelectedOrgId] = useState(initialGroupData.orgId as number);
@@ -211,23 +154,10 @@ const CreateGroup: FC<CreateGroupProps> = ({
         setRagEnabledInOrg(selectedOrg ? selectedOrg.ragEnabled === true : false);
     }, [selectedOrgId, orgsManagedTable]);
 
-    useEffect(() => {
-        const groupsPreviousOption = { groupsPreviousOption: GROUPS_PREVIOUS_OPTIONS.CREATE_GROUP };
-        setGroupsPreviousOption(groupsDispatch, groupsPreviousOption);
-    }, [groupsDispatch]);
-
     const onSubmit = (values: any, actions: any) => {
         const orgId = selectedOrgId;
         const url = `${protocol}://${domainName}/admin_api/group/${orgId}`;
         const config = axiosAuth(accessToken);
-
-        if (typeof (values as any).floorNumber === "string") {
-            (values as any).floorNumber = parseInt((values as any).floorNumber, 10);
-        }
-
-        if (typeof (values as any).featureIndex === "string") {
-            (values as any).featureIndex = parseInt((values as any).featureIndex, 10);
-        }
 
         const groupData = {
             name: values.name,
@@ -236,8 +166,7 @@ const CreateGroup: FC<CreateGroupProps> = ({
             telegramChatId: values.telegramChatId,
             folderPermission: values.folderPermission,
             groupAdminDataArray: [...values.groupAdminDataArray],
-            floorNumber: values.floorNumber,
-            featureIndex: values.featureIndex,
+            groupPlaces: values.groupPlaces,
             mqttAccessControl: values.mqttAccessControl,
             llmEnabled: values.llmEnabled,
             gpuUsageEnabled: values.gpuUsageEnabled,
@@ -264,6 +193,7 @@ const CreateGroup: FC<CreateGroupProps> = ({
             .finally(() => {
                 refreshGroups();
                 reloadTable("groupsManaged");
+                reloadTable("groupPlaces");
                 reloadTable("groupsMembership");
                 reloadTable("orgsOfGroupsManaged");
                 reloadTable("groupMembers");
@@ -301,8 +231,6 @@ const CreateGroup: FC<CreateGroupProps> = ({
             )
             .required("Must have org admin") // these constraints are shown if and only if inner constraints are satisfied
             .min(1, "Must be at least one org amdin"),
-        floorNumber: Yup.number().integer(floorNumberWarning).moreThan(-1, floorNumberWarning).required("Required"),
-        featureIndex: Yup.number().integer(featureIndexWarning).moreThan(-1, featureIndexWarning).required("Required"),
     });
 
     const onCancel = (e: SyntheticEvent) => {
@@ -327,38 +255,12 @@ const CreateGroup: FC<CreateGroupProps> = ({
         const orgId = orgSelected.id;
         setSelectedOrgId(orgId);
         const groupInputData = formik.values;
-        const newgroupInputData = { ...groupInputData, orgId };
+        // (the places are those of the organization)
+        const groupPlaces = { mode: "all" as const, places: [] };
+        formik.setFieldValue("groupPlaces", groupPlaces);
+        const newgroupInputData = { ...groupInputData, orgId, groupPlaces };
         const groupInputFormData = { groupInputFormData: newgroupInputData };
         setGroupInputData(groupsDispatch, groupInputFormData);
-    };
-
-    const selectSpace = (groupInputData: IGroupInputData) => {
-        const newgroupInputData = { ...groupInputData, orgId: selectedOrgId };
-        const groupInputFormData = { groupInputFormData: newgroupInputData };
-        setGroupInputData(groupsDispatch, groupInputFormData);
-        const orgFiltered = orgsManagedTable.filter((org) => org.id === selectedOrgId)[0];
-        if (orgFiltered !== undefined) {
-            const existBuilding = buildings.filter((building) => building.id === orgFiltered.buildingId).length !== 0;
-            if (existBuilding) {
-                const groupBuildingId = { groupBuildingId: orgFiltered.buildingId };
-                const buildingId = orgFiltered.buildingId;
-                const floorNumber = parseInt(groupInputData.floorNumber as unknown as string, 10);
-                const floorSelected = floors.filter(
-                    (floor) => floor.buildingId === buildingId && floor.floorNumber === floorNumber,
-                )[0];
-                if (floorSelected) {
-                    selectFloor(floorSelected);
-                }
-                setGroupBuildingId(groupsDispatch, groupBuildingId);
-                selectSpaceOption();
-            } else {
-                const warningMessage = `Not exist a building with id=${orgFiltered.buildingId}`;
-                toast.warning(warningMessage);
-            }
-        } else {
-            const warningMessage = `None organization with id: ${selectedOrgId} has been defined`;
-            toast.warning(warningMessage);
-        }
     };
 
     return (
@@ -460,29 +362,12 @@ const CreateGroup: FC<CreateGroupProps> = ({
                                             options={timeZoneSelectOptions}
                                             type="text"
                                         />
-                                        <FormSection title="Group location">
-                                        <GroupLocationContainer>
-                                            <FormikControl
-                                                control="input"
-                                                label="Floor number"
-                                                name="floorNumber"
-                                                type="text"
+                                        <FormSection title="Places">
+                                            <GroupPlacesField
+                                                orgId={selectedOrgId}
+                                                value={formik.values.groupPlaces ?? { mode: "all", places: [] }}
+                                                onChange={(value) => void formik.setFieldValue("groupPlaces", value)}
                                             />
-                                            <FormikControl
-                                                control="input"
-                                                label="Feature index"
-                                                name="featureIndex"
-                                                type="text"
-                                            />
-                                            <SelectGroupLocationButtonContainer>
-                                                <SelectSpaceButton
-                                                    type="button"
-                                                    onClick={() => selectSpace(formik.values)}
-                                                >
-                                                    Select space
-                                                </SelectSpaceButton>
-                                            </SelectGroupLocationButtonContainer>
-                                        </GroupLocationContainer>
                                         </FormSection>
                                         <FormikControl
                                             control="inputArray"
@@ -498,7 +383,7 @@ const CreateGroup: FC<CreateGroupProps> = ({
                                     </ControlsContainer>
                                     <FormButtonsProps
                                         onCancel={onCancel}
-                                        isValid={formik.isValid}
+                                        isValid={formik.isValid && !withoutPlaces(formik.values.groupPlaces)}
                                         isSubmitting={formik.isSubmitting}
                                     />
                                 </Form>

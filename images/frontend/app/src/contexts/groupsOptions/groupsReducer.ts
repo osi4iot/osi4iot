@@ -1,17 +1,12 @@
 import { GroupsContextProps, GroupsAction } from "./interfaces";
 import { browserTimeZone } from "../../tools/timeZones";
-import {
-    GROUPS_OPTIONS,
-    GROUPS_PREVIOUS_OPTIONS
-} from "../../components/PlatformAssistant/Utils/platformAssistantOptions";
+import { GROUPS_OPTIONS } from "../../components/PlatformAssistant/Utils/platformAssistantOptions";
 
 
 export const initialState = {
     groupsOptionToShow: GROUPS_OPTIONS.TABLE,
-    groupsPreviousOption: GROUPS_PREVIOUS_OPTIONS.TABLE,
     groupIdToEdit: 0,
     groupRowIndexToEdit: 0,
-    groupBuildingId: 0,
     groupInputFormData: {
         orgId: 1,
         orgAcronym: "",
@@ -20,8 +15,7 @@ export const initialState = {
         folderPermission: "Viewer",
         telegramInvitationLink: "",
         telegramChatId: "",
-        floorNumber: 0,
-        featureIndex: 1,
+        groupPlaces: { mode: "all" as const, places: [] },
         mqttAccessControl: "Pub & Sub",
         llmEnabled: false,
         gpuUsageEnabled: false,
@@ -44,12 +38,6 @@ export const GroupsReducer = (initialState: GroupsContextProps, action: GroupsAc
                 groupsOptionToShow: action.payload.groupsOptionToShow
             };
 
-        case "GROUPS_PREVIOUS_OPTION":
-            return {
-                ...initialState,
-                groupsPreviousOption: action.payload.groupsPreviousOption
-            };
-
         case "GROUP_ID_TO_EDIT":
             return {
                 ...initialState,
@@ -60,12 +48,6 @@ export const GroupsReducer = (initialState: GroupsContextProps, action: GroupsAc
             return {
                 ...initialState,
                 groupRowIndexToEdit: action.payload.groupRowIndexToEdit
-            };
-
-        case "GROUP_BUILDING_ID":
-            return {
-                ...initialState,
-                groupBuildingId: action.payload.groupBuildingId
             };
 
         case "GROUP_INPUT_DATA":

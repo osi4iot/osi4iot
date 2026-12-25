@@ -20,6 +20,7 @@ const Box = styled.div`
     box-sizing: border-box;
     margin-bottom: 15px;
     font-size: 14px;
+    color: white;
 
     ul {
         list-style: none;

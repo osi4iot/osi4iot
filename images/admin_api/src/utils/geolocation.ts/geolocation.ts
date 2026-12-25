@@ -92,8 +92,8 @@ export const findFloorBounds = (floorGeoJsonData: string): number[][] => {
 
 
 export const findGroupGeojsonData = (floor: IFloor, featureIndex: number): string => {
-	const floorGeoJsonData = floor.geoJsonData;
-	if (Object.keys(floorGeoJsonData).length !== 0) {
+	const floorGeoJsonData = floor?.geoJsonData ?? {};
+	if ((floorGeoJsonData as any).features?.[featureIndex]) {
 		const features = (floorGeoJsonData as any).features;
 		let featureCoordinates: number[][][] = [];
 		if (features[featureIndex].geometry.type === "Polygon") {

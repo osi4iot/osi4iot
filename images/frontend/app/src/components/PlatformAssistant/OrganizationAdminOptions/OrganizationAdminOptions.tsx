@@ -1,4 +1,4 @@
-import { FC, useCallback, useMemo } from 'react'
+import { FC, useCallback } from 'react'
 import styled from "styled-components";
 import Loader from "../../Tools/Loader";
 import { ORG_ADMIN_OPTIONS } from '../Utils/platformAssistantOptions';
@@ -8,8 +8,6 @@ import { GroupsProvider } from '../../../contexts/groupsOptions';
 import GroupsContainer from './GroupsContainer';
 import { OrgsManagedProvider } from '../../../contexts/orgsManagedOptions';
 import OrgsManagedContainer from './OrgsManagedContainer';
-import { filterBuildings } from '../../../tools/filterBuildings';
-import { filterFloors } from '../../../tools/filterFloors';
 import { AssetTypesProvider } from '../../../contexts/assetTypesOptions';
 import AssetTypesContainer from './AssetTypesContainer';
 import { SensorTypesProvider } from '../../../contexts/sensorTypesOptions';
@@ -62,8 +60,6 @@ const ContentContainer = styled.div`
 `;
 
 const OrganizationAdminOptions: FC<{}> = () => {
-    const buildingsTable = useTable("buildings");
-    const floorsTable = useTable("floors");
     const orgsManagedTable = useTable("orgsManaged");
     const orgUsersTable = useTable("orgUsers");
     const groupsTable = useTable("groups");
@@ -72,6 +68,8 @@ const OrganizationAdminOptions: FC<{}> = () => {
     const loading = useTablesPending([
         "buildings",
         "floors",
+        "spaces",
+        "groupPlaces",
         "orgsManaged",
         "orgUsers",
         "groups",
@@ -81,16 +79,12 @@ const OrganizationAdminOptions: FC<{}> = () => {
     ]);
     // sección abierta: la elige el menú lateral y se conserva al cambiar de capa
     const [optionToShow] = usePersistentState("org.optionToShow", ORG_ADMIN_OPTIONS.ORGS_MANAGED);
-    const buildingsFiltered = useMemo(() => filterBuildings(buildingsTable), [buildingsTable]);
-    const floorsFiltered = useMemo(() => filterFloors(floorsTable), [floorsTable]);
 
     const refreshOrgsManaged = useCallback(() => reloadTable("orgsManaged"), []);
     const refreshOrgUsers = useCallback(() => reloadTables(["orgUsers", "globalUsers"]), []);
     const refreshGroups = useCallback(() => reloadTable("groups"), []);
     const refreshSensorTypes = useCallback(() => reloadTable("sensorTypes"), []);
     const refreshAssetTypes = useCallback(() => reloadTable("assetTypes"), []);
-    const refreshBuildings = useCallback(() => reloadTable("buildings"), []);
-    const refreshFloors = useCallback(() => reloadTable("floors"), []);
 
 
 
@@ -115,12 +109,8 @@ loading ?
                             {optionToShow === ORG_ADMIN_OPTIONS.GROUPS &&
                                 <GroupsProvider>
                                     <GroupsContainer
-                                        buildingsFiltered={buildingsFiltered}
-                                        floorsFiltered={floorsFiltered}
                                         groups={groupsTable}
                                         refreshGroups={refreshGroups}
-                                        refreshBuildings={refreshBuildings}
-                                        refreshFloors={refreshFloors}
                                     />
                                 </GroupsProvider>
                             }

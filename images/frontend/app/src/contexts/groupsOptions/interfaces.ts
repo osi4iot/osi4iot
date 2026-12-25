@@ -1,3 +1,5 @@
+import { GroupPlaces } from "../../components/PlatformAssistant/OrganizationAdminOptions/groupPlacesModel";
+
 export interface GroupsDispatch {
 	(arg0: { type: string; payload?: any; error?: any }): void;
 }
@@ -16,8 +18,8 @@ export interface IGroupInputData {
     folderPermission: string;
     telegramInvitationLink: string;
     telegramChatId: string;
-    floorNumber: number;
-	featureIndex: number;
+	// the places of its organization it has, when it is created (docs/lugares_y_espacios.md)
+	groupPlaces?: GroupPlaces;
 	mqttAccessControl: string;
 	llmEnabled: boolean;
 	gpuUsageEnabled: boolean;
@@ -35,19 +37,15 @@ export interface IGroupInputFormData {
 
 export interface GroupsContextProps {
 	groupsOptionToShow: string;
-	groupsPreviousOption: string;
 	groupIdToEdit: number;
 	groupRowIndexToEdit: number;
-	groupBuildingId: number;
 	groupInputFormData: IGroupInputData;
 }
 
 export interface GroupsActionPayload {
 	groupsOptionToShow: string;
-	groupsPreviousOption: string;
 	groupIdToEdit: number;
 	groupRowIndexToEdit: number;
-	groupBuildingId: number;
 	groupInputFormData: IGroupInputData;	
 }
 
@@ -61,18 +59,10 @@ export interface IGroupsOptionToShow {
 	groupsOptionToShow: string;
 }
 
-export interface IGroupsPreviousOption {
-	groupsPreviousOption: string;
-}
-
 export interface IGroupIdToEdit {
 	groupIdToEdit: number;
 }
 
 export interface IGroupRowToEdit {
 	groupRowIndexToEdit: number;
-}
-
-export interface IGroupBuildingId {
-	groupBuildingId: number;
 }

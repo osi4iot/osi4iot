@@ -166,10 +166,11 @@ Cada una se puede desplegar sola.
 
 L5 debe desplegarse con L3 o antes: la página de hoy no sabe dibujar un grupo con varios espacios.
 
-**Estado.** L1 (76217e81) y L2 escritas el 2026-12-25, sin desplegar. *Sites* sustituye a *Buildings* y *Floors*
+**Estado.** L1 (76217e81), L2 (7fb67ea4) y L3 escritas el 2026-12-25, sin desplegar. *Sites* sustituye a *Buildings* y *Floors*
 (`PlatformAdminOptions/SitesContainer.tsx`); los lugares de cada organización se eligen en su formulario. El plano con
-los nombres (`Utils/FloorPlan.tsx`) sirve también para L3, L4 y L5. Hasta L3, el formulario de un grupo le da un solo
-espacio, por su planta y su número.
+los nombres (`Utils/FloorPlan.tsx`) sirve también para L3, L4 y L5. Los
+de cada grupo, en el suyo (`GroupPlacesField.tsx`); `GET /places_of_groups/user_viewable/` da los de todos los grupos del
+usuario, para L4 y L5.
 
 Fuera de este diseño: trazar o retocar polígonos a mano en la plataforma (vienen del GeoJSON), los planos en imagen o BIM, y los
 espacios en el panel Map del visor.

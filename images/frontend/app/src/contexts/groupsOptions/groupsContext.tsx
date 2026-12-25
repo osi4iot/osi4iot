@@ -19,20 +19,12 @@ export const useGroupsOptionToShow = (): string => {
 	return useGroupsStore((state) => state.groupsOptionToShow);
 }
 
-export const useGroupsPreviousOption = (): string => {
-	return useGroupsStore((state) => state.groupsPreviousOption);
-}
-
 export const useGroupIdToEdit = (): number => {
 	return useGroupsStore((state) => state.groupIdToEdit);
 }
 
 export const useGroupRowIndexToEdit = (): number => {
 	return useGroupsStore((state) => state.groupRowIndexToEdit);
-}
-
-export const useGroupBuildingId = (): number => {
-	return useGroupsStore((state) => state.groupBuildingId);
 }
 
 export const useGroupInputData = (): IGroupInputData => {

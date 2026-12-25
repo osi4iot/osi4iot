@@ -38,6 +38,7 @@ import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import { getOrganizationKey, getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { getOrganizationUserByProp, getOrganizationUsersByEmailArray, isThisUserOrgAdmin } from "../user/userDAL";
 import HttpException from "../../exceptions/HttpException";
+import { checkPlacesOfOrg, getPlacesOfGroups, PlaceRefused, placesOfBody } from "../place/placeDAL";
 import CreateGroupMembersArrayDto from "./interfaces/groupMembersArray.dto";
 import IRequestWithGroup from "./interfaces/requestWithGroup.interface";
 import CreateGroupMemberDto from "./interfaces/groupMember.dto";
@@ -78,6 +79,8 @@ class GroupController implements IController {
 			.get(`${this.path}s/user_managed/`, userAuth, this.getGroupsManagedByUser)
 			// the groups of the map and the viewer: every group the user is a member of (any role) or administers
 			.get(`${this.path}s/user_viewable/`, userAuth, this.getGroupsViewableByUser)
+			// and the places of each one (docs/lugares_y_espacios.md)
+			.get("/places_of_groups/user_viewable/", userAuth, this.getPlacesOfGroupsViewableByUser)
 			.get(`${this.path}_user_managed/:groupId`, groupExists, groupAdminAuth, this.getGroupManagedByUser)
 			.patch(
 				`${this.path}_user_managed/:groupId/`,
@@ -222,6 +225,15 @@ class GroupController implements IController {
 		}
 	};
 
+	private getPlacesOfGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const groups = await this.groupsViewableByUsers(req.user);
+			res.status(200).send(await getPlacesOfGroups(groups.map((group) => Number(group.id))));
+		} catch (error) {
+			next(error);
+		}
+	};
+
 	private getGroupsManagedByUser = async (
 		req: IRequestWithUser,
 		res: Response,
@@ -299,6 +311,10 @@ class GroupController implements IController {
 					groupInput.groupAdminDataArray[index].firstName = user.firstName;
 					groupInput.groupAdminDataArray[index].surname = user.surname;
 				});
+			}
+			if (groupInput.groupPlaces) {
+				groupInput.groupPlaces = placesOfBody(groupInput.groupPlaces);
+				await checkPlacesOfOrg(orgId, groupInput.groupPlaces);
 			}
 			const groupCreated = await createGroup(orgId, groupInput, req.organization.name);
 			const floorData = await getFloorByOrgIdAndFloorNumber(groupCreated.orgId, groupCreated.floorNumber);
@@ -459,7 +475,7 @@ class GroupController implements IController {
 			infoLogger(req, res, 200, message.message);
 			res.status(201).send(message);
 		} catch (error) {
-			next(error);
+			next(error instanceof PlaceRefused ? new HttpException(req, res, error.status, error.message) : error);
 		}
 	};
 

@@ -1,6 +1,7 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
+import { IsBoolean, IsEnum, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
 import { FolderPermissionOptions, FolderPermissionOption } from "./FolerPermissionsOptions";
+import { IGroupPlaces } from "../../place/placeDAL";
 import CreateGroupAdminDto from "./groupAdmin.dto";
 import { IsTimeZone } from "../../../utils/validators/isTimeZone";
 
@@ -26,11 +27,20 @@ class CreateGroupDto {
 
 	public outerBounds?: number[][];
 
-	@IsNumber()
-	public floorNumber: number;
+	// The places of its organization it has (docs/lugares_y_espacios.md): { mode: all | restricted, places: [{ buildingId |
+	// floorId | spaceId }] }
+	@IsOptional()
+	@IsObject()
+	public groupPlaces?: IGroupPlaces;
 
+	// or only one, as before: a feature of a floor of its main building (0: the whole floor)
+	@IsOptional()
 	@IsNumber()
-	public featureIndex: number;
+	public floorNumber?: number;
+
+	@IsOptional()
+	@IsNumber()
+	public featureIndex?: number;
 
 	@IsString()
 	public mqttAccessControl: string;

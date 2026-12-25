@@ -46,6 +46,7 @@ export interface IGroup {
 }
 
 interface IGroupColumn extends IGroup {
+    placesText: string;
     edit: string;
     delete: string;
 }
@@ -194,25 +195,14 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
             accessor: "telegramChatId",
             disableFilters: true,
         },
+        // the places of its organization it has (hidden, featureIndex: the cells below are read by their index)
         {
-            Header: () => (
-                <div style={{ backgroundColor: "#202226" }}>
-                    Floor
-                    <br />
-                    number
-                </div>
-            ),
-            accessor: "floorNumber",
+            Header: "Places",
+            accessor: "placesText",
             disableFilters: true,
         },
         {
-            Header: () => (
-                <div style={{ backgroundColor: "#202226" }}>
-                    Feature
-                    <br />
-                    index
-                </div>
-            ),
+            Header: "featureIndex",
             accessor: "featureIndex",
             disableFilters: true,
         },
@@ -291,8 +281,6 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
                 const folderPermission = row?.cells[5]?.value;
                 const telegramInvitationLink = row?.cells[7]?.value;
                 const telegramChatId = row?.cells[8]?.value;
-                const floorNumber = row?.cells[9]?.value;
-                const featureIndex = row?.cells[10]?.value;
                 const mqttAccessControl = row?.cells[11]?.value;
                 const gpuUsageEnabled = row?.cells[12]?.value; 
                 const llmEnabled = row?.cells[13]?.value;
@@ -305,8 +293,6 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
                     folderPermission,
                     telegramInvitationLink,
                     telegramChatId,
-                    floorNumber,
-                    featureIndex,
                     mqttAccessControl,
                     llmEnabled,
                     gpuUsageEnabled,

@@ -1,6 +1,8 @@
+import GroupPlacesField from "./GroupPlacesField";
+import { GroupPlaces, samePlaces, withoutPlaces } from "./groupPlacesModel";
+import { useAdminApi } from "../Utils/useAdminApi";
 import { FC, useState, SyntheticEvent, useEffect } from "react";
 import { reloadTable } from "../../../state";
-import styled from "styled-components";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
@@ -13,21 +15,15 @@ import {
     setGroupsOptionToShow,
     useGroupIdToEdit,
     useGroupsDispatch,
-    setGroupBuildingId,
     useGroupRowIndexToEdit,
     useGroupInputData,
-    setGroupInputData,
-    setGroupsPreviousOption,
 } from "../../../contexts/groupsOptions";
-import { GROUPS_OPTIONS, GROUPS_PREVIOUS_OPTIONS } from "../Utils/platformAssistantOptions";
+import { GROUPS_OPTIONS } from "../Utils/platformAssistantOptions";
 import { IGroup } from "../TableColumns/groupsColumns";
 import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
-import { IGroupInputData } from "../../../contexts/groupsOptions/interfaces";
-import { IBuilding } from "../TableColumns/buildingsColumns";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { FieldContainer } from "../GroupAdminOptions/EditAsset";
-import { IFloor } from "../TableColumns/floorsColumns";
 import { AxiosResponse, AxiosError } from "axios";
 import { ControlsContainer, StaticFormContainer, FormSection } from "../../Tools/FormTools";
 import { timeZoneOptions } from "../../../tools/timeZones";
@@ -35,48 +31,6 @@ import { timeZoneOptions } from "../../../tools/timeZones";
 // The AI agents show times in the user's time zone (the chat sends it);
 // the group's is for when it is not known (Telegram, voice notes).
 const timeZoneSelectOptions = timeZoneOptions();
-
-const GroupLocationContainer = styled.div`
-    border: 2px solid #2c3235;
-    border-radius: 10px;
-    padding: 10px;
-    width: 100%;
-    margin-bottom: 15px;
-`;
-
-const SelectGroupLocationButtonContainer = styled.div`
-    display: flex;
-    margin: 10px 0 10px;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
-    background-color: #202226;
-    width: 100%;
-`;
-
-const SelectSpaceButton = styled.button`
-    background-color: #3274d9;
-    padding: 5px 10px;
-    margin: 5px 10px;
-    color: white;
-    border: 1px solid #2c3235;
-    border-radius: 10px;
-    outline: none;
-    cursor: pointer;
-    box-shadow: 0 5px #173b70;
-    font-size: 14px;
-    width: 40%;
-
-    &:hover {
-        background-color: #2461c0;
-    }
-
-    &:active {
-        background-color: #2461c0;
-        box-shadow: 0 2px #173b70;
-        transform: translateY(4px);
-    }
-`;
 
 const folderPermissionOptions = [
     {
@@ -121,27 +75,17 @@ const enableDisableOptions = [
 
 const domainName = getDomainName();
 const protocol = getProtocol();
-const floorNumberWarning = "Floor number must an integer greater or equal to 0";
-const featureIndexWarning = "Feature index must an integer greater or equal to 0";
 
 interface EditGroupProps {
-    buildings: IBuilding[];
-    floors: IFloor[];
-    selectFloor: (floorSelected: IFloor | null) => void;
     groups: IGroup[];
     orgsManagedTable: IOrgManaged[];
     backToTable: () => void;
-    selectSpaceOption: () => void;
     refreshGroups: () => void;
 }
 
 const EditGroup: FC<EditGroupProps> = ({
-    buildings,
-    floors,
-    selectFloor,
     groups,
     orgsManagedTable,
-    selectSpaceOption,
     backToTable,
     refreshGroups,
 }) => {
@@ -158,10 +102,24 @@ const EditGroup: FC<EditGroupProps> = ({
     const [gpuUsageEnabledInOrg, setGpuUsageEnabledInOrg] = useState(false);
     const [ragEnabledInOrg, setRagEnabledInOrg] = useState(false);
 
+    // its places, saved before the rest of the form (null: they could not be read, and are left as they are)
+    const { send } = useAdminApi();
+    const [savedPlaces, setSavedPlaces] = useState<GroupPlaces | null>(null);
+    const [places, setPlaces] = useState<GroupPlaces | null>(null);
+    const [placesProblem, setPlacesProblem] = useState<string | null>(null);
+    const [placesConfirmed, setPlacesConfirmed] = useState(false);
     useEffect(() => {
-        const groupsPreviousOption = { groupsPreviousOption: GROUPS_PREVIOUS_OPTIONS.EDIT_GROUP };
-        setGroupsPreviousOption(groupsDispatch, groupsPreviousOption);
-    }, [groupsDispatch]);
+        let mounted = true;
+        void send<GroupPlaces>("get", `group_places/${groupId}`).then((answer) => {
+            if (!mounted) return;
+            if (answer.problem) toast.error(answer.problem);
+            setSavedPlaces(answer.data ?? null);
+            setPlaces(answer.data ?? null);
+        });
+        return () => {
+            mounted = false;
+        };
+    }, [send, groupId]);
 
     useEffect(() => {
         const orgId = groups[groupRowIndex].orgId;
@@ -173,17 +131,21 @@ const EditGroup: FC<EditGroupProps> = ({
         setRagEnabledInOrg(selectedOrg ? selectedOrg.ragEnabled === true : false);
     }, [groupRowIndex, groups, orgsManagedTable]);
 
-    const onSubmit = (values: any, actions: any) => {
+    const onSubmit = async (values: any, actions: any) => {
         const orgId = groups[groupRowIndex].orgId;
         const url = `${protocol}://${domainName}/admin_api/group/${orgId}/id/${groupId}`;
         const config = axiosAuth(accessToken);
 
-        if (typeof (values as any).floorNumber === "string") {
-            (values as any).floorNumber = parseInt((values as any).floorNumber, 10);
-        }
-
-        if (typeof (values as any).featureIndex === "string") {
-            (values as any).featureIndex = parseInt((values as any).featureIndex, 10);
+        if (places && savedPlaces && !samePlaces(places, savedPlaces)) {
+            const answer = await send("put", `group_places/${orgId}/${groupId}`, { ...places, confirm: placesConfirmed });
+            if (answer.problem) {
+                if (answer.status === 409) setPlacesProblem(answer.problem);
+                else toast.error(answer.problem);
+                actions.setSubmitting(false);
+                return;
+            }
+            setSavedPlaces(places);
+            reloadTable("groupPlaces");
         }
 
         const groupData = {
@@ -192,8 +154,6 @@ const EditGroup: FC<EditGroupProps> = ({
             telegramInvitationLink: values.telegramInvitationLink,
             telegramChatId: values.telegramChatId,
             folderPermission: values.folderPermission,
-            floorNumber: values.floorNumber,
-            featureIndex: values.featureIndex,
             mqttAccessControl: values.mqttAccessControl,
             llmEnabled: values.llmEnabled,
             gpuUsageEnabled: values.gpuUsageEnabled,
@@ -237,42 +197,11 @@ const EditGroup: FC<EditGroupProps> = ({
             .max(60, "The maximum number of characters allowed is 60")
             .required("Required"),
         telegramChatId: Yup.string().max(15, "The maximum number of characters allowed is 15").required("Required"),
-        floorNumber: Yup.number().integer(floorNumberWarning).moreThan(-1, floorNumberWarning).required("Required"),
-        featureIndex: Yup.number().integer(featureIndexWarning).moreThan(-1, featureIndexWarning).required("Required"),
     });
 
     const onCancel = (e: SyntheticEvent) => {
         e.preventDefault();
         backToTable();
-    };
-
-    const selectSpace = (groupInputData: IGroupInputData) => {
-        const orgId = groups[groupRowIndex].orgId;
-        const groupInputFormData = { groupInputFormData: groupInputData };
-        setGroupInputData(groupsDispatch, groupInputFormData);
-        const orgsManagedTableFiltered = orgsManagedTable.filter((org) => org.id === orgId);
-        if (orgsManagedTableFiltered.length === 0) {
-            const warningMessage = "To select a location for the group orgs managed must been updated";
-            toast.warning(warningMessage);
-        } else {
-            const buildingId = orgsManagedTableFiltered[0].buildingId;
-            const existBuilding = buildings.filter((building) => building.id === buildingId).length !== 0;
-            if (existBuilding) {
-                const groupBuildingId = { groupBuildingId: buildingId };
-                setGroupBuildingId(groupsDispatch, groupBuildingId);
-                const floorNumber = parseInt(groupInputData.floorNumber as unknown as string, 10);
-                const floorSelected = floors.filter(
-                    (floor) => floor.buildingId === buildingId && floor.floorNumber === floorNumber,
-                )[0];
-                if (floorSelected) {
-                    selectFloor(floorSelected);
-                }
-                selectSpaceOption();
-            } else {
-                const warningMessage = `Not exist a building with id=${buildingId}`;
-                toast.warning(warningMessage);
-            }
-        }
     };
 
     return (
@@ -359,31 +288,26 @@ const EditGroup: FC<EditGroupProps> = ({
                                     options={timeZoneSelectOptions}
                                     type="text"
                                 />
-                                <FormSection title="Group location">
-                                <GroupLocationContainer>
-                                    <FormikControl
-                                        control="input"
-                                        label="Floor number"
-                                        name="floorNumber"
-                                        type="text"
-                                    />
-                                    <FormikControl
-                                        control="input"
-                                        label="Feature index"
-                                        name="featureIndex"
-                                        type="text"
-                                    />
-                                    <SelectGroupLocationButtonContainer>
-                                        <SelectSpaceButton type="button" onClick={() => selectSpace(formik.values)}>
-                                            Select space
-                                        </SelectSpaceButton>
-                                    </SelectGroupLocationButtonContainer>
-                                </GroupLocationContainer>
-                                </FormSection>
+                                {places && (
+                                    <FormSection title="Places">
+                                        <GroupPlacesField
+                                            orgId={groups[groupRowIndex].orgId}
+                                            value={places}
+                                            onChange={(value) => {
+                                                setPlaces(value);
+                                                setPlacesProblem(null);
+                                                setPlacesConfirmed(false);
+                                            }}
+                                            problem={placesProblem}
+                                            confirmed={placesConfirmed}
+                                            onConfirm={setPlacesConfirmed}
+                                        />
+                                    </FormSection>
+                                )}
                             </ControlsContainer>
                             <FormButtonsProps
                                 onCancel={onCancel}
-                                isValid={formik.isValid}
+                                isValid={formik.isValid && !(places && withoutPlaces(places))}
                                 isSubmitting={formik.isSubmitting}
                             />
                         </Form>

@@ -530,24 +530,73 @@ const isIn = (floors: IPlaceFloor[], floorId: number, spaceId: number | null): b
 	return spaceId === null ? floor.whole : floor.spaces.some((s) => s.id === spaceId);
 };
 
+// the places of a request, or refused
+export const placesOfBody = (body: unknown): IGroupPlaces => {
+	const { mode, places } = (body ?? {}) as { mode?: unknown; places?: unknown };
+	if (mode !== "all" && mode !== "restricted") throw new PlaceRefused(400, "mode is all or restricted");
+	if (mode === "all") return { mode, places: [] };
+	if (!Array.isArray(places) || places.length > 5000) throw new PlaceRefused(400, "places is a list");
+	if (places.length === 0) throw new PlaceRefused(400, "Choose at least one building, floor or space");
+	return {
+		mode,
+		places: (places as Record<string, unknown>[]).map((p): IGroupPlace => {
+			const keys = (["buildingId", "floorId", "spaceId"] as const).filter((k) => p?.[k] !== undefined && p[k] !== null);
+			const id = keys.length === 1 ? Number(p[keys[0]]) : 0;
+			if (!Number.isInteger(id) || id < 1 || id > 2147483647) {
+				throw new PlaceRefused(400, "Each place is one of { buildingId }, { floorId } or { spaceId }");
+			}
+			return { [keys[0]]: id };
+		}),
+	};
+};
+
+// The places are of an organization, or refused
+export const checkPlacesOfOrg = async (orgId: number, wanted: IGroupPlaces, client: PoolClient | typeof pool = pool): Promise<void> => {
+	if (wanted.mode === "all") return;
+	const ids = (key: keyof IGroupPlace) => [...new Set(wanted.places.map((p) => p[key]).filter((id) => id !== undefined))];
+	const [buildings, floors, spaces] = [ids("buildingId"), ids("floorId"), ids("spaceId")];
+	const known = await client.query<{ n: number }>(
+		`WITH own AS (SELECT building_id FROM grafanadb.org_building WHERE org_id = $1),
+			own_floor AS (SELECT id FROM grafanadb.floor WHERE building_id IN (SELECT building_id FROM own))
+		SELECT ((SELECT count(*) FROM own WHERE building_id = ANY($2::int[]))
+			+ (SELECT count(*) FROM own_floor WHERE id = ANY($3::int[]))
+			+ (SELECT count(*) FROM grafanadb.space WHERE id = ANY($4::int[]) AND floor_id IN (SELECT id FROM own_floor)))::int AS n`,
+		[orgId, buildings, floors, spaces]
+	);
+	if (Number(known.rows[0].n) !== buildings.length + floors.length + spaces.length) {
+		throw new PlaceRefused(400, "Some of the places are not of the organization of the group");
+	}
+};
+
+// the places of several groups
+export const getPlacesOfGroups = async (groupIds: number[]): Promise<({ groupId: number } & IGroupPlaces)[]> => {
+	const groups = await pool.query<{ groupId: number; mode: "all" | "restricted"; places: IGroupPlace[] }>(
+		`SELECT g.id::int AS "groupId", CASE WHEN g.places_mode = 'restricted' THEN 'restricted' ELSE 'all' END AS mode,
+			COALESCE(json_agg(json_strip_nulls(json_build_object('buildingId', p.building_id, 'floorId', p.floor_id, 'spaceId', p.space_id))
+				ORDER BY p.id) FILTER (WHERE p.id IS NOT NULL AND g.places_mode = 'restricted'), '[]') AS places
+		FROM grafanadb.group g LEFT JOIN grafanadb.group_place p ON p.group_id = g.id
+		WHERE g.id = ANY($1::bigint[]) GROUP BY g.id, g.places_mode ORDER BY g.id`,
+		[groupIds]
+	);
+	return groups.rows;
+};
+
+// the floor, feature and bounds of a group that follow its places
+export const locationOfGroup = async (groupId: number) => {
+	const result = await pool.query<{ floorNumber: number; featureIndex: number; outerBounds: number[][] }>(
+		`SELECT floor_number AS "floorNumber", feature_index AS "featureIndex", outer_bounds AS "outerBounds" FROM grafanadb.group WHERE id = $1`,
+		[groupId]
+	);
+	return result.rows[0];
+};
+
 export const setGroupPlaces = async (groupId: number, wanted: IGroupPlaces, confirm: boolean): Promise<void> => {
 	if (wanted.mode === "restricted" && wanted.places.length === 0) {
 		throw new PlaceRefused(400, "Choose at least one building, floor or space");
 	}
 	await transaction(async (client) => {
-		const ids = (key: keyof IGroupPlace) => [...new Set(wanted.places.map((p) => p[key]).filter((id) => id !== undefined))];
-		const [buildings, floors, spaces] = [ids("buildingId"), ids("floorId"), ids("spaceId")];
-		const known = await client.query<{ n: number }>(
-			`WITH own AS (SELECT b.building_id FROM grafanadb.org_building b JOIN grafanadb.group g ON g.org_id = b.org_id WHERE g.id = $1),
-				own_floor AS (SELECT id FROM grafanadb.floor WHERE building_id IN (SELECT building_id FROM own))
-			SELECT ((SELECT count(*) FROM own WHERE building_id = ANY($2::int[]))
-				+ (SELECT count(*) FROM own_floor WHERE id = ANY($3::int[]))
-				+ (SELECT count(*) FROM grafanadb.space WHERE id = ANY($4::int[]) AND floor_id IN (SELECT id FROM own_floor)))::int AS n`,
-			[groupId, buildings, floors, spaces]
-		);
-		if (wanted.mode === "restricted" && Number(known.rows[0].n) !== buildings.length + floors.length + spaces.length) {
-			throw new PlaceRefused(400, "Some of the places are not of the organization of the group");
-		}
+		const group = await client.query<{ orgId: number }>(`SELECT org_id AS "orgId" FROM grafanadb.group WHERE id = $1`, [groupId]);
+		await checkPlacesOfOrg(Number(group.rows[0].orgId), wanted, client);
 		await setPlaces(client, groupId, wanted);
 		await assetsOut(client, [groupId], confirm);
 		await followPlaces(client, [groupId]);

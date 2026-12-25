@@ -12,6 +12,7 @@
 //   PUT    /organization_buildings/:orgId           the same and confirm
 //   GET    /group_places/:groupId                   { mode: all | restricted, places: [{ buildingId | floorId | spaceId }] }
 //   PUT    /group_places/:orgId/:groupId            the same and confirm
+//   GET    /places_of_groups/user_viewable/         those of each group of the user (group.controller.ts)
 //
 // What would leave something in use without its place is refused (409, with what it is) unless confirm is true.
 import { NextFunction, Request, Response, Router } from "express";
@@ -33,9 +34,8 @@ import {
 	getOrgBuildings,
 	getSiteFile,
 	getSpaces,
-	IGroupPlace,
-	IGroupPlaces,
 	PlaceRefused,
+	placesOfBody,
 	renameSpace,
 	saveSiteFloors,
 	setGroupPlaces,
@@ -46,22 +46,6 @@ import { ISiteFile, parseFloorFile, parseSiteFile } from "./placeGeometry";
 const idOf = (value: unknown): number | null => {
 	const n = typeof value === "string" ? Number(value) : value;
 	return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 2147483647 ? n : null;
-};
-
-// the places of a request, or what is wrong
-const placesOfBody = (body: unknown): IGroupPlaces | string => {
-	const { mode, places } = (body ?? {}) as { mode?: unknown; places?: unknown };
-	if (mode !== "all" && mode !== "restricted") return "mode is all or restricted";
-	if (mode === "all") return { mode, places: [] };
-	if (!Array.isArray(places) || places.length > 5000) return "places is a list";
-	const out: IGroupPlace[] = [];
-	for (const p of places as Record<string, unknown>[]) {
-		const keys = (["buildingId", "floorId", "spaceId"] as const).filter((k) => p?.[k] !== undefined && p[k] !== null);
-		const id = keys.length === 1 ? idOf(p[keys[0]]) : null;
-		if (id === null) return "Each place is one of { buildingId }, { floorId } or { spaceId }";
-		out.push({ [keys[0]]: id });
-	}
-	return { mode, places: out };
 };
 
 class PlaceController implements IController {
@@ -160,7 +144,6 @@ class PlaceController implements IController {
 		const group = (req as IRequestWithGroup).group;
 		if (Number(group.orgId) !== Number(req.params.orgId)) throw new PlaceRefused(404, "The group is not of the organization");
 		const wanted = placesOfBody(req.body);
-		if (typeof wanted === "string") throw new PlaceRefused(400, wanted);
 		await setGroupPlaces(Number(group.id), wanted, (req.body as { confirm?: unknown }).confirm === true);
 		await natsClient.jsPublish("group", "update", group.id);
 		this.done(req, res, "The places of the group have been updated");

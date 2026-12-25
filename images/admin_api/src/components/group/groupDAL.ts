@@ -31,9 +31,8 @@ import INotificationChannel from "./interfaces/NotificationChannel";
 import INotificationChannelData from "../../GrafanaApi/interfaces/NotificationChannel";
 import IMembershipInGroups from "./interfaces/MembershipInGroups.interface";
 import { findGroupBounds, findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
-import { derivePlaces } from "../place/placeDAL";
+import { derivePlaces, locationOfGroup, setGroupPlaces } from "../place/placeDAL";
 import { getBuildingByOrgId, getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
-import arrayCompare from "../../utils/helpers/arrayCompare";
 import process_env from "../../config/api_config";
 import timescaledb_pool from "../../config/timescaledb_config";
 import { generateGrafanaDataSourceUser } from "./datasourceDAL";
@@ -91,8 +90,8 @@ export const createGroup = async (
 	const telegramInvitationLink = groupInput.telegramInvitationLink;
 	const telegramChatId = groupInput.telegramChatId;
 	const folderPermission = groupInput.folderPermission;
-	const floorNumber = groupInput.floorNumber;
-	const featureIndex = groupInput.featureIndex;
+	const floorNumber = groupInput.floorNumber ?? 0;
+	const featureIndex = groupInput.featureIndex ?? 0;
 	const floorData = await getFloorByOrgIdAndFloorNumber(orgId, floorNumber);
 	let outerBounds: number[][];
 	if (floorData) {
@@ -218,8 +217,11 @@ export const createGroup = async (
 	if (!isMainOrgDefaultGroup) {
 		await natsClient.jsPublish("group", "create", group.id);
 	}
-	// its places, from the floor and feature of its form
-	await derivePlaces(Number(group.id));
+	// its places, or the one of its floor and feature
+	if (groupInput.groupPlaces) {
+		await setGroupPlaces(Number(group.id), groupInput.groupPlaces, true);
+		Object.assign(group, await locationOfGroup(Number(group.id)));
+	} else await derivePlaces(Number(group.id));
 	group.folderPermission = folderPermission;
 	try {
 		await sendGroupAdminInvitationEmail(orgName, group, groupInput.groupAdminDataArray);
@@ -233,20 +235,20 @@ export const createGroup = async (
 export const updateGroup = async (newGroupData: UpdateGroupDto, existentGroup: IGroup): Promise<void> => {
 	if (newGroupData.acronym) newGroupData.acronym = newGroupData.acronym.replace(/ /g, "_").toUpperCase();
 	const groupData: IGroup = { ...existentGroup, ...newGroupData };
-	const featureIndex = groupData.featureIndex;
-	const floorData = await getFloorByOrgIdAndFloorNumber(groupData.orgId, groupData.floorNumber);
-	const geoJsonDataString = findGroupGeojsonData(floorData, featureIndex);
+	const { floorNumber, featureIndex } = groupData;
+	const moved = floorNumber !== existentGroup.floorNumber || featureIndex !== existentGroup.featureIndex;
+	let geoJsonDataString = "{}";
+	if (moved) {
+		const floorData = await getFloorByOrgIdAndFloorNumber(groupData.orgId, floorNumber);
+		geoJsonDataString = findGroupGeojsonData(floorData, featureIndex);
+		if (geoJsonDataString !== "{}") groupData.outerBounds = findGroupBounds(geoJsonDataString, floorData);
+	}
+	await updateGroupById(groupData);
+	await natsClient.jsPublish("group", "update", existentGroup.id);
+	// (with the floor and feature of a group: its places, PUT /group_places, do not move its assets)
 	if (geoJsonDataString !== "{}") {
-		groupData.outerBounds = findGroupBounds(geoJsonDataString, floorData);
-		await updateGroupById(groupData);
-		await natsClient.jsPublish("group", "update", existentGroup.id);
-
-		if (!arrayCompare(groupData.outerBounds, existentGroup.outerBounds)) {
-			await updateGroupAssetsLocation(geoJsonDataString, groupData);
-		}
-		if (groupData.floorNumber !== existentGroup.floorNumber || featureIndex !== existentGroup.featureIndex) {
-			await derivePlaces(Number(existentGroup.id));
-		}
+		await updateGroupAssetsLocation(geoJsonDataString, groupData);
+		await derivePlaces(Number(existentGroup.id));
 	}
 	let hasGroupChange = false;
 	if (groupData.folderPermission && groupData.folderPermission !== existentGroup.folderPermission) {
