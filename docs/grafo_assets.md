@@ -1101,7 +1101,7 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   nombre del tipo, así que uno *custom* no mueve el asset.
 - *Save as template* guarda los sensores y subassets *custom* con su icono (`sensorType: "Custom"`, `iconSvgString`).
 
-**Lugares y espacios** (por diseñar antes de escribir nada):
+**Lugares y espacios** (el diseño, aprobado, en `docs/lugares_y_espacios.md`):
 - Un nivel más, los **espacios** (*Spaces*): las subdivisiones (*features*) del GeoJSON de una planta, con un nombre que
   se ve en Geolocation. Hoy un grupo es una sola *feature* de una planta.
 - El edificio se abstrae para que quepa un terreno sin construir donde localizar assets.
