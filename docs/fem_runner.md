@@ -853,3 +853,7 @@ en bytes); pipelines sigue en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_r
 Imágenes (2026-12-25): frontend 2.0.38, con el aviso de precisión del viento alrededor de edificios en la ayuda del
 nodo FEM Runner (entre edificios las velocidades son orientativas; docs/cfd_viento.md §14); admin_api sigue en
 2.0.30, pipelines en 2.0.34, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34.
+
+Imágenes (2026-12-25): admin_api 2.0.32, frontend 2.0.41 y pipelines 2.0.35, con los lugares y espacios
+(`docs/lugares_y_espacios.md`, L1–L6); auth_callout sigue en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.34. La CLI
+2.0.73 las despliega.
