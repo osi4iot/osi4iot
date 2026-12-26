@@ -896,3 +896,6 @@ auth_callout en 2.0.4, pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.
 
 Imágenes (2026-12-26): frontend 2.0.50 (la página Sites en color); admin_api sigue en 2.0.35, auth_callout en 2.0.4,
 pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.83 las despliega.
+
+Imágenes (2026-12-26): frontend 2.0.51 (tarjetas en lugar de tablas); admin_api sigue en 2.0.35, auth_callout en 2.0.4,
+pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.84 las despliega.
