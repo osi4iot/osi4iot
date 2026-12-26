@@ -652,6 +652,8 @@ The digital twin of the asset **System monitoring** (in the platform's group) sh
 - **Logs**: the last 500 entries of the services, filtered by the levels chosen (one or several; none: all), service, replica and a text in the message; the colour codes some services write are taken out.
 - **WAL archiver**: new archive failures (15 minutes) and segments waiting for each database, its status table and charts of failures, segments waiting, `pg_wal` size, WAL held by replication slots and time since the last archived segment (a notice when the archiver is off).
 
+The charts of a view show their values at the same instant together, each one in columns no taller than the chart (the highest first; in a narrow panel, those that fit and how many more there are).
+
 The charts of a view are one under another over the whole width of the panel, with the same times: with the pointer on one, all of them show their values at that instant, and a series hidden in the legend of one is hidden in all. Each view has its time range (15 minutes to 7 days) and is read again every 30 s while it is shown. The data come from the `observability.*` tables of the IoT database through `GET /system_metrics/:groupId/:digitalTwinId?view=…&from=…&to=…` (`components/asset/systemMetrics.ts`), for the members of the platform's group, with at most 300 points per series (the values of each interval averaged; the byte counters as rates per second).
 
 ### State history of the assets

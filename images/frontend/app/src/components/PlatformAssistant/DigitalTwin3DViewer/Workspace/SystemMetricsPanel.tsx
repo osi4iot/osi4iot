@@ -1,7 +1,7 @@
 // The System metrics panel (systemMetrics.ts): one view of the platform's metrics (overview, hosts, containers,
 // volumes, logs or the WAL archiver), its figures, tables and charts, with its own time range and filters; read
 // again every 30 s while it is visible.
-import { createContext, FC, ReactNode, useContext, useEffect, useId, useMemo, useState } from "react";
+import { createContext, FC, ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
 import EchartsView from "./charts/EchartsView";
@@ -17,6 +17,7 @@ import {
     MetricUnit,
     ofTotal,
     seriesChartOption,
+    SYSTEM_CHART_HEIGHT,
     SYSTEM_METRICS_RANGES,
     SYSTEM_METRICS_REFRESH_MS,
     SYSTEM_METRICS_VIEW_LABELS,
@@ -95,7 +96,7 @@ const Box = styled.div`
     /* the chart is drawn over its whole box (position: absolute): the box holds it */
     .chart .plot {
         position: relative;
-        height: 260px;
+        height: ${SYSTEM_CHART_HEIGHT}px;
     }
     section {
         overflow-x: auto;
@@ -202,13 +203,14 @@ const ChartsGroup = createContext<string | undefined>(undefined);
 
 const Chart: FC<{ title: string; series: MetricsSeries[] | undefined; unit: MetricUnit; from: number; to: number }> = ({ title, series, unit, from, to }) => {
     const group = useContext(ChartsGroup);
-    const option = useMemo(() => (series?.length ? seriesChartOption(series, unit, from, to) : null), [series, unit, from, to]);
+    const width = useRef(800);
+    const option = useMemo(() => (series?.length ? seriesChartOption(series, unit, from, to, () => width.current) : null), [series, unit, from, to]);
     return (
         <div className="chart">
             <h4>{title}</h4>
             {option ? (
                 <div className="plot">
-                    <EchartsView option={option} label={title} group={group} />
+                    <EchartsView option={option} label={title} group={group} onSize={(w) => (width.current = w)} />
                 </div>
             ) : (
                 <p className="notice">No data in this range</p>

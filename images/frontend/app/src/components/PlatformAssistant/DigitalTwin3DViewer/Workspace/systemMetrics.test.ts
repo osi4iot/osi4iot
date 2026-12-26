@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatPercentValue, formatSeconds, ofTotal, seriesChartOption, systemMetricsUrl } from "./systemMetrics";
+import { formatBytes, formatPercentValue, formatSeconds, ofTotal, seriesChartOption, seriesTooltip, systemMetricsUrl } from "./systemMetrics";
 import { addPanel, defaultWorkspaceLayout, sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 describe("System metrics panel", () => {
@@ -38,6 +38,24 @@ describe("System metrics panel", () => {
         expect(option.series).toHaveLength(2);
         expect(option.legend.show).toBe(true);
         expect(option.yAxis.min).toBe(0);
+    });
+
+    it("says the values at an instant in columns no taller than the chart", () => {
+        const params = Array.from({ length: 30 }, (_, i) => ({ seriesName: `s${i}.1`, color: "#123456", axisValueLabel: "15:49:30", value: [1, i] }));
+        const rowsOf = (html: string) => Number(/repeat\((\d+),/.exec(html)?.[1]);
+        const wide = seriesTooltip(params, "percent", 1700);
+        // the header, the rows and the padding fit in the 260 px
+        expect(16 + 20 + rowsOf(wide) * 17).toBeLessThanOrEqual(260);
+        expect(wide.match(/border-radius/g)).toHaveLength(30);
+        expect(wide.indexOf("s29.1")).toBeLessThan(wide.indexOf("s28.1"));
+        // a narrow chart: the highest ones, and how many more
+        const narrow = seriesTooltip(params, "percent", 300);
+        expect(narrow.match(/border-radius/g)).toHaveLength(rowsOf(narrow) - 1);
+        expect(narrow).toContain(`and ${30 - rowsOf(narrow) + 1} more`);
+        // few series: as many rows; without values, nothing; names as text
+        expect(rowsOf(seriesTooltip(params.slice(0, 3), "percent", 1700))).toBe(3);
+        expect(seriesTooltip([{ seriesName: "a", value: [1, null] }], "percent", 1700)).toBe("");
+        expect(seriesTooltip([{ seriesName: "<img>", value: [1, 2] }], "percent", 1700)).not.toContain("<img>");
     });
 
     it("gives the twin of System monitoring a slide for each view", () => {

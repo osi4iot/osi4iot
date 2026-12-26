@@ -166,17 +166,65 @@ export const formatMetric = (v: unknown, unit: MetricUnit): string =>
 // "2 / 3": the active and the total of a figure
 export const ofTotal = (part: unknown, total: unknown): string => `${toNumber(part) ?? 0} / ${toNumber(total) ?? 0}`;
 
-// The ECharts options of the series of a chart (lines over time, a legend when there are several)
-export const seriesChartOption = (series: MetricsSeries[], unit: MetricUnit, from: number, to: number): Record<string, unknown> => ({
+// the height of the charts (px)
+export const SYSTEM_CHART_HEIGHT = 260;
+
+const TIP = { row: 17, head: 20, padding: 8, column: 200, gap: 16 };
+const escaped = (text: string): string => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+interface TipSeries {
+    seriesName?: string;
+    color?: unknown;
+    axisValueLabel?: string;
+    value?: unknown;
+}
+
+// What the charts say at an instant: the series, the highest first, in as many columns as it takes not to be taller than
+// the chart (each chart of the group has its own at the same time: a taller one would cover the next). In a narrow chart,
+// those that fit, and how many more there are.
+export const seriesTooltip = (params: TipSeries[], unit: MetricUnit, chartWidth: number, chartHeight = SYSTEM_CHART_HEIGHT): string => {
+    const rows = params
+        .map((p) => ({ name: p.seriesName ?? "", color: String(p.color ?? "#888"), value: Array.isArray(p.value) ? p.value[1] : p.value }))
+        .filter((r) => r.value !== null && r.value !== undefined && Number.isFinite(Number(r.value)))
+        .sort((a, b) => Number(b.value) - Number(a.value));
+    if (rows.length === 0) return "";
+    // (4: the borders, and some air)
+    const perColumn = Math.max(1, Math.floor((chartHeight - 4 - 2 * TIP.padding - TIP.head) / TIP.row));
+    const fit = Math.max(1, Math.floor((chartWidth - 2 * TIP.padding + TIP.gap) / (TIP.column + TIP.gap)));
+    const shown = rows.length > perColumn * fit ? rows.slice(0, perColumn * fit - 1) : rows;
+    const lines = shown.map(
+        (r) =>
+            `<div style="display:flex;align-items:center;gap:6px;height:${TIP.row}px">` +
+            `<span style="flex:none;width:9px;height:9px;border-radius:50%;background:${escaped(r.color)}"></span>` +
+            `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${escaped(r.name)}</span>` +
+            `<b style="flex:none">${escaped(formatMetric(r.value, unit))}</b></div>`,
+    );
+    if (shown.length < rows.length) lines.push(`<div style="height:${TIP.row}px">and ${rows.length - shown.length} more</div>`);
+    const perDrawn = Math.min(perColumn, lines.length);
+    return (
+        `<div style="font-size:12px;line-height:${TIP.row}px;white-space:nowrap"><div style="height:${TIP.head}px">${escaped(params[0].axisValueLabel ?? "")}</div>` +
+        `<div style="display:grid;grid-auto-flow:column;grid-template-rows:repeat(${perDrawn},${TIP.row}px);grid-auto-columns:${TIP.column}px;column-gap:${TIP.gap}px">${lines.join("")}</div></div>`
+    );
+};
+
+// The ECharts options of the series of a chart (lines over time, a legend when there are several).
+// chartWidth: that of the chart when its tooltip is drawn
+export const seriesChartOption = (
+    series: MetricsSeries[],
+    unit: MetricUnit,
+    from: number,
+    to: number,
+    chartWidth: () => number = () => 800,
+): Record<string, unknown> => ({
     animation: false,
     grid: { left: 64, right: 16, top: series.length > 1 ? 36 : 16, bottom: 28 },
     legend: { show: series.length > 1, type: "scroll", top: 4, textStyle: { color: "#c3c9d1" } },
-    // many series (the containers): the highest first, and inside the chart
+    // many series (the containers): in columns, inside the chart
     tooltip: {
         trigger: "axis",
         confine: true,
-        order: "valueDesc",
-        valueFormatter: (v: unknown) => formatMetric(v, unit),
+        padding: TIP.padding,
+        formatter: (params: TipSeries | TipSeries[]) => seriesTooltip([params].flat(), unit, chartWidth()),
     },
     xAxis: { type: "time", min: from, max: to, axisLabel: { color: "#9aa3ad" } },
     yAxis: {
