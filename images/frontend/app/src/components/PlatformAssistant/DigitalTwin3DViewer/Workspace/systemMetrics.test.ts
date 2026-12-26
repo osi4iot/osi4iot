@@ -48,6 +48,8 @@ describe("System metrics panel", () => {
         expect(16 + 20 + rowsOf(wide) * 17).toBeLessThanOrEqual(260);
         expect(wide.match(/border-radius/g)).toHaveLength(30);
         expect(wide.indexOf("s29.1")).toBeLessThan(wide.indexOf("s28.1"));
+        // each line says its colour: the page paints every div white (index.css)
+        for (const [div] of wide.matchAll(/<div style="[^"]*height:(17|20)px[^"]*">/g)) if (!/line-height|grid/.test(div)) expect(div).toMatch(/;color:#/);
         // a narrow chart: the highest ones, and how many more
         const narrow = seriesTooltip(params, "percent", 300);
         expect(narrow.match(/border-radius/g)).toHaveLength(rowsOf(narrow) - 1);

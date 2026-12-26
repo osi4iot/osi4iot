@@ -169,7 +169,8 @@ export const ofTotal = (part: unknown, total: unknown): string => `${toNumber(pa
 // the height of the charts (px)
 export const SYSTEM_CHART_HEIGHT = 260;
 
-const TIP = { row: 17, head: 20, padding: 8, column: 200, gap: 16 };
+// (the colours are written in each line: the page paints every div white, index.css)
+const TIP = { row: 17, head: 20, padding: 8, column: 200, gap: 16, background: "#1b1e22", text: "#e6e8eb", muted: "#9aa3ad" };
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 interface TipSeries {
@@ -194,15 +195,15 @@ export const seriesTooltip = (params: TipSeries[], unit: MetricUnit, chartWidth:
     const shown = rows.length > perColumn * fit ? rows.slice(0, perColumn * fit - 1) : rows;
     const lines = shown.map(
         (r) =>
-            `<div style="display:flex;align-items:center;gap:6px;height:${TIP.row}px">` +
+            `<div style="display:flex;align-items:center;gap:6px;height:${TIP.row}px;color:${TIP.text}">` +
             `<span style="flex:none;width:9px;height:9px;border-radius:50%;background:${escaped(r.color)}"></span>` +
             `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${escaped(r.name)}</span>` +
             `<b style="flex:none">${escaped(formatMetric(r.value, unit))}</b></div>`,
     );
-    if (shown.length < rows.length) lines.push(`<div style="height:${TIP.row}px">and ${rows.length - shown.length} more</div>`);
+    if (shown.length < rows.length) lines.push(`<div style="height:${TIP.row}px;color:${TIP.muted}">and ${rows.length - shown.length} more</div>`);
     const perDrawn = Math.min(perColumn, lines.length);
     return (
-        `<div style="font-size:12px;line-height:${TIP.row}px;white-space:nowrap"><div style="height:${TIP.head}px">${escaped(params[0].axisValueLabel ?? "")}</div>` +
+        `<div style="font-size:12px;line-height:${TIP.row}px;white-space:nowrap"><div style="height:${TIP.head}px;color:${TIP.muted}">${escaped(params[0].axisValueLabel ?? "")}</div>` +
         `<div style="display:grid;grid-auto-flow:column;grid-template-rows:repeat(${perDrawn},${TIP.row}px);grid-auto-columns:${TIP.column}px;column-gap:${TIP.gap}px">${lines.join("")}</div></div>`
     );
 };
@@ -224,6 +225,9 @@ export const seriesChartOption = (
         trigger: "axis",
         confine: true,
         padding: TIP.padding,
+        backgroundColor: TIP.background,
+        borderColor: "#3a4048",
+        textStyle: { color: TIP.text },
         formatter: (params: TipSeries | TipSeries[]) => seriesTooltip([params].flat(), unit, chartWidth()),
     },
     xAxis: { type: "time", min: from, max: to, axisLabel: { color: "#9aa3ad" } },
