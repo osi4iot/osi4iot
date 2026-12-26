@@ -65,7 +65,7 @@ def structure_of(folder):
         return {}
     topics = []
     for t in read_json(topics_path):
-        topic = {k: t[k] for k in ("topicRef", "topicType", "description", "mqttAccessControl") if k in t}
+        topic = {k: t[k] for k in ("topicRef", "topicType", "description", "natsAccessControl") if k in t}
         schema = t.get("messageSchema", t.get("payloadJsonSchema"))
         if schema is not None and t.get("topicType") != "dev2pdb":
             topic["messageSchema"] = schema if isinstance(schema, str) else json.dumps(schema)

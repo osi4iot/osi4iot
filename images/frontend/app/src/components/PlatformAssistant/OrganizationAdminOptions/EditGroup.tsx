@@ -42,7 +42,7 @@ const folderPermissionOptions = [
     },
 ];
 
-const mqttAccessControlOptions = [
+const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
         value: "Pub & Sub",
@@ -153,7 +153,7 @@ const EditGroup: FC<EditGroupProps> = ({
             telegramInvitationLink: values.telegramInvitationLink,
             telegramChatId: values.telegramChatId,
             folderPermission: values.folderPermission,
-            mqttAccessControl: values.mqttAccessControl,
+            natsAccessControl: values.natsAccessControl,
             llmEnabled: values.llmEnabled,
             gpuUsageEnabled: values.gpuUsageEnabled,
             // Not sent when the organization has it disabled: the group keeps
@@ -227,9 +227,9 @@ const EditGroup: FC<EditGroupProps> = ({
                                 />
                                 <FormikControl
                                     control="select"
-                                    label="Mqtt access control"
-                                    name="mqttAccessControl"
-                                    options={mqttAccessControlOptions}
+                                    label="NATS access control"
+                                    name="natsAccessControl"
+                                    options={natsAccessControlOptions}
                                     type="text"
                                 />
                                 <FormikControl

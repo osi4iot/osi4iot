@@ -30,7 +30,7 @@ export interface IOrganization {
     country: string;
     buildingId: string;
     orgHash: string;
-    mqttAccessControl: string;
+    natsAccessControl: string;
     llmEnabled: boolean;
     llmProviderUrl?: string;
     llmProviderType?: string;
@@ -193,8 +193,8 @@ export const Create_ORGANIZATIONS_COLUMNS = (refreshOrgs: () => void): Column<IO
             disableFilters: true,
         },
         {
-            Header: "Mqtt acc",
-            accessor: "mqttAccessControl",
+            Header: "NATS acc",
+            accessor: "natsAccessControl",
             disableFilters: true,
         },
         {

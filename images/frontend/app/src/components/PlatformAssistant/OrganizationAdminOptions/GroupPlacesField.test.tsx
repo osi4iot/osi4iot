@@ -44,7 +44,7 @@ vi.mock("../../../contexts/groupsOptions", () => ({
 }));
 const input = {
     name: "G", acronym: "G", folderPermission: "Viewer", telegramInvitationLink: "https://t.me/x", telegramChatId: "1",
-    mqttAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, timezone: "",
+    natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, timezone: "",
 };
 
 import GroupPlacesField from "./GroupPlacesField";

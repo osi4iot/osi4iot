@@ -1131,13 +1131,13 @@ export const getRoutes = async (
 
 // the topics of the digital twin (under an asset); the device topics are DEVICE_TOPIC_TYPES
 export const TWIN_TOPIC_TYPES = ["dtm2pdb", "dtm2sim", "sim2dtm", "sim2llm", "llm2sim", "test"];
-export const MQTT_ACCESS_CONTROLS = ["Pub & Sub", "Sub", "Pub", "None"];
+export const NATS_ACCESS_CONTROLS = ["Pub & Sub", "Sub", "Pub", "None"];
 export const TOPIC_DESCRIPTION_MAX = 190;
 
 export interface GraphTopicInput {
 	topicType?: unknown;
 	description?: unknown;
-	mqttAccessControl?: unknown;
+	natsAccessControl?: unknown;
 	messageSchema?: unknown;
 }
 
@@ -1146,8 +1146,8 @@ const topicInputProblem = (input: GraphTopicInput, creating: boolean): string | 
 	if (creating && typeof input.topicType !== "string") return "topicType is the type of the topic";
 	if (typeof input.description !== "string" || !input.description.trim()) return "description is the name of the topic";
 	if (input.description.trim().length > TOPIC_DESCRIPTION_MAX) return `At most ${TOPIC_DESCRIPTION_MAX} characters in a topic's name`;
-	if (input.mqttAccessControl !== undefined && !MQTT_ACCESS_CONTROLS.includes(input.mqttAccessControl as string)) {
-		return `mqttAccessControl is one of ${MQTT_ACCESS_CONTROLS.join(", ")}`;
+	if (input.natsAccessControl !== undefined && !NATS_ACCESS_CONTROLS.includes(input.natsAccessControl as string)) {
+		return `natsAccessControl is one of ${NATS_ACCESS_CONTROLS.join(", ")}`;
 	}
 	if (input.messageSchema !== undefined && typeof input.messageSchema !== "string") return "messageSchema is a JSON schema in a string";
 	return null;
@@ -1208,7 +1208,7 @@ export const createGraphTopic = async (
 		const topic = await createTopic(groupId, {
 			topicType,
 			description,
-			mqttAccessControl: (input.mqttAccessControl as string | undefined) ?? "Pub & Sub",
+			natsAccessControl: (input.natsAccessControl as string | undefined) ?? "Pub & Sub",
 			...(isMessageSchemaEditable(topicType) && input.messageSchema !== undefined ? { messageSchema: input.messageSchema as string } : {}),
 		});
 		await createAssetTopic(assetId, topic.id, topicRef);
@@ -1258,7 +1258,7 @@ export const updateGraphTopic = async (groupId: number, nodeUid: unknown, input:
 	await updateTopicById(groupId, found.topicId, {
 		...topic,
 		description,
-		mqttAccessControl: (input.mqttAccessControl as string | undefined) ?? topic.mqttAccessControl,
+		natsAccessControl: (input.natsAccessControl as string | undefined) ?? topic.natsAccessControl,
 		...(isMessageSchemaEditable(topic.topicType) && input.messageSchema !== undefined ? { messageSchema: input.messageSchema } : {}),
 	} as never);
 	await announceAssetGraph(groupId);

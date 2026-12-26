@@ -60,12 +60,16 @@ import AssetGraphController from "./components/assetGraph/assetGraph.controller"
 import { createMissingGraphNodes, ensureAssetGraphTables } from "./components/assetGraph/assetGraphDAL";
 import PlaceController from "./components/place/place.controller";
 import { ensurePlaceTables, migratePlaces } from "./components/place/placeDAL";
+import { renameNatsAccessControlColumns } from "./initialization/natsAccessControl";
 import { ensureTemplateColumns } from "./components/template/templateColumns";
 import { removeSensorDashboards } from "./components/sensor/sensorDashboardsMigration";
 import { removePlatformDashboards } from "./components/group/dashboardsRemoval";
 
 const main = async (): Promise<void> => {
 	try {
+		// (without the new names nothing works: a failure stops the start)
+		const renamed = await renameNatsAccessControlColumns();
+		if (renamed > 0) logger.log("info", `The NATS access control columns were renamed in ${renamed} tables`);
 		await dataBaseInitialization();
 		// refresh tokens of older versions: the column with the replaced one (every replica, before serving)
 		try {

@@ -214,6 +214,7 @@ class AuthenticationController implements IController {
 			const userData = {
 				firstName: user.firstName,
 				surname: user.surname,
+				login: user.login,
 				email: user.email
 			}
 			res.status(200).json(userData);

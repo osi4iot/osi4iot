@@ -22,7 +22,7 @@ const tables: Record<string, unknown[]> = {
     assets: [],
     digitalTwins: [],
     sensors: [{ id: 55, sensorUid: "sn1", assetId: 42, sensorRef: "sensor_1", description: "Speed", groupId: 7 }],
-    topics: [{ id: 31, topicUid: "tp1", topicType: "dev2pdb", description: "Speed", mqttAccessControl: "Pub & Sub", messageSchema: "{}" }],
+    topics: [{ id: 31, topicUid: "tp1", topicType: "dev2pdb", description: "Speed", natsAccessControl: "Pub & Sub", messageSchema: "{}" }],
     sensorTypes: [],
 };
 vi.mock("../../../state", () => ({
@@ -428,7 +428,7 @@ describe("Group admin → Asset graph", () => {
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(
                 expect.stringMatching(/asset_graph\/7\/topic$/),
-                { parentNodeUid: "nd_device001", topicType: "dev2pdb", description: "Battery", mqttAccessControl: "Pub & Sub" },
+                { parentNodeUid: "nd_device001", topicType: "dev2pdb", description: "Battery", natsAccessControl: "Pub & Sub" },
                 expect.anything(),
             ),
         );

@@ -41,7 +41,7 @@ const initialOrgData = {
     acronym: "",
     role: "Generic",
     buildingId: 1,
-    mqttAccessControl: "Pub & Sub",
+    natsAccessControl: "Pub & Sub",
     llmEnabled: false,
     llmProviderUrl: "https://api.openai.com/v1",
     llmProviderType: "openai",

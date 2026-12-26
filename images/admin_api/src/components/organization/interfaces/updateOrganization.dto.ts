@@ -18,7 +18,7 @@ class UpdateOrganizationDto {
 	public buildingId: number;
 
 	@IsString()
-	public mqttAccessControl: string;
+	public natsAccessControl: string;
 
 	@IsBoolean()
 	public llmEnabled: boolean;

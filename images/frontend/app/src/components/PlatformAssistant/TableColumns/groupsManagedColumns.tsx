@@ -208,7 +208,7 @@ export interface IGroupManaged {
     orgId: number;
     folderPermission: string;
     groupUid: string;
-    mqttAccessControl: string;
+    natsAccessControl: string;
     telegramInvitationLink: string;
     telegramChatId: string;
     isOrgDefaultGroup: boolean;
@@ -284,17 +284,17 @@ export const CREATE_GROUPS_MANAGED_COLUMNS = (refreshGroupMembers: () => void, r
             disableSortBy: true,
         },
         {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Mqtt<br />acc</div>,
-            accessor: "mqttAccessControl",
+            Header: () => <div style={{ backgroundColor: '#202226' }}>NATS<br />acc</div>,
+            accessor: "natsAccessControl",
             disableFilters: true,
             Cell: (props: { row: { id: string; }; rows: any[]; }) => {
                 const rowIndex = parseInt(props.row.id, 10);
                 const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const mqttAccessControl = row?.original?.mqttAccessControl;
+                const natsAccessControl = row?.original?.natsAccessControl;
                 const style: React.CSSProperties = {
-                    color: mqttAccessControl === "None" ? 'red' : 'white'
+                    color: natsAccessControl === "None" ? 'red' : 'white'
                 };
-                return <span style={style}>{mqttAccessControl}</span>;
+                return <span style={style}>{natsAccessControl}</span>;
             }
         },        
         {
@@ -376,7 +376,7 @@ export const CREATE_GROUPS_MANAGED_COLUMNS = (refreshGroupMembers: () => void, r
                 const acronym = row?.original?.acronym;
                 const orgId = row?.original?.orgId;
                 const folderPermission = row?.original?.folderPermission;
-                const mqttAccessControl = row?.original?.mqttAccessControl;
+                const natsAccessControl = row?.original?.natsAccessControl;
                 const telegramInvitationLink = row?.original?.telegramInvitationLink;
                 const telegramChatId = row?.original?.telegramChatId;
                 const groupManagedData = {
@@ -385,7 +385,7 @@ export const CREATE_GROUPS_MANAGED_COLUMNS = (refreshGroupMembers: () => void, r
                     acronym,
                     orgId,
                     folderPermission,
-                    mqttAccessControl,
+                    natsAccessControl,
                     telegramInvitationLink,
                     telegramChatId,
                 }

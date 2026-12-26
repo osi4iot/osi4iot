@@ -40,7 +40,7 @@ export const TWIN_TOPIC_OPTIONS = [
     { value: "llm2sim", label: "LLM to simulator" },
     { value: "test", label: "Test topic" },
 ];
-const MQTT_ACCESS_OPTIONS = [
+const NATS_ACCESS_OPTIONS = [
     { value: "Pub & Sub", label: "Subscribe & Publish" },
     { value: "Sub", label: "Subscribe" },
     { value: "Pub", label: "Publish" },
@@ -98,7 +98,7 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
     const options = mode.type === "create" ? (mode.parent.kind === "device" ? DEVICE_TOPIC_OPTIONS : TWIN_TOPIC_OPTIONS) : [];
     const [topicType, setTopicType] = useState(mode.type === "edit" ? (mode.node.topicType ?? "") : options[0].value);
     const [description, setDescription] = useState(mode.type === "edit" ? ownTopicName(topic?.description ?? mode.node.name) : "");
-    const [access, setAccess] = useState(topic?.mqttAccessControl ?? "Pub & Sub");
+    const [access, setAccess] = useState(topic?.natsAccessControl ?? "Pub & Sub");
     const [schema, setSchema] = useState(topic ? messageSchemaText(topic.messageSchema) : "{}");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -133,7 +133,7 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
         setBusy(true);
         const http = getAxiosInstance(refreshToken, authDispatch);
         const config = axiosAuth(accessToken) as any;
-        const fields = { description: description.trim(), mqttAccessControl: access, ...(editable ? { messageSchema: schema } : {}) };
+        const fields = { description: description.trim(), natsAccessControl: access, ...(editable ? { messageSchema: schema } : {}) };
         try {
             if (mode.type === "create") {
                 const { data } = await http.post(
@@ -191,9 +191,9 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
                 <input value={description} maxLength={190} onChange={(e) => setDescription(e.target.value)} autoFocus />
             </label>
             <label>
-                MQTT access
+                NATS access
                 <select value={access} onChange={(e) => setAccess(e.target.value)}>
-                    {MQTT_ACCESS_OPTIONS.map((o) => (
+                    {NATS_ACCESS_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
                             {o.label}
                         </option>

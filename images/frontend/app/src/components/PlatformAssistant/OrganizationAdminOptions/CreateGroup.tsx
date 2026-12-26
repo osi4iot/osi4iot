@@ -44,7 +44,7 @@ const folderPermissionOptions = [
     },
 ];
 
-const mqttAccessControlOptions = [
+const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
         value: "Pub & Sub",
@@ -74,7 +74,7 @@ const enableDisableOptions = [
     },
 ];
 
-const initialCreateGroupInputData = {
+export const initialCreateGroupInputData = {
     orgId: 1,
     name: "",
     acronym: "",
@@ -82,7 +82,7 @@ const initialCreateGroupInputData = {
     telegramInvitationLink: "",
     telegramChatId: "",
     groupPlaces: { mode: "all" as const, places: [] },
-    mqttAccessControl: "Pub & Sub",
+    natsAccessControl: "Pub & Sub",
     llmEnabled: false,
     gpuUsageEnabled: false,
     ragEnabled: false,
@@ -167,7 +167,7 @@ const CreateGroup: FC<CreateGroupProps> = ({
             folderPermission: values.folderPermission,
             groupAdminDataArray: [...values.groupAdminDataArray],
             groupPlaces: values.groupPlaces,
-            mqttAccessControl: values.mqttAccessControl,
+            natsAccessControl: values.natsAccessControl,
             llmEnabled: values.llmEnabled,
             gpuUsageEnabled: values.gpuUsageEnabled,
             // Only when enabled for the organization.
@@ -301,9 +301,9 @@ const CreateGroup: FC<CreateGroupProps> = ({
                                         />
                                         <FormikControl
                                             control="select"
-                                            label="Mqtt access control"
-                                            name="mqttAccessControl"
-                                            options={mqttAccessControlOptions}
+                                            label="NATS access control"
+                                            name="natsAccessControl"
+                                            options={natsAccessControlOptions}
                                             type="text"
                                         />
                                         <FormikControl

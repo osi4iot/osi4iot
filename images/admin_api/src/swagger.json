@@ -5615,7 +5615,7 @@
 				"telegramChatId": {
 					"type": "string"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "string"
 				},
 				"orgAdminArray": {
@@ -5659,7 +5659,7 @@
 				"orgHash": {
 					"type": "string"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "string"
 				}
 			}
@@ -5720,7 +5720,7 @@
 				"orgHash": {
 					"type": "string"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "string"
 				}
 			}
@@ -6179,7 +6179,7 @@
 				"featureIndex": {
 					"type": "number"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "number"
 				}
 			}
@@ -6299,7 +6299,7 @@
 				"featureIndex": {
 					"type": "number"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "number"
 				}
 			}
@@ -6403,7 +6403,7 @@
 				"description": {
 					"type": "string"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "string"
 				}
 			}
@@ -6431,7 +6431,7 @@
 				"topicUid": {
 					"type": "string"
 				},
-				"mqttAccessControl": {
+				"natsAccessControl": {
 					"type": "string"
 				},
 				"created": {

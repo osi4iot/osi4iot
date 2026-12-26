@@ -18,7 +18,7 @@ export const initialState = {
         acronym: "",
         orgId: 0,
         folderPermission: "Viewer",
-        mqttAccessControl: "Pub & Sub",
+        natsAccessControl: "Pub & Sub",
         telegramInvitationLink: "",
         telegramChatId: "",
     }

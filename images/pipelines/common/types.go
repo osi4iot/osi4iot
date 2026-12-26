@@ -115,7 +115,7 @@ type Topic struct {
 	TopicName            string         `json:"topicName"`
 	Description          string         `json:"description"`
 	TopicUid             string         `json:"topicUid"`
-	MqttAccessControl    string         `json:"mqttAccessControl"`
+	NatsAccessControl    string         `json:"natsAccessControl"`
 	MessageSchema        map[string]any `json:"messageSchema"`
 	MessageSchemaVersion int            `json:"messageSchemaVersion"`
 	Created              string         `json:"created"`

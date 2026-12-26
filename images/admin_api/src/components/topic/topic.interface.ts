@@ -7,7 +7,7 @@ export default interface ITopic {
 	topicName: string;
 	description: string;
 	topicUid: string;
-	mqttAccessControl: string;
+	natsAccessControl: string;
 	// JSON schema of its messages (see messageSchema.ts) and its version
 	messageSchema: string | Record<string, unknown>;
 	messageSchemaVersion?: number;

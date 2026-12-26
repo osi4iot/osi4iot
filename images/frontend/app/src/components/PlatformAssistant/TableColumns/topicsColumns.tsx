@@ -5,7 +5,7 @@ export interface ITopic {
     topicType: string;
     description: string;
     topicUid: string;
-    mqttAccessControl: string;
+    natsAccessControl: string;
     messageSchema: string;
     messageSchemaVersion: number;
 }

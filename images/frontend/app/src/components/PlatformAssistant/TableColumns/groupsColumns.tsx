@@ -37,7 +37,7 @@ export interface IGroup {
     featureIndex: number;
     geoJsonData: FeatureCollection;
     outerBounds: number[][];
-    mqttAccessControl: string;
+    natsAccessControl: string;
     llmEnabled: boolean;
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
@@ -194,7 +194,7 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
             accessor: "telegramChatId",
             disableFilters: true,
         },
-        // the places of its organization it has (hidden, featureIndex: the cells below are read by their index)
+        // the places of its organization it has
         {
             Header: "Places",
             accessor: "placesText",
@@ -206,27 +206,23 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
             disableFilters: true,
         },
         {
-            Header: "Mqtt acc",
-            accessor: "mqttAccessControl",
+            Header: "NATS acc",
+            accessor: "natsAccessControl",
             disableFilters: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const mqttAccessControl = row?.cells[11]?.value;
+            Cell: (props: { value?: string }) => {
+                const natsAccessControl = props.value;
                 const style: React.CSSProperties = {
-                    color: mqttAccessControl === "None" ? "red" : "white",
+                    color: natsAccessControl === "None" ? "red" : "white",
                 };
-                return <span style={style}>{mqttAccessControl}</span>;
+                return <span style={style}>{natsAccessControl}</span>;
             },
         },
         {
             Header: "GPU Usage",
             accessor: "gpuUsageEnabled",
             disableFilters: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const gpuUsageEnabled = row?.cells[12]?.value || false;
+            Cell: (props: { value?: boolean }) => {
+                const gpuUsageEnabled = props.value || false;
                 const gpuUsageText = gpuUsageEnabled ? "Enabled" : "Disabled";
                 return <span>{gpuUsageText}</span>;
             },
@@ -235,10 +231,8 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
             Header: "LLM",
             accessor: "llmEnabled",
             disableFilters: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const llmEnabled = row?.cells[13]?.value || false;
+            Cell: (props: { value?: boolean }) => {
+                const llmEnabled = props.value || false;
                 const llmEnabledText = llmEnabled ? "Enabled" : "Disabled";
                 return <span>{llmEnabledText}</span>;
             },
@@ -274,15 +268,10 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
             Cell: (props: { row: { id: string; }; rows: any[]; }) => {
                 const rowIndex = parseInt(props.row.id, 10);
                 const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                const name = row?.cells[2]?.value;
-                const acronym = row?.cells[3]?.value;
-                const folderPermission = row?.cells[5]?.value;
-                const telegramInvitationLink = row?.cells[7]?.value;
-                const telegramChatId = row?.cells[8]?.value;
-                const mqttAccessControl = row?.cells[11]?.value;
-                const gpuUsageEnabled = row?.cells[12]?.value; 
-                const llmEnabled = row?.cells[13]?.value;
+                // by the row's data, not by the position of its cells (which moves when a column is added)
+                const group = (row?.original ?? {}) as IGroup;
+                const { id: groupId, name, acronym, folderPermission, telegramInvitationLink, telegramChatId, gpuUsageEnabled, llmEnabled } = group;
+                const natsAccessControl = group.natsAccessControl || "Pub & Sub";
                 const ragEnabled = row?.original?.ragEnabled === true;
                 const chatAttachmentsEnabled = row?.original?.chatAttachmentsEnabled === true;
                 const timezone = row?.original?.timezone || "";
@@ -292,7 +281,7 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
                     folderPermission,
                     telegramInvitationLink,
                     telegramChatId,
-                    mqttAccessControl,
+                    natsAccessControl,
                     llmEnabled,
                     gpuUsageEnabled,
                     ragEnabled,
@@ -337,7 +326,8 @@ export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupC
                 const rowIndex = parseInt(props.row.id, 10);
                 const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
                 // the overview of the organization lives in its default group
-                if (row?.original?.isOrgDefaultGroup !== "Default" && row?.original?.isOrgDefaultGroup !== true) return null;
+                if (row?.original?.isOrgDefaultGroup !== "Default" && row?.original?.isOrgDefaultGroup !== true)
+                    return <span title="The overview of the organization is only in its default group" style={{ color: "#9aa1aa" }}>In the default group</span>;
                 return <ControlRoomButton groupId={row?.original?.id} context="organization" />;
             },
         },

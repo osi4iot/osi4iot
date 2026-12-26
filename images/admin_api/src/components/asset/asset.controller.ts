@@ -425,7 +425,7 @@ class AssetController implements IController {
 			const body = (req.body ?? {}) as { description?: unknown };
 			const own = typeof body.description === "string" ? body.description.trim().slice(0, 120) : "";
 			const description = assetTopicDescription("dtm2pdb", topicRef, own || "Computed measurements", asset.assetUid);
-			const topic = await createTopic(req.group.id, { topicType: "dtm2pdb", description, mqttAccessControl: "None" });
+			const topic = await createTopic(req.group.id, { topicType: "dtm2pdb", description, natsAccessControl: "None" });
 			await createAssetTopic(assetId, topic.id, topicRef);
 			const message = `Topic ${topicRef} created for the computed sensors of the asset`;
 			infoLogger(req, res, 200, message);

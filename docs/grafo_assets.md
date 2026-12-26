@@ -43,7 +43,7 @@ Estado: G1 escrita (§17); G1b, los assets físicos y conceptuales y las carpeta
 - `grafanadb.sensor_type`: icono, `default_measurements` (los campos que mide), refresco y ventana de su dashboard de
   Grafana; por organización.
 - `grafanadb.topic`: del grupo, con `topic_type` (`dev2pdb`, `dtm2pdb`, `sim2dtm`…), su esquema de mensaje y su
-  control de acceso MQTT. `grafanadb.asset_topic` los ata a un asset con una referencia (`topic_ref`).
+  control de acceso NATS. `grafanadb.asset_topic` los ata a un asset con una referencia (`topic_ref`).
 - `grafanadb.sensor`: de un asset (`asset_id`, el que mide) y de un topic (`topic_id`, el que lee), con su tipo, sus
   `measurements` y su dashboard.
 - `grafanadb.digital_twin` (uno por asset, `asset_id`), con los topics y sensores que usa (`digital_twin_topic`,
@@ -717,7 +717,7 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
   sus uids (skill `asset-graph` 1.2).
 - **G2b** (escrita, sin probar en una plataforma): las credenciales `dev_<deviceUid>` en `auth_callout` (`device.go`,
   §11): contraseña como la de los usuarios (pbkdf2), permisos solo sobre los topics que cuelgan del dispositivo en el
-  grafo (publicar en `dev2*`, suscribirse a `dtm2dev`), con el control de acceso MQTT de la organización, el grupo y
+  grafo (publicar en `dev2*`, suscribirse a `dtm2dev`), con el control de acceso NATS de la organización, el grupo y
   cada topic. A diferencia de §11, los dispositivos hechos solos no tienen contraseña hasta que un administrador la da
   (*Give a password*); se enseña una vez y una nueva anula la anterior. Rutas de admin_api (un Admin):
   `POST /asset_graph/:groupId/device`, `PATCH …/device/:nodeUid` (nombre, descripción, `isDisabled`),
@@ -994,7 +994,7 @@ Decisiones del usuario (2026-12-24):
     de siempre (`GraphTwinSettings.tsx`). La posición se escribe; el selector sobre el plano del edificio de Create
     asset no está en el panel.
 - **G4c** (escrita, sin probar en una plataforma):
-  - `POST /asset_graph/:groupId/topic` (Admin) con `parentNodeUid`, `topicType`, `description`, `mqttAccessControl` y
+  - `POST /asset_graph/:groupId/topic` (Admin) con `parentNodeUid`, `topicType`, `description`, `natsAccessControl` y
     `messageSchema` (solo los tipos que escribe el usuario). En un dispositivo, los tipos de dispositivo
     (`DEVICE_TOPIC_TYPES`: `dev2pdb`, `dev2pdb_wt`, `dev2pdb_ma`, `dev2dtm`, `dev2sim`, `dtm2dev`); en un asset, los del
     gemelo (`TWIN_TOPIC_TYPES`: `dtm2pdb`, `dtm2sim`, `sim2dtm`, `sim2llm`, `llm2sim`, `test`). admin_api le da la
@@ -1002,7 +1002,7 @@ Decisiones del usuario (2026-12-24):
     su nombre, `sim2llm_1`), crea el topic y su `asset_topic` y pone su nodo bajo el padre pedido, todo con el cerrojo
     del grafo (si no, la sincronización lo pondría bajo el primer dispositivo del asset). Responde `nodeUid`,
     `topicRef` y `topicId`.
-  - `PATCH /asset_graph/:groupId/topic/:nodeUid` (Editor): nombre, acceso MQTT y esquema; el tipo y la referencia no
+  - `PATCH /asset_graph/:groupId/topic/:nodeUid` (Editor): nombre, acceso NATS y esquema; el tipo y la referencia no
     cambian (los pipelines lo buscan por ellos) y el nombre de los topics de dispositivo y calculados conserva su
     traza (`· dev2dtm_2 for Asset_<uid>`). `DELETE /asset_graph/:groupId/topic/:nodeUid` (Admin) borra el topic con
     sus sensores; el panel dice antes lo que se lleva. `PATCH /topic/:groupId/:topicId` comprueba ahora que el topic es

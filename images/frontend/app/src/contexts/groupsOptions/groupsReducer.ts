@@ -16,7 +16,7 @@ export const initialState = {
         telegramInvitationLink: "",
         telegramChatId: "",
         groupPlaces: { mode: "all" as const, places: [] },
-        mqttAccessControl: "Pub & Sub",
+        natsAccessControl: "Pub & Sub",
         llmEnabled: false,
         gpuUsageEnabled: false,
         timezone: browserTimeZone(),

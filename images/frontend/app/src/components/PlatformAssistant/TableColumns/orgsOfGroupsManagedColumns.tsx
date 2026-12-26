@@ -14,7 +14,7 @@ export interface IOrgOfGroupsManaged {
     geoJsonData: FeatureCollection;
     buildingId: number;
     orgHash: string;
-    mqttAccessControl: string;
+    natsAccessControl: string;
     llmEnabled: boolean;
     llmProviderUrl: string;
     gpuUsageEnabled: boolean;

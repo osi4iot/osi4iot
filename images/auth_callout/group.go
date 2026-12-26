@@ -25,8 +25,8 @@ type Group struct {
 	FloorNumber                   int         `json:"floor_number"`
 	FeatureIndex                  int         `json:"feature_index"`
 	OuterBounds                   [][]float64 `json:"outer_bounds"`
-	MQTTAccessControl             string      `json:"mqtt_access_control"`
-	OrgMQTTAccessControl          string      `json:"org_mqtt_access_control"`
+	NATSAccessControl             string      `json:"nats_access_control"`
+	OrgNATSAccessControl          string      `json:"org_nats_access_control"`
 	Created                       time.Time   `json:"created"`
 	Updated                       time.Time   `json:"updated"`
 }
@@ -35,7 +35,7 @@ type Group struct {
 // grafanadb.group may be NULL (the Telegram fields and notification channels, the folder, the access control,
 // the dates...), and pgx cannot scan NULL into a string, an int64, a bool or a time.Time: one group with a NULL
 // made the whole query fail, and the user got no permissions. COALESCE gives the zero value instead.
-const groupSelectColumns = `grafanadb.group.id,
+var groupSelectColumns = `grafanadb.group.id,
 	COALESCE(grafanadb.group.org_id, 0), COALESCE(grafanadb.group.team_id, 0), COALESCE(grafanadb.group.folder_id, 0),
 	COALESCE(grafanadb.group.folder_uid, ''), COALESCE(grafanadb.group.name, ''), COALESCE(grafanadb.group.acronym, ''),
 	COALESCE(grafanadb.group.group_uid, ''),
@@ -45,8 +45,8 @@ const groupSelectColumns = `grafanadb.group.id,
 	COALESCE(grafanadb.group.is_org_default_group, false),
 	COALESCE(grafanadb.group.floor_number, 0), COALESCE(grafanadb.group.feature_index, 0),
 	grafanadb.group.outer_bounds,
-	COALESCE(grafanadb.group.mqtt_access_control, 'None'),
-	COALESCE(grafanadb.org.mqtt_access_control, 'None') AS org_mqtt_access_control,
+	COALESCE(` + accessControlOf("grafanadb.group.*") + `, 'None'),
+	COALESCE(` + accessControlOf("grafanadb.org.*") + `, 'None') AS org_nats_access_control,
 	COALESCE(grafanadb.group.created, to_timestamp(0)), COALESCE(grafanadb.group.updated, to_timestamp(0))`
 
 // AssetStateSubjects is where pipelines says that the state of an asset of
@@ -89,19 +89,19 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 	defaultSubjectArray = append(defaultSubjectArray, "test."+groupHash)
 
 	var pubSubjetArray []string = []string{}
-	if (g.MQTTAccessControl == "Pub & Sub" || g.MQTTAccessControl == "Pub") && (g.OrgMQTTAccessControl == "Pub & Sub" || g.OrgMQTTAccessControl == "Pub") {
+	if (g.NATSAccessControl == "Pub & Sub" || g.NATSAccessControl == "Pub") && (g.OrgNATSAccessControl == "Pub & Sub" || g.OrgNATSAccessControl == "Pub") {
 		pubSubjetArray = append(pubSubjetArray, defaultSubjectArray...)
 	}
 
 	var subSubjectArray []string = []string{}
-	if (g.MQTTAccessControl == "Pub & Sub" || g.MQTTAccessControl == "Sub") && (g.OrgMQTTAccessControl == "Pub & Sub" || g.OrgMQTTAccessControl == "Sub") {
+	if (g.NATSAccessControl == "Pub & Sub" || g.NATSAccessControl == "Sub") && (g.OrgNATSAccessControl == "Pub & Sub" || g.OrgNATSAccessControl == "Sub") {
 		subSubjectArray = append(subSubjectArray, defaultSubjectArray...)
 		subSubjectArray = append(subSubjectArray, AssetStateSubjects(g.GroupUID), FemJobSubjects(g.GroupUID),
 			AssetGraphSubject(g.GroupUID))
 	}
 
 	var respPermission *jwt.ResponsePermission = &jwt.ResponsePermission{}
-	if g.MQTTAccessControl != "None" {
+	if g.NATSAccessControl != "None" {
 		respPermission = &jwt.ResponsePermission{
 			MaxMsgs: 1,
 		}
@@ -130,10 +130,10 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 
 	for _, topic := range groupTopics {
 		topicString := topic.TopicType + "." + groupHash + "." + "Topic_" + topic.TopicUID
-		if topic.MQTTAccessControl == "None" || topic.MQTTAccessControl == "Sub" {
+		if topic.NATSAccessControl == "None" || topic.NATSAccessControl == "Sub" {
 			denyPub = append(denyPub, topicString)
 		}
-		if topic.MQTTAccessControl == "None" || topic.MQTTAccessControl == "Pub" {
+		if topic.NATSAccessControl == "None" || topic.NATSAccessControl == "Pub" {
 			denySub = append(denySub, topicString)
 		}
 	}
@@ -177,8 +177,8 @@ func (m *AuthModel) GetGroupByID(id int64) (*Group, error) {
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated,
 		)
@@ -211,8 +211,8 @@ func (m *AuthModel) GetGroupByUID(groupUid string) (*Group, error) {
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated,
 		)
@@ -251,8 +251,8 @@ func (m *AuthModel) GetAllGroups() ([]Group, error) {
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated)
 		if err != nil {
@@ -289,8 +289,8 @@ func (m *AuthModel) GetGroupByNatsNKey(natsNKey string) (*Group, error) {
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated,
 		)
@@ -330,8 +330,8 @@ func (m *AuthModel) GetGroupsByOrgId(orgId int64) ([]Group, error) {
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated)
 		if err != nil {
@@ -386,8 +386,8 @@ func (m *AuthModel) getSQLGroupsOfMember(user *User, permissions []int) ([]Group
 			&group.FloorNumber,
 			&group.FeatureIndex,
 			&group.OuterBounds,
-			&group.MQTTAccessControl,
-			&group.OrgMQTTAccessControl,
+			&group.NATSAccessControl,
+			&group.OrgNATSAccessControl,
 			&group.Created,
 			&group.Updated)
 		if err != nil {

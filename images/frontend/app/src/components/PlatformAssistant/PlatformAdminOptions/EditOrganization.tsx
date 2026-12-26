@@ -32,7 +32,7 @@ import {
 import LlmAllowedModelsPicker from "./LlmAllowedModelsPicker";
 import { FormCard as FormContainer, ControlsContainer, FormSection } from "../../Tools/FormTools";
 
-const mqttAccessControlOptions = [
+const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
         value: "Pub & Sub",
@@ -127,7 +127,7 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
         acronym: organizations[orgRowIndex].acronym,
         buildingId: organizations[orgRowIndex].buildingId,
         role: organizations[orgRowIndex].role,
-        mqttAccessControl: organizations[orgRowIndex].mqttAccessControl,
+        natsAccessControl: organizations[orgRowIndex].natsAccessControl,
         llmEnabled: organizations[orgRowIndex].llmEnabled,
         llmProviderUrl: organizations[orgRowIndex].llmProviderUrl || "https://api.openai.com/v1",
         llmProviderType: organizations[orgRowIndex].llmProviderType || "openai",
@@ -312,9 +312,9 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                 )}
                                 <FormikControl
                                     control="select"
-                                    label="Mqtt access control"
-                                    name="mqttAccessControl"
-                                    options={mqttAccessControlOptions}
+                                    label="NATS access control"
+                                    name="natsAccessControl"
+                                    options={natsAccessControlOptions}
                                     type="text"
                                 />
                                 <FormikControl

@@ -167,8 +167,8 @@ const EditGroupManaged: FC<EditGroupManagedProps> = ({
                                         <div>{groupsManaged[groupManagedRowIndex].acronym}</div>
                                     </FieldContainer>
                                     <FieldContainer>
-                                        <label>Mqtt access control</label>
-                                        <div>{groupsManaged[groupManagedRowIndex].mqttAccessControl}</div>
+                                        <label>NATS access control</label>
+                                        <div>{groupsManaged[groupManagedRowIndex].natsAccessControl}</div>
                                     </FieldContainer>
                                     <FormikControl
                                         control='select'

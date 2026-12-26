@@ -18,12 +18,12 @@ const topicSchemaInput = (topic: { messageSchema?: unknown; payloadJsonSchema?: 
 export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> => {
 	const result = await pool.query(
 		`INSERT INTO grafanadb.topic (group_id, topic_type,
-		description, topic_uid,  mqtt_access_control, message_schema,
+		description, topic_uid,  nats_access_control, message_schema,
 		created, updated)
 		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
 		RETURNING  id, group_id AS "groupId", topic_type AS "topicType",
 		description, topic_uid AS "topicUid",
-		mqtt_access_control AS "mqttAccessControl",
+		nats_access_control AS "natsAccessControl",
 		message_schema AS "messageSchema",
 		message_schema_version AS "messageSchemaVersion",
 		created, updated`,
@@ -32,7 +32,7 @@ export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> =
 			topicData.topicType,
 			topicData.description,
 			topicData.topicUid,
-			topicData.mqttAccessControl,
+			topicData.natsAccessControl,
 			JSON.stringify(await messageSchemaToStore(topicData.topicType, topicSchemaInput(topicData))),
 		]
 	);
@@ -41,13 +41,13 @@ export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> =
 
 export const updateTopicById = async (groupId: number, topicId: number, topic: ITopic): Promise<void> => {
 	const query = `UPDATE grafanadb.topic SET topic_type = $1, description = $2,
-					mqtt_access_control = $3, message_schema = $4,
+					nats_access_control = $3, message_schema = $4,
 					updated = NOW()
 					WHERE grafanadb.topic.id = $5 RETURNING *;`;
 	await pool.query(query, [
 		topic.topicType,
 		topic.description,
-		topic.mqttAccessControl,
+		topic.natsAccessControl,
 		JSON.stringify(await messageSchemaToStore(topic.topicType, topicSchemaInput(topic), topicId)),
 		topicId,
 	]);
@@ -98,7 +98,7 @@ export const getTopicByProp = async (propName: string, propValue: string | numbe
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.topic.description,
 		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.mqtt_access_control AS "mqttAccessControl",
+		grafanadb.topic.nats_access_control AS "natsAccessControl",
 		grafanadb.topic.message_schema AS "messageSchema",
 		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
 		grafanadb.topic.created, grafanadb.topic.updated
@@ -118,7 +118,7 @@ export const getAllTopics = async (): Promise<ITopic[]> => {
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.topic.description,
 		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.mqtt_access_control AS "mqttAccessControl",
+		grafanadb.topic.nats_access_control AS "natsAccessControl",
 		grafanadb.topic.message_schema AS "messageSchema",
 		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
 		grafanadb.topic.created, grafanadb.topic.updated
@@ -197,7 +197,7 @@ export const getTopicsByGroupId = async (groupId: number): Promise<ITopic[]> => 
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.topic.description,
 		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.mqtt_access_control AS "mqttAccessControl",
+		grafanadb.topic.nats_access_control AS "natsAccessControl",
 		grafanadb.topic.message_schema AS "messageSchema",
 		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
 		grafanadb.topic.created, grafanadb.topic.updated
@@ -220,7 +220,7 @@ export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.topic.description,
 		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.mqtt_access_control AS "mqttAccessControl",
+		grafanadb.topic.nats_access_control AS "natsAccessControl",
 		grafanadb.topic.message_schema AS "messageSchema",
 		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
 		grafanadb.topic.created, grafanadb.topic.updated
@@ -291,7 +291,7 @@ export const getTopicsByOrgId = async (orgId: number): Promise<ITopic[]> => {
 		grafanadb.topic.topic_type AS "topicType",
 		grafanadb.topic.description,
 		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.mqtt_access_control AS "mqttAccessControl",
+		grafanadb.topic.nats_access_control AS "natsAccessControl",
 		grafanadb.topic.message_schema AS "messageSchema",
 		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
 		grafanadb.topic.created, grafanadb.topic.updated
@@ -359,9 +359,9 @@ export const getTopicInfoForMqttAclByTopicUid = async (topicUid: string): Promis
 		grafanadb.group.org_id AS "orgId",
 		grafanadb.topic.group_id AS "groupId",
 		grafanadb.topic.topic_type AS "topicType", 
-		grafanadb.topic.mqtt_access_control AS "topicAccessControl",
-		grafanadb.group.mqtt_access_control AS "groupAccessControl",
-		grafanadb.org.mqtt_access_control AS "orgAccessControl",
+		grafanadb.topic.nats_access_control AS "topicAccessControl",
+		grafanadb.group.nats_access_control AS "groupAccessControl",
+		grafanadb.org.nats_access_control AS "orgAccessControl",
 		grafanadb.group.group_uid AS "groupHash",
 		grafanadb.topic.topic_uid AS "topicHash", 
 		grafanadb.group.team_id AS "teamId"

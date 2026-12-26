@@ -37,6 +37,10 @@ export const ensureTemplateColumns = async (): Promise<void> => {
 		// and what its assets get: topics, sensors and devices (stage G3b, templateStructure.ts)
 		await client.query(`ALTER TABLE grafanadb.asset_type
 			ADD COLUMN IF NOT EXISTS structure jsonb NOT NULL DEFAULT '{}'::jsonb`);
+		// (the access control of its topics was called mqttAccessControl)
+		await client.query(`UPDATE grafanadb.asset_type
+			SET structure = replace(structure::text, '"mqttAccessControl":', '"natsAccessControl":')::jsonb
+			WHERE structure::text LIKE '%"mqttAccessControl":%'`);
 		// and its digital twin's viewer data (stage G3c, templateTwin.ts): null when it has none
 		await client.query(`ALTER TABLE grafanadb.asset_type ADD COLUMN IF NOT EXISTS twin jsonb`);
 		// the copy of a template's viewer data to the twin of a new asset (stage G3c2): its progress

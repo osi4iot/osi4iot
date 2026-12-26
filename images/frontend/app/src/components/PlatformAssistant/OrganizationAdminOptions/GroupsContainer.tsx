@@ -2,9 +2,9 @@ import { FC, useCallback, useMemo } from "react";
 import { useTable } from "../../../state";
 import TableWithPagination from "../Utils/TableWithPagination";
 import { GROUPS_OPTIONS } from "../Utils/platformAssistantOptions";
-import CreateGroup from "./CreateGroup";
+import CreateGroup, { initialCreateGroupInputData } from "./CreateGroup";
 import EditGroup from "./EditGroup";
-import { useGroupsDispatch, useGroupsOptionToShow, setGroupsOptionToShow, useGroupInputData } from "../../../contexts/groupsOptions";
+import { useGroupsDispatch, useGroupsOptionToShow, setGroupInputData, setGroupsOptionToShow, useGroupInputData } from "../../../contexts/groupsOptions";
 import { IGroup, Create_GROUPS_COLUMNS } from "../TableColumns/groupsColumns";
 import { Column } from "../Utils/platformTable";
 import { placesText } from "./groupPlacesModel";
@@ -62,9 +62,11 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
                     columnsTable={Create_GROUPS_COLUMNS(refreshGroups) as Column<any>[]}
                     componentName="group"
                     reloadTable={refreshGroups}
-                    createComponent={() =>
-                        setGroupsOptionToShow(groupsDispatch, { groupsOptionToShow: GROUPS_OPTIONS.CREATE_GROUP })
-                    }
+                    createComponent={() => {
+                        // an empty form: the edit icon of a group keeps its data in the same place, without administrators
+                        setGroupInputData(groupsDispatch, { groupInputFormData: { ...initialCreateGroupInputData } });
+                        setGroupsOptionToShow(groupsDispatch, { groupsOptionToShow: GROUPS_OPTIONS.CREATE_GROUP });
+                    }}
                 />
             )}
         </>

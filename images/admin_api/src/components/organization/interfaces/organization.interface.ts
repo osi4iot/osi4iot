@@ -9,7 +9,7 @@ export default interface IOrganization {
 	country: string;
 	buildingId: number;
 	orgHash: string;
-	mqttAccessControl: string;
+	natsAccessControl: string;
 	llmEnabled: boolean;
 	llmProviderUrl: string;
 	// "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),

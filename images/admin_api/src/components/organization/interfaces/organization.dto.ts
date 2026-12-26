@@ -28,7 +28,7 @@ class CreateOrganizationDto {
 	public orgHash: string;
 
 	@IsString()
-	public mqttAccessControl: string;
+	public natsAccessControl: string;
 
 	@IsBoolean()
 	public llmEnabled: boolean;

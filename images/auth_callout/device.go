@@ -19,15 +19,15 @@ type Device struct {
 	SecretSalt           string
 	IsDisabled           bool
 	GroupUID             string
-	MQTTAccessControl    string
-	OrgMQTTAccessControl string
+	NATSAccessControl    string
+	OrgNATSAccessControl string
 }
 
 // DeviceTopic is a topic under a device in the asset graph
 type DeviceTopic struct {
 	TopicType         string
 	TopicUID          string
-	MQTTAccessControl string
+	NATSAccessControl string
 }
 
 // the topic types a device publishes to, and the one it receives
@@ -46,13 +46,13 @@ func (m *AuthModel) GetDeviceByUID(deviceUID string) (*Device, error) {
 	d := &Device{}
 	err := m.db.QueryRow(context.Background(), `SELECT d.id, d.group_id, d.device_uid, d.name,
 		COALESCE(d.secret_hash, ''), COALESCE(d.secret_salt, ''), d.is_disabled,
-		COALESCE(g.group_uid, ''), COALESCE(g.mqtt_access_control, 'None'), COALESCE(o.mqtt_access_control, 'None')
+		COALESCE(g.group_uid, ''), COALESCE(`+accessControlOf("g")+`, 'None'), COALESCE(`+accessControlOf("o")+`, 'None')
 		FROM grafanadb.device d
 		JOIN grafanadb.group g ON g.id = d.group_id
 		LEFT JOIN grafanadb.org o ON o.id = g.org_id
 		WHERE d.device_uid = $1`, deviceUID).
 		Scan(&d.ID, &d.GroupID, &d.DeviceUID, &d.Name, &d.SecretHash, &d.SecretSalt, &d.IsDisabled,
-			&d.GroupUID, &d.MQTTAccessControl, &d.OrgMQTTAccessControl)
+			&d.GroupUID, &d.NATSAccessControl, &d.OrgNATSAccessControl)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (m *AuthModel) GetDeviceByUID(deviceUID string) (*Device, error) {
 // GetDeviceTopics gives the topics under a device in the asset graph
 func (m *AuthModel) GetDeviceTopics(deviceID int64) ([]DeviceTopic, error) {
 	rows, err := m.db.Query(context.Background(), `SELECT COALESCE(tp.topic_type, ''), COALESCE(tp.topic_uid, ''),
-		COALESCE(tp.mqtt_access_control, 'Pub & Sub')
+		COALESCE(`+accessControlOf("tp")+`, 'Pub & Sub')
 		FROM grafanadb.asset_graph_node dn
 		JOIN grafanadb.asset_graph_edge e ON e.parent_id = dn.id AND e.relation = 'contains'
 		JOIN grafanadb.asset_graph_node tn ON tn.id = e.child_id AND tn.kind = 'topic'
@@ -75,7 +75,7 @@ func (m *AuthModel) GetDeviceTopics(deviceID int64) ([]DeviceTopic, error) {
 	var topics []DeviceTopic
 	for rows.Next() {
 		var t DeviceTopic
-		if err := rows.Scan(&t.TopicType, &t.TopicUID, &t.MQTTAccessControl); err != nil {
+		if err := rows.Scan(&t.TopicType, &t.TopicUID, &t.NATSAccessControl); err != nil {
 			return nil, err
 		}
 		topics = append(topics, t)
@@ -97,21 +97,21 @@ func contains(list []string, s string) bool {
 }
 
 // DevicePermissions are the subjects of a device: publishing to its dev2* topics and subscribing to its dtm2dev ones,
-// as far as the MQTT access control of its organization, group and each topic allow. Nothing else.
+// as far as the NATS access control of its organization, group and each topic allow. Nothing else.
 func DevicePermissions(d *Device, topics []DeviceTopic) jwt.Permissions {
 	pub := []string{}
 	sub := []string{}
-	groupPub := allows(d.MQTTAccessControl, "Pub") && allows(d.OrgMQTTAccessControl, "Pub")
-	groupSub := allows(d.MQTTAccessControl, "Sub") && allows(d.OrgMQTTAccessControl, "Sub")
+	groupPub := allows(d.NATSAccessControl, "Pub") && allows(d.OrgNATSAccessControl, "Pub")
+	groupSub := allows(d.NATSAccessControl, "Sub") && allows(d.OrgNATSAccessControl, "Sub")
 	for _, t := range topics {
 		if t.TopicUID == "" {
 			continue
 		}
 		subject := t.TopicType + ".Group_" + d.GroupUID + ".Topic_" + t.TopicUID
-		if groupPub && contains(devicePubTopicTypes, t.TopicType) && allows(t.MQTTAccessControl, "Pub") {
+		if groupPub && contains(devicePubTopicTypes, t.TopicType) && allows(t.NATSAccessControl, "Pub") {
 			pub = append(pub, subject)
 		}
-		if groupSub && t.TopicType == deviceSubTopicType && allows(t.MQTTAccessControl, "Sub") {
+		if groupSub && t.TopicType == deviceSubTopicType && allows(t.NATSAccessControl, "Sub") {
 			sub = append(sub, subject)
 		}
 	}

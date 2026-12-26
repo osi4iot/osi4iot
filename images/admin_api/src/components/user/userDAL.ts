@@ -46,11 +46,13 @@ export const getUserByProp = async (
 	return response.rows[0] as IUser;
 };
 
+// The lists of users leave out the service accounts of Grafana (sa-<orgId>-…: the key with which admin_api manages
+// the data sources of an organization): they are nobody's, and without them that key stops working.
 export const getGlobalUsers = async (): Promise<IUser[]> => {
 	const query = `SELECT id, first_name as "firstName", surname, login, email,
 					is_admin as "isGrafanaAdmin", is_disabled as "isDisabled", last_seen_at as lastSeenAt,
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user WHERE login != $1
+					FROM grafanadb.user WHERE login != $1 AND is_service_account IS NOT TRUE
 					ORDER BY id ASC`;
 	const result = await readQuery(query, ["dev2pdb"]);
 	return result.rows as IUser[];
@@ -195,7 +197,7 @@ export const getOrganizationUsers = async (
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND login != $2
+					WHERE grafanadb.org_user.org_id = $1 AND login != $2 AND is_service_account IS NOT TRUE
 					ORDER BY grafanadb.user.id ASC`;
 	const result = await readQuery(query, [orgId, "dev2pdb"]);
 	return result.rows as IUserInOrg[];
@@ -209,7 +211,7 @@ export const getOrganizationUsersForOrgIdsArray = async (
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = ANY($1::bigint[]) AND login != $2
+					WHERE grafanadb.org_user.org_id = ANY($1::bigint[]) AND login != $2 AND is_service_account IS NOT TRUE
 					ORDER BY grafanadb.user.id ASC, grafanadb.org_user.org_id ASC`;
 	const result = await readQuery(query, [orgIdsArray, "dev2pdb"]);
 	return result.rows as IUserInOrg[];
@@ -224,7 +226,7 @@ export const getOrganizationUsersWithGrafanaAdmin = async (
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1
+					WHERE grafanadb.org_user.org_id = $1 AND is_service_account IS NOT TRUE
 					ORDER BY grafanadb.user.id ASC`;
 	const result = await readQuery(query, [orgId]);
 	return result.rows as IUserInOrg[];

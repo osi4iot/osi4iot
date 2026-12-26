@@ -596,7 +596,7 @@ const createDigitalTwinPipelineTopic = async (
 		topicType: topicRef,
 		topicName: `${digitalTwinUid}_${topicRef}`,
 		description: `${PIPELINE_TOPIC_DESCRIPTIONS[topicRef] ?? topicRef} for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const topic = await createTopic(groupId, topicData, isDefault);
@@ -672,7 +672,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			const dev2dtmTopicData = {
 				topicType: "dev2dtm",
 				description: `dev2dtm for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dev2dtmTopic = await createTopic(groupId, dev2dtmTopicData);
@@ -683,7 +683,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			const dtm2devTopicData = {
 				topicType: "dtm2dev",
 				description: `dtm2dev for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dtm2devTopic = await createTopic(groupId, dtm2devTopicData);
@@ -694,7 +694,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			const dev2simTopicData = {
 				topicType: "dev2sim",
 				description: `dev2sim for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dev2simTopic = await createTopic(groupId, dev2simTopicData);
@@ -705,7 +705,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			const dtm2simTopicData = {
 				topicType: "dtm2sim",
 				description: `dtm2sim for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dtm2simTopic = await createTopic(0, dtm2simTopicData);
@@ -716,7 +716,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			const sim2dtmTopicData = {
 				topicType: "sim2dtm",
 				description: `sim2dtm for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const sim2dtmTopic = await createTopic(0, sim2dtmTopicData);
@@ -728,7 +728,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "dtm2pdb",
 				topicName: `${digitalTwinUid}_dtm2pdb`,
 				description: `dtm2pdb for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dtm2pdbTopic = await createTopic(0, dtm2pdbTopicData);
@@ -740,7 +740,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "sim2llm",
 				topicName: `${digitalTwinUid}_sim2llm`,
 				description: `sim2llm for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const sim2llmTopic = await createTopic(0, sim2llmTopicData);
@@ -752,7 +752,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "llm2sim",
 				topicName: `${digitalTwinUid}_llm2sim`,
 				description: `llm2sim for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const llm2simTopic = await createTopic(0, llm2simTopicData);
@@ -764,7 +764,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "dtmlog",
 				topicName: `${digitalTwinUid}_dtmlog`,
 				description: `Log topic for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const dtmlogTopic = await createTopic(0, dtmlogTopicData);
@@ -776,7 +776,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "state2sim",
 				topicName: `${digitalTwinUid}_state2sim`,
 				description: `state2sim for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const state2simTopic = await createTopic(0, state2simTopicData);
@@ -788,7 +788,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				topicType: "sim2state",
 				topicName: `${digitalTwinUid}_sim2state`,
 				description: `sim2state for DT_${digitalTwinUid}`,
-				mqttAccessControl: "Pub & Sub",
+				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
 			const sim2stateTopic = await createTopic(0, sim2stateTopicData);
@@ -979,7 +979,7 @@ export const createDigitalTwin = async (
 	const sim2dtmTopicData = {
 		topicType: "sim2dtm",
 		description: `sim2dtm for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const sim2dtmTopic = await createTopic(groupId, sim2dtmTopicData, isDefault);
@@ -989,7 +989,7 @@ export const createDigitalTwin = async (
 		topicType: "dtm2sim",
 		topicName: `${digitalTwinUid}_dtm2sim`,
 		description: `dtm2sim for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dtm2simTopic = await createTopic(groupId, dtm2simTopicData, isDefault);
@@ -999,7 +999,7 @@ export const createDigitalTwin = async (
 		topicType: "dtm2pdb",
 		topicName: `${digitalTwinUid}_dtm2pdb`,
 		description: `dtm2pdb for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dtm2pdbTopic = await createTopic(groupId, dtm2pdbTopicData, isDefault);
@@ -1008,7 +1008,7 @@ export const createDigitalTwin = async (
 	const dev2dtmTopicData = {
 		topicType: "dev2dtm",
 		description: `dev2dtm for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dev2dtmTopic = await createTopic(groupId, dev2dtmTopicData, isDefault);
@@ -1017,7 +1017,7 @@ export const createDigitalTwin = async (
 	const dtm2devTopicData = {
 		topicType: "dtm2dev",
 		description: `dtm2dev for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dtm2devTopic = await createTopic(groupId, dtm2devTopicData, isDefault);
@@ -1026,7 +1026,7 @@ export const createDigitalTwin = async (
 	const dev2simTopicData = {
 		topicType: "dev2sim",
 		description: `dev2sim for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dev2simTopic = await createTopic(groupId, dev2simTopicData, isDefault);
@@ -1035,7 +1035,7 @@ export const createDigitalTwin = async (
 	const sim2llmTopicData = {
 		topicType: "sim2llm",
 		description: `sim2llm for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const sim2llmTopic = await createTopic(groupId, sim2llmTopicData, isDefault);
@@ -1044,7 +1044,7 @@ export const createDigitalTwin = async (
 	const llm2simTopicData = {
 		topicType: "llm2sim",
 		description: `llm2sim for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const llm2simTopic = await createTopic(groupId, llm2simTopicData, isDefault);
@@ -1054,7 +1054,7 @@ export const createDigitalTwin = async (
 		topicType: "dtmlog",
 		topicName: `${digitalTwinUid}_dtmlog`,
 		description: `Log topic for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const dtmlogTopic = await createTopic(groupId, dtmlogTopicData, isDefault);
@@ -1064,7 +1064,7 @@ export const createDigitalTwin = async (
 		topicType: "sim2state",
 		topicName: `${digitalTwinUid}_sim2state`,
 		description: `sim2state for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const sim2stateTopic = await createTopic(groupId, sim2stateTopicData, isDefault);
@@ -1074,7 +1074,7 @@ export const createDigitalTwin = async (
 		topicType: "state2sim",
 		topicName: `${digitalTwinUid}_state2sim`,
 		description: `state2sim for DT_${digitalTwinUid}`,
-		mqttAccessControl: "Pub & Sub",
+		natsAccessControl: "Pub & Sub",
 		messageSchema: "{}",
 	};
 	const state2simTopic = await createTopic(groupId, state2simTopicData, isDefault);

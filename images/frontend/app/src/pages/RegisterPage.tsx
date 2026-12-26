@@ -18,7 +18,9 @@ const FormContainer = styled.div`
     padding: 20px;
     border: 3px solid #3274d9;
     border-radius: 20px;
-    width: 300px;
+    width: 360px;
+    max-width: 100%;
+    box-sizing: border-box;
 	background-color: #202226;
 	margin-bottom: 20px;
 
@@ -76,12 +78,8 @@ const RegisterPage: FC<{}> = () => {
 		axios
 			.patch(url, values, config)
 			.then((response: AxiosResponse<any, any>) => {
-				setIsSubmitting(false);
-				const data = response.data;
-				toast.success(data.message);
-				if (data.message === "User registered successfully") {
-					navigate("/");
-				}
+				toast.success(response.data.message);
+				navigate("/");
 			})
 			.catch((error: AxiosError) => {
 				const errorResponse = error.response;
@@ -91,6 +89,10 @@ const RegisterPage: FC<{}> = () => {
 				}
 				if(errorMessage !== "jwt expired") toast.error(errorMessage);
 			})
+			.finally(() => {
+				setIsSubmitting(false);
+				actions.setSubmitting(false);
+			});
 	}
 
 
@@ -107,6 +109,7 @@ const RegisterPage: FC<{}> = () => {
 						...initialFormValues,
 						firstName: data.firstName,
 						surname: data.surname,
+						login: data.login ?? "",
 						email: data.email,
 					};
 					setInitialRegistrationValues(changedFormValues);

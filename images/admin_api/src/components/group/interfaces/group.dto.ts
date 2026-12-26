@@ -43,7 +43,7 @@ class CreateGroupDto {
 	public featureIndex?: number;
 
 	@IsString()
-	public mqttAccessControl: string;
+	public natsAccessControl: string;
 
 	@IsBoolean()
 	public llmEnabled: boolean;

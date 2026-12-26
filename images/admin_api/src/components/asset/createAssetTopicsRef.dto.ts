@@ -23,7 +23,7 @@ class CreateAssetTopicsRefDto {
 	public payloadJsonSchema?: string;
 
 	@IsString()
-	public mqttAccessControl: string;
+	public natsAccessControl: string;
 
 	// Obsoletos (las columnas del tópico ya no existen): se aceptan para no rechazar archivos y clientes
 	// antiguos, pero se ignoran

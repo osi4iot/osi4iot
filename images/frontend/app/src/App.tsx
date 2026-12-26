@@ -1,4 +1,5 @@
 import "./App.css";
+import AppErrorBoundary from "./components/Layout/AppErrorBoundary";
 import AppRouter from "./routers/AppRouter";
 import { AuthProvider } from "./contexts/authContext";
 import { StateProvider } from "./state";
@@ -14,7 +15,9 @@ function App() {
 	return (
 		<AuthProvider>
 			<StateProvider>
-				<AppRouter />
+				<AppErrorBoundary>
+					<AppRouter />
+				</AppErrorBoundary>
 			</StateProvider>
 		</AuthProvider>
 	);

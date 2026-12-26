@@ -20,7 +20,7 @@ type Org struct {
 	Role              string    `json:"role"`
 	BuildingID        int64     `json:"building_id"`
 	OrgHash           string    `json:"org_hash"`
-	MQTTAccessControl string    `json:"mqtt_access_control"`
+	NATSAccessControl string    `json:"nats_access_control"`
 	Created           time.Time `json:"created"`
 	Updated           time.Time `json:"updated"`
 }
@@ -35,7 +35,7 @@ func (m *AuthModel) GetOrgsManagedByUserId(userId int) ([]Org, error) {
 	COALESCE(grafanadb.building.city, '') AS city,
 	COALESCE(grafanadb.building.country, '') AS country,
 	COALESCE(grafanadb.org.building_id, 0) AS "buildingId", COALESCE(grafanadb.org.org_hash, '') AS "orgHash",
-	COALESCE(grafanadb.org.mqtt_access_control, 'None') AS "mqttAccessControl"
+	COALESCE(` + accessControlOf("grafanadb.org.*") + `, 'None') AS "natsAccessControl"
 	FROM grafanadb.org
 	INNER JOIN grafanadb.org_user ON grafanadb.org.id = grafanadb.org_user.org_id
 	LEFT JOIN grafanadb.building ON grafanadb.building.id = grafanadb.org.building_id
@@ -57,7 +57,7 @@ func (m *AuthModel) GetOrgsManagedByUserId(userId int) ([]Org, error) {
 			&org.Country,
 			&org.BuildingID,
 			&org.OrgHash,
-			&org.MQTTAccessControl,
+			&org.NATSAccessControl,
 		)
 		if err != nil {
 			return nil, err

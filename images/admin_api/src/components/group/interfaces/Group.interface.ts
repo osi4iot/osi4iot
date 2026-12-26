@@ -19,7 +19,7 @@ export default interface IGroup {
 	featureIndex: number;
 	mqttPassword?: string;
 	mqttSalt?: string;
-	mqttAccessControl: string;
+	natsAccessControl: string;
 	llmEnabled: boolean;
 	gpuUsageEnabled: boolean;
 	ragEnabled?: boolean;

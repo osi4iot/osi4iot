@@ -25,7 +25,7 @@ import {
 // assetSensorsRef.json); the devices say which of the device topics each device of the asset has. A device topic left
 // out of every device goes to the asset's default device ("<asset> · device"), as for an asset without template.
 //
-//   { "topicsRef": [{ "topicRef": "dev2pdb_1", "topicType": "dev2pdb", "description": "...", "mqttAccessControl": "Pub & Sub" }],
+//   { "topicsRef": [{ "topicRef": "dev2pdb_1", "topicType": "dev2pdb", "description": "...", "natsAccessControl": "Pub & Sub" }],
 //     "sensorsRef": [{ "sensorRef": "sensor_1", "topicRef": "dev2pdb_1", "sensorType": "Thermometer", "description": "...",
 //                      "measurements": "[...]" }],
 //     "devices": [{ "name": "PLC", "topicsRef": ["dev2pdb_1"] }] }
@@ -34,7 +34,7 @@ export interface ITemplateTopic {
 	topicRef: string;
 	topicType: string;
 	description: string;
-	mqttAccessControl: string;
+	natsAccessControl: string;
 	messageSchema?: string;
 }
 
@@ -154,7 +154,8 @@ const ownPartsOf = (topics: unknown[], sensors: unknown[], devices: unknown[]): 
 				topicRef: str(r.topicRef),
 				topicType: str(r.topicType),
 				description: str(r.description),
-				mqttAccessControl: str(r.mqttAccessControl) || "Pub & Sub",
+				// (mqttAccessControl: the templates of before)
+				natsAccessControl: str(r.natsAccessControl) || str(r.mqttAccessControl) || "Pub & Sub",
 				...(text(r.messageSchema) !== undefined ? { messageSchema: text(r.messageSchema) } : {}),
 			};
 		}),
@@ -298,7 +299,7 @@ const deviceNameInTemplate = (name: string, assetName: string): string => {
 export const structureOfAsset = async (groupId: number, assetId: number, withSubtree = true): Promise<ITemplateStructure> => {
 	const topics = await pool.query<ITemplateTopic & { messageSchema: unknown }>(
 		`SELECT at.topic_ref AS "topicRef", t.topic_type AS "topicType", t.description,
-			t.mqtt_access_control AS "mqttAccessControl", t.message_schema AS "messageSchema"
+			t.nats_access_control AS "natsAccessControl", t.message_schema AS "messageSchema"
 		FROM grafanadb.asset_topic at JOIN grafanadb.topic t ON t.id = at.topic_id
 		WHERE at.asset_id = $1 ORDER BY at.topic_ref`,
 		[assetId]
@@ -321,7 +322,7 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 				topicRef: t.topicRef,
 				topicType: t.topicType,
 				description: ownDescription(t.description),
-				mqttAccessControl: t.mqttAccessControl || "Pub & Sub",
+				natsAccessControl: t.natsAccessControl || "Pub & Sub",
 				...(keepSchema ? { messageSchema: JSON.stringify(t.messageSchema) } : {}),
 			};
 		}),

@@ -32,7 +32,7 @@ const roleOptions = [
     { label: "Provider", value: "Provider" },
 ];
 
-const mqttAccessControlOptions = [
+const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
         value: "Pub & Sub",
@@ -278,9 +278,9 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                         </FormSection>
                                         <FormikControl
                                             control="select"
-                                            label="Mqtt access control"
-                                            name="mqttAccessControl"
-                                            options={mqttAccessControlOptions}
+                                            label="NATS access control"
+                                            name="natsAccessControl"
+                                            options={natsAccessControlOptions}
                                             type="text"
                                         />
                                         <FormikControl

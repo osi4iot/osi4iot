@@ -154,7 +154,7 @@ export const createControlRoom = async (
 					topicRef: "dtm2pdb_1",
 					topicType: "dtm2pdb",
 					description: "Computed indicators",
-					mqttAccessControl: "None",
+					natsAccessControl: "None",
 				},
 			],
 			sensorsRef: [],

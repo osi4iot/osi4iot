@@ -20,7 +20,7 @@ export interface IGroupInputData {
     telegramChatId: string;
 	// the places of its organization it has, when it is created (docs/lugares_y_espacios.md)
 	groupPlaces?: GroupPlaces;
-	mqttAccessControl: string;
+	natsAccessControl: string;
 	llmEnabled: boolean;
 	gpuUsageEnabled: boolean;
 	ragEnabled?: boolean;

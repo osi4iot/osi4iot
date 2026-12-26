@@ -3,6 +3,6 @@
         "topicRef": "dev2pdb_1",
         "topicType": "dev2pdb",
         "description": "Reserved: the laboratory uses no devices",
-        "mqttAccessControl": "Pub & Sub"
+        "natsAccessControl": "Pub & Sub"
     }
 ]
