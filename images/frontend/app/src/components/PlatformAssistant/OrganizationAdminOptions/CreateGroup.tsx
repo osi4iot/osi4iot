@@ -201,7 +201,6 @@ const CreateGroup: FC<CreateGroupProps> = ({
                 reloadTable("sensors");
                 reloadTable("topics");
                 reloadTable("digitalTwins");
-                reloadTable("dashboards");
             });
     };
 

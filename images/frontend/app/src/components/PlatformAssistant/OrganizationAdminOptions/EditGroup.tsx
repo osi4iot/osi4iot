@@ -23,9 +23,8 @@ import { IGroup } from "../TableColumns/groupsColumns";
 import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import { FieldContainer } from "../GroupAdminOptions/EditAsset";
 import { AxiosResponse, AxiosError } from "axios";
-import { ControlsContainer, StaticFormContainer, FormSection } from "../../Tools/FormTools";
+import { ControlsContainer, FieldContainer, StaticFormContainer, FormSection } from "../../Tools/FormTools";
 import { timeZoneOptions } from "../../../tools/timeZones";
 
 // The AI agents show times in the user's time zone (the chat sends it);

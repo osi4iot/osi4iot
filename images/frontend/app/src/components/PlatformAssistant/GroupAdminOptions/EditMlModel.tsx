@@ -24,9 +24,8 @@ import {
     useMlModelsDispatch,
 } from "../../../contexts/mlModelsOptions";
 import { MlModelFileName } from "./CreateMlModel";
-import { FieldContainer } from "./EditAsset";
 import { AxiosResponse, AxiosError } from "axios";
-import { ControlsContainer, StaticFormContainer, FormSection } from "../../Tools/FormTools";
+import { ControlsContainer, FieldContainer, FormSection, StaticFormContainer } from "../../Tools/FormTools";
 
 const DataFileContainer = styled.div`
     border: 2px solid #2c3235;
@@ -244,7 +243,6 @@ const EditMlModel: FC<EditMlModelProps> = ({ mlModels, backToTable, refreshMlMod
                 refreshMlModels();
 
                 reloadTable("topics");
-                reloadTable("dashboards");
             }
         } catch (error: any) {
             axiosErrorHandler(error, authDispatch);

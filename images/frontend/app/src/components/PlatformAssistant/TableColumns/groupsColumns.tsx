@@ -84,7 +84,6 @@ const DeleteGroupModal: FC<DeleteGroupModalProps> = ({ rowIndex, orgId, groupId,
             reloadTable("groupMembers");
             reloadTable("topics");
             reloadTable("digitalTwins");
-            reloadTable("dashboards");
             reloadTable("assets");
             reloadTable("sensors");
         }

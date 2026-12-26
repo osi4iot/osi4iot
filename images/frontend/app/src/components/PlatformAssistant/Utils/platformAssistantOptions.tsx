@@ -82,14 +82,8 @@ export const GROUPS_OPTIONS = {
 
 export const GROUP_ADMIN_OPTIONS = {
     GROUPS_MANAGED: "Groups Managed",
-    ASSETS: "Assets",
-    SENSORS: "Sensors",
     GROUP_MEMBERS: "Group members",
-    TOPICS: "Topics",
-    DASHBOARDS: "Dashboards",
-    MEASUREMENTS: "Measurements",
     S3_STORAGE: "S3_Storage",
-    DIGITAL_TWINS: "Digital twins",
     KNOWLEDGE: "Knowledge",
     SKILLS: "Skills",
     ML_MODELS: "ML models",
@@ -112,29 +106,10 @@ export const ASSET_TYPES_OPTIONS = {
     EDIT_ASSET_TYPE: "Edit asset type",
 }
 
-export const ASSETS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_ASSET: "Create asset",
-    EDIT_ASSET: "Edit asset",
-    SELECT_LOCATION: "Select location"
-}
-
-export const ASSETS_PREVIOUS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_ASSET: "Create asset",
-    EDIT_ASSET: "Edit asset"
-}
-
 export const SENSOR_TYPES_OPTIONS = {
     TABLE: "Table",
     CREATE_SENSOR_TYPE: "Create sensor type",
     EDIT_SENSOR_TYPE: "Edit sensor type",
-}
-
-export const SENSORS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_SENSOR: "Create sensor",
-    EDIT_SENSOR: "Edit sensor",
 }
 
 export const ASSET_S3_FOLDER_OPTIONS = {
@@ -143,23 +118,11 @@ export const ASSET_S3_FOLDER_OPTIONS = {
     EDIT_ASSET_S3_FOLDER: "Edit asset s3 folder",
 }
 
-export const TOPICS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_TOPIC: "Create topic",
-    EDIT_TOPIC: "Edit topic",
-}
-
 export const MEASUREMENTS_OPTIONS = {
     TABLE: "Table",
     SELECT_TOPIC: "Select topic",
     SELECT_SENSOR: "Select topic",
     EDIT_MEASUREMENT: "Edit measurement",
-}
-
-export const DIGITAL_TWINS_OPTIONS = {
-    TABLE: "Table",
-    CREATE_DIGITAL_TWIN: "Create digital twin",
-    EDIT_DIGITAL_TWIN: "Edit digital twin",
 }
 
 export const ML_MODELS_OPTIONS = {

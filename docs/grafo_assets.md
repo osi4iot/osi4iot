@@ -1032,7 +1032,7 @@ Decisiones del usuario (2026-12-24):
   - `addDashboardUrls` ya no falla con un gemelo sin dashboard (los por defecto de G4b no tenían): `dashboardUrl`
     vacío; el visor solo enseña el botón del dashboard si lo hay.
   - El menú del grupo pierde *Assets*, *Sensors*, *Topics*, *Measurements*, *Digital twins* y *Dashboards*; su código
-    sigue hasta que se pruebe el grafo en una plataforma (entonces se borra).
+    se borró el 2026-12-26.
 
 - **Correcciones tras la primera prueba en una plataforma** (2026-12-25, sin desplegar): el buscador y las casillas
   valen también en la vista *Graph* (`filteredGraph`: un tipo quitado desaparece y lo que tenía cuelga del nodo

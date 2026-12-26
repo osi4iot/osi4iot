@@ -85,7 +85,6 @@ const DeleteOrgModal: FC<DeleteOrgModalProps> = ({ rowIndex, orgId, refreshOrgs 
             reloadTable("groupMembers");
             reloadTable("topics");
             reloadTable("digitalTwins");
-            reloadTable("dashboards");
         }
     }, [isOrgDeleted, refreshOrgs]);
 

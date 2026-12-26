@@ -27,7 +27,6 @@ import { ISensorType } from "../components/PlatformAssistant/TableColumns/sensor
 import IAssetTopic from "../components/PlatformAssistant/TableColumns/assetTopics.interface";
 import { IOrganization } from "../components/PlatformAssistant/TableColumns/organizationsColumns";
 import IAssetS3Folder from "../components/PlatformAssistant/TableColumns/assetS3FolderColumns";
-import { IDashboard } from "../components/PlatformAssistant/TableColumns/dashboardsColumns";
 import { IDigitalTwin } from "../components/PlatformAssistant/TableColumns/digitalTwinsColumns";
 import elaspsedTimeFormat from "../tools/elapsedTimeFormat";
 import { getDTStorageInfo, syncDigitalTwinsLocalStorage } from "../tools/fileSystem";
@@ -69,7 +68,6 @@ export interface TableTypes {
     sensorTypes: ISensorType[];
     sensors: ISensor[];
     topics: ITopic[];
-    dashboards: IDashboard[];
     digitalTwins: IDigitalTwin[];
     mlModels: IMlModel[];
     userProfile: IUserProfile;
@@ -194,7 +192,6 @@ export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> }
     sensorTypes: { path: "sensor_types/user_managed", transform: predefinedString },
     sensors: { path: "sensors/user_managed" },
     topics: { path: "topics/user_managed", transform: topicsTransform },
-    dashboards: { path: "dashboards/user_managed/" },
     digitalTwins: { path: "digital_twins/user_managed", transform: digitalTwinsTransform },
     mlModels: { path: "ml_models/user_managed" },
     userProfile: { path: "auth/user_profile" },

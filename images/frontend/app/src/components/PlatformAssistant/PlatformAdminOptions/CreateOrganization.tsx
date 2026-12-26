@@ -209,7 +209,6 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                 reloadTable("sensors");
                 reloadTable("topics");
                 reloadTable("digitalTwins");
-                reloadTable("dashboards");
             });
     };
 

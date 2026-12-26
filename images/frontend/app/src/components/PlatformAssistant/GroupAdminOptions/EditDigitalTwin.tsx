@@ -13,22 +13,14 @@ import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
 import FormTitle from "../../Tools/FormTitle";
-import { DIGITAL_TWINS_OPTIONS } from "../Utils/platformAssistantOptions";
-import {
-    setDigitalTwinsOptionToShow,
-    useDigitalTwinIdToEdit,
-    useDigitalTwinRowIndexToEdit,
-    useDigitalTwinsDispatch,
-} from "../../../contexts/digitalTwinsOptions";
 import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import { FieldContainer } from "./EditAsset";
 import { AxiosResponse, AxiosError } from "axios";
-import { ControlsContainer, DraggableFormContainer, FormSection } from "../../Tools/FormTools";
+import { ControlsContainer, DraggableFormContainer, FieldContainer, FormSection } from "../../Tools/FormTools";
 import KnowledgeDocumentsSelector from "./KnowledgeDocumentsSelector";
 import ViewerDataFileField from "./ViewerDataFileField";
-import { ChatAssistantSection, pipelineRequiresGpuOptions } from "./CreateDigitalTwin";
+import { ChatAssistantSection, pipelineRequiresGpuOptions } from "./ChatAssistantSection";
 import { ViewerDataSet } from "../DigitalTwin3DViewer/Workspace/viewerData";
 import { applyViewerData } from "../DigitalTwin3DViewer/Workspace/viewerDataApi";
 
@@ -44,9 +36,8 @@ const domainName = getDomainName();
 const protocol = getProtocol();
 
 interface EditDigitalTwinProps {
-    digitalTwins: IDigitalTwin[];
-    backToTable: () => void;
-    refreshDigitalTwins: () => void;
+    digitalTwin: IDigitalTwin;
+    onClose: () => void;
 }
 
 interface IFormikValues {
@@ -60,14 +51,11 @@ interface IFormikValues {
     pipelineRequiresGpu: boolean;
 }
 
-const EditDigitalTwin: FC<EditDigitalTwinProps> = ({ digitalTwins, backToTable, refreshDigitalTwins }) => {
+const EditDigitalTwin: FC<EditDigitalTwinProps> = ({ digitalTwin, onClose }) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const digitalTwinsDispatch = useDigitalTwinsDispatch();
-    const digitalTwinRowIndex = useDigitalTwinRowIndexToEdit();
-    const digitalTwin = digitalTwins[digitalTwinRowIndex];
-    const digitalTwinId = useDigitalTwinIdToEdit();
+    const digitalTwinId = digitalTwin.id;
     const groupId = digitalTwin.groupId;
     const groupsManaged = useTable("groupsManaged");
     const group = groupsManaged.filter((groupManaged) => groupManaged.id === groupId)[0];
@@ -79,11 +67,6 @@ const EditDigitalTwin: FC<EditDigitalTwinProps> = ({ digitalTwins, backToTable, 
     const [isChatAssistantEnabled, setIsChatAssistantEnabled] = useState(digitalTwin.chatAssistantEnabled);
     // the Viewer data to load once the form is saved
     const [viewerData, setViewerData] = useState<ViewerDataSet | null>(null);
-
-    const backToTableView = () => {
-        setIsSubmitting(false);
-        setDigitalTwinsOptionToShow(digitalTwinsDispatch, { digitalTwinsOptionToShow: DIGITAL_TWINS_OPTIONS.TABLE });
-    };
 
     const onSubmit = (values: IFormikValues) => {
         const url = `${protocol}://${domainName}/admin_api/digital_twin/${groupId}/${digitalTwinId}`;
@@ -117,18 +100,18 @@ const EditDigitalTwin: FC<EditDigitalTwinProps> = ({ digitalTwins, backToTable, 
                         viewerSettings: digitalTwin.viewerSettings as Record<string, unknown> | null | undefined,
                     });
                 }
-                backToTableView();
+                setIsSubmitting(false);
+                onClose();
             })
             .catch((error: AxiosError) => {
                 setIsSubmitting(false);
                 axiosErrorHandler(error, authDispatch);
-                backToTable();
+                onClose();
             })
             .finally(() => {
-                refreshDigitalTwins();
+                reloadTable("digitalTwins");
                 reloadTable("topics");
                 reloadTable("sensors");
-                reloadTable("dashboards");
             });
     };
 
@@ -150,7 +133,7 @@ const EditDigitalTwin: FC<EditDigitalTwinProps> = ({ digitalTwins, backToTable, 
 
     const onCancel = (e: SyntheticEvent) => {
         e.preventDefault();
-        backToTable();
+        onClose();
     };
 
     return (

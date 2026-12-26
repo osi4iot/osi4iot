@@ -434,6 +434,22 @@ describe("Group admin → Asset graph", () => {
         );
     });
 
+    it("changes the hash of a topic only after asking", async () => {
+        const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, topic] } });
+        patch.mockResolvedValue({ data: { newTopicUid: "tp2" } });
+        render(<AssetGraphContainer />);
+        await expandAll();
+        await screen.findByText("Speed topic");
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Speed topic" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /Edit/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Change hash…" }));
+        expect(patch).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("must publish on the new hash");
+        fireEvent.click(screen.getByRole("button", { name: "Change it" }));
+        await waitFor(() => expect(patch).toHaveBeenCalledWith(expect.stringMatching(/\/topic\/7\/changeUid\/31$/), null, expect.anything()));
+    });
+
     it("deletes a sensor saying it takes its measurements", async () => {
         const withSpeed = {
             ...graph,

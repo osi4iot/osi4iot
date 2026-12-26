@@ -103,6 +103,25 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const editable = isMessageSchemaEditable(topicType);
+    const [askingHash, setAskingHash] = useState(false);
+
+    // a new hash (topicUid): the old subject stops working, so whoever knew it can no longer publish on it
+    const changeHash = async () => {
+        if (!topic) return;
+        setError(null);
+        setBusy(true);
+        try {
+            const url = `${protocol}://${domainName}/admin_api/topic/${mode.groupId}/changeUid/${topic.id}`;
+            await getAxiosInstance(refreshToken, authDispatch).patch(url, null, axiosAuth(accessToken) as any);
+            toast.success("Topic hash changed");
+            ["topics", "sensors", "assetTopics"].forEach((t) => reloadTable(t as never));
+            if (mode.type === "edit") onDone(mode.node.nodeUid);
+        } catch (err) {
+            setError(errorText(err, "The hash of the topic could not be changed"));
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const send = async (e: FormEvent) => {
         e.preventDefault();
@@ -188,6 +207,27 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
                 </label>
             ) : (
                 <span className="hint">{messageSchemaSourceText(topicType)}</span>
+            )}
+            {topic && (
+                <>
+                    <span className="hint">Topic hash: {topic.topicUid}</span>
+                    {askingHash && (
+                        <span className="hint" role="alert">
+                            Its devices must publish on the new hash: with the old one their messages no longer arrive. The other changes of
+                            this form are not saved.
+                        </span>
+                    )}
+                    <div className="buttons">
+                        {askingHash && (
+                            <button type="button" disabled={busy} onClick={() => setAskingHash(false)}>
+                                Keep the hash
+                            </button>
+                        )}
+                        <button type="button" disabled={busy} onClick={() => (askingHash ? void changeHash() : setAskingHash(true))}>
+                            {askingHash ? "Change it" : "Change hash…"}
+                        </button>
+                    </div>
+                </>
             )}
             <Buttons busy={busy} label={mode.type === "create" ? "Create" : "Save"} onCancel={onCancel} error={error} />
         </Form>

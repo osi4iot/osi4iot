@@ -84,7 +84,6 @@ const DeleteAssetS3FolderModal: FC<DeleteAssetS3FolderModalProps> = ({
             refreshAssetS3Folders();
             reloadTable("assetS3Folders");
             reloadTable("topics");
-            reloadTable("dashboards");
         }
     }, [isAssetS3FolderDeleted, refreshAssetS3Folders]);
 

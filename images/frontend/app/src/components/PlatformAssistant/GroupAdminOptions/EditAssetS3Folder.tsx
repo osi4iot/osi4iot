@@ -10,7 +10,6 @@ import FormTitle from "../../Tools/FormTitle";
 import { ASSET_S3_FOLDER_OPTIONS } from "../Utils/platformAssistantOptions";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import { FieldContainer } from "./EditAsset";
 import { AxiosResponse, AxiosError } from "axios";
 import IAssetS3Folder from "../TableColumns/assetS3FolderColumns";
 import {
@@ -27,7 +26,7 @@ import { indentWithTab } from "@codemirror/commands";
 import { json } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { CodeMirrorWrapper } from "../../Tools/CodeMirrorWrapper";
-import { ControlsContainer, DraggableFormContainer, FieldErrorScroller } from "../../Tools/FormTools";
+import { ControlsContainer, DraggableFormContainer, FieldContainer, FieldErrorScroller } from "../../Tools/FormTools";
 import { ReIndentCommand } from "../DigitalTwin3DViewer/Pipeline/types";
 
 const domainName = getDomainName();

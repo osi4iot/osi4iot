@@ -6,25 +6,12 @@ import GroupMembersContainer from "./GroupMembersContainer";
 import { GroupMembersProvider } from "../../../contexts/groupMembersOptions";
 import { GroupsManagedProvider } from "../../../contexts/groupsManagedOptions";
 import GroupsManagedContainer from "./GroupsManagedContainer";
-import { TopicsProvider } from "../../../contexts/topicsOptions";
-import TopicsContainer from "./TopicsContainer";
-import { DigitalTwinsProvider } from "../../../contexts/digitalTwinsOptions";
-import DigitalTwinsContainer from "./DigitalTwinsContainer";
-import { MeasurementsProvider } from "../../../contexts/measurementsOptions";
-import MeasurementsContainer from "./MeasurementsContainer";
 import { filterBuildings } from "../../../tools/filterBuildings";
 import { filterFloors } from "../../../tools/filterFloors";
-import { DASHBOARD_COLUMNS } from "../TableColumns/dashboardsColumns";
-import TableWithPagination from "../Utils/TableWithPagination";
 import { MlModelsProvider } from "../../../contexts/mlModelsOptions";
 import MlModelsContainer from "./MlModelsContainer";
-import { AssetsProvider } from "../../../contexts/assetsOptions";
-import AssetsContainer from "./AssetsContainer";
-import { SensorsProvider } from "../../../contexts/sensorsOptions";
-import SensorsContainer from "./SensorsContainer";
 import { AssetS3FolderProvider } from "../../../contexts/assetS3FolderOptions";
 import AssetS3FolderContainer from "./AssetS3FolderContainer";
-import { Column } from '../Utils/platformTable';
 import KnowledgeContainer from "./KnowledgeContainer";
 import AlarmHistoryContainer from "./AlarmHistoryContainer";
 import ApprovalHistoryContainer from "./ApprovalHistoryContainer";
@@ -89,7 +76,6 @@ const GROUP_ADMIN_TABLES: TableName[] = [
     "groupMembers",
     "selectOrgUsers",
     "topics",
-    "dashboards",
     "digitalTwins",
     "mlModels",
 ];
@@ -104,10 +90,7 @@ const GroupAdminOptions: FC<{}> = () => {
     const assetTypesTable = useTable("assetTypes");
     const assetsTable = useTable("assets");
     const assetS3FoldersTable = useTable("assetS3Folders");
-    const sensorsTable = useTable("sensors");
     const groupMembersTable = useTable("groupMembers");
-    const topicsTable = useTable("topics");
-    const dashboardsTable = useTable("dashboards");
     const digitalTwinsTable = useTable("digitalTwins");
     const mlModelsTable = useTable("mlModels");
     const loading = useTablesPending(GROUP_ADMIN_TABLES);
@@ -117,11 +100,7 @@ const GroupAdminOptions: FC<{}> = () => {
     const refreshGroupsManaged = useCallback(() => reloadTable("groupsManaged"), []);
     const refreshAssets = useCallback(() => reloadTable("assets"), []);
     const refreshAssetS3Folders = useCallback(() => reloadTable("assetS3Folders"), []);
-    const refreshSensors = useCallback(() => reloadTable("sensors"), []);
     const refreshGroupMembers = useCallback(() => reloadTable("groupMembers"), []);
-    const refreshTopics = useCallback(() => reloadTable("topics"), []);
-    const refreshDashboards = useCallback(() => reloadTable("dashboards"), []);
-    const refreshDigitalTwins = useCallback(() => reloadTable("digitalTwins"), []);
     const refreshMlModels = useCallback(() => reloadTable("mlModels"), []);
     const refreshBuildings = useCallback(() => reloadTable("buildings"), []);
     const refreshFloors = useCallback(() => reloadTable("floors"), []);
@@ -160,42 +139,6 @@ const GroupAdminOptions: FC<{}> = () => {
                                 />
                             </GroupMembersProvider>
                         )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.ASSETS && (
-                            <AssetsProvider>
-                                <AssetsContainer
-                                    orgsOfGroupManaged={orgsOfGroupManagedTable}
-                                    groupsManaged={groupsManagedTable}
-                                    buildingsFiltered={buildingsFiltered}
-                                    floorsFiltered={floorsFiltered}
-                                    assetTypes={assetTypesTable}
-                                    assets={assetsTable}
-                                    refreshAssets={refreshAssets}
-                                    refreshGroups={refreshGroupsManaged}
-                                    refreshBuildings={refreshBuildings}
-                                    refreshFloors={refreshFloors}
-                                />
-                            </AssetsProvider>
-                        )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.SENSORS && (
-                            <SensorsProvider>
-                                <SensorsContainer sensors={sensorsTable} refreshSensors={refreshSensors} />
-                            </SensorsProvider>
-                        )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.TOPICS && (
-                            <TopicsProvider>
-                                <TopicsContainer
-                                    orgsOfGroupManaged={orgsOfGroupManagedTable}
-                                    groupsManaged={groupsManagedTable}
-                                    topics={topicsTable}
-                                    refreshTopics={refreshTopics}
-                                />
-                            </TopicsProvider>
-                        )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.MEASUREMENTS && (
-                            <MeasurementsProvider>
-                                <MeasurementsContainer topics={topicsTable} sensors={sensorsTable} />
-                            </MeasurementsProvider>
-                        )}
                         {optionToShow === GROUP_ADMIN_OPTIONS.S3_STORAGE && (
                             <AssetS3FolderProvider>
                                 <AssetS3FolderContainer
@@ -203,22 +146,6 @@ const GroupAdminOptions: FC<{}> = () => {
                                     refreshAssetS3Folders={refreshAssetS3Folders}
                                 />
                             </AssetS3FolderProvider>
-                        )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.DASHBOARDS && (
-                            <TableWithPagination
-                                dataTable={dashboardsTable}
-                                columnsTable={DASHBOARD_COLUMNS as Column<any>[]}
-                                reloadTable={refreshDashboards}
-                                componentName=""
-                            />
-                        )}
-                        {optionToShow === GROUP_ADMIN_OPTIONS.DIGITAL_TWINS && (
-                            <DigitalTwinsProvider>
-                                <DigitalTwinsContainer
-                                    digitalTwins={digitalTwinsTable}
-                                    refreshDigitalTwins={refreshDigitalTwins}
-                                />
-                            </DigitalTwinsProvider>
                         )}
                         {optionToShow === GROUP_ADMIN_OPTIONS.KNOWLEDGE && (
                             <KnowledgeContainer groupsManaged={groupsManagedTable} />
