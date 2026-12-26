@@ -42,6 +42,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     digitalTwinsState,
     sensorsState,
 }) => {
+    const look = findAssetType(assetTypes, asset);
     const own = placesOfOrg(places, asset.orgId);
     const assetOrg = own?.org;
     const assetGroup = groupsManaged.find((group) => group.id === asset.groupId);
@@ -67,10 +68,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
         <Marker
             position={[asset.latitude, asset.longitude]}
             eventHandlers={{ click: clickHandler }}
-            icon={AssetIconMarker(
-                status,
-                findAssetType(assetTypes, asset).markerSvgString
-            )}
+            icon={AssetIconMarker(status, look.markerSvgString, look.iconSvgString)}
         >
             <Tooltip sticky opacity={1}>
                 <span style={{ fontWeight: "bold" }}>{`Asset_${asset.assetUid}`}</span>

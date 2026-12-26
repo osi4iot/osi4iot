@@ -1,20 +1,22 @@
-// The icons of the subassets on a Map panel (fleet.ts): the one of each asset, in the colour of its folder, on a white
-// circle. MapLibre takes them as pictures by their name; one that cannot be drawn is left out, and its subassets stay
+// The icons of the subassets on a Map panel (fleet.ts): the one of each asset, in the colour of its folder or with its
+// own ones, on a white circle with a ring of that of the folder. MapLibre takes them as pictures by their name; one that cannot be drawn is left out, and its subassets stay
 // as points.
 import { useEffect, useMemo, useState } from "react";
-import { iconImage } from "../../../GroupAdminOptions/iconLibrary";
+import { iconImage, iconLook } from "../../../../../tools/iconColors";
 import type { Fleet } from "./fleet";
 
 // the side of the pictures (px), that of iconImage; drawn at half of it or less, to be sharp on any screen
 export const ICON_PX = 64;
 const NAME = "fleet-icon-";
+// those with colours of their own
+const OWN = "fleet-own-";
 
 const names = new Map<string, string>();
 // the name of the picture of an icon: the same for the same SVG
 export const iconName = (svg: string): string => {
     let name = names.get(svg);
     if (!name) {
-        name = `${NAME}${names.size + 1}`;
+        name = `${iconLook(svg).own ? OWN : NAME}${names.size + 1}`;
         names.set(svg, name);
     }
     return name;
@@ -29,6 +31,7 @@ export const colouredPicture = (id: string, shapes: IconPictures): ImageData | n
     const shape = shapes.get(id.slice(0, cut));
     const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(id.slice(cut + 1));
     if (cut < 0 || !shape || !hex) return null;
+    if (id.startsWith(OWN)) return shape;
     const rgb = [1, 2, 3].map((i) => parseInt(hex[i], 16));
     const data = new Uint8ClampedArray(shape.data);
     for (let i = 0; i < data.length; i += 4) data.set(rgb, i);
@@ -38,7 +41,7 @@ export const colouredPicture = (id: string, shapes: IconPictures): ImageData | n
 const pictures = new Map<string, Promise<ImageData | null>>();
 
 const draw = async (svg: string): Promise<ImageData | null> => {
-    const url = iconImage(svg, "#ffffff");
+    const url = iconImage(svg, "#ffffff", false);
     if (!url) return null;
     const image = new Image();
     image.src = url;
@@ -48,7 +51,7 @@ const draw = async (svg: string): Promise<ImageData | null> => {
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
     ctx.drawImage(image, 0, 0, ICON_PX, ICON_PX);
-    // only its shape counts (colouredPicture), also in an icon with colours of its own
+    // of an icon of one colour only its shape counts (colouredPicture)
     return ctx.getImageData(0, 0, ICON_PX, ICON_PX);
 };
 

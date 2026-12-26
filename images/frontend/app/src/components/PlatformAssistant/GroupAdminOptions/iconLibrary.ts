@@ -134,17 +134,4 @@ export const iconFileProblem = (text: string): string | null => {
     return null;
 };
 
-// An icon as an image, with the colour given to what has none of its own. As an image nothing in it runs, also in a file
-// that admin_api has not checked yet.
-export const iconImage = (svg: string, color = "#e0e0dc"): string => {
-    // (the icons written for a page may lack the namespace, which an image needs)
-    const text = /<svg[^>]*\sxmlns\s*=/i.test(svg) ? svg : svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
-    const doc = new DOMParser().parseFromString(text, "image/svg+xml");
-    const root = doc.documentElement;
-    if (doc.querySelector("parsererror") || root.localName !== "svg") return "";
-    if (!root.getAttribute("viewBox")) root.setAttribute("viewBox", `0 0 ${parseFloat(root.getAttribute("width") ?? "") || 24} ${parseFloat(root.getAttribute("height") ?? "") || 24}`);
-    root.setAttribute("width", "64");
-    root.setAttribute("height", "64");
-    root.setAttribute("fill", color);
-    return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(doc))}`;
-};
+export { iconImage } from "../../../tools/iconColors";

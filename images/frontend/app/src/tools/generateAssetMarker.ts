@@ -1,4 +1,6 @@
-export const generateAssetMarker = (assetStatus: string, svgString: string): string => {
+import { iconLook, iconMarker, isMadeMarker } from "./iconColors";
+
+export const generateAssetMarker = (assetStatus: string, svgString: string, iconSvgString = ""): string => {
     let backgroundColor;
     switch (assetStatus) {
         case "ok":
@@ -13,6 +15,10 @@ export const generateAssetMarker = (assetStatus: string, svgString: string): str
         default:
             backgroundColor = "#2A81CB";
     }
+
+    // made from an icon that says its colours: made again, to keep them apart from that of the state
+    const look = iconSvgString && isMadeMarker(svgString) ? iconLook(iconSvgString) : null;
+    if (look?.own || look?.written) return "data:image/svg+xml," + encodeURIComponent(iconMarker(iconSvgString, backgroundColor));
 
     const newSvgString = svgString.replace(/#2A81CB/g, backgroundColor).replace(/#2a81cb/g, backgroundColor);
     const assetMarkerUrl = "data:image/svg+xml," + encodeURIComponent(newSvgString);

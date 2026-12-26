@@ -489,6 +489,7 @@ const CreateAssetType: FC<CreateAssetTypeProps> = ({
                                                                     imgWidth="100"
                                                                     imgHeight="100"
                                                                     backgroundColor="#2A81CB"
+                                                                    plate={false}
                                                                 />
                                                             </SvgComponentContainerDiv>
                                                         </SvgIconPreviewContainerDiv>

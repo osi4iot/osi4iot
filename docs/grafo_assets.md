@@ -1105,6 +1105,9 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   aspecto que tenía; de *custom* a plantilla, copia el de la plantilla (los *triggers* de G3a).
 - La biblioteca es Material Design (`react-icons/md`), no Lucide: la plataforma dibuja los iconos por su relleno, y los
   de Lucide, hechos de trazos, saldrían como manchas. También se ofrecen los iconos que ya usa la organización.
+- Los iconos pueden tener varios colores (2026-12-26): el frontend distingue al dibujar (`tools/iconColors.ts`) los de un
+  solo color, que toman el del estado o la carpeta, de los que tienen colores propios, que los conservan sobre un fondo
+  claro con ese color alrededor. Vale también para los ya guardados.
 - El marcador del mapa lo hace admin_api con el icono en un *pin*, siempre (también si es estático, por si se cambia).
 - Un SVG se rechaza, no se arregla, si lleva algo que no sea dibujo (`utils/svgIcon.ts`).
 - El gemelo de un asset dinámico nace guardando su posición aunque aún no tenga sensor de geolocalización.

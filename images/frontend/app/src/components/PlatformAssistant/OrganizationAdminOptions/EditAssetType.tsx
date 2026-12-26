@@ -497,6 +497,7 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
                                                                     imgWidth="100"
                                                                     imgHeight="100"
                                                                     backgroundColor="#2A81CB"
+                                                                    plate={false}
                                                                 />
                                                             </SvgComponentContainerDiv>
                                                         </SvgIconPreviewContainerDiv>
