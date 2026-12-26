@@ -1,6 +1,6 @@
 // "Create control room": the control room of a group (Group admin → Groups managed) or the overview of an
 // organization (Organization admin → Orgs managed, and → Groups on its default group; it lives in the default group). admin_api creates a virtual asset (its context:
-// "group" or "organization") and its digital twin, which then appear on the map with their own icon and open as
+// "group" or "organization") and its digital twin, conceptual (without position): it is in Contents, beside the map, and opens as
 // any other digital twin (admin_api asset/controlRoom.ts). Only the group's administrators create it.
 import { FC, useState } from "react";
 import styled from "styled-components";
@@ -76,7 +76,7 @@ const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = 
     const status = controlRoomStatus(assets, digitalTwins, groupId, context);
     const what = context === "group" ? "control room" : "overview";
 
-    if (status === "ready") return <Ready title={`The ${what} is on the map: open it as any digital twin`}>✓ Created</Ready>;
+    if (status === "ready") return <Ready title={`The ${what} is in Contents, beside the map, and in the switcher (Ctrl K): open it as any digital twin`}>✓ Created</Ready>;
 
     const create = () => {
         setCreating(true);

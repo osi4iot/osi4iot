@@ -121,6 +121,56 @@ describe("Group admin → Asset graph", () => {
         expect(screen.getAllByRole("treeitem")).toHaveLength(3);
     });
 
+    it("opens and closes a branch with Shift + click on its arrow, and with its menu", async () => {
+        const other = [
+            { nodeUid: "nd_other0001", kind: "asset", name: "Other company", props: {}, parentUid: null, position: 1 },
+            { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: "nd_other0001", position: 0 },
+        ];
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, ...other] } });
+        render(<AssetGraphContainer />);
+        const arrow = () => screen.getAllByText("Taxi company")[0].closest('[role="treeitem"]')!.querySelector(".toggle")!;
+        await screen.findByText("Taxi company");
+        fireEvent.click(arrow(), { shiftKey: true });
+        expect(screen.getByText("Taxi 0123")).toBeInTheDocument();
+        // only that branch
+        expect(screen.queryByText("South")).not.toBeInTheDocument();
+        fireEvent.click(arrow(), { shiftKey: true });
+        expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+        // all of it was closed: a click opens one level
+        fireEvent.click(arrow());
+        expect(screen.getByText("North")).toBeInTheDocument();
+        expect(screen.queryByText("Taxi 0123")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Expand all below" }));
+        expect(screen.getByText("Taxi 0123")).toBeInTheDocument();
+        fireEvent.contextMenu(screen.getAllByText("Taxi company")[0]);
+        expect(screen.getByRole("menuitem", { name: "Expand all below" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("menuitem", { name: "Collapse all below" }));
+        expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+    });
+
+    it("does the same with Shift in the graph view", async () => {
+        render(<AssetGraphContainer />);
+        await screen.findByText("Taxi company");
+        fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Open Taxi company" }), { shiftKey: true });
+        expect(screen.getByTestId("flow").textContent).toContain("nd_taxi00001");
+        fireEvent.click(screen.getByRole("button", { name: "Close Taxi company" }), { shiftKey: true });
+        expect(screen.getByTestId("flow").textContent).toBe("nd_company01");
+    });
+
+    it("gives who is not an administrator a menu that only opens and closes", async () => {
+        role = "Viewer";
+        render(<AssetGraphContainer />);
+        const company = (await screen.findByText("Taxi company")).closest('[role="treeitem"]')!;
+        fireEvent.contextMenu(company);
+        expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Expand all below", "Collapse all below"]);
+        fireEvent.click(screen.getByRole("menuitem", { name: "Expand all below" }));
+        // nothing to open in a node that holds nothing
+        fireEvent.contextMenu(screen.getByText("Taxi 0123"));
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+
     it("creates a folder in the node chosen and shows the graph it answers", async () => {
         post.mockResolvedValue({
             data: {
@@ -281,7 +331,7 @@ describe("Group admin → Asset graph", () => {
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
         const menu = screen.getByRole("menu", { name: "Taxi company" });
         const items = [...menu.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim());
-        expect(items).toEqual(["New folder", "New subasset", "New device", "New topic", "Edit…", "Open the digital twin", "Delete…"]);
+        expect(items).toEqual(["New folder", "New subasset", "New device", "New topic", "Expand all below", "Collapse all below", "Edit…", "Open the digital twin", "Delete…"]);
         fireEvent.click(screen.getByRole("menuitem", { name: /New device/ }));
         giveName("New device of Taxi company", "Taxi company · Radio", "Create");
         await waitFor(() =>

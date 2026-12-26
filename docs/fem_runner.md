@@ -887,5 +887,6 @@ pipelines en 2.0.37, auth_callout en 2.0.3 y fem_runner y fem_runner_cfd en 2.0.
 
 Imágenes (2026-12-26): admin_api 2.0.35, auth_callout 2.0.4, pipelines 2.0.38 y frontend 2.0.48 (el control de acceso pasa
 a llamarse NATS access control, con sus columnas; las páginas antiguas del grupo, borradas; el cambio de hash de un topic
-llega a pipelines); fem_runner y fem_runner_cfd siguen en 2.0.34. La CLI 2.0.81 las despliega. En una plataforma que ya
+llega a pipelines; una rama del grafo se abre o se cierra entera, y las salas de control son assets conceptuales);
+fem_runner y fem_runner_cfd siguen en 2.0.34. La CLI 2.0.81 las despliega. En una plataforma que ya
 existe, auth_callout se actualiza antes que admin_api.

@@ -1121,3 +1121,11 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
 - El administrador de la organización asigna a cada grupo sus espacios: por defecto, todos los de la organización; si se
   restringe, edificios completos, plantas completas o grupos de espacios de una planta.
 - Un asset elige su espacio entre los de su grupo.
+
+## 24. Salas de control conceptuales y plegado de una rama (2026-12-26)
+
+- *Group control room* y *Organization overview* son assets **conceptuales** (§18): sin posición, fuera del mapa y de
+  Geolocation; se abren desde *Contents*, el *switcher* y el grafo. `createControlRoom` los crea así, y
+  `makeControlRoomsConceptual` (réplica 1, al arrancar) cambia los que ya había, con sus plantillas.
+- **Shift + clic en la flecha** de un nodo lo abre o lo cierra con todo lo que tiene debajo, en Tree y en Graph; lo mismo
+  con *Expand all below* y *Collapse all below* en su menú, que Editor y Viewer tienen solo con esas dos entradas.

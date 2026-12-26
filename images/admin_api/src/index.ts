@@ -33,7 +33,7 @@ import AlarmHistoryController from "./components/alarmHistory/alarmHistory.contr
 import ApprovalHistoryController from "./components/approvalHistory/approvalHistory.controller";
 import { ensureEventHistoryTables } from "./utils/eventHistory/eventHistory";
 import { LLM_USAGE_RETENTION_DAYS, ensureGroupTokenLimitColumns } from "./components/llmUsage/llmUsageDAL";
-import { ensureAssetContextColumn } from "./components/asset/controlRoom";
+import { ensureAssetContextColumn, makeControlRoomsConceptual } from "./components/asset/controlRoom";
 import LlmUsageController from "./components/llmUsage/llmUsage.controller";
 import SkillController from "./components/skill/skill.controller";
 import { seedBuiltinSkills } from "./components/skill/skillStorage";
@@ -133,6 +133,16 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The sites, floors and spaces could not be made ready: %s", message);
+		}
+		// the control rooms and organization overviews of older versions had a position
+		if (process_env.REPLICA === "1") {
+			try {
+				const changed = await makeControlRoomsConceptual();
+				if (changed > 0) logger.log("info", `${changed} control rooms are now conceptual assets, without position`);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				logger.log("error", "The control rooms could not be made conceptual: %s", message);
+			}
 		}
 		// the layouts of the Viewer page (one per digital twin, saved by group administrators)
 		try {

@@ -5,7 +5,7 @@
 // created and never changes. At most one virtual asset of each kind per group (a unique partial index).
 //
 // A virtual asset has its own asset type (one per organization and kind, predefined: not editable nor deletable),
-// whose icon shows it on the map; no device topics nor physical sensors, only topics for computed values
+// with its icon; it is a conceptual asset, without position (it is not on the map); no device topics nor physical sensors, only topics for computed values
 // (dtm2pdb_n: the first one is created with it); and its digital twin is a "Grafana dashboard" one (no 3D
 // model), created with it. Only the group's administrators create and delete it (README, "Permissions").
 import { nanoid } from "nanoid";
@@ -16,7 +16,6 @@ import IAsset, { AssetContext } from "./asset.interface";
 import IAssetType from "./assetType.interface";
 import CreateAssetDto from "./asset.dto";
 import {
-	checkInitialAssetGeolocation,
 	createNewAsset,
 	getAssetByPropName,
 	getAssetTopicByAssetIdAndTopicRef,
@@ -47,7 +46,21 @@ export const ensureAssetContextColumn = async (): Promise<void> => {
 		ON grafanadb.asset (group_id, context) WHERE context <> 'asset'`);
 };
 
-// The asset type of each kind of virtual asset (its icon on the map)
+// The control rooms of older versions were physical assets, in the middle of the area of their group: conceptual, without
+// position nor place (their templates too). How many were changed. After the nature, template and place columns.
+export const makeControlRoomsConceptual = async (): Promise<number> => {
+	await pool.query(
+		`UPDATE grafanadb.asset_type SET nature = 'conceptual' WHERE type = ANY($1::text[]) AND is_predefined AND nature <> 'conceptual'`,
+		[CONTROL_ROOM_TYPE_NAMES]
+	);
+	const changed = await pool.query(
+		`UPDATE grafanadb.asset SET nature = 'conceptual', geolocation = NULL, floor_id = NULL, space_id = NULL, updated = NOW()
+		WHERE context <> 'asset' AND (nature <> 'conceptual' OR geolocation IS NOT NULL)`
+	);
+	return changed.rowCount ?? 0;
+};
+
+// The asset type of each kind of virtual asset (its icon)
 export const CONTROL_ROOM_ASSET_TYPES: Record<VirtualContext, { type: string; iconSvgFileName: string; iconSvgString: string }> = {
 	group: {
 		type: "Group control room",
@@ -83,6 +96,7 @@ export const controlRoomAssetType = async (orgId: number, context: VirtualContex
 		markerSvgFileName: "-",
 		markerSvgString: "",
 		assetStateFormat: "{}",
+		nature: "conceptual",
 		isPredefined: true,
 	} as IAssetType);
 	try {
@@ -146,6 +160,8 @@ export const createControlRoom = async (
 			description: description.slice(0, 190),
 			iconRadio: 1.0,
 			iconSizeFactor: 1.0,
+			// conceptual: it is the frame of its panels, not a thing in a place (docs/grafo_assets.md §18)
+			nature: "conceptual",
 			longitude: 0,
 			latitude: 0,
 			// a topic for the values its pipeline computes (KPIs of the group or organization)
@@ -159,8 +175,6 @@ export const createControlRoom = async (
 			],
 			sensorsRef: [],
 		};
-		// in the middle of the group's area, as a new asset
-		await checkInitialAssetGeolocation(group, assetData);
 		asset = await createNewAsset(group, assetData, false, context);
 		created = "both";
 	}

@@ -518,6 +518,32 @@ const AssetGraphContainer: FC = () => {
         else openNodes([...held.keys()]);
     };
 
+    // a node with everything below it, of what is shown: Shift + click on its arrow, and its menu
+    const foldable = (uids: string[]): string[] =>
+        shown ? [...new Set(uids.flatMap((uid) => treeOf(shown, uid).nodes.map((n) => n.nodeUid)))].filter((uid) => held.has(uid)) : [];
+    const foldBelow = (uids: string[], open: boolean) => {
+        const y = flow.nodes.find((n) => n.id === uids[0])?.position.y;
+        anchor.current = y === undefined ? null : { uid: uids[0], y };
+        const below = foldable(uids);
+        if (open) openNodes(below);
+        else setOpened((now) => new Set([...now].filter((uid) => !below.includes(uid))));
+    };
+    // the arrow of a node: it opens or closes it; with Shift, with everything below (a search already opens it all)
+    const clickArrow = (e: ReactMouseEvent, uid: string) => {
+        e.stopPropagation();
+        if (!e.shiftKey) toggle(uid);
+        else if (!searching) foldBelow([uid], closed.has(uid));
+    };
+    const foldActions = (uids: string[]): MenuAction[] => {
+        const below = foldable(uids);
+        if (below.length === 0) return [];
+        const searched = searching ? "A search opens all it finds" : undefined;
+        return [
+            { label: "Expand all below", run: () => foldBelow(uids, true), disabled: searched ?? (below.every((u) => !closed.has(u)) ? "It is all open" : undefined) },
+            { label: "Collapse all below", run: () => foldBelow(uids, false), disabled: searched ?? (below.every((u) => closed.has(u)) ? "It is all closed" : undefined) },
+        ];
+    };
+
     // the node chosen is seen: one just made in a closed node opens it, one out of the root shown shows them all
     const revealed = useRef<string | null>(null);
     useEffect(() => {
@@ -924,14 +950,16 @@ const AssetGraphContainer: FC = () => {
         select(uid);
     };
     const several = chosenNodes.length > 1;
+    const menuNode = menu?.uid ? (whole?.nodes.find((n) => n.nodeUid === menu.uid) ?? null) : null;
 
-    // the menu of a node (the + button, the right button) or of the top (uid null)
+    // the menu of a node (the … button, the right button) or of the top (uid null). Who is not an administrator, and the
+    // node of the topics of a digital twin, have only what opens and closes the nodes
     const openMenu = (e: ReactMouseEvent, uid: string | null) => {
-        if (!isAdmin || !graph) return;
+        if (!graph || (!isAdmin && !uid)) return;
         e.preventDefault();
         e.stopPropagation();
-        if (uid && !byUid.has(uid)) return;
-        if (uid && !chosen.has(uid)) {
+        if (uid && (!isAdmin || !byUid.has(uid)) && !held.has(uid)) return;
+        if (uid && byUid.has(uid) && !chosen.has(uid)) {
             setSelectedUid(uid);
             setChosen(new Set());
             setPanel(null);
@@ -974,10 +1002,13 @@ const AssetGraphContainer: FC = () => {
     };
     const menuActions = (node: GraphNode | null): MenuAction[] => {
         if (!node) return [];
-        if (several && chosen.has(node.nodeUid)) {
-            return [{ label: `Delete the ${chosenNodes.length} nodes chosen…`, run: () => askDelete(chosenNodes) }];
+        const many = several && chosen.has(node.nodeUid);
+        const folds = foldActions(many ? chosenNodes.map((n) => n.nodeUid) : [node.nodeUid]);
+        if (!isAdmin || !byUid.has(node.nodeUid)) return folds;
+        if (many) {
+            return [...folds, { label: `Delete the ${chosenNodes.length} nodes chosen…`, run: () => askDelete(chosenNodes) }];
         }
-        const out: MenuAction[] = [];
+        const out: MenuAction[] = [...folds];
         if (node.kind === "folder") out.push({ label: "Rename…", run: () => rename(node) });
         if ((node.kind === "asset" && !isControlRoomNode(node)) || node.kind === "topic" || node.kind === "sensor") {
             out.push({ label: "Edit…", run: () => editNode(node) });
@@ -989,7 +1020,7 @@ const AssetGraphContainer: FC = () => {
         return out;
     };
 
-    const toggleRef = useRef<(uid: string) => void>(() => undefined);
+    const arrowRef = useRef<(e: ReactMouseEvent, uid: string) => void>(() => undefined);
     const flow = useMemo(() => {
         if (!graph || !shown || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
         const drawn = openGraph(shown, closed);
@@ -1013,11 +1044,8 @@ const AssetGraphContainer: FC = () => {
                                     className="nodrag nopan"
                                     aria-expanded={open}
                                     aria-label={`${open ? "Close" : "Open"} ${n.name}`}
-                                    title={`${open ? "Close" : "Open"}: it holds ${holds}`}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleRef.current(n.nodeUid);
-                                    }}
+                                    title={`${open ? "Close" : "Open"}: it holds ${holds} · Shift+click: with everything below`}
+                                    onClick={(e) => arrowRef.current(e, n.nodeUid)}
                                 >
                                     {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                                     {!open && holds}
@@ -1066,7 +1094,7 @@ const AssetGraphContainer: FC = () => {
     );
     const flowRef = useRef<ReactFlowInstance | null>(null);
     useEffect(() => {
-        toggleRef.current = toggle;
+        arrowRef.current = clickArrow;
     });
     useLayoutEffect(() => {
         const at = anchor.current;
@@ -1206,6 +1234,8 @@ const AssetGraphContainer: FC = () => {
                                     fitViewOptions={{ maxZoom: 1 }}
                                     nodesDraggable={false}
                                     nodesConnectable={false}
+                                    // Shift is for choosing nodes and for the arrows, not for a selection box
+                                    selectionKeyCode={null}
                                     onNodeClick={(e, node) => clickRow(e as unknown as ReactMouseEvent, node.id)}
                                     onNodeContextMenu={(e, node) => openMenu(e as unknown as ReactMouseEvent, node.id)}
                                     onInit={(instance) => {
@@ -1271,11 +1301,10 @@ const AssetGraphContainer: FC = () => {
                                         >
                                             <span
                                                 className="toggle"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    if (!hasChildren) return;
-                                                    toggle(node.nodeUid);
-                                                }}
+                                                title={hasChildren ? `${open ? "Close" : "Open"} · Shift+click: with everything below` : undefined}
+                                                // (Shift + click would select the text of the rows)
+                                                onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                                                onClick={(e) => (hasChildren ? clickArrow(e, node.nodeUid) : e.stopPropagation())}
                                             >
                                                 {hasChildren ? open ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
                                             </span>
@@ -1288,11 +1317,11 @@ const AssetGraphContainer: FC = () => {
                                             {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
                                             {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
                                             {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
-                                            {isAdmin && !isTwinTopics(node) && (
+                                            {(isAdmin ? !isTwinTopics(node) : hasChildren) && (
                                                 <button
                                                     type="button"
                                                     className="more"
-                                                    aria-label={`Make or do in ${node.name}`}
+                                                    aria-label={isAdmin ? `Make or do in ${node.name}` : `Open or close what is in ${node.name}`}
                                                     aria-haspopup="menu"
                                                     aria-expanded={menu?.uid === node.nodeUid}
                                                     onClick={(e) => openMenu(e, node.nodeUid)}
@@ -1428,11 +1457,11 @@ const AssetGraphContainer: FC = () => {
                 <NodeMenu
                     x={menu.x}
                     y={menu.y}
-                    title={menu.uid ? (byUid.get(menu.uid)?.name ?? "") : "The top of the group"}
-                    options={several && menu.uid && chosen.has(menu.uid) ? [] : addOptions(graph, menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
+                    title={menu.uid ? (menuNode?.name ?? "") : "The top of the group"}
+                    options={!isAdmin || (menu.uid && (!byUid.has(menu.uid) || (several && chosen.has(menu.uid)))) ? [] : addOptions(graph, menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
                     canMake={(kind) => MAKES.has(kind)}
                     onAdd={(kind) => add(kind, menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
-                    actions={menuActions(menu.uid ? (byUid.get(menu.uid) ?? null) : null)}
+                    actions={menuActions(menuNode)}
                     onClose={() => setMenu(null)}
                 />
             )}
