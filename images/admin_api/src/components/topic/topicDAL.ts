@@ -52,10 +52,12 @@ export const updateTopicById = async (groupId: number, topicId: number, topic: I
 		topicId,
 	]);
 
-	const context = {
-		groupId,
-	};
-	await natsClient.jsPublish("topic", "update", topicId, context);
+	await announceTopicUpdate(groupId, topicId);
+};
+
+// tells pipelines that a topic changed (it reads it again)
+export const announceTopicUpdate = async (groupId: number, topicId: number): Promise<void> => {
+	await natsClient.jsPublish("topic", "update", topicId, { groupId });
 };
 
 export const changeTopicUidByUid = async (topic: ITopic): Promise<string> => {

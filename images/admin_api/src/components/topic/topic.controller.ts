@@ -18,6 +18,7 @@ import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import ITopic from "./topic.interface";
 import { getAllGroupsInOrgArray, getGroupsManagedByUserId, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
 import {
+	announceTopicUpdate,
 	changeTopicUidByUid,
 	createTopic,
 	deleteTopicById,
@@ -309,6 +310,9 @@ class TopicController implements IController {
 			const newTopicUid = await changeTopicUidByUid(topic);
 			await updateDashboardsDataRawSqlOfTopic(topic, newTopicUid, dashboards);
 			await updateMeasurementsTopicByTopic(topic, newTopicUid)
+			// pipelines listens on the new subject, and the open graphs read it again
+			await announceTopicUpdate(Number(req.group.id), topic.id);
+			await announceAssetGraph(Number(req.group.id));
 			const message = { newTopicUid };
 			res.status(200).json(message);
 		} catch (error) {

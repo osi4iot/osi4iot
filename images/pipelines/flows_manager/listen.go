@@ -159,7 +159,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 				groupId := int(adminMsg.Context["groupId"].(float64))
 				topic := fm.Admin.GetTopic(ctx, groupId, adminMsg.Id)
 				if topic != nil {
-					fm.UpdateTopic(topic)
+					fm.updateTopicAndItsPipelines(ctx, topic)
 				}
 			case "delete":
 				topicType := ""

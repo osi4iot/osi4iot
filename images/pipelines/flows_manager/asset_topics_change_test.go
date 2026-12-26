@@ -48,3 +48,46 @@ func TestDeleteAssetRefsOfTopic(t *testing.T) {
 		t.Fatal("the asset 41 lost its topic")
 	}
 }
+
+// A topic with a new hash is the new one also in the references of its asset and its digital twin
+func TestReplaceTopic(t *testing.T) {
+	fm := &FlowsManager{
+		Topics:               common.NewShardedSyncMap(4),
+		AssetTopicsRef:       common.NewShardedSyncMap(4),
+		DigitalTwinTopicsRef: common.NewShardedSyncMap(4),
+	}
+	old := &common.Topic{Id: 10, TopicUid: "old"}
+	other := &common.Topic{Id: 11, TopicUid: "other"}
+	fm.Topics.Store("10", old)
+	fm.Topics.Store("11", other)
+	fm.AssetTopicsRef.Store(makeAssetTopicRefKey(4, "dev2pdb_1"), old)
+	fm.AssetTopicsRef.Store(makeAssetTopicRefKey(4, "dev2pdb_2"), other)
+	fm.DigitalTwinTopicsRef.Store(makeDigitalTwinTopicRefKey(7, "sim2dtm"), old)
+
+	newHash, assetRefs, twins := fm.replaceTopic(&common.Topic{Id: 10, TopicUid: "new"})
+	if !newHash || len(assetRefs) != 1 || assetRefs[0].AssetId != 4 || assetRefs[0].TopicRef != "dev2pdb_1" {
+		t.Fatalf("new hash %v, refs %+v", newHash, assetRefs)
+	}
+	if len(twins) != 1 || twins[0] != 7 {
+		t.Fatalf("twins %v", twins)
+	}
+	if got := fm.GetTopic(10).TopicUid; got != "new" {
+		t.Errorf("in the list: %s", got)
+	}
+	if got := fm.GetTopicByAssetId(4, "dev2pdb_1").TopicUid; got != "new" {
+		t.Errorf("in the asset: %s", got)
+	}
+	if got := fm.GetTopicByADigitalTwinId(7, "sim2dtm").TopicUid; got != "new" {
+		t.Errorf("in the digital twin: %s", got)
+	}
+	if got := fm.GetTopicByAssetId(4, "dev2pdb_2").TopicUid; got != "other" {
+		t.Errorf("the other topic: %s", got)
+	}
+
+	if newHash, _, _ := fm.replaceTopic(&common.Topic{Id: 10, TopicUid: "new", Description: "x"}); newHash {
+		t.Error("a new name is not a new hash")
+	}
+	if newHash, _, _ := fm.replaceTopic(&common.Topic{Id: 99, TopicUid: "z"}); newHash || fm.GetTopic(99) != nil {
+		t.Error("an unknown topic is not added")
+	}
+}
