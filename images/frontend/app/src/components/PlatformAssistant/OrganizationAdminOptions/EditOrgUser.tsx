@@ -8,6 +8,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import {
     useOrgUsersDispatch,
@@ -155,6 +156,13 @@ const EditOrgUser: FC<EditOrgUserProps> = ({ orgUsers, backToTable, refreshOrgUs
                                         options={roleInOrgOptions}
                                         type='text'
                                         autoFocus={true}
+                                    />
+                                    <DetailsSection
+                                        details={[
+                                            { label: "User id", value: userId },
+                                            { label: "Organization id", value: orgId },
+                                            { label: "Last seen", value: orgUsers[orgsUsersRowIndex].lastSeenAtAge },
+                                        ]}
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

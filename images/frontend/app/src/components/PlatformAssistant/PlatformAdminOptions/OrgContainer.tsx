@@ -1,11 +1,12 @@
 import React, { FC, useState, useCallback } from 'react'
-import { IOrganization, Create_ORGANIZATIONS_COLUMNS } from '../TableColumns/organizationsColumns';
-import TableWithPagination from '../Utils/TableWithPagination';
+import { Landmark, MapPin } from 'lucide-react';
+import { DeleteOrgModal, EditOrg, IOrganization } from '../TableColumns/organizationsColumns';
+import CardList, { CardSort, CardView } from '../Utils/CardList';
+import { byText, CARD_COLORS, newestFirst, placeText, serviceTags } from '../Utils/cardModel';
 import CreateOrganization from './CreateOrganization';
 import EditOrganization from './EditOrganization';
 import { ORGS_OPTIONS } from '../Utils/platformAssistantOptions';
 import { useOrgsDispatch, setOrgsOptionToShow, useOrgsOptionToShow } from '../../../contexts/orgsOptions';
-import { Column } from '../Utils/platformTable';
 
 
 interface OrgsContainerProps {
@@ -62,6 +63,9 @@ const initialOrgData = {
     ]
 }
 
+const SORTS: CardSort<IOrganization>[] = [{ label: "By name", compare: byText((o) => o.name) }, newestFirst()];
+const searchText = (o: IOrganization) => [o.address, o.zipCode, o.state, o.orgHash];
+
 const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) => {
     const orgsDispatch = useOrgsDispatch();
     const orgsOptionToShow = useOrgsOptionToShow();
@@ -71,6 +75,24 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
         setOrgsOptionToShow(orgsDispatch, { orgsOptionToShow: ORGS_OPTIONS.TABLE });
         setOrgInputData(initialOrgData);
     }, [orgsDispatch]);
+
+    const card = useCallback(
+        (o: IOrganization, index: number): CardView => ({
+            title: o.name,
+            subtitle: o.acronym,
+            icon: <Landmark size={22} />,
+            color: CARD_COLORS.blue,
+            lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
+            tags: [...(o.role && o.role !== "Generic" ? [{ label: o.role, color: CARD_COLORS.teal, title: "Role" }] : []), ...serviceTags(o)],
+            actions: (
+                <>
+                    <EditOrg orgId={o.id} rowIndex={index} />
+                    <DeleteOrgModal orgId={o.id} rowIndex={index} refreshOrgs={refreshOrgs} />
+                </>
+            ),
+        }),
+        [refreshOrgs],
+    );
     
     return (
         <>
@@ -90,12 +112,16 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
                 />
             }
             {orgsOptionToShow === ORGS_OPTIONS.TABLE &&
-                <TableWithPagination
-                    dataTable={organizations}
-                    columnsTable={Create_ORGANIZATIONS_COLUMNS(refreshOrgs) as Column<any>[]}
-                    componentName="organization"
-                    reloadTable={refreshOrgs}
-                    createComponent={() => setOrgsOptionToShow(orgsDispatch, { orgsOptionToShow: ORGS_OPTIONS.CREATE_ORG })}
+                <CardList
+                    title="Organizations"
+                    items={organizations}
+                    keyOf={(o) => o.id}
+                    card={card}
+                    searchText={searchText}
+                    sorts={SORTS}
+                    itemName="organization"
+                    reload={refreshOrgs}
+                    onCreate={() => setOrgsOptionToShow(orgsDispatch, { orgsOptionToShow: ORGS_OPTIONS.CREATE_ORG })}
                 />
             }
         </>

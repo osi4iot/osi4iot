@@ -255,36 +255,6 @@ const NewComponentButton = styled.button`
     }
 `;
 
-interface ToggleHistoryButtonProps {
-    active: boolean;
-}
-
-const ToggleHistoryButton = styled.button<ToggleHistoryButtonProps>`
-    margin-left: 30px;
-    background-color: ${(props) => (props.active ? "#3274d9" : "transparent")};
-    padding: 10px;
-    color: ${(props) => (props.active ? "white" : "#3274d9")};
-    border: 1px solid #3274d9;
-    border-radius: 10px;
-    outline: none;
-    cursor: pointer;
-    box-shadow: ${(props) => (props.active ? "0 5px #173b70" : "none")};
-    transition:
-        background-color 0.15s ease,
-        color 0.15s ease;
-
-    &:hover {
-        background-color: #2461c0;
-        color: white;
-    }
-
-    &:active {
-        background-color: #2461c0;
-        box-shadow: 0 2px #173b70;
-        transform: translateY(4px);
-    }
-`;
-
 const SearchColumn = styled.div`
     background-color: #202226;
 
@@ -456,15 +426,6 @@ const TableWithPagination: FC<TableProps<any>> = ({
     const columns = useLegacyColumns(columnsTable);
     const data = useMemo(() => dataTable, [dataTable]);
 
-    // ── History toggle (only active when componentName === "S3 folder") ──────
-    const [showHistory, setShowHistory] = useState(false);
-
-    const filteredData = useMemo(() => {
-        if (componentName !== "S3 folder" || showHistory) return data;
-        return data.filter((row) => row.isCurrent === "Yes");
-    }, [data, componentName, showHistory]);
-    // ─────────────────────────────────────────────────────────────────────────
-
     const columnsWidth = columnsTable.map((column) => {
         const accessor = column.accessor as string;
         const headerName = column.Header as string;
@@ -518,7 +479,7 @@ const TableWithPagination: FC<TableProps<any>> = ({
         features: platformTableFeatures,
         ...platformTableOptions,
         columns,
-        data: filteredData,
+        data,
         initialState,
     });
     useResetPageOnSortOrFilter(table);
@@ -585,11 +546,6 @@ const TableWithPagination: FC<TableProps<any>> = ({
                     </ReloadContainer>
                 </Pagination>
                 <GlobalFilter globalFilter={globalFilter} setGlobalFilter={(value) => table.setGlobalFilter(value)} />
-                {componentName === "S3 folder" && (
-                    <ToggleHistoryButton active={showHistory} onClick={() => setShowHistory((prev) => !prev)}>
-                        {showHistory ? "Hide history" : "Show history"}
-                    </ToggleHistoryButton>
-                )}
                 {componentName !== "" && (
                     <NewComponentButton onClick={handleClick}>New {componentName}</NewComponentButton>
                 )}

@@ -6,6 +6,7 @@ import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import { ASSET_S3_FOLDER_OPTIONS } from "../Utils/platformAssistantOptions";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
@@ -173,6 +174,14 @@ const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ assetS3Folders, backToT
                                     </div>
                                     <FieldErrorScroller name="parquetSchema" />
                                 </CodeMirrorWrapper>
+                                <DetailsSection
+                                    details={[
+                                        { label: "Id", value: storedAssetS3Folder.id },
+                                        { label: "Asset id", value: assetId },
+                                        { label: "Group id", value: groupId },
+                                        { label: "Organization id", value: storedAssetS3Folder.orgId },
+                                    ]}
+                                />
                             </ControlsContainer>
                             <FormButtonsProps
                                 onCancel={onCancel}

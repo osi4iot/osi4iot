@@ -4,6 +4,13 @@ export const STATUS_OK = "#62f700";
 export const STATUS_ALERTING = "#ff4040";
 export const STATUS_PENDING = "#f79520";
 
+// the state of an asset or organization, in its card
+export const statusTag = (status: string) => ({
+    label: status === "alerting" ? "Alerting" : status === "pending" ? "Pending" : "OK",
+    color: status === "alerting" ? STATUS_ALERTING : status === "pending" ? STATUS_PENDING : STATUS_OK,
+    title: "Status",
+});
+
 
 export const findOuDigitalTwinStatus = (digitalTwinState: IDigitalTwinState | null) => {
     let dtState = "ok";

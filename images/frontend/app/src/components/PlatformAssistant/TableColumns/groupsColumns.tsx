@@ -1,6 +1,5 @@
 import { FC, useState, useEffect } from "react";
 import { reloadTable } from "../../../state";
-import { Column } from '../Utils/platformTable';
 import { toast } from "react-toastify";
 import { FeatureCollection } from "geojson";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
@@ -44,12 +43,6 @@ export interface IGroup {
     timezone?: string;
 }
 
-interface IGroupColumn extends IGroup {
-    placesText: string;
-    edit: string;
-    delete: string;
-}
-
 interface DeleteGroupModalProps {
     rowIndex: number;
     orgId: number;
@@ -60,7 +53,7 @@ interface DeleteGroupModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteGroupModal: FC<DeleteGroupModalProps> = ({ rowIndex, orgId, groupId, refreshGroups }) => {
+export const DeleteGroupModal: FC<DeleteGroupModalProps> = ({ rowIndex, orgId, groupId, refreshGroups }) => {
     const [isGroupDeleted, setIsGroupDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE GROUP";
@@ -118,7 +111,7 @@ interface EditGroupProps {
     groupInputData: IGroupInputData;
 }
 
-const EditGroup: FC<EditGroupProps> = ({ rowIndex, groupId, groupInputData }) => {
+export const EditGroup: FC<EditGroupProps> = ({ rowIndex, groupId, groupInputData }) => {
     const groupsDispatch = useGroupsDispatch();
 
     const handleClick = () => {
@@ -142,173 +135,17 @@ const EditGroup: FC<EditGroupProps> = ({ rowIndex, groupId, groupInputData }) =>
     );
 };
 
-export const Create_GROUPS_COLUMNS = (refreshGroups: () => void): Column<IGroupColumn>[] => {
-    return [
-        {
-            Header: "GroupId",
-            accessor: "id",
-            filter: "equals",
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: "equals",
-        },
-        {
-            Header: "Name",
-            accessor: "name",
-        },
-        {
-            Header: "Acronym",
-            accessor: "acronym",
-        },
-        {
-            Header: "Type",
-            accessor: "isOrgDefaultGroup",
-            disableFilters: true,
-        },
-        {
-            Header: () => (
-                <div style={{ backgroundColor: "#202226" }}>
-                    Folder
-                    <br />
-                    permission
-                </div>
-            ),
-            accessor: "folderPermission",
-            disableFilters: true,
-        },
-        {
-            Header: "Group Hash",
-            accessor: "groupUid",
-            disableFilters: true,
-        },
-        {
-            Header: "Telegram invitation link",
-            accessor: "telegramInvitationLink",
-            disableFilters: true,
-        },
-        {
-            Header: "ChatId",
-            accessor: "telegramChatId",
-            disableFilters: true,
-        },
-        // the places of its organization it has
-        {
-            Header: "Places",
-            accessor: "placesText",
-            disableFilters: true,
-        },
-        {
-            Header: "featureIndex",
-            accessor: "featureIndex",
-            disableFilters: true,
-        },
-        {
-            Header: "NATS acc",
-            accessor: "natsAccessControl",
-            disableFilters: true,
-            Cell: (props: { value?: string }) => {
-                const natsAccessControl = props.value;
-                const style: React.CSSProperties = {
-                    color: natsAccessControl === "None" ? "red" : "white",
-                };
-                return <span style={style}>{natsAccessControl}</span>;
-            },
-        },
-        {
-            Header: "GPU Usage",
-            accessor: "gpuUsageEnabled",
-            disableFilters: true,
-            Cell: (props: { value?: boolean }) => {
-                const gpuUsageEnabled = props.value || false;
-                const gpuUsageText = gpuUsageEnabled ? "Enabled" : "Disabled";
-                return <span>{gpuUsageText}</span>;
-            },
-        },
-        {
-            Header: "LLM",
-            accessor: "llmEnabled",
-            disableFilters: true,
-            Cell: (props: { value?: boolean }) => {
-                const llmEnabled = props.value || false;
-                const llmEnabledText = llmEnabled ? "Enabled" : "Disabled";
-                return <span>{llmEnabledText}</span>;
-            },
-        },
-        {
-            Header: "outerBounds",
-            accessor: "outerBounds",
-            disableFilters: true,
-        },
-        {
-            Header: "RAG",
-            accessor: "ragEnabled",
-            disableFilters: true,
-            Cell: (props: { value?: boolean }) => <span>{props.value ? "Enabled" : "Disabled"}</span>,
-        },
-        {
-            Header: "Chat attachments",
-            accessor: "chatAttachmentsEnabled",
-            disableFilters: true,
-            Cell: (props: { value?: boolean }) => <span>{props.value ? "Enabled" : "Disabled"}</span>,
-        },
-        {
-            Header: "Time zone",
-            accessor: "timezone",
-            disableFilters: true,
-            Cell: (props: { value?: string }) => <span>{props.value || "UTC (not set)"}</span>,
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                // by the row's data, not by the position of its cells (which moves when a column is added)
-                const group = (row?.original ?? {}) as IGroup;
-                const { id: groupId, name, acronym, folderPermission, telegramInvitationLink, telegramChatId, gpuUsageEnabled, llmEnabled } = group;
-                const natsAccessControl = group.natsAccessControl || "Pub & Sub";
-                const ragEnabled = row?.original?.ragEnabled === true;
-                const chatAttachmentsEnabled = row?.original?.chatAttachmentsEnabled === true;
-                const timezone = row?.original?.timezone || "";
-                const groupInputData = {
-                    name,
-                    acronym,
-                    folderPermission,
-                    telegramInvitationLink,
-                    telegramChatId,
-                    natsAccessControl,
-                    llmEnabled,
-                    gpuUsageEnabled,
-                    ragEnabled,
-                    chatAttachmentsEnabled,
-                    timezone,
-                };
-                return <EditGroup groupId={groupId} rowIndex={rowIndex} groupInputData={groupInputData} />;
-            },
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                const orgpId = row?.cells[1]?.value;
-                return (
-                    <DeleteGroupModal
-                        orgId={orgpId}
-                        groupId={groupId}
-                        rowIndex={rowIndex}
-                        refreshGroups={refreshGroups}
-                    />
-                );
-            },
-        },
-    ];
-};
+// what the form of a group starts with
+export const groupInputDataOf = (group: IGroup): IGroupInputData => ({
+    name: group.name,
+    acronym: group.acronym,
+    folderPermission: group.folderPermission,
+    telegramInvitationLink: group.telegramInvitationLink,
+    telegramChatId: group.telegramChatId,
+    natsAccessControl: group.natsAccessControl || "Pub & Sub",
+    llmEnabled: group.llmEnabled,
+    gpuUsageEnabled: group.gpuUsageEnabled,
+    ragEnabled: group.ragEnabled === true,
+    chatAttachmentsEnabled: group.chatAttachmentsEnabled === true,
+    timezone: group.timezone || "",
+});

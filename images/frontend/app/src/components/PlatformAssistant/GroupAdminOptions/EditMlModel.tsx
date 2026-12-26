@@ -10,6 +10,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import { ML_MODELS_OPTIONS } from "../Utils/platformAssistantOptions";
 import Loader from "../../Tools/Loader";
@@ -355,6 +356,13 @@ const EditMlModel: FC<EditMlModelProps> = ({ mlModels, backToTable, refreshMlMod
                                                     />
                                                 </DataFileContainer>
                                             </FormSection>
+                                            <DetailsSection
+                                                details={[
+                                                    { label: "Id", value: mLModelId },
+                                                    { label: "Group id", value: groupId },
+                                                    { label: "Organization id", value: mlModels[mlModelRowIndex].orgId },
+                                                ]}
+                                            />
                                         </ControlsContainer>
                                         <FormButtonsProps
                                             onCancel={onCancel}

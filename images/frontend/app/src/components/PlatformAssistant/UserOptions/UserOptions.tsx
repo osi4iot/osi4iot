@@ -1,13 +1,14 @@
 import { FC, useCallback } from 'react'
 import styled from "styled-components";
 import Loader from "../../Tools/Loader";
-import TableWithPagination from '../Utils/TableWithPagination';
-import { MEMBERSHIP_IN_ORGS } from '../TableColumns/membershipInOrgs';
-import { MEMBERSHIP_IN_GROUPS } from '../TableColumns/membershipInGroups';
+import { Landmark, MapPin, Users } from 'lucide-react';
+import CardList, { CardSort, CardView } from '../Utils/CardList';
+import { addressText, byText, CARD_COLORS, placeText, roleTag } from '../Utils/cardModel';
+import { IMembershipInOrgs } from '../TableColumns/membershipInOrgs';
+import { IMembershipInGroups } from '../TableColumns/membershipInGroups';
 import { USER_OPTIONS } from '../Utils/platformAssistantOptions';
 import UserProfile from './UserProfile';
 import { reloadTable, usePersistentState, useTable, useTablesPending } from '../../../state';
-import { Column } from '../Utils/platformTable';
 
 
 const ContentContainer = styled.div`
@@ -51,6 +52,35 @@ const ContentContainer = styled.div`
     }
 `;
 
+const ORG_SORTS: CardSort<IMembershipInOrgs>[] = [{ label: "By name", compare: byText((o) => o.name) }];
+const orgCard = (o: IMembershipInOrgs): CardView => ({
+    title: o.name,
+    subtitle: o.acronym,
+    icon: <Landmark size={22} />,
+    color: CARD_COLORS.blue,
+    lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
+    tags: o.roleInOrg ? [{ ...roleTag(o.roleInOrg), title: "Your role" }] : [],
+    details: [
+        { label: "Id", value: o.id },
+        { label: "Address", value: addressText(o) },
+    ],
+});
+
+const GROUP_SORTS: CardSort<IMembershipInGroups>[] = [{ label: "By name", compare: byText((g) => g.name) }];
+const groupCard = (g: IMembershipInGroups): CardView => ({
+    title: g.name,
+    subtitle: g.acronym,
+    icon: <Users size={22} />,
+    color: CARD_COLORS.teal,
+    tags: g.roleInGroup ? [{ ...roleTag(g.roleInGroup), title: "Your role" }] : [],
+    details: [
+        { label: "Id", value: g.groupId },
+        { label: "Organization id", value: g.orgId },
+        { label: "Telegram", value: g.telegramInvitationLink, copy: true },
+        { label: "Telegram chat id", value: g.telegramChatId, copy: true },
+    ],
+});
+
 const UserOptions: FC<{}> = () => {
     // sección abierta: la elige el menú lateral y se conserva al cambiar de capa
     const [optionToShow] = usePersistentState("user.optionToShow", USER_OPTIONS.USER_PROFILE);
@@ -79,20 +109,26 @@ const UserOptions: FC<{}> = () => {
                         {
                             optionToShow === USER_OPTIONS.MEMBERSHIP_IN_ORGS
                             &&
-                            <TableWithPagination
-                                dataTable={orgsMembershipTable}
-                                columnsTable={MEMBERSHIP_IN_ORGS as Column<any>[]}
-                                reloadTable={refreshOrgsMembership}
-                                componentName=""
+                            <CardList
+                                title="My organizations"
+                                items={orgsMembershipTable}
+                                keyOf={(o) => o.id}
+                                card={orgCard}
+                                sorts={ORG_SORTS}
+                                itemName="organization"
+                                reload={refreshOrgsMembership}
                             />}
                         {
                             optionToShow === USER_OPTIONS.MEMBERSHIP_IN_GROUPS
                             &&
-                            <TableWithPagination
-                                dataTable={groupsMembershipTable}
-                                columnsTable={MEMBERSHIP_IN_GROUPS as Column<any>[]}
-                                reloadTable={refreshGroupsMembership}
-                                componentName=""
+                            <CardList
+                                title="My groups"
+                                items={groupsMembershipTable}
+                                keyOf={(g) => g.groupId}
+                                card={groupCard}
+                                sorts={GROUP_SORTS}
+                                itemName="group"
+                                reload={refreshGroupsMembership}
                             />}
                     </>
                 }

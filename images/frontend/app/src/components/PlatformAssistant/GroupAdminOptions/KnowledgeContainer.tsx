@@ -1,17 +1,26 @@
 import { FC, useCallback, useEffect, useMemo, useRef, useState, ChangeEvent } from "react";
 import styled from "styled-components";
+import { Clock, FileText } from "lucide-react";
 import { toast } from "react-toastify";
 import { AxiosError, AxiosResponse } from "axios";
-import { Column } from '../Utils/platformTable';
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import formatDateString from "../../../tools/formatDate";
-import TableWithPagination from "../Utils/TableWithPagination";
+import CardList, { CardSort, CardView } from "../Utils/CardList";
+import { byText, CARD_COLORS, optionFilter } from "../Utils/cardModel";
 import Loader from "../../Tools/Loader";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { Create_KNOWLEDGE_COLUMNS, IKnowledgeFile, IKnowledgeFileRow } from "../TableColumns/knowledgeColumns";
+import {
+    DeleteKnowledgeFileModal,
+    DownloadKnowledgeFile,
+    EditableTitle,
+    formatFileSize,
+    IKnowledgeFile,
+    IKnowledgeFileRow,
+    STATUS_LABELS,
+} from "../TableColumns/knowledgeColumns";
 
 // The group's knowledge base: the documents its digital twins' AI agents
 // read and search (each digital twin chooses which ones, by title, in its
@@ -194,6 +203,12 @@ const toRows = (files: IKnowledgeFile[]): IKnowledgeFileRow[] =>
         lastModifiedString: formatDateString(file.lastModified),
     }));
 
+const SORTS: CardSort<IKnowledgeFileRow>[] = [
+    { label: "By title", compare: byText((f) => f.title || f.fileName) },
+    { label: "Newest first", compare: (a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) },
+    { label: "Largest first", compare: (a, b) => b.size - a.size },
+];
+
 interface KnowledgeContainerProps {
     groupsManaged: IGroupManaged[];
 }
@@ -344,8 +359,37 @@ const KnowledgeContainer: FC<KnowledgeContainerProps> = ({ groupsManaged }) => {
         if (files.length !== 0) chooseFiles(files);
     };
 
-    const columnsTable = useMemo(
-        () => (groupId === null ? [] : Create_KNOWLEDGE_COLUMNS(groupId, refreshKnowledgeFiles)),
+    const statusFilter = useMemo(
+        () => optionFilter("Status", "All the states", knowledgeFiles, (f) => f.status, (f) => STATUS_LABELS[f.status]?.label ?? f.status),
+        [knowledgeFiles],
+    );
+    const card = useCallback(
+        (file: IKnowledgeFileRow, index: number): CardView => {
+            // no status: the admin_api answering is older than the knowledge bases' indexing (it does not report it)
+            const status = STATUS_LABELS[file.status || "unknown"] ?? { label: file.status, color: CARD_COLORS.grey, title: "" };
+            const id = groupId as number;
+            return {
+                title: file.title || file.fileName,
+                titleNode: <EditableTitle groupId={id} fileName={file.fileName} title={file.title || ""} refreshKnowledgeFiles={refreshKnowledgeFiles} />,
+                subtitle: file.title ? file.fileName : "",
+                icon: <FileText size={22} />,
+                color: CARD_COLORS.blue,
+                lines: [{ icon: <Clock size={14} />, text: `${formatFileSize(file.size)} · ${file.lastModifiedString}` }],
+                tags: [
+                    status,
+                    // the passages indexed for search (only once it is ready)
+                    ...(file.status === "ready" ? [{ label: `${file.numChunks ?? 0} chunks`, color: CARD_COLORS.grey }] : []),
+                ],
+                // why it could not be indexed
+                error: file.error,
+                actions: (
+                    <>
+                        <DownloadKnowledgeFile groupId={id} fileName={file.fileName} />
+                        <DeleteKnowledgeFileModal rowIndex={index} groupId={id} fileName={file.fileName} refreshKnowledgeFiles={refreshKnowledgeFiles} />
+                    </>
+                ),
+            };
+        },
         [groupId, refreshKnowledgeFiles],
     );
 
@@ -429,12 +473,16 @@ const KnowledgeContainer: FC<KnowledgeContainerProps> = ({ groupsManaged }) => {
             {loading ? (
                 <Loader />
             ) : (
-                <TableWithPagination
-                    dataTable={knowledgeFiles}
-                    columnsTable={columnsTable as Column<any>[]}
-                    componentName="document"
-                    reloadTable={refreshKnowledgeFiles}
-                    createComponent={openFileSelector}
+                <CardList
+                    title="Knowledge"
+                    items={knowledgeFiles}
+                    keyOf={(file) => file.fileName}
+                    card={card}
+                    sorts={SORTS}
+                    filters={statusFilter}
+                    itemName="document"
+                    reload={refreshKnowledgeFiles}
+                    onCreate={openFileSelector}
                 />
             )}
         </Container>

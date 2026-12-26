@@ -1,5 +1,4 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
@@ -28,11 +27,6 @@ export interface IGroupMember {
     roleInGroup: string;
 }
 
-interface IGroupMemberColumn extends IGroupMember {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteGroupMemberModalProps {
     rowIndex: number;
     groupId: number;
@@ -43,7 +37,7 @@ interface DeleteGroupMemberModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteGroupMemberModal: FC<DeleteGroupMemberModalProps> = ({ rowIndex, groupId, userId, refreshGroupMembers }) => {
+export const DeleteGroupMemberModal: FC<DeleteGroupMemberModalProps> = ({ rowIndex, groupId, userId, refreshGroupMembers }) => {
     const [isGroupMemberDeleted, setIsGroupMemberDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE GROUP MEMBER";
@@ -93,7 +87,7 @@ interface EditGroupMemberProps {
     userId: number;
 }
 
-const EditGroupMember: FC<EditGroupMemberProps> = ({ rowIndex, groupId, userId }) => {
+export const EditGroupMember: FC<EditGroupMemberProps> = ({ rowIndex, groupId, userId }) => {
     const groupMembersDispatch = useGroupMembersDispatch()
 
     const handleClick = () => {
@@ -116,66 +110,4 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ rowIndex, groupId, userId }
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-export const Create_GROUP_MEMBERS_COLUMNS = (refreshGroupMembers: () => void): Column<IGroupMemberColumn>[] => {
-    return [
-        {
-            Header: "GroupId",
-            accessor: "groupId",
-            filter: 'equals'
-        },
-        {
-            Header: "UserId",
-            accessor: "userId",
-            filter: 'equals'
-        },
-        {
-            Header: "First Name",
-            accessor: "firstName"
-        },
-        {
-            Header: "Surname",
-            accessor: "surname"
-        },
-        {
-            Header: "Username",
-            accessor: "login"
-        },
-        {
-            Header: "Email",
-            accessor: "email"
-        },
-        {
-            Header: "Role",
-            accessor: "roleInGroup",
-            disableFilters: true
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                const userId = row?.cells[1]?.value;
-                return <EditGroupMember groupId={groupId} userId={userId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                const userId = row?.cells[1]?.value;
-                return <DeleteGroupMemberModal groupId={groupId} userId={userId} rowIndex={rowIndex} refreshGroupMembers={refreshGroupMembers} />
-            }
-        }
-    ]
 }

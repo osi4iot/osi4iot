@@ -1,7 +1,8 @@
-import { FC, SyntheticEvent } from "react";
+import { FC } from "react";
 import { FaTrashAlt } from "react-icons/fa";
 import styled from "styled-components";
-import { toast } from "react-toastify";
+import { Trash2 } from "lucide-react";
+import { CardButton, useInCard } from "./cardActions";
 
 const FaTrashAltStyled = styled(FaTrashAlt as any)`
     font-size: 17px;
@@ -38,22 +39,21 @@ const IconContainer = styled.div<FaTrashAltProps>`
 interface DeleteIconProps {
     action: any;
     rowIndex: number;
-    undeletable?: boolean;
-    undeletableMessage?: string;
 }
 
-const DeleteIcon: FC<DeleteIconProps> = ({ action, rowIndex, undeletable, undeletableMessage }) => {
+const DeleteIcon: FC<DeleteIconProps> = ({ action, rowIndex }) => {
+    const inCard = useInCard();
 
-    const handleClick = (e: SyntheticEvent) => {
-        if (undeletable) {
-            const message = undeletableMessage || "This element cannot be deleted.";
-            toast.error(message);
-            return;
-        }
-
+    const handleClick = () => {
         action();
     };
 
+    if (inCard)
+        return (
+            <CardButton type="button" $danger onClick={handleClick}>
+                <Trash2 size={14} /> Delete
+            </CardButton>
+        );
     return (
         <IconContainer onClick={handleClick} rowIndex={rowIndex} >
             <FaTrashAltWrapper rowIndex={rowIndex}>

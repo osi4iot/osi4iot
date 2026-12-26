@@ -1,5 +1,4 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
@@ -31,11 +30,6 @@ export interface IOrgUser {
     delete: string;
 }
 
-interface IOrgUserColumn extends IOrgUser {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteOrgUserModalProps {
     rowIndex: number;
     orgId: number;
@@ -46,7 +40,7 @@ interface DeleteOrgUserModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteOrgUserModal: FC<DeleteOrgUserModalProps> = ({ rowIndex, orgId, userId, refreshOrgUsers }) => {
+export const DeleteOrgUserModal: FC<DeleteOrgUserModalProps> = ({ rowIndex, orgId, userId, refreshOrgUsers }) => {
     const [isOrgUserDeleted, setIsOrgUserDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "REMOVE USER FROM ORG";
@@ -97,7 +91,7 @@ interface EditOrgUserProps {
     userId: number;
 }
 
-const EditOrgUser: FC<EditOrgUserProps> = ({ rowIndex, orgId, userId }) => {
+export const EditOrgUser: FC<EditOrgUserProps> = ({ rowIndex, orgId, userId }) => {
     const orgUsersDispatch = useOrgUsersDispatch()
 
     const handleClick = () => {
@@ -120,71 +114,4 @@ const EditOrgUser: FC<EditOrgUserProps> = ({ rowIndex, orgId, userId }) => {
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-export const Create_ORG_USERS_COLUMNS = (refreshOrgUsers: () => void): Column<IOrgUserColumn>[] => {
-    return [
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: 'equals'
-        },
-        {
-            Header: "UserId",
-            accessor: "userId",
-            filter: 'equals'
-        },
-        {
-            Header: "First Name",
-            accessor: "firstName"
-        },
-        {
-            Header: "Surname",
-            accessor: "surname"
-        },
-        {
-            Header: "Username",
-            accessor: "login"
-        },
-        {
-            Header: "Email",
-            accessor: "email"
-        },
-        {
-            Header: "Role",
-            accessor: "roleInOrg",
-            disableFilters: true,
-        },
-        {
-            Header: "Seen",
-            accessor: "lastSeenAtAge",
-            disableFilters: true
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const orgId = row?.cells[0]?.value;
-                const userId = row?.cells[1]?.value;
-                return <EditOrgUser orgId={orgId} userId={userId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const orgId = row?.cells[0]?.value;
-                const userId = row?.cells[1]?.value;
-                return <DeleteOrgUserModal orgId={orgId} userId={userId} rowIndex={rowIndex} refreshOrgUsers={refreshOrgUsers} />
-            }
-        }
-    ]
 }

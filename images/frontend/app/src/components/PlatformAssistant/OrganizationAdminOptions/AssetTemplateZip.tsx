@@ -1,12 +1,11 @@
 // Download and load the .zip of an asset template (stage G3c2; assetTemplatePackage.ts)
 import { FC, useRef, useState } from "react";
-import styled from "styled-components";
 import { AxiosError } from "axios";
 import { Id, toast } from "react-toastify";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
-import DownloadFileIcon from "../Utils/DownloadFileIcon";
+import { DownloadButton } from "../Utils/cardActions";
 import { downloadBlob } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
 import { useTable } from "../../../state";
 import { buildTemplateZip, importTemplateZip, readTemplateZip, TemplateFile, TemplatePackage, withViewerData } from "./assetTemplatePackage";
@@ -45,7 +44,7 @@ const useAdminApi = () => {
     return { axios: () => getAxiosInstance(refreshToken, authDispatch), config: (type?: string) => axiosAuth(accessToken, type) as object };
 };
 
-export const DownloadTemplateZip: FC<{ rowIndex: number; orgId: number | null; assetTypeId: number }> = ({ rowIndex, orgId: ownOrg, assetTypeId }) => {
+export const DownloadTemplateZip: FC<{ orgId: number | null; assetTypeId: number }> = ({ orgId: ownOrg, assetTypeId }) => {
     const api = useAdminApi();
     // a template of the platform (stage G3d) through any organization the user manages
     const orgsManaged = useTable("orgsManaged") as { id: number }[];
@@ -79,30 +78,9 @@ export const DownloadTemplateZip: FC<{ rowIndex: number; orgId: number | null; a
         }
     };
     return (
-        <span title="Download the template as a .zip (to load it in another organization or platform)" onClick={() => void download()}>
-            <DownloadFileIcon rowIndex={rowIndex} />
-        </span>
+        <DownloadButton title="Download the template as a .zip (to load it in another organization or platform)" onClick={() => void download()} />
     );
 };
-
-const LoadButton = styled.button`
-    margin-left: 15px;
-    background-color: #202226;
-    padding: 10px;
-    color: white;
-    border: 1px solid #3274d9;
-    border-radius: 10px;
-    cursor: pointer;
-
-    &:hover {
-        background-color: #2c3235;
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: wait;
-    }
-`;
 
 export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
     const api = useAdminApi();
@@ -182,9 +160,9 @@ export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
 
     return (
         <>
-            <LoadButton disabled={busy} onClick={() => input.current?.click()} title="Load an asset template downloaded from this or another platform">
+            <button type="button" disabled={busy} onClick={() => input.current?.click()} title="Load an asset template downloaded from this or another platform">
                 Load template (.zip)
-            </LoadButton>
+            </button>
             <input
                 ref={input}
                 type="file"

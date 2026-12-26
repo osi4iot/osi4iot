@@ -7,6 +7,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 
 // a sensor made with a template keeps a copy of its name and icon (its measurements are its own)
@@ -357,6 +358,13 @@ const EditSensorType: FC<EditSensorTypeProps> = ({
                                         name='applyToExisting'
                                         options={APPLY_TO_EXISTING_OPTIONS}
                                         type='text'
+                                    />
+                                    <DetailsSection
+                                        details={[
+                                            { label: "Id", value: sensorTypeId },
+                                            { label: "Template uid", value: sensorTypes[sensorTypeRowIndex].sensorTypeUid, copy: true },
+                                            { label: "Organization id", value: orgId },
+                                        ]}
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

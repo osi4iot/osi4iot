@@ -1,12 +1,9 @@
 import { FC, useState, useEffect } from 'react';
 import { useTable } from '../../../state';
-import { structureSummary, twinSummaryText } from "../GroupAdminOptions/assetTemplateStructure";
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
 import EditIcon from '../Utils/EditIcon';
-import { DownloadTemplateZip } from '../OrganizationAdminOptions/AssetTemplateZip';
 import DeleteIcon from '../Utils/DeleteIcon';
 import DeleteModal from '../../Tools/DeleteModal';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
@@ -42,12 +39,6 @@ export interface IAssetType {
 export const isTemplateOfOrg = (template: { orgId?: number | null }, orgId: number | null | undefined): boolean =>
     template.orgId === null || template.orgId === undefined || Number(template.orgId) === Number(orgId);
 
-interface IAssetTypeColumn extends IAssetType {
-    download: string;
-    edit: string;
-    delete: string;
-}
-
 interface DeleteAssetTypeModalProps {
     rowIndex: number;
     orgId: number | null;
@@ -58,7 +49,7 @@ interface DeleteAssetTypeModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteAssetTypeModal: FC<DeleteAssetTypeModalProps> = ({ rowIndex, orgId: ownOrg, assetTypeId, refreshAssetTypes }) => {
+export const DeleteAssetTypeModal: FC<DeleteAssetTypeModalProps> = ({ rowIndex, orgId: ownOrg, assetTypeId, refreshAssetTypes }) => {
     // a template of the platform (stage G3d) through any organization of the user
     const orgsManaged = useTable("orgsManaged") as { id: number }[];
     const orgId = ownOrg ?? orgsManaged[0]?.id;
@@ -112,7 +103,7 @@ interface EditAssetTypeProps {
     assetTypeId: number;
 }
 
-const EditAssetType: FC<EditAssetTypeProps> = ({ rowIndex, assetTypeId }) => {
+export const EditAssetType: FC<EditAssetTypeProps> = ({ rowIndex, assetTypeId }) => {
     const assetTypesDispatch = useAssetTypesDispatch()
 
     const handleClick = () => {
@@ -133,105 +124,4 @@ const EditAssetType: FC<EditAssetTypeProps> = ({ rowIndex, assetTypeId }) => {
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-
-export const Create_ASSET_TYPES_COLUMNS = (refreshAssetTypes: () => void): Column<IAssetTypeColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: 'equals',
-            // a template of the platform, of every organization (stage G3d)
-            Cell: (props: any) => props.row.original?.orgId === null || props.row.original?.orgId === undefined ? "Platform" : props.value,
-        },
-        {
-            Header: "AssetTypeUid",
-            accessor: "assetTypeUid",
-            filter: 'equals'
-        },
-        {
-            Header: "Type",
-            accessor: "type",
-            filter: 'equals'
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Geolocation<br />mode</div>,
-            accessor: "geolocationMode",
-            disableFilters: true,
-        },
-        {
-            Header: "Nature",
-            accessor: "nature",
-            filter: 'equals'
-        },
-        {
-            // what its assets get (stage G3b): "3 topics · 4 sensors · 2 devices"
-            Header: "Structure",
-            id: "structure",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: any) => structureSummary(props.row.original ?? {}) || "—",
-        },
-        {
-            // the digital twin its assets get (stage G3c): its viewer data, copied by the server
-            Header: "Digital twin",
-            id: "twin",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: any) => twinSummaryText(props.row.original ?? {}) || "—",
-        },
-        {
-            Header: "Predefined",
-            accessor: "isPredefinedString",
-            filter: 'equals'
-        },
-        {
-            // its .zip, to load it in another organization or platform (stage G3c2)
-            Header: "",
-            accessor: "download",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                return <DownloadTemplateZip assetTypeId={row?.cells[0]?.value} orgId={row?.cells[1]?.value} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const assetTypeId = row?.cells[0]?.value;
-                return <EditAssetType assetTypeId={assetTypeId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const assetTypeId = row?.cells[0]?.value;
-                const orgId = row?.cells[1]?.value;
-                return <DeleteAssetTypeModal
-                    assetTypeId={assetTypeId}
-                    orgId={orgId}
-                    rowIndex={rowIndex}
-                    refreshAssetTypes={refreshAssetTypes}
-                />
-            }
-        }
-    ]
 }

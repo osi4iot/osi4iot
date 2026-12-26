@@ -6,11 +6,11 @@ import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import { axiosAuth } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import TableWithPagination from "./TableWithPagination";
-import { Column } from "./platformTable";
+import CardList, { CardSort } from "./CardList";
+import { byText } from "./cardModel";
 import Loader from "../../Tools/Loader";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { Create_SKILLS_COLUMNS, ISkillRow, toSkillRows } from "../TableColumns/skillsColumns";
+import { ISkillActions, skillCard } from "../TableColumns/skillsColumns";
 import SkillEditor from "./SkillEditor";
 import {
     ISkillSummary,
@@ -138,13 +138,10 @@ const ErrorText = styled.span`
     color: #f2495c;
 `;
 
-const SectionTitle = styled.div`
-    width: calc(100% - 40px);
-    margin: 25px 20px 0 20px;
-    color: white;
-    font-size: 16px;
-    font-weight: 600;
-`;
+const SORTS: CardSort<ISkillSummary>[] = [
+    { label: "By name", compare: byText((s) => s.name) },
+    { label: "Newest first", compare: (a, b) => Date.parse(b.lastModified) - Date.parse(a.lastModified) },
+];
 
 interface ISkillUse {
     digitalTwinId: number;
@@ -300,9 +297,8 @@ const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }
         [axios, accessToken, authDispatch, scope, groupId, fetchSkills],
     );
 
-    const columnsTable = useMemo(
-        () =>
-            Create_SKILLS_COLUMNS({
+    const actions = useMemo<ISkillActions>(
+        () => ({
                 edit: (name) =>
                     openSkill(
                         skills.find((s) => s.name === name),
@@ -318,10 +314,8 @@ const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }
         [getSkillFiles, deleteSkill, openSkill, duplicateSkill, skills, authDispatch],
     );
 
-    const platformColumnsTable = useMemo(
-        () =>
-            Create_SKILLS_COLUMNS(
-                {
+    const platformActions = useMemo<ISkillActions>(
+        () => ({
                     edit: (name) =>
                         openSkill(
                             platformSkills.find((s) => s.name === name),
@@ -334,14 +328,12 @@ const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }
                             .then((files) => downloadBlob(writeZip(name, files), `${name}.zip`))
                             .catch((error: AxiosError) => axiosErrorHandler(error, authDispatch)),
                     remove: (_name, done) => done(),
-                },
-                true,
-            ),
+                }),
         [getSkillFiles, openSkill, duplicateSkill, platformSkills, authDispatch],
     );
-    const platformRows: ISkillRow[] = useMemo(() => toSkillRows(platformSkills), [platformSkills]);
+    const card = useCallback((skill: ISkillSummary, index: number) => skillCard(skill, index, actions), [actions]);
+    const platformCard = useCallback((skill: ISkillSummary, index: number) => skillCard(skill, index, platformActions, true), [platformActions]);
 
-    const rows: ISkillRow[] = useMemo(() => toSkillRows(skills), [skills]);
     const existingNames = takenNames;
 
     // ---- upload ----
@@ -525,22 +517,28 @@ const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }
             {loading ? (
                 <Loader />
             ) : (
-                <TableWithPagination
-                    dataTable={rows}
-                    columnsTable={columnsTable as Column<any>[]}
-                    componentName="skill"
-                    reloadTable={fetchSkills}
-                    createComponent={() => setEditor({})}
+                <CardList
+                    title="Skills"
+                    items={skills}
+                    keyOf={(skill) => skill.name}
+                    card={card}
+                    sorts={SORTS}
+                    itemName="skill"
+                    reload={fetchSkills}
+                    onCreate={() => setEditor({})}
                 />
             )}
-            {scope === "group" && !loading && platformRows.length !== 0 && (
+            {scope === "group" && !loading && platformSkills.length !== 0 && (
                 <>
-                    <SectionTitle>Platform skills (read-only: duplicate one to adapt it for this group)</SectionTitle>
-                    <TableWithPagination
-                        dataTable={platformRows}
-                        columnsTable={platformColumnsTable as Column<any>[]}
-                        componentName=""
-                        reloadTable={fetchSkills}
+                    <CardList
+                        title="Platform skills"
+                        hint="Read-only: duplicate one to adapt it for this group"
+                        items={platformSkills}
+                        keyOf={(skill) => skill.name}
+                        card={platformCard}
+                        sorts={SORTS}
+                        itemName="skill"
+                        reload={fetchSkills}
                     />
                 </>
             )}

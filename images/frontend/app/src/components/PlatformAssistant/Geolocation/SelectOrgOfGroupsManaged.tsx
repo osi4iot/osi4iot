@@ -1,103 +1,22 @@
-import { FC, SyntheticEvent, useState } from 'react';
+import { FC, useState } from "react";
+import { Landmark, MapPin } from "lucide-react";
 import { useTable } from "../../../state";
-import styled from "styled-components";
-import FormTitle from "../../Tools/FormTitle";
-import TableWithPaginationAndRowSelection from '../Utils/TableWithPaginationAndRowSelection';
-import { ISelectOrgOfGroupsManaged, SELECT_ORG_OF_GROUPS_MANAGED_COLUMNS } from '../TableColumns/selectOrgOfGroupsManagedColumns';
-import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns';
-import { IDigitalTwinState, ISensorState } from './GeolocationContainer';
-import { findOutStatus } from './statusTools';
-import { Column } from '../Utils/platformTable';
-import { FormCard as FormContainer } from "../../Tools/FormTools";
+import { CardSort, CardView } from "../Utils/CardList";
+import { byText, CARD_COLORS, placeText } from "../Utils/cardModel";
+import SelectCards from "../Utils/SelectCards";
+import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
+import { findOutStatus, statusTag } from "./statusTools";
+import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
+import { ISelectOrgOfGroupsManaged } from "../TableColumns/selectOrgOfGroupsManagedColumns";
 
-
-const TableContainer = styled.div`
-    flex: 1 1 auto;
-    min-height: 0;
-    width: 100%;
-    padding: 0px 5px;
-    overflow: auto;
-    /* width */
-    &::-webkit-scrollbar {
-        width: 10px;
-    }
-
-    /* Track */
-    &::-webkit-scrollbar-track {
-        background: #202226;
-        border-radius: 5px;
-    }
-    
-    /* Handle */
-    &::-webkit-scrollbar-thumb {
-        background: #2c3235; 
-        border-radius: 5px;
-    }
-
-    /* Handle on hover */
-    &::-webkit-scrollbar-thumb:hover {
-        background-color: #343840;
-    }
-
-    div:first-child {
-        margin-top: 0;
-    }
-`;
-
-const ButtonsContainer = styled.div`
-    flex-shrink: 0;
-    margin-top: 8px;
-    padding-top: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 12px;
-`;
-
-
-const Button = styled.button`
-	background-color: #3274d9;
-	padding: 10px 20px;
-	color: white;
-	border: 1px solid #2c3235;
-	border-radius: 10px;
-	outline: none;
-	cursor: pointer;
-	box-shadow: 0 5px #173b70;
-    font-size: 16px;
-    min-width: 130px;
-
-    @media (max-width: 600px) {
-        flex: 1;
-        min-width: 0;
-    }
-
-	&:hover {
-		background-color: #2461c0;
-	}
-
-	&:active {
-		background-color: #2461c0;
-		box-shadow: 0 2px #173b70;
-		transform: translateY(4px);
-	}
-
-    &:disabled {
-        cursor: pointer;
-        background-color: #3c3d40;
-        box-shadow: 0 6px #19191a;
-        color: white;
-
-        &:hover,
-        &:focus {
-            cursor: not-allowed;
-        }
-    }
-`;
-
+const SORTS: CardSort<ISelectOrgOfGroupsManaged>[] = [{ label: "By name", compare: byText((o) => o.name) }];
+const card = (o: ISelectOrgOfGroupsManaged): CardView => ({
+    title: o.name,
+    icon: <Landmark size={22} />,
+    color: CARD_COLORS.blue,
+    lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
+    tags: [statusTag(o.status)],
+});
 
 interface SelectOrgOfGroupsManagedProps {
     backToMap: () => void;
@@ -107,65 +26,41 @@ interface SelectOrgOfGroupsManagedProps {
     sensorsState: ISensorState[];
 }
 
-const SelectOrgOfGroupsManaged: FC<SelectOrgOfGroupsManagedProps> = (
-    {
-        backToMap,
-        giveOrgOfGroupsManagedSelected,
-        orgSelected,
-        digitalTwinsState,
-        sensorsState
-    }
-) => {
-    const [selectedOrgOfGroupsManaged, setSelectedOrgOfGroupsManaged] = useState<ISelectOrgOfGroupsManaged | null>(null);
-    const orgsOfGroupsManagedTable = useTable("orgsOfGroupsViewable");
-    const orgsOfGroupsManagedTableWithStatus = orgsOfGroupsManagedTable.map(org => {
-        const digitalTwinsStateFiltered = digitalTwinsState.filter(digitalTwin => digitalTwin.orgId === org.id);
-        const sensorsStateFiltered = sensorsState.filter(sensorState => sensorState.orgId === org.id);
-        const status = findOutStatus(digitalTwinsStateFiltered, sensorsStateFiltered);
-        return { ...org, status };
-    });
-    const selectOrgsTable = useState(orgsOfGroupsManagedTableWithStatus)[0];
-
-
-    const onSubmit = () => {
-        if (selectedOrgOfGroupsManaged) {
-            const orgsOfGroupsManagedTableFiltered = orgsOfGroupsManagedTable.filter(org => org.id === selectedOrgOfGroupsManaged.id);
-            giveOrgOfGroupsManagedSelected(orgsOfGroupsManagedTableFiltered[0]);
-        }
-        backToMap();
-    }
-
-    const onCancel = (e: SyntheticEvent) => {
-        e.preventDefault();
-        setSelectedOrgOfGroupsManaged(null);
-        backToMap();
-    };
-
-
+const SelectOrgOfGroupsManaged: FC<SelectOrgOfGroupsManagedProps> = ({
+    backToMap,
+    giveOrgOfGroupsManagedSelected,
+    orgSelected,
+    digitalTwinsState,
+    sensorsState,
+}) => {
+    const orgs = useTable("orgsOfGroupsViewable");
+    // with their state when it was opened
+    const [items] = useState<ISelectOrgOfGroupsManaged[]>(() =>
+        orgs.map((org) => ({
+            ...org,
+            status: findOutStatus(
+                digitalTwinsState.filter((s) => s.orgId === org.id),
+                sensorsState.filter((s) => s.orgId === org.id),
+            ),
+        })),
+    );
     return (
-        <>
-            <FormTitle>Select organization</FormTitle>
-            <FormContainer>
-                <TableContainer>
-                    <TableWithPaginationAndRowSelection
-                        dataTable={selectOrgsTable}
-                        columnsTable={SELECT_ORG_OF_GROUPS_MANAGED_COLUMNS as Column<any>[]}
-                        selectedItem={orgSelected}
-                        setSelectedItem={(selectedOrgOfGroupsManaged: ISelectOrgOfGroupsManaged) => setSelectedOrgOfGroupsManaged(selectedOrgOfGroupsManaged)}
-                        multipleSelection={false}
-                    />
-                </TableContainer>
-                <ButtonsContainer>
-                    <Button type='button' onClick={onCancel}>
-                        Cancel
-                    </Button>
-                    <Button type='button' onClick={onSubmit}>
-                        Accept
-                    </Button>
-                </ButtonsContainer>
-            </FormContainer>
-        </>
-    )
-}
+        <SelectCards
+            title="Select organization"
+            items={items}
+            keyOf={(o) => o.id}
+            card={card}
+            sorts={SORTS}
+            itemName="organization"
+            initial={items.find((o) => o.id === orgSelected?.id)}
+            onAccept={([selected]) => {
+                const org = orgs.find((o) => o.id === selected.id);
+                if (org) giveOrgOfGroupsManagedSelected(org);
+                backToMap();
+            }}
+            onCancel={backToMap}
+        />
+    );
+};
 
 export default SelectOrgOfGroupsManaged;

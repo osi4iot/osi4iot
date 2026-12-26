@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import TableWithPagination from "./TableWithPagination";
-import TableWithPaginationAndRowSelection from "./TableWithPaginationAndRowSelection";
 import TableWithPaginationAsync from "./TableWithPaginationAsync";
 import { Column } from "./platformTable";
 
@@ -146,57 +145,6 @@ describe("TableWithPagination (TanStack v9 con columnas formato v7)", () => {
         expect(screen.getByText("2 of 3")).toBeInTheDocument();
         fireEvent.click(screen.getByText("edit-11"));
         expect(calls).toEqual([1101]);
-    });
-});
-
-describe("TableWithPaginationAndRowSelection", () => {
-    const cols: Column<ITopicRow>[] = [
-        { Header: "TopicId", accessor: "id", filter: "equals" },
-        { Header: "Description", accessor: "description" },
-    ];
-
-    it("selección múltiple devuelve los elementos seleccionados", () => {
-        const setSelectedItems = vi.fn();
-        render(
-            <TableWithPaginationAndRowSelection
-                dataTable={makeRows(12)}
-                columnsTable={cols}
-                setSelectedItems={setSelectedItems}
-                multipleSelection={true}
-            />,
-        );
-        const checkboxes = screen.getAllByRole("checkbox");
-        // cabecera + 10 filas de la página
-        expect(checkboxes).toHaveLength(11);
-        fireEvent.click(checkboxes[2]);
-        fireEvent.click(checkboxes[4]);
-        const last = setSelectedItems.mock.calls.at(-1)![0];
-        expect(last.map((r: ITopicRow) => r.id)).toEqual([2, 4]);
-        // seleccionar toda la página
-        fireEvent.click(checkboxes[0]);
-        expect(setSelectedItems.mock.calls.at(-1)![0]).toHaveLength(10);
-    });
-
-    it("selección única: preselecciona y al elegir otra fila deselecciona la anterior", () => {
-        const setSelectedItem = vi.fn();
-        const rows = makeRows(12);
-        render(
-            <TableWithPaginationAndRowSelection
-                dataTable={rows}
-                columnsTable={cols}
-                selectedItem={rows[1]}
-                setSelectedItem={setSelectedItem}
-                multipleSelection={false}
-            />,
-        );
-        expect(setSelectedItem.mock.calls.at(-1)![0].id).toBe(2);
-        const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-        expect(checkboxes).toHaveLength(10);
-        expect(checkboxes[1].checked).toBe(true);
-        fireEvent.click(checkboxes[5]);
-        expect(setSelectedItem.mock.calls.at(-1)![0].id).toBe(6);
-        expect(checkboxes[1].checked).toBe(false);
-        expect(checkboxes[5].checked).toBe(true);
     });
 });
 

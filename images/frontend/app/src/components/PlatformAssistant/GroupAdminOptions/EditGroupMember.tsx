@@ -8,6 +8,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import {
     useGroupMembersDispatch,
@@ -151,6 +152,12 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
                                         options={roleInGroupOptions}
                                         type='text'
                                         autoFocus={true}
+                                    />
+                                    <DetailsSection
+                                        details={[
+                                            { label: "User id", value: userId },
+                                            { label: "Group id", value: groupId },
+                                        ]}
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

@@ -1,6 +1,5 @@
 import { FC, useState, useEffect } from "react";
 import { reloadTable } from "../../../state";
-import { Column } from '../Utils/platformTable';
 import { toast } from "react-toastify";
 import EditIcon from "../Utils/EditIcon";
 import DeleteIcon from "../Utils/DeleteIcon";
@@ -43,11 +42,6 @@ export interface IOrganization {
     telegramBotToken?: string;
 }
 
-interface IOrganizationColumn extends IOrganization {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteOrgModalProps {
     rowIndex: number;
     orgId: number;
@@ -57,7 +51,7 @@ interface DeleteOrgModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteOrgModal: FC<DeleteOrgModalProps> = ({ rowIndex, orgId, refreshOrgs }) => {
+export const DeleteOrgModal: FC<DeleteOrgModalProps> = ({ rowIndex, orgId, refreshOrgs }) => {
     const [isOrgDeleted, setIsOrgDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE ORGANIZATION";
@@ -117,7 +111,7 @@ interface EditOrgProps {
     orgId: number;
 }
 
-const EditOrg: FC<EditOrgProps> = ({ rowIndex, orgId }) => {
+export const EditOrg: FC<EditOrgProps> = ({ rowIndex, orgId }) => {
     const orgsDispatch = useOrgsDispatch();
 
     const handleClick = () => {
@@ -136,132 +130,4 @@ const EditOrg: FC<EditOrgProps> = ({ rowIndex, orgId }) => {
             <EditIcon rowIndex={rowIndex} />
         </span>
     );
-};
-
-export const Create_ORGANIZATIONS_COLUMNS = (refreshOrgs: () => void): Column<IOrganizationColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: "equals",
-        },
-        {
-            Header: "Name",
-            accessor: "name",
-        },
-        {
-            Header: "Acronym",
-            accessor: "acronym",
-        },
-        {
-            Header: "Role",
-            accessor: "role",
-        },
-        {
-            Header: "Address",
-            accessor: "address",
-            disableFilters: true,
-        },
-        {
-            Header: "City",
-            accessor: "city",
-            disableFilters: true,
-        },
-        {
-            Header: "Zip code",
-            accessor: "zipCode",
-            disableFilters: true,
-        },
-        {
-            Header: "State",
-            accessor: "state",
-            disableFilters: true,
-        },
-        {
-            Header: "Country",
-            accessor: "country",
-            disableFilters: true,
-        },
-        {
-            Header: "Building Id",
-            accessor: "buildingId",
-            disableFilters: true,
-        },
-        {
-            Header: "Org hash",
-            accessor: "orgHash",
-            disableFilters: true,
-        },
-        {
-            Header: "NATS acc",
-            accessor: "natsAccessControl",
-            disableFilters: true,
-        },
-        {
-            Header: "GPU Usage",
-            accessor: "gpuUsageEnabled",
-            disableFilters: true,
-            Cell: (props: { row: { id: string }; rows: any[] }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row) => row.index === rowIndex)[0];
-                const gpuUsageEnabled = row?.cells[12]?.value || false;
-                const gpuUsageText = gpuUsageEnabled ? "Enabled" : "Disabled";
-                return <span>{gpuUsageText}</span>;
-            },
-        },
-        {
-            Header: "LLM",
-            accessor: "llmEnabled",
-            disableFilters: true,
-            Cell: (props: { row: { id: string }; rows: any[] }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row) => row.index === rowIndex)[0];
-                const llmEnabled = row?.cells[13]?.value || false;
-                const llmEnabledText = llmEnabled ? "Enabled" : "Disabled";
-                return <span>{llmEnabledText}</span>;
-            },
-        },
-        {
-            Header: "Telegram",
-            accessor: "telegramEnabled",
-            disableFilters: true,
-            Cell: (props: { row: { id: string }; rows: any[] }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number }) => row.index === rowIndex)[0];
-                const telegramEnabled = row?.cells[14]?.value || false;
-                const telegramEnabledText = telegramEnabled ? "Enabled" : "Disabled";
-                return <span>{telegramEnabledText}</span>;
-            },
-        },
-        {
-            Header: "RAG",
-            accessor: "ragEnabled",
-            disableFilters: true,
-            Cell: (props: { value?: boolean }) => <span>{props.value ? "Enabled" : "Disabled"}</span>,
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string }; rows: any[] }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number }) => row.index === rowIndex)[0];
-                const orgId = row?.cells[0]?.value;
-                return <EditOrg orgId={orgId} rowIndex={rowIndex} />;
-            },
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string }; rows: any[] }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number }) => row.index === rowIndex)[0];
-                const orgId = row?.cells[0]?.value;
-                return <DeleteOrgModal orgId={orgId} rowIndex={rowIndex} refreshOrgs={refreshOrgs} />;
-            },
-        },
-    ];
 };

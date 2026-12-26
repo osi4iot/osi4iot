@@ -10,6 +10,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import {
     setGroupsOptionToShow,
@@ -303,6 +304,13 @@ const EditGroup: FC<EditGroupProps> = ({
                                         />
                                     </FormSection>
                                 )}
+                                <DetailsSection
+                                    details={[
+                                        { label: "Id", value: groupId },
+                                        { label: "Group uid", value: groups[groupRowIndex].groupUid, copy: true },
+                                        { label: "Organization id", value: groups[groupRowIndex].orgId },
+                                    ]}
+                                />
                             </ControlsContainer>
                             <FormButtonsProps
                                 onCancel={onCancel}

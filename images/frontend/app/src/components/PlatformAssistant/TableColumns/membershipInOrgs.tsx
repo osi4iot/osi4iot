@@ -1,5 +1,3 @@
-import { Column } from '../Utils/platformTable';
-
 export interface IMembershipInOrgs {
 	id: number;
 	name: string;
@@ -11,49 +9,3 @@ export interface IMembershipInOrgs {
 	country: string;
     roleInOrg: string;
 }
-
-export const MEMBERSHIP_IN_ORGS: Column<IMembershipInOrgs>[] = [
-    {
-        Header: "OrgId",
-        accessor: "id",
-        filter: 'equals'
-    },
-    {
-        Header: "Name",
-        accessor: "name"
-    },
-    {
-        Header: "Acronym",
-        accessor: "acronym"
-    },
-    {
-        Header: "Address",
-        accessor: "address",
-        disableFilters: true
-    },
-    {
-        Header: "City",
-        accessor: "city",
-        disableFilters: true
-    },
-    {
-        Header: "Zip code",
-        accessor: "zipCode",
-        disableFilters: true
-    },
-    {
-        Header: "State",
-        accessor: "state",
-        disableFilters: true
-    },
-    {
-        Header: "Country",
-        accessor: "country",
-        disableFilters: true
-    },
-    {
-        Header: "Role",
-        accessor: "roleInOrg",
-        disableFilters: true
-    },
-]

@@ -1,100 +1,8 @@
-import { FC, SyntheticEvent, useState } from 'react';
+import { FC, useMemo } from "react";
 import { useTable } from "../../../state";
-import styled from "styled-components";
-import FormTitle from "../../Tools/FormTitle";
-import TableWithPaginationAndRowSelection from '../Utils/TableWithPaginationAndRowSelection';
-import { ISelectOrgUser, SELECT_ORG_USERS } from '../TableColumns/selectOrgUsersColumns';
-import { FormCard as FormContainer } from "../../Tools/FormTools";
-
-
-
-const TableContainer = styled.div`
-    flex: 1 1 auto;
-    min-height: 0;
-    width: 100%;
-    padding: 0px 5px;
-    overflow: auto;
-    /* width */
-    &::-webkit-scrollbar {
-        width: 10px;
-    }
-
-    /* Track */
-    &::-webkit-scrollbar-track {
-        background: #202226;
-        border-radius: 5px;
-    }
-    
-    /* Handle */
-    &::-webkit-scrollbar-thumb {
-        background: #2c3235; 
-        border-radius: 5px;
-    }
-
-    /* Handle on hover */
-    &::-webkit-scrollbar-thumb:hover {
-        background-color: #343840;
-    }
-
-    div:first-child {
-        margin-top: 0;
-    }
-`;
-
-const ButtonsContainer = styled.div`
-    flex-shrink: 0;
-    margin-top: 8px;
-    padding-top: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 12px;
-`;
-
-
-const Button = styled.button`
-	background-color: #3274d9;
-	padding: 10px 20px;
-	color: white;
-	border: 1px solid #2c3235;
-	border-radius: 10px;
-	outline: none;
-	cursor: pointer;
-	box-shadow: 0 5px #173b70;
-    font-size: 16px;
-    min-width: 130px;
-
-    @media (max-width: 600px) {
-        flex: 1;
-        min-width: 0;
-    }
-
-	&:hover {
-		background-color: #2461c0;
-	}
-
-	&:active {
-		background-color: #2461c0;
-		box-shadow: 0 2px #173b70;
-		transform: translateY(4px);
-	}
-
-    &:disabled {
-        cursor: pointer;
-        background-color: #3c3d40;
-        box-shadow: 0 6px #19191a;
-        color: white;
-
-        &:hover,
-        &:focus {
-            cursor: not-allowed;
-        }
-    }
-`;
-
+import SelectCards from "../Utils/SelectCards";
+import { PERSON_SORTS, personCard } from "../Utils/personCard";
+import { ISelectOrgUser } from "../TableColumns/selectOrgUsersColumns";
 
 interface SelectOrgUsersOfOrgManagedProps {
     orgId: number;
@@ -103,58 +11,31 @@ interface SelectOrgUsersOfOrgManagedProps {
 }
 
 const SelectOrgUsersOfOrgManaged: FC<SelectOrgUsersOfOrgManagedProps> = ({ orgId, backToCreate, setSelectedUsersArray }) => {
-    const [selectedUsers, setSelectedUsers] = useState<ISelectOrgUser[]>([]);
-    const orgUsersTable = useTable("orgUsers");
-    const selectOrgUsers = useState<ISelectOrgUser[]>(
-        orgUsersTable.filter(user => user.orgId === orgId)
-        .map(user => {
-            const selectOrgUser = {
-                orgId: user.orgId,
-                userId: user.userId,
-                firstName: user.firstName,
-                surname: user.surname,
-                email: user.email,
-                login: user.login
-            }
-            return selectOrgUser
-        }
-        ))[0];
-
-
-    const onSubmit = () => {
-        setSelectedUsersArray(selectedUsers);
-        backToCreate();
-    }
-
-    const onCancel = (e: SyntheticEvent) => {
-        e.preventDefault();
-        setSelectedUsersArray([]);
+    const table = useTable("orgUsers");
+    const users = useMemo<ISelectOrgUser[]>(
+        () =>
+            table
+                .filter((u) => u.orgId === orgId)
+                .map(({ orgId, userId, firstName, surname, email, login }) => ({ orgId, userId, firstName, surname, email, login })),
+        [table, orgId],
+    );
+    const back = (selected: ISelectOrgUser[]) => {
+        setSelectedUsersArray(selected);
         backToCreate();
     };
-
-
     return (
-        <>
-            <FormTitle>Select users</FormTitle>
-            <FormContainer>
-                <TableContainer>
-                    <TableWithPaginationAndRowSelection
-                        dataTable={selectOrgUsers}
-                        columnsTable={SELECT_ORG_USERS}
-                        setSelectedItems={(selectedUsers: ISelectOrgUser[]) => setSelectedUsers(selectedUsers)}
-                    />
-                </TableContainer>
-                <ButtonsContainer>
-                    <Button type='button' onClick={onCancel}>
-                        Cancel
-                    </Button>
-                    <Button type='button' onClick={onSubmit}>
-                        Accept
-                    </Button>
-                </ButtonsContainer>
-            </FormContainer>
-        </>
-    )
-}
+        <SelectCards
+            title="Select users"
+            items={users}
+            keyOf={(u) => u.userId}
+            card={personCard}
+            sorts={PERSON_SORTS}
+            itemName="user"
+            multiple
+            onAccept={back}
+            onCancel={() => back([])}
+        />
+    );
+};
 
 export default SelectOrgUsersOfOrgManaged;

@@ -1,5 +1,4 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
@@ -33,11 +32,6 @@ export interface ISensorType {
 	dashboardTimeWindow?: string;   
 }
 
-interface ISensorTypeColumn extends ISensorType {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteSensorTypeModalProps {
     rowIndex: number;
     orgId: number;
@@ -48,7 +42,7 @@ interface DeleteSensorTypeModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteSensorTypeModal: FC<DeleteSensorTypeModalProps> = ({ rowIndex, orgId, sensorTypeId, refreshSensorTypes }) => {
+export const DeleteSensorTypeModal: FC<DeleteSensorTypeModalProps> = ({ rowIndex, orgId, sensorTypeId, refreshSensorTypes }) => {
     const [isSensorTypeDeleted, setIsSensorTypeDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE SENSOR TYPE";
@@ -99,7 +93,7 @@ interface EditSensorTypeProps {
     sensorTypeId: number;
 }
 
-const EditSensorType: FC<EditSensorTypeProps> = ({ rowIndex, sensorTypeId }) => {
+export const EditSensorType: FC<EditSensorTypeProps> = ({ rowIndex, sensorTypeId }) => {
     const sensorTypesDispatch = useSensorTypesDispatch()
 
     const handleClick = () => {
@@ -120,65 +114,4 @@ const EditSensorType: FC<EditSensorTypeProps> = ({ rowIndex, sensorTypeId }) => 
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-
-export const Create_SENSOR_TYPES_COLUMNS = (refreshSensorTypes: () => void): Column<ISensorTypeColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: 'equals'
-        },
-        {
-            Header: "SensorTypeUid",
-            accessor: "sensorTypeUid",
-            filter: 'equals'
-        },
-        {
-            Header: "Type",
-            accessor: "type",
-            filter: 'equals'
-        },
-        {
-            Header: "Predefined",
-            accessor: "isPredefinedString",
-            filter: 'equals'
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const sensorTypeId = row?.cells[0]?.value;
-                return <EditSensorType sensorTypeId={sensorTypeId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const sensorTypeId = row?.cells[0]?.value;
-                const orgId = row?.cells[1]?.value;
-                return <DeleteSensorTypeModal
-                    sensorTypeId={sensorTypeId}
-                    orgId={orgId}
-                    rowIndex={rowIndex}
-                    refreshSensorTypes={refreshSensorTypes}
-                />
-            }
-        }
-    ]
 }

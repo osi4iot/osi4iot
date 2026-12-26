@@ -10,6 +10,8 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
+import { addressText } from "../Utils/cardModel";
 import FormTitle from "../../Tools/FormTitle";
 import {
     useOrgsDispatch,
@@ -425,6 +427,13 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                     )}
                                 </DataContainer>
                                 </FormSection>
+                                <DetailsSection
+                                    details={[
+                                        { label: "Id", value: orgId },
+                                        { label: "Org hash", value: organizations[orgRowIndex].orgHash, copy: true },
+                                        { label: "Address", value: addressText(organizations[orgRowIndex]) },
+                                    ]}
+                                />
                             </ControlsContainer>
                             <FormButtonsProps
                                 onCancel={onCancel}

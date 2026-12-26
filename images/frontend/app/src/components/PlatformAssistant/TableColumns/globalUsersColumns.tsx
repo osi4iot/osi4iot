@@ -1,5 +1,4 @@
 import { FC, useEffect, useState } from 'react';
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
@@ -28,11 +27,6 @@ export interface IGlobalUser {
 
 }
 
-interface IGlobalUserColumn extends IGlobalUser {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteGlobalUserModalProps {
     rowIndex: number;
     globalUserId: number;
@@ -42,7 +36,7 @@ interface DeleteGlobalUserModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteGlobalUserModal: FC<DeleteGlobalUserModalProps> = ({ rowIndex, globalUserId, refreshGlobalUsers }) => {
+export const DeleteGlobalUserModal: FC<DeleteGlobalUserModalProps> = ({ rowIndex, globalUserId, refreshGlobalUsers }) => {
     const [isGlobalUserDeleted, setIsGlobalUserDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE GLOBAL USER";
@@ -92,7 +86,7 @@ interface EditGlobalUsersProps {
     globalUserId: number;
 }
 
-const EditGlobalUsers: FC<EditGlobalUsersProps> = ({ rowIndex, globalUserId }) => {
+export const EditGlobalUsers: FC<EditGlobalUsersProps> = ({ rowIndex, globalUserId }) => {
     const globalUsersDispatch = useGlobalUsersDispatch()
 
     const handleClick = () => {
@@ -112,65 +106,4 @@ const EditGlobalUsers: FC<EditGlobalUsersProps> = ({ rowIndex, globalUserId }) =
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-
-export const Create_GLOBAL_USERS_COLUMNS = (refreshGlobalUsers: () => void): Column<IGlobalUserColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "First Name",
-            accessor: "firstName"
-        },
-        {
-            Header: "Surname",
-            accessor: "surname"
-        },
-        {
-            Header: "Username",
-            accessor: "login"
-        },
-        {
-            Header: "Email",
-            accessor: "email"
-        },
-        {
-            Header: "Role",
-            accessor: "roleInPlatform",
-            disableFilters: true
-        },
-        {
-            Header: "Seen",
-            accessor: "lastSeenAtAge",
-            disableFilters: true
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const globalUserId = row?.cells[0]?.value;
-                return <EditGlobalUsers globalUserId={globalUserId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const globalUserId = row?.cells[0]?.value;
-                return <DeleteGlobalUserModal globalUserId={globalUserId} rowIndex={rowIndex} refreshGlobalUsers={refreshGlobalUsers} />
-            }
-        }
-    ]
 }

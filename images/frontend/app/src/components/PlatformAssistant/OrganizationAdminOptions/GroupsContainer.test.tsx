@@ -34,14 +34,13 @@ const open = (natsAccessControl: string | null) =>
         );
     });
 const edit = () => {
-    const icons = screen.getAllByRole("row")[1].querySelectorAll("svg");
-    fireEvent.click(icons[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     return JSON.parse(document.querySelector("pre")!.textContent!);
 };
 
-it("shows and edits the values of the group, whatever columns are hidden", async () => {
+it("shows and edits the values of the group", async () => {
     await open("Sub");
-    expect(screen.getByText("Sub")).toBeTruthy();
+    expect(screen.getByText("NATS: subscribe only")).toBeTruthy();
     expect(edit()).toMatchObject({ natsAccessControl: "Sub", gpuUsageEnabled: false, llmEnabled: true });
 });
 
@@ -54,6 +53,6 @@ it("creates a group after having edited another", async () => {
     await open("Sub");
     edit();
     fireEvent.click(screen.getByText("back"));
-    fireEvent.click(screen.getByText((_, e) => e?.tagName === "BUTTON" && /group/i.test(e.textContent ?? "")));
+    fireEvent.click(screen.getByRole("button", { name: "New group" }));
     expect(document.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe("");
 });

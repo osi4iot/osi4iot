@@ -1,5 +1,4 @@
-// Estilos adaptables comunes de las tablas (TableWithPagination, TableWithPaginationAndRowSelection y
-// TableWithPaginationAsync).
+// Estilos adaptables comunes de las tablas (TableWithPagination y TableWithPaginationAsync).
 //  - La tabla ocupa todo el ancho disponible; si sus columnas no caben, se desplaza en horizontal dentro de
 //    su recuadro (nunca la página).
 //  - Cuando el espacio de la tabla es estrecho (consulta de contenedor, no de ventana: también funciona con
@@ -82,11 +81,28 @@ export const paginationCss = css`
     margin-left: 0;
     margin-right: 0;
     flex-wrap: wrap;
-    row-gap: 8px;
+    gap: 8px 4px;
 
     & span input,
     & select {
         width: 90px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 6px;
+    }
+
+    & button {
+        padding: 4px 9px;
+        color: #e8eaed;
+        background-color: #1a1e24;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 6px;
+    }
+    & button:hover:not(:disabled) {
+        background-color: #2c3235;
+    }
+    & button:disabled {
+        color: #6b7280;
+        cursor: default;
     }
 `;
 
@@ -112,12 +128,22 @@ export const tableBodyCss = css`
         border-radius: 5px;
     }
 
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+
     table {
         width: 100%;
     }
 
+    @container platform-table (min-width: ${TABLE_CARD_BREAKPOINT + 1}px) {
+        table tbody tr td {
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+        }
+    }
+
     @container platform-table (max-width: ${TABLE_CARD_BREAKPOINT}px) {
         overflow-x: visible;
+        border: none;
 
         table,
         tbody {

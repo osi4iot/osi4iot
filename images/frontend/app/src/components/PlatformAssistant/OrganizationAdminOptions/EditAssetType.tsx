@@ -7,6 +7,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import { NATURE_OPTIONS } from "../TableColumns/assetsColumns";
 
@@ -565,6 +566,13 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
                                             type='text'
                                         />
                                     }
+                                    <DetailsSection
+                                        details={[
+                                            { label: "Id", value: assetTypeId },
+                                            { label: "Template uid", value: assetTypes[assetTypeRowIndex].assetTypeUid, copy: true },
+                                            { label: "Organization id", value: isPlatformTemplate ? "Every organization" : orgId },
+                                        ]}
+                                    />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />
                             </Form>

@@ -52,6 +52,6 @@ describe("Create control room", () => {
         tables.assets = [{ id: 9, groupId: 5, context: "organization" }];
         tables.digitalTwins = [{ assetId: 9 }];
         render(<ControlRoomButton groupId={5} context="organization" />);
-        expect(screen.getByText("✓ Created")).toBeInTheDocument();
+        expect(screen.getByText("✓ Overview")).toBeInTheDocument();
     });
 });

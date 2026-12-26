@@ -1,5 +1,4 @@
 import { FC, useState, useEffect } from "react";
-import { Column, CellProps } from '../Utils/platformTable';
 import { toast } from "react-toastify";
 import styled from "styled-components";
 import { AxiosResponse, AxiosError } from "axios";
@@ -8,7 +7,7 @@ import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import DeleteIcon from "../Utils/DeleteIcon";
-import DownloadFileIcon from "../Utils/DownloadFileIcon";
+import { DownloadButton } from "../Utils/cardActions";
 import DeleteModal from "../../Tools/DeleteModal";
 
 // A document of a group's knowledge base, as admin_api's
@@ -29,13 +28,8 @@ export interface IKnowledgeFileRow extends IKnowledgeFile {
     lastModifiedString: string;
 }
 
-interface IKnowledgeFileColumn extends IKnowledgeFileRow {
-    download: string;
-    delete: string;
-}
-
 // 512 B, 12.3 KB, 4.56 MB: readable also for small files.
-const formatFileSize = (bytes: number): string => {
+export const formatFileSize = (bytes: number): string => {
     if (!Number.isFinite(bytes) || bytes < 0) return "";
     if (bytes < 1024) return `${bytes} B`;
     const units = ["KB", "MB", "GB"];
@@ -51,7 +45,7 @@ const formatFileSize = (bytes: number): string => {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const STATUS_LABELS: Record<string, { label: string; color: string; title: string }> = {
+export const STATUS_LABELS: Record<string, { label: string; color: string; title: string }> = {
     pending: { label: "Pending", color: "#c9c9c9", title: "Uploaded, waiting for pipelines to index it" },
     indexing: { label: "Indexing…", color: "#f2cc0c", title: "pipelines is extracting the text and computing the embeddings" },
     ready: { label: "Ready", color: "#73bf69", title: "Indexed: the group's AI agents can search it" },
@@ -59,11 +53,6 @@ const STATUS_LABELS: Record<string, { label: string; color: string; title: strin
     unknown: { label: "Unknown", color: "#8e8e8e", title: "admin_api could not read the indexing status (see its log)" },
     disabled: { label: "Not indexed", color: "#8e8e8e", title: "This platform has no knowledge database (it needs Patroni)" },
 };
-
-const StatusText = styled.span<{ color: string }>`
-    color: ${(props) => props.color};
-    font-weight: 600;
-`;
 
 const TitleCell = styled.span<{ untitled: boolean }>`
     display: inline-flex;
@@ -96,11 +85,6 @@ const TitleEditInput = styled.input`
     outline: none;
 `;
 
-const ErrorText = styled.span`
-    color: #f2495c;
-    white-space: normal;
-`;
-
 const knowledgeFileUrl = (action: string, groupId: number, fileName: string) =>
     `${protocol}://${domainName}/admin_api/group_knowledge_${action}/${groupId}/${encodeURIComponent(fileName)}`;
 
@@ -113,7 +97,7 @@ interface EditableTitleProps {
 
 // The document's title: click to edit; Enter or leaving the field saves,
 // Escape cancels. An empty title shows the file name.
-const EditableTitle: FC<EditableTitleProps> = ({ groupId, fileName, title, refreshKnowledgeFiles }) => {
+export const EditableTitle: FC<EditableTitleProps> = ({ groupId, fileName, title, refreshKnowledgeFiles }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const [editing, setEditing] = useState(false);
@@ -174,12 +158,11 @@ const EditableTitle: FC<EditableTitleProps> = ({ groupId, fileName, title, refre
 };
 
 interface DownloadKnowledgeFileProps {
-    rowIndex: number;
     groupId: number;
     fileName: string;
 }
 
-const DownloadKnowledgeFile: FC<DownloadKnowledgeFileProps> = ({ rowIndex, groupId, fileName }) => {
+export const DownloadKnowledgeFile: FC<DownloadKnowledgeFileProps> = ({ groupId, fileName }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
 
@@ -203,9 +186,7 @@ const DownloadKnowledgeFile: FC<DownloadKnowledgeFileProps> = ({ rowIndex, group
     };
 
     return (
-        <span onClick={handleClick} title={`Download ${fileName}`}>
-            <DownloadFileIcon rowIndex={rowIndex} />
-        </span>
+        <DownloadButton title={`Download ${fileName}`} onClick={handleClick} />
     );
 };
 
@@ -216,7 +197,7 @@ interface DeleteKnowledgeFileModalProps {
     refreshKnowledgeFiles: () => void;
 }
 
-const DeleteKnowledgeFileModal: FC<DeleteKnowledgeFileModalProps> = ({
+export const DeleteKnowledgeFileModal: FC<DeleteKnowledgeFileModalProps> = ({
     rowIndex,
     groupId,
     fileName,
@@ -260,90 +241,4 @@ const DeleteKnowledgeFileModal: FC<DeleteKnowledgeFileModalProps> = ({
     const [showModal] = DeleteModal(title, question, consequences, action, isSubmitting, showLoader);
 
     return <DeleteIcon action={showModal} rowIndex={rowIndex} />;
-};
-
-export const Create_KNOWLEDGE_COLUMNS = (
-    groupId: number,
-    refreshKnowledgeFiles: () => void,
-): Column<IKnowledgeFileColumn>[] => {
-    return [
-        {
-            Header: "Title",
-            accessor: "title",
-            Cell: ({ row }: CellProps<IKnowledgeFileColumn>) => (
-                <EditableTitle
-                    groupId={groupId}
-                    fileName={row.original.fileName}
-                    title={row.original.title || ""}
-                    refreshKnowledgeFiles={refreshKnowledgeFiles}
-                />
-            ),
-        },
-        {
-            Header: "File",
-            accessor: "fileName",
-        },
-        {
-            Header: "Size",
-            // The bytes, so it sorts by size; shown in B, KB, MB or GB.
-            accessor: "size",
-            Cell: ({ value }: CellProps<IKnowledgeFileColumn, number>) => <span>{formatFileSize(value)}</span>,
-        },
-        {
-            Header: "Last modified",
-            accessor: "lastModifiedString",
-        },
-        {
-            Header: "Status",
-            accessor: "status",
-            Cell: ({ value }: CellProps<IKnowledgeFileColumn, string>) => {
-                // No status: the admin_api answering is older than the knowledge
-                // bases' indexing (it does not report it).
-                const status = value
-                    ? STATUS_LABELS[value] || { label: value, color: "white", title: "" }
-                    : { label: "Unknown", color: "#8e8e8e", title: "admin_api did not report the indexing status: update admin_api" };
-                return (
-                    <StatusText color={status.color} title={status.title}>
-                        {status.label}
-                    </StatusText>
-                );
-            },
-        },
-        {
-            Header: "Chunks",
-            accessor: "numChunks",
-            // Fragments of text indexed for search (only once it is ready).
-            Cell: ({ row, value }: CellProps<IKnowledgeFileColumn, number>) =>
-                row.original.status === "ready" ? <span>{value ?? 0}</span> : <span>-</span>,
-        },
-        {
-            // Why the document could not be indexed (empty when it was).
-            Header: "Indexing error",
-            accessor: "error",
-            Cell: ({ value }: CellProps<IKnowledgeFileColumn, string>) => <ErrorText title={value}>{value || ""}</ErrorText>,
-        },
-        {
-            Header: "",
-            accessor: "download",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: ({ row }: CellProps<IKnowledgeFileColumn>) => (
-                <DownloadKnowledgeFile rowIndex={row.index} groupId={groupId} fileName={row.original.fileName} />
-            ),
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: ({ row }: CellProps<IKnowledgeFileColumn>) => (
-                <DeleteKnowledgeFileModal
-                    rowIndex={row.index}
-                    groupId={groupId}
-                    fileName={row.original.fileName}
-                    refreshKnowledgeFiles={refreshKnowledgeFiles}
-                />
-            ),
-        },
-    ];
 };

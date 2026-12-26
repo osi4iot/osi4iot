@@ -1,5 +1,4 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
 import { toast } from 'react-toastify';
 import { axiosAuth, getDomainName, getProtocol } from '../../../tools/tools';
 import { useAuthState, useAuthDispatch } from '../../../contexts/authContext';
@@ -21,11 +20,6 @@ export interface IMlModel {
 }
 
 
-interface IMlModelColumn extends IMlModel {
-    edit: string;
-    delete: string;
-}
-
 interface DeleteMlModelModalProps {
     rowIndex: number;
     groupId: number;
@@ -36,7 +30,7 @@ interface DeleteMlModelModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteMlModelModal: FC<DeleteMlModelModalProps> = ({ rowIndex, groupId, mlModelId, refreshMlModels }) => {
+export const DeleteMlModelModal: FC<DeleteMlModelModalProps> = ({ rowIndex, groupId, mlModelId, refreshMlModels }) => {
     const [isMlModelDeleted, setIsMlModelDeleted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "DELETE ML MODEL";
@@ -88,7 +82,7 @@ interface EditMlModelProps {
     mlModelId: number;
 }
 
-const EditMlModel: FC<EditMlModelProps> = ({ rowIndex, mlModelId }) => {
+export const EditMlModel: FC<EditMlModelProps> = ({ rowIndex, mlModelId }) => {
     const mlModelsDispatch = useMlModelsDispatch()
 
     const handleClick = () => {
@@ -108,63 +102,4 @@ const EditMlModel: FC<EditMlModelProps> = ({ rowIndex, mlModelId }) => {
             <EditIcon rowIndex={rowIndex} />
         </span>
     )
-}
-
-
-export const Create_ML_MODELS_COLUMNS = (refreshMlModels: () => void): Column<IMlModelColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: 'equals'
-        },
-        {
-            Header: "GroupId",
-            accessor: "groupId",
-            filter: 'equals'
-        },
-        {
-            Header: "Reference",
-            accessor: "mlModelUid"
-        },
-        {
-            Header: "Description",
-            accessor: "description"
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const mlModelId = row?.cells[0]?.value;
-                return <EditMlModel mlModelId={mlModelId} rowIndex={rowIndex} />
-            }
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const mlModelId = row?.cells[0]?.value;
-                const groupId = row?.cells[1]?.value;
-                return <DeleteMlModelModal
-                    mlModelId={mlModelId}
-                    groupId={groupId}
-                    rowIndex={rowIndex}
-                    refreshMlModels={refreshMlModels}
-                />
-            }
-        }
-    ]
 }

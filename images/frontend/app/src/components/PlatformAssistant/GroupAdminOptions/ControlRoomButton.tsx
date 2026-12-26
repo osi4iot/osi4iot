@@ -4,6 +4,8 @@
 // any other digital twin (admin_api asset/controlRoom.ts). Only the group's administrators create it.
 import { FC, useState } from "react";
 import styled from "styled-components";
+import { LayoutDashboard } from "lucide-react";
+import { CardButton } from "../Utils/cardActions";
 import { toast } from "react-toastify";
 import { AxiosError, AxiosResponse } from "axios";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
@@ -42,27 +44,8 @@ export const controlRoomStatus = (
     return digitalTwins.some((dt) => dt.assetId === asset.id) ? "ready" : "asset";
 };
 
-const Button = styled.button`
-    background-color: #3274d9;
-    padding: 4px 10px;
-    color: white;
-    border: 1px solid #2c3235;
-    border-radius: 10px;
-    cursor: pointer;
-    font-size: 12px;
-    white-space: nowrap;
-
-    &:hover {
-        background-color: #2461c0;
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
-`;
-
 const Ready = styled.span`
+    align-self: center;
     color: #7ed99a;
     white-space: nowrap;
 `;
@@ -76,7 +59,7 @@ const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = 
     const status = controlRoomStatus(assets, digitalTwins, groupId, context);
     const what = context === "group" ? "control room" : "overview";
 
-    if (status === "ready") return <Ready title={`The ${what} is in Contents, beside the map, and in the switcher (Ctrl K): open it as any digital twin`}>✓ Created</Ready>;
+    if (status === "ready") return <Ready title={`The ${what} is in Contents, beside the map, and in the switcher (Ctrl K): open it as any digital twin`}>✓ {context === "group" ? "Control room" : "Overview"}</Ready>;
 
     const create = () => {
         setCreating(true);
@@ -94,9 +77,9 @@ const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = 
     };
 
     return (
-        <Button type="button" onClick={create} disabled={creating}>
-            {creating ? "Creating…" : status === "asset" ? `Recreate ${what}` : `Create ${what}`}
-        </Button>
+        <CardButton type="button" onClick={create} disabled={creating}>
+            <LayoutDashboard size={14} /> {creating ? "Creating…" : status === "asset" ? `Recreate ${what}` : `Create ${what}`}
+        </CardButton>
     );
 };
 

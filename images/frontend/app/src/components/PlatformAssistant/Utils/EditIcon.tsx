@@ -1,6 +1,8 @@
 import { FC } from "react";
 import { FaEdit } from "react-icons/fa";
 import styled from "styled-components";
+import { Pencil } from "lucide-react";
+import { CardButton, useInCard } from "./cardActions";
 
 const FaEditStyled = styled(FaEdit as any)`
     font-size: 18px;
@@ -38,6 +40,12 @@ interface EditIconProps {
 }
 
 const EditIcon: FC<EditIconProps> = ({ rowIndex }) => {
+    if (useInCard())
+        return (
+            <CardButton type="button">
+                <Pencil size={14} /> Edit
+            </CardButton>
+        );
     return (
         <IconContainer rowIndex={rowIndex}>
             <FaEditWrapper rowIndex={rowIndex} >

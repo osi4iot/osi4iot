@@ -7,6 +7,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
+import DetailsSection from "../Utils/DetailsSection";
 import FormTitle from "../../Tools/FormTitle";
 import {
     useGlobalUserIdToEdit,
@@ -149,6 +150,12 @@ const EditGlobalUser: FC<EditGlobalUserProps> = ({ globalUsers, backToTable, ref
                                         name="isGrafanaAdmin"
                                         options={platformAdminOptions}
                                         type='text'
+                                    />
+                                    <DetailsSection
+                                        details={[
+                                            { label: "Id", value: globalUserId },
+                                            { label: "Last seen", value: globalUsers[globalUserRowIndex].lastSeenAtAge },
+                                        ]}
                                     />
                                 </ControlsContainer>
                                 <FormButtonsProps onCancel={onCancel} isValid={formik.isValid} isSubmitting={formik.isSubmitting} />

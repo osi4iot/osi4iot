@@ -1,10 +1,10 @@
-import { Column } from '../Utils/platformTable';
 import { reloadTable } from "../../../state";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { AxiosResponse, AxiosError } from "axios";
 import EditIcon from "../Utils/EditIcon";
 import DeleteIcon from "../Utils/DeleteIcon";
-import { FC, useState, useEffect, SyntheticEvent } from "react";
+import { DownloadButton } from "../Utils/cardActions";
+import { FC, useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
@@ -17,7 +17,6 @@ import {
     setAssetS3FolderRowIndexToEdit,
     useAssetS3FolderDispatch,
 } from "../../../contexts/assetS3FolderOptions";
-import DownloadFileIcon from "../Utils/DownloadFileIcon";
 import DownloadS3FolderZipFile from "../../Tools/DownloadS3FolderZipFile";
 
 export default interface IAssetS3Folder {
@@ -41,30 +40,23 @@ export default interface IAssetS3Folder {
     updated?: string;
 }
 
-interface IAssetS3FolderColumn extends IAssetS3Folder {
-    downloadZipFile: string;
-    edit: string;
-    delete: string;
-}
-
+// (only of the current version of a folder)
 interface DeleteAssetS3FolderModalProps {
     rowIndex: number;
     groupId: number;
     assetId: number;
     folderName: string;
-    isCurrent: boolean | string;
     refreshAssetS3Folders: () => void;
 }
 
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const DeleteAssetS3FolderModal: FC<DeleteAssetS3FolderModalProps> = ({
+export const DeleteAssetS3FolderModal: FC<DeleteAssetS3FolderModalProps> = ({
     rowIndex,
     groupId,
     assetId,
     folderName,
-    isCurrent,
     refreshAssetS3Folders,
 }) => {
     const [isAssetS3FolderDeleted, setIsAssetS3FolderDeleted] = useState(false);
@@ -109,12 +101,7 @@ const DeleteAssetS3FolderModal: FC<DeleteAssetS3FolderModalProps> = ({
     const [showModal] = DeleteModal(title, question, consequences, action, isSubmitting, showLoader);
 
     return (
-        <DeleteIcon
-            action={showModal}
-            rowIndex={rowIndex}
-            undeletable={isCurrent === "No"}
-            undeletableMessage="Only current asset S3 folder can be deleted."
-        />
+        <DeleteIcon action={showModal} rowIndex={rowIndex} />
     );
 };
 
@@ -123,7 +110,7 @@ interface EditAssetS3FolderProps {
     assetS3FolderId: number;
 }
 
-const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ rowIndex, assetS3FolderId }) => {
+export const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ rowIndex, assetS3FolderId }) => {
     const assetS3FolderDispatch = useAssetS3FolderDispatch();
 
     const handleClick = () => {
@@ -145,14 +132,12 @@ const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ rowIndex, assetS3Folder
 };
 
 interface DownLoadZipFileProps {
-    rowIndex: number;
     groupId: number;
     assetId: number;
     folderName: string;
-    isCurrent: boolean | string;
 }
 
-const DownLoadZipFile: FC<DownLoadZipFileProps> = ({ rowIndex, groupId, assetId, folderName, isCurrent }) => {
+export const DownLoadZipFile: FC<DownLoadZipFileProps> = ({ groupId, assetId, folderName }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -222,144 +207,7 @@ const DownLoadZipFile: FC<DownLoadZipFileProps> = ({ rowIndex, groupId, assetId,
         changeSelectedFinalDate,
     );
 
-    const handleClick = (e: SyntheticEvent) => {
-        if ((isCurrent as string) === "No") {
-            const message = "Only current asset S3 folders can be downloaded.";
-            toast.error(message);
-            return;
-        }
-        showModal();
-    };
-
     return (
-        <span onClick={handleClick}>
-            <DownloadFileIcon rowIndex={rowIndex} />
-        </span>
+        <DownloadButton title="Download its data as a .zip" onClick={showModal} />
     );
-};
-
-export const Create_ASSET_S3_FOLDER_COLUMNS = (refreshAssetS3Folders: () => void): Column<IAssetS3FolderColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: "equals",
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: "equals",
-        },
-        {
-            Header: "GroupId",
-            accessor: "groupId",
-            filter: "equals",
-        },
-        {
-            Header: "AssetId",
-            accessor: "assetId",
-            filter: "equals",
-        },
-        {
-            Header: "FolderName",
-            accessor: "folderName",
-            filter: "equals",
-        },
-        {
-            Header: "Version",
-            accessor: "version",
-            filter: "equals",
-        },
-        {
-            Header: "Nº of files",
-            accessor: "parquetFileCount",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: "Total size (Mb)",
-            accessor: "parquetTotalMBytes",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: "Last storage",
-            accessor: "lastS3Storage",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: "Is current",
-            accessor: "isCurrent",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: () => (
-                <div style={{ backgroundColor: "#202226" }}>
-                    Download
-                    <br />
-                    zip file
-                </div>
-            ),
-            accessor: "downloadZipFile",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter(row => row.index === rowIndex)[0];
-                const groupId = row?.cells[2]?.value;
-                const assetId = row?.cells[3]?.value;
-                const folderName = row?.cells[4]?.value;
-                const isCurrent = row?.cells[9]?.value;
-                return (
-                    <DownLoadZipFile
-                        rowIndex={rowIndex}
-                        groupId={groupId}
-                        assetId={assetId}
-                        folderName={folderName}
-                        isCurrent={isCurrent}
-                    />
-                );
-            },
-        },
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: any) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: any) => row.index === rowIndex)[0];
-                const assetS3FolderId = row?.cells[0]?.value;
-                return (
-                    <EditAssetS3Folder assetS3FolderId={assetS3FolderId} rowIndex={rowIndex} />
-                );
-            },
-        },
-        {
-            Header: "",
-            accessor: "delete",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: any) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: any) => row.index === rowIndex)[0];
-                const groupId = row?.cells[2]?.value;
-                const assetId = row?.cells[3]?.value;
-                const folderName = row?.cells[4]?.value;
-                const isCurrent = row?.cells[9]?.value;
-                return (
-                    <DeleteAssetS3FolderModal
-                        groupId={groupId}
-                        assetId={assetId}
-                        folderName={folderName}
-                        rowIndex={rowIndex}
-                        isCurrent={isCurrent}
-                        refreshAssetS3Folders={refreshAssetS3Folders}
-                    />
-                );
-            },
-        },
-    ];
 };

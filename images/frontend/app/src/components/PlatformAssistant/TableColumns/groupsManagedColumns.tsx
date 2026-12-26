@@ -1,10 +1,7 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
-import styled from "styled-components";
-import ExChangeIcon from '../Utils/ExchangeIcon';
+import { RefreshCcw, UserPlus, UserX } from "lucide-react";
+import { CardButton } from "../Utils/cardActions";
 import EditIcon from '../Utils/EditIcon';
-import AddUsersIcon from '../Utils/AddUsersIcon';
-import RemoveUsersIcon from '../Utils/RemoveUsersIcon';
 import {
     setGroupManagedIdToCreateGroupMembers,
     setGroupManagedIdToEdit,
@@ -23,8 +20,6 @@ import { IGroupManagedData } from '../../../contexts/groupsManagedOptions/interf
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
-import { canAdministerGroup } from '../../../tools/groupRoles';
-import ControlRoomButton from '../GroupAdminOptions/ControlRoomButton';
 
 
 interface AddGroupMembersProps {
@@ -32,7 +27,7 @@ interface AddGroupMembersProps {
     groupManagedId: number;
 }
 
-const AddGroupMembers: FC<AddGroupMembersProps> = ({ rowIndex, groupManagedId }) => {
+export const AddGroupMembers: FC<AddGroupMembersProps> = ({ rowIndex, groupManagedId }) => {
     const groupsManagedDispatch = useGroupsManagedDispatch()
 
     const handleClick = () => {
@@ -47,14 +42,13 @@ const AddGroupMembers: FC<AddGroupMembersProps> = ({ rowIndex, groupManagedId })
     };
 
     return (
-        <span onClick={handleClick}>
-            <AddUsersIcon rowIndex={rowIndex} />
-        </span>
+        <CardButton type="button" onClick={handleClick}>
+            <UserPlus size={14} /> Add members
+        </CardButton>
     )
 }
 
 interface RemoveAllGroupMembersModalProps {
-    rowIndex: number;
     groupId: number;
     refreshGroupMembers: () => void;
 }
@@ -62,7 +56,7 @@ interface RemoveAllGroupMembersModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const RemoveAllGroupMembersModal: FC<RemoveAllGroupMembersModalProps> = ({ rowIndex, groupId, refreshGroupMembers }) => {
+export const RemoveAllGroupMembersModal: FC<RemoveAllGroupMembersModalProps> = ({ groupId, refreshGroupMembers }) => {
     const [isGroupMembersRemoved, setIsGroupMembersRemoved] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "REMOVE ALL GROUP MEMBERS";
@@ -104,18 +98,19 @@ const RemoveAllGroupMembersModal: FC<RemoveAllGroupMembersModalProps> = ({ rowIn
     const [showModal] = DeleteModal(title, question, consequences, action, isSubmitting, showLoader, width);
 
     return (
-        <RemoveUsersIcon action={showModal} rowIndex={rowIndex} />
+        <CardButton type="button" $danger onClick={showModal}>
+            <UserX size={14} /> Remove all members
+        </CardButton>
     )
 }
 
 
 interface ChangeGroupHashModalProps {
-    rowIndex: number;
     groupId: number;
     refreshGroupsManaged: () => void;
 }
 
-const ChangeGroupHashModal: FC<ChangeGroupHashModalProps> = ({ rowIndex, groupId, refreshGroupsManaged }) => {
+export const ChangeGroupHashModal: FC<ChangeGroupHashModalProps> = ({ groupId, refreshGroupsManaged }) => {
     const [isGroupHashChanged, setIsGroupHashChanged] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "CHANGE GROUP HASH";
@@ -157,7 +152,9 @@ const ChangeGroupHashModal: FC<ChangeGroupHashModalProps> = ({ rowIndex, groupId
     const [showModal] = ChangeModal(title, question, consequences, action, isSubmitting, showLoader, width);
 
     return (
-        <ExChangeIcon action={showModal} rowIndex={rowIndex} />
+        <CardButton type="button" $danger onClick={showModal}>
+            <RefreshCcw size={14} /> Change hash
+        </CardButton>
     )
 }
 
@@ -167,7 +164,7 @@ interface EditGroupManagedProps {
     groupManagedData: IGroupManagedData;
 }
 
-const EditGroupManaged: FC<EditGroupManagedProps> = ({ rowIndex, groupId, groupManagedData}) => {
+export const EditGroupManaged: FC<EditGroupManagedProps> = ({ rowIndex, groupId, groupManagedData}) => {
     const groupsManagedDispatch = useGroupsManagedDispatch();
 
     const handleClick = () => {
@@ -191,16 +188,6 @@ const EditGroupManaged: FC<EditGroupManagedProps> = ({ rowIndex, groupId, groupM
     )
 }
 
-const StyledHeader = styled.div`
-    background-color: #202226;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    flex-direction: column;
-    height: 100%;
-    width: 80px;
-`;
-
 export interface IGroupManaged {
     id: number;
     name: string;
@@ -221,189 +208,4 @@ export interface IGroupManaged {
     ragEnabled?: boolean;
     // the user's role in the group (README, "Permissions"); the administrators of the org and platform: Admin
     roleInGroup?: "Admin" | "Editor" | "Viewer";
-}
-
-// what only the group's administrators do (members, hash, settings): an Editor sees why it is not there
-const AdminOnly = styled.span`
-    display: inline-block;
-    width: 100%;
-    text-align: center;
-    color: #6b7280;
-    cursor: default;
-`;
-
-const adminOnly = <AdminOnly title="Only the group's administrators">—</AdminOnly>;
-
-interface IGroupManagedColumn extends IGroupManaged {
-    addGroupMembers: string;
-    removeAllGroupMembers: string;
-    changeGroupHash: string;
-    edit: string;
-}
-
-export const CREATE_GROUPS_MANAGED_COLUMNS = (refreshGroupMembers: () => void, refreshGroupsManaged: () => void): Column<IGroupManagedColumn>[] => {
-    return [
-        {
-            Header: "GroupId",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "OrgId",
-            accessor: "orgId",
-            filter: 'equals'
-        },
-        {
-            Header: "Name",
-            accessor: "name"
-        },
-        {
-            Header: "Acronym",
-            accessor: "acronym"
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Your<br />role</div>,
-            accessor: "roleInGroup",
-            disableFilters: true,
-            Cell: (props: { value?: string }) => <span>{props.value || "Admin"}</span>
-        },
-        {
-            Header: "Type",
-            accessor: "isOrgDefaultGroup",
-            disableFilters: true
-        },        
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Folder<br />permission</div>,
-            accessor: "folderPermission",
-            disableFilters: true
-        },
-        {
-            Header: "Group hash",
-            accessor: "groupUid",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>NATS<br />acc</div>,
-            accessor: "natsAccessControl",
-            disableFilters: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const natsAccessControl = row?.original?.natsAccessControl;
-                const style: React.CSSProperties = {
-                    color: natsAccessControl === "None" ? 'red' : 'white'
-                };
-                return <span style={style}>{natsAccessControl}</span>;
-            }
-        },        
-        {
-            Header: "telegramInvitationLink",
-            accessor: "telegramInvitationLink",
-            disableFilters: true,
-            disableSortBy: true,
-        },
-        {
-            Header: "telegramChatId",
-            accessor: "telegramChatId",
-            disableFilters: true
-        },        
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Floor<br />number</div>,
-            accessor: "floorNumber",
-            disableFilters: true
-        },
-        {
-            Header: "featureIndex",
-            accessor: "featureIndex",
-            disableFilters: true
-        },
-        {
-            Header: "outerBounds",
-            accessor: "outerBounds",
-            disableFilters: true
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Add<br />members</div>,
-            accessor: "addGroupMembers",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                if (!canAdministerGroup(row?.original)) return adminOnly;
-                return <AddGroupMembers rowIndex={rowIndex} groupManagedId={parseInt(groupId, 10)} />
-            }
-        },
-        {
-            Header: () => <StyledHeader><div>Remove</div><div>all members</div></StyledHeader>,
-            accessor: "removeAllGroupMembers",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                if (!canAdministerGroup(row?.original)) return adminOnly;
-                return <RemoveAllGroupMembersModal groupId={groupId} rowIndex={rowIndex} refreshGroupMembers={refreshGroupMembers} />
-            }
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Change<br />hash</div>,
-            accessor: "changeGroupHash",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.cells[0]?.value;
-                if (!canAdministerGroup(row?.original)) return adminOnly;
-                return <ChangeGroupHashModal groupId={groupId} rowIndex={rowIndex} refreshGroupsManaged={refreshGroupsManaged} />
-            }
-        },        
-        {
-            Header: "",
-            accessor: "edit",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.original?.id;
-                if (!canAdministerGroup(row?.original)) return adminOnly;
-                const name = row?.original?.name;
-                const acronym = row?.original?.acronym;
-                const orgId = row?.original?.orgId;
-                const folderPermission = row?.original?.folderPermission;
-                const natsAccessControl = row?.original?.natsAccessControl;
-                const telegramInvitationLink = row?.original?.telegramInvitationLink;
-                const telegramChatId = row?.original?.telegramChatId;
-                const groupManagedData = {
-                    groupId,
-                    name,
-                    acronym,
-                    orgId,
-                    folderPermission,
-                    natsAccessControl,
-                    telegramInvitationLink,
-                    telegramChatId,
-                }
-                return <EditGroupManaged rowIndex={rowIndex} groupId={groupId} groupManagedData={groupManagedData} />
-            }
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Control<br />room</div>,
-            id: "controlRoom",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const groupId = row?.original?.id;
-                if (!canAdministerGroup(row?.original)) return adminOnly;
-                return <ControlRoomButton groupId={groupId} context="group" />;
-            }
-        },
-    ]
 }

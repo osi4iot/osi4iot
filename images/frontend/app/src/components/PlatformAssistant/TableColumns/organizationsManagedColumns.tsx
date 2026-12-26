@@ -1,7 +1,4 @@
 import { FC, useState, useEffect } from 'react';
-import { Column } from '../Utils/platformTable';
-import AddUsersIcon from '../Utils/AddUsersIcon';
-import RemoveUsersIcon from '../Utils/RemoveUsersIcon';
 import { ORGS_MANAGED_OPTIONS } from '../Utils/platformAssistantOptions';
 import {
     useOrgsManagedDispatch,
@@ -16,7 +13,8 @@ import DeleteModalWithSelect from '../../Tools/DeleteModalWithSelect';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
-import { OrgOverviewButton } from "../GroupAdminOptions/ControlRoomButton";
+import { UserPlus, UserX } from "lucide-react";
+import { CardButton } from "../Utils/cardActions";
 
 interface AddOrgUsersProps {
     rowIndex: number;
@@ -24,7 +22,7 @@ interface AddOrgUsersProps {
 }
 
 
-const AddOrgUsers: FC<AddOrgUsersProps> = ({ rowIndex, orgManagedId }) => {
+export const AddOrgUsers: FC<AddOrgUsersProps> = ({ rowIndex, orgManagedId }) => {
     const orgsManagedDispatch = useOrgsManagedDispatch()
 
     const handleClick = () => {
@@ -39,14 +37,13 @@ const AddOrgUsers: FC<AddOrgUsersProps> = ({ rowIndex, orgManagedId }) => {
     };
 
     return (
-        <span onClick={handleClick}>
-            <AddUsersIcon rowIndex={rowIndex} />
-        </span>
+        <CardButton type="button" onClick={handleClick}>
+            <UserPlus size={14} /> Add users
+        </CardButton>
     )
 }
 
 interface RemoveAllOrgUsersModalProps {
-    rowIndex: number;
     orgId: number;
     refreshOrgUsers: () => void;
 }
@@ -54,7 +51,7 @@ interface RemoveAllOrgUsersModalProps {
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const RemoveAllOrgUsersModal: FC<RemoveAllOrgUsersModalProps> = ({ rowIndex, orgId, refreshOrgUsers }) => {
+export const RemoveAllOrgUsersModal: FC<RemoveAllOrgUsersModalProps> = ({ orgId, refreshOrgUsers }) => {
     const [isGroupMembersRemoved, setIsGroupMembersRemoved] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "REMOVE ALL ORG USERS";
@@ -113,7 +110,9 @@ const RemoveAllOrgUsersModal: FC<RemoveAllOrgUsersModalProps> = ({ rowIndex, org
         );
 
     return (
-        <RemoveUsersIcon action={showModal} rowIndex={rowIndex} />
+        <CardButton type="button" $danger onClick={showModal}>
+            <UserX size={14} /> Remove all users
+        </CardButton>
     )
 }
 
@@ -131,99 +130,4 @@ export interface IOrgManaged {
     llmProviderUrl: string;
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
-}
-
-interface IOrgManagedColumn extends IOrgManaged {
-    addOrgUsers: string;
-    removeAllOrgUsers: string;
-}
-
-export const CREATE_ORGS_MANAGED_COLUMNS = (refreshOrgUsers: () => void): Column<IOrgManagedColumn>[] => {
-    return [
-        {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals'
-        },
-        {
-            Header: "Name",
-            accessor: "name",
-        },
-        {
-            Header: "Acronym",
-            accessor: "acronym"
-        },
-        {
-            Header: "Role",
-            accessor: "role"
-        },        
-        {
-            Header: "City",
-            accessor: "city",
-            disableFilters: true,
-        },
-        {
-            Header: "Country",
-            accessor: "country",
-            disableFilters: true
-        },
-        {
-            Header: "Building_Id",
-            accessor: "buildingId",
-            disableFilters: true
-        },
-        {
-            Header: "Org hash",
-            accessor: "orgHash",
-            disableFilters: true
-        },
-        {
-            Header: "NATS acc",
-            accessor: "natsAccessControl",
-            disableFilters: true,
-            Cell: (props: { value?: string }) => {
-                const natsAccessControl = props.value;
-                const style: React.CSSProperties = {
-                    color: natsAccessControl === "None" ? 'red' : 'white'
-                };
-                return <span style={style}>{natsAccessControl}</span>;
-            }             
-        },        
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Org<br />overview</div>,
-            id: "orgOverview",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                // its indicators (Organization overview): a virtual asset and digital twin in its default group
-                return <OrgOverviewButton orgId={parseInt(row?.cells[0]?.value, 10)} />;
-            }
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Add<br />users</div>,
-            accessor: "addOrgUsers",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const orgManagedId = row?.cells[0]?.value;
-                return <AddOrgUsers rowIndex={rowIndex} orgManagedId={parseInt(orgManagedId, 10)} />
-            }
-        },
-        {
-            Header: () => <div style={{ backgroundColor: '#202226' }}>Remove<br />all users</div>,
-            accessor: "removeAllOrgUsers",
-            disableFilters: true,
-            disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
-                const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const orgId = row?.cells[0]?.value;
-                return <RemoveAllOrgUsersModal orgId={orgId} rowIndex={rowIndex} refreshOrgUsers={refreshOrgUsers} />
-            }
-        }
-    ]
 }
