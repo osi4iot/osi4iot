@@ -92,3 +92,7 @@ export const reportLines = (floors: FloorReport[], kind: SiteKind): { lines: str
     }
     return { lines, used };
 };
+
+// The colour of each space of a floor, on its plan and in its list
+const SPACE_COLORS = ["#4f9dff", "#f0a04b", "#5fc98a", "#c98bf0", "#f07a8c", "#3fc6cf", "#e3c94f", "#8f9bff"];
+export const spaceColor = (index: number): string => SPACE_COLORS[index % SPACE_COLORS.length];

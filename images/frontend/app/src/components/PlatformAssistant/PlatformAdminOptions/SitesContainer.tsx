@@ -2,7 +2,7 @@
 // plan of each one with the names of its spaces, which are changed there, and the organizations that have each site.
 import { FC, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { Building, ChevronDown, ChevronRight, Download, Layers, Pencil, Plus, RefreshCw, Trash2, Trees, Upload } from "lucide-react";
+import { Building, Building2, ChevronDown, ChevronRight, Download, Layers, MapPin, Pencil, Plus, RefreshCw, Shapes, Trash2, Trees, Upload } from "lucide-react";
 import { toast } from "react-toastify";
 import { reloadTable, useTable } from "../../../state";
 import { panelColors as c, focusRing } from "../DigitalTwin3DViewer/AssistantPanel/controls";
@@ -12,9 +12,16 @@ import { ISpace } from "../TableColumns/spaces";
 import FloorPlan from "../Utils/FloorPlan";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { DeleteForm, FloorForm, SiteForm, UploadForm } from "./SitePanels";
-import { floorLabel, OrgSites, plural, sitesOf } from "./sitesModel";
+import { floorLabel, OrgSites, plural, sitesOf, spaceColor } from "./sitesModel";
 
 type Panel = "new site" | "edit" | "new floor" | "upload" | "delete" | null;
+
+const DANGER = "#c9303f";
+const DANGER_HOVER = "#a92533";
+const LAND = "#7bc47f";
+const FLOOR = "#f0b35a";
+const SPACES = "#c792ea";
+const ORGS = "#4fc3c7";
 
 const Page = styled.div`
     width: 100%;
@@ -55,8 +62,32 @@ const Page = styled.div`
     button:hover:not(:disabled) {
         background: ${c.hover};
     }
-    button:disabled {
+    /* what makes something, in blue; what deletes, in red */
+    button.primary,
+    button[type="submit"] {
+        color: white;
+        background: ${c.accentStrong};
+        border-color: ${c.accentStrong};
+    }
+    button.primary:hover:not(:disabled),
+    button[type="submit"]:hover:not(:disabled) {
+        background: ${c.accentHover};
+    }
+    button.danger,
+    button[type="submit"].error {
+        color: white;
+        background: ${DANGER};
+        border-color: ${DANGER};
+    }
+    button.danger:hover:not(:disabled),
+    button[type="submit"].error:hover:not(:disabled) {
+        background: ${DANGER_HOVER};
+    }
+    button:disabled,
+    button[type="submit"]:disabled {
         color: ${c.textDisabled};
+        background: ${c.raised};
+        border-color: ${c.border};
         cursor: default;
     }
 `;
@@ -92,9 +123,10 @@ const Row = styled.div<{ $selected: boolean; $depth: number }>`
     align-items: center;
     gap: 6px;
     padding-left: ${(p) => p.$depth * 20}px;
-    background: ${(p) => (p.$selected ? c.selected : "transparent")};
+    background: ${(p) => (p.$selected ? c.accentSoft : "transparent")};
+    box-shadow: ${(p) => (p.$selected ? `inset 3px 0 0 ${c.accent}` : "none")};
     &:hover {
-        background: ${(p) => (p.$selected ? c.selected : c.hover)};
+        background: ${(p) => (p.$selected ? c.accentSoft : c.hover)};
     }
 
     button {
@@ -115,9 +147,36 @@ const Row = styled.div<{ $selected: boolean; $depth: number }>`
     svg {
         flex: none;
     }
+    /* how many floors or spaces it has */
+    .count {
+        margin-right: 10px;
+        padding: 0 7px;
+        border-radius: 9px;
+        font-size: 11px;
+        line-height: 18px;
+        color: ${c.textMuted};
+        background: ${c.track};
+    }
 `;
 
 const Plan = styled.div`
+    overflow: hidden;
+
+    .leaflet-bar {
+        border: 1px solid ${c.border};
+    }
+    .leaflet-bar a {
+        color: ${c.text};
+        background: ${c.raised};
+        border-color: ${c.border};
+    }
+    .leaflet-bar a:hover {
+        background: ${c.accentStrong};
+    }
+    .leaflet-bar a.leaflet-disabled {
+        color: ${c.textDisabled};
+        background: ${c.raised};
+    }
     flex: 1;
     min-width: 0;
     display: flex;
@@ -157,28 +216,68 @@ const Side = styled.aside`
         margin: 0;
         color: ${c.textMuted};
     }
-    dl {
+`;
+
+// What the side panel says first: its kind with its icon, and its numbers
+const Heading = styled.div<{ $color: string }>`
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    > i {
+        flex: none;
         display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 4px 10px;
-        margin: 0;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 9px;
+        color: ${(p) => p.$color};
+        background: ${(p) => p.$color}26;
     }
-    dt {
+    span {
+        color: ${(p) => p.$color};
+        font-size: 12px;
+    }
+`;
+
+const Tiles = styled.div`
+    display: flex;
+    gap: 8px;
+
+    > div {
+        flex: 1;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: ${c.raised};
         color: ${c.textMuted};
+        font-size: 12px;
     }
-    dd {
-        margin: 0;
-        word-break: break-word;
+    strong {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 18px;
+        color: ${c.text};
     }
-    ul {
-        margin: 0;
-        padding-left: 18px;
+`;
+
+const Chips = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    span {
+        padding: 3px 10px;
+        border-radius: 12px;
+        color: ${ORGS};
+        background: ${ORGS}22;
     }
 `;
 
 // The name of a space, written in its row: Enter or leaving it saves it; Escape leaves the one it had
-const SpaceRow: FC<{ space: ISpace; selected: boolean; onSelect: () => void; onRename: (name: string) => Promise<boolean> }> = ({
+const SpaceRow: FC<{ space: ISpace; color: string; selected: boolean; onSelect: () => void; onRename: (name: string) => Promise<boolean> }> = ({
     space,
+    color,
     selected,
     onSelect,
     onRename,
@@ -213,7 +312,8 @@ const SpaceRow: FC<{ space: ISpace; selected: boolean; onSelect: () => void; onR
             aria-label={`Name of ${space.name}`}
             value={name}
             maxLength={80}
-            style={{ borderColor: selected ? c.accent : undefined, width: "100%", boxSizing: "border-box", flex: "none" }}
+            // (the colour it has on the plan)
+            style={{ borderColor: selected ? c.accent : undefined, borderLeft: `6px solid ${color}`, width: "100%", boxSizing: "border-box", flex: "none" }}
             onFocus={onSelect}
             onChange={(e) => setName(e.target.value)}
             onBlur={() => void save()}
@@ -277,6 +377,14 @@ const SitesContainer: FC = () => {
     const floorSpaces = useMemo(() => spaces.filter((s) => s.floorId === floor?.id).sort((a, b) => a.featureIndex - b.featureIndex), [spaces, floor]);
     const plan = floor?.geoJsonData?.features?.length ? floor.geoJsonData : site?.geoJsonData;
     const selected = useMemo(() => new Set(spaceId === null ? [] : [spaceId]), [spaceId]);
+    const siteSpaces = useMemo(() => spaces.filter((s) => s.buildingId === site?.id).length, [spaces, site]);
+    const spacesOfFloor = useMemo(() => {
+        const n = new Map<number, number>();
+        for (const s of spaces) n.set(s.floorId, (n.get(s.floorId) ?? 0) + 1);
+        return n;
+    }, [spaces]);
+    const colors = useMemo(() => new Map(floorSpaces.map((s, i) => [s.id, spaceColor(i)])), [floorSpaces]);
+    const colorOfSpace = useCallback((id: number) => colors.get(id) ?? spaceColor(0), [colors]);
     const siteOrgs = orgs.filter((o) => site && o.buildingIds.includes(site.id));
 
     const choose = (siteId: number, floorId: number | null) => {
@@ -316,7 +424,7 @@ const SitesContainer: FC = () => {
             <Bar>
                 <h1>Sites</h1>
                 <input type="search" aria-label="Search" placeholder="Search sites, floors and spaces" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} />
-                <button type="button" onClick={() => setPanel("new site")}>
+                <button type="button" className="primary" onClick={() => setPanel("new site")}>
                     <Plus size={14} /> New site
                 </button>
                 <button
@@ -350,18 +458,26 @@ const SitesContainer: FC = () => {
                                         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                                     </button>
                                     <button type="button" className="name" title={s.name} onClick={() => choose(s.id, null)}>
-                                        <Icon size={14} color={s.kind === "land" ? "#7bc47f" : c.accentText} />
+                                        <Icon size={14} color={s.kind === "land" ? LAND : c.accentText} />
                                         <span>{s.name}</span>
                                     </button>
+                                    {foldable && (
+                                        <span className="count" title={plural(own.length, "floor")}>
+                                            {own.length}
+                                        </span>
+                                    )}
                                 </Row>
                                 {foldable &&
                                     open &&
                                     own.map((f) => (
                                         <Row key={f.id} $depth={2} $selected={target?.id === f.id}>
                                             <button type="button" className="name" title={floorLabel(f)} onClick={() => choose(s.id, f.id)}>
-                                                <Layers size={14} color={c.textMuted} />
+                                                <Layers size={14} color={FLOOR} />
                                                 <span>{floorLabel(f)}</span>
                                             </button>
+                                            <span className="count" title={plural(spacesOfFloor.get(f.id) ?? 0, "space")}>
+                                                {spacesOfFloor.get(f.id) ?? 0}
+                                            </span>
                                         </Row>
                                     ))}
                             </div>
@@ -370,7 +486,7 @@ const SitesContainer: FC = () => {
                 </Tree>
                 <Plan>
                     {plan?.features?.length ? (
-                        <FloorPlan key={`${site!.id} ${floor?.id}`} plan={plan} spaces={floorSpaces} selected={selected} onSelect={setSpaceId} />
+                        <FloorPlan key={`${site!.id} ${floor?.id}`} plan={plan} spaces={floorSpaces} selected={selected} onSelect={setSpaceId} colorOfSpace={colorOfSpace} />
                     ) : (
                         <p>{site ? "It has no plan yet: upload its GeoJSON file." : "Choose a site to see its plan."}</p>
                     )}
@@ -413,10 +529,16 @@ const SitesContainer: FC = () => {
                     {panel === null && !site && <p>A site is a building with floors or a land. Create the first one with “New site”.</p>}
                     {panel === null && site && (
                         <>
-                            <h2>{target ? `${floorLabel(target)} · ${site.name}` : site.name}</h2>
+                            <Heading $color={target ? FLOOR : site.kind === "land" ? LAND : c.accentText}>
+                                <i>{target ? <Layers size={20} /> : site.kind === "land" ? <Trees size={20} /> : <Building size={20} />}</i>
+                                <div>
+                                    <h2>{target ? floorLabel(target) : site.name}</h2>
+                                    <span>{target ? site.name : site.kind === "land" ? "Land" : "Building"}</span>
+                                </div>
+                            </Heading>
                             <Bar>
                                 {site.kind !== "land" && !target && (
-                                    <button type="button" onClick={() => setPanel("new floor")}>
+                                    <button type="button" className="primary" onClick={() => setPanel("new floor")}>
                                         <Plus size={14} /> New floor
                                     </button>
                                 )}
@@ -431,28 +553,48 @@ const SitesContainer: FC = () => {
                                         <Download size={14} /> Download
                                     </button>
                                 )}
-                                <button type="button" onClick={() => setPanel("delete")}>
+                                <button type="button" className="danger" onClick={() => setPanel("delete")}>
                                     <Trash2 size={14} /> Delete
                                 </button>
                             </Bar>
                             {!target && (
                                 <>
-                                    <dl>
-                                        <dt>Kind</dt>
-                                        <dd>{site.kind === "land" ? "Land" : `Building, ${plural(ownFloors.length, "floor")}`}</dd>
-                                        <dt>Address</dt>
-                                        <dd>{[site.address, site.zipCode, site.city, site.state, site.country].filter(Boolean).join(", ") || "–"}</dd>
-                                    </dl>
+                                    <Tiles>
+                                        {site.kind !== "land" && (
+                                            <div>
+                                                <strong>
+                                                    <Layers size={16} color={FLOOR} /> {ownFloors.length}
+                                                </strong>
+                                                {ownFloors.length === 1 ? "floor" : "floors"}
+                                            </div>
+                                        )}
+                                        <div>
+                                            <strong>
+                                                <Shapes size={16} color={SPACES} /> {siteSpaces}
+                                            </strong>
+                                            {siteSpaces === 1 ? "space" : "spaces"}
+                                        </div>
+                                        <div>
+                                            <strong>
+                                                <Building2 size={16} color={ORGS} /> {siteOrgs.length}
+                                            </strong>
+                                            {siteOrgs.length === 1 ? "organization" : "organizations"}
+                                        </div>
+                                    </Tiles>
+                                    <div style={{ display: "flex", gap: 8 }}>
+                                        <MapPin size={16} color={c.danger} style={{ flex: "none" }} aria-label="Address" />
+                                        <span>{[site.address, site.zipCode, site.city, site.state, site.country].filter(Boolean).join(", ") || "Without address"}</span>
+                                    </div>
                                     <h3>Organizations that have it</h3>
                                     {siteOrgs.length ? (
-                                        <ul>
+                                        <Chips>
                                             {siteOrgs.map((o) => (
-                                                <li key={o.orgId}>
+                                                <span key={o.orgId}>
                                                     {o.orgName}
                                                     {o.mainBuildingId === site.id && o.buildingIds.length > 1 ? " (main site)" : ""}
-                                                </li>
+                                                </span>
                                             ))}
-                                        </ul>
+                                        </Chips>
                                     ) : (
                                         <p>None. It is given to them in Organizations, in the form of each one.</p>
                                     )}
@@ -463,7 +605,7 @@ const SitesContainer: FC = () => {
                                     <h3>{plural(floorSpaces.length, "space")}</h3>
                                     {floorSpaces.length > 0 && <p>Choose one here or on the plan to change its name.</p>}
                                     {floorSpaces.map((s) => (
-                                        <SpaceRow key={s.id} space={s} selected={s.id === spaceId} onSelect={() => setSpaceId(s.id)} onRename={(name) => rename(s.id, name)} />
+                                        <SpaceRow key={s.id} space={s} color={colorOfSpace(s.id)} selected={s.id === spaceId} onSelect={() => setSpaceId(s.id)} onRename={(name) => rename(s.id, name)} />
                                     ))}
                                 </>
                             )}
