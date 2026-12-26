@@ -348,10 +348,33 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
   calculados, justo por debajo de lo que da hoy (los nueve casos con 1 m: 0,31 y 0,72; los tres a 0° con 0,5 m:
   0,35 y 0,80). Sirven para que un cambio que empeore el cálculo haga fallar la prueba, no para decir que el cálculo
   es bueno.
+- **Paso 1, la convergencia** (2026-12-26): diez cálculos del caso C a 0° con celdas de 1 m, de 3000 a 6000
+  iteraciones, promediando la segunda mitad. Acierto con el módulo de la velocidad media (como `aij_test.go`) y con la
+  velocidad escalar estimada:
+
+  | Variante | 2 D | 0 D | 1 D |
+  |---|---|---|---|
+  | Base | 0,26 / 0,47 | 0,32 / 0,42 | 0,39 / 0,49 |
+  | Resolución más estricta y más relajación | 0,29 / 0,37 | 0,36 / 0,53 | 0,44 / 0,48 |
+  | k y ω en segundo orden | 0,40 / 0,53 | 0,37 / 0,60 | 0,42 / 0,46 |
+  | U en primer orden | 0,48 / 0,67 | — | — |
+
+  - **No es falta de iteraciones**: la solución oscila (el residuo de p no baja de 1e-3 a 1e-2), pero su media deja de
+    cambiar. Una iteración suelta sí cambia: el acierto del caso 2 D base va de 0,29 a 0,46 según cuál se tome. Hay
+    que promediar, y la prueba toma solo la última.
+  - **La velocidad comparada no es la medida**: el túnel mide la velocidad escalar (la media de |u|, con la
+    turbulencia) y la prueba usa el módulo de la velocidad media, siempre menor. La escalar se estima con la k del
+    modelo y la de la oscilación, suponiéndolas gaussianas e isótropas, con 7 a 13 muestras (unas ±0,05 de acierto).
+    Con ella 0 D y 1 D quedan sin sesgo (media 0,45–0,46 frente a 0,44) y FAC2 de 0,97 a 1,00; en 2 D sigue baja
+    (0,33–0,38 frente a 0,48).
+  - **Los esquemas influyen**: k y ω en segundo orden mejoran 2 D y 0 D, no 1 D. U en primer orden acierta más en
+    2 D, pero por una difusión artificial que puede compensar otro error: no se toma como solución.
+  - **Entra poca turbulencia**: k en la entrada es 0,018 U_D²; la del túnel, 0,024 contando solo la componente medida
+    y 0,048 con k = u_rms². Se prueba en el paso 2.
 - **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
-  1. La convergencia: ningún caso baja del residuo en 2000 iteraciones (1e-2 a 2e-2); más iteraciones, relajación,
-     esquemas, y ver si los valores en los puntos medidos cambian aún.
-  2. Otro modelo de turbulencia en los casos a 0° (k-ε realizable, o k-ω SST con corrección de producción).
+  1. Hecho (arriba). Falta llevar a la prueba la velocidad escalar y el promedio de las iteraciones.
+  2. Otro modelo de turbulencia (k-ε realizable y RNG) y la turbulencia de entrada del túnel, en el caso 2 D a 0° con
+     la turbulencia en segundo orden; la mejor combinación, después, en 0 D y 1 D.
   3. Un cálculo no estacionario (URANS o LES) promediado en el tiempo para las calles y las estelas, mucho más caro.
   Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
 
