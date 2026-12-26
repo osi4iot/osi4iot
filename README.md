@@ -611,7 +611,7 @@ Deleting a sensor, topic, asset or digital twin whose topics have stored measure
 
 A **control room** is a digital twin of a whole group (its assets' state, alarms, approvals, health…), and the **organization overview** one of the whole organization (where its BI panels go). Each has a *virtual asset*, told apart by the asset's `context` (`grafanadb.asset.context`: `asset` for a real one, `group`, `organization`), which is set when it is created and never changes:
 
-- Created on demand by the group's administrators: **Group admin → Groups managed → Create control room**, and **Organization admin → Groups → Create overview** (in the organization's default group). At most one of each per group.
+- Created on demand by the group's administrators: **Group admin → Groups managed → Create control room**, and **Organization admin → Orgs managed → Create overview** (it goes in the organization's default group). At most one of each per group.
 - They are **conceptual** assets: without position, so not on the map nor on Geolocation (those of older versions lose the one they had when admin_api starts). They are in the **Contents** view beside the map, in the switcher (Ctrl K) and in the Asset graph, with their own icon (the asset templates *Group control room* and *Organization overview*, predefined in each organization: not editable nor deletable, and not for real assets), and open as any digital twin (no 3D model).
 - No device topics nor physical sensors: only topics for computed values (`dtm2pdb_n`), the first one created with it, and computed sensors on them.
 - An Editor cannot delete them. (`grafanadb.digital_twin.scope`, from older versions, is always `Asset` and unused.)

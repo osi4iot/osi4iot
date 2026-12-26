@@ -1,5 +1,5 @@
 // "Create control room": the control room of a group (Group admin → Groups managed) or the overview of an
-// organization (Organization admin → Orgs managed, and → Groups on its default group; it lives in the default group). admin_api creates a virtual asset (its context:
+// organization (Organization admin → Orgs managed; it lives in the default group). admin_api creates a virtual asset (its context:
 // "group" or "organization") and its digital twin, conceptual (without position): it is in Contents, beside the map, and opens as
 // any other digital twin (admin_api asset/controlRoom.ts). Only the group's administrators create it.
 import { FC, useState } from "react";
