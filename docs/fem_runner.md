@@ -890,3 +890,6 @@ a llamarse NATS access control, con sus columnas; las páginas antiguas del grup
 llega a pipelines; una rama del grafo se abre o se cierra entera, y las salas de control son assets conceptuales);
 fem_runner y fem_runner_cfd siguen en 2.0.34. La CLI 2.0.81 las despliega. En una plataforma que ya
 existe, auth_callout se actualiza antes que admin_api.
+
+Imágenes (2026-12-26): frontend 2.0.49 (la tabla Groups, sin la columna Org overview); admin_api sigue en 2.0.35,
+auth_callout en 2.0.4, pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.82 las despliega.
