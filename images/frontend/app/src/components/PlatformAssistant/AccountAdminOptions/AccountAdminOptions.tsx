@@ -16,7 +16,7 @@ const AccountAdminOptions: FC = () => {
     // in this layer (LayerScope "account") the sites and floors are all those of the accounts
     const organizations = useTable("organizations");
     const loading = useTablesPending(["accounts", "organizations", "buildings", "floors", "spaces"]);
-    const [optionToShow] = usePersistentState("account.optionToShow", ACCOUNT_ADMIN_OPTIONS.ACCOUNTS);
+    const [optionToShow] = usePersistentState("account.optionToShow", ACCOUNT_ADMIN_OPTIONS.ACCOUNTS_MANAGED);
     const refreshOrgs = useCallback(() => {
         reloadTable("organizations");
         reloadTable("accounts");
@@ -27,7 +27,7 @@ const AccountAdminOptions: FC = () => {
                 <Loader />
             ) : (
                 <>
-                    {optionToShow === ACCOUNT_ADMIN_OPTIONS.ACCOUNTS && <AccountsContainer accounts={accounts} />}
+                    {optionToShow === ACCOUNT_ADMIN_OPTIONS.ACCOUNTS_MANAGED && <AccountsContainer accounts={accounts} />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.USERS && <AccountUsersContainer accounts={accounts} />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.SITES && <SitesContainer />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.ORGS && (

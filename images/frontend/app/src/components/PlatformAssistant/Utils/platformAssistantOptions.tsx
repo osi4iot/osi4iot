@@ -24,13 +24,14 @@ export const PLATFORM_ASSISTANT_HOME_OPTIONS = {
 }
 
 export const ACCOUNT_ADMIN_OPTIONS = {
-    ACCOUNTS: "Accounts",
+    ACCOUNTS_MANAGED: "Accounts managed",
     USERS: "Account users",
     SITES: "Sites",
     ORGS: "Organizations",
 }
 
 export const PLATFORM_ADMIN_OPTIONS = {
+    ACCOUNTS: "Accounts",
     GLOBAL_USERS: "Global users",
     REFRESH_TOKENS: "Refresh tokens",
     SKILLS: "Skills",

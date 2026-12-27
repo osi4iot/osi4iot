@@ -11,6 +11,8 @@ vi.mock("../../../state", async () => {
     const { usePersistentState, useUiStore } = await vi.importActual<typeof import("../../../state/uiStore")>("../../../state/uiStore");
     return { usePersistentState, useUiStore, useTable: () => [], useIsPlatformAdmin: () => role.platformAdmin, reloadTable: vi.fn(), reloadTables: vi.fn() };
 });
+const navigate = vi.fn();
+vi.mock("react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("../../Tools/DeleteModal", () => ({ default: (_t: string, _q: string, _c: string, action: (hide: () => void) => void) => [() => action(() => {})] }));
 
@@ -37,9 +39,11 @@ beforeEach(() => {
 
 describe("the accounts", () => {
     it("are made by the administrator of the platform; the main one is not deleted", async () => {
-        render(<AccountsContainer accounts={accounts} />);
+        render(<AccountsContainer accounts={accounts} ofPlatform />);
         expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
         expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+        fireEvent.click(screen.getAllByRole("button", { name: "Users" })[0]);
+        expect(navigate).toHaveBeenCalledWith("/platform_assistant/account");
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete" })));
         expect(urlOf(http.delete)).toBe("account/2");
         fireEvent.click(screen.getByRole("button", { name: "New account" }));
@@ -49,13 +53,14 @@ describe("the accounts", () => {
         await waitFor(() => expect(http.post).toHaveBeenCalled());
         expect(http.post.mock.calls[0][1]).toEqual({ name: "Acme 2", acronym: "AC2" });
     });
-    it("are only seen by those who administer one, and lead to its users", () => {
-        role.platformAdmin = false;
+    it("that one manages lead to their users, and are not changed", () => {
+        navigate.mockClear();
         render(<AccountsContainer accounts={accounts} />);
         expect(screen.queryByRole("button", { name: "New account" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
         fireEvent.click(screen.getAllByRole("button", { name: "Users" })[0]); // (by name: Acme)
         expect(useUiStore.getState().values).toMatchObject({ "account.chosen": 2, "account.optionToShow": "Account users" });
+        expect(navigate).not.toHaveBeenCalled();
     });
     it("have the names and acronyms admin_api admits", () => {
         expect(accountSchema.isValidSync({ name: "A", acronym: "A B-1" })).toBe(true);

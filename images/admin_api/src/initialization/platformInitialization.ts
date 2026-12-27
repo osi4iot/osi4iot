@@ -40,15 +40,15 @@ const ensureBucket = async (): Promise<void> => {
 const idOf = async (sql: string, values: unknown[] = []): Promise<number | undefined> =>
 	(await pool.query<{ id: number }>(sql, values)).rows[0]?.id;
 
+// The account of the platform: its administrator may rename it
 const ensureMainAccount = async (): Promise<number> => {
-	const acronym = mainAcronym();
 	const found = await idOf("SELECT id FROM platform.account ORDER BY id LIMIT 1");
 	return (
 		found ??
 		(await idOf("INSERT INTO platform.account (account_uid, name, acronym) VALUES ($1, $2, $3) RETURNING id", [
 			newUid(),
-			process_env.MAIN_ORGANIZATION_NAME,
-			acronym,
+			"Main Account",
+			"MAIN_ACCOUNT",
 		]))
 	);
 };

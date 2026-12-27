@@ -1,9 +1,11 @@
-// Account admin → Accounts: those the user administers. Only the administrator of the platform makes, changes and deletes them.
+// Platform admin → Accounts: all of them, made, changed and deleted by the administrator of the platform (ofPlatform).
+// Account admin → Accounts managed: those the user administers, which lead to their users.
 import { FC, useCallback, useState } from "react";
 import { Form, Formik } from "formik";
 import { Briefcase, Building, Landmark, Pencil, Trash2, Users } from "lucide-react";
 import { toast } from "react-toastify";
-import { reloadTable, useIsPlatformAdmin, usePersistentState } from "../../../state";
+import { useNavigate } from "react-router";
+import { reloadTable, usePersistentState } from "../../../state";
 import FormButtons from "../../Tools/FormButtons";
 import FormikControl from "../../Tools/FormikControl";
 import FormTitle from "../../Tools/FormTitle";
@@ -11,7 +13,7 @@ import { ControlsContainer, FormCard } from "../../Tools/FormTools";
 import CardList, { CardSort, CardView } from "../Utils/CardList";
 import { CardButton } from "../Utils/cardActions";
 import { byText, CARD_COLORS, newestFirst } from "../Utils/cardModel";
-import { ACCOUNT_ADMIN_OPTIONS } from "../Utils/platformAssistantOptions";
+import { ACCOUNT_ADMIN_OPTIONS, PLATFORM_ASSISTANT_ROUTES } from "../Utils/platformAssistantOptions";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { ACCOUNT_CHOSEN, accountSchema, IAccount } from "./accountModel";
 import ConfirmDelete from "./ConfirmDelete";
@@ -61,11 +63,11 @@ const AccountForm: FC<{ account: IAccount | null; onDone: () => void }> = ({ acc
     );
 };
 
-const AccountsContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
-    const isPlatformAdmin = useIsPlatformAdmin();
+const AccountsContainer: FC<{ accounts: IAccount[]; ofPlatform?: boolean }> = ({ accounts, ofPlatform = false }) => {
+    const navigate = useNavigate();
     const [form, setForm] = useState<{ account: IAccount | null } | null>(null);
     const [, setChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
-    const [, setSection] = usePersistentState<string>("account.optionToShow", ACCOUNT_ADMIN_OPTIONS.ACCOUNTS);
+    const [, setSection] = usePersistentState<string>("account.optionToShow", ACCOUNT_ADMIN_OPTIONS.ACCOUNTS_MANAGED);
 
     const card = useCallback(
         (a: IAccount): CardView => ({
@@ -86,16 +88,17 @@ const AccountsContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
                         onClick={() => {
                             setChosen(a.id);
                             setSection(ACCOUNT_ADMIN_OPTIONS.USERS);
+                            if (ofPlatform) navigate(PLATFORM_ASSISTANT_ROUTES.ACCOUNT_ADMIN);
                         }}
                     >
                         <Users size={14} /> Users
                     </CardButton>
-                    {isPlatformAdmin && (
+                    {ofPlatform && (
                         <CardButton type="button" onClick={() => setForm({ account: a })}>
                             <Pencil size={14} /> Edit
                         </CardButton>
                     )}
-                    {isPlatformAdmin && !a.isMain && (
+                    {ofPlatform && !a.isMain && (
                         <ConfirmDelete
                             path={`account/${a.id}`}
                             title="DELETE ACCOUNT"
@@ -109,20 +112,20 @@ const AccountsContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
                 </>
             ),
         }),
-        [isPlatformAdmin, setChosen, setSection],
+        [ofPlatform, navigate, setChosen, setSection],
     );
 
     if (form) return <AccountForm account={form.account} onDone={() => setForm(null)} />;
     return (
         <CardList
-            title="Accounts"
+            title={ofPlatform ? "Accounts" : "Accounts managed"}
             items={accounts}
             keyOf={(a) => a.id}
             card={card}
             sorts={SORTS}
             itemName="account"
             reload={reload}
-            onCreate={isPlatformAdmin ? () => setForm({ account: null }) : undefined}
+            onCreate={ofPlatform ? () => setForm({ account: null }) : undefined}
         />
     );
 };
