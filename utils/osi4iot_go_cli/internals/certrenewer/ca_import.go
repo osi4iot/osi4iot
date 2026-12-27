@@ -79,16 +79,8 @@ func PrepareCaCerts(domain string, keyPEM, certPEM, caPEM []byte, now time.Time)
 		return m, errors.New("the private key does not match the certificate")
 	}
 
-	if domain != "" {
-		if err := leaf.VerifyHostname(domain); err != nil {
-			return m, fmt.Errorf("the certificate does not cover %s: %w", domain, err)
-		}
-	}
-	if now.Before(leaf.NotBefore) {
-		return m, fmt.Errorf("the certificate is not valid until %s", leaf.NotBefore.UTC().Format(time.RFC3339))
-	}
-	if !now.Before(leaf.NotAfter) {
-		return m, fmt.Errorf("the certificate expired on %s", leaf.NotAfter.UTC().Format(time.RFC3339))
+	if err := checkLeaf(domain, leaf, now); err != nil {
+		return m, err
 	}
 
 	// each certificate signed by the next one
@@ -120,6 +112,56 @@ func PrepareCaCerts(domain string, keyPEM, certPEM, caPEM []byte, now time.Time)
 	m.Chain = chainOut.String()
 	m.NotAfter = leaf.NotAfter
 	return m, nil
+}
+
+// InspectCert checks a certificate file on its own, before its key and
+// its CA are known: it covers domain and is in its validity period. It
+// returns the domain's certificate and how many of the CA follow it.
+func InspectCert(domain string, certPEM []byte, now time.Time) (*x509.Certificate, int, error) {
+	certs, err := parseCertificates(certPEM)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(certs) == 0 {
+		return nil, 0, errors.New("no PEM certificate in it")
+	}
+	leaf := certs[0]
+	if err := checkLeaf(domain, leaf, now); err != nil {
+		return nil, 0, err
+	}
+	return leaf, len(certs) - 1, nil
+}
+
+func checkLeaf(domain string, leaf *x509.Certificate, now time.Time) error {
+	if domain != "" {
+		if err := leaf.VerifyHostname(domain); err != nil {
+			return fmt.Errorf("the certificate does not cover %s: %w", domain, err)
+		}
+	}
+	if now.Before(leaf.NotBefore) {
+		return fmt.Errorf("the certificate is not valid until %s", leaf.NotBefore.UTC().Format(time.RFC3339))
+	}
+	if !now.Before(leaf.NotAfter) {
+		return fmt.Errorf("the certificate expired on %s", leaf.NotAfter.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+// CheckKey checks a private key, and that it is the one of the
+// certificate. matched is false when there is no certificate yet.
+func CheckKey(keyPEM, certPEM []byte) (matched bool, err error) {
+	key, err := parsePrivateKey(keyPEM)
+	if err != nil {
+		return false, err
+	}
+	certs, err := parseCertificates(certPEM)
+	if err != nil || len(certs) == 0 {
+		return false, nil
+	}
+	if !samePublicKey(key.Public(), certs[0].PublicKey) {
+		return false, errors.New("the private key does not match the certificate")
+	}
+	return true, nil
 }
 
 // SetCaCerts puts the certificates issued by a CA in the platform data:

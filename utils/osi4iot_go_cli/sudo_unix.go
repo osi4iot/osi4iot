@@ -41,7 +41,7 @@ func reexecAsRootIfNeeded(sudoActions []string, action string) {
 
 	signal.Reset(os.Interrupt, syscall.SIGTERM)
 
-	c := exec.Command("sudo", append([]string{"--preserve-env=OSI4IOT_PASSPHRASE", selfPath}, os.Args[1:]...)...)
+	c := exec.Command("sudo", append([]string{"--preserve-env=OSI4IOT_PASSPHRASE,OSI4IOT_ASCII,NO_COLOR,COLORTERM", selfPath}, os.Args[1:]...)...)
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
 	c.Stdin = os.Stdin

@@ -120,6 +120,8 @@ func SetData(key string, value string) {
 		Data.PlatformInfo.MainOrganizationName = value
 	case "MAIN_ORGANIZATION_ACRONYM":
 		Data.PlatformInfo.MainOrganizationAcronym = value
+	case "TELEGRAM_BOTTOKEN":
+		Data.PlatformInfo.TelegramBotToken = value
 	case "MAIN_ORGANIZATION_TELEGRAM_CHAT_ID":
 		Data.PlatformInfo.MainOrganizationTelegramChatID = value
 	case "MAIN_ORGANIZATION_TELEGRAM_INVITATION_LINK":
@@ -220,7 +222,7 @@ func SetData(key string, value string) {
 			awsSshKey := utils.GetFileData(value)
 			Data.PlatformInfo.AwsSshKey = awsSshKey
 		}
-	case "FLOATING_IP_ADDRES":
+	case "FLOATING_IP_ADDRESS":
 		Data.PlatformInfo.FloatingIPAddress = value
 	case "NETWORK_INTERFACE":
 		Data.PlatformInfo.NetworkInterface = value

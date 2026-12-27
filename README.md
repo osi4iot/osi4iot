@@ -97,30 +97,25 @@ Every platform lives in its own directory, which holds its state file (`osi4iot_
     cd <my project>
     osi4iot create
 
-`osi4iot create` opens a form with everything the platform needs, and creates and starts the platform when it is confirmed. If enter is pressed on an empty field, the value shown as default is used.
+`osi4iot create` opens a wizard in the terminal, and creates and starts the platform when it is confirmed in its last step:
 
-    Platform name: OSI-DEMO
-    Domain name: iot_fiber4yards_demo.org
-    Platform motivational phrase: Open source integration for internet of things
-    Platform admin first name / last name / user name / email / password
-    Min/max longitude and latitude of the geographical zone of the platform
-    Default time zone: Europe/Madrid
-    Main organization name and acronym
-    Telegram bot token, chat id and invitation link for the main organization default group
-    Email account for platform notifications / password
-    Registration, access and refresh token lifetimes
-    Number of nats servers: 1 | 3 | 5
-    Use Patroni for high-availability databases? yes | no
-    Data retention interval in days for timescaledb
-    Select the place of deployment of the platform:
-        Local deployment | On-premise cluster deployment | AWS cluster deployment
-    Choose the type of S3 bucket to be used: Local Garage | Cloud AWS S3
-    S3 storage bucket name
-    Choose the type of domain ssl certs to be used:
-        No certs | Certs provided by an CA | Let's encrypt certs with DNS-01 challenge and AWS Route 53 provider
-    Select deployment mode: development | production
-    Resources (CPU and memory) for the messaging, data storage, user interface and pipelines services
-    Default number of pipelines instances: 1 | 3 | 5
+| Step | What it asks |
+|---|---|
+| **Platform** | Name, time zone, deployment mode (development or production) |
+| **Administrator** | First and last name, user name, email and password of the platform's administrator |
+| **Deployment** | This computer, an on-premise cluster or an AWS cluster (with the SSH key of its instances); number of nodes and of NATS servers |
+| **Nodes** (clusters) | Label, IP, user and role of each node. On premise, also its password, with which the platform's SSH key is installed on it, and the floating IP of the managers |
+| **Storage** | Databases with Patroni (yes by default) and their nodes, S3 storage (Local Garage or AWS) and bucket |
+| **Domain & SSL** | Domain name and its certificates: none (only on this computer), files issued by a CA, or Let's Encrypt with AWS Route 53 |
+| **Notifications** | Email account; Telegram bot token, chat id and invitation link |
+| **Advanced** | Phrase of the home page, days of data in the database, lifetimes of the tokens. Their values suit most platforms |
+| **Review** | Everything that was answered; Enter on a step goes back to change it |
+
+`Enter` or `Tab` go to the next question, `PgUp` and `PgDn` to the previous and next steps, and `Ctrl+Q` leaves (it asks first). `Ctrl+O` on the path of a file opens a finder: typing filters the names (a dot shows the hidden ones), `Left` goes up a folder and `Ctrl+A` shows files of any extension. Instead of choosing the file, the text of a certificate or of a key (from its `BEGIN` line to its `END` line) can be pasted in the same place, with the keys of the terminal (`Ctrl+Shift+V` in most); it is not shown, and it is kept only in the encrypted state file. The keys and certificates are checked when they are chosen: format, domain, expiration, and that the key and the CA are those of the certificate.
+
+It works from 40 x 12 characters. In consoles without the signs it draws it uses only ASCII (`OSI4IOT_ASCII=1` forces it), and `NO_COLOR=1` removes the colours.
+
+Every service starts with 0.25 CPU and 500 MB, and `pipelines` with one instance: `osi4iot service resources SERVICE=CPU-MEM` and `osi4iot service scale SERVICE=REPLICAS` change them afterwards. The map of the home page shows the whole world until there are sites.
 
 A new platform has its **main account**, only with the main organization, its default group and the asset *System monitoring*: no sites. The customers, with their sites and organizations, are the other accounts: see [Accounts](#accounts).
 

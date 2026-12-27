@@ -50,7 +50,7 @@ func isBool(value interface{}, prompt string) (bool, string) {
 	_, ok := value.(bool)
 	errMsg := ""
 	if !ok {
-		errMsg = fmt.Sprintf("Error: '%s' is must be a boolean", prompt)
+		errMsg = fmt.Sprintf("Error: '%s' must be a boolean", prompt)
 	}
 	return ok, errMsg
 }
@@ -126,7 +126,7 @@ func isIPAdress(ip string, prompt string) (bool, string) {
 		return true, ""
 	}
 	if net.ParseIP(ip) == nil {
-		errMsg := fmt.Sprintf("Error: '%s' is must be a valid IP adress", prompt)
+		errMsg := fmt.Sprintf("Error: '%s' must be a valid IP address", prompt)
 		return false, errMsg
 	}
 	return true, ""

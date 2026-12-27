@@ -104,7 +104,9 @@ var cmdCreate = &cobra.Command{
 	Long:  "Create a new platform and start it",
 	Run: func(cmd *cobra.Command, args []string) {
 		checkState("create")
-		form.CreatePlatform()
+		if err := form.CreatePlatform(); err != nil {
+			exitWithError(err.Error())
+		}
 		platformState := data.GetPlatformState()
 		if platformState == data.Initiating {
 			pd := data.GetData()

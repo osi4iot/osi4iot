@@ -52,7 +52,11 @@ func WritePlatformDataToFile(data *pt.PlatformData) error {
 		return fmt.Errorf("error getting passphrase: %w", err)
 	}
 
-	encoded, err := crypto.Encrypt(plaintext, result.Value)
+	var passphrase []byte // none with --no-encrypt
+	if result != nil {
+		passphrase = result.Value
+	}
+	encoded, err := crypto.Encrypt(plaintext, passphrase)
 	if err != nil {
 		return fmt.Errorf("error encrypting state file: %w", err)
 	}
